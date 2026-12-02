@@ -1,5 +1,5 @@
-# AIO Workspace 0.5.6
+# AIO Workspace 0.6.0
 
-0.5.5 用户可以打开工作空间设置 → 更新，点击检查更新、下载安装包、安装更新。安装完成后自动打开原工作区。
+从 0.5.3 重新构建设计和交互。旧版直接到工作空间设置的更新页检查并安装。
 
-[本版更新记录](RELEASE-NOTES.md) · [正式更新清单](latest.json) · [文件校验值](SHA256SUMS.txt)
+[正式发行](https://github.com/Utopian1025/myvault/releases/tag/aio-workspace-v0.6.0) · [版本说明](RELEASE-NOTES.md) · [签名更新清单](latest.json)
