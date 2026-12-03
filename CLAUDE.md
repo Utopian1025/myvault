@@ -1,9 +1,9 @@
 # Desktopia（桌面乌托邦）— 给 Claude Code 的项目说明
 
-## 当前状态：0.43.0 已验收，准备发布（2026-12-03）
+## 当前状态：0.43.0 已发布（2026-12-03）
 
 - 用户已明确恢复开发；不要再把阶段更新当作停工。美感是最高优先级，地图明确包括地图 UI 和实际 3D 世界布局。
-- 当前工作仓库为 C:/Users/lapmaa/Documents/Codex/Desktopia，远程 Utopian1025/myvault；版本已升至 0.43.0。最终 Windows 包和隔离原生保存重启验收通过，发布状态见 docs/0.43.0-体验验收.md。
+- 当前工作仓库为 C:/Users/lapmaa/Documents/Codex/Desktopia，远程 Utopian1025/myvault；版本已升至 0.43.0。最终 Windows 包和隔离原生保存重启验收通过，GitHub Release/latest 与自动更新清单已核实，发布状态见 docs/0.43.0-体验验收.md。
 - 本轮技术要点：导航碰撞显式使用站立身高，自动脱困通过 fpMove 分段移动；layoutV10 门道迁移保持 owned；连续跨门保留视角与按键并预热两份场景；淘汰场景时 aquaReset 释放水生态对旧体素的引用。
 - 目的地边界现在按生态区变化：PP.DEST.inside(u,v,pad,id) 的第4参数必须传当前目的地；地图、碰撞、水域和建模共享相同岸线与高度函数。
 - 查看 [体验验收](docs/0.43.0-体验验收.md) 和 scripts/test-*.cjs；以下旧版本结构说明中的 GN144、圆形小地图、layoutV4 等已被本轮实现更新，以代码与本轮记录为准。
