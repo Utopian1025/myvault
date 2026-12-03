@@ -7,7 +7,7 @@
   const C = (c) => (typeof c === 'string' ? hex(c) : c);
   const MAT = { flat: 0, tile: 1, plank: 2, stone: 3, grass: 4, glass: 5, glow: 6, soil: 7, leaf: 8, plaster: 9, water: 10, cloth: 11, metal: 12, wallpaper: 13, snow: 14,
     // 像素画用的材质：花纹都是“成块”的，放大缩小都不会变成噪点
-    pgrass: 15, pstone: 16, pplank: 17, pdirt: 18, psand: 19, pleaf: 20, proof: 21, pwater: 22, psnow: 23, pcrys: 24, pice: 25, pbrick: 26, pthatch: 27, prock: 28, lake: 29, bark: 30, moss: 31 };
+    pgrass: 15, pstone: 16, pplank: 17, pdirt: 18, psand: 19, pleaf: 20, proof: 21, pwater: 22, psnow: 23, pcrys: 24, pice: 25, pbrick: 26, pthatch: 27, prock: 28, rock: 28, lake: 29, bark: 30, moss: 31 };
 
   // ---------- 网格 ----------
   class Mesh {
@@ -18,8 +18,8 @@
       col = C(col);
       const ax = (b[0] - a[0]) * MU, ay = (b[1] - a[1]) * MU, az = (b[2] - a[2]) * MZ, bx = (c[0] - a[0]) * MU, by = (c[1] - a[1]) * MU, bz = (c[2] - a[2]) * MZ;
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      if (this.nFn) { const nn = this.nFn([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]); if (nn) { nx = nn[0]; ny = nn[1]; nz = nn[2]; } } // 树冠：按整团的球面受光（原神的做法），叶子不再各自乱亮乱暗
-      for (const q of [a, b, c]) { this.p.push(q[0] + this.ox, q[1] + this.oy, q[2] + this.oz); this.n.push(nx, ny, nz); this.c.push(col[0], col[1], col[2]); this.m.push(mat + 32 * this.pick); this.w.push(this.sway); }
+      // 树冠的法线在顶点间连续变化；同一叶簇不再每个三角面一块亮斑。
+      for (const q of [a, b, c]) { const nn = this.nFn && this.nFn(q); this.p.push(q[0] + this.ox, q[1] + this.oy, q[2] + this.oz); this.n.push(...(nn || [nx, ny, nz])); this.c.push(col[0], col[1], col[2]); this.m.push(mat + 32 * this.pick); this.w.push(this.sway); }
       return this;
     }
     // 带每个顶点自己法线和颜色的三角形（光滑曲面：第一人称的手、手里的东西）
@@ -42,7 +42,13 @@
       for (let i = 0; i < n; i++) {
         const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
         const p0 = [u + ca * r0, v + sa * r0, z0], p1 = [u + cb * r0, v + sb * r0, z0], p2 = [u + cb * r1, v + sb * r1, z1], p3 = [u + ca * r1, v + sa * r1, z1];
-        if (r1 > 0.001) this.quad(p0, p1, p2, p3, col, mat); else this.tri(p0, p1, [u, v, z1], col, mat);
+        if (n >= 8 && mat !== MAT.rock) {
+          const slope = (r0 - r1) * MU / Math.max(0.0001, (z1 - z0) * MZ), ln = Math.hypot(1, slope), na = [ca / ln, sa / ln, slope / ln], nb = [cb / ln, sb / ln, slope / ln];
+          const sw = this.sway; if (sw === 0) { this._bk = ((this._bk || 0) + 1) % 13; this.sway = -(1 + this._bk); }
+          if (r1 > 0.001) { this.triN(p0, p1, p2, na, nb, nb, col, col, col, mat); this.triN(p0, p2, p3, na, nb, na, col, col, col, mat); }
+          else this.triN(p0, p1, [u, v, z1], na, nb, [(ca + cb) / (2 * ln), (sa + sb) / (2 * ln), slope / ln], col, col, col, mat);
+          this.sway = sw;
+        } else if (r1 > 0.001) this.quad(p0, p1, p2, p3, col, mat); else this.tri(p0, p1, [u, v, z1], col, mat);
         if (cap && r1 > 0.001) this.tri(p3, p2, [u, v, z1], capCol || col, mat);
       }
       return this;
@@ -190,7 +196,10 @@
     ball(u, v, z, r, rz, col, mat = 0, la = 6, lo = 12, bump = 0, seed = 1, top = false) {
       if (lo >= 8 && Math.max(r, rz) > 0.12) { const k = Math.max(r, rz) > 1 ? 2 : 1.6; la = Math.min(24, Math.round(la * k)); lo = Math.min(40, Math.round(lo * k)); } // 0.38：球面加密
       col = C(col); const P = [], N = [];
-      for (let i = 0; i <= la; i++) for (let j = 0; j <= lo; j++) { const t = (i / la) * (top ? Math.PI / 2 : Math.PI), /* top：只画上半个（穹顶），不往下穿进屋里 */ f = (j / lo) * 6.2832, k = 1 + bump * Math.sin(seed * 7.1 + i * 2.3 + (j % lo) * 1.7); const x = Math.sin(t) * Math.cos(f), y = Math.sin(t) * Math.sin(f), zz = Math.cos(t); P.push([u + x * r * k, v + y * r * k, z + zz * rz * k]); let nx = x / (r * MU), ny = y / (r * MU), nz = zz / (rz * MZ); const l = Math.hypot(nx, ny, nz) || 1; N.push([nx / l, ny / l, nz / l]); }
+      for (let i = 0; i <= la; i++) for (let j = 0; j <= lo; j++) { const t = (i / la) * (top ? Math.PI / 2 : Math.PI), /* top：只画上半个（穹顶），不往下穿进屋里 */ f = (j / lo) * Math.PI * 2; const x = Math.sin(t) * Math.cos(f), y = Math.sin(t) * Math.sin(f), zz = Math.cos(t);
+        // 起伏按球面位置连续计算；以前按网格下标随机，球顶会裂成一圈参差的尖片。
+        const k = 1 + bump * (0.58 * Math.sin(seed * 1.7 + x * 3.2 + y * 2.1 + zz * 2.7) + 0.42 * Math.sin(seed * 2.3 - x * 2.6 + y * 3.4 - zz * 1.6));
+        P.push([u + x * r * k, v + y * r * k, z + zz * rz * k]); let nx = x / (r * MU), ny = y / (r * MU), nz = zz / (rz * MZ); const l = Math.hypot(nx, ny, nz) || 1; N.push([nx / l, ny / l, nz / l]); }
       const W = lo + 1, put = (a) => { const q = P[a], n = N[a]; this.p.push(q[0] + this.ox, q[1] + this.oy, q[2] + this.oz); this.n.push(n[0], n[1], n[2]); this.c.push(col[0], col[1], col[2]); this.m.push(mat + 32 * this.pick); this.w.push(this.sway); };
       for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const a = i * W + j, b = a + 1, c = a + W + 1, d = a + W; put(a); put(b); put(c); put(a); put(c); put(d); }
       return this;
@@ -221,15 +230,15 @@
       float rx=-m.x*sy+m.y*cy, fw=m.x*cy+m.y*sy, up=m.z; float u2=up*cp-fw*sp, f2=up*sp+fw*cp; float nr=0.25, fr=600.0;
       gl_Position=vec4(rx*uFP2.z/uFP2.w, u2*uFP2.z, (f2*(fr+nr)-2.0*fr*nr)/(fr-nr), f2); }
     // 叠在同一个平面上的两块（墙的断面和门框、地板和下层屋顶的积雪……）：按每块自带的先后号挪一丁点深度，谁在前面就固定了，不会两张面轮流抢着显示（闪烁）
-    // 第一人称：挪的是「真实距离」里固定的一丁点（远处稍大一点但仍远小于窗玻璃离墙的距离）；以前按屏幕深度挪，走远了几十格后墙会跳到窗户前面，一走一闪
-    if(aW<0.0){ if(uFP.w>0.0){ float st=max(0.002, gl_Position.w*3.5e-5); gl_Position.z-=(-aW)*st*(600.25/599.75); } else gl_Position.z-=(-aW)*0.7e-6*gl_Position.w; } }`;
+    // 只消除重合面的深度争抢。旧偏移比门窗离墙的距离还大，导致近景门窗被后墙盖住。
+    if(aW<0.0){ if(uFP.w>0.0){ float st=max(0.000002, gl_Position.w*1.0e-7); gl_Position.z-=(-aW)*st; } else gl_Position.z-=(-aW)*0.7e-6*gl_Position.w; } }`;
   const VSS = `#version 300 es
   in vec3 aP; uniform mat3 uL; uniform vec3 uLs; uniform vec3 uLo;
   void main(){ vec3 m=vec3(aP.xy*${MU}, aP.z*${MZ}); vec3 s=(uL*m-uLo)*uLs; gl_Position=vec4(s.xy, -s.z, 1.0); }`;
   const FS = `#version 300 es
   precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
   in vec3 vW; in vec3 vN; in vec3 vC; in float vM; in vec3 vS; in float vD;
-  uniform vec4 uFP2; uniform vec4 uPond; uniform float uDay; uniform vec3 uStone;
+  uniform vec4 uFP2; uniform vec4 uPond; uniform float uDay; uniform vec3 uStone; uniform float uSnow;
   uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxS; uniform float uVoxOn;
   float vd(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,t).r; }
   uniform vec3 uVd; uniform sampler2DShadow uSh; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGndCol;
@@ -255,13 +264,16 @@
     if(uPick>0.5){ o=vec4(floor(vM/32.0+0.01)/255.0,0.0,0.0,1.0); return; }
     vec3 n=normalize(vN); vec3 V=normalize(uVd); if(uFP.w>0.0) V=normalize(uFP.xyz-vec3(vW.xy*${MU}, vW.z*${MZ})); if(dot(n,V)<0.0) n=-n;
     int m=int(mod(vM+0.5,32.0)); vec3 c=vC; float emis=0.0; bool lakeW=m==29; if(lakeW) m=10;
+    bool inWater=uLake.z>0.0 && !lakeW && vW.z<uLake.w-0.05 && length(vW.xy-uLake.xy)<uLake.z && vW.z>-27.0;
+    // 露在空中的岛底岩壁不属于水域；水下镜头仍能看到自然岩礁的水色。
+    if(m==28 && (uFP.w<0.5 || uFP.z/${MZ}>uLake.w) && abs(n.z)<0.65) inWater=false;
     if(uCel>0.5){ if(m==1) m=21; else if(m==2) m=17; else if(m==3) m=16; else if(m==4) m=15; else if(m==7) m=18; else if(m==8) m=20; else if(m==14) m=23; }
     if(uMode>0.5){ float d=gl_FragCoord.z*255.0; float face=n.z>0.6?0.0:(abs(n.x)>abs(n.y)?1.0:2.0); if(n.z<-0.6) face=3.0; o=vec4(floor(d)/255.0, fract(d), (float(m)+32.0*face)/255.0, 1.0); return; }
     bool wall=abs(n.z)<0.5; float hc=(abs(n.x)>abs(n.y))?vW.y:vW.x; // 墙面上的水平坐标
     if(m==1){ // 瓦片：一排排错开的鱼鳞瓦
       float row=vW.z/2.1; float r=floor(row); float t=hc*1.25+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r));
       float fy=fract(row), fx=fract(t)-0.5; float edge=smoothstep(0.0,0.28,fy-0.42*fx*fx*4.0*0.35);
-      c*=0.80+0.34*id; c=mix(c*0.52,c,edge); c*=1.0-0.14*smoothstep(0.38,0.5,abs(fx)); if(id>0.9) c=mix(c,vec3(0.45,0.58,0.36),0.4);
+      c*=0.88+0.20*id; c=mix(c*0.68,c,edge); c*=1.0-0.10*smoothstep(0.38,0.5,abs(fx));
     } else if(m==30){ // 树皮（0.37）：顺着树干竖着的深裂纹、一条条鳞片似的厚皮，颜色深浅交错；不分正面侧面（世界坐标里连续，不会在 45° 出接缝）
       float s1=vW.x+vW.y, s2=vW.x-vW.y; float f1=ns(vec2(s1*1.7, vW.z*0.28)), f2=ns(vec2(s2*1.7, vW.z*0.28+7.0)), f3=ns(vec2((s1+s2*0.6)*4.2, vW.z*0.9));
       float ridge=mix(f1,f2,0.5+0.5*sin(s1*0.37)); c*=0.84+0.3*ridge; c*=1.0-0.42*smoothstep(0.62,0.86,f3)*(wall?1.0:0.4); c*=0.94+0.12*ns(vec2(s2*0.4, vW.z*0.06));
@@ -272,26 +284,28 @@
       c*=0.86+0.24*id; c*=1.0-0.30*smoothstep(0.42,0.5,abs(fract(t)-0.5)); c*=0.95+0.1*ns(vec2(t*0.7, (wall?vW.z:vW.y)*2.0));
     } else if(m==3){ // 砖石
       float row= wall? vW.z/2.6 : vW.y*0.8; float r=floor(row); float t=(wall?hc:vW.x)*0.72+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r));
-      c*=0.80+0.34*id; float e=max(smoothstep(0.38,0.5,abs(fract(t)-0.5)), smoothstep(0.36,0.5,abs(fract(row)-0.5))); c=mix(c,c*0.58,e); if(id>0.86) c=mix(c,vec3(0.42,0.55,0.34),0.45);
-    } else if(m==4){ // 草地：深浅斑驳 + 小花
-      float a=ns(vW.xy*0.55), b=ns(vW.xy*2.3); c*=0.82+0.28*a+0.12*b; vec2 g=floor(vW.xy*2.2); float f=h1(g);
-      if(f>0.965 && length(fract(vW.xy*2.2)-0.5)<0.3) c=mix(vec3(1.0,0.95,0.7), vec3(1.0,0.6,0.75), h1(g+3.0));
+      c*=0.90+0.16*id; float e=max(smoothstep(0.45,0.5,abs(fract(t)-0.5)), smoothstep(0.44,0.5,abs(fract(row)-0.5))); c=mix(c,c*0.76,e);
+    } else if(m==4){ // 草地用大块柔和色差衬托真正的花草，远处不铺一层亮噪点
+      float a=ns(vW.xy*0.22), b=ns(vW.xy*0.72); c*=0.89+0.15*a+0.06*b;
+      c=mix(c,c*vec3(1.02,0.99,0.90),smoothstep(0.55,0.85,a)*0.22);
     } else if(m==5){ // 玻璃：映着天；夜里透出屋里的灯光；从屋里看就是窗外的天
       float y=clamp(vW.z*0.02+0.3,0.0,1.0); vec3 sky=mix(uSkyBot,uSkyTop,y);
       float cl=smoothstep(0.55,0.75, ns(vec2(hc*0.35+uTime*0.05, vW.z*0.12))); sky=mix(sky, vec3(1.0), cl*0.7*(1.0-uLit*0.8));
       if(uInside>0.5){ c=sky; float st=h1(floor(vec2(hc*3.0,vW.z*1.2))); if(uLit>0.5 && st>0.97) c+=0.8; if(uRain>0.0){ float rr=fract(hc*4.0+vW.z*0.3+uTime*3.0*h1(vec2(floor(hc*4.0),1.0))); c=mix(c, vec3(0.85,0.9,1.0), step(0.93,rr)*uRain*0.5);} emis=1.0; }
       else { c=mix(c*0.75+sky*0.35, vec3(1.0,0.86,0.5), uLit*0.9); c+=0.25*smoothstep(0.75,1.0,fract((hc+vW.z*0.5)*0.35)); emis=uLit; }
     } else if(m==6){ emis=1.0; c*=0.97+0.03*sin(uTime*1.5+vW.x*3.0); // 灯：很慢很轻地呼吸，不再一闪一闪
-    } else if(m==7){ float f=fract(vW.x*1.4); c*=0.72+0.4*smoothstep(0.0,0.5,abs(f-0.5)); c*=0.9+0.2*ns(vW.xy*3.0);
-    } else if(m==8){ float a=ns(vW.xy*1.7+vW.z*0.5), b=ns(vW.xy*4.0+vW.z); c*=0.74+0.38*a+0.16*b; if(b>0.86) c*=1.25;
+    } else if(m==7){ // 土路、湖底和沙地不再共用整齐的瓦楞条纹
+      float a=ns(vW.xy*0.38), b=ns(vW.xy*2.1); c*=0.91+0.12*a+0.045*(b-0.5);
+    } else if(m==8){ // 叶片像手绘色块：低频层次，明亮但不闪成碎玻璃
+      float a=ns(vW.xy*0.48+vW.z*0.16), b=ns(vW.xy*1.3+vW.z*0.3); c*=0.91+0.13*a+0.035*b;
     } else if(m==9){ c*=0.93+0.1*ns(vec2(hc*1.3,vW.z*0.5)); c*=0.9+0.1*smoothstep(0.0,6.0,mod(vW.z,40.0));
     } else if(m==10){ // 水：两层交错的波纹 + 焦散亮线 + 映着天 + 一圈圈涟漪；竖着的面是往下流的水帘
       vec2 q=vW.xy; float t=uTime;
       if(wall){ float s1=ns(vec2(hc*3.2, vW.z*0.45+t*3.4)), s2=ns(vec2(hc*7.0+3.0, vW.z*0.8+t*5.0)); c=mix(c*0.85, vec3(1.0), smoothstep(0.5,0.85,s1)*0.65+smoothstep(0.7,0.95,s2)*0.4); emis=0.35; }
       else { float w1=sin(q.x*2.1+q.y*1.3+t*1.4+ns(q*0.9+t*0.2)*3.0), w2=sin(-q.x*1.2+q.y*2.6-t*1.1+ns(q*1.3-t*0.15)*3.0), h=w1*0.5+w2*0.5;
         for(int i=0;i<4;i++){ float age=t-uRip[i].z; if(age<0.0||age>4.0) continue; float d=length(q-uRip[i].xy); h+=sin(d*6.0-age*7.5)*exp(-d*0.8)*exp(-age*0.9)*1.6*smoothstep(0.0,0.4,age*2.5-d+0.4); }
-        vec3 deep=c*0.6, sh=c*1.12+vec3(0.04,0.09,0.1); c=mix(deep,sh,smoothstep(-0.7,0.9,h)); c+=0.4*pow(clamp(1.0-abs(h),0.0,1.0),7.0);
-        c=mix(c, mix(uSkyBot,uSkyTop,0.6), 0.22); c+=0.35*step(0.98,ns(q*6.0+vec2(t*0.25,-t*0.15)))*(1.0-uLit*0.6)*(1.0-uFP.w);
+        vec3 deep=c*vec3(0.67,0.82,0.9), sh=c*1.03+vec3(0.025,0.055,0.06); c=mix(deep,sh,smoothstep(-0.7,0.9,h)); c+=0.10*pow(clamp(1.0-abs(h),0.0,1.0),7.0);
+        c=mix(c, mix(uSkyBot,uSkyTop,0.6), 0.18);
         // 原神那种水：斜着看映着天（越平着看越像镜子），对着太阳有一片柔和的亮光在波纹上碎开
         { float a1=q.x*2.1+q.y*1.3+t*1.4, a2=-q.x*1.2+q.y*2.6-t*1.1; vec2 dh=0.5*cos(a1)*vec2(2.1,1.3)+0.5*cos(a2)*vec2(-1.2,2.6); vec3 Nw=normalize(vec3(-dh*0.07,1.0));
           vec3 Pw=vec3(vW.xy*${MU}, vW.z*${MZ}); vec3 Vv=uFP.w>0.0? normalize(uFP.xyz-Pw) : normalize(uVd); if(Vv.z<0.0) Vv=-Vv;
@@ -310,7 +324,12 @@
     } else if(m==15){ // 像素草地：一大块一大块深浅绿，零星亮草叶、暗点
       vec2 q=vW.xy; float a=ns(q*0.21+3.0)*0.65+ns(q*0.55)*0.35; c*= a>0.6?1.13:(a>0.42?1.0:0.86);
       if(wall){ c=c*0.9; } else { vec2 g=floor(q*1.4); float f=h1(g); if(f>0.95) c*=1.25; else if(f<0.04) c*=0.78; }
-    } else if(m==16||m==28){ // 石墙 / 岩壁：一层层错开的石块，缝是暗的；顶上铺石板
+    } else if(m==28 && uCel<0.5){ // 天然岩壁：风化色块和不规则层理，和人工砌石明确区分
+      float broad=ns(vec2(vW.x+vW.y*0.6,vW.z*0.75)*0.32), grain=ns(vec2(hc*0.7,vW.z*0.45));
+      float strata=sin(vW.z*0.9+ns(vW.xy*0.22)*3.2); c*=0.86+0.17*broad+0.05*grain;
+      c=mix(c,c*vec3(1.04,0.98,0.91),smoothstep(0.35,0.85,strata)*0.22);
+      c*=1.0-0.07*smoothstep(0.83,0.98,strata);
+    } else if(m==16||m==28){ // 像素风石墙 / 岩壁
       if(wall){ float rh=m==16?3.2:4.4, row=vW.z/rh; float r=floor(row); float t=hc/(m==16?1.7:2.6)+h1(vec2(r,9.0))*0.7; float id=h1(vec2(floor(t),r)); c*=0.8+0.3*id;
         float e=max(step(0.84,fract(t)), step(0.8,fract(row))); c=mix(c,c*0.58,e); if(fract(row)<0.18 && e<0.5) c*=1.1; if(id>0.88) c=mix(c,vec3(0.38,0.52,0.36),0.45); }
       else { vec2 q=vW.xy/(m==16?1.9:2.6); float o2=mod(floor(q.y),2.0)*0.5; vec2 qi=floor(vec2(q.x+o2,q.y)); float id=h1(qi); c*=0.86+0.22*id; vec2 f=fract(vec2(q.x+o2,q.y)); if(f.x>0.86||f.y>0.86) c*=0.7; }
@@ -327,17 +346,19 @@
       if(wall){ float s1=fract(hc*0.6+h1(vec2(floor(hc*0.8),1.0))*3.0-vW.z*0.05); c=mix(c*0.95,vec3(0.9,0.97,1.0),step(0.86,s1)*0.7); emis=0.4; }
     } else if(m==23){ float a=ns(vW.xy*0.3); c*= a>0.6?1.0:0.95; if(wall) c*=0.9; if(h1(floor(vW.xy*1.5))>0.97) c=vec3(1.0);
     } else if(m==24){ emis=0.55; c*= n.z>0.5?1.2:(abs(n.x)>abs(n.y)?1.0:0.8);
-    } else if(m==25){ c*= wall? (fract(hc*0.5)>0.8?1.15:0.95):1.05; emis=0.15;
+    } else if(m==25){ // 冰与窗玻璃分开：浅层气泡、雾白裂纹与柔和蓝色，不出现窗面的斜反光条。
+      float ice=ns(vW.xy*0.22+vW.z*0.08), vein=abs(sin(vW.x*0.34+vW.y*0.17+ns(vW.xy*0.3)*1.8)); c*=0.92+0.10*ice;
+      c=mix(c,vec3(0.88,0.95,0.97),smoothstep(0.97,0.995,vein)*0.25); emis=0.06;
     } else if(m==26){ // 砖：小块红砖
       float row= wall? vW.z/1.6 : vW.y/0.8; float r=floor(row); float t=(wall?hc:vW.x)/1.4+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r)); c*=0.84+0.24*id; if(fract(t)>0.85||fract(row)>0.8) c=mix(c,vec3(0.78,0.74,0.66)*c.r*1.3,0.55);
     } else if(m==27){ // 茅草
       float t=wall? hc*1.6 : (vW.x+vW.y)*1.2; c*=0.88+0.22*h1(vec2(floor(t),floor(vW.z/2.5))); if(fract(vW.z/2.5)<0.25) c*=0.75; }
     // 第一人称：离得远、一个像素盖住好几格花纹时，花纹（草点、木板缝、石缝、墙纸点……）慢慢淡成底色，不在像素间跳来跳去闪
-    if(uFP.w>0.0 && m!=5 && m!=6 && m!=10){ float wpp=max(length(dFdx(vW)),length(dFdy(vW))); c=mix(c, vC*0.96, smoothstep(0.18,0.6,wpp)); }
+    if(m!=5 && m!=6 && m!=10){ float wpp=max(length(dFdx(vW)),length(dFdy(vW))); c=mix(c, vC*0.98, smoothstep(0.18,0.6,wpp)); }
     // 湖底：水下的东西有一层晃动的光斑（焦散），越深越蓝
-    if(uLake.z>0.0 && !lakeW && vW.z<uLake.w-0.15){ vec2 d=vW.xy-uLake.xy; if(length(d)<uLake.z){ float dep=uLake.w-vW.z, t=uTime;
+    if(inWater){ vec2 d=vW.xy-uLake.xy; if(length(d)<uLake.z){ float dep=uLake.w-vW.z, t=uTime;
       vec2 q=vW.xy*0.9; float k1=ns(q+vec2(t*0.35,t*0.2)), k2=ns(q*1.7-vec2(t*0.25,-t*0.3)); float cs=pow(1.0-abs(k1-k2),10.0);
-      c=mix(c, c*vec3(0.62,0.86,0.92)+vec3(0.02,0.08,0.1), clamp(dep/12.0,0.25,0.85)); c+=cs*vec3(0.55,0.8,0.75)*exp(-dep*0.12)*(n.z>0.3?0.7:0.35); emis=max(emis,0.06); } } // 越深光斑越淡：看得出往下是深的，不像一层瓷砖池底
+      c=mix(c, c*vec3(0.78,0.92,0.96)+vec3(0.01,0.025,0.03), clamp(dep/18.0,0.18,0.5)); c+=cs*vec3(0.35,0.48,0.44)*exp(-dep*0.085)*(n.z>0.3?0.5:0.18); emis=max(emis,0.04); } }
     float nl=max(dot(n,uSun),0.0);
     float sh=1.0; if(uShadow>0.5 && vS.x>0.0&&vS.x<1.0&&vS.y>0.0&&vS.y<1.0){ /* 软阴影：12 个采样点撒成泊松圆盘，边缘柔和（以前是 3×3 的方格） */
       const vec2 PD[12]=vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
@@ -352,26 +373,27 @@
       float upB=max(max(vd(pp+vec3(0.0,0.0,2.5)),vd(pp+vec3(0.0,0.0,5.0))),max(vd(pp+vec3(0.0,0.0,9.0)),vd(pp+vec3(0.0,0.0,15.0)))); skyV=1.0-clamp(upB*1.3,0.0,1.0)*0.42; }
     amb*=aoK*skyV;
     /* 苔藓（0.36）：露天的石头、瓦、木头、树根朝上的那面，一片一片长着苔（世界坐标里的低频花纹，不闪）；屋里的地板头顶有顶（skyV 低）就不长 */
-    if(uPick<0.5 && !lakeW && (m==3||m==16||m==1||m==21||m==2||m==17||m==30) && n.z>0.45 && (uVoxOn>0.5 ? skyV>0.82 : (m==1||m==21))){ float mz=ns(vW.xy*0.32+vec2(vW.z*0.11,0.0))*0.65+ns(vW.xy*1.1)*0.35; float mk=smoothstep(0.5,0.72,mz)*smoothstep(0.45,0.85,n.z)*(m==2||m==17?0.6:0.85);
+    if(uSnow<0.5 && uPick<0.5 && !lakeW && (m==3||m==16||m==1||m==21||m==2||m==17||m==30) && n.z>0.45 && (uVoxOn>0.5 ? skyV>0.82 : (m==1||m==21))){ float mz=ns(vW.xy*0.32+vec2(vW.z*0.11,0.0))*0.65+ns(vW.xy*1.1)*0.35; float mk=smoothstep(0.63,0.8,mz)*smoothstep(0.45,0.85,n.z)*(m==2||m==17?0.3:0.4);
       c=mix(c, mix(vec3(0.36,0.52,0.25), vec3(0.47,0.6,0.3), ns(vW.xy*2.3)), mk); }
     /* 阴暗潮湿的地方也长苔（0.37）：贴着地面的墙脚、水下古城、屋檐和树荫底下、墙角缝里、树干背阴的北面；屋里不长（按每间房的范围判断） */
-    if(uPick<0.5 && !lakeW && n.z>-0.35 && (m==3||m==16||m==28||m==2||m==17||m==30||m==1||m==21||m==26||m==9)){
+    if((uSnow<0.5 || inWater) && uPick<0.5 && !lakeW && n.z>-0.35 && (m==3||m==16||m==28||m==2||m==17||m==30||m==1||m==21||m==26||m==9)){
       bool indoor=false; for(int i=0;i<40;i++){ if(i>=uNRL) break; vec4 a=uRLa[i], b=uRLb[i]; if(vW.z<b.z-0.3||vW.z>b.w+0.3) continue; vec2 d=vW.xy-a.xy;
         if(b.x<0.0){ if(length(d)<-b.x+0.25){ indoor=true; break; } } else { vec2 l=vec2(d.x*a.z+d.y*a.w, -d.x*a.w+d.y*a.z); if(abs(l.x)<b.x+0.25&&abs(l.y)<b.y+0.25){ indoor=true; break; } } }
       if(!indoor){ float gz=vW.z+0.15, damp=(1.0-smoothstep(0.0,4.5,gz))*(m==9?0.45:1.0);
-        if(vW.z<-1.3) damp=m==9?0.6:0.95;
+        if(vW.z<-1.3) damp=(uLake.z>0.0 && length(vW.xy-uLake.xy)<uLake.z)?(m==9?0.45:0.72):0.28;
         if(uVoxOn>0.5) damp=max(damp, (1.0-smoothstep(0.62,0.84,skyV))*0.7+(1.0-smoothstep(0.5,0.85,aoK))*0.45);
         if(m==30) damp=max(damp, 0.22+smoothstep(0.1,0.75,-n.y)*0.6);
         if(n.z>0.6 && (m==2||m==17) && vW.z>-1.3) damp*=0.5; // 走的木地板上少一点
         float mz=ns(vec2(vW.x+vW.y, vW.z*1.3)*0.45)*0.55+ns(vec2(vW.x-vW.y*0.7, vW.z*0.8+vW.x*0.3)*1.3)*0.45; float thr=mix(0.8,0.34,clamp(damp,0.0,1.0));
-        float mk2=smoothstep(thr,thr+0.12,mz)*min(0.92,damp*1.2)*(0.75+0.25*max(n.z,0.0));
+        float mk2=smoothstep(thr+0.11,thr+0.26,mz)*min(0.38,damp*0.5)*(0.75+0.25*max(n.z,0.0));
         c=mix(c, mix(vec3(0.3,0.45,0.22), vec3(0.44,0.57,0.28), ns(vec2(vW.x+vW.y,vW.z)*2.1)), mk2); } }
     float L=nl*sh; vec3 lit;
     if(uCel>0.5){ // 像素画的光：只分三档；亮部偏暖，暗部偏青紫
       float b=L>0.5?1.0:(L>0.18?0.58:0.22); lit=c*(amb*1.05+uSunCol*b); lit*=mix(vec3(0.93,0.95,1.08), vec3(1.05,1.0,0.9), b);
       float lu=dot(lit,vec3(0.3,0.55,0.15)); lit=mix(vec3(lu),lit,0.98); // 天空之城 / 原神：颜色干净饱满，暗面偏蓝而不是发灰
     } else { // 二次元的光：明暗两档之间软软地过渡；暗面偏冷的蓝紫，亮面偏暖
-      float b=smoothstep(0.06,0.34,L); vec3 dark=c*amb*vec3(0.94,0.96,1.07)*1.1, bright=c*(amb+uSunCol*(0.55+0.45*L))*vec3(1.03,1.0,0.95); lit=mix(dark,bright,b); }
+      float b=smoothstep(0.08,0.48,L); vec3 dark=c*amb*vec3(0.94,0.98,1.08)*1.14, bright=c*(amb*0.78+uSunCol*(0.32+0.38*L))*vec3(1.02,1.0,0.97); lit=mix(dark,bright,b);
+      if(m==8 || m==31) lit+=c*uSunCol*pow(max(dot(-n,uSun),0.0),2.0)*0.11*sh; }
     { /* 高光：金属亮、瓦片有一点光泽、石头微微反光（太阳照到的地方才有） */ float ks= m==12?0.42 : (m==1||m==21)?0.13 : (m==3||m==16)?0.05 : 0.0, shin= m==12?42.0 : (m==1||m==21)?26.0 : 12.0;
       if(ks>0.0 && uPick<0.5){ vec3 Hh=normalize(normalize(uSun)+V); lit+=uSunCol*pow(max(dot(n,Hh),0.0),shin)*ks*sh*(1.0-uLit)*aoK; } }
     // 屋里的灯：每间房一盏，开着的时候整间屋子暖暖地亮起来（只照到这间房的范围、这一层的高度里）
@@ -385,21 +407,24 @@
     lit=mix(lit, c*(0.9+0.5*emis), clamp(emis,0.0,1.0));
     if(uPost>0.0){ lit=pow(lit,vec3(0.92)); lit=floor(lit*uPost+0.5)/uPost; } // 像素画：颜色分档，暖一点
     if(uPost<0.5 && uPick<0.5){ // 调色：稍微鲜艳一点；第一人称里物体边上一圈淡淡的天光、远处融进天色（空气感）
-      float lu=dot(lit,vec3(0.3,0.59,0.11)); lit=mix(vec3(lu),lit,0.96); lit=lit*0.94+vec3(0.035,0.035,0.04); /* 原神 / 塞尔达：明亮但柔和，饱和度不往上推；暗部稍微提亮一点，不压得很死 */
+      // 保留亮部颜色：先缓压超亮区域，再调色，避免绿叶和白墙直接截成荧光色。
+      float peak=max(max(lit.r,lit.g),lit.b); if(peak>0.72) lit*= (0.72+0.28*(1.0-exp(-(peak-0.72)/0.28)))/peak;
+      float lu=dot(lit,vec3(0.3,0.59,0.11)); lit=mix(vec3(lu),lit,0.96); lit=lit*0.97+vec3(0.022,0.023,0.027);
       if(uFP.w>0.0){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); vec3 dv=vW-eyeW; float dd=length(dv); vec3 Vd=dv/max(dd,0.001); float rim=pow(1.0-abs(dot(n,Vd)),3.0); lit+=rim*0.08*mix(uSkyBot,vec3(1.0,0.92,0.78),0.5)*(1.0-uLit*0.7)*(1.0-clamp(emis,0.0,1.0));
         float fk=smoothstep(40.0,230.0,dd)*0.55; lit=mix(lit, mix(uSkyBot,uSkyTop,0.2), fk); } }
     /* 水下古城（0.36）：古城在地面底下的水洞里，不吃太阳的阴影，自己有一套光——
        白天阳光从池口透进来（池口正下方一道道光柱更亮）、晚上是淡淡的月光；城中央的浮石发蓝光；人潜下去时头上的探照灯照亮看着的地方；
        远处慢慢融进水色（以前从上面往下看大半被压成深蓝绿，现在看得清） */
-    if(uLake.z>0.0 && !lakeW && vW.z<uLake.w-0.05 && length(vW.xy-uLake.xy)<uLake.z){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); bool under=uFP.w>0.0 && eyeW.z<uLake.w;
-      vec3 sunUW=mix(vec3(0.12,0.18,0.28), vec3(0.3,0.46,0.52), uDay);
+    if(inWater){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); bool under=uFP.w>0.0 && eyeW.z<uLake.w;
+      vec3 sunUW=mix(vec3(0.17,0.23,0.31), vec3(0.43,0.57,0.59), uDay);
       vec2 pc=clamp(vW.xy, uPond.xy, uPond.zw); float dP=length(vW.xy-pc), shaft=uPond.z>uPond.x ? exp(-dP*0.085) : 0.0;
-      vec3 Lw=sunUW*(0.75+0.35*shaft) + mix(vec3(0.3,0.38,0.6), vec3(0.85,0.82,0.7), uDay)*shaft*(0.22+0.25*max(n.z,0.0));
-      float dS=length(vW-uStone); Lw+=vec3(0.3,0.65,0.85)*1.4/(1.0+dS*dS*0.004);
-      if(under){ vec3 Pw=vec3(vW.xy*${MU}, vW.z*${MZ}), dv=Pw-uFP.xyz; float dd=length(dv); vec3 fwd=vec3(cos(uFP2.x)*cos(uFP2.y), sin(uFP2.x)*cos(uFP2.y), sin(uFP2.y)); float cone=smoothstep(0.8,0.96,dot(dv/max(dd,0.01),fwd)); Lw+=vec3(1.0,0.95,0.82)*(0.08+cone*1.3)/(1.0+dd*dd*0.0016); }
+      vec3 Lw=sunUW*(0.85+0.15*shaft) + mix(vec3(0.3,0.38,0.6), vec3(0.75,0.72,0.61), uDay)*shaft*(0.14+0.22*max(n.z,0.0));
+      float dS=length(vW-uStone); Lw+=vec3(0.22,0.39,0.47)*0.65/(1.0+dS*dS*0.006);
+      if(under){ vec3 Pw=vec3(vW.xy*${MU}, vW.z*${MZ}), dv=Pw-uFP.xyz; float dd=length(dv); vec3 fwd=vec3(cos(uFP2.x)*cos(uFP2.y), sin(uFP2.x)*cos(uFP2.y), sin(uFP2.y)); float cone=smoothstep(0.55,0.97,dot(dv/max(dd,0.01),fwd)); Lw+=vec3(0.86,0.84,0.72)*(0.09+cone*0.48)/(1.0+dd*dd*0.0018); }
       lit=c*Lw*(0.7+0.3*aoK) + c*emis*0.8;
-      vec3 deepC=mix(vec3(0.03,0.07,0.14), vec3(0.1,0.34,0.4), uDay); float k=under? smoothstep(10.0,36.0,length(vW-eyeW)) : smoothstep(3.0,26.0,uLake.w-vW.z)*0.8; lit*=mix(1.0,0.55,smoothstep(2.0,24.0,uLake.w-vW.z)); // 越深越暗、越蓝
-      lit=mix(lit, deepC, k*(1.0-clamp(emis,0.0,1.0)*0.5)); }
+      vec3 deepC=mix(vec3(0.035,0.09,0.15), vec3(0.1,0.29,0.34), uDay); float k=under? smoothstep(12.0,46.0,length(vW-eyeW)) : smoothstep(3.0,30.0,uLake.w-vW.z)*0.68; lit*=mix(1.0,0.82,smoothstep(2.0,24.0,uLake.w-vW.z));
+      lit=mix(lit, deepC, k*(1.0-clamp(emis,0.0,1.0)*0.5));
+      float peakUW=max(lit.r,max(lit.g,lit.b)); if(peakUW>0.78) lit*=(0.78+0.2*(1.0-exp(-(peakUW-0.78)/0.2)))/peakUW; }
     if(lakeW){ vec3 Vw=uFP.w>0.0? normalize(uFP.xyz/vec3(${MU},${MU},${MZ})-vW) : normalize(uVd); float fr=pow(1.0-abs(Vw.z),2.0); vec3 eyeW2=uFP.xyz/vec3(${MU},${MU},${MZ}); bool und=uFP.w>0.0 && eyeW2.z<uLake.w; o=vec4(lit, uPick>0.5?1.0:(und?0.3:clamp(0.32+0.5*fr,0.32,0.85))); return; } /* 池水清：正着往下看几乎透明，看得见底下的城 */ // 水是深的：从上面看大半看不透；潜到水下往上看才透亮 // 俯视时更透，看得见水下的古城 // 正着往下看最透，斜着看反光多
     o=vec4(lit,1.0);
   }`;
@@ -423,8 +448,10 @@
     } catch (e) { console.warn('isle3d', e); ok = false; }
     return ok;
   }
+  function release(mesh) { if (mesh && gl) { gl.deleteVertexArray(mesh.vao); mesh.bufs.forEach((b) => gl.deleteBuffer(b)); } }
   function upload(mesh, old) {
-    if (old) { gl.deleteVertexArray(old.vao); old.bufs.forEach((b) => gl.deleteBuffer(b)); }
+    if (!init()) throw new Error('3D 渲染初始化失败，请检查显卡驱动');
+    release(old);
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const bufs = [];
     [[mesh.p, 3], [mesh.n, 3], [mesh.c, 3], [mesh.m, 1], [mesh.w, 1]].forEach(([a, k], i) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0); });
     gl.bindVertexArray(null);
@@ -485,9 +512,10 @@
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(u.uSh, 0);
     if (u.uVoxOn) { const on = !!(voxT && o.vox !== false); gl.uniform1f(u.uVoxOn, on ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, on ? voxT.tex : null); gl.uniform1i(u.uVox, 1); if (on) { gl.uniform3fv(u.uVoxO, voxT.o); gl.uniform3fv(u.uVoxS, voxT.s); } gl.activeTexture(gl.TEXTURE0); }
     if (u.uGP) gl.uniform1f(u.uGP, 0);
+    if (u.uSnow) gl.uniform1f(u.uSnow, o.snow ? 1 : 0);
     if (u.uLake) gl.uniform4fv(u.uLake, o.lake || [0, 0, 0, 0]); if (u.uPond) gl.uniform4fv(u.uPond, o.pond || [0, 0, 0, 0]); if (u.uDay) gl.uniform1f(u.uDay, o.day != null ? o.day : 1); if (u.uStone) gl.uniform3fv(u.uStone, o.stone || [0, 0, -999]); // 湖：圆心、半径、水面高度（水下光斑、发蓝）
     for (const s of scenes) { if (!s) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count); }
-    if (!o.pickAt && !o.mode && u.uGP && (o.fp || o.lake)) { gl.uniform1f(u.uGP, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
+    if (!o.pickAt && !o.mode && u.uGP && (o.fp || o.lake)) { gl.uniform1f(u.uGP, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       for (const s of scenes) { if (!s) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count); }
       gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(u.uGP, 0); }
     /* 第一人称的手（0.33）：真正的 3D 模型，和场景同一套光照阴影；先清掉深度再画，贴着墙也不会戳进墙里 */
@@ -505,5 +533,5 @@
     if (!voxT) { voxT = { tex: gl.createTexture() }; } gl.bindTexture(gl.TEXTURE_3D, voxT.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, nx, ny, nz, 0, gl.RED, gl.UNSIGNED_BYTE, d);
     for (const [k2, v2] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k2, v2);
     gl.bindTexture(gl.TEXTURE_3D, null); voxT.o = [V.u0, V.v0, V.z0]; voxT.s = [nx * 2 * vx, ny * 2 * vx, nz * 2 * vz]; }
-  PP.g3 = { setVox, Mesh, MAT, hex, init, upload, draw, alpha, canvas: () => cv, ok: () => init() };
+  PP.g3 = { setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
 })();

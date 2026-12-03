@@ -2,6 +2,14 @@
 const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonitor, globalShortcut, desktopCapturer } = require('electron');
 const os = require('os');
 const path = require('path');
+// 原生验收必须显式指定绝对路径；测试存档、备份与恢复搜索全部隔离。
+const qaDir = process.env.DESKTOPIA_QA_DIR;
+const qaMode = !!qaDir;
+if (qaMode) {
+  if (!path.isAbsolute(qaDir)) throw new Error('DESKTOPIA_QA_DIR 必须是绝对路径');
+  require('fs').mkdirSync(qaDir, {recursive:true});
+  app.setPath('appData', qaDir);
+}
 // 全局键盘/滚轮监听（可选的原生模块；装不上也不影响其他功能）。只知道“按了键”，不记录按的是什么。
 let uIOhook = null;
 try { ({ uIOhook } = require('uiohook-napi')); } catch (e) { console.warn('uiohook-napi 不可用，打字检测改用系统空闲时间推测'); }
@@ -33,7 +41,7 @@ const keepDir = () => path.join(app.getPath('appData'), 'PixelNest-keep');
 if (process.platform === 'win32') app.setAppUserModelId('com.pixelnest.desktop');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
-let win = null, tray = null, hidden = false;
+let win = null, tray = null, hidden = qaMode;
 let area = null;
 const savePath = () => path.join(app.getPath('userData'), 'save.json');
 
@@ -255,7 +263,7 @@ function buildTray() {
 app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
   createWindow();
-  buildTray();
+  if (!qaMode) buildTray();
 
   // 全局鼠标位置（让宠物的眼睛跟着你，即使鼠标在别的窗口上）
   let lx = null, ly = null;
@@ -268,7 +276,7 @@ app.whenReady().then(() => {
   setInterval(() => { if (win && !hidden) send('idle', powerMonitor.getSystemIdleTime()); }, 700);
 
   // 全局键盘 & 滚轮 → 猫拍键盘 / 过热 / 扒卷纸
-  if (uIOhook) {
+  if (uIOhook && !qaMode) {
     try {
       let lastKey = 0;
       uIOhook.on('keydown', (e) => { const t = Date.now(); if (e && e.keycode === 1) send('hotkey', 'escTap'); if (t - lastKey > 30) { lastKey = t; send('key', 1); } }); // Esc：只“听”不拦截，别的软件照样收到
@@ -281,7 +289,7 @@ app.whenReady().then(() => {
 
   // 全局快捷键：召唤 / 送回所有宠物（故意选了一个平时不会按到的组合）
   try {
-    globalShortcut.register('CommandOrControl+Alt+Shift+P', () => { if (hidden) { setHidden(false); send('hotkey', 'summon'); } else send('hotkey', 'toggle'); });
+    !qaMode && globalShortcut.register('CommandOrControl+Alt+Shift+P', () => { if (hidden) { setHidden(false); send('hotkey', 'summon'); } else send('hotkey', 'toggle'); });
   } catch (e) { console.warn('shortcut', e); }
 
   screen.on('display-metrics-changed', fitToWorkArea);
@@ -309,11 +317,11 @@ app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { keepCopy('quit'); try { uIOhook && uIOhook.stop(); } catch {} try { globalShortcut.unregisterAll(); } catch {} });
 
 // ---------- 检查更新 ----------
-updater.init((st) => { if (installing && st.status === 'error') unhide(); send('update', JSON.parse(JSON.stringify(st))); });
+if (!qaMode) updater.init((st) => { if (installing && st.status === 'error') unhide(); send('update', JSON.parse(JSON.stringify(st))); });
 let installOnQuit = false;
 ipcMain.handle('app-version', () => app.getVersion());
 ipcMain.handle('changelog', () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'changelog.json'), 'utf8')); } catch (e) { return []; } });
-ipcMain.handle('update-check', () => updater.check().then((s) => JSON.parse(JSON.stringify(s))));
+ipcMain.handle('update-check', () => qaMode ? {status:'idle'} : updater.check().then((s) => JSON.parse(JSON.stringify(s))));
 ipcMain.handle('update-download', () => updater.download().then((s) => JSON.parse(JSON.stringify(s))));
 ipcMain.handle('update-install', (_e, later) => { if (later) { installOnQuit = true; return true; } return installNow(true, '你点了立即更新'); });
 ipcMain.handle('update-stop', () => { installOnQuit = false; return updater.stop().then((s) => JSON.parse(JSON.stringify(s))); });
@@ -343,7 +351,7 @@ app.on('will-quit', () => { if (!installing && (installOnQuit || quietOK()) && u
 let escOn = false;
 ipcMain.on('full-mode', (_e, v) => {
   try {
-    if (v && !escOn) { escOn = globalShortcut.register('Escape', () => send('hotkey', 'exitFull')); }
+    if (v && !escOn && !qaMode) { escOn = globalShortcut.register('Escape', () => send('hotkey', 'exitFull')); }
     else if (!v && escOn) { globalShortcut.unregister('Escape'); escOn = false; }
   } catch (e) { console.warn('esc', e); }
 });
@@ -404,7 +412,7 @@ ipcMain.on('focus-win', () => { try { if (win && !win.isDestroyed()) { win.setIg
 ipcMain.on('beat', () => { lastBeat = Date.now(); });
 ipcMain.on('log', (_e, m) => plog('[page]', String(m).slice(0, 2000)));
 ipcMain.handle('get-autostart', () => app.getLoginItemSettings({ name: 'PixelNest' }).openAtLogin);
-ipcMain.on('set-autostart', (_e, v) => app.setLoginItemSettings({ openAtLogin: !!v, name: 'PixelNest' }));
+ipcMain.on('set-autostart', (_e, v) => !qaMode && app.setLoginItemSettings({ openAtLogin: !!v, name: 'PixelNest' }));
 
 // ---------- AI 联动已移除：把以前装进 Claude Code 的钩子悄悄清理掉 ----------
 function cleanupOldHooks() {
@@ -425,10 +433,10 @@ function cleanupOldHooks() {
     fs.writeFileSync(file, JSON.stringify(j, null, 2));
   } catch (e) { console.warn('cleanup hooks', e); }
 }
-app.whenReady().then(() => setTimeout(cleanupOldHooks, 3000));
+app.whenReady().then(() => !qaMode && setTimeout(cleanupOldHooks, 3000));
 // 改名后安装目录变了：开机自启的注册表项还指着旧路径，启动时把它改成现在的路径
 app.whenReady().then(() => setTimeout(() => {
-  if (process.platform !== 'win32' || !app.isPackaged) return;
+  if (qaMode || process.platform !== 'win32' || !app.isPackaged) return;
   try {
     require('child_process').execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'PixelNest'], { windowsHide: true }, (err, out) => {
       if (err || !out) return;

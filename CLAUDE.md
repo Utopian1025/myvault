@@ -1,5 +1,13 @@
 # Desktopia（桌面乌托邦）— 给 Claude Code 的项目说明
 
+## 当前状态：0.43.0 已验收，准备发布（2026-12-03）
+
+- 用户已明确恢复开发；不要再把阶段更新当作停工。美感是最高优先级，地图明确包括地图 UI 和实际 3D 世界布局。
+- 当前工作仓库为 C:/Users/lapmaa/Documents/Codex/Desktopia，远程 Utopian1025/myvault；版本已升至 0.43.0。最终 Windows 包和隔离原生保存重启验收通过，发布状态见 docs/0.43.0-体验验收.md。
+- 本轮技术要点：导航碰撞显式使用站立身高，自动脱困通过 fpMove 分段移动；layoutV10 门道迁移保持 owned；连续跨门保留视角与按键并预热两份场景；淘汰场景时 aquaReset 释放水生态对旧体素的引用。
+- 目的地边界现在按生态区变化：PP.DEST.inside(u,v,pad,id) 的第4参数必须传当前目的地；地图、碰撞、水域和建模共享相同岸线与高度函数。
+- 查看 [体验验收](docs/0.43.0-体验验收.md) 和 scripts/test-*.cjs；以下旧版本结构说明中的 GN144、圆形小地图、layoutV4 等已被本轮实现更新，以代码与本轮记录为准。
+
 一个 Electron 像素桌面宠物：宠物常驻桌面，有极简模式（任务栏上/里）、飞行城堡（3D 等距，可进每个房间，有第一人称）、风景（16 个地方，用地球地图切换）。
 
 ## 和用户合作的约定
@@ -12,6 +20,7 @@
 - **所有项目的经验、资源都放在 GitHub 上**：用户全部项目的索引在 [PROJECTS.md](PROJECTS.md)。每轮做完，把新学到的东西（踩坑、约定、下一步）写回本文件或 `docs/` 并推送，让另一个 AI 只读仓库就能接着做。不要只记在 AI 记忆或聊天里。
 
 ## 发版流程
+本轮增加了版本标签触发：推送 `v版本号` 会运行同一 Windows 构建流程。手动 `workflow_dispatch` 仍保留。几何／模型检查或构建失败时禁止发布。
 0. **先对照 `docs/需求清单.md`**：用户提的每条要求都记在那里，本轮要做的全部打勾才发版（用户说过「之前说的你都记住了改完了吗就发布」）。用户提新要求时马上记进去。
 1. 改 `package.json` 的 `version`，在 `changelog.json` 最前面加一条（`version/date/title/notes[]`，notes 写给用户看的中文）。
 2. 提交并推到 `main`。
@@ -58,7 +67,7 @@
 - 外观：0.28 的「林间白石城」塔楼、`giantTree()`、翅膀都已被 0.29 的古树水城取代；配色见上面「古树水城」那条。
 
 ## 测试方法
-没有单元测试。用 Playwright + Chrome（swiftshader）打开 `renderer/index.html`，在页面里调 `PP.*` 再截图看：
+已有 `scripts/test-*.cjs` 自动回归，`npm run test:geometry` 检查模型、地形和生态采样；浏览器测试使用隔离存档与真实 fpTick。`npm run test:native` 对已打包 Windows 程序做原生 IPC 保存和两次启动检查；通过 `DESKTOPIA_QA_DIR` 指定绝对测试目录，存档、备份、恢复搜索全部隔离，窗口隐藏，禁用全局键盘钩子、自启变更和自动更新。不要在真实玩家存档上测试。用 Playwright + Chrome（swiftshader）打开 `renderer/index.html`，在页面里调 `PP.*` 再截图看：
 - 预置存档：`localStorage['pixelpets.save.v1']`。
 - 进城堡：`PP.setView('isle')`；剖层 `PP.isle.setCut(lv)`；进房间 `PP.isle.setFocus(id)`；第一人称 `PP.isle.fpStart()`；地图弹窗 `PP.modes.showMap()`。
 - 改了城堡布局后，要检查宠物能走到每块菜地、每个门（网格 BFS），并且房间之间不重叠。

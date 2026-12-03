@@ -1,7 +1,9 @@
 name: 打包安装包
 
-# 手动点 “Run workflow”：打包 Windows + macOS；勾上“发布”就会同时发布新版本
+# 手动点 “Run workflow”：打包 Windows；勾上“发布”就会同时发布新版本
 on:
+  push:
+    tags: ['v[0-9]*']
   workflow_dispatch:
     inputs:
       release:
@@ -17,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       npm_config_registry: https://registry.npmjs.org
@@ -29,25 +31,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - name: 几何与模型回归
+        run: npm run test:geometry
       - name: 打包 Windows
         if: runner.os == 'Windows'
         run: npx electron-builder --win --x64 --publish never
-      - name: 打包 macOS
-        if: runner.os == 'macOS'
-        run: npx electron-builder --mac --universal --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: Desktopia-${{ runner.os }}
           path: |
             dist/*.exe
-            dist/*.dmg
           if-no-files-found: error
 
   publish:
     needs: build
-    # macOS 打包机经常排不上队（GitHub 那边机器不够）：只要 Windows 打好了就照常发布，不让 Mac 拖住整个发布
-    if: ${{ !cancelled() && inputs.release }}
+    # 构建与几何检查全部成功后才发布。
+    if: ${{ !cancelled() && needs.build.result == 'success' && (inputs.release || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -65,7 +65,6 @@ jobs:
         run: |
           ls -R out || true
           if ! ls out/*/*.exe >/dev/null 2>&1; then echo "没有 Windows 安装包，不发布"; exit 1; fi
-          ls out/*/*.dmg >/dev/null 2>&1 || echo "::warning::这次 Mac 没打出来（GitHub 的 Mac 打包机没排上），先只发布 Windows"
       - name: 准备发布文件（英文文件名、算 SHA-256、切块）
         run: node scripts/publish.js prepare out
       - name: 发布到 GitHub Releases

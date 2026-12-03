@@ -544,6 +544,9 @@ body.isle .seedpick, body.isle .furnbar { zoom: var(--isk, 1); }
 .cutbar.fphud > button small { font-size: 10px; line-height: 1; color: rgba(255, 255, 255, .92); text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
 .cutbar.fphud > button:hover i { transform: scale(1.08); background: rgba(40, 46, 64, .75); }
 .cutbar.fphud > button.on i { background: rgba(236, 196, 110, .9); color: #2a2030; }
+.cutbar.fphud > button[data-a="map"] i { background: #f6f7ec; border: 1px solid #cbd3ba; color: #788b64; box-shadow: 0 3px 10px rgba(54, 70, 41, .12); border-radius: 11px; }
+.cutbar.fphud > button[data-a="map"].on i { background: #81956f; color: #fffdf4; border-color: #81956f; }
+.cutbar.fphud > button[data-a="map"] small { color: #657654; text-shadow: 0 1px 3px #fffef4; }
 .cutbar.fphud > button.primary { background: none; }
 .cutbar.fphud > button.primary i { background: rgba(120, 40, 40, .6); }
 .cutbar.fphud .fpmenu { left: auto; right: 0; top: calc(100% + 6px); width: 360px; border-radius: 12px; background: rgba(252, 248, 238, .97); border: 1.5px solid rgba(160, 130, 80, .7); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); padding: 10px 12px; }
@@ -606,16 +609,54 @@ body.fpon .hud, body.fpon .orb, body.fpon .dock, body.fpon .sdock, body.fpon .pe
 .potcard .pc-st { margin: 6px 0 10px; padding-left: 18px; line-height: 1.8; }
 .potcard .bad { color: #c8503a; }
 
-/* 伙伴状态栏（0.36）：城堡画面上方，每个伙伴一行 */
-.petbar { position: fixed; z-index: 44; transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; border-radius: 10px; background: rgba(28, 30, 44, .62); color: #fff8e8; font-size: 11px; pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, .2); max-width: min(96vw, 720px); }
-.petbar .prow { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.petbar .prow b { min-width: 3em; } .petbar .prow small { opacity: .7; }
-.petbar .prow span { display: inline-flex; align-items: center; gap: 2px; }
-.petbar .pbar { display: inline-block; width: 38px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .2); overflow: hidden; }
-.petbar .pbar > i { display: block; height: 100%; border-radius: 3px; }
-.petbar button { font-size: 10px; padding: 0 6px; height: 18px; border-radius: 9px; }
-.petbar em { font-style: normal; opacity: .9; overflow: hidden; text-overflow: ellipsis; max-width: 30em; }
-.petbar em.no { color: #ffd0a0; } .petbar em.ok { color: #c8f0c0; }
+/* 伙伴卡片：暖白纸面、苔绿刻度与淡金细边，避免遮住场景。 */
+.petbar { position: fixed; z-index: 44; transform: translateX(-50%); padding: 11px 14px 10px; border: 1px solid rgba(219, 199, 159, .85); border-radius: 17px; background: linear-gradient(150deg, rgba(255, 252, 240, .96), rgba(241, 241, 222, .94)); color: #3b493d; box-shadow: 0 6px 22px rgba(35, 49, 34, .16), inset 0 1px 0 #fffdf4; font: 12px/1.4 "Microsoft YaHei", "PingFang SC", sans-serif; -webkit-font-smoothing: antialiased; pointer-events: auto; }
+.petbar svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.petcard-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.petcard-emblem { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid #cfbc90; border-radius: 50%; color: #7b8555; background: #faf8e9; box-shadow: inset 0 0 0 3px #f0edda; }
+.petcard-emblem svg { width: 25px; height: 25px; }
+.petcard-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.petcard-name > b { font-size: 15px; font-weight: 600; letter-spacing: .04em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.petcard-name > span { font-size: 10px; color: #7d8472; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.petcard-name i { font-style: normal; margin-left: 8px; color: #a18b60; }
+.petcard-switch { display: flex; align-items: center; gap: 2px; }
+.petcard-switch small { color: #8b947e; font-size: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.petbar button { border: 0; box-shadow: none; color: #6d7e62; background: transparent; font: inherit; padding: 0; border-radius: 7px; flex: 0 0 auto; transition: background .15s; }
+.petbar button:hover:not(:disabled) { background: #e4e8d5; }
+.petbar button:active:not(:disabled) { transform: none; background: #d9dfc9; }
+.petbar button:focus-visible { outline: 2px solid #8d9d6f; outline-offset: 2px; }
+.petcard-switch button, .petbar .petcard-fold { width: 24px; height: 27px; font-size: 19px; line-height: 1; }
+.petbar .petcard-fold { color: #9a9e88; font-size: 15px; }
+.petcard-needs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-top: 11px; }
+.petmetric { --meter: #92a87a; min-width: 0; }
+.petmetric:nth-child(2) { --meter: #84aeb0; } .petmetric:nth-child(3) { --meter: #bba66e; } .petmetric:nth-child(4) { --meter: #bc9a92; }
+.petmetric-label { display: flex; align-items: center; gap: 3px; color: #7f8a72; font-size: 11px; }
+.petmetric-label svg { width: 13px; height: 13px; }
+.petmetric-label b { margin-left: auto; font-size: 12px; color: #59634f; font-variant-numeric: tabular-nums; font-weight: 500; }
+.petmeter { display: block; height: 3px; background: #e1e5d6; border-radius: 3px; margin-top: 5px; overflow: hidden; }
+.petmeter > i { display: block; height: 100%; border-radius: inherit; background: var(--meter); }
+.petmetric.warn { --meter: #bf9c64; } .petmetric.low { --meter: #bf826a; } .petmetric.low b { color: #a66d55; }
+.petcard-foot { margin-top: 11px; padding-top: 8px; border-top: 1px solid rgba(167, 167, 134, .23); display: flex; align-items: center; gap: 8px; }
+.petcard-status { color: #7b866c; font-size: 11px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.petcard-status > i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #96ab77; margin: 0 6px 1px 0; }
+.petcard-status.warn { color: #a1815b; } .petcard-status.warn > i { background: #bc9567; }
+.petbar .petcard-feed { font-size: 11px; line-height: 22px; padding: 0 9px; background: #e7ebd9; color: #65734f; border: 1px solid #d5dcc3; border-radius: 11px; }
+.petbar .petcard-quickfeed { display: none; width: 24px; height: 25px; font-size: 18px; }
+.petbar.is-folded .petcard-quickfeed { display: block; }
+.petcard-feed span { margin-left: 6px; color: #98a17f; }
+.petbar.is-folded { padding-top: 8px; padding-bottom: 8px; }
+.petbar.is-folded .petcard-foot { display: none; }
+.petbar.is-folded .petcard-needs { margin-top: 6px; gap: 10px; }
+.petbar.is-folded .petmetric-label span, .petbar.is-folded .petcard-name > span { display: none; }
+.petbar.is-folded .petcard-emblem { width: 28px; height: 28px; }
+.petbar.is-folded .petcard-name > b { font-size: 12px; }
+.petbar.is-compact { border-radius: 12px; padding: 7px 9px; }
+.petbar.is-compact .petcard-head { gap: 4px; }
+.petbar.is-compact .petcard-emblem { display: none; }
+.petbar.is-compact .petcard-switch small { display: none; }
+.petbar.is-compact .petcard-switch button { width: 19px; }
+.petbar.is-compact .petcard-fold { display: none; }
+.petbar.is-compact .petcard-needs { gap: 7px; }
 .shrinepop .wishform { display: flex; gap: 4px; padding: 4px 6px; } .shrinepop .wishin { flex: 1; min-width: 160px; }
 .shrinepop .wishrow { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 6px; font-size: 12px; }
 .shrinepop .sp-sub { padding: 4px 6px 0; font-size: 11px; color: var(--muted); }

@@ -3,13 +3,25 @@
 // 走过去摸一摸就能学会那门本事（浮岛文明的知识）；脚下一扇跟浮岛同款的门，推开就回浮岛。
 (function () {
   const PP = (window.PP = window.PP || {});
-  const g3 = PP.g3, Mesh = g3.Mesh, M = g3.MAT;
+  const g3 = PP.g3, Mesh = g3.Mesh, M = g3.MAT, ROCK = M.rock != null ? M.rock : M.prock;
   const H = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
   const sm = (t) => t * t * (3 - 2 * t);
   function vn(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = sm(x - xi), yf = sm(y - yi), a = H(xi + s, yi), b = H(xi + 1 + s, yi), c = H(xi + s, yi + 1), d = H(xi + 1 + s, yi + 1); return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf; }
   const fbm = (x, y, s, o = 4) => { let v = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { v += vn(x * f, y * f, s + i * 17) * a; a *= 0.5; f *= 2; } return v / 0.9375; };
   const C0 = [24, 24], RAD = 25;
   const GATE = { u: 24, v: 47.2 }, SPAWN = { u: 24, v: 43.5, yaw: -Math.PI / 2 }, LMK = { u: 30, v: 28 };
+  // 路一直通到地标前院；植物和石头也使用这条线留出通道。
+  const TRAIL = [[24, 46], [24, 41], [22.5, 37], [24, 34.5], [30, 34]];
+  function trailAt(u, v) {
+    let best = { d: Infinity, u, v };
+    for (let i = 1; i < TRAIL.length; i++) {
+      const a = TRAIL[i - 1], b = TRAIL[i], dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((u - a[0]) * dx + (v - a[1]) * dy) / (dx * dx + dy * dy)));
+      const x = a[0] + dx * t, y = a[1] + dy * t, d = Math.hypot(u - x, v - y);
+      if (d < best.d) best = { d, u: x, v: y };
+    }
+    return best;
+  }
   const PK = { gate: 201, lmk: 202 };
   const N = (k) => ({ forest: '温带森林', jungle: '热带雨林', meadow: '温带草原', savanna: '稀树草原', desert: '沙漠', farm: '农场', lake: '湖泊湿地', beach: '海岸', sea: '珊瑚礁', mountain: '高山', cave: '洞穴', snow: '北极冰原', antarctic: '南极', academy: '魔法学院', undergrove: '地底森林' })[k] || k;
   /* 每个地方：地面的颜色、地形怎么起伏、水在哪、长什么、住着什么、地标是什么 */
@@ -17,42 +29,178 @@
     forest: { top: ['#6a9a4e', '#5e8e46', '#7aa458'], soil: '#7a6a4a', h: (u, v) => fbm(u / 14, v / 14, 3) * 3.2, wl: null, trees: [['oak', 0.55], ['birch', 0.2], ['pine', 0.25]], dens: 0.022, under: ['fern', 'mush', 'bush', 'flower'], lmk: 'cabin', know: 'smoke', fauna: ['bird', 'fly'] },
     jungle: { top: ['#4e8a3a', '#5a9a42', '#3e7a34'], soil: '#5a4a32', h: (u, v) => fbm(u / 11, v / 11, 5) * 3.5 + 0.6 - Math.max(0, 2.6 - Math.abs(v - 24 - Math.sin(u * 0.25) * 4)) * 0.9, wl: -0.2, wet: (u, v) => Math.abs(v - 24 - Math.sin(u * 0.25) * 4) < 2.2, trees: [['jungle', 0.6], ['palm', 0.4]], dens: 0.022, under: ['fern', 'bigleaf', 'flower'], lmk: 'jars', know: 'ferment', fauna: ['bird', 'fly', 'frog'] },
     meadow: { top: ['#86b45e', '#7aa854', '#94bc68'], soil: '#7a6a4a', h: (u, v) => fbm(u / 18, v / 18, 7) * 2.4, wl: null, trees: [['oak', 0.7], ['birch', 0.3]], dens: 0.008, under: ['flower', 'flower', 'grass'], lmk: 'strips', know: 'rotation', fauna: ['fly', 'bird'] },
-    savanna: { top: ['#c8b060', '#bca456', '#d4bc70'], soil: '#a07a4a', h: (u, v) => fbm(u / 20, v / 20, 9) * 1.4, wl: null, trees: [['acacia', 1]], dens: 0.01, under: ['grass', 'grass'], lmk: 'cistern', know: 'cistern', fauna: ['bird'] },
-    desert: { top: ['#d4b07a', '#caa46e', '#dcbc88'], soil: '#c09a60', h: (u, v) => (Math.sin(u * 0.3 + v * 0.12) * 0.5 + 0.5) * 2.6 + fbm(u / 9, v / 9, 11) * 1.2 - Math.max(0, 4.5 - Math.hypot(u - 15, v - 18)) * 1.0, wl: -0.3, wet: (u, v) => Math.hypot(u - 15, v - 18) < 3.6, trees: [['cactus', 0.7], ['palm', 0.3]], dens: 0.012, under: ['rock'], lmk: 'pots', know: 'pottery', fauna: ['bird'] },
+    savanna: { top: ['#c8b060', '#bca456', '#d4bc70'], soil: '#a07a4a', h: (u, v) => fbm(u / 20, v / 20, 9) * 1.4, wl: null, trees: [['acacia', 1]], dens: 0.006, under: ['grass', 'grass'], lmk: 'cistern', know: 'cistern', fauna: ['bird'] },
+    desert: { top: ['#d4b07a', '#caa46e', '#dcbc88'], soil: '#c09a60', h: (u, v) => (Math.sin(u * 0.3 + v * 0.12) * 0.5 + 0.5) * 2.6 + fbm(u / 9, v / 9, 11) * 1.2 - Math.max(0, 6.5 - Math.hypot(u - 15, v - 18)) * 0.9, wl: -0.3, wet: (u, v) => Math.hypot(u - 15, v - 18) < 5.5, trees: [['cactus', 0.7], ['palm', 0.3]], dens: 0.012, under: ['rock'], lmk: 'pots', know: 'pottery', fauna: ['bird'] },
     farm: { top: ['#7aa850', '#86b45a', '#6e9e48'], soil: '#7a5a3a', h: (u, v) => fbm(u / 20, v / 20, 13) * 1.0, wl: null, trees: [['oak', 1]], dens: 0.006, under: ['grass', 'flower'], lmk: 'barn', know: 'compost', fauna: ['bird', 'fly'], fields: true },
     lake: { top: ['#6e9e52', '#7aa85a', '#629448'], soil: '#6a5a40', h: (u, v) => fbm(u / 15, v / 15, 15) * 2 + 0.8 - Math.max(0, 10 - Math.hypot(u - 22, v - 22)) * 0.45, wl: 0.2, wet: () => true, trees: [['birch', 0.5], ['oak', 0.3], ['pine', 0.2]], dens: 0.025, under: ['reed', 'grass', 'flower'], lmk: 'hatch', know: 'stocking', fauna: ['duck', 'frog', 'fish', 'fly'] },
     beach: { top: ['#d4c090', '#cab486', '#dcc898'], soil: '#c8b080', h: (u, v) => fbm(u / 16, v / 16, 17) * 1.6 + (v - 24) * 0.12 + 1.0, wl: 0.4, wet: () => true, trees: [['palm', 1]], dens: 0.015, under: ['grass', 'rock'], lmk: 'saltpan', know: 'salt', fauna: ['crab', 'bird', 'fish'] },
     sea: { top: ['#d8c698', '#cebc8c', '#e0d0a4'], soil: '#c8b080', h: (u, v) => 2.2 - Math.hypot(u - 26, v - 26) * 0.16 + fbm(u / 10, v / 10, 19) * 0.8, wl: 0.4, wet: () => true, trees: [['palm', 1]], dens: 0.01, under: ['rock'], lmk: 'drying', know: 'drying', fauna: ['crab', 'fish', 'turtle'], coral: true },
     mountain: { top: ['#7a9a5a', '#6e8e52', '#8aa462'], soil: '#7a7066', h: (u, v) => Math.pow(fbm(u / 12, v / 12, 21), 1.6) * 9 + Math.max(0, 16 - Math.hypot(u - 18, v - 14)) * 0.55, wl: null, snowAbove: 9, trees: [['pine', 1]], dens: 0.02, under: ['rock', 'grass'], lmk: 'mill', know: 'mill', fauna: ['bird'] },
-    cave: { top: ['#8a8070', '#7a7062', '#968a78'], soil: '#6a6052', h: (u, v) => fbm(u / 10, v / 10, 23) * 2.5, wl: null, trees: [['pine', 1]], dens: 0.008, under: ['rock', 'rock', 'mush'], lmk: 'kiln', know: 'pottery', fauna: ['bird'], arch: true },
+    cave: { top: ['#8a8070', '#7a7062', '#968a78'], soil: '#6a6052', h: (u, v) => fbm(u / 10, v / 10, 23) * 2.5, wl: null, trees: [], dens: 0, under: ['rock', 'rock', 'mush'], lmk: 'kiln', know: 'pottery', fauna: [], arch: true },
     snow: { top: ['#eef4fa', '#e4ecf4', '#f6faff'], soil: '#b8c4d0', h: (u, v) => fbm(u / 14, v / 14, 25) * 2.4 + 0.4 - Math.max(0, 5 - Math.hypot(u - 32, v - 18)) * 0.6, wl: 0.0, wet: (u, v) => Math.hypot(u - 32, v - 18) < 4.5, ice: true, trees: [['pine', 1]], dens: 0.014, under: ['rock'], lmk: 'icehouse', know: 'icehouse', fauna: ['bird'], snowy: true },
     antarctic: { top: ['#f4f8fc', '#eaf2f8', '#ffffff'], soil: '#c8d4e0', h: (u, v) => fbm(u / 12, v / 12, 27) * 3 - Math.max(0, 15 - v) * 0.45, wl: 0.3, wet: (u, v) => v < 14, ice: true, trees: [], dens: 0, under: ['rock'], lmk: 'icehouse', know: 'icehouse', fauna: ['bird'], snowy: true },
     academy: { top: ['#7aa858', '#86b462', '#6e9e50'], soil: '#7a6a4a', h: (u, v) => fbm(u / 18, v / 18, 29) * 1.5, wl: null, trees: [['oak', 0.6], ['pine', 0.4]], dens: 0.012, under: ['flower', 'bush'], lmk: 'tower', know: 'almanac', fauna: ['bird', 'fly'] },
     undergrove: { top: ['#4a5a3e', '#3e4e36', '#56664a'], soil: '#3a3028', h: (u, v) => fbm(u / 12, v / 12, 31) * 2.2, wl: null, trees: [['shroom', 1]], dens: 0.04, under: ['mush', 'fern', 'glow'], lmk: 'logs', know: 'logshroom', fauna: ['glowfly'], dark: true },
   };
   const LIST = Object.keys(B);
-  const rad = (t) => RAD + (fbm(Math.cos(t) * 2 + 5, Math.sin(t) * 2 + 5, 41) - 0.5) * 5;
-  const inside = (u, v, pad = 0) => { const du = u - C0[0], dv = v - C0[1]; return Math.hypot(du, dv) < rad(Math.atan2(dv, du)) - pad; };
-  function hAt(id, u, v) { const b = B[id]; let h = b.h(u, v); const fl = (cx, cy, r, z) => { const d = Math.hypot(u - cx, v - cy); if (d < r) { const k = sm(Math.min(1, d / r)); h = z + (h - z) * k; } }; fl(GATE.u, GATE.v - 1.5, 6, 0.6); fl(LMK.u, LMK.v, 6, Math.max(b.wl != null ? b.wl + 0.4 : 0, 0.6)); if (b.wl != null && h < b.wl + 0.15) h = h < b.wl ? b.wl - 0.3 - (b.wl - h) * 0.7 : b.wl + 0.15 + (h - b.wl - 0.15) * 0.4; /* 水边：低于水面的往下挖成水底，岸边压平一点 */ return h; }
+  const waterBounds = (id) => {
+    const b = B[id]; if (!b || b.wl == null) return null;
+    const bounds = {lake:[22, 22, 10], desert:[15, 18, 5.5], snow:[32, 18, 4.5]};
+    return [...(bounds[id] || [24, 24, 27]), b.wl];
+  };
+  // 北侧岬角与侧湾按生态区变化；南侧门区保持完整，避免构图改变截断回程。
+  const coastRadius = (t, id='forest') => {
+    const seed=Math.max(0,LIST.indexOf(id)), phase=seed*0.73;
+    const mask=sm(Math.max(0,Math.min(1,(0.65-Math.sin(t))/1.2)));
+    const shape=2.4*Math.sin(t*2+phase)+1.6*Math.sin(t*3-phase*.6);
+    return Math.min(28.4,RAD+(fbm(Math.cos(t)*2+5,Math.sin(t)*2+5,41)-.5)*3+mask*shape);
+  };
+  const inside = (u, v, pad = 0, id = 'forest') => { const du = u - C0[0], dv = v - C0[1]; return Math.hypot(du, dv) < coastRadius(Math.atan2(dv, du), id) - pad; };
+  function hAt(id, u, v) {
+    const b = B[id] || B.forest, floor = Math.max(b.wl != null ? b.wl + 0.65 : 0, 0.6);
+    const base = (x, y) => {
+      let z = b.h(x, y);
+      // 远侧山脊形成前中后景，坡面平滑衔接；水域保持原有盆地与生态。
+      const ridge={forest:4.2,meadow:2.2,savanna:2.6,farm:1.8,mountain:7,cave:4.5,academy:3.4,undergrove:3.8}[id]||0;
+      const r=Math.hypot((x-11)/1.1,y-17)/13;
+      if(r<1)z+=ridge*Math.pow(1-r*r,2);
+      const flatten = (cx, cy, inner, outer, top) => {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < outer) z = top + (z - top) * sm(Math.max(0, (d - inner) / (outer - inner)));
+      };
+      flatten(GATE.u, GATE.v - 1.5, 2.8, 6.5, floor);
+      flatten(LMK.u, LMK.v, 5.4, 8.8, floor);
+      return z;
+    };
+    let z = base(u, v);
+    const p = trailAt(u, v);
+    if (p.d < 2.5) {
+      const road = Math.max(floor, base(p.u, p.v)), k = sm(Math.max(0, (p.d - 1.15) / 1.35));
+      z = road + (z - road) * k;
+    }
+    // 深水区容得下遗迹和鱼群，浅岸仍然平缓连续，水线处连斜率也不跳变。
+    if (['lake', 'beach', 'sea'].includes(id) && z < b.wl) {
+      const depth = b.wl - z;
+      z -= 6 * sm(Math.min(1, depth / 1.8));
+    }
+    return z;
+  }
+  const mix = (a, b, t) => {
+    const aa = parseInt(a.slice(1), 16), bb = parseInt(b.slice(1), 16);
+    return '#' + [16, 8, 0].map((s) => Math.round(((aa >> s) & 255) * (1 - t) + ((bb >> s) & 255) * t).toString(16).padStart(2, '0')).join('');
+  };
   const shade = (c, k) => { const n = parseInt(c.slice(1), 16), f = (x) => Math.max(0, Math.min(255, Math.round(x * k))); return '#' + [f(n >> 16 & 255), f(n >> 8 & 255), f(n & 255)].map((x) => x.toString(16).padStart(2, '0')).join(''); };
   /* ---------- 植物 ---------- */
+  // 目的地会同时出现整片森林。用有光滑法线的叶簇保住轮廓和枝叶层次，
+  // 不按每片叶子铺满树冠（主岛的近景树模板一棵就可能有数万三角面）。
+  function canopy(m, u, v, z, r, rz, cols, count, seed) {
+    const sw0 = m.sway, lobes = r > 1.5 ? 3 : 1; m.sway = 0.35;
+    for (let k = 0; k < lobes; k++) {
+      const a = k * 2.4 + H(seed, k), d = lobes > 1 && k ? r * 0.42 : 0;
+      const x = u + Math.cos(a) * d, y = v + Math.sin(a) * d, zz = z + (k ? (H(seed, k + 3) - 0.5) * rz * 0.5 : rz * 0.18);
+      const rr = r * (lobes > 1 ? (k ? 0.68 : 0.75) : 1), hh = rz * (lobes > 1 ? 0.8 : 1), color = mix(cols[k % cols.length], '#a4af8d', 0.12);
+      const point = (i, j) => {
+        const t = i * Math.PI / 6, a2 = j * Math.PI / 6, f = 1 + Math.sin(j * 2.3 + seed) * Math.sin(t) * 0.085;
+        const q = [x + Math.sin(t) * Math.cos(a2) * rr * f, y + Math.sin(t) * Math.sin(a2) * rr * f, zz + Math.cos(t) * hh];
+        const nn = [(q[0] - x) / (rr * rr * 2.83), (q[1] - y) / (rr * rr * 2.83), (q[2] - zz) / (hh * hh * 1.155)], len = Math.hypot(...nn) || 1;
+        return { q, n: nn.map((n) => n / len), c: shade(color, 0.94 + Math.max(0, Math.cos(t)) * 0.08) };
+      };
+      const tri = (a2, b2, c2) => m.triN(a2.q, b2.q, c2.q, a2.n, b2.n, c2.n, a2.c, b2.c, c2.c, M.leaf);
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 12; j++) { const a2 = point(i, j), b2 = point(i + 1, j), c2 = point(i + 1, j + 1), d2 = point(i, j + 1); if (i < 5) tri(a2, b2, c2); if (i > 0) tri(a2, c2, d2); }
+      const nf0 = m.nFn;
+      m.nFn = (q) => { const n = [(q[0] - x) / (rr * rr * 2.83), (q[1] - y) / (rr * rr * 2.83), (q[2] - zz) / (hh * hh * 1.155) + 0.08], l = Math.hypot(...n) || 1; return n.map((c) => c / l); };
+      const leaves = r > 1.5 ? 22 : 8;
+      for (let j = 0; j < leaves; j++) {
+        const a2 = j * 2.4 + seed, t = Math.acos(1 - 1.72 * (j + 0.5) / leaves), f = 1 + H(seed, j + 80) * 0.07;
+        m.leaf([x + Math.cos(a2) * Math.sin(t) * rr * f, y + Math.sin(a2) * Math.sin(t) * rr * f, zz + Math.cos(t) * hh * f], a2, 0.15 + Math.cos(t) * 0.4, Math.min(0.8, r * 0.4), shade(color, 0.96 + H(seed, j + 90) * 0.08), 0.35);
+      }
+      m.nFn = nf0;
+    }
+    m.sway = sw0;
+  }
   function palm(m, u, v, z, h, sd) { let x = u, y = v; const lean = (H(sd, 1) - 0.5) * 0.25, a0 = H(sd, 2) * 6.28; for (let i = 0; i < 6; i++) { const nx = u + Math.cos(a0) * lean * (i + 1) * h * 0.15, ny = v + Math.sin(a0) * lean * (i + 1) * h * 0.15; m.stem([x, y, z + h * i / 6], [nx, ny, z + h * (i + 1) / 6], 0.28 - i * 0.025, 0.26 - i * 0.025, i % 2 ? '#8a7050' : '#7a6044', M.bark != null ? M.bark : M.plank, 8); x = nx; y = ny; }
-    const top = [x, y, z + h], sw0 = m.sway; m.sway = 0.4; for (let k = 0; k < 8; k++) { const a = k * 0.785 + H(sd, k) * 0.3, L = h * 0.42; let p = top; for (let j = 1; j <= 5; j++) { const t = j / 5, q = [top[0] + Math.cos(a) * L * t, top[1] + Math.sin(a) * L * t, top[2] + Math.sin(t * 2.4) * 1.3 - t * t * 2.2]; const w = 0.55 * Math.sin(t * 3.1) + 0.1, nx = -Math.sin(a) * w, ny = Math.cos(a) * w; m.quad([p[0] - nx, p[1] - ny, p[2]], [p[0] + nx, p[1] + ny, p[2]], [q[0] + nx, q[1] + ny, q[2]], [q[0] - nx, q[1] - ny, q[2]], j % 2 ? '#5a9a3e' : '#4e8a36', M.leaf); p = q; } }
+    const top = [x, y, z + h], sw0 = m.sway; m.sway = 0.4;
+    for (let k = 0; k < 8; k++) {
+      const a = k * 0.785 + H(sd, k) * 0.3, len = h * (0.34 + H(sd, k + 10) * 0.06); let p = top;
+      for (let j = 1; j <= 7; j++) {
+        const t = j / 7, q = [top[0] + Math.cos(a) * len * t, top[1] + Math.sin(a) * len * t, top[2] + Math.sin(t * 2.4) * 2.1 - t * t * 3.8];
+        m.stem(p, q, 0.035, 0.018, '#9b9b69', M.leaf, 3);
+        for (const sg of [-1, 1]) {
+          const aa = a + sg * 0.9, leafLen = (0.75 + Math.sin(t * Math.PI) * 0.65) * (1 - t * 0.5), ex = q[0] + Math.cos(aa) * leafLen * 0.55, ey = q[1] + Math.sin(aa) * leafLen * 0.55;
+          m.leaf([ex, ey, q[2] - 0.12], aa, -0.18 - t * 0.25, leafLen, k % 2 ? '#7c9b6e' : '#6c8d61', 0.4);
+        }
+        p = q;
+      }
+    }
     for (let k = 0; k < 4; k++) m.ball(top[0] + Math.cos(k * 1.6) * 0.3, top[1] + Math.sin(k * 1.6) * 0.3, top[2] - 0.4, 0.22, 0.22, '#7a5a30', M.flat, 4, 7); m.sway = sw0; }
-  function acacia(m, u, v, z, h, sd) { m.stem([u, v, z], [u + 0.4, v, z + h * 0.55], 0.35, 0.22, '#6a5038', M.plank, 8); for (let k = 0; k < 3; k++) { const a = k * 2.1 + H(sd, k), e = [u + 0.4 + Math.cos(a) * h * 0.3, v + Math.sin(a) * h * 0.3, z + h * 0.85]; m.stem([u + 0.4, v, z + h * 0.55], e, 0.18, 0.08, '#6a5038', M.plank, 6); } m.foliage(u + 0.4, v, z + h * 0.95, h * 0.55, h * 0.12, ['#7a9a3e', '#6a8a36', '#8aa446'], 60, sd, 0.6); }
+  function acacia(m, u, v, z, h, sd) { m.stem([u, v, z], [u + 0.4, v, z + h * 0.55], 0.35, 0.22, '#6a5038', M.plank, 8); for (let k = 0; k < 3; k++) { const a = k * 2.1 + H(sd, k), e = [u + 0.4 + Math.cos(a) * h * 0.3, v + Math.sin(a) * h * 0.3, z + h * 0.85]; m.stem([u + 0.4, v, z + h * 0.55], e, 0.18, 0.08, '#6a5038', M.plank, 6); } canopy(m, u + 0.4, v, z + h * 0.95, h * 0.32, h * 0.23, ['#839461', '#738758', '#93a16e'], 60, sd, 0.6); }
   function cactus(m, u, v, z, h, sd) { const col = '#5a8a4a', mt = M.grass; m.cyl(u, v, z, z + h, 0.38, 0.34, col, mt, 10); m.ball(u, v, z + h, 0.34, 0.3, col, mt, 4, 10); for (const sg of [-1, 1]) { if (H(sd, sg + 3) < 0.35) continue; const zz = z + h * (0.35 + H(sd, sg) * 0.25), x = u + sg * 0.75; m.box(Math.min(u, x) - 0.15, v - 0.15, zz - 0.15, Math.max(u, x) + 0.15, v + 0.15, zz + 0.15, col, mt); m.cyl(x, v, zz, zz + h * 0.35, 0.25, 0.22, col, mt, 8); m.ball(x, v, zz + h * 0.35, 0.22, 0.2, col, mt, 4, 8); } if (H(sd, 9) < 0.4) m.ball(u, v, z + h + 0.3, 0.14, 0.12, '#f08aa8', M.flat, 4, 8); }
-  function jungleTree(m, u, v, z, h, sd) { m.stem([u, v, z - 0.3], [u + 0.3, v, z + h * 0.8], 0.6, 0.3, '#6a5a44', M.bark != null ? M.bark : M.plank, 10); for (let k = 0; k < 5; k++) { const a = k * 1.25 + H(sd, k); m.stem([u, v, z], [u + Math.cos(a) * 1.6, v + Math.sin(a) * 1.6, z - 0.2], 0.25, 0.08, '#6a5a44', M.plank, 6); } for (let k = 0; k < 3; k++) { const a = k * 2.1 + H(sd, k + 5), r = h * 0.18; m.foliage(u + 0.3 + Math.cos(a) * r, v + Math.sin(a) * r, z + h * (0.8 + k * 0.05), h * 0.3, h * 0.16, ['#3e7a34', '#4e8a3a', '#2e6a2e'], 50, sd + k, 0.75); } const sw0 = m.sway; m.sway = 0.6; for (let k = 0; k < 4; k++) { const a = H(sd, k + 20) * 6.28, x = u + Math.cos(a) * h * 0.25, y = v + Math.sin(a) * h * 0.25; m.stem([x, y, z + h * 0.75], [x, y, z + 1.5], 0.03, 0.02, '#4a7a34', M.leaf, 4); } m.sway = sw0; }
-  function shroom(m, u, v, z, h, sd) { const cols = [['#c84a6a', '#f0e0e8'], ['#6a8ad8', '#d8e4ff'], ['#d8a83a', '#fff0c8']][Math.floor(H(sd, 1) * 3)]; m.cyl(u, v, z, z + h, 0.35, 0.28, '#e8e0d0', M.flat, 10); m.ball(u, v, z + h, h * 0.45, h * 0.2, cols[0], M.glow, 6, 14, 0, sd, true); for (let k = 0; k < 6; k++) { const a = k * 1.05; m.ball(u + Math.cos(a) * h * 0.28, v + Math.sin(a) * h * 0.28, z + h + h * 0.1, 0.12, 0.06, cols[1], M.flat, 3, 6); } }
-  function tree(m, o, sp, u, v, z, h, sd) { if (sp === 'palm') return palm(m, u, v, z, h, sd); if (sp === 'acacia') return acacia(m, u, v, z, h, sd); if (sp === 'cactus') return cactus(m, u, v, z, h * 0.35, sd); if (sp === 'jungle') return jungleTree(m, u, v, z, h * 1.3, sd); if (sp === 'shroom') return shroom(m, u, v, z, h * 0.6, sd); PP.FORT._tree(m, o, u, v, z, h, sd, (H(sd, 4) - 0.5) * 0.6, sp); }
+  function jungleTree(m, u, v, z, h, sd) { m.stem([u, v, z - 0.3], [u + 0.3, v, z + h * 0.8], 0.6, 0.3, '#6a5a44', M.bark != null ? M.bark : M.plank, 10); for (let k = 0; k < 5; k++) { const a = k * 1.25 + H(sd, k); m.stem([u, v, z], [u + Math.cos(a) * 1.6, v + Math.sin(a) * 1.6, z - 0.2], 0.25, 0.08, '#6a5a44', M.plank, 6); } for (let k = 0; k < 3; k++) { const a = k * 2.1 + H(sd, k + 5), r = h * 0.18; canopy(m, u + 0.3 + Math.cos(a) * r, v + Math.sin(a) * r, z + h * (0.8 + k * 0.05), h * 0.25, h * 0.38, ['#3e7a34', '#4e8a3a', '#2e6a2e'], 50, sd + k, 0.75); } const sw0 = m.sway; m.sway = 0.6; for (let k = 0; k < 4; k++) { const a = H(sd, k + 20) * 6.28, x = u + Math.cos(a) * h * 0.25, y = v + Math.sin(a) * h * 0.25; m.stem([x, y, z + h * 0.75], [x, y, z + 1.5], 0.03, 0.02, '#4a7a34', M.leaf, 4); } m.sway = sw0; }
+  function shroom(m, u, v, z, h, sd) {
+    const cols = [['#ac8692', '#d9bdc0'], ['#899cac', '#c4d1d1'], ['#b5a080', '#e0d1b7']][Math.floor(H(sd, 1) * 3)], r = h * 0.37, top = z + h;
+    m.stem([u, v, z - 0.2], [u + 0.15, v, top], 0.48, 0.28, '#c6c2ac', M.flat, 10);
+    m.cyl(u + 0.12, v, top - 1.0, top - 0.72, 0.55, 0.3, '#dad4be', M.flat, 12);
+    // 下沿和菌褶有厚度，只有零星孢子发光；菌盖使用普通受光材质。
+    m.cyl(u, v, top - 0.25, top + 0.08, r * 0.9, r, cols[1], M.flat, 16);
+    m.ball(u, v, top, r, h * 0.55, cols[0], M.flat, 7, 14, 0.025, sd, true);
+    for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8;
+      m.stem([u + Math.cos(a) * 0.4, v + Math.sin(a) * 0.4, top - 0.2], [u + Math.cos(a) * r * 0.88, v + Math.sin(a) * r * 0.88, top - 0.18], 0.025, 0.035, '#b7b3a2', M.flat, 3);
+    }
+    for (let k = 0; k < 7; k++) {
+      const a = k * 2.4 + sd, d = r * (0.3 + H(sd, k + 20) * 0.45), zz = top + h * 0.55 * Math.sqrt(1 - (d / r) ** 2);
+      m.ball(u + Math.cos(a) * d, v + Math.sin(a) * d, zz, 0.12 + H(sd, k) * 0.1, 0.045, cols[1], M.flat, 3, 6);
+      if (k < 3) m.ball(u + Math.cos(a) * r * 0.8, v + Math.sin(a) * r * 0.8, top - 0.32, 0.045, 0.06, '#bad5be', M.glow, 3, 5);
+    }
+  }
+  function tree(m, o, sp, u, v, z, h, sd) {
+    if (sp === 'palm') return palm(m, u, v, z, h, sd);
+    if (sp === 'acacia') return acacia(m, u, v, z, h, sd);
+    if (sp === 'cactus') return cactus(m, u, v, z, h * 0.35, sd);
+    if (sp === 'jungle') return jungleTree(m, u, v, z, h * 1.3, sd);
+    if (sp === 'shroom') return shroom(m, u, v, z, h * 0.6, sd);
+    const birch = sp === 'birch', pine = sp === 'pine', bark = birch ? '#d2d0c2' : '#84705a', lean = (H(sd, 4) - 0.5) * 0.8;
+    const top = [u + lean, v, z + h * 0.8], radius = Math.min(0.48, h * 0.032);
+    m.stem([u, v, z - 0.25], top, radius, radius * 0.45, bark, M.bark, 9);
+    if (birch) for (let i = 0; i < 5; i++) m.box(u - radius * 0.6 + lean * i / 7, v + radius * 0.85, z + i * h * 0.12 + 1, u + radius * 0.6 + lean * i / 7, v + radius, z + i * h * 0.12 + 1.18, '#7c7d75', M.flat);
+    for (let k = 0; k < (pine ? 4 : 5); k++) {
+      const a = k * 2.4 + H(sd, k), r = pine ? h * (0.23 - k * 0.045) : h * (birch ? 0.15 : 0.2), zz = z + h * (pine ? 0.4 + k * 0.17 : 0.72 + (k % 3) * 0.11);
+      const x = u + lean + (pine ? 0 : Math.cos(a) * h * 0.14), y = v + (pine ? 0 : Math.sin(a) * h * 0.14);
+      m.stem([u + lean * 0.6, v, zz - h * 0.22], [x, y, zz], radius * 0.5, 0.04, bark, M.bark, 6);
+      if (pine) {
+        const sw0 = m.sway; m.sway = 0.35;
+        const col = ['#648675', '#759581', '#86a18a', '#91aa94'][k], sides = 18;
+        const point = (j, t) => { const aa = j * Math.PI * 2 / sides, rr = r * (1 - t * 0.94) * (0.9 + H(sd + k, j % sides) * 0.2); return [x + Math.cos(aa) * rr, y + Math.sin(aa) * rr, zz - 0.4 + t * r * 2 + (1 - t) * Math.sin(aa * 5 + sd) * 0.22]; };
+        for (let j = 0; j < sides; j++) for (const [a0, a1] of [[0, 0.42], [0.42, 1]]) m.quad(point(j, a0), point(j + 1, a0), point(j + 1, a1), point(j, a1), shade(col, 0.96 + H(sd, j) * 0.08), M.leaf);
+        if (o.snow) for (let j = 0; j < sides; j++) {
+          const snowP = (q) => [x + (q[0] - x) * 1.025, y + (q[1] - y) * 1.025, q[2] + 0.12];
+          const start = 0.22 + H(sd, j + 42) * 0.14;
+          m.quad(snowP(point(j, start)), snowP(point(j + 1, start)), snowP(point(j + 1, 1)), snowP(point(j, 1)), '#e4edf0', M.snow);
+        }
+        for (let j = 0; j < 13; j++) { const aa = j * Math.PI * 2 / 13, yy = zz - 0.2 + Math.sin(j * 1.7) * 0.25; m.stem([x, y, yy], [x + Math.cos(aa) * r * 0.85, y + Math.sin(aa) * r * 0.85, yy], 0.045, 0.015, bark, M.bark, 3); m.leaf([x + Math.cos(aa) * r * 0.85, y + Math.sin(aa) * r * 0.85, yy], aa, -0.25, r * 0.5, '#71917b', 0.35); }
+        m.sway = sw0;
+      } else canopy(m, x, y, zz, r, r * (birch ? 1.8 : 1.5), o.leaf, 16, sd + k);
+      if (o.snow && !pine) m.ball(x, y, zz + r * 0.6, r * 0.65, r * 0.22, '#e5edf0', M.snow, 3, 7);
+    }
+  }
   function under(m, o, k, u, v, z, sd) { const sw0 = m.sway;
-    if (k === 'fern') { m.foliage(u, v, z + 0.4, 0.7, 0.45, ['#4e7a34', '#5e8a3e', '#6a9446'], 14, sd, 0.5); }
+    if (k === 'fern') {
+      m.sway = 0.35;
+      for (let j = 0; j < 5; j++) {
+        const a = j * Math.PI * 2 / 5 + H(sd, 2), len = 0.7 + H(sd, j) * 0.45;
+        for (let q = 0; q < 5; q++) {
+          const t = (q + 1) / 5, x = u + Math.cos(a) * len * t, y = v + Math.sin(a) * len * t, zz = z + Math.sin(t * 2.4) * 0.9;
+          for (const side of [-1, 1]) m.leaf([x, y, zz], a + side * 0.95, 0.2, (0.42 - t * 0.28), side < 0 ? '#769467' : '#8aa279', 0.35);
+        }
+      }
+    }
     else if (k === 'bigleaf') { m.sway = 0.4; for (let i = 0; i < 5; i++) { const a = i * 1.26 + H(sd, i); m.stem([u, v, z], [u + Math.cos(a) * 0.4, v + Math.sin(a) * 0.4, z + 1.2], 0.04, 0.03, '#4a7a34', M.leaf, 4); m.leaf([u + Math.cos(a) * 0.9, v + Math.sin(a) * 0.9, z + 1.3], a, 0.25, 1.2, '#3e7a30', 0.6); } }
     else if (k === 'mush') { for (let i = 0; i < 3; i++) { const x = u + (H(sd, i) - 0.5) * 0.8, y = v + (H(i, sd) - 0.5) * 0.8; m.cyl(x, y, z, z + 0.3, 0.05, 0.04, '#efe6d0', M.flat, 6); m.ball(x, y, z + 0.3, 0.16, 0.08, i % 2 ? '#c84a3a' : '#c89a6a', M.flat, 4, 8); } }
-    else if (k === 'bush') m.foliage(u, v, z + 0.5, 0.8, 0.55, o.leaf, 18, sd, 0.5);
+    else if (k === 'bush') canopy(m, u, v, z + 0.5, 0.8, 0.55, o.leaf, 18, sd, 0.5);
     else if (k === 'flower') { m.sway = 0.35; const col = ['#f2a6c2', '#ffd95a', '#ffffff', '#b8a8f0', '#e86a5a'][Math.floor(H(sd, 3) * 5)]; for (let i = 0; i < 6; i++) { const x = u + (H(sd, i) - 0.5) * 1.2, y = v + (H(i, sd) - 0.5) * 1.2; m.stem([x, y, z], [x, y, z + 0.45], 0.015, 0.012, '#5a8a3a', M.leaf, 3); for (let p = 0; p < 5; p++) { const b = p * 1.2566; m.leaf([x + Math.cos(b) * 0.06, y + Math.sin(b) * 0.06, z + 0.45], b, 0.15, 0.14, col, 0.4); } } }
     else if (k === 'grass') { m.sway = 0.35; const col = o.dry ? '#c8b070' : '#7aa45a'; for (let i = 0; i < 6; i++) { const x = u + (H(sd, i) - 0.5), y = v + (H(i, sd) - 0.5), a = H(sd, i + 9) * 3.14, hh = 0.5 + H(sd, i + 4) * 0.6; m.tri([x - Math.cos(a) * 0.15, y - Math.sin(a) * 0.15, z], [x + Math.cos(a) * 0.15, y + Math.sin(a) * 0.15, z], [x, y, z + hh], col, M.grass); } }
     else if (k === 'reed') { m.sway = 0.4; for (let i = 0; i < 6; i++) { const x = u + (H(sd, i) - 0.5) * 0.8, y = v + (H(i, sd) - 0.5) * 0.8, hh = 1.8 + H(sd, i + 4); m.stem([x, y, z - 0.5], [x, y, z + hh], 0.03, 0.02, '#7a8a4a', M.leaf, 3); if (i % 2) m.cyl(x, y, z + hh - 0.4, z + hh, 0.07, 0.07, '#7a5030', M.flat, 6); } }
-    else if (k === 'rock') m.blob(u, v, z, 0.5 + H(sd, 1) * 0.7, 0.45, o.snowy ? '#d8e0e8' : '#a09a8a', M.stone, sd);
+    else if (k === 'rock') m.blob(u, v, z, 0.5 + H(sd, 1) * 0.7, 0.45, o.snowy ? '#d8e0e8' : '#a09a8a', ROCK, sd);
     else if (k === 'glow') m.ball(u, v, z + 0.15, 0.12, 0.12, '#9af0d8', M.glow, 4, 8);
     m.sway = sw0; }
   /* ---------- 门（跟浮岛那座传送门同款，小一号）：石头拱券、两扇木门、门楣上一圈刻度 ---------- */
@@ -66,66 +214,433 @@
       for (let k = 0; k < 4; k++) { const zz = z + 1 + k * 2.3; m.quad([hx, v + 0.14, zz], [ex, ey + 0.14, zz], [ex, ey + 0.14, zz + 0.12], [hx, v + 0.14, zz + 0.12], '#5a3a22', M.plank); } m.box((hx * 0.35 + ex * 0.65) - 0.08, (v * 0.35 + ey * 0.65) - 0.08, z + 4.4, (hx * 0.35 + ex * 0.65) + 0.08, (v * 0.35 + ey * 0.65) + 0.3, z + 4.9, '#c8a858', M.metal); }
     if (open > 0.05) m.quad([u - 1.3, v + 0.3, z + 0.2], [u + 1.3, v + 0.3, z + 0.2], [u + 1.3, v + 0.3, z + 9.3], [u - 1.3, v + 0.3, z + 9.3], glow, M.glow); if (pk) m.pk(0); }
   function door(m, u, v, z, open, pk) { doorFrame(m, u, v, z, pk); doorLeaves(m, u, v, z, open ? 1 : 0, pk); }
+  function millWheel(m, u, v, z) {
+    const r = 1.4, center = z + 3.6, point = (a, dx, rr = r) => [u + dx, v + Math.cos(a) * rr, center + Math.sin(a) * rr * 2.45];
+    m.stem([u - 0.65, v, center], [u + 0.65, v, center], 0.14, 0.14, '#8d856f', M.metal, 9);
+    for (let j = 0; j < 16; j++) {
+      const a = j * Math.PI / 8, next = (j + 1) * Math.PI / 8;
+      for (const dx of [-0.3, 0.3]) {
+        m.stem(point(a, dx), point(next, dx), 0.095, 0.095, '#806c52', M.plank, 5);
+        if (j % 2 === 0) m.stem([u + dx, v, center], point(a, dx), 0.055, 0.055, '#a08867', M.plank, 4);
+      }
+      if (j % 2 === 0) { const p = point(a, 0); m.box(u - 0.43, p[1] - 0.16, p[2] - 0.18, u + 0.43, p[1] + 0.16, p[2] + 0.18, '#ad9470', M.plank); }
+    }
+  }
   /* ---------- 各地的地标 ---------- */
   function landmark(m, o, id, k) { const { u, v } = LMK, z = o.z0, W = '#7a5a3a', W2 = '#6a4a30', S = '#b8ae98'; m.pk(PK.lmk);
     if (k === 'cabin') { m.box(u - 3, v - 2.4, z, u + 3, v + 2.4, z + 5, '#8a6440', M.plank); m.gable(u - 3.4, v - 2.8, u + 3.4, v + 2.8, z + 5, 2.6, 'u', '#5a4a3a', M.plank, 0.3, '#8a6440', M.plank); m.box(u - 0.6, v + 2.4, z, u + 0.6, v + 2.5, z + 3.4, '#4a3020', 0); m.box(u + 3.4, v - 1, z, u + 4.4, v + 1, z + 6.5, '#8a8070', M.stone); for (let i = 0; i < 4; i++) { m.box(u - 2.6 + i * 0.6, v + 3.4, z + 2.5, u - 2.3 + i * 0.6, v + 3.5, z + 3.6, '#8a3a2a', M.plank); } m.box(u - 2.8, v + 3.3, z + 3.6, u - 0.5, v + 3.6, z + 3.7, W2, M.plank); for (const x of [u - 2.8, u - 0.5]) m.box(x - 0.08, v + 3.4, z, x + 0.08, v + 3.5, z + 3.7, W2, M.plank); }
     else if (k === 'jars') { m.box(u - 3, v - 2.5, z, u + 3, v + 2.5, z + 0.2, '#8a6a46', M.plank); for (const [x, y] of [[-2.7, -2.2], [2.7, -2.2], [-2.7, 2.2], [2.7, 2.2]]) m.box(u + x - 0.15, v + y - 0.15, z, u + x + 0.15, v + y + 0.15, z + 4.5, W2, M.plank); m.gable(u - 3.4, v - 2.9, u + 3.4, v + 2.9, z + 4.5, 1.8, 'u', '#a89050', M.plank, 0.3); for (let i = 0; i < 7; i++) { const x = u - 2.2 + (i % 4) * 1.4, y = v - 1 + Math.floor(i / 4) * 1.8; m.cyl(x, y, z + 0.2, z + 1.4, 0.5, 0.6, ['#8a5a3a', '#a86a44', '#7a4a30'][i % 3], M.stone, 12); m.cyl(x, y, z + 1.4, z + 1.6, 0.35, 0.35, '#5a3a28', M.stone, 10); } }
-    else if (k === 'strips') { for (let i = 0; i < 6; i++) { const y = v - 4 + i * 1.5; m.box(u - 5, y - 0.6, z, u + 5, y + 0.6, z + 0.25, '#6a4a30', M.soil); for (let j = 0; j < 8; j++) { const x = u - 4.4 + j * 1.25; if (i % 3 === 0) m.foliage(x, y, z + 0.6, 0.45, 0.4, ['#5a9a44', '#6aa850'], 10, i * 9 + j, 0.4); else if (i % 3 === 1) { m.cyl(x, y, z + 0.25, z + 2.2, 0.05, 0.05, '#8aa04a', M.leaf, 4); m.cyl(x, y, z + 1.4, z + 2.0, 0.12, 0.1, '#e8c040', M.flat, 6); } else m.ball(x, y, z + 0.5, 0.35, 0.3, '#8ac060', M.leaf, 4, 8); } } m.box(u + 5.4, v - 0.1, z, u + 5.6, v + 0.1, z + 2.5, W2, M.plank); m.box(u + 5.2, v - 0.9, z + 1.8, u + 5.8, v + 0.9, z + 2.6, '#c89a5a', M.plank); }
+    else if (k === 'strips') { for (let i = 0; i < 6; i++) { const y = v - 4 + i * 1.5; m.box(u - 5, y - 0.6, z, u + 5, y + 0.6, z + 0.25, '#6a4a30', M.soil); for (let j = 0; j < 8; j++) { const x = u - 4.4 + j * 1.25; if (i % 3 === 0) canopy(m, x, y, z + 0.6, 0.45, 0.4, ['#5a9a44', '#6aa850'], 10, i * 9 + j, 0.4); else if (i % 3 === 1) { m.cyl(x, y, z + 0.25, z + 2.2, 0.05, 0.05, '#8aa04a', M.leaf, 4); m.cyl(x, y, z + 1.4, z + 2.0, 0.12, 0.1, '#e8c040', M.flat, 6); } else m.ball(x, y, z + 0.5, 0.35, 0.3, '#8ac060', M.leaf, 4, 8); } } m.box(u + 5.4, v - 0.1, z, u + 5.6, v + 0.1, z + 2.5, W2, M.plank); m.box(u + 5.2, v - 0.9, z + 1.8, u + 5.8, v + 0.9, z + 2.6, '#c89a5a', M.plank); }
     else if (k === 'cistern') { m.cyl(u, v, z, z + 2.4, 3.4, 3.6, S, M.stone, 28, false); m.cyl(u, v, z + 2.0, z + 2.1, 3.3, 3.3, '#5a8ab0', M.water, 24); m.cyl(u, v, z + 2.4, z + 2.7, 3.7, 3.7, '#a89c86', M.stone, 28, false); for (let i = 0; i < 3; i++) { const a = i * 2.1; m.box(u + Math.cos(a) * 3.8 - 0.1, v + Math.sin(a) * 3.8 - 0.1, z, u + Math.cos(a) * 3.8 + 0.1, v + Math.sin(a) * 3.8 + 0.1, z + 5, W2, M.plank); } m.cyl(u, v, z + 5, z + 5.3, 4.6, 0.5, '#c8a858', M.cloth, 16); }
     else if (k === 'pots') { for (let i = 0; i < 4; i++) { const x = u - 3 + i * 2; m.box(x - 0.9, v - 0.7, z, x + 0.9, v + 0.7, z + 0.9, '#9a7a52', M.plank); for (let j = 0; j < 3; j++) m.cyl(x - 0.6 + j * 0.6, v, z + 0.9, z + 1.6, 0.28, 0.2, ['#c8703a', '#d8945a', '#a85a30'][j], M.stone, 10); } m.quad([u - 4.5, v - 2, z + 3.5], [u + 4.5, v - 2, z + 3.5], [u + 4.5, v + 2, z + 3.1], [u - 4.5, v + 2, z + 3.1], '#d8604a', M.cloth); for (const x of [u - 4.5, u + 4.5]) for (const y of [v - 2, v + 2]) m.box(x - 0.08, y - 0.08, z, x + 0.08, y + 0.08, z + 3.5, W2, M.plank); for (let i = 0; i < 5; i++) m.cyl(u - 4 + i * 2, v + 4, z, z + 0.12, 0.06, 0.06, '#8a7050', M.plank, 6); }
     else if (k === 'barn') { m.box(u - 4, v - 3, z, u + 4, v + 3, z + 6, '#a8443a', M.plank); m.gable(u - 4.4, v - 3.4, u + 4.4, v + 3.4, z + 6, 3, 'u', '#5a4a40', M.tile, 0.3, '#a8443a', M.plank); m.box(u - 1.4, v + 3, z, u + 1.4, v + 3.1, z + 4.4, '#e8e0d0', M.plank); m.box(u - 6.5, v - 1.6, z, u - 4.5, v + 1.6, z + 1.2, '#5a4030', M.plank); m.box(u - 6.3, v - 1.4, z + 0.2, u - 4.7, v + 1.4, z + 1.25, '#3a2e22', M.soil); for (let i = 0; i < 3; i++) m.ball(u + 5.5, v - 2 + i * 1.5, z + 0.8, 0.9, 0.8, '#e8c868', M.plank, 5, 10); }
-    else if (k === 'hatch') { for (let i = 0; i < 3; i++) { const x = u - 3.5 + i * 3.5; m.box(x - 1.4, v - 1.4, z - 0.2, x + 1.4, v + 1.4, z + 0.6, S, M.stone); m.box(x - 1.2, v - 1.2, z + 0.4, x + 1.2, v + 1.2, z + 0.45, '#4a8aa0', M.water); } m.box(u - 5.2, v + 2, z, u + 5.2, v + 4, z + 0.3, '#8a6a46', M.plank); m.box(u - 1, v + 4.4, z, u + 1, v + 4.6, z + 2.2, W2, M.plank); }
+    else if (k === 'hatch') {
+      for (let i = 0; i < 3; i++) {
+        const x = u - 3.5 + i * 3.5;
+        m.box(x - 1.4, v - 1.4, z - 0.2, x + 1.4, v + 1.4, z + 0.12, S, M.stone);
+        for (const sg of [-1, 1]) { m.box(x - 1.4, v + sg * 1.3 - 0.1, z, x + 1.4, v + sg * 1.3 + 0.1, z + 0.8, S, M.stone); m.box(x + sg * 1.3 - 0.1, v - 1.2, z, x + sg * 1.3 + 0.1, v + 1.2, z + 0.8, S, M.stone); }
+        m.box(x - 1.2, v - 1.2, z + 0.4, x + 1.2, v + 1.2, z + 0.45, '#7bafad', M.water);
+        for (let j = 0; j < 3; j++) m.ball(x - 0.65 + j * 0.62, v + Math.sin(i + j) * 0.5, z + 0.48, 0.12, 0.07, '#baa073', M.flat, 3, 7);
+      }
+      m.box(u - 5.2, v + 2, z, u + 5.2, v + 4, z + 0.3, '#8a6a46', M.plank); m.box(u - 1, v + 4.4, z, u + 1, v + 4.6, z + 2.2, W2, M.plank);
+    }
     else if (k === 'saltpan') { for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const x = u - 4 + i * 3, y = v - 1.6 + j * 3.2; m.box(x - 1.3, y - 1.3, z - 0.2, x + 1.3, y + 1.3, z + 0.3, '#a89c86', M.stone); m.box(x - 1.1, y - 1.1, z + 0.2, x + 1.1, y + 1.1, z + 0.25, (i + j) % 2 ? '#f4f4f0' : '#c8dce4', M.flat); } for (let i = 0; i < 3; i++) m.cyl(u + 6, v - 2 + i * 1.6, z, z + 0.9, 0.6, 0.15, '#f4f4ee', M.flat, 10); m.box(u + 7.4, v - 0.4, z, u + 7.6, v + 0.4, z + 1.8, W2, M.plank); }
     else if (k === 'drying') { for (let i = 0; i < 2; i++) { const y = v - 1.2 + i * 2.4; for (const x of [u - 3, u + 3]) m.box(x - 0.08, y - 0.08, z, x + 0.08, y + 0.08, z + 3, W2, M.plank); m.box(u - 3, y - 0.05, z + 2.8, u + 3, y + 0.05, z + 2.9, W2, M.plank); for (let j = 0; j < 7; j++) { const x = u - 2.6 + j * 0.85; m.ball(x, y, z + 2.2, 0.12, 0.45, '#b8a890', M.flat, 4, 6); } } }
-    else if (k === 'mill') { m.box(u - 2.6, v - 2.2, z, u + 2.6, v + 2.2, z + 5, '#c8bea8', M.stone); m.gable(u - 3, v - 2.6, u + 3, v + 2.6, z + 5, 2.4, 'v', '#5a6a7a', M.tile, 0.3, '#c8bea8', M.stone); const wx = u + 3.1; for (let i = 0; i < 12; i++) { const a = i * 0.5236; m.box(wx - 0.15, v + Math.cos(a) * 2.2 - 0.3, z + 3 + Math.sin(a) * 2.2 - 0.06, wx + 0.15, v + Math.cos(a) * 2.2 + 0.3, z + 3 + Math.sin(a) * 2.2 + 0.06, W, M.plank); } m.cyl(wx, v, z + 2.9, z + 3.1, 2.3, 2.3, W2, M.plank, 20, false); m.box(wx - 0.5, v - 0.4, z, wx + 6, v + 0.4, z + 0.3, '#5a8ab0', M.water); m.cyl(u, v, z + 0.1, z + 0.6, 1.1, 1.1, '#8a8276', M.stone, 16); }
+    else if (k === 'mill') { m.box(u - 2.6, v - 2.2, z, u + 2.6, v + 2.2, z + 5, '#c8bea8', M.stone); m.gable(u - 3, v - 2.6, u + 3, v + 2.6, z + 5, 2.4, 'v', '#5a6a7a', M.tile, 0.3, '#c8bea8', M.stone); const wx = u + 3.1; millWheel(m, wx, v, z); m.box(wx - 0.5, v - 0.4, z, wx + 6, v + 0.4, z + 0.3, '#5a8ab0', M.water); m.cyl(u, v, z + 0.1, z + 0.6, 1.1, 1.1, '#8a8276', M.stone, 16); }
     else if (k === 'kiln') { m.ball(u, v, z, 2.6, 2.4, '#a8603a', M.stone, 8, 14, 0.06, 3, true); m.box(u + 2.2, v - 0.6, z, u + 2.7, v + 0.6, z + 1.4, '#2a1a12', 0); m.cyl(u - 1, v, z + 2, z + 4.4, 0.35, 0.3, '#8a5a3a', M.stone, 10); for (let i = 0; i < 6; i++) m.cyl(u + 3.6 + (i % 3) * 0.8, v - 1 + Math.floor(i / 3) * 1.4, z, z + 0.7, 0.3, 0.22, ['#c8703a', '#d8945a'][i % 2], M.stone, 10); }
     else if (k === 'icehouse') { m.ball(u, v, z, 2.8, 2.6, '#eef6fc', M.snow, 8, 16, 0, 5, true); for (let r = 0; r < 4; r++) for (let i = 0; i < 12; i++) { const a = i * 0.5236 + r * 0.26, e = (r + 0.5) / 4 * 1.45; m.box(u + Math.cos(a) * Math.cos(e) * 2.85 - 0.04, v + Math.sin(a) * Math.cos(e) * 2.85 - 0.04, z + Math.sin(e) * 2.65 - 0.04, u + Math.cos(a) * Math.cos(e) * 2.85 + 0.04, v + Math.sin(a) * Math.cos(e) * 2.85 + 0.04, z + Math.sin(e) * 2.65 + 0.04, '#c8d8e8', M.flat); } m.box(u + 2.4, v - 0.7, z, u + 3.6, v + 0.7, z + 1.6, '#eef6fc', M.snow); for (let i = 0; i < 5; i++) m.box(u - 4.5 + (i % 3) * 0.9, v + 3 + Math.floor(i / 3) * 0.9, z, u - 3.8 + (i % 3) * 0.9, v + 3.7 + Math.floor(i / 3) * 0.9, z + 0.7, '#bfe0f4', M.glass); }
     else if (k === 'tower') { m.cyl(u, v, z, z + 12, 3, 2.8, '#d8ccb4', M.stone, 22); for (let i = 1; i < 4; i++) m.cyl(u, v, z + i * 3, z + i * 3 + 0.3, 3.15, 3.15, '#c4b89e', M.stone, 22); m.cyl(u, v, z + 12, z + 16, 3.4, 0.2, '#5a4a8a', M.tile, 22); for (let i = 0; i < 6; i++) { const a = i * 1.047; m.box(u + Math.cos(a) * 2.95 - 0.3, v + Math.sin(a) * 2.95 - 0.3, z + 7, u + Math.cos(a) * 2.95 + 0.3, v + Math.sin(a) * 2.95 + 0.3, z + 8.4, '#f0d880', M.glow); } m.box(u - 0.8, v + 2.6, z, u + 0.8, v + 3.1, z + 3, '#4a3020', 0); m.ball(u, v, z + 16.6, 0.4, 0.4, '#f0d060', M.glow, 5, 8); }
     else if (k === 'logs') { for (let i = 0; i < 5; i++) { const y = v - 3 + i * 1.5, x0 = u - 3; m.stem([x0, y, z + 0.4], [x0 + 6, y + 0.3, z + 0.5], 0.4, 0.35, '#5a4a38', M.bark != null ? M.bark : M.plank, 10); for (let j = 0; j < 5; j++) { const x = x0 + 0.6 + j * 1.2; m.cyl(x, y + 0.1, z + 0.7, z + 0.95, 0.05, 0.04, '#e8dcc0', M.flat, 6); m.ball(x, y + 0.1, z + 0.98, 0.2, 0.09, ['#c8a070', '#e8c8a0', '#a8784a'][j % 3], M.flat, 4, 8); } } m.box(u - 3.5, v - 3.8, z, u + 3.5, v - 3.6, z + 1.4, W2, M.plank); }
     m.pk(0); }
+  /* ---------- 风景的层次：林缘、岸边、工作院子，各自有来处 ---------- */
+  function rockGroup(m, id, u, v, size, seed, snow) {
+    const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
+    const h = (x, y) => hAt(id, x, y), b = B[id];
+    for (let i = 0; i < 4; i++) {
+      const a = i * 2.4 + seed, r = i ? size * 0.55 : 0, x = u + Math.cos(a) * r, y = v + Math.sin(a) * r;
+      const rr = size * (i ? 0.38 + H(seed, i) * 0.2 : 0.8), z = h(x, y);
+      if (!inside(x, y, rr) || trailAt(x, y).d < rr + 1.7 || Math.hypot(x - LMK.u, y - LMK.v) < rr + 7) continue;
+      m.blob(x, y, z + rr * 0.2, rr, rr * 0.72, mix(b.soil, '#b7b5ac', 0.48 + i * 0.07), ROCK, seed + i, 4, 8);
+      m.blob(x - rr * 0.12, y, z + rr * 0.68, rr * 0.7, rr * 0.18, snow ? '#e7eef3' : mix(b.soil, '#8d9b76', 0.5), snow ? M.snow : ROCK, seed + i + 10, 3, 7);
+    }
+  }
+  function crate(m, x, y, z, s = 1) {
+    m.box(x - s * 0.5, y - s * 0.4, z, x + s * 0.5, y + s * 0.4, z + s, '#b1946e', M.plank);
+    for (const zz of [0.12, 0.83]) m.box(x - s * 0.54, y - s * 0.44, z + zz * s, x + s * 0.54, y + s * 0.44, z + (zz + 0.08) * s, '#7e6850', M.plank);
+  }
+  function fence(m, id, a, b, snow) {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2), pts = [];
+    for (let i = 0; i <= n; i++) {
+      const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n, z = hAt(id, x, y);
+      pts.push([x, y, z]);
+      m.box(x - 0.1, y - 0.1, z - 0.2, x + 0.1, y + 0.1, z + 2.1, '#8b765c', M.plank, snow ? '#e6edf1' : '#b3a083');
+      if (i) for (const zz of [0.8, 1.65]) m.stem([pts[i - 1][0], pts[i - 1][1], pts[i - 1][2] + zz], [x, y, z + zz], 0.07, 0.07, '#a28b6d', M.plank, 4);
+    }
+  }
+  function workyard(m, id, o) {
+    const b = B[id], h = (x, y) => hAt(id, x, y), z = h(LMK.u, LMK.v), x = LMK.u + 6.4, y = LMK.v + 1.3;
+    // 学本事的地方留出真正的前院；箱子、原料和工具沿两侧摆，门前不堵住。
+    crate(m, x, y, h(x, y), 1.2); crate(m, x + 1.2, y - 0.6, h(x + 1.2, y - 0.6), 0.9);
+    const signX = LMK.u + 5.8, signY = LMK.v + 5.2, signZ = h(signX, signY);
+    m.pk(PK.lmk);
+    m.box(signX - 0.09, signY - 0.08, signZ, signX + 0.09, signY + 0.08, signZ + 3, '#89735b', M.plank);
+    m.box(signX - 0.8, signY - 0.12, signZ + 2.2, signX + 0.8, signY + 0.12, signZ + 3.2, '#c9b694', M.plank);
+    m.pk(0);
+    if (['forest', 'undergrove', 'cave'].includes(id)) {
+      for (let i = 0; i < 7; i++) {
+        const yy = LMK.v - 3 + (i % 3) * 0.65, zz = h(x, yy) + 0.35 + Math.floor(i / 3) * 0.55;
+        m.stem([x - 0.8, yy, zz], [x + 1.7, yy, zz], 0.25, 0.23, '#806349', M.bark, 8);
+        m.ball(x - 0.82, yy, zz, 0.21, 0.21, '#c2a579', M.flat, 3, 6);
+      }
+    } else if (['meadow', 'farm', 'savanna'].includes(id)) {
+      fence(m, id, [8, 12], [8, 26], o.snowy); fence(m, id, [8, 12], [21, 12], o.snowy);
+      const xx = 12, yy = 29, zz = h(xx, yy);
+      m.box(xx - 0.09, yy - 0.09, zz, xx + 0.09, yy + 0.09, zz + 4.4, '#8f7350', M.plank);
+      m.stem([xx - 1, yy, zz + 3], [xx + 1, yy, zz + 3], 0.07, 0.07, '#8f7350', M.plank, 4);
+      m.ball(xx, yy, zz + 4.2, 0.35, 0.45, '#c6ad7c', M.cloth, 4, 8);
+      m.cyl(xx, yy, zz + 4.45, zz + 4.58, 0.7, 0.42, '#b8a476', M.cloth, 9);
+      m.quad([xx - 0.7, yy, zz + 3.3], [xx + 0.7, yy, zz + 3.3], [xx + 0.45, yy, zz + 2], [xx - 0.45, yy, zz + 2], '#b98c76', M.cloth);
+    } else if (['beach', 'sea', 'lake'].includes(id)) {
+      for (let i = 0; i < 3; i++) m.cyl(x - 0.8 + i * 0.7, y + 1.8, h(x, y + 1.8), h(x, y + 1.8) + 0.8, 0.32, 0.38, '#b3976c', M.plank, 7, false);
+      const nx = LMK.u - 6.7, ny = LMK.v, nz = h(nx, ny);
+      for (const dx of [-1.4, 1.4]) m.stem([nx + dx, ny, nz], [nx + dx, ny, nz + 3.7], 0.08, 0.06, '#8c775d', M.plank, 5);
+      for (let i = 0; i <= 8; i++) m.stem([nx - 1.4 + i * 0.35, ny, nz + 1.2], [nx - 1.4 + i * 0.35, ny, nz + 3.4], 0.012, 0.012, '#bcb9a4', M.cloth, 3);
+      for (let i = 0; i < 6; i++) m.stem([nx - 1.4, ny, nz + 1.2 + i * 0.42], [nx + 1.4, ny, nz + 1.2 + i * 0.42], 0.012, 0.012, '#bcb9a4', M.cloth, 3);
+    } else if (id === 'desert') {
+      for (let i = 0; i < 5; i++) m.cyl(x, y - 3 - i * 0.8, z, z + 0.8 + (i % 2) * 0.4, 0.35, 0.25, ['#b78b68', '#c8a17c'][i % 2], M.stone, 8);
+    } else if (id === 'academy') {
+      const cx = 15, cy = 23, cz = h(cx, cy);
+      m.cyl(cx, cy, cz, cz + 0.35, 3.1, 3.1, '#c4baa5', M.stone, 20);
+      m.cyl(cx, cy, cz + 0.35, cz + 2.8, 0.65, 0.45, '#b7ac94', M.stone, 12);
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 30; i++) {
+        const a = i * Math.PI / 15, aa = (i + 1) * Math.PI / 15;
+        const p = (t) => [cx + Math.cos(t) * 1.7, cy + Math.sin(t) * (j ? 0.5 : 1.7), cz + 4.5 + Math.sin(t) * (j ? 2.8 : 0.45)];
+        m.stem(p(a), p(aa), 0.045, 0.045, '#b5a06d', M.metal, 4);
+      }
+      m.ball(cx, cy, cz + 4.5, 0.45, 0.65, '#9fbcc0', M.glass, 6, 10);
+    }
+  }
+  function landmarkDetails(m, id, o) {
+    const x = LMK.u, y = LMK.v, z = hAt(id, x, y), wood = '#93795b', pale = '#d6c9ae';
+    m.pk(PK.lmk);
+    if (id === 'forest' || id === 'farm') {
+      const barn = id === 'farm', w = barn ? 4 : 3, d = barn ? 3 : 2.4, roof = barn ? 6 : 5;
+      for (const sg of [-1, 1]) {
+        m.box(x + sg * (w - 0.12) - 0.1, y - d - 0.08, z, x + sg * (w - 0.12) + 0.1, y + d + 0.08, z + roof, barn ? pale : '#695a47', M.plank);
+        const wx = x + sg * (w - 1.1), wy = y + d + 0.06;
+        m.box(wx - 0.55, wy, z + 1.8, wx + 0.55, wy + 0.08, z + 3.6, '#6b7976', M.glass);
+        for (const xx of [wx - 0.62, wx, wx + 0.62]) m.box(xx - 0.055, wy + 0.08, z + 1.7, xx + 0.055, wy + 0.16, z + 3.7, pale, M.plank);
+        for (const zz of [z + 1.7, z + 2.7, z + 3.7]) m.box(wx - 0.65, wy + 0.08, zz - 0.05, wx + 0.65, wy + 0.16, zz + 0.05, pale, M.plank);
+        if (!barn) {
+          m.box(wx - 0.7, wy - 0.02, z + 1.15, wx + 0.7, wy + 0.55, z + 1.7, '#a68b67', M.plank);
+          for (let j = 0; j < 3; j++) under(m, o, 'flower', wx - 0.45 + j * 0.45, wy + 0.25, z + 1.6, 900 + j);
+        }
+      }
+      m.box(x - w - 0.3, y + d + 0.05, z + roof - 0.08, x + w + 0.3, y + d + 0.22, z + roof + 0.18, wood, M.plank);
+      m.box(x - w - 0.2, y + d + 0.22, z - 0.02, x + w + 0.2, y + d + 1.0, z + 0.16, wood, M.plank);
+      if (!barn) { m.box(x + 3.25, y - 1.15, z + 6.5, x + 4.55, y + 1.15, z + 6.85, '#8f8b7c', M.stone); m.box(x + 3.48, y - 0.75, z + 6.86, x + 4.32, y + 0.75, z + 6.9, '#494b45', M.flat); }
+    } else if (id === 'jungle') {
+      for (let i = 0; i < 4; i++) {
+        const xx = x - 4.2, yy = y - 2 + i * 1.2;
+        m.cyl(xx, yy, z, z + 1.3, 0.48, 0.52, '#a98c66', M.plank, 10);
+        for (const zz of [z + 0.25, z + 1.05]) m.cyl(xx, yy, zz, zz + 0.1, 0.54, 0.54, '#7b8173', M.metal, 10, false);
+      }
+      for (let i = 0; i < 5; i++) under(m, o, 'bigleaf', x + 4.4, y - 3.5 + i, hAt(id, x + 4.4, y - 3.5 + i), i + 950);
+    } else if (id === 'lake') {
+      // 育苗池旁伸进水里的工作栈桥，末端敞开，方便看鱼和下水。
+      const xx = 17.6, z0 = Math.max(hAt(id, xx, 31), 0.85);
+      for (let j = 0; j < 11; j++) m.box(xx - 1.2, 25 + j * 0.58, z0 - 0.18, xx + 1.2, 25.52 + j * 0.58, z0, j % 2 ? '#ad9674' : '#b6a07d', M.plank);
+      for (const yy of [25.2, 28.1, 31]) for (const sg of [-1, 1]) m.stem([xx + sg * 1.03, yy, hAt(id, xx + sg * 1.03, yy) - 0.3], [xx + sg * 1.03, yy, z0 + 0.38], 0.12, 0.1, wood, M.plank, 7);
+    } else if (id === 'academy') {
+      for (let i = 0; i < 3; i++) {
+        const xx = x - 5.5 - i * 1.3, yy = y + 1, zz = hAt(id, xx, yy);
+        m.cyl(xx, yy, zz, zz + 0.75, 0.44, 0.55, '#b79b7b', M.stone, 9);
+        canopy(m, xx, yy, zz + 1.1, 0.6, 0.8, ['#859c79', '#9caf8a'], 8, 1000 + i);
+        m.box(xx - 0.22, yy + 0.65, zz + 0.6, xx + 0.22, yy + 0.75, zz + 1.1, '#d4c5a5', M.plank);
+      }
+    } else if (id === 'cave') {
+      m.ball(x + 2.72, y, z + 0.55, 0.22, 0.32, '#d5a66f', M.glow, 4, 8);
+      m.box(x + 3.4, y + 2.4, z + 0.8, x + 5.5, y + 3.4, z + 1, wood, M.plank);
+      for (const xx of [x + 3.6, x + 5.3]) m.box(xx - 0.08, y + 2.7, z, xx + 0.08, y + 3.1, z + 0.8, '#7c6751', M.plank);
+    }
+    m.pk(0);
+  }
+  function scenery(m, id, o) {
+    const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
+    const b = B[id], h = (x, y) => hAt(id, x, y), sw0 = m.sway;
+    // 后景有成组的岩层，近景留林间空地；不是均匀洒满小石块。
+    const rocky = ['mountain', 'cave', 'snow', 'antarctic', 'desert'].includes(id);
+    for (const [i, p] of [[0, [11, 15]], [1, [39, 16]], [2, [15, 36]], [3, [29, 8]]]) rockGroup(m, id, p[0], p[1], rocky ? 2.4 + i * 0.3 : 1.4, 270 + i, o.snowy);
+    if (['forest', 'jungle', 'undergrove'].includes(id)) {
+      for (const [x, y, a] of [[12, 29, 0.3], [35, 13, -0.5]]) {
+        const z = h(x, y) + 0.5;
+        m.stem([x - Math.cos(a) * 2.2, y - Math.sin(a) * 2.2, z], [x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, z + 0.3], 0.46, 0.35, '#78674d', M.bark, 9);
+        for (let i = 0; i < 4; i++) under(m, o, 'mush', x - 1.5 + i, y + 0.25, z + 0.2, 210 + i);
+      }
+    }
+    if (id === 'cave' || id === 'undergrove') {
+      for (let i = 0; i < 11; i++) {
+        const a = Math.PI + i * Math.PI / 12, r = 19 + H(i, 203) * 2, x = 24 + Math.cos(a) * r, y = 24 + Math.sin(a) * r, z = h(x, y), ht = 6 + H(i, 201) * 12;
+        const width = 1.4 + H(i, 202), rings = [[0, 1], [0.18, 0.82], [0.47, 0.5], [0.77, 0.25], [1, 0.035]], sides = 9;
+        const p = (ring, j) => { const [t, rr] = rings[ring], aa = j * Math.PI * 2 / sides, f = 0.8 + H(i + 500, j % sides) * 0.4; return [x + Math.cos(aa) * width * rr * f + Math.sin(t * 2) * 0.65, y + Math.sin(aa) * width * rr * f, z + t * ht]; };
+        for (let q = 0; q < rings.length - 1; q++) for (let j = 0; j < sides; j++) m.quad(p(q, j), p(q, j + 1), p(q + 1, j + 1), p(q + 1, j), mix('#817d72', '#b6b0a0', q * 0.08), ROCK);
+        m.blob(x - 0.6, y + 0.5, z + 0.7, width * 0.7, 1.4, '#9c9687', ROCK, i + 520, 4, 7);
+        if (i % 2 === 0) for (let j = 0; j < 3; j++) m.cyl(x + 1.5 + j * 0.3, y + 0.7, z, z + 1.1 + j * 0.6, 0.28, 0, ['#a6c8c1', '#a3b5ce', '#c4b6d0'][j], M.glass, 6);
+      }
+    }
+    if (id === 'snow' || id === 'antarctic') {
+      for (let i = 0; i < 6; i++) {
+        const x = 11 + i * 4.7, y = 10 + Math.sin(i * 1.6) * 3, z = h(x, y), hh = 3 + H(i, 221) * 5;
+        m.blob(x, y, z + 0.3, 2.5, hh, '#c2d8e5', ROCK, 220 + i, 3, 6);
+        m.blob(x, y, z + hh * 0.7, 1.9, hh * 0.25, '#edf3f5', M.snow, 230 + i, 3, 6);
+      }
+    }
+    // 水边长芦苇，水里长水草；颜色和深浅沿真正的岸线变化。
+    if (b.wl != null && !b.ice) for (let i = 0; i < 220; i++) {
+      const x = 24 + (H(i, 211) - 0.5) * 48, y = 24 + (H(i, 212) - 0.5) * 48, z = h(x, y), depth = b.wl - z;
+      if (!inside(x, y, 2) || (b.wet && !b.wet(x, y)) || trailAt(x, y).d < 2 || Math.hypot(x - LMK.u, y - LMK.v) < 7) continue;
+      if (depth > -0.25 && depth < 0.65 && ['lake', 'jungle', 'desert'].includes(id)) under(m, o, 'reed', x, y, z, i + 600);
+      else if (depth > 0.45 && i % 3 === 0) {
+        m.sway = 0.3;
+        for (let j = 0; j < 3; j++) m.leaf([x + j * 0.12, y, z + 0.2], H(i, j) * 6.28, 0.22, Math.min(1.2, depth * 0.75), '#719686', 0.3);
+        m.sway = sw0;
+      } else if (depth > -0.4 && depth < 0.25 && i % 4 === 0) m.blob(x, y, z, 0.25 + H(i, 216) * 0.3, 0.15, '#b6b3a2', ROCK, i, 3, 6);
+    }
+    workyard(m, id, o);
+    landmarkDetails(m, id, o);
+  }
+  const RUIN = { lake: [22, 20], beach: [26, 5], sea: [10, 10] };
+  function waterPlant(m, x, y, z, height, sd, marine) {
+    const sw0 = m.sway; m.sway = 0.32;
+    for (let j = 0; j < 4; j++) {
+      const a = H(sd, j) * Math.PI * 2, hh = height * (0.6 + H(sd, j + 10) * 0.4);
+      let p = [x + Math.cos(a) * 0.15, y + Math.sin(a) * 0.15, z];
+      for (let k = 1; k <= 4; k++) {
+        const t = k / 4, q = [x + Math.cos(a) * Math.sin(t * 1.9) * hh * 0.13, y + Math.sin(a) * Math.sin(t * 2.1) * hh * 0.13, z + hh * t];
+        m.stem(p, q, 0.026, 0.018, '#738d79', M.leaf, 3);
+        m.leaf(q, a + (k % 2 ? 0.65 : -0.65), 0.8, 0.35 + hh * 0.06, marine ? ['#7e9b87', '#8ba595', '#819a73'][j % 3] : '#809b70', 0.3);
+        p = q;
+      }
+    }
+    m.sway = sw0;
+  }
+  function reef(m, x, y, z, sd, scale) {
+    const col = ['#c79991', '#b4a1b8', '#c5b487', '#8daea5'][sd % 4];
+    if (sd % 3 === 0) {
+      // 圆润的脑珊瑚，表面短小隆起沿弧面排列。
+      m.ball(x, y, z + 0.45 * scale, scale * 0.65, scale * 0.9, col, M.flat, 5, 10, 0.04, sd);
+      for (let j = 0; j < 13; j++) { const a = j * 2.4, r = scale * (0.15 + H(sd, j) * 0.4); m.ball(x + Math.cos(a) * r, y + Math.sin(a) * r, z + scale * (0.45 + 0.9 * Math.sqrt(1 - (r / (scale * 0.65)) ** 2)), scale * 0.09, scale * 0.12, shade(col, 1.06), M.flat, 3, 5); }
+    } else if (sd % 3 === 1) {
+      for (let j = 0; j < 5; j++) {
+        const a = j * 1.4, end = [x + Math.cos(a) * scale * 0.48, y + Math.sin(a) * scale * 0.48, z + scale * (0.8 + H(sd, j) * 0.7)];
+        m.stem([x, y, z], end, scale * 0.12, scale * 0.065, col, M.flat, 6);
+        for (const sg of [-1, 1]) m.stem(end, [end[0] + Math.cos(a + sg) * scale * 0.32, end[1] + Math.sin(a + sg) * scale * 0.32, end[2] + scale * 0.45], scale * 0.065, scale * 0.025, shade(col, 1.06), M.flat, 5);
+      }
+    } else {
+      for (let j = 0; j < 4; j++) {
+        const a = j * 1.7, r = scale * (0.25 + j * 0.1), xx = x + Math.cos(a) * r * 0.4, yy = y + Math.sin(a) * r * 0.4;
+        m.cyl(xx, yy, z + j * scale * 0.22, z + j * scale * 0.22 + 0.14, r, r * 1.08, shade(col, 0.94 + j * 0.04), M.flat, 12);
+      }
+    }
+  }
+  function underwater(m, id) {
+    const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
+    const center = RUIN[id]; if (!center) return;
+    const b = B[id], [cx, cy] = center, h = (x, y) => hAt(id, x, y), marine = id !== 'lake';
+    // 无屋顶的旧庭院：完整的入口、断柱、残墙和沿地势散开的铺石，留出可游的中央通道。
+    const stone = marine ? '#a7b5aa' : '#aaa994', pale = marine ? '#bcc6b7' : '#c3bda5';
+    for (let ix = -2; ix <= 2; ix++) for (let iy = -2; iy <= 2; iy++) {
+      const x = cx + ix * 1.05, y = cy + iy * 1.05, z = h(x, y);
+      if (!inside(x, y, 1) || b.wl - z < 1.4 || H(ix + 30, iy + 50) < 0.18) continue;
+      m.box(x - 0.46, y - 0.46, z - 0.07, x + 0.46, y + 0.46, z + 0.09, ix % 2 ? stone : pale, M.stone);
+      if ((ix + iy) % 3 === 0) m.ball(x + 0.27, y + 0.28, z + 0.11, 0.2, 0.08, '#87977e', M.moss, 3, 6);
+    }
+    for (let j = 0; j < 8; j++) {
+      if (j === 2 || j === 6) continue; // 前后两个入口正中不立柱，可从拱门一直游过庭院。
+      const a = j * Math.PI / 4, x = cx + Math.cos(a) * 3.1, y = cy + Math.sin(a) * 3.1, z = h(x, y), height = Math.min(5.4, b.wl - z - 0.7) * (j % 3 ? 0.85 : 0.52);
+      if (!inside(x, y, 1) || height < 1) continue;
+      m.box(x - 0.56, y - 0.56, z - 0.08, x + 0.56, y + 0.56, z + 0.25, stone, M.stone);
+      m.cyl(x, y, z + 0.25, z + height, 0.34, 0.29, pale, M.stone, 10);
+      m.cyl(x, y, z + height, z + height + 0.25, 0.46, 0.42, stone, M.stone, 8);
+      waterPlant(m, x - 0.6, y + 0.1, h(x - 0.6, y + 0.1), Math.min(2.8, height), 1100 + j, marine);
+      if (j % 2 === 0) m.blob(x + 0.9, y + 0.5, h(x + 0.9, y + 0.5) + 0.2, 0.55, 0.4, stone, ROCK, 1110 + j, 3, 7);
+    }
+    const ax = cx, ay = cy + 2.3, az = Math.max(h(ax - 1.65, ay), h(ax + 1.65, ay)), ah = Math.min(5.6, b.wl - az - 0.5);
+    if (ah > 3) {
+      for (const sg of [-1, 1]) m.box(ax + sg * 1.65 - 0.27, ay - 0.28, h(ax + sg * 1.65, ay), ax + sg * 1.65 + 0.27, ay + 0.28, az + ah - 0.65, pale, M.stone);
+      for (let j = 0; j < 9; j++) { const a = j * Math.PI / 8, x = ax + Math.cos(a) * 1.65, z = az + ah - 0.65 + Math.sin(a) * 0.65; m.box(x - 0.3, ay - 0.32, z - 0.23, x + 0.3, ay + 0.32, z + 0.23, j % 2 ? stone : pale, M.stone); }
+    }
+    // 泥沙、水草、贝床和礁石成小群落分布，中央遗迹和岸边的游路留空。
+    for (let i = 0; i < 160; i++) {
+      const group = Math.floor(i / 5), gx = 24 + (H(group, 1201) - 0.5) * 46, gy = 24 + (H(group, 1202) - 0.5) * 46;
+      const x = gx + (H(i, 1203) - 0.5) * 4, y = gy + (H(i, 1204) - 0.5) * 4, z = h(x, y), depth = b.wl - z;
+      if (!inside(x, y, 1.3) || depth < 0.8 || Math.hypot(x - cx, y - cy) < 3.8) continue;
+      if (i % 3 === 0) waterPlant(m, x, y, z, Math.min(depth * 0.7, 2.4 + H(i, 1210) * 1.9), i + 1200, marine);
+      else if (marine && i % 3 === 1) reef(m, x, y, z, i, Math.min(1.0, depth * 0.4));
+      else {
+        m.blob(x, y, z + 0.08, 0.5 + H(i, 1211) * 0.6, 0.25, '#939e91', ROCK, i, 3, 7);
+        for (let j = 0; j < 4; j++) m.ball(x + (H(i, j) - 0.5) * 0.9, y + (H(j, i) - 0.5) * 0.9, z + 0.3, 0.1, 0.13, j % 2 ? '#cec8b3' : '#9e91a0', M.flat, 3, 5);
+      }
+    }
+  }
+  /* 水面裁到地形三角形的水线，不让整块方格水片铺上岸。 */
+  function waterTri(m, points, level, color, mat) {
+    const clipped = [];
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length], ain = a[2] < level, bin = b[2] < level;
+      if (ain) clipped.push([a[0], a[1], level]);
+      if (ain !== bin) { const t = (level - a[2]) / (b[2] - a[2]); clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, level]); }
+    }
+    for (let i = 1; i + 1 < clipped.length; i++) m.tri(clipped[0], clipped[i], clipped[i + 1], color, mat);
+  }
+  function edgeClip(points, h, inside) {
+    const out = [];
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length], ain = inside(a[0], a[1]), bin = inside(b[0], b[1]);
+      if (ain) out.push(a);
+      if (ain !== bin) {
+        let lo = 0, hi = 1;
+        for (let k = 0; k < 10; k++) { const t = (lo + hi) / 2; if (inside(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) === ain) lo = t; else hi = t; }
+        const t = (lo + hi) / 2, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+        out.push([x, y, h(x, y)]);
+      }
+    }
+    return out;
+  }
   /* ---------- 整块地 ---------- */
-  const cache = {};
   function build(id, o = {}) {
-    const b = B[id] || B.forest, m = new Mesh(), STEP = 1.0, snowy = !!b.snowy || (o.snow && !b.dark), leaf = (o.season === 'autumn' && !snowy) ? ['#d8823a', '#c8582e', '#e0a040', '#8a9a3a'] : ['#5f9a4c', '#78b25a', '#94c46a', '#548c46'], oo = { season: o.season, snow: snowy, leaf, snowy, dry: id === 'savanna' || id === 'desert' };
-    const h = (u, v) => hAt(id, u, v), col = (u, v, z) => { if (snowy) return b.top[Math.floor(H(Math.floor(u), Math.floor(v)) * 3)]; if (b.snowAbove && z > b.snowAbove) return '#eef4fa'; if (b.snowAbove && z > b.snowAbove - 3) return '#9a9284'; return b.top[Math.floor(H(Math.floor(u * 0.7), Math.floor(v * 0.7)) * 3)]; };
+    const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
+    if (!B[id]) id = 'forest';
+    const b = B[id], m = new Mesh(), STEP = 1.0, temperate = ['forest', 'meadow', 'farm', 'lake', 'mountain', 'academy'].includes(id);
+    const snowy = !!b.snowy || !!(o.snow && temperate), leaf = (o.season === 'autumn' && temperate && !snowy) ? ['#b99364', '#bd8262', '#c7ad72', '#929775'] : ['#729266', '#89a576', '#a1b789', '#68895f'];
+    const oo = { season: temperate ? o.season : 'summer', snow: snowy, leaf, snowy, dry: id === 'savanna' || id === 'desert' };
+    const h = (u, v) => hAt(id, u, v), col = (u, v, z) => {
+      if (snowy || (b.snowAbove && z > b.snowAbove)) return mix('#dde7ed', '#f2f5f4', vn(u * 0.16, v * 0.16, 77));
+      if (b.snowAbove && z > b.snowAbove - 3) return '#9a9a8d';
+      // 大块渐变的草色和泥土，避免每格一种颜色的棋盘。
+      const c = mix(b.top[0], b.top[2], vn(u * 0.12, v * 0.12, 63));
+      return mix(c, '#aea994', b.dark ? 0.08 : 0.2);
+    };
     // 地面：一格一格（四个角的高度各不相同，起伏是连续的），边上一圈往下收成岩石的根
-    for (let u = C0[0] - RAD - 4; u < C0[0] + RAD + 4; u += STEP) for (let v = C0[1] - RAD - 4; v < C0[1] + RAD + 4; v += STEP) { const cu = u + STEP / 2, cv = v + STEP / 2; if (!inside(cu, cv)) continue;
+    for (let u = C0[0] - RAD - 4; u < C0[0] + RAD + 4; u += STEP) for (let v = C0[1] - RAD - 4; v < C0[1] + RAD + 4; v += STEP) { const cu = u + STEP / 2, cv = v + STEP / 2; if (!inside(cu, cv, -STEP)) continue;
       const z00 = h(u, v), z10 = h(u + STEP, v), z11 = h(u + STEP, v + STEP), z01 = h(u, v + STEP), zc = (z00 + z10 + z11 + z01) / 4, slope = Math.max(Math.abs(z00 - z11), Math.abs(z10 - z01));
-      const c = slope > 1.4 && !snowy ? '#8a8276' : col(cu, cv, zc), mt = snowy || (b.snowAbove && zc > b.snowAbove) ? M.snow : slope > 1.4 ? M.stone : id === 'desert' || id === 'beach' || id === 'sea' ? M.soil : M.grass;
-      m.quad([u, v, z00], [u + STEP, v, z10], [u + STEP, v + STEP, z11], [u, v + STEP, z01], c, mt);
-      if (b.wl != null && zc < b.wl + 0.05 && (!b.wet || b.wet(cu, cv))) m.quad([u, v, b.wl], [u + STEP, v, b.wl], [u + STEP, v + STEP, b.wl], [u, v + STEP, b.wl], b.ice && H(Math.floor(u), Math.floor(v)) < 0.6 ? '#cfe8f4' : id === 'sea' || id === 'beach' ? '#3aa8b8' : '#3f9aa8', b.ice ? M.glass : M.lake); }
-    const NR = 90; for (let k = 0; k < NR; k++) { const t0 = (k / NR) * 6.2832, t1 = ((k + 1) / NR) * 6.2832, r0 = rad(t0), r1 = rad(t1), P = (t, r, z) => [C0[0] + Math.cos(t) * r, C0[1] + Math.sin(t) * r, z], e0 = h(...P(t0, r0, 0).slice(0, 2)), e1 = h(...P(t1, r1, 0).slice(0, 2));
-      const rings = [[1, 0], [0.97, -3], [0.88, -8], [0.7, -14], [0.45, -20], [0.15, -26]]; for (let i = 0; i + 1 < rings.length; i++) { const [a, za] = rings[i], [bb, zb] = rings[i + 1]; m.quad(P(t0, r0 * a, i ? za : Math.min(e0, 0.3) - 0.2), P(t1, r1 * a, i ? za : Math.min(e1, 0.3) - 0.2), P(t1, r1 * bb, zb), P(t0, r0 * bb, zb), ['#a48c6a', '#95805f', '#b09776', '#8a7558'][(k + i) % 4], M.stone); }
-      if (k % 3 === 0 && !snowy && !b.dark) { const sw0 = m.sway; m.sway = 0.4; const p = P(t0, r0 * 0.985, -0.5); m.quad(p, [p[0] + 0.2, p[1], p[2]], [p[0] + 0.4 * Math.cos(t0), p[1] + 0.4 * Math.sin(t0), p[2] - 3 - H(k, 3) * 4], [p[0] + 0.2 * Math.cos(t0), p[1] + 0.2 * Math.sin(t0), p[2] - 3 - H(k, 3) * 4], '#5a8a3e', M.leaf); m.sway = sw0; } } // 岩根边上垂下来的草藤
+      const shore = b.wl != null && zc < b.wl + 0.35, path = trailAt(cu, cv).d < 1.15 || Math.hypot(cu - LMK.u, cv - LMK.v) < 6.1;
+      let c = slope > 1.4 && !snowy ? '#969487' : col(cu, cv, zc), mt = snowy || (b.snowAbove && zc > b.snowAbove) ? M.snow : slope > 1.4 ? ROCK : id === 'desert' || id === 'beach' || id === 'sea' || shore || path ? M.soil : M.grass;
+      if (!snowy && (shore || path)) c = mix(b.soil, shore ? '#c5c3a8' : '#d6c6a6', shore ? 0.65 : 0.6 + vn(cu * 0.25, cv * 0.25, 6) * 0.12);
+      const points = edgeClip([[u, v, z00], [u + STEP, v, z10], [u + STEP, v + STEP, z11], [u, v + STEP, z01]], h, inside);
+      for (let j = 1; j + 1 < points.length; j++) {
+        const verts=[points[0],points[j],points[j+1]];
+        const colors=verts.map(p=>{
+          if(snowy || shore || slope>1.4)return c;
+          const distance=Math.min(trailAt(p[0],p[1]).d,Math.hypot(p[0]-LMK.u,p[1]-LMK.v)-4.5);
+          const blend=1-sm(Math.max(0,Math.min(1,(distance-.65)/1.4)));
+          return mix(col(p[0],p[1],p[2]),mix(b.soil,'#d6c6a6',.65),blend);
+        });
+        const normals=verts.map(p=>{const dx=(h(p[0]+.15,p[1])-h(p[0]-.15,p[1]))/.3,dy=(h(p[0],p[1]+.15)-h(p[0],p[1]-.15))/.3;const n=[-dx*1.155/2.83,-dy*1.155/2.83,1],len=Math.hypot(...n);return n.map(v=>v/len);});
+        m.triN(...verts,...normals,...colors,mt);
+      }
+      if (b.wl != null && Math.min(z00, z10, z11, z01) < b.wl && (!b.wet || b.wet(cu, cv))) {
+        const wc = b.ice ? '#c9dfe8' : mix('#8ab5ad', '#578e9c', Math.min(1, Math.max(0, b.wl - zc) / 2.8)), wm = b.ice ? M.pice : M.lake;
+        for (let j = 1; j + 1 < points.length; j++) waterTri(m, [points[0], points[j], points[j + 1]], b.wl, wc, wm);
+      } }
+    const NR = 144; for (let k = 0; k < NR; k++) { const t0 = (k / NR) * 6.2832, t1 = ((k + 1) / NR) * 6.2832, r0 = coastRadius(t0,id), r1 = coastRadius(t1,id), P = (t, r, z) => [C0[0] + Math.cos(t) * r, C0[1] + Math.sin(t) * r, z], e0 = h(...P(t0, r0, 0).slice(0, 2)), e1 = h(...P(t1, r1, 0).slice(0, 2));
+      const rings = [[1, 0], [0.98, -4], [0.92, -11], [0.78, -20], [0.52, -32], [0.14, -44]]; for (let i = 0; i + 1 < rings.length; i++) { const [a, za] = rings[i], [bb, zb] = rings[i + 1]; m.quad(P(t0, r0 * a, e0 + za), P(t1, r1 * a, e1 + za), P(t1, r1 * bb, e1 + zb), P(t0, r0 * bb, e0 + zb), mix(b.soil, '#aaa69a', 0.25 + vn(k * 0.15, i * 0.7, 2) * 0.3), ROCK); }
+      if (b.wl != null && e0 < b.wl && e1 < b.wl && (!b.wet || b.wet(...P((t0 + t1) / 2, (r0 + r1) / 2, 0).slice(0, 2)))) m.quad(P(t0, r0, e0), P(t1, r1, e1), P(t1, r1, b.wl), P(t0, r0, b.wl), '#82a9af', b.ice ? M.pice : M.flat);
+      if (k % 7 === 0 && !snowy && !b.dark && !['desert', 'beach', 'sea'].includes(id)) {
+        const sw0 = m.sway; m.sway = 0.35; let p = P(t0, r0 * 0.995, e0 - 0.2);
+        for (let j = 0; j < 5; j++) { const q = [p[0] + Math.cos(t0) * 0.07 + Math.sin(j + k) * 0.08, p[1] + Math.sin(t0) * 0.07, p[2] - 0.8 - H(k, j) * 0.45]; m.stem(p, q, 0.035, 0.025, '#718369', M.leaf, 3); m.leaf(q, t0 + (j % 2 ? 0.7 : -0.7), -0.4, 0.48, '#829a71', 0.35); p = q; }
+        m.sway = sw0;
+      } } // 岩根边上垂下来的草藤
     // 门 + 一条小路
-    const gz = h(GATE.u, GATE.v - 1.5); doorFrame(m, GATE.u, GATE.v, gz, PK.gate); for (let i = 0; i < 8; i++) { const y = GATE.v - 2.5 - i * 1.4, x = GATE.u + Math.sin(i * 0.7) * 0.6; m.blob(x, y, h(x, y) + 0.02, 0.6, 0.06, snowy ? '#d0dae4' : '#b8ae98', M.stone, i); }
+    const gz = h(GATE.u, GATE.v - 1.5); doorFrame(m, GATE.u, GATE.v, gz, PK.gate);
+    for (let j = 1; j < TRAIL.length; j++) {
+      const a = TRAIL[j - 1], bb = TRAIL[j], n = Math.ceil(Math.hypot(bb[0] - a[0], bb[1] - a[1]) / 1.1);
+      for (let i = 0; i < n; i++) { const t = i / n, x = a[0] + (bb[0] - a[0]) * t + (H(i, j) - 0.5) * 0.35, y = a[1] + (bb[1] - a[1]) * t; m.blob(x, y, h(x, y) + 0.035, 0.46, 0.055, snowy ? '#cad7df' : '#bdb7a5', M.stone, i + j * 30, 3, 6); }
+    }
+    for (const [x, y] of [[20.4, 40], [26.8, 37.4], [33.2, 35.6]]) {
+      const z = h(x, y); m.box(x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 3.8, '#897762', M.plank);
+      m.box(x - 0.26, y - 0.26, z + 3.25, x + 0.26, y + 0.26, z + 4.1, '#c2ae82', M.metal);
+      m.box(x - 0.2, y - 0.27, z + 3.4, x + 0.2, y + 0.27, z + 3.95, '#ead9ab', M.glow);
+      m.cyl(x, y, z + 4.1, z + 4.5, 0.42, 0.06, '#7f8d80', M.metal, 6);
+    }
     // 地标
     const lz = h(LMK.u, LMK.v); landmark(m, Object.assign({ z0: lz }, oo), id, b.lmk);
     // 草木：按密度撒，不长在路上、门口、地标边上、水里
-    const okAt = (u, v, pad) => inside(u, v, 2) && Math.hypot(u - GATE.u, v - GATE.v + 4) > pad + 3 && Math.hypot(u - LMK.u, v - LMK.v) > pad + 6 && !(b.wl != null && h(u, v) < b.wl + 0.2) && Math.hypot(u - SPAWN.u, v - SPAWN.v) > pad + 2;
-    let k = 0; const nT = Math.min(46, Math.round(Math.PI * RAD * RAD * b.dens)); // 树最多 46 棵（跟浮岛差不多），画得精细但不卡 for (let i = 0; i < nT * 6 && k < nT; i++) { const u = C0[0] + (H(i, 51) - 0.5) * RAD * 2, v = C0[1] + (H(i, 52) - 0.5) * RAD * 2; if (!okAt(u, v, 2)) continue; const r = H(i, 53); let acc = 0, sp = b.trees[0][0]; for (const [s, w] of b.trees) { acc += w; if (r <= acc) { sp = s; break; } } tree(m, oo, sp, u, v, h(u, v), 6 + H(i, 54) * 7, i * 7 + 3); k++; }
-    for (let i = 0; i < 260; i++) { const u = C0[0] + (H(i, 61) - 0.5) * RAD * 2, v = C0[1] + (H(i, 62) - 0.5) * RAD * 2; if (!okAt(u, v, -1.5)) continue; const kk = b.under[Math.floor(H(i, 63) * b.under.length)]; under(m, oo, kk, u, v, h(u, v), i); }
-    if (b.fields) for (let i = 0; i < 4; i++) { const u0 = 10 + i * 5, v0 = 12; for (let j = 0; j < 6; j++) for (let q = 0; q < 3; q++) { const u = u0 + q * 1.2, v = v0 + j * 1.2; if (!inside(u, v, 2)) continue; m.foliage(u, v, h(u, v) + 0.5, 0.45, 0.45, i % 2 ? ['#8ac060', '#6aa850'] : ['#c8b050', '#d8c060'], 10, i * 50 + j * 5 + q, 0.4); } }
-    if (b.coral) for (let i = 0; i < 40; i++) { const a = H(i, 71) * 6.28, r = 14 + H(i, 72) * 9, u = C0[0] + Math.cos(a) * r, v = C0[1] + Math.sin(a) * r; if (!inside(u, v, 1)) continue; const z = h(u, v); if (z > b.wl - 0.3) continue; const c = ['#f07a8a', '#f0b060', '#b88ad8', '#7ad0c0', '#f4e070'][i % 5]; for (let j = 0; j < 4; j++) m.stem([u, v, z], [u + (H(i, j) - 0.5) * 0.8, v + (H(j, i) - 0.5) * 0.8, z + 0.6 + H(i, j + 9) * 0.6], 0.12, 0.06, c, M.flat, 6); }
-    if (b.arch) { const ax = 14, ay = 22; for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI, x = ax + Math.cos(a) * 7, z = Math.sin(a) * 8; m.blob(x, ay, h(x, ay) + z, 2.2, 1.6, ['#8a8070', '#7a7062', '#968a78'][i % 3], M.stone, i); } }
+    const okAt = (u, v, pad) => inside(u, v, 2 + Math.max(0, pad * 0.3)) && trailAt(u, v).d > pad + 1.5 && Math.hypot(u - GATE.u, v - GATE.v + 2) > pad + 3 && Math.hypot(u - LMK.u, v - LMK.v) > pad + 7 && !(b.wl != null && h(u, v) < b.wl + 0.25);
+    // 原来的种树循环误放在单行注释后面，整片风景从未真正种过树。
+    // 成群的高树与幼树间留空地；最多 36 棵，避免重新生成碰撞时暴涨。
+    const nT = Math.min(id === 'jungle' ? 32 : id === 'lake' ? 34 : 36, Math.round(Math.PI * RAD * RAD * b.dens)), planted = [];
+    for (let i = 0; i < nT * 22 && planted.length < nT; i++) {
+      const group = i % 7, a = group * 0.89 + 0.15, radius = 14 + H(group, 49) * 6;
+      const u = 24 + Math.cos(a) * radius + (H(i, 51) - 0.5) * 14, v = 24 + Math.sin(a) * radius + (H(i, 52) - 0.5) * 14;
+      if (!okAt(u, v, 1.9) || Math.hypot(u - LMK.u, v - LMK.v) < 11.5 || planted.some((p) => Math.hypot(p[0] - u, p[1] - v) < 2.8)) continue;
+      const r = H(i, 53); let acc = 0, sp = b.trees[0][0];
+      for (const [s, w] of b.trees) { acc += w; if (r <= acc) { sp = s; break; } }
+      if (id === 'desert') sp = Math.hypot(u - 15, v - 18) < 7 ? 'palm' : 'cactus';
+      const height = (planted.length % 4 === 0 ? 6 : 9) + H(i, 54) * 7;
+      tree(m, oo, sp, u, v, h(u, v), height, i * 7 + 3); planted.push([u, v]);
+      if (!snowy && !['desert', 'beach', 'sea'].includes(id)) {
+        const patch = [], c = mix(col(u, v, h(u, v)), b.soil, 0.26);
+        for (let j = 0; j < 9; j++) { const a2 = j * Math.PI * 2 / 9, r2 = 1.2 + H(i, j + 75) * 0.8, x2 = u + Math.cos(a2) * r2, y2 = v + Math.sin(a2) * r2; patch.push([x2, y2, h(x2, y2) + 0.025]); }
+        for (let j = 0; j < 9; j++) m.tri([u, v, h(u, v) + 0.025], patch[j], patch[(j + 1) % 9], c, M.soil);
+        for (let j = 0; j < 4; j++) {
+          const a2 = j * 1.57 + H(i, j), x2 = u + Math.cos(a2) * 1.4, y2 = v + Math.sin(a2) * 1.4;
+          m.stem([u, v, h(u, v) + 0.45], [x2, y2, h(x2, y2) + 0.06], 0.13, 0.025, '#8c7962', M.bark, 5);
+          under(m, oo, 'grass', x2, y2, h(x2, y2), i * 7 + j);
+          m.leaf([x2 + 0.3, y2, h(x2 + 0.3, y2) + 0.05], a2, 0, 0.25, '#b6a07a', 0.08);
+        }
+        if (['forest', 'jungle', 'undergrove'].includes(id) && i % 2 === 0) under(m, oo, 'fern', u - 1.4, v + 0.8, h(u - 1.4, v + 0.8), i + 800);
+      }
+    }
+    for (let i = 0; i < 240; i++) {
+      const cluster = Math.floor(i / 8), cx = 24 + (H(cluster, 61) - 0.5) * 45, cy = 24 + (H(cluster, 62) - 0.5) * 45;
+      const u = cx + (H(i, 64) - 0.5) * 5, v = cy + (H(i, 65) - 0.5) * 5;
+      if (!okAt(u, v, 0)) continue;
+      let kk = b.under[Math.floor(H(cluster, 63) * b.under.length)];
+      if (kk === 'reed') kk = 'grass'; // 芦苇交给真正的岸线分布。
+      if (snowy && kk !== 'rock') continue;
+      under(m, oo, kk, u, v, h(u, v), i);
+    }
+    scenery(m, id, oo);
+    underwater(m, id);
+    if (b.fields) for (let i = 0; i < 4; i++) { const u0 = 10 + i * 5, v0 = 12; for (let j = 0; j < 6; j++) for (let q = 0; q < 3; q++) { const u = u0 + q * 1.2, v = v0 + j * 1.2; if (!inside(u, v, 2)) continue; canopy(m, u, v, h(u, v) + 0.5, 0.45, 0.45, i % 2 ? ['#8ac060', '#6aa850'] : ['#c8b050', '#d8c060'], 10, i * 50 + j * 5 + q, 0.4); } }
+    if (b.arch) { const ax = 14, ay = 22; for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI, x = ax + Math.cos(a) * 7, z = Math.sin(a) * 14; m.blob(x, ay, h(x, ay) + z, 2.2, 1.6, ['#8a8070', '#7a7062', '#968a78'][i % 3], ROCK, i); } }
     return m;
   }
   /* 会动的：鸟在天上绕、蝴蝶、萤火、水里的鱼、海边的螃蟹、湖里的野鸭、青蛙、海龟 */
   function dyn(id, o = {}) {
+    const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
     const b = B[id] || B.forest, m = new Mesh(), t = o.t || performance.now() / 1000, A = PP.AQUA, F = b.fauna || [], h = (u, v) => hAt(id, u, v);
     if (F.includes('bird')) for (let i = 0; i < 5; i++) { const a = t * 0.15 + i * 1.3, r = 10 + i * 2.5, u = C0[0] + Math.cos(a) * r, v = C0[1] + Math.sin(a) * r, z = 14 + i * 1.5 + Math.sin(t + i) * 0.6, fl = Math.sin(t * 7 + i) * 0.5, tx = -Math.sin(a), ty = Math.cos(a); m.tri([u, v, z], [u - tx * 0.4 + ty * 0.8, v - ty * 0.4 - tx * 0.8, z + fl], [u + tx * 0.3, v + ty * 0.3, z], '#3a3a40', M.flat); m.tri([u, v, z], [u - tx * 0.4 - ty * 0.8, v - ty * 0.4 + tx * 0.8, z + fl], [u + tx * 0.3, v + ty * 0.3, z], '#3a3a40', M.flat); }
     if (F.includes('fly')) for (let i = 0; i < 10; i++) { const a = t * 0.5 + i * 2, u = C0[0] - 10 + (i % 5) * 5 + Math.cos(a) * 1.4, v = C0[1] - 6 + Math.floor(i / 5) * 12 + Math.sin(a * 1.3) * 1.4, z = h(u, v) + 1 + Math.sin(t * 1.7 + i) * 0.4, fl = Math.sin(t * 18 + i) * 0.8, c = ['#f4f0e0', '#f0c040', '#e88a3a', '#8ab8e8'][i % 4]; m.tri([u, v, z], [u + 0.18, v + 0.05, z + 0.18 * fl], [u + 0.05, v + 0.2, z + 0.12 * fl], c, M.flat); m.tri([u, v, z], [u - 0.18, v + 0.05, z + 0.18 * fl], [u - 0.05, v + 0.2, z + 0.12 * fl], c, M.flat); }
     if (F.includes('glowfly')) for (let i = 0; i < 30; i++) { const u = C0[0] + Math.sin(i * 2.3 + t * 0.2) * 16, v = C0[1] + Math.cos(i * 1.7 + t * 0.17) * 16; if (Math.sin(t * 2 + i) > 0) m.ball(u, v, h(u, v) + 1.5 + Math.sin(t + i) * 0.8, 0.07, 0.07, '#a8ffd8', M.glow, 3, 5); }
     { const gz = h(GATE.u, GATE.v - 1.5); doorLeaves(m, GATE.u, GATE.v, gz, o.open || 0, PK.gate, '#ffe8b8'); } // 回浮岛的门（开着时门洞里是浮岛那边暖暖的光）
     if (!A) return m;
-    if (F.includes('fish') && b.wl != null) for (let i = 0; i < 6; i++) { const a = t * 0.3 * (i % 2 ? 1 : -1) + i, r = 4 + i * 1.6, cu = id === 'lake' ? 22 : 24, u = cu + Math.cos(a) * r, v = (id === 'beach' ? 10 : 22) + Math.sin(a) * r * 0.7; if (!inside(u, v, 1) || h(u, v) > b.wl - 0.4) continue; A.put(m, ['carp', 'crucian', 'grass', 'trout', 'koi', 'minnow'][i], u, v, b.wl - 0.45, a + (i % 2 ? 1.57 : -1.57), 0.8, { wag: 0.2, phase: t * 9 + i, lod: 0 }); }
-    if (F.includes('duck') && b.wl != null) for (let i = 0; i < 3; i++) { const a = t * 0.08 + i * 0.4, u = 22 + Math.cos(a) * 4, v = 22 + Math.sin(a) * 3; A.put(m, i ? 'duckF' : 'duckM', u, v, b.wl - 0.05, a + 1.57, i === 2 ? 0.6 : 1.1, { lod: 1 }); }
-    if (F.includes('frog')) for (let i = 0; i < 3; i++) { const u = 18 + i * 3, v = 26 + (i % 2) * 2, hop = Math.pow(Math.max(0, Math.sin(t * 0.8 + i * 2)), 30); A.put(m, 'frog', u, v, h(u, v) + hop * 0.6, i, 0.8, { lod: 1 }); }
+    if (F.includes('fish') && b.wl != null) {
+      const marine = id !== 'lake', center = RUIN[id] || [22, 22];
+      // 三层疏密不同的小鱼群，真正检查水深，既不悬在岸上也不扎进泥沙。
+      for (let i = 0; i < 18; i++) {
+        const school = Math.floor(i / 6), sg = school % 2 ? -1 : 1, a = t * (0.18 + school * 0.04) * sg + school * 2.1 + (i % 6) * 0.48, r = [1.1, 1.75, 4.8][school] + (i % 3) * 0.15;
+        const u = center[0] + Math.cos(a) * r, v = center[1] + Math.sin(a) * r * 0.75, floor = h(u, v), depth = b.wl - floor;
+        if (!inside(u, v, 1) || depth < 1.1) continue;
+        const z = Math.max(floor + 0.55, b.wl - 0.6 - (depth - 1) * (0.2 + school * 0.25)), size = i % 6 ? 0.4 : 0.65;
+        const fish = marine ? (school === 1 ? 'puffer' : 'reef') : ['minnow', 'crucian', 'carp'][school];
+        A.put(m, fish, u, v, z, a + sg * Math.PI / 2, size, { wag: 0.16, phase: t * 8 + i * 0.3, lod: 0, tint: marine ? [[0.86, 1.04, 1.12], [1.12, 1.02, 0.8], [1.07, 0.92, 0.94]][school] : null });
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.7, u = center[0] + Math.cos(a) * 4.1, v = center[1] + Math.sin(a) * 3.1, z = h(u, v);
+        if (!inside(u, v, 1) || b.wl - z < 0.7) continue;
+        A.put(m, i % 2 ? 'mussel' : 'shrimp', u, v, z + 0.16, a, 0.45, { lod: 0, phase: t * 3 + i });
+      }
+    }
+    if (F.includes('duck') && b.wl != null) for (let i = 0; i < 3; i++) { const a = t * 0.08 + i * 0.4, u = 22 + Math.cos(a) * 3.2, v = 22 + Math.sin(a) * 2.7; if (h(u, v) < b.wl - 0.3) A.put(m, i ? 'duckF' : 'duckM', u, v, b.wl - 0.05, a + 1.57, i === 2 ? 0.6 : 1.1, { lod: 1 }); }
+    if (F.includes('frog')) for (let i = 0; i < 3; i++) { let u = 17 + i * 5, v = 29, z = h(u, v); for (let j = 0; b.wl != null && z < b.wl && j < 8; j++) { v += 0.6; z = h(u, v); } const hop = Math.pow(Math.max(0, Math.sin(t * 0.8 + i * 2)), 30); if (b.wl == null || z > b.wl - 0.1) A.put(m, 'frog', u, v, z + hop * 0.6, i, 0.7, { lod: 1 }); }
     if (F.includes('crab')) for (let i = 0; i < 5; i++) { const x = 12 + i * 4 + Math.sin(t * 0.5 + i) * 0.8, y = (id === 'beach' ? 16 : 34) + (i % 2) * 2; if (!inside(x, y, 1)) continue; A.put(m, 'crab', x, y, h(x, y) + 0.05, i * 1.3, 0.8, { lod: 1 }); }
-    if (F.includes('turtle')) { const a = t * 0.05, u = 24 + Math.cos(a) * 18, v = 24 + Math.sin(a) * 18; if (inside(u, v)) A.put(m, 'turtle', u, v, b.wl - 0.6, a + 1.57, 1.6, { lod: 1 }); }
+    if (F.includes('turtle')) { const a = t * 0.08, u = 10 + Math.cos(a) * 5.5, v = 10 + Math.sin(a) * 5.5, z = h(u, v); if (inside(u, v, 1) && z < b.wl - 1.6) A.put(m, 'turtle', u, v, Math.max(z + 1, b.wl - 1.5), a + 1.57, 1.1, { lod: 1, phase: t * 2 }); }
+    if (id === 'sea') for (let i = 0; i < 2; i++) { const u = 14 + Math.sin(t * 0.12 + i) * 1.4, v = 7 + i * 2, z = h(u, v); if (inside(u, v, 1) && z < b.wl - 2.2) A.put(m, 'jelly', u, v, b.wl - 1.8 + Math.sin(t * 0.7 + i) * 0.3, i, 0.65, { lod: 0, phase: t * 2 + i, squash: Math.sin(t * 2 + i) * 0.08 }); }
     return m;
   }
   /* 能站在哪：给第一人称出门时用 */
   const surfZ = (id, u, v) => hAt(id, u, v);
-  PP.DEST = { LIST, B, N, PK, GATE, SPAWN, LMK, build, dyn, surfZ, inside, door, doorFrame, doorLeaves };
+  PP.DEST = { LIST, B, N, PK, GATE, SPAWN, LMK, build, dyn, surfZ, inside, waterBounds, door, doorFrame, doorLeaves };
 })();
