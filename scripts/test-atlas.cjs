@@ -17,13 +17,41 @@ runPlaytest(async page=>{
     for(const lv of [1,2,3,0,1]){
       D.mapState().lv=lv;render();
       if(!D.mapState().r?.sc)throw Error('首帧大地图未就绪 '+lv);
+      if(lv===0){
+        const m=D.mapState();
+        if(m.r.sites.length!==13)throw Error('古城地标缺失');
+        for(const h of m.r.sites){
+          D.mapClick(h.px,h.py);
+          if(f.beacon!==h.p||f.auto||f.mapGoal)throw Error('手动游泳标记失败 '+h.p.t);
+          render();
+          const box=m.r.sites.find(s=>s.p===h.p).box;
+          D.mapClick(box?.x??h.px,box?.y??h.py);
+          if(f.beacon)throw Error('取消标记失败 '+h.p.t);
+        }
+        m.z=2;render();
+        if(m.links.length)throw Error('缩放后索引仍拦截地图');
+        m.z=1;
+      }
     }
     const link=D.mapState().links[0];
     D.mapClick(link.x+12,link.y+12);
     if(!f.mapGoal&&!f.auto)throw Error('首帧地图选点失败');
     for(let j=0;j<800&&f.mapGoal;j++)D.tick(1/30);
     if(!f.auto)throw Error('冷启动路线规划失败');
-    f.auto=null;
+    function finish(){
+      for(let i=0;i<1400&&(f.mapGoal||f.auto);i++)D.tick(1/30);
+      if(f.mapGoal||f.auto||f.swim||PP.isle.dest())throw Error('地图步行中断或误入水');
+    }
+    finish();
+    for(const t of ['古城入口','传送门','古城入口']){
+      D.mapToggle();render();
+      const link=D.mapState().links.find(l=>l.p.t===t);
+      D.mapClick(link.x+10,link.y+10);
+      if(!f.auto&&!f.mapGoal)throw Error('无路线 '+t);
+      finish();
+      const [u,v]=t==='传送门'?PP.FORT.GATEI.front:[25,9.6];
+      if(Math.hypot(f.q.u-u,f.q.v-v)>1.6)throw Error(t+' 未抵达 '+JSON.stringify(f.q));
+    }
     if(D.blocked(f.q.u,f.q.v,f.q.z))throw Error('读档位置卡住');
   });
   const report=[];
@@ -56,7 +84,8 @@ runPlaytest(async page=>{
       const at=dest.trees(id)[0];
       if(at){
         const [u,v]=at;
-        e.fort.fuel=50;
+        // 重置燃料基准时同步其计时起点，长时间回归不应混入按分钟扣除的消耗。
+        e.fort.fuel=50;e.fort.t=Date.now();
         Object.assign(f.q,{u,v,z:dest.surfZ(id,u,v)});
         for(let j=0;j<2;j++)PP.isle.click({k:'trail',id,lamp:false,i:0,at});
         if(e.fort.fuel!==54)throw Error(id+' 捡柴或冷却异常');

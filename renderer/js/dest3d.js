@@ -23,7 +23,7 @@
     }
     return best;
   }
-  const PK = { gate: 201, lmk: 202, tree: 500, lamp: 550 };
+  const PK = { gate: 201, lmk: 202, tree: 500, lamp: 550, tea: 560, station: 561 };
   const woods = new Map();
   const N = (k) => ({ forest: '温带森林', jungle: '热带雨林', meadow: '温带草原', savanna: '稀树草原', desert: '沙漠', farm: '农场', lake: '湖泊湿地', beach: '海岸', sea: '珊瑚礁', mountain: '高山', cave: '洞穴', snow: '北极冰原', antarctic: '南极', academy: '魔法学院', undergrove: '地底森林' })[k] || k;
   /* 每个地方：地面的颜色、地形怎么起伏、水在哪、长什么、住着什么、地标是什么 */
@@ -332,11 +332,12 @@
   }
   /* ---------- 各地的地标 ---------- */
   // 工坊统一按第一人称站立高度 7.8 留净空。所有家具在墙边，正中能原路走回前院。
-  function workshop(m,o,k){
+  function workshop(m,o,k,id){
     const {u,v}=LMK,z=o.z0,ice=k==='icehouse',tower=k==='tower',round=ice||tower;
+    const north=id==='snow',south=id==='antarctic';
     const barn=k==='barn',mill=k==='mill',open=k==='jars',w=barn?4:3.35,d=round?3.35:barn?3:2.8;
     const wood='#704930',cream='#f4dbac',brass='#dbaf66',blue='#477b80';
-    const trim=ice?'#c3e3f1':barn?cream:wood,wall=ice?'#e4f4fc':tower?'#ddd0bd':mill?'#ccbda5':barn?'#af5340':'#ad8057';
+    const trim=north?'#845037':south?'#285477':barn?cream:wood,wall=north?'#f0f4eb':south?'#c6e3f6':tower?'#ddd0bd':mill?'#ccbda5':barn?'#af5340':'#ad8057';
     const mat=ice?M.snow:mill||tower?M.stone:M.plank,roof=tower?14:11.2;
     const box=(x,y,a,X,Y,b,c,mt=M.plank)=>m.box(u+x,v+y,z+a,u+X,v+Y,z+b,c,mt);
     const rod=(x,y,a,b,r,R,c,mt=M.metal,n=10)=>m.cyl(u+x,v+y,z+a,z+b,r,R,c,mt,n);
@@ -347,10 +348,16 @@
       for(let i=0;i<24;i++){
         const a=i*Math.PI/12,b=(i+1)*Math.PI/12,bottom=i<2||i>=22?9.55:.02;
         const panel=(r,lo,hi,c,mt)=>m.quad(point(a,r,lo),point(b,r,lo),point(b,r,hi),point(a,r,hi),c,mt);
-        panel(d,bottom,roof,wall,mat);panel(d-.24,bottom,roof,ice?'#c7e1ee':'#b6afa6',mat);
+        panel(d,bottom,roof,wall,mat);panel(d-.24,bottom,roof,north?'#eee4d2':south?'#c7e1ee':'#b6afa6',mat);
+        if(ice&&bottom<1){
+          panel(d-.29,.15,2.66,north?'#91634d':'#3f6381',north?M.plank:M.metal);
+          panel(d-.31,2.64,2.8,north?'#dba063':'#92c8d4',M.metal);
+          panel(d+.034,.05,1.05,north?'#a77352':'#255578',north?M.plank:M.metal);
+          panel(d+.034,8.47,8.85,north?'#a94736':'#e87633',M.cloth);
+        }
         if(bottom<1 && ice){
           for(let j=0;j<5;j++){
-            const lo=j*2.25,edge=point(a,d-.252,lo),end=point(a,d-.252,lo+2.25);
+            const lo=j*2.25,edge=point(a,d-.252,lo),end=point(a,d-.252,Math.min(roof,lo+2.25));
             panel(d-.255,lo,lo+.066,'#99b9d0',M.snow);
             if((i+j)%2===0)m.stem(edge,end,.025,.025,'#99b9d0',M.snow,4);
           }
@@ -369,11 +376,32 @@
           const a=i*Math.PI/4;
           rod(3.34*Math.cos(a),3.34*Math.sin(a),10.65,12.8,.23,.23,'#ffdf92',M.glow);
         }
+      }else if(north){
+        // 北极储藏屋：叠木、防雪檐、暖灯和烟囱。
+        for(let j=0;j<4;j++)for(let i=0;i<4-j;i++){
+          const x=-3.48+.43*i+.215*j,h=.42+.89*j;
+          m.stem([u+x,v+2.35,z+h],[u+x,v+3.45,z+h],.212,.212,wood,M.bark,9);
+          m.ball(u+x,v+3.47,z+h,.193,.43,'#e3ae71',M.plank,4,8);
+        }
+        rod(-1.84,-.22,14,18,.28,.28,wood);
+        rod(-1.84,-.22,17.8,18.26,.4,.4,'#80513b');
+        rod(-1.84,-.22,18.26,18.5,.41,.32,'#f4f6ed',M.snow);
+        for(const s of [-1,1]){
+          span(0,3.5,11.94,2.02*s,3.5,9.97,.17,wood);
+          span(0,3.5,12.2,2.02*s,3.5,10.23,.16,'#fff8ec');
+          for(let j=0;j<4;j++)rod(s*(.45+.38*j),3.52,9.47-j*.09,9.87,.014,.071,'#b3d9ef',M.pice,5);
+        }
       }else{
-        rod(3.68,1.8,0,8.2,.065,.05,wood);
-        m.tri([u+3.68,v+1.8,z+8],[u+5.5,v+1.98,z+7.42],[u+3.68,v+1.8,z+6.4],'#d36e43',M.cloth);
+        // 南极观测站：站外风向袋和分节测风杆。
+        rod(3.76,1.8,-.15,13.2,.084,.064,'#37516b');
+        for(let j=0;j<6;j++)rod(3.76,1.8,.35+j*2,1.18+j*2,.095,.095,'#f89847');
+        for(let j=0;j<5;j++)m.stem([u+3.76+j*.44,v+1.8,z+12.6-j*.15],
+          [u+4.2+j*.44,v+1.8,z+12.45-j*.15],.37-j*.044,.326-j*.044,j%2?cream:'#e9642c',M.cloth,10);
+        rod(0,0,16.1,18.5,.085,.065,'#273949');
+        rod(0,0,18.5,19,.19,.17,'#ff7651',M.glow);
+        for(const s of [-1,1])span(s*.25,3.13,10.62,s*1.41,3.13,10.62,.055,'#ffda7e');
       }
-      rod(0,0,-.12,.15,3.33,3.33,ice?'#aacdda':'#b6997b',mat,24);
+      rod(0,0,-.12,.15,3.33,3.33,north?'#b88262':south?'#92b8c9':'#b6997b',north?M.plank:mat,24);
     }else{
       box(-w,-d,-.12,w,d,.15,'#b28b63');
       if(!open){
@@ -412,22 +440,71 @@
       const x=side*(round?1.55:1.43);
       box(x-.14,front-.22,.06,x+.14,front+.22,9.75,trim,ice?M.snow:M.plank);
       box(x-.21,front-.25,.1,x+.21,front+.24,.84,ice?'#94bad6':'#85765c',M.stone);
-      box(x-.18,front+.2,6.25,x+.18,front+.52,7.31,'#ffcf77',M.glow);
+      box(x-.18,front+.2,6.25,x+.18,front+.52,7.31,south?'#abf9ff':'#ffcf77',M.glow);
       for(const lo of [6.14,7.31])box(x-.22,front+.18,lo,x+.22,front+.54,lo+.14,brass,M.metal);
     }
     box(-1.78,front-.25,9.48,1.78,front+.26,9.92,trim,ice?M.snow:M.plank);
+    if(ice){
+      box(-1.8,front+.24,9.8,1.8,front+.78,10.04,trim);
+      box(-1.81,front+.24,10.04,1.81,front+.79,10.23,'#e6f4fb',M.snow);
+      for(const s of [-1,1])for(const h of [1.32,5.93,7.51,9.16]){
+        const x=1.55*s;
+        box(x-.18,front-.23,h,x+.18,front+.25,h+.22,north?brass:'#ec793d',M.metal);
+      }
+    }
     // 后墙工作台、挂架和墙边原料。避免把可拾取面放在门口中央。
     const back=round?-2.06:-d+.78;
     for(const x of [-1.37,1.37])for(const y of [back-.29,back+.29])box(x-.09,y-.09,.15,x+.09,y+.09,3.48,wood);
-    box(-1.67,back-.47,3.48,1.67,back+.47,3.79,ice?'#8ebed3':'#b38050',ice?M.pice:M.plank);
-    for(let i=-2;i<=2;i++){
+    box(-1.67,back-.47,3.48,1.67,back+.47,3.79,south?'#95baca':'#b38050',south?M.metal:M.plank);
+    if(north){
+      // 蜂蜜、果酱和茶壶放在木案上，墙上留一幅针叶林挂毯。
+      box(-1.15,-2.85,5.84,1.15,-2.76,9.42,'#215851',M.cloth);
+      for(const h of [5.84,9.42])span(-1.29,-2.73,h,1.29,-2.73,h,.061,brass);
+      for(const x of [-.65,0,.65])for(let i=0;i<3;i++){
+        const h=6.25+i*.58+(x?0:.56),w=.39-i*.069;
+        m.tri([u+x-w,v-2.72,z+h],[u+x+w,v-2.72,z+h],[u+x,v-2.72,z+h+1.02],i%2?'#9ecda9':'#f7dfa1',M.cloth);
+      }
+      for(let i=0;i<3;i++){
+        const x=-1.27+i*.51,h=4.65+.24*(i%2);
+        rod(x,back,3.79,h,.204,.21,['#95413b','#c18935','#823954'][i],M.flat);
+        rod(x,back,4.01,4.4,.215,.215,cream,M.cloth);
+        rod(x,back,h,h+.13,.228,.22,brass);
+      }
+      m.pk(PK.tea);
+      m.ball(u+.8,v+back,z+4.35,.38,.68,'#568e80',M.metal,6,12);
+      rod(.8,back,4.89,5.02,.29,.2,brass);
+      rod(.8,back,5.02,5.18,.072,.06,wood);
+      m.stem([u+1.03,v+back,z+4.25],[u+1.48,v+back,z+4.9],.14,.081,'#568e80',M.metal,8);
+      for(let i=0;i<10;i++){
+        const p=j=>[u+.8+.37*Math.cos(j*Math.PI/10),v+back,z+4.58+1.04*Math.sin(j*Math.PI/10)];
+        m.stem(p(i),p(i+1),.04,.04,wood,M.plank,5);
+      }
+      m.pk(PK.lmk);
+    }else if(south){
+      // 气象记录仪、分层冰芯和样本箱。
+      m.pk(PK.station);
+      box(-1.28,-2.77,5.85,1.28,-2.61,9.16,'#19364e',M.metal);
+      box(-1.16,-2.61,6.18,1.16,-2.57,8.89,'#29607a',M.flat);
+      for(let i=0;i<12;i++){
+        const at=j=>[u-1.07+j*.176,v-2.54,z+7.44+.59*Math.sin(j*1.4)+.22*Math.cos(j*.7)];
+        m.stem(at(i),at(i+1),.025,.025,'#87fcdb',M.glow,4);
+      }
+      for(let i=0;i<3;i++)box(-1+i*.24,-2.61,5.95,-.88+i*.24,-2.55,6.08,i?'#f5c265':'#80eff4',M.glow);
+      m.pk(PK.lmk);
+      box(-1.47,back-.34,3.79,.35,back+.3,4.03,trim,M.metal);
+      for(let i=0;i<4;i++){
+        const x=-1.21+i*.41,h=4.88+i*.21;
+        rod(x,back,4.03,h,.134,.134,'#89dbe6',M.pice,8);
+        for(const level of [4.28,4.52,h])rod(x,back,level,level+.085,.144,.144,level===h?'#dc743e':'#effbff',M.metal,8);
+      }
+      box(.55,back-.36,3.79,1.49,back+.33,4.97,'#d76e32',M.metal);
+      box(.51,back-.39,4.93,1.53,back+.36,5.1,trim,M.metal);
+      for(const x of [.73,1.31])box(x-.05,back+.33,4.73,x+.05,back+.39,5.04,cream,M.metal);
+    }else for(let i=-2;i<=2;i++){
       const x=i*.59,top=4.55+H(i,4)*.75;
       if(tower){
         box(x-.25,back-.31,3.79,x+.21,back+.24,top+.68,[blue,'#905454','#4a576f',wood,'#8973a1'][i+2]);
         for(const h of [4,top+.38])box(x-.25,back+.24,h,x+.21,back+.26,h+.08,brass,M.metal);
-      }else if(ice){
-        rod(x,back,3.79,top,.18,.1,'#9ddffa',M.pice,6);
-        rod(x,back,top,top+.48,.1,.003,'#d0f7ff',M.glow,6);
       }else if(mill){
         rod(x,back,3.79,top-.1,.23,.19,i%2?'#b89e71':'#ceb389',M.cloth,9);
         rod(x,back,top-.1,top+.09,.12,.18,cream,M.cloth,8);
@@ -486,14 +563,18 @@
       }
     }
     // 织毯贴地，吊灯高于角色。
-    box(-1.06,-1,.155,1.06,1.85,.19,tower?'#614982':ice?'#417695':'#9f5447',M.cloth);
+    box(-1.06,-1,.155,1.06,1.85,.19,tower?'#614982':north?'#ad4336':south?'#225777':'#9f5447',M.cloth);
+    if(ice)for(let j=-1;j<=1;j++){
+      const y=.37+j*.72,pt=(x,dy)=>[u+x,v+y+dy,z+.21];
+      for(const s of [-1,1])for(const r of [-1,1])m.tri(pt(0,0),pt(.46*s,0),pt(0,.27*r),s*r>0?cream:north?brass:'#6fcada',M.cloth);
+    }
     for(const y of [-.91,-.77,1.56,1.7])box(-1.06,y,.19,1.06,y+.05,.205,cream,M.cloth);
-    rod(0,0,10.2,roof+(round?0:3.9),.045,.045,brass);
-    rod(0,0,9.52,10.2,.32,.27,'#ffdb8c',M.glow,8);
+    rod(0,0,10.2,roof+(ice?5:round?0:3.9),.045,.045,brass);
+    rod(0,0,9.52,10.2,.32,.27,south?'#c4f5ff':'#ffdb8c',M.glow,8);
     rod(0,0,10.2,10.55,.52,.12,blue);
   }
   function landmark(m, o, id, k) { const { u, v } = LMK, z = o.z0, W = '#7a5a3a', W2 = '#6a4a30', S = '#b8ae98'; m.pk(PK.lmk);
-    if (['cabin','barn','mill','tower','icehouse','jars'].includes(k)) workshop(m,o,k);
+    if (['cabin','barn','mill','tower','icehouse','jars'].includes(k)) workshop(m,o,k,id);
     else if (k === 'strips') { for (let i = 0; i < 6; i++) { const y = v - 4 + i * 1.5; m.box(u - 5, y - 0.6, z, u + 5, y + 0.6, z + 0.25, '#6a4a30', M.soil); for (let j = 0; j < 8; j++) { const x = u - 4.4 + j * 1.25; if (i % 3 === 0) canopy(m, x, y, z + 0.6, 0.45, 0.4, ['#5a9a44', '#6aa850'], 10, i * 9 + j, 0.4); else if (i % 3 === 1) { m.cyl(x, y, z + 0.25, z + 2.2, 0.05, 0.05, '#8aa04a', M.leaf, 4); m.cyl(x, y, z + 1.4, z + 2.0, 0.12, 0.1, '#e8c040', M.flat, 6); } else m.ball(x, y, z + 0.5, 0.35, 0.3, '#8ac060', M.leaf, 4, 8); } } m.box(u + 5.4, v - 0.1, z, u + 5.6, v + 0.1, z + 2.5, W2, M.plank); m.box(u + 5.2, v - 0.9, z + 1.8, u + 5.8, v + 0.9, z + 2.6, '#c89a5a', M.plank); }
     else if (k === 'cistern') { m.cyl(u, v, z, z + 2.4, 3.4, 3.6, S, M.stone, 28, false); m.cyl(u, v, z + 2.0, z + 2.1, 3.3, 3.3, '#5a8ab0', M.water, 24); m.cyl(u, v, z + 2.4, z + 2.7, 3.7, 3.7, '#a89c86', M.stone, 28, false); for (let i = 0; i < 3; i++) { const a = i * 2.1; m.box(u + Math.cos(a) * 3.8 - 0.1, v + Math.sin(a) * 3.8 - 0.1, z, u + Math.cos(a) * 3.8 + 0.1, v + Math.sin(a) * 3.8 + 0.1, z + 5, W2, M.plank); } m.cyl(u, v, z + 5, z + 5.3, 4.6, 0.5, '#c8a858', M.cloth, 16); }
     else if (k === 'pots') { for (let i = 0; i < 4; i++) { const x = u - 3 + i * 2; m.box(x - 0.9, v - 0.7, z, x + 0.9, v + 0.7, z + 0.9, '#9a7a52', M.plank); for (let j = 0; j < 3; j++) m.cyl(x - 0.6 + j * 0.6, v, z + 0.9, z + 1.6, 0.28, 0.2, ['#c8703a', '#d8945a', '#a85a30'][j], M.stone, 10); } for (let i = 0; i < 5; i++) m.cyl(u - 4 + i * 2, v + 4, z, z + 0.12, 0.06, 0.06, '#8a7050', M.plank, 6); }

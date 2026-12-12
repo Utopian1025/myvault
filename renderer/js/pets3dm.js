@@ -29,13 +29,13 @@
     for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const A = G[i][j], B = G[i][j + 1], C = G[i + 1][j + 1], D = G[i + 1][j]; push(t, A[0], B[0], C[0], A[1], B[1], C[1], A[2], B[2], C[2], m); push(t, A[0], C[0], D[0], A[1], C[1], D[1], A[2], C[2], D[2], m); }
   }
   /* 管子（腿、尾巴、脖子）：沿一串点，两头粗细不同，头尾封圆 */
-  function tube(t, pts, r0, r1, col, m, n = 8) {
+  function tube(t, pts, r0, r1, col, m, n = 8, axis = null) {
     // 曲线插值让尾巴、手臂和腿的连接连续，避免几段圆柱拼出的折角。
     if (pts.length > 2) { const src=pts, smooth=[]; for(let i=0;i<src.length-1;i++)for(let j=0;j<3;j++){
       const u=j/3,a=src[Math.max(0,i-1)],b=src[i],c=src[i+1],d=src[Math.min(src.length-1,i+2)];
       smooth.push(b.map((v,k)=>.5*((2*v)+(-a[k]+c[k])*u+(2*a[k]-5*v+4*c[k]-d[k])*u*u+(-a[k]+3*v-3*c[k]+d[k])*u*u*u)));
     }smooth.push(src[src.length-1]);pts=smooth;}
-    const rings = pts.map((p, i) => { const q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)], d = nrm(sub(q, o)), up = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], x = nrm(cross(d, up)), y = cross(d, x), r = r0 + (r1 - r0) * i / (pts.length - 1); return Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.2832, dir = [x[0] * Math.cos(a) + y[0] * Math.sin(a), x[1] * Math.cos(a) + y[1] * Math.sin(a), x[2] * Math.cos(a) + y[2] * Math.sin(a)]; return [[p[0] + dir[0] * r, p[1] + dir[1] * r, p[2] + dir[2] * r], dir]; }); });
+    const rings = pts.map((p, i) => { const q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)], d = nrm(sub(q, o)), up = axis || (Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]), x = nrm(cross(d, up)), y = cross(d, x), r = r0 + (r1 - r0) * i / (pts.length - 1); return Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.2832, dir = [x[0] * Math.cos(a) + y[0] * Math.sin(a), x[1] * Math.cos(a) + y[1] * Math.sin(a), x[2] * Math.cos(a) + y[2] * Math.sin(a)]; return [[p[0] + dir[0] * r, p[1] + dir[1] * r, p[2] + dir[2] * r], dir]; }); });
     const cc = typeof col === 'function' ? col : () => col; for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) { const k2 = (k + 1) % n, A = rings[i][k], B = rings[i][k2], C = rings[i + 1][k2], D = rings[i + 1][k], ca = cc(i / (rings.length - 1)), cb = cc((i + 1) / (rings.length - 1)); push(t, A[0], B[0], C[0], A[1], B[1], C[1], ca, ca, cb, m); push(t, A[0], C[0], D[0], A[1], C[1], D[1], ca, cb, cb, m); }
     ell(t, pts[pts.length - 1], [r1, r1, r1], () => cc(1), m, 4, 8); ell(t, pts[0], [r0, r0, r0], () => cc(0), m, 4, 8);
   }
@@ -55,11 +55,11 @@
     ell(t, W(r * 0.28, side * r * 0.21, -r * 0.39), [r * 0.06, r * 0.09, r * 0.09], () => hex('#f8e8ce'), m, 4, 6, 0, ya);
   }
   // 猫、狐狸、兔子的耳廓：有厚度的叶形曲面，内耳就在表面上，不叠两根圆锥。
-  function earLeaf(t, b, tip, width, depth, base, inner, m, round = false) {
+  function earLeaf(t, b, tip, width, depth, base, inner, m, round = false, cup = false) {
     const side = nrm([0, tip[2] - b[2], b[1] - tip[1]]), rows = 10, cols = 14, G = [];
     const point = (u, a) => {
-      const shape = Math.pow(Math.max(0.00001, Math.sin(Math.PI * u)), round ? 0.7 : 0.84) * (1.14 - u * 0.45);
-      const bend = Math.sin(Math.PI * u) * depth * 0.25;
+      const shape = Math.pow(Math.max(0.00001, Math.sin(Math.PI * u)), round ? 0.7 : 0.84) * (cup ? 1.42 - u * .96 : 1.14 - u * 0.45);
+      const bend = Math.sin(Math.PI * u) * depth * (cup ? .37 - .85 * Math.max(0, Math.cos(a)) ** 6 : .25);
       return [b[0] + (tip[0] - b[0]) * u + Math.cos(a) * depth * shape + bend,
         b[1] + (tip[1] - b[1]) * u + side[1] * Math.sin(a) * width * shape,
         b[2] + (tip[2] - b[2]) * u + side[2] * Math.sin(a) * width * shape];
@@ -67,7 +67,8 @@
     for (let i = 0; i <= rows; i++) { const u = i / rows, row = []; for (let j = 0; j <= cols; j++) {
       const a = j / cols * Math.PI * 2, q = point(u, a), du = sub(point(Math.min(.9999, u + .001), a), point(Math.max(.0001, u - .001), a)), da = sub(point(u, a + .001), point(u, a - .001));
       const n = nrm(cross(da, du)); const inset = Math.cos(a) > .62 && u > .18 && u < .82;
-      row.push([q, n, inset ? mix(inner, base, .12) : base]);
+      const rim = cup && Math.cos(a) > .5 && u < .9;
+      row.push([q, n, rim ? mix(inner,base,Math.abs(Math.sin(a)) > .5 ? .68 : .12) : inset ? mix(inner, base, .12) : base]);
     } G.push(row); }
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const A=G[i][j], B=G[i][j+1], C=G[i+1][j+1], D=G[i+1][j];
       push(t,A[0],B[0],C[0],A[1],B[1],C[1],A[2],B[2],C[2],m); push(t,A[0],C[0],D[0],A[1],C[1],D[1],A[2],C[2],D[2],m);
@@ -98,10 +99,42 @@
     if (pat === 'spot' || pat === 'spots' || pat === 'leopard') { if (Math.sin(s * 23 + d[1] * 9) * Math.sin(s * 17 - d[2] * 8) > 0.42) return mix(base, dark, 0.8); }
     if (pat === 'point' && (s < 0.12 || s > 0.92)) return mix(base, dark, 0.6);
     if (d[2] > 0.75) return mix(base, dark, 0.12); return base; }
+  // 眼缘沿脸部曲面布点，向中心逐渐隆起；高光和虹膜由同一曲面定位。
+  function companionEye(t, surface, side, hr, cat, point, closed, m) {
+    const ink=hex('#211b28'), iris=hex(point ? '#70ccea' : cat ? '#dfa04b' : '#bc7950');
+    const spot=(y,z,h)=> {
+      const q=surface(.095+z*.233,side*(.518+y*.206));
+      q[0]+=hr*h; q[1]+=side*hr*h*.55;
+      return q;
+    };
+    if(closed){
+      tube(t,[-1,-.5,0,.5,1].map(y=>spot(y,.36*y*y-.18,.016)),hr*.022,hr*.014,ink,m,6);
+      return;
+    }
+    let prev;
+    for(const r of [0,.55,.68,.83,.91,1]){
+      const row=[];
+      for(let j=0;j<=20;j++){
+        const a=j*Math.PI/10,y=r*Math.cos(a),z=r*Math.sin(a);
+        const p=spot(y,z,.012+.055*(1-r*r));
+        const n=nrm([1,side*(.65+.58*y),.15+.77*z]);
+        const col=r<.6||r===1?ink:r>.85&&y>.44?hex('#ffe9d4'):mix(ink,iris,Math.max(.09,.38-z*.7));
+        row.push([p,n,col]);
+        if(!prev||!j)continue;
+        const A=prev[j-1],B=side>0?row[j-1]:prev[j],C=row[j],D=side>0?prev[j]:row[j-1];
+        if(r>.55||side>0)push(t,A[0],B[0],C[0],A[1],B[1],C[1],A[2],B[2],C[2],m);
+        if(r>.55||side<0)push(t,A[0],C[0],D[0],A[1],C[1],D[1],A[2],C[2],D[2],m);
+      }
+      prev=row;
+    }
+    for(const [y,z,r,h] of [[-.24,.36,.048,.056],[.28,-.37,.021,.057]])
+      ell(t,spot(y,z,h),[hr*r*.35,hr*r,hr*r],()=>[1,1,.96],m,5,8,0,side*.61);
+  }
   // 头和口鼻是同一张连续曲面；面颊、眉毛和花纹顺着曲面上色。
   function headModel(t, sp, P, hc, hr, f) {
     const m=MAT().flat, base=hex(P.base), dark=hex(P.dark), light=hex(P.light), inner=hex(P.inner || '#e4adb0'), nose=hex(P.nose || P.dark), pat=P.pattern || sp.pattern || '';
-    const sn=(sp.snout || .1) * (sp.blunt ? 1.05 : .85), rx=hr*(sp.blunt ? 1.05 : .88), ry=hr*(sp.blunt ? 1.02 : 1), rz=hr*(sp.blunt ? .76 : .91);
+    const cat=sp===SP.cat, dog=sp===SP.dog, pet=cat||dog;
+    const sn=(sp.snout || .1) * (cat ? .48 : dog ? .58 : sp.blunt ? 1.05 : .85), rx=hr*(sp.blunt ? 1.05 : .88), ry=hr*(pet ? 1.11 : sp.blunt ? 1.02 : 1), rz=hr*(sp.blunt ? .76 : .91);
     const surface=(ph,th)=> { const d=[Math.cos(ph)*Math.cos(th),Math.cos(ph)*Math.sin(th),Math.sin(ph)], bulge=sn*Math.pow(Math.max(0,d[0]),6)*Math.exp(-Math.pow((d[2]+.27)/.55,2)); return [hc[0]+d[0]*rx+bulge,hc[1]+d[1]*ry,hc[2]+d[2]*rz]; };
     const face=(d)=> {
       let c=base;
@@ -112,23 +145,36 @@
       const muzzle=d[0]>.67 && d[2]<-.13 && d[2]>-.67;
       if (muzzle && P.muzzle) c=hex(P.muzzle);
       else if (mask || muzzle) c=mix(c,light,pat==='solid' || pat==='point' || sp.blunt ? .28 : .88);
-      if(P.brows && d[0]>.5 && d[2]>.25 && d[2]<.43 && Math.abs(d[1])>.35 && Math.abs(d[1])<.67) c=hex(P.brows);
+      if(pet && d[0]>.35) {
+        const y=Math.abs(d[1]), z=d[2];
+        const blush=Math.exp(-(((y-.68)/.15)**2+((z+.22)/.092)**2));
+        c=mix(c,hex('#fb8979'),blush*.58);
+        if(dog)c=mix(c,P.brows?hex(P.brows):light,.94*Math.exp(-(((y-.45)/.13)**2+((z-.418)/.072)**2)));
+      } else if(P.brows && d[0]>.5 && d[2]>.25 && d[2]<.43 && Math.abs(d[1])>.35 && Math.abs(d[1])<.67) c=hex(P.brows);
       return c;
     };
-    const G=[], la=18,lo=28;
+    const G=[], la=pet?26:18,lo=pet?44:28;
     for(let i=0;i<=la;i++){const ph=-Math.PI/2+i/la*Math.PI,row=[];for(let j=0;j<=lo;j++){const th=j/lo*Math.PI*2,d=[Math.cos(ph)*Math.cos(th),Math.cos(ph)*Math.sin(th),Math.sin(ph)], q=surface(ph,th), n=(i===0||i===la)?[0,0,i===0?-1:1]:nrm(cross(sub(surface(ph,th+.001),surface(ph,th-.001)),sub(surface(ph+.001,th),surface(ph-.001,th)))); row.push([q,n,face(d)]);}G.push(row);}
     for(let i=0;i<la;i++)for(let j=0;j<lo;j++){const A=G[i][j],B=G[i][j+1],C=G[i+1][j+1],D=G[i+1][j];push(t,A[0],B[0],C[0],A[1],B[1],C[1],A[2],B[2],C[2],m);push(t,A[0],C[0],D[0],A[1],C[1],D[1],A[2],C[2],D[2],m);}
-    const np=surface(-.22,0), nr=hr*(sp.blunt ? .13 : .105);
+    const np=surface(-.22,0), nr=hr*(dog ? .14 : sp.blunt ? .13 : .105);
     ell(t,[np[0]+nr*.12,np[1],np[2]], [nr*.57, nr*(sp.disc ? 2.4 : 1.2), nr*(sp.disc ? 1.55 : .75)],()=>nose,m,8,12);
     if(sp.disc) for(const s of [-1,1]) ell(t,[np[0]+nr*.72,s*nr*.85,np[2]+nr*.1],[nr*.06,nr*.28,nr*.3],()=>mix(nose,dark,.6),m,4,8);
-    else { const mouth=[surface(-.35,-.13),surface(-.38,0),surface(-.35,.13)].map(q=>[q[0]+.005,q[1],q[2]]);tube(t,mouth,hr*.014,hr*.014,mix(nose,dark,.35),m,6); }
-    for(const side of [-1,1]) { const ep=surface(.13,side*.60), ya=side*.64; ep[0]+=.004; eye(t,ep,hr*(sp.blunt ? .18 : .215),f.sleep || f.closed,side,ya); }
+    else if(pet){
+      for(const s of [-1,1]){
+        const smile=[surface(-.30,0),surface(-.36,0),surface(-.416,s*.097),surface(-.35,s*.19)].map(q=>[q[0]+.003,q[1],q[2]]);
+        tube(t,smile,hr*.015,hr*.011,hex('#482936'),m,5);
+      }
+    }else { const mouth=[surface(-.35,-.13),surface(-.38,0),surface(-.35,.13)].map(q=>[q[0]+.005,q[1],q[2]]);tube(t,mouth,hr*.014,hr*.014,mix(nose,dark,.35),m,6); }
+    for(const side of [-1,1]) {
+      if(pet) companionEye(t,surface,side,hr,cat,pat==='point',f.sleep||f.closed,m);
+      else { const ep=surface(.13,side*.60), ya=side*.64; ep[0]+=.004; eye(t,ep,hr*(sp.blunt ? .18 : .215),f.sleep || f.closed,side,ya); }
+    }
     // Facial markings follow the muzzle surface across different snout lengths.
     const ear=sp.ear || 'point';
     for(const side of [-1,1]){
       const cheek=surface(-.19,side*.82);
-      ell(t,cheek,[hr*.042,hr*.19,hr*.083],d=>mix(base,hex('#fa9483'),.35+.28*d[0]),m,6,10,0,side*.82);
-      if(!sp.blunt && !sp.disc){
+      if(!pet)ell(t,cheek,[hr*.042,hr*.19,hr*.083],d=>mix(base,hex('#fa9483'),.35+.28*d[0]),m,6,10,0,side*.82);
+      if(!pet && !sp.blunt && !sp.disc){
         const brow=surface(.45,side*.59);
         ell(t,brow,[hr*.052,hr*.135,hr*.057],()=>mix(base,light,.68),m,5,9,0,side*.59);
       }
@@ -139,14 +185,16 @@
         }
       }
     }
-    if(sp.wool || sp.mane===1 || ear==='point' || ear==='big'){
+    if(!pet && (sp.wool || sp.mane===1 || ear==='point' || ear==='big')){
       for(let i=-1;i<=1;i++){
         const p=surface(1.07,.38*i);
         ell(t,p,[hr*.27,hr*.154,hr*(sp.wool?.19:.118)],d=>mix(base,light,.14+.15*d[2]),m,6,9,-.4,i*.36);
       }
     }
     for(const side of [-1,1]) { const b=[hc[0]-hr*.10,hc[1]+side*hr*.60,hc[2]+hr*.48];
-      if(['point','big','huge','long'].includes(ear)) { const k=ear==='long'?1.85:ear==='huge'?1.48:ear==='big'?1.12:.86;
+      if(pet){
+        earLeaf(t,b,[b[0]+hr*.12,side*hr*(cat?.975:.82),hr*(cat?1.38:1.28)+hc[2]],hr*(cat?.46:.43),hr*.23,pat==='point'?dark:base,inner,m,dog,true);
+      } else if(['point','big','huge','long'].includes(ear)) { const k=ear==='long'?1.85:ear==='huge'?1.48:ear==='big'?1.12:.86;
         earLeaf(t,b,[b[0]-hr*(ear==='long'?.23:.03),b[1]+side*hr*(ear==='long'?.13:.26)*k,b[2]+hr*k],hr*(ear==='long'?.23:ear==='huge'?.44:.34),hr*.16,base,inner,m,ear==='long');
       } else if(['droop','flop','side'].includes(ear)) {const sideEar=ear==='side';earLeaf(t,[b[0],b[1],b[2]+hr*.1],[b[0]+hr*.10,b[1]+side*hr*(sideEar?.64:ear==='flop'?.65:.45),b[2]-hr*(sideEar?.17:ear==='flop'?.50:.83)],hr*.29,hr*.12,base,inner,m,true);
       } else if(ear==='round'||ear==='tiny'){const k=ear==='tiny'?.55:1;ell(t,[b[0],b[1]+side*hr*.12,b[2]+hr*.16],[hr*.13*k,hr*.27*k,hr*.29*k],d=>d[0]>.72?inner:base,m,10,14);}
@@ -171,9 +219,17 @@
     const nk = (sp.neck || 0) * 0.8, hr = (sp.head || .3) * (sp.blunt ? 1 : 1.05), hx = L * (sit ? 0.55 : 0.75) + hr * 0.35 + nk * 0.06, hz = f.sleep ? hr * 0.85 : (sit ? bz * 0.75 + 0.12 + L * 0.55 + hr * 0.6 : bz + bh * 0.55 + hr * 0.45) + nk * 0.65 + (f.walk ? Math.sin(f.phase * 2) * 0.02 : 0); /* Q 版的大头 */
     if (nk) tube(t, [[L*.53,0,bz],[L*.73,0,bz+bh*.52],[hx-hr*.52,0,hz-hr*.79],[hx-hr*.29,0,hz-hr*.21]],bw*.73,hr*.47,k=>mix(base,hex(P.light),k*.2),m,12);
     headModel(t, sp, P, [hx, 0, hz], hr, f);
+    const pet=sp===SP.cat||sp===SP.dog;
     // 腿
     for (const [fx, sy, ph] of [[1, 1, 0], [1, -1, Math.PI], [-1, 1, Math.PI], [-1, -1, 0]]) { const lx = fx * L * 0.55, ly = sy * bw * 0.55;
-      if (f.sleep) { ell(t, [lx + (fx > 0 ? 0.18 : 0), ly * 1.05, 0.06], [0.16, 0.07, 0.06], () => paw, m, 4, 8); continue; }
+      if (f.sleep) {
+        if(pet&&fx>0){
+          const y=ly*1.22;
+          ell(t,[lx+.265,y,.062],[.185,.097,.062],()=>paw,m,8,14);
+          for(let i=-1;i<=1;i++)ell(t,[lx+.413-.017*Math.abs(i),y+.05*i,.048],[.061,.042,.045],()=>paw,m,6,9);
+        }else ell(t, [lx + (fx > 0 ? 0.18 : 0), ly * 1.05, 0.06], [0.16, 0.07, 0.06], () => paw, m, 4, 8);
+        continue;
+      }
       if (sit && fx < 0) { ell(t, [lx + 0.12, ly * 1.15, hipZ * 0.55], [0.24, 0.09, 0.15], () => base, m, 5, 10); ell(t, [lx + 0.3, ly * 1.05, 0.05], [0.14, 0.07, 0.05], () => paw, m, 4, 8); continue; }
       const sw=f.walk?Math.sin(f.phase+ph):0,lift=f.walk?Math.max(0,sw)*.07:0,top=[lx,ly,(sit?bz*.75+.12+.16:bz)-bh*.35],foot=[lx+sw*legL*.44,ly,.055+lift];
       const knee=[lx+sw*legL*.25+(fx<0?.035:0),ly,(top[2]+foot[2])*.53];
@@ -182,7 +238,8 @@
       tube(t,[top,knee,foot],thick,thick*.78,k=>k>.7?paw:base,m,10);
       const hoof=sp.legs>.6 || sp.disc || sp.shag;
       ell(t,[foot[0]+.035,foot[1],foot[2]],[thick*1.33,thick*1.04,.06],d=>mix(paw,dark,Math.max(0,-d[2])*.28),m,7,11);
-      if(!hoof)for(let i=-1;i<=1;i++)ell(t,[foot[0]+thick*(1.44-.14*Math.abs(i)),foot[1]+i*thick*.51,foot[2]-.014],[thick*.49,thick*.4,.038],d=>mix(paw,hex(P.light),.12+.08*d[2]),m,4,7);
+      if(pet)for(let i=-1;i<=1;i++)ell(t,[foot[0]+thick*(1.34-.145*Math.abs(i)),foot[1]+i*thick*.53,foot[2]-.006],[thick*.59,thick*.455,.047],d=>mix(paw,dark,.085*(1-d[2])),m,6,10);
+      else if(!hoof)for(let i=-1;i<=1;i++)ell(t,[foot[0]+thick*(1.44-.14*Math.abs(i)),foot[1]+i*thick*.51,foot[2]-.014],[thick*.49,thick*.4,.038],d=>mix(paw,hex(P.light),.12+.08*d[2]),m,4,7);
     }
     // 尾巴
     const tl = sp.tail || 'long', tb = [-L * (sit ? 0.85 : 0.95), 0, sit ? hipZ * 0.6 : bz + bh * 0.2], sway = Math.sin((f.phase || 0) * 0.5 + (f.tt || 0) * 2) * 0.15;
@@ -197,7 +254,15 @@
       if(tl==='tuft')ell(t,pts[4],[.07,.06,.095],()=>dark,m,7,10);
     }
     else if (tl === 'bushy') { ell(t, [tb[0] - .25, sway, tb[2] + (f.sleep?.03:.08)], [.40, .16, .18], d => d[0]<-.52?hex(P.light):base, m, 12, 20, f.sleep?0:-.18); }
-    else if (tl === 'curled') { const pts=[];for(let i=0;i<=10;i++){const a=-.7+i/10*4.6;pts.push([tb[0]-.12-.17*Math.cos(a),tb[1]+sway*.4,tb[2]+.16+.17*Math.sin(a)]);}tube(t,pts,.075,.045,k=>mix(base,hex(P.light),k*.7),m,10); }
+    else if (tl === 'curled') {
+      // 从臀部向后上方起卷，尾尖回到背部上方，固定横轴以免跨过竖直方向时翻面。
+      const pts=[[tb[0]+.07,0,tb[2]],[tb[0]-.065,sway*.2,tb[2]+.05]];
+      for(let i=0;i<=9;i++){
+        const a=-1.01+i*.49;
+        pts.push([tb[0]-.107-.145*Math.cos(a),sway*.43,tb[2]+.229+.145*Math.sin(a)]);
+      }
+      tube(t,pts,.088,.049,k=>mix(base,hex(P.light),k*k*.94),m,12,[0,1,0]);
+    }
     else if (tl === 'up') tube(t, [tb, [tb[0] - 0.12, sway, tb[2] + 0.18], [tb[0] - 0.1, sway * 1.4, tb[2] + 0.34]], 0.05, 0.03, base, m, 6);
     else if (tl === 'curl') tube(t, [tb, [tb[0] - 0.08, 0.04, tb[2] + 0.06], [tb[0] - 0.03, 0.08, tb[2] + 0.12], [tb[0] - 0.1, 0.06, tb[2] + 0.14]], 0.03, 0.02, base, m, 5);
     else if (tl === 'puff') ell(t, [tb[0] + 0.02, 0, tb[2] + 0.05], [0.09, 0.09, 0.09], () => hex(P.light), m, 5, 8);

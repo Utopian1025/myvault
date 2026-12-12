@@ -12,6 +12,22 @@ runPlaytest(async page=>{
       const D=PP.isle.fpDebug,f=PP.isle.fpState();
       D.rebuild();f.keys.clear();f.auto=null;f.mx=null;f.my=null;
       for(let i=0;i<15;i++)D.tick(1/30);
+      const item=id==='snow'?PP.DEST.PK.tea:id==='antarctic'?PP.DEST.PK.station:null;
+      const e=PP.econ.E();
+      if(item){
+        // 实拍时使用的屋内相机。分别点壶身和仪器屏幕，检查立体遮挡和实际 GPU 编号。
+        const g=PP.g3,gpu=g.upload(PP.DEST.build(id,{season:'summer'}));
+        try{
+          const eye=[30,29.8,PP.DEST.surfZ(id,30,29.8)+7.2];
+          const pickAt=id==='snow'?[300,115]:[250,45];
+          const hit=g.draw([gpu],{w:500,h:340,k:6,ox:0,oy:0,fp:{eye,yaw:-Math.PI/2,pitch:-.48,fov:1.12},
+            center:[24,24,0],radius:120,sunCol:[1,.95,.86],sky:[.58,.63,.7],gnd:[.5,.47,.4],day:1,vox:false,time:12,pickAt});
+          if(hit!==item)throw Error(id+' 实景拾取错误 '+hit);
+        }finally{g.release(gpu);}
+        f.p.n.energy=70;
+        PP.isle.click(D.hotFromId(item));
+        if(e.teaAt && id==='snow'||e.stationWind!=null && id==='antarctic')throw Error(id+' 远程误用');
+      }
       const route=[[24,41],[22.5,37],[24,34.5],[30,34],[30,28],[30,34]];
       const steps=[];
       for(const [x,y] of route){
@@ -25,6 +41,18 @@ runPlaytest(async page=>{
         f.keys.clear();
         if(n===180)throw Error(id+' 无法到达 '+x+','+y+' '+JSON.stringify(f.q));
         steps.push(n);
+        if(y===28&&item){
+          const hit=D.hotFromId(item);
+          if(!hit || hit.pk!==item)throw Error(id+' 物品拾取丢失');
+          if(id==='snow'){
+            f.p.n.energy=70;
+            PP.isle.click(hit);PP.isle.click(hit);
+            if(f.p.n.energy!==82||!e.teaAt)throw Error('热茶恢复或冷却异常');
+          }else{
+            PP.isle.click(hit);
+            if(!Number.isFinite(e.stationWind))throw Error('气象读数异常');
+          }
+        }
         if(y===28){PP.isle.click({k:'lmk'});if(!PP.CIV.has(PP.DEST.B[id].know))throw Error(id+' 未学到本地技艺');}
       }
       return {id,steps};
