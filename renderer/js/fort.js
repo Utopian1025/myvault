@@ -3989,7 +3989,7 @@
       CITY.BUSY.push([24,47.051,4.314]);
     }
     const cut = o.cut || null;
-    if (CITY) CITY.build(m, o, { pkFish: PK.fish });
+    if (CITY) CITY.build(m, o, { pkFish: PK.fish, pkRelic: PK.relic });
     else deckAndHull(m, cut, o);
     if (o.cityOnly || PP.CITY_ONLY) return m;
     treeHome(m, cut, o);
@@ -4278,6 +4278,8 @@
     }}
     const box=(u,v,z,r,down,up,orbit=0,vertical=0,surface=false)=>{
       const rx=r+orbit,ry=r+orbit*.72,zlo=z-down-vertical,zhi=z+up+vertical;
+      // 把未拾取的器物计进整条游动轨迹，拾走后不强制重置居民的位置。
+      if(zlo<-18&&CITY.hitsTreasure(u,v,z,null,rx,zlo-z,zhi-z,null))return false;
       if(!CITY.inBasin(u-rx,v-ry,.5)||!CITY.inBasin(u+rx,v+ry,.5)||!CITY.inBasin(u-rx,v+ry,.5)||!CITY.inBasin(u+rx,v-ry,.5))return false;
       const inOpening=CITY.inPond(u-rx,v-ry,-.05)&&CITY.inPond(u+rx,v+ry,-.05);
       if(zhi>(surface&&inOpening?LAKE.z+1.1:inOpening?LAKE.z-.10:CITY.CEIL-.12))return false;
@@ -4349,7 +4351,8 @@
     if(!under&&!nearPond&&!iso)return;
     const collision=PP.isle&&PP.isle.aquaCollision&&PP.isle.aquaCollision();if(!collision){aquaFrame=[];return;}
     const space=aquaSpace(collision);
-    const spring = PP.ECO && PP.ECO.seasonOf(new Date().getMonth()) === 'spring', key = (D.pool ? D.pool().map(([f]) => f.id + (PP.ECO ? Math.round(PP.ECO.fishK(f.id) * 5) : '')).join(',') : '') + '|' + CITY.HOMES.length + (spring ? 's' : '');
+    const season=o.snow?'winter':o.season||PP.ECO?.seasonOf(new Date().getMonth())||'summer';
+    const spring=season==='spring',key = (D.pool ? D.pool().map(([f]) => f.id + (PP.ECO ? Math.round(PP.ECO.fishK(f.id) * 5) : '')).join(',') : '') + '|' + CITY.HOMES.length + '|' + season;
     if (aquaKey !== key) { aquaKey = key; const live = new Set(D.pool ? D.pool().map(([f]) => f.id) : []), R = []; let k = 0;
       for (const f of D.FISH) { if(f.waters)continue; const sh = f.look[4]; if (sh === 'b' || sh === 'o') continue; if (f.rare >= 3 && !live.has(f.id)) continue; const n = sh === 'c' ? 0 : Math.round(([0, 4, 2, 1, 1][f.rare] + (f.id === 'minnow' || f.id === 'medaka' ? 5 : 0)) * (PP.ECO ? 0.35 + 0.9 * PP.ECO.fishK(f.id) : 1)), /* 水里这种鱼多不多（PP.ECO 的种群） */ len = U.clamp(((f.size[0] + f.size[1]) / 2) / 22, 0.28, 2.4);
         for (let i = 0; i < n; i++, k++) { const school = f.id === 'minnow' || f.id === 'medaka', a = H(k, 901) * 6.2832, r = 9 + H(k, 902) * 14, hi = len > 1 ? 1 : 0;
@@ -4358,8 +4361,8 @@
       for (const h of CITY.HOMES) R.push({ home: h, id: h.kind === 'fish' ? smalls[Math.floor(H(h.sd, 3) * smalls.length)] : h.kind === 'loach' ? 'loach' : h.kind, len: h.kind === 'fish' ? 0.5 : h.kind === 'turtle' ? 1.3 : h.kind === 'loach' ? 0.7 : h.kind === 'crab' ? 0.7 : h.kind === 'snail' ? 0.32 : h.kind === 'jelly' ? 0.9 : 0.6 });
       for (let i = 0; i < 10; i++) { const a = H(i, 920) * 6.2832, r = 10 + H(i, 921) * 13, u = CITY.CEN[0] + Math.cos(a) * r, v = CITY.CEN[1] + Math.sin(a) * r; if (!CITY.inBasin(u, v, 2)) continue; R.push({ fixed: [u, v, CITY.groundZ(u, v) + 0.05], id: 'mussel', len: 0.5, yaw: a }); if (i % 2 === 0) R.push({ id: 'bitterling', len: 0.28, cu: u, cv: v, rad: 0.8, z: CITY.groundZ(u, v) + 0.6, sp: 0.9, ph: i, school: 4 }); } // 河蚌和绕着它产卵的鳑鲏
       if (spring) for (let i = 0; i < 5; i++) { const a = H(i, 960) * 6.28, r = 12 + H(i, 961) * 10; R.push({ id: ['crucian', 'carp', 'grass', 'crucian', 'minnow'][i], len: 0.14, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: 1.2, z: CITY.FLOOR + 2 + H(i, 962) * 3, sp: 0.9, ph: i * 2, school: 12 }); } // 春天产卵后的一群群小鱼苗
-      for (let i = 0; i < 8; i++) R.push({ id: 'tadpole', len: 0.22, cu: pc[0] + (H(i, 930) - 0.5) * 5, cv: pc[1] + (H(i, 931) - 0.5) * 5, rad: 0.5 + H(i, 932), z: WLz - 0.6 - H(i, 933) * 1.5, sp: 0.8 + H(i, 934), ph: i, school: 0 });
-      for (const [i,[u,v]] of CITY.FROG_PADS.entries()) R.push({ fixed: [u, v, WLz + 0.06], id: 'frog', len: 0.7, yaw: H(i, 942) * 6.28, frog: 1 }); // 睡莲叶上的青蛙
+      if(spring||season==='summer')for (let i = 0; i < 8; i++) R.push({ id: 'tadpole', len: 0.22, cu: pc[0] + (H(i, 930) - 0.5) * 5, cv: pc[1] + (H(i, 931) - 0.5) * 5, rad: 0.5 + H(i, 932), z: WLz - 0.6 - H(i, 933) * 1.5, sp: 0.8 + H(i, 934), ph: i, school: 0 });
+      if(season!=='winter')for (const [i,[u,v]] of CITY.FROG_PADS.entries()) R.push({ fixed: [u, v, WLz + 0.06], id: 'frog', len: 0.7, yaw: H(i, 942) * 6.28, frog: 1 }); // 睡莲叶上的青蛙
       for (let i = 0; i < 6; i++) R.push({ id: 'shrimp', len: 0.35, cu: P0.u0 + 0.4 + H(i, 950) * (P0.u1 - P0.u0 - 0.8), cv: i % 2 ? P0.v0 + 0.4 : P0.v1 - 0.4, rad: 0.3, z: WLz - 1 - H(i, 951) * 2, sp: 0.4, ph: i, school: 0 });
       aquaRoster = R; aquaPaths = null; }
     if(!aquaPaths)aquaPaths=aquaHomes(space);

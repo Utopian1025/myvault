@@ -214,5 +214,5 @@
     if(!byPlace(place))return null;
     return P.ATELIER.card('castle_'+place,w,h,{...palette(piece(place)),yaw:2.93});
   }
-  P.SOUVENIR={catalog,make,apply,toggle,open,use,bulbs,thumbnail};
+  P.SOUVENIR={materials:place=>{const v=byPlace(place);return v&&{...v.materials};},catalog,make,apply,toggle,open,use,bulbs,thumbnail};
 })();

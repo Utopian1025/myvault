@@ -1690,7 +1690,15 @@
 
   // 本来就有的家具 + 买了的家具里能摆进屋的
   const STARTER = ['armchair', 'rocker0', 'flamp', 'cattree', 'yarn', 'cushions', 'rug0', 'stool', 'bed', 'desk', 'trunk', 'potplant'];
-  function owned(e) { return Object.keys(D).filter((k) => D[k].souvenir ? !!e.keepsakes?.[D[k].souvenir] && !e.layout?.some(it=>it.f===k) : !D[k].shop || (e.owned && e.owned[D[k].shop])); }
+  function owned(e) {
+    const placed=new Set(Array.isArray(e.layout)?e.layout.map(it=>it?.f):[]);
+    return Object.keys(D).filter(k=>{
+      const d=D[k];
+      if(d.exhibit)return !!e.relics?.[d.exhibit]&&!placed.has(k);
+      if(d.souvenir)return !!e.keepsakes?.[d.souvenir]&&!placed.has(k);
+      return !d.shop||e.owned?.[d.shop];
+    });
+  }
   // 第一次：照着原来固定的摆法摆好（老存档里选过的书桌 / 书架 / 钢琴…也照原样放）
   function defaultLayout(e) {
     const rm = e.room || {}, L = [];
@@ -1719,7 +1727,7 @@
     list.forEach((it, i) => {
       if (o.skip === i) return;
       const d = D[it.f]; if (!d) return; const k = o.idx ? o.idx(it) : i;
-      m.pk(k >= 0 ? PICK0 + k : 0); d.build(new TM(m, it.u, it.v, it.r, o.zOf ? o.zOf(it) : it.lv ? o.LOFT : 0, o.S || 1), o); m.pk(0);
+      m.pk(k >= 0 ? PICK0 + k : 0); d.build(new TM(m, it.u, it.v, it.r, o.zOf ? o.zOf(it) : it.lv ? o.LOFT : 0, o.S || 1), o, it); m.pk(0);
     });
   }
   const setScale = (s) => { SC = s; };
@@ -1756,5 +1764,56 @@
     e.glassWalk=1;
     return true;
   }
-  PP.FURN = { startHome,D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 128 };
+  // 首次放下纪念品时，先在布置镜头里比较占屏轮廓，再由房间做门洞和通行检查。
+  // 直接用顶点投影，落地灯细杆的占地无法表示灯罩，梯子和靠垫也不是同一高度。
+  function displayView(room,items,index,yaw,pitch=45){
+    const F=PP.FORT,theta=yaw+(F.frameOf(room)?.rot||0);
+    const a=Math.cos(theta)-Math.sin(theta),b=Math.cos(theta)+Math.sin(theta);
+    const sa=Math.SQRT2*Math.sin(pitch*Math.PI/180),sb=Math.SQRT2*Math.cos(pitch*Math.PI/180);
+    const xx=(u,v)=>2*(a*u-b*v),depth=(u,v)=>b*u+a*v;
+    const forms=new Map();
+    function project(points){
+      let l=Infinity,t=Infinity,r=-Infinity,d=-Infinity;
+      for(let j=0;j<points.length;j+=3){
+        const u=points[j],v=points[j+1],z=points[j+2],x=xx(u,v),y=depth(u,v)*sa-z*sb;
+        l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);d=Math.max(d,y);
+      }
+      return {l,r,t,d};
+    }
+    function frame(it){
+      const key=it.f+'|'+it.r;
+      let m=forms.get(key);
+      if(!m){
+        const mesh=new PP.g3.Mesh();
+        build(mesh,[{...it,u:0,v:0,lv:0}],{S:F.FS});
+        forms.set(key,m=project(mesh.p));
+      }
+      const x=xx(it.u,it.v),y=depth(it.u,it.v);
+      return {l:x+m.l,r:x+m.r,t:y*sa+m.t,d:y*sa+m.d,z:y};
+    }
+    const obstacles=[];
+    for(const [j,o] of items.entries()){
+      if(j===index||o.room!==room||D[o.f].flat)continue;
+      obstacles.push(frame(o));
+    }
+    for(const part of F.FIX){
+      if(part.room!==room)continue;
+      for(const [x,y,u,v] of part.obL||part.ob){
+        const corners=[];
+        for(const i of [x,u])for(const j of [y,v])corners.push(i,j,0,i,j,part.do==='dex'?12:7);
+        obstacles.push({...project(corners),z:depth((x+u)/2,(y+v)/2)});
+      }
+    }
+    return it=>{
+      const pic=frame(it),span=(pic.r-pic.l)*(pic.d-pic.t);
+      let covered=0,close=0;
+      for(const o of obstacles){
+        const w=Math.min(pic.r,o.r)-Math.max(pic.l,o.l),h=Math.min(pic.d,o.d)-Math.max(pic.t,o.t);
+        if(w>0&&h>0)covered+=w*h/Math.max(.01,span)*(o.z>pic.z?1:.42);
+        if(w>-1&&h>-1)close+=Math.min(w+1,h+1,1);
+      }
+      return {covered,close,depth:pic.z};
+    };
+  }
+  PP.FURN = { displayView, startHome,D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 128 };
 })();

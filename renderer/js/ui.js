@@ -47,7 +47,7 @@
     closeAll() { ui.closeMenu(); ui.closePanel(); },
     closePanel() { if (panelEl) { panelEl.remove(); panelEl = null; anims = []; PP.refreshInteractive(); } },
 
-    toast(text, kind = 'info') {
+    toast(text, kind = 'info', cancellable = false) {
       const seconds=typeof kind==='number'?U.clamp(kind,.75,5):0;
       if(!['arrival','egg','gift'].includes(kind))kind='info';
       const line=String(text);
@@ -68,6 +68,7 @@
       const duration=seconds?seconds*1000:kind==='egg'||kind==='gift'?3500:Math.min(4500,Math.max(2000,500+line.length*60));
       el.hideTimer=setTimeout(()=>el.classList.add('out'),duration);
       el.popTimer=setTimeout(()=>{discardToast(el);arrangeToasts();},duration+340);
+      if(cancellable)return ()=>{if(el.isConnected){discardToast(el);arrangeToasts();}};
     },
 
     // ---------- 菜单（托盘图标 / 左下角爪子 / 宠物右键 共用同一份菜单，可多级） ----------

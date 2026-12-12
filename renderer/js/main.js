@@ -50,6 +50,7 @@
     safe(() => PP.wild.populate(), 'wild');
     safe(() => PP.eco && PP.eco.init(), 'eco.init');
     PP.syncPets();
+    if(s.settings.mode==='mini'&&s.settings.isle)PP.PET3DM?.warm?.(PP.mainPet?.(),s.settings.dest||null);
     PP.ui.init();
     PP.modes.init();
     safe(() => PP.update && PP.update.init(), 'update.init');
@@ -76,6 +77,8 @@
     PP.events.tick();
     setInterval(() => { try { guard(); } catch (e) { oops(e, 'guard'); } }, 1000);
     if (api && api.onRescue) api.onRescue((force) => { try { rescue(force); } catch (e) { oops(e, 'rescue'); } });
+    // 给已就绪的伙伴网格一次回填机会，加载慢或不支持 Worker 仍然直接进世界。
+    if(G.isle&&PP.PET3DM?.warm)await new Promise(resolve=>setTimeout(resolve,0));
     loop();
   }
 

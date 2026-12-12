@@ -24,7 +24,13 @@ runPlaytest(async page=>{
     PP.G.save.settings.fpKeysHide=true;
     const ids=PP.ROUTES.groups.flatMap(g=>g.ids);
     if(new Set(ids).size!==ids.length||ids.length!==PP.DEST.LIST.length||PP.DEST.LIST.some(k=>!ids.includes(k)))throw Error('分组丢失或重复');
-    for(const k of ids)if(!PP.DEST.N(k)||!PP.CIV.KNOW[PP.DEST.B[k].know])throw Error('missing '+k);
+    for(const k of ids){
+      if(!PP.DEST.N(k))throw Error('无地名 '+k);
+      const local=PP.DEST.local(k);
+      if(k==='brook'||k==='metro'){
+        if(!local||local.spots.length!==3||local.sites.length!==(k==='brook'?1:6))throw Error('缺少独立场景站点 '+k+' '+JSON.stringify([local?.sites?.length,local?.spots?.length]));
+      }else if(!PP.CIV.KNOW[PP.DEST.B[k].know])throw Error('缺少课程 '+k);
+    }
   });
   await open();const rows=[];
   const groupCount=await page.evaluate(()=>PP.ROUTES.groups.length);
@@ -33,7 +39,14 @@ runPlaytest(async page=>{
     await click('data-group="'+i+'"');rows.push(await imageCheck());await shot('panel-'+i);
   }
   assert(rows.every(q=>q.fits&&q.valid),JSON.stringify(rows));
-  await click('data-cmd=rand');await click('data-group="0"');await click('data-dest="garden"');await click('data-cmd="choose"');
+  // 澄湾市目前是唯一的城市，城市页应有六个站点，不应展示抽选。
+  assert.equal(await $('.rt-list [data-stop]').count(),6);
+  assert(await $('button[data-cmd=rand]').isDisabled());
+  await click('data-group="0"');
+  const old=await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest');
+  await click('data-cmd=rand');
+  assert.notEqual(await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest'),old);
+  await click('data-dest="garden"');await click('data-cmd="choose"');
   assert.equal(await page.evaluate(()=>PP.G.save.settings.gateSel),'garden');
   assert.equal(await page.evaluate(()=>PP.isle.dest()),null);
   console.error('PLAYTEST groups and choose',JSON.stringify(rows));

@@ -1,0 +1,184 @@
+.orb-pop.relic-book{
+  --ink:#1b403f;--deep:#0e3540;--brass:#bc8a41;--vellum:#fbf5e5;--mint:#90c4b7;
+  position:fixed;left:50%;top:calc(50dvh - 19px);transform:translate(-50%,-50%);zoom:1;
+  font:500 14px/1.56 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:0;color:var(--ink);text-shadow:none;
+  display:flex;flex-direction:column;width:min(795px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 60px);
+  padding:0;gap:0;box-sizing:border-box;overflow:hidden;border:1px solid #dfc08b;border-radius:21px;
+  background:var(--vellum);box-shadow:0 18px 78px #071e30a8,0 5px 15px #0f271d66;
+  user-select:none;text-align:left;white-space:normal;pointer-events:auto;
+}
+#ui:has(>.relic-book) :is(.cutbar,.petbar,.rtags,.sdock,.hud,.islebar,.fphot,.toast,.furnbar){visibility:hidden}
+.relic-book *{box-sizing:border-box}
+.relic-book :is(header,footer,.relic-count){display:flex;align-items:center;flex:none}
+.relic-book :is(h2,h3,h4,p){font:inherit;margin:0}
+.relic-book :is(h2,h3,h4){font-weight:700}
+.relic-book header{gap:23px;padding:13px 21px 12px 24px;color:#fff4d6;border-bottom:2px solid #cfa65e;
+  background:repeating-radial-gradient(ellipse 193px 139px at 66% 218%,#7bd3ba14 0 1px,transparent 1.6px 15px),linear-gradient(104deg,#10303f,#205853 83%,#20504e)}
+.relic-book header>div:first-child{margin-right:auto}
+.relic-book header h2{font-size:24px;letter-spacing:.125em;line-height:1.36}
+.relic-book header small{font-size:11px;font-weight:600;color:#a7d3c8;letter-spacing:.13em}
+.relic-book .relic-count{flex-direction:column;color:#b3d6c9;font-size:11.5px}
+.relic-count b{font-size:18px;font-variant-numeric:tabular-nums;color:#fee1a5}
+.orb-pop.relic-book button{
+  display:inline-flex;align-items:center;justify-content:center;min-height:33px;flex:none;width:auto;height:auto;
+  font:650 13px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;padding:6px 15px;cursor:pointer;box-shadow:none;
+  color:var(--ink);border:1px solid #c9b486;border-radius:10px;background:#fcf5df;text-shadow:none
+}
+.orb-pop.relic-book button:hover{background:#f4e4c0;border-color:#c2974d}
+.orb-pop.relic-book button:focus-visible{outline:2px solid #bd9146;outline-offset:2px}
+.orb-pop.relic-book header button{border:1px solid #f4dcad6b;border-radius:50%;width:34px;height:34px;color:#fee6b5;background:#ffffff08;font-size:22px;padding:0;font-weight:400}
+.orb-pop.relic-book header button:hover{background:#ffffff28}
+.relic-spread{
+  display:grid;grid-template-columns:1fr 1.04fr;gap:20px;padding:19px 23px 18px;min-height:0;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ceb98d transparent;align-items:start
+}
+.relic-book aside{padding:0;max-width:none;min-width:0}
+.relic-book aside h3{font-size:15px;margin:0 0 11px;letter-spacing:.02em}
+.relic-book nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.orb-pop.relic-book nav button{
+  padding:6px 2px 7px;min-width:0;width:100%;flex-direction:column;position:relative;gap:3px;
+  font-size:12px;border-radius:12px;color:#324e4a;background:#f4ebd4;border:1px solid #ded0b1
+}
+.orb-pop.relic-book nav button:hover{border-color:#ba9256;background:#f8e2bd}
+.orb-pop.relic-book nav button[aria-pressed=true]{background:#215352;color:#fff0cc;border-color:#275954;box-shadow:0 2px 5px #233a3129,inset 0 0 0 2px #fff1b838}
+.relic-book nav button canvas{width:min(68px,100%);height:auto;aspect-ratio:1}
+.relic-book nav button i{
+  display:grid;place-items:center;position:absolute;top:3px;right:4px;
+  color:#185952;border:1px solid #518a77;background:#eaffdd;border-radius:50%;font:700 11px/1 sans-serif;width:16px;height:16px
+}
+.relic-book .relic-chart{border-top:1px solid #cabc99;padding:13px 0 0;margin-top:16px}
+.relic-book .relic-chart h4{font-size:14px;font-weight:700;color:#87612e}
+.relic-book .relic-chart p{font-size:13px;color:#485f59;margin:4px 0 11px}
+.orb-pop.relic-book .relic-chart button{padding:4px 12px;gap:11px;min-height:30px}
+.relic-book article{
+  align-self:stretch;min-width:0;display:flex;flex-direction:column;overflow:hidden;min-height:min-content;
+  background:#fffaf0;border:1px solid #d7c8aa;border-radius:15px;box-shadow:0 4px 11px #3f41230b
+}
+.relic-hero{position:relative;height:163px;display:grid;place-items:center;flex:none;background:radial-gradient(ellipse at 58% 52%,#347674,#173f47 68%,#0f3642);overflow:hidden}
+.relic-hero canvas{height:100%;max-height:163px;width:auto;z-index:1;aspect-ratio:1}
+.relic-hero span,.relic-hero b{position:absolute;color:#f0d490;top:12px;left:14px;font-size:11.5px;letter-spacing:.05em;font-weight:600}
+.relic-hero b{left:auto;right:14px;color:#b1dfd0}
+.relic-waves{position:absolute;inset:0;width:100%;height:100%;color:#7dc7c5;opacity:.36;pointer-events:none}
+.relic-story{padding:13px 18px 17px;display:flex;flex-direction:column;align-items:start;flex:1}
+.relic-book .relic-story h3{font-size:21px;line-height:1.4;letter-spacing:.05em;margin:2px 0 8px}
+.relic-story small{font-size:12px;color:#966b34;letter-spacing:.05em}
+.relic-book .relic-story p{font-size:14px;line-height:1.63}
+.relic-book p.relic-field-note{font-size:12.5px;line-height:1.6;margin:6px 0 15px;color:#586c63}
+.orb-pop.relic-book .relic-story button{width:100%;margin-top:auto;background:#205954;border-color:#205954;color:#fff5de;font-size:14px;padding:8px 12px}
+.orb-pop.relic-book .relic-story button:hover{background:#153f43}
+.relic-book footer{padding:10px 20px 10px 24px;color:#5d6659;background:#f2e9d5;border-top:1px solid #e4d8bc;justify-content:space-between;font-size:12px;gap:5px}
+@media(max-width:686px){
+  .orb-pop.relic-book{width:min(446px,calc(100vw - 15px));border-radius:16px}
+  .relic-book header{padding:8px 13px;gap:12px}
+  .relic-book header h2{font-size:18px}
+  .relic-book header small{font-size:10px}
+  .relic-book .relic-spread{display:flex;flex-direction:column;align-items:stretch;padding:13px;gap:13px}
+  .relic-book .relic-spread :is(aside,article){flex:none}
+  .relic-book .relic-chart{margin-top:12px;padding-top:10px}
+  .relic-book .relic-chart p{margin-bottom:7px}
+  .relic-book footer{padding:6px 10px;font-size:11.5px}
+  .orb-pop.relic-book footer button{padding:4px 10px;min-height:29px}
+}
+@media(max-height:592px){
+  .relic-book header{padding:7px 15px 7px 18px}
+  .relic-book header h2{font-size:18px}
+  .relic-book header small{display:none}
+  .relic-book .relic-count{flex-direction:row;gap:9px}
+  .relic-hero,.relic-hero canvas{height:118px}
+  .relic-book .relic-spread{padding:11px 13px 13px;gap:14px}
+  .relic-book footer{padding:5px 12px}
+  .relic-book nav{gap:5px}
+  .relic-book nav button canvas{width:min(46px,100%)}
+  .orb-pop.relic-book nav button{padding:4px 2px}
+}
+.orb-pop.relic-book footer [data-action=list]{display:none}
+@media(max-width:686px){
+  .relic-book[data-detail] aside,.relic-book:not([data-detail]) article,.relic-book[data-detail] footer span{display:none}
+  .orb-pop.relic-book[data-detail] footer [data-action=list]{display:inline-flex}
+  .relic-book article{width:100%}
+  .relic-book .relic-story p{font-size:13.5px}
+  .relic-book .relic-story{padding:11px 15px}
+  .relic-book .relic-story h3{font-size:19px;margin:2px 0 5px}
+}
+@media(max-width:686px) and (max-height:475px){
+  .relic-book .relic-hero,.relic-book .relic-hero canvas{height:94px}
+  .relic-book .relic-hero span,.relic-book .relic-hero b{top:9px}
+  .relic-book aside h3{font-size:14px;margin-bottom:7px}
+  .orb-pop.relic-book nav button{font-size:11px}
+}
+/* 最低高度的漫游窗将插图置于题签旁边；目录、路线和返回都需要直接可见。 */
+@media(max-width:686px) and (max-height:470px){
+  .orb-pop.relic-book{max-height:calc(100dvh - 54px)}
+  .relic-book .relic-spread{padding:7px 8px 9px}
+  .relic-book[data-detail] article{display:grid;grid-template-columns:25% minmax(0,1fr)}
+  .relic-book .relic-hero{height:auto;min-height:125px}
+  .relic-book .relic-hero canvas{height:auto;width:100%}
+  .relic-hero span,.relic-hero b{text-align:center;width:100%;left:0;letter-spacing:0}
+  .relic-book .relic-hero b{top:auto;bottom:9px}
+  .relic-book .relic-story{padding:7px 10px 9px;display:grid;grid-template-columns:max-content 1fr;column-gap:6px;align-items:center}
+  .relic-book .relic-story small{grid-area:1/2;font-size:11px}
+  .relic-book .relic-story h3{grid-area:1/1;font-size:15px;letter-spacing:0;margin:1px 0 4px}
+  .relic-book .relic-story p{grid-column:1/-1;font-size:12px;line-height:1.44}
+  .relic-book .relic-story p.relic-field-note{font-size:11.5px;margin:4px 0 6px}
+  .orb-pop.relic-book .relic-story button{grid-column:1/-1;font-size:12px;min-height:27px;padding:4px 5px}
+  .relic-book .relic-chart{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;justify-content:space-between;padding-top:6px;margin-top:7px}
+  .relic-book .relic-chart h4{font-size:12px}
+  .relic-book .relic-chart p{order:3;font-size:11.5px;line-height:1.38;margin:0}
+  .orb-pop.relic-book .relic-chart button{font-size:12px;min-height:26px;padding:3px 11px}
+}
+@media(max-width:686px) and (max-height:385px){
+  .relic-book aside h3{display:none}
+  .orb-pop.relic-book nav button{gap:1px;padding:2px}
+  .relic-book nav button canvas{width:min(34px,100%)}
+  .relic-book .relic-chart p{font-size:11px}
+  .orb-pop.relic-book header{padding:4px 10px}
+}
+/* 原件页。图像本身是放大镜的按钮，切换插图、转动和返回均可用键盘。 */
+.relic-actions{display:flex;gap:7px;align-self:stretch;margin-top:auto;grid-column:1/-1}
+.orb-pop.relic-book .relic-actions button{flex:1;padding-inline:6px;white-space:nowrap}
+.orb-pop.relic-book .relic-actions button+button{flex:.83;background:#fff7e7;border-color:#d0b983;color:#345952}
+.orb-pop.relic-book .relic-actions button+button:hover{background:#f6e8cb}
+.orb-pop.relic-book .relic-hero button{position:absolute;border:1px solid #f6dfa47a;border-radius:22px;z-index:2;
+  background:#0b363ec2;color:#fde4b8;line-height:1;font-weight:500;padding:0}
+.orb-pop.relic-book .relic-hero button:hover{border-color:#efcb88;background:#255b5c}
+.orb-pop.relic-book .relic-hero button:focus-visible{outline-color:#ffd784;outline-offset:1px}
+.orb-pop.relic-book .relic-hero button[data-action=zoom]{
+  position:relative;height:100%;aspect-ratio:1;min-height:0;min-width:0;max-width:100%;max-height:163px;
+  cursor:zoom-in;touch-action:none;border:0;background:none;z-index:1
+}
+.orb-pop.relic-book .relic-hero button[data-action=zoom]:focus-visible{outline-offset:-6px;border-radius:50%}
+.orb-pop.relic-book .relic-hero:not(.is-motif) button[data-action=zoom]:active{cursor:grabbing}
+.orb-pop.relic-book .relic-hero .relic-turn{font-size:27px;width:34px;height:34px;line-height:26px;padding-bottom:5px}
+.orb-pop.relic-book .relic-hero.is-motif .relic-turn{display:none}
+.relic-hero [data-action=prev-view]{left:15px}
+.relic-hero [data-action=next-view]{right:15px}
+.orb-pop.relic-book .relic-hero [data-action=motif]{bottom:10px;right:12px;font-size:11.5px;min-height:25px;padding:0 10px}
+@media(max-height:592px){
+  .orb-pop.relic-book .relic-hero button[data-action=zoom]{height:118px}
+  .orb-pop.relic-book .relic-hero .relic-turn{height:30px;min-height:30px;width:30px}
+  .orb-pop.relic-book .relic-hero [data-action=motif]{bottom:5px}
+}
+@media(max-width:686px) and (max-height:470px){
+  .relic-book:not(.is-loupe) .relic-hero:has(button){align-items:start}
+  .relic-book:not(.is-loupe) .relic-hero:has(button) :is(span,b){display:none}
+  .orb-pop.relic-book:not(.is-loupe) .relic-hero button[data-action=zoom]{height:auto;width:min(100%,105px)}
+  .orb-pop.relic-book:not(.is-loupe) .relic-hero .relic-turn{bottom:32px;width:27px;height:25px;min-height:25px;font-size:23px}
+  .relic-book:not(.is-loupe) [data-action=prev-view]{left:calc(50% - 31px)}
+  .relic-book:not(.is-loupe) [data-action=next-view]{right:calc(50% - 31px)}
+  .orb-pop.relic-book:not(.is-loupe) .relic-hero [data-action=motif]{right:50%;transform:translateX(50%);min-height:21px;white-space:nowrap}
+  .orb-pop.relic-book .relic-actions button{font-size:11.5px;padding-inline:2px}
+  .orb-pop.relic-book .relic-actions button+button{flex:.78}
+  .relic-book .relic-story small{letter-spacing:0}
+}
+.orb-pop.relic-book.is-loupe .relic-hero{position:absolute;inset:0;height:auto;z-index:4;min-height:0}
+.orb-pop.relic-book.is-loupe .relic-hero button[data-action=zoom]{
+  height:auto;width:min(83%,52dvh,450px);max-height:100%;cursor:zoom-out
+}
+.relic-book.is-loupe .relic-hero canvas{width:100%;height:auto;max-height:none}
+.relic-book.is-loupe .relic-hero span{font-size:16px;left:16px;top:12px;letter-spacing:.08em}
+.relic-book.is-loupe .relic-hero b{left:auto;right:16px;top:14px;bottom:auto}
+.relic-book.is-loupe .relic-hero :is(span,b){width:auto}
+.relic-book.is-loupe .relic-hero::after{content:"点击藏品或按 Esc 缩回";position:absolute;bottom:11px;left:15px;font-size:12px;color:#b8dfd7;pointer-events:none}
+@media(max-height:475px){
+  .orb-pop.relic-book.is-loupe .relic-hero button[data-action=zoom]{width:min(76%,calc(100dvh - 125px))}
+}

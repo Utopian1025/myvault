@@ -27,6 +27,7 @@ async function runCityRelics(page){
     BODY.push([0,0]);
     function free(u,v,z){
       if(!C.inBasin(u,v,.65)||z<C.FLOOR+.35||z>C.CEIL-1.65)return false;
+      if(C.hitsTreasure(u,v,z,null,.3,-.15,1.51,null))return false;
       for(const [x,y] of BODY)for(let q=-.15;q<=1.51;q+=.2)if(V.solid(u+x,v+y,z+q))return false;
       return true;
     }
@@ -80,7 +81,7 @@ async function runCityRelics(page){
         const score=Math.abs(d-2.37)+.36*Math.abs(p[2]-r.z-2.09)+.055*delta(here,p);
         if(score>=best)continue;
         let clear=true;
-        for(let t=0;t<=1;t+=.044)if(V.solid(p[0]+(r.u-p[0])*t,p[1]+(r.v-p[1])*t,p[2]+.75+(r.z+.13-p[2]-.75)*t)){clear=false;break;}
+        for(let t=0;t<=1;t+=.044)if(V.solid(p[0]+(r.u-p[0])*t,p[1]+(r.v-p[1])*t,p[2]+.75+(r.z+1.75-p[2]-.75)*t)){clear=false;break;}
         if(clear){best=score;goal=i;}
       }
       check(goal!==-1,id+' 没有可见的游近点 '+JSON.stringify(r));

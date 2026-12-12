@@ -1299,6 +1299,13 @@
     for(let i=0;i<3;i++)edge([.69,.513+i*.061],[.959-i*.061,.513+i*.061],.021,.009,paper);
   }
   // 市政厅：底层一排拱廊，上层大窗，陡屋顶上一座小钟楼（正对集市广场）
+  // 旧水道图钉在市政厅二楼，导引目标停在能看见它的一侧。
+  const ARCHIVE=(()=>{
+    const [x,y]=lm('hall'),a=LM2.hall[0]*D+Math.PI;
+    const world=(u,v,z)=>[x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a),FLOOR+z];
+    const [u,v,z]=world(-1.71,2.39,5.85);
+    return {t:'市政厅档案室',key:'archive',u,v,z,look:world(-2.5,2.39,6.602),pk:188};
+  })();
   function townHall(m) {
     const [u, v] = lm('hall'), t = LM2.hall[0] * D, cyw = Math.cos(t + Math.PI), syw = Math.sin(t + Math.PI), toW = (x, y, z) => { const dx = x - u, dy = y - v; return [u + dx * cyw - dy * syw, v + dx * syw + dy * cyw, z]; };
     rot(m, u, v, t + Math.PI, () => { const d = 6, w = 10, a = u - d / 2, c = u + d / 2, b = v - w / 2, e = v + w / 2, z0 = FLOOR, S = '#d2c6ac', T = 0.35, cf = c - 1.6, hole = [a + T + 0.2, b + T + 0.2, a + T + 1.9, b + T + 1.9];
@@ -1347,7 +1354,10 @@
         }
         m.stem(P(sign*5.25,z0+9,.028),P(0,z0+13.56,.028),.099,.084,'#795332',M.plank,4);
       }
+      const before=m.pick;
+      m.pk(ARCHIVE.pk);
       archiveChart(m,a+T,v+2.39,z0+6.602);
+      m.pk(before);
       for(let i=0;i<3;i++) {
         const y=b+2.6+i*2.4,left=a+T+1.8,right=c-T-.6;
         for(const x of [left,right])m.box(x-.073,y-.217,z0+4.4,x+.073,y+.217,z0+7.11,'#65432d',M.plank);
@@ -3098,20 +3108,83 @@
     jar:[35.19,17.11,FLOOR+.4],bell:[ROTUNDA.u,ROTUNDA.v,FLOOR+3.2],
     astro:[18.63,39.74,UP.z+.4],boat:[10.12,28.99,FLOOR+.4],shard:[33.76,33.47,FLOOR+.4]
   };
+  // 石座是遗城的一部分，拾走器物后桌上留下旧的凹槽和刻纹。
+  // 低矮台基并入静态体素。台面上的器物按真实收回状态单独阻挡游泳者。
+  const rests=Object.entries(relicSites).map(([id,[u,v,z]],i)=>({
+    id,u,v,z,i,a:[-2.64,.122,-1.28,1.11,2.45,2.72,-2.45,-.64][i],
+    radius:[.33,.322,.33,.32,.281,.336,.31,.328][i],
+    foot:z+.885,top:z+[2.50,2.51,2.53,2.27,2.49,2.62,2.46,2.92][i]
+  }));
+  function relicBases(m,pk){
+    for(const {u,v,z,i,foot} of rests){
+      if(pk!=null)m.pk(pk+i);
+      lathe(m,u,v,[[z-.417,.56,'#7a8985'],[z-.194,.547,'#acac8f'],[z-.102,.471,'#a59470'],
+        [z+.117,.372,jade,M.metal],[z+.179,.369,iron,M.metal],
+        [z+.225,.337,'#879696'],[z+.565,.334,copper,M.metal],[z+.645,.433,'#9d947c'],
+        [z+.693,.438,'#baa985'],[z+.749,.424,jade,M.metal],
+        [z+.772,.381,bone],[z+.854,.381,copper,M.metal],
+        [foot,.359,'#e0bc79',M.metal],[foot,.306,'#566960'],[foot-.034,.283,'#8c947e'],[foot-.034,0]],12);
+      for(let j=0;j<8;j++){
+        const a=j*TAU/8+Math.PI/12,c=j%2?copper:bone;
+        const p=(a,r,h)=>radial(u,v,a,r,z+h);
+        const edge=p(a,.354,.391),top=p(a,.321,.55),low=p(a,.324,.241);
+        for(let side of [-1,1]){
+          const x=p(a+side*.149,.322,.383);
+          m.tri(side>0?top:edge,side>0?edge:top,x,c,M.metal);
+          m.tri(side>0?edge:low,side>0?low:edge,x,j%2?metal:jade,M.metal);
+        }
+        const n=d=>radial(u,v,a+d,.235,foot-.028);
+        m.tri([u,v,foot-.028],n(-.094),n(.094),jade,M.flat);
+      }
+      m.pk(0);
+    }
+  }
+  // 线段与竖直圆柱的解析相交，取高度重叠区间，再找水平最近点。也用于水道重烘。
+  function hitsTreasure(x,y,z,end,radius,low,high,got){
+    const du=end?end[0]-x:0,dv=end?end[1]-y:0,dz=end?end[2]-z:0;
+    if(z+Math.min(0,dz)+low>-18)return false;
+    const length=du*du+dv*dv;
+    for(const p of rests){
+      if(got?.[p.id])continue;
+      const r=p.radius+radius;
+      if(p.u+r<x+Math.min(0,du)||p.u-r>x+Math.max(0,du)||
+         p.v+r<y+Math.min(0,dv)||p.v-r>y+Math.max(0,dv))continue;
+      const a=p.foot-z-high-.04,b=p.top-z-low;
+      let t0=0,t1=1;
+      if(dz===0){if(a>0||b<0)continue;}
+      else{
+        t0=Math.max(t0,(dz>0?a:b)/dz);t1=Math.min(t1,(dz>0?b:a)/dz);
+        if(t0>t1)continue;
+      }
+      const t=length?Math.max(t0,Math.min(t1,(du*(p.u-x)+dv*(p.v-y))/length)):0;
+      if((x+du*t-p.u)**2+(y+dv*t-p.v)**2<=r*r)return true;
+    }
+    return false;
+  }
+
   // 每种遗物只造型一次。场景帧只转动顶点与法线。菱形金边从街上指路，游近才能认出中央物件。
   const relicMeshes=new Map();
-  function makeRelic(r) {
+  function makeRelic(r,near) {
     const m=new g3.Mesh(), c=r.col, width=.54,ht=1.16;
-    const corners=[[0,0,ht],[0,width,0],[0,0,-ht],[0,-width,0]];
+    const corners=[[0,0,ht],[0,width,0],[0,0,-.77],[0,-width,0]];
     for(let i=0;i<4;i++){
       const p=corners[i],q=corners[(i+1)%4];
-      m.stem(p,q,.018,.018,c,M.glow,3);
+      if(near){
+        // 近看退到四角，轮廓不从器物中间穿过。
+        const part=(a,b)=>a.map((v,k)=>v+(b[k]-v)*.172);
+        m.stem(p,part(p,q),.012,.008,c,M.glow,4);
+        m.stem(q,part(q,p),.012,.008,c,M.glow,4);
+      }else m.stem(p,q,.014,.014,c,M.glow,3);
     }
     m.frameEnd=m.p.length;
+    if(near&&PP.ATELIER?.has('city_'+r.id)){
+      PP.ATELIER.draw(m,'city_'+r.id,0,0,0,1,0);
+      return m;
+    }
     const latheC=(profile,n=8)=>lathe(m,0,0,profile.map(([z,r,col,mat=M.metal])=>[z,r,col,mat]),n);
     if(r.id==='candle'){
       latheC([[-.77,.23,c],[-.61,.23,metal],[-.48,.077,c],[-.05,.052,c],[.02,.196,c],[.17,.22,bone],[.17,.079,bone],[.48,.079,bone],[.48,0]]);
-      latheC([[.49,.016,'#ffd45e',M.glow],[.61,.063,'#ffe499',M.glow],[.83,0]],5);
+      latheC([[.48,.013,'#43343a',M.flat],[.561,.009,'#3e3434',M.flat],[.574,0]],5);
     }else if(r.id==='seal'){
       m.box(-.19,-.22,-.51,.19,.22,-.29,c,M.metal);
       m.box(-.205,-.238,-.49,.205,.238,-.44,bone,M.metal);
@@ -3164,20 +3237,33 @@
     }
     return m;
   }
+  // 归家后陈列的是同一件器物。档案展台复用器物本体，不包含水道里指路的旋转光框。
+  function relicBody(r,near){
+    const key=r.id+r.col+(near?'*':'');
+    if(!relicMeshes.has(key)){
+      const m=makeRelic(r,near);
+      let bottom=Infinity;
+      for(let j=m.frameEnd+2;j<m.p.length;j+=3)bottom=Math.min(bottom,m.p[j]);
+      m.bottom=bottom;
+      relicMeshes.set(key,m);
+    }
+    return relicMeshes.get(key);
+  }
   function drawRelic(m,r,t,eye) {
     const {u,v,z,id}=r;
-    lathe(m,u,v,[[z-.41,.56,'#7a8985'],[z-.18,.53,'#acac8f'],[z+.21,.327,jade,M.metal],
-      [z+.33,.414,copper,M.metal],[z+.44,.414,'#a7a787'],[z+.44,0]],8);
-    const key=id+r.col;
-    if(!relicMeshes.has(key))relicMeshes.set(key,makeRelic(r));
-    const src=relicMeshes.get(key);
-    const a=r.i*1.24+t*.51,c=Math.cos(a),s=Math.sin(a), h=z+1.75+.135*Math.sin(t*1.25+r.i);
-    // 物件继续转动，指向标记始终朝向相机。侧看不再有一根亮线遮住实物。
+    const close=eye?Math.hypot(eye[0]-u,eye[1]-v,(eye[2]-z-1.75)/ZK):Infinity;
+    const near=close<10.5&&PP.ATELIER?.has('city_'+id);
+    const src=relicBody(r,near),stand=rests[r.i],magic=id==='shard';
+    // 金属和陶器稳稳坐在托座上，只有浮石维持悬浮。远近两档使用相同的接触面。
+    const wave=Math.sin(t*1.67+r.i),a=stand.a+(near?0:Math.PI/2)+(magic?t*.241:0);
+    const c=Math.cos(a),s=Math.sin(a),h=stand.foot-.034-src.bottom+(magic?.169+.05*wave:0);
+    const marker=z+1.765+.047*wave;
+    // 菱形金边单独朝向相机，侧看不从器物中心穿过。
     const facing=eye?Math.atan2(eye[1]-v,eye[0]-u):-.731,cf=Math.cos(facing),sf=Math.sin(facing);
     for(let i=0,j=0;i<src.p.length;i+=3,j++){
       const cr=i<src.frameEnd?cf:c,sr=i<src.frameEnd?sf:s;
       const x=src.p[i],y=src.p[i+1],nx=src.n[i],ny=src.n[i+1];
-      m.p.push(u+cr*x-sr*y+m.ox,v+sr*x+cr*y+m.oy,h+src.p[i+2]+m.oz);
+      m.p.push(u+cr*x-sr*y+m.ox,v+sr*x+cr*y+m.oy,(i<src.frameEnd?marker:h)+src.p[i+2]+m.oz);
       m.n.push(cr*nx-sr*ny,sr*nx+cr*ny,src.n[i+2]);
       m.c.push(src.c[i],src.c[i+1],src.c[i+2]);m.m.push(src.m[j]+m.pick*32);m.w.push(src.w[j]);
     }
@@ -3189,7 +3275,8 @@
     rock(m, o); ground(m, o);
     if (opt.pkFish!=null)m.pk(opt.pkFish);
     pond(m, o);m.pk(0);
+    relicBases(m,opt.pkRelic);
     temples(m); rotunda(m, o); floatStone(m, o); basin(m, o); drownedTree(m); houses(m); cathedral(m); townHall(m); market(m); keep(m); clockTower(m); observatory(m); greenDoor(m); bridge(m); cityWall(m); lamps(m); cityNature(m, o); outflow(m, o); water(m, o, opt.pkFish);
   }
-  PP.CITY = { specimen, gateBridge, SHORE_PATH, FROG_PADS, drawFrogPad, drawSpray, drawRelic, relicSites, lights, STREETS, HOMES, HOUSES, HABITATS, ROTUNDA, GT, CEIL, POND, inPond, TEMPLES, build, CEN, WL, FLOOR, RB, RI, rimR, basR, inBasin, polar, LM: LM2, lm, UP, groundZ, CRACK, STONE, TRUNK_R, streetAt, rootLine };
+  PP.CITY = { ARCHIVE, hitsTreasure, relicBody, specimen, gateBridge, SHORE_PATH, FROG_PADS, drawFrogPad, drawSpray, drawRelic, relicSites, lights, STREETS, HOMES, HOUSES, HABITATS, ROTUNDA, GT, CEIL, POND, inPond, TEMPLES, build, CEN, WL, FLOOR, RB, RI, rimR, basR, inBasin, polar, LM: LM2, lm, UP, groundZ, CRACK, STONE, TRUNK_R, streetAt, rootLine };
 })();

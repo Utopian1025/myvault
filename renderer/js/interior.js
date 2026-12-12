@@ -48,6 +48,7 @@
   }
   function sample(key){
     const f=P.FURN.D[key],ids=P.furnitureAtlas;
+    if(f.exhibit)return '<span data-exhibit="'+escape(f.exhibit)+'" class="fd-mini"></span>';
     if(f.souvenir)return '<span data-lamp="'+escape(f.souvenir)+'" class="fd-mini"></span>';
     const n=ids.indexOf(key),row=Math.floor(n/8),rows=Math.ceil(ids.length/8);
     if(n<0)return '';
@@ -59,7 +60,7 @@
     const F=P.FORT,D=P.FURN,rs=F.ROOMS.filter(r=>r.lv>=1),current=F.ROOMS.find(r=>r.id===room);
     const palette=(e.finishes||{})[room]||'original';
     const here=escape(rename(room)),name=escape(F.NAME[current.lv]),own=D.owned(e),list=D.layout(e);
-    const lib=cat==='travel'?P.SOUVENIR.catalog().filter(v=>v.owned).map(v=>v.id):
+    const lib=cat==='archive'?P.EXHIBIT.catalog(e):cat==='travel'?P.SOUVENIR.catalog().filter(v=>v.owned).map(v=>v.id):
       own.filter(k=>(D.D[k].cat||'common')===cat);
     const placed=list.map((it,i)=>({...it,i})).filter(it=>(it.room||'living')===room);
     const it=selected&&D.D[selected.f],lamp=it?.souvenir&&e.keepsakes?.[it.souvenir];
@@ -77,7 +78,7 @@
     const groups='<div class="fd-groups">'+cats.map(([k,n])=>button('cat',k,n,k==='placed'?icon('grid')+n:escape(n),pick(k===cat))).join('')+'</div>';
     const entry=(k,i)=>{
       const def=D.D[k],put=i==null,n=escape(def.name),short=n.split('（')[0];
-      if(cat==='travel'){
+      if(cat==='travel'||cat==='archive'){
         const idx=list.findIndex(item=>item.f===k);
         const where=idx<0?'已收起':rename(list[idx].room);
         const extra=idx<0?'放入'+here:'前往'+where;
@@ -87,12 +88,14 @@
       return button(put?'add':'choose',put?k:String(i),(put?'放入'+here:'选中')+' · '+def.name,sample(k)+'<span>'+short+'</span>',put?'':pick(i===index));
     };
     const library=cat==='placed'?placed.map(v=>entry(v.f,v.i)).join(''):lib.map(k=>entry(k)).join('');
-    const empty=cat==='travel'?'打开「旅行手作」，把旅途中的回忆做成一盏灯。':cat==='placed'?'这里还没有可移动的家具。挑一件摆进来吧。':'这一类暂时没有可摆放的家具。';
+    const empty=cat==='archive'?'漫游时按 T 看水城档案。寻回的器物会带着各自的展台出现在这里。':cat==='travel'?'打开「旅行手作」，把旅途中的回忆做成一盏灯。':cat==='placed'?'这里还没有可移动的家具。挑一件摆进来吧。':'这一类暂时没有可摆放的家具。';
     const count=cat==='placed'?placed.length:lib.length;
     const title='<div class="fd-title"><b>家具册 <em>'+count+'</em></b>'+button('souvenir','','旅行手作',icon('craft')+'旅行手作')+'</div>';
     const body='<div class="fd-body">'+swatches+title+groups+'<div data-key="'+cat+'-'+room+'" class="fd-library">'+(library||'<p>'+empty+'</p>')+'</div></div>';
     const complete=selected&&selected.room&&selected.room!==room;
-    const lampOptions=lamp?
+    const lampOptions=it?.exhibit?
+      button('caseTone','',P.EXHIBIT.title(selected)+' · 切换展台漆色',icon('tint')+'<span>换漆色</span>')+
+      button('inspect','',it.name+' · 水城档案',icon('craft')+'<span>档案</span>'):lamp?
       button('switchLamp',it.souvenir,lamp.off?'开灯':'熄灯',icon('bulb')+'<span>'+(lamp.off?'开灯':'熄灯')+'</span>',pick(!lamp.off))+
       button('souvenir',it.souvenir,'改釉色',icon('tint')+'<span>改釉色</span>'):'';
     const picked=it?'<div class="fd-object">'+sample(selected.f)+'<div><small>'+escape(rename(selected.room||'living'))+' · 已选中</small><b>'+escape(it.name)+'</b></div>'+
@@ -100,8 +103,8 @@
       (complete?button('mv',room,'搬到'+here,icon('carry')+'搬到'+here):button('rot','','原地转向 90°',icon('turn')+'转向'))+
       button('stash','','收回家具册',icon('store')+'收起')+lampOptions+'</div>':
       '<div class="fd-help">点图添置家具，拖动它来调整位置。<br>切换房间后可搬入选中的物件。</div>';
-    const footer='<footer'+(lamp?' class="fd-lamp"':'')+'>'+picked+'</footer>';
-    const reset='<section class="fd-confirm" hidden><b>恢复整座城堡的初始布置？</b><p>自制的旅行灯会收回家具册。可在本次布置中撤销。</p><div>'+button('cancel','','取消','取消')+button('reset','','确认恢复初始','恢复初始')+'</div></section>';
+    const footer='<footer'+(lamp||it?.exhibit?' class="fd-lamp"':'')+'>'+picked+'</footer>';
+    const reset='<section class="fd-confirm" hidden><b>恢复整座城堡的初始布置？</b><p>旅行灯、古城藏品会收回家具册。可在本次布置中撤销。</p><div>'+button('cancel','','取消','取消')+button('reset','','确认恢复初始','恢复初始')+'</div></section>';
     const view='<div class="fd-camera">'+button('ccw','','向左转动房间',icon('flip'))+
       button('cw','','向右转动房间',icon('redo'))+'<i></i>'+
       button('smaller','','缩小房间',icon('minus'))+button('fit','','视角居中',icon('zoom'))+
@@ -110,8 +113,9 @@
     el.innerHTML=header+'<div class="fd-page">'+history+body+footer+'</div>'+rooms+reset+view;
     el.querySelector('.fd-library').scrollTop=scroll;
     el.querySelector('.fd-body').scrollTop=sectionScroll;
-    for(const n of el.querySelectorAll('[data-lamp]')){
-      const cv=P.SOUVENIR.thumbnail(n.dataset.lamp,128,96);
+    for(const n of el.querySelectorAll('[data-lamp],[data-exhibit]')){
+      const cv=n.dataset.exhibit?P.ATELIER.card('city_'+n.dataset.exhibit,128,96,{yaw:2.87,pitch:.17}):
+        P.SOUVENIR.thumbnail(n.dataset.lamp,128,96);
       if(!cv)continue;
       const copy=document.createElement('canvas');copy.width=cv.width;copy.height=cv.height;
       copy.getContext('2d').drawImage(cv,0,0);n.appendChild(copy);

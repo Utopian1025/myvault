@@ -47,14 +47,16 @@ body.isle.arranging .furnbar {
 .furnbar [data-a=souvenir] { gap:4px; color:#915323; background:#f3e6c6; border-color:#e5d4ae; font-weight:650; padding:3px 8px; }
 .furnbar .fd-groups { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; padding-bottom:9px; }
 .furnbar [data-a=cat] { min-height:26px; padding:3px 0; border-radius:8px; color:#4b655f; background:#eeeada; font-size:12px; gap:3px; }
-.furnbar .fd-library { flex:1 0 100px; align-content:start; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; padding:2px 1px 10px; }
+.furnbar .fd-library { flex:1 0 100px; align-content:start; display:grid; grid-auto-rows:max-content; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; padding:2px 1px 10px; }
 .furnbar .fd-library p { color:var(--dl-mid); padding:20px 10px; grid-column:1/-1; font-size:12px; line-height:1.85; }
 .furnbar .fd-library button { align-items:center; justify-content:start; gap:3px; display:flex; flex-flow:column; padding:5px 2px 6px; background:linear-gradient(#fffef9,#f4eddf); border-radius:11px; border-color:#e0d7c4; color:#384f46; box-shadow:0 1px #ded2b8; }
 .furnbar .fd-library button:hover:not(:disabled) { background:#fff8e6; border-color:#af8240; box-shadow:0 1px 0 #ac8749,0 2px 6px #6c492d26; }
 .furnbar .fd-library button.on { background:#e1f0e8; border-color:#297268; color:#12574a; box-shadow:0 1px 0 #337a68,inset 0 0 0 1px #55a28e; }
 .furnbar .fd-mini { display:grid; place-items:center; width:100%; max-width:92px; aspect-ratio:4/3; background-image:url("art/furniture.webp"); background-repeat:no-repeat; filter:drop-shadow(0 3px 2px #3c2d1e28); }
-.furnbar .fd-mini[data-lamp] { background-image:none; }
+.furnbar .fd-mini[data-lamp],.furnbar .fd-mini[data-exhibit] { background-image:none; }
 .furnbar .fd-mini canvas { width:100%; height:100%; image-rendering:auto; }
+.furnbar .fd-library button>* { flex-shrink:0; }
+.furnbar .fd-library :is([data-lamp],[data-exhibit]) { width:min(100%,68px); }
 .furnbar .fd-library button span:last-child { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .furnbar footer { margin:0 10px 9px; border-top:1px solid var(--dl-trim); padding:8px 4px 3px; }
 .furnbar .fd-help { color:#74694d; font-size:11px; padding:0 2px; line-height:1.7; }
@@ -113,7 +115,7 @@ body.isle.arranging .furnbar {
 .furnbar .fd-lamp .fd-options button { padding-inline:3px; font-size:11px; gap:3px; min-height:30px; }
 .furnbar .fd-lamp .fd-options button[data-a="mv"] { flex:1.7; }
 .furnbar .fd-lamp .fd-options button[data-a="switchLamp"].on { color:#76491d; background:#fae3ad; border-color:#d8b26b; }
-.furnbar:is(.fd-stack,.fd-thin) .fd-lamp .fd-options button:is([data-a="switchLamp"],[data-a="souvenir"]) { flex:0 0 29px; }
+.furnbar:is(.fd-stack,.fd-thin) .fd-lamp .fd-options button:is([data-a="switchLamp"],[data-a="souvenir"],[data-a="caseTone"],[data-a="inspect"]) { flex:0 0 29px; }
 .furnbar:is(.fd-stack,.fd-thin) .fd-lamp .fd-options button span { display:none; }
 .furnbar.fd-stack .fd-lamp .fd-object .fd-mini { display:none; }
 @media (prefers-reduced-motion:reduce) { .furnbar button { transition:none; } }

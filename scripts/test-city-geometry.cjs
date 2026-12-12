@@ -35,7 +35,7 @@ const inspect=(m,name,picks=[0])=>{
 function build(snow){
   const m=new Mesh(),tag=snow?'winter':'summer';
   C.build(m,{snow},{pkFish:8});
-  const result=inspect(m,tag,[0,8]);
+  const result=inspect(m,tag,[0,8,C.ARCHIVE.pk]);
   const deck=new Mesh();
   C.gateBridge(deck,{snow},gate);
   const bridge=inspect(deck,tag+' 吊桥');
@@ -76,8 +76,24 @@ for(const [i,[id,[u,v,z]]] of Object.entries(C.relicSites).entries()){
   const r={id,i,u,v,z,col:'#dba858'},pick=180+i,a=new Mesh().pk(pick),b=new Mesh().pk(pick);
   C.drawRelic(a,r,0);C.drawRelic(b,r,1.24);
   const h=inspect(a,id,[pick]);
-  assert.deepEqual(h,inspect(b,id+' 转动后',[pick]));
-  assert.ok(b.p.some((v,i)=>Math.abs(v-a.p[i])>.041),id+' 未转动');
+  assert.deepEqual(h,inspect(b,id+' 光标脉动',[pick]));
+  const n=C.relicBody(r,false).frameEnd;
+  assert.ok(b.p.slice(0,n).some((v,i)=>Math.abs(v-a.p[i])>.001),id+' 光标静止');
+  const dz=Math.min(...a.p.slice(n+2).filter((_,i)=>i%3===0))-z;
+  if(id==='shard'){
+    assert.ok(dz>.935&&dz<1.115,'浮石过高或过低');
+    assert.ok(a.p.slice(n).some((v,i)=>Math.abs(v-b.p[n+i])>.041),'浮石静止');
+  }else{
+    assert.ok(Math.abs(dz-.851)<.0001,id+' 未接触凹面 '+dz);
+    assert.deepEqual(a.p.slice(n),b.p.slice(n),id+' 底座上不应转动');
+  }
+  const hit=(x,y,h,end,got)=>C.hitsTreasure(x,y,h,end,.2,.08,1.3,got);
+  assert.ok(hit(u,v,z+1.15,null),id+' 穿模');
+  assert.ok(hit(u-1,v,z+1.15,[u+1,v,z+1.15]),id+' 横游穿模');
+  assert.ok(hit(u,v,z+4,[u,v,z-.5]),id+' 下潜穿模');
+  assert.ok(!hit(u,v,z+3.1,null),id+' 头顶游过');
+  assert.ok(!hit(u-.9,v,z+1.15,[u-.9,v+1,z]),id+' 旁边游过');
+  assert.ok(!hit(u,v,z+1.15,null,{[id]:true}),id+' 拾取后仍阻挡');
   relics[id]=h.triangles;
 }
 const plants={};
