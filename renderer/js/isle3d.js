@@ -1,9 +1,14 @@
 // 小岛的 3D 引擎（WebGL2，不依赖任何库）：真正的模型 + 太阳光 + 实时阴影 + 程序化材质（瓦片、砖石、木板、草地、玻璃……）
 // 世界坐标是 (u, v, z)：u、v 是甲板上的格子，z 是高度；相机是固定的斜 45° 俯视（屏幕 X = 2(u−v)，Y = u+v−z），可以任意缩放。
-(function () {
+(function loadIsle3d() {
   const PP = (window.PP = window.PP || {});
   const MU = 2.83, MZ = 1.155; // 把 (u,v,z) 换成等比例的“真实空间”，算法线和光照用
-  const hex = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+  const hex = h => {
+    // 和 CSS 一致，短写的三通道也要填满，不能把 NaN 送入 GPU。
+    const rgb = h.length === 4 ? parseInt(h.slice(1),16) : parseInt(h.slice(1,7),16);
+    return h.length === 4 ? [(rgb>>8)/15,((rgb>>4)&15)/15,(rgb&15)/15]
+                           : [(rgb>>16)/255,((rgb>>8)&255)/255,(rgb&255)/255];
+  };
   const C = (c) => (typeof c === 'string' ? hex(c) : c);
   const MAT = { flat: 0, tile: 1, plank: 2, stone: 3, grass: 4, glass: 5, glow: 6, soil: 7, leaf: 8, plaster: 9, water: 10, cloth: 11, metal: 12, wallpaper: 13, snow: 14,
     // 像素画用的材质：花纹都是“成块”的，放大缩小都不会变成噪点
@@ -201,7 +206,16 @@
         const k = 1 + bump * (0.58 * Math.sin(seed * 1.7 + x * 3.2 + y * 2.1 + zz * 2.7) + 0.42 * Math.sin(seed * 2.3 - x * 2.6 + y * 3.4 - zz * 1.6));
         P.push([u + x * r * k, v + y * r * k, z + zz * rz * k]); let nx = x / (r * MU), ny = y / (r * MU), nz = zz / (rz * MZ); const l = Math.hypot(nx, ny, nz) || 1; N.push([nx / l, ny / l, nz / l]); }
       const W = lo + 1, put = (a) => { const q = P[a], n = N[a]; this.p.push(q[0] + this.ox, q[1] + this.oy, q[2] + this.oz); this.n.push(n[0], n[1], n[2]); this.c.push(col[0], col[1], col[2]); this.m.push(mat + 32 * this.pick); this.w.push(this.sway); };
-      for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const a = i * W + j, b = a + 1, c = a + W + 1, d = a + W; put(a); put(b); put(c); put(a); put(c); put(d); }
+      // 房间与家具的坐标变换通过 triN 叠加。直接写属性仅用于没有变换的网格。
+      const send = this.triN === Mesh.prototype.triN
+        ? (a,b,c)=>{put(a);put(b);put(c);}
+        : (a,b,c)=>this.triN(P[a],P[b],P[c],N[a],N[b],N[c],col,col,col,mat);
+      for (let i=0;i<la;i++) for (let j=0;j<lo;j++) {
+        const a=i*W+j,b=a+1,c=a+W+1,d=a+W;
+        // 去掉上下极点上两顶点相同的无效三角形。
+        if (i!==0)send(a,b,c);
+        if (top||i!==la-1)send(a,c,d);
+      }
       return this;
     }
     pot(u, v, z, r, col, plant, seed = 1) { this.cyl(u, v, z, z + r * 4.2, r * 0.7, r, col || '#c8705a', 0, 8); if (plant) { const c = C(plant), green = c[1] >= c[0] && c[1] >= c[2], lf = green ? [plant, '#4e8a3e', '#7cbc5c'] : ['#3e7a3a', '#5aa64e', '#6aa858'];
@@ -215,16 +229,42 @@
   // ---------- 着色器 ----------
   const VS = `#version 300 es
   in vec3 aP; in vec3 aN; in vec3 aC; in float aM; in float aW;
+  layout(location=5) in vec4 aPlace;
+  layout(location=6) in vec4 aSpin;
+  layout(location=7) in vec4 aDeform;
+  layout(location=8) in vec2 aSpecies;
+  uniform bool uSchool;
   uniform float uTime; uniform float uWind; uniform float uMir;
   uniform vec4 uView; uniform mat3 uL; uniform vec3 uLs; uniform vec3 uLo; uniform vec4 uCam; uniform vec2 uPit; uniform vec4 uFP; uniform vec4 uFP2;
   out vec3 vW; out vec3 vN; out vec3 vC; out float vM; out vec3 vS; out float vD;
+  // 与 AQUA.put 等价的尾波、鳍摆、呼吸及法线修正；静态模板只上传一次。
+  vec3 poseRotate(vec3 p) {
+    float x=p.x*aSpin.z-p.z*aSpin.w;
+    return vec3(x*aSpin.x-p.y*aSpin.y,x*aSpin.y+p.y*aSpin.x,p.x*aSpin.w+p.z*aSpin.z);
+  }
   void main(){ vW=aP; vN=aN; vC=aC; vM=aM;
-    vec3 m=vec3(aP.xy*${MU}, aP.z*${MZ}); vec3 l=(uL*m-uLo)*uLs; vS=vec3(l.xy,-l.z)*0.5+0.5;
-    vec3 P=aP; if(aW>0.0){ float ph=uTime*(1.5+uWind)+aP.x*0.45+aP.y*0.33; float a=aW*(0.07+0.16*uWind); P.x+=sin(ph)*a; P.y+=cos(ph*0.83+1.3)*a*0.8; P.z+=sin(ph*1.31+aP.z*0.5)*a*1.2; }
+    if(uSchool){
+      vec3 p=aP, n=aN;
+      if(aDeform.x!=0.0 && p.x<.35){
+        float back=.35-p.x, angle=aDeform.y-p.x*aDeform.z, amp=aDeform.x*2.4*back;
+        p.y+=amp*back*sin(angle);
+        n.x+=n.y*amp*(2.*sin(angle)+aDeform.z*back*cos(angle));
+      }
+      if(aSpecies.x!=0.0 && abs(p.y)>.3){
+        p.z+=aSpecies.x*(abs(p.y)-.3);
+        n.y-=n.z*sign(p.y)*aSpecies.x;
+      }
+      vec3 scale=vec3(1.-aDeform.w*.3,1.,1.+aDeform.w*(p.z>0.?1.:.3));
+      vW=aPlace.xyz+poseRotate(p*scale)*aPlace.w*vec3(1.,1.,${MU/MZ});
+      vN=normalize(poseRotate(n/scale));
+      vM+=aSpecies.y;
+    }
+    vec3 m=vec3(vW.xy*${MU}, vW.z*${MZ}); vec3 l=(uL*m-uLo)*uLs; vS=vec3(l.xy,-l.z)*0.5+0.5;
+    vec3 P=vW; if(aW>0.0){ float ph=uTime*(1.5+uWind)+aP.x*0.45+aP.y*0.33; float a=aW*(0.07+0.16*uWind); P.x+=sin(ph)*a; P.y+=cos(ph*0.83+1.3)*a*0.8; P.z+=sin(ph*1.31+aP.z*0.5)*a*1.2; }
     vec2 d=P.xy-uCam.zw, r=vec2(d.x*uCam.x-d.y*uCam.y, d.x*uCam.y+d.y*uCam.x)+uCam.zw; // 相机绕岛中心转
-    vec2 d0=aP.xy-uCam.zw, r0=vec2(d0.x*uCam.x-d0.y*uCam.y, d0.x*uCam.y+d0.y*uCam.x)+uCam.zw; vD=r0.x+r0.y;
+    vec2 d0=vW.xy-uCam.zw, r0=vec2(d0.x*uCam.x-d0.y*uCam.y, d0.x*uCam.y+d0.y*uCam.x)+uCam.zw; vD=r0.x+r0.y;
     float X=2.0*(r.x-r.y), Y=(r.x+r.y)*uPit.x-P.z*uPit.y;
-    gl_Position=vec4(uMir*((X+uView.x)*uView.z-1.0), 1.0-(Y+uView.y)*uView.w, -(r0.x+r0.y+2.0*aP.z*uPit.x/max(uPit.y,0.3))/700.0, 1.0);
+    gl_Position=vec4(uMir*((X+uView.x)*uView.z-1.0), 1.0-(Y+uView.y)*uView.w, -(r0.x+r0.y+2.0*vW.z*uPit.x/max(uPit.y,0.3))/700.0, 1.0);
     // 第一人称：真正的透视相机（眼睛位置 uFP.xyz，朝向 uFP2.x 偏航 / uFP2.y 俯仰，uFP2.z 焦距，uFP2.w 宽高比）
     if(uFP.w>0.0){ vec3 m=vec3(P.xy*${MU}, P.z*${MZ})-uFP.xyz; float cy=cos(uFP2.x), sy=sin(uFP2.x), cp=cos(uFP2.y), sp=sin(uFP2.y);
       float rx=-m.x*sy+m.y*cy, fw=m.x*cy+m.y*sy, up=m.z; float u2=up*cp-fw*sp, f2=up*sp+fw*cp; float nr=0.25, fr=600.0;
@@ -238,14 +278,140 @@
   const FS = `#version 300 es
   precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
   in vec3 vW; in vec3 vN; in vec3 vC; in float vM; in vec3 vS; in float vD;
+  uniform bool uWetFrame;
+  uniform highp sampler2D uThrough, uWaterDepth;
   uniform vec4 uFP2; uniform vec4 uPond; uniform float uDay; uniform vec3 uStone; uniform float uSnow;
   uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxS; uniform float uVoxOn;
   float vd(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,t).r; }
   uniform vec3 uVd; uniform sampler2DShadow uSh; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGndCol;
-  uniform vec4 uRLa[40]; uniform vec4 uRLb[40]; uniform float uRLk[40]; uniform int uNRL; uniform float uLit; uniform float uTime; uniform float uCut; uniform float uPick; uniform float uH; uniform vec4 uPet[4]; uniform vec4 uPetZ[4]; uniform vec3 uRip[4]; uniform vec4 uLake; uniform vec3 uSkyTop; uniform vec3 uSkyBot; uniform float uRain; uniform float uInside; uniform float uShadow; uniform float uPost; uniform float uMode; uniform float uCel; uniform float uOcc; uniform float uGP; uniform vec4 uClip; uniform vec4 uClipS; uniform float uClipLo; uniform vec4 uFP;
+  uniform vec4 uRLa[40]; uniform vec4 uRLb[40]; uniform vec2 uRLk[40]; uniform bool uSheltered, uHands, uGlass; uniform int uNRL; uniform float uLit; uniform float uTime; uniform float uCut; uniform float uPick; uniform float uH; uniform vec4 uPet[4]; uniform vec4 uPetZ[4]; uniform vec3 uRip[4]; uniform vec4 uLake; uniform vec3 uSkyTop; uniform vec3 uSkyBot; uniform float uRain; uniform float uInside; uniform float uShadow; uniform float uPost; uniform float uMode; uniform float uCel; uniform float uOcc; uniform float uGP; uniform vec4 uClip; uniform vec4 uClipS; uniform float uClipLo; uniform vec4 uFP;
+  // 每个体块只遍历附近房间和灯，保留门槛、窗外的渐弱光。极端重叠格走完整列表。
+  uniform highp usampler3D uCells;
+  uniform vec4 uLamp[48];
+  uniform int uLampN;
+  uniform bool uWideLight;
+  uniform bool uSchool;
+  uniform float uWind;
+  uniform bool uDepthOnly;
+  uniform sampler2DShadow uShMove;
+  uniform bool uReceive;
+  uniform vec4 uFeet[12];
+  uniform vec2 uFootAxis[12];
+  uniform int uFootN;
   out vec4 o;
+  vec3 roomLight(vec3 n, out bool indoor) {
+    indoor=false;
+    vec3 shine=vec3(0.);
+    ivec3 p=ivec3(floor((vW+vec3(24.,24.,32.))/vec3(1.5,1.5,4.)));
+    if(uNRL+uLampN==0||any(lessThan(p,ivec3(0)))||any(greaterThanEqual(p,ivec3(64,64,32))))return shine;
+    p.x*=2;
+    uvec4 ids=texelFetch(uCells,p,0);
+    bool many=ids.x==255u;
+    for(int j=0;j<88;j++){
+      if(many && j>=uNRL+uLampN)break;
+      if(!many && j==4)ids=texelFetch(uCells,p+ivec3(1,0,0),0);
+      int i=many? (j<uNRL?j:40+j-uNRL) : int(ids[j&3])-1;
+      if(i<0||(!many&&j>=8))break;
+      if(i>=40){
+        vec4 lamp=uLamp[i-40];
+        vec3 d=(lamp.xyz-vW)*vec3(1.,1.,.408);
+        bool wide=uWideLight && lamp.w>0.;
+        float radius=lamp.w<0.?4.7:wide?6.65:4.1;
+        float len=length(d);
+        float fall=1.-smoothstep(.24,radius,len);
+        float face=.32+.68*max(dot(n,d/max(len,.001)),0.);
+        vec3 rgb=lamp.w<0.?vec3(.18,.95,1.):vec3(1.,.638,.295);
+        // 门灯和路灯只能沿无遮挡的方向照射。靠近灯罩的采样留出余量，
+        // 避免把自己的灯框当实墙。手部也从场景灯取得近处反光。
+        float wall=0.;
+        if(uVoxOn>.5 && len>.92 && fall>.0 && abs(lamp.w)>.23){
+          vec3 bias=.128*vec3(n.xy,n.z*2.45);
+          vec3 origin=vW+bias, dp=lamp.xyz-origin;
+          float a=vd(origin+dp*.225),b=vd(origin+dp*.477),c=vd(origin+dp*.711);
+          wall=smoothstep(1.14,2.35,len)*smoothstep(.34,.92,max(a,max(b,c)));
+        }
+        float energy=abs(lamp.w)*(1.-.91*wall);
+        // 展开的室外灯罩向地面和周围工作台散射，最靠近灯芯仍保留颜色。
+        float spread=wide?1.05+.57*uLit:1.;
+        float diminish=wide?.119:.425;
+        shine+=rgb*(energy*spread*face*fall/(1.+diminish*len*len));
+      }else{
+        vec4 a=uRLa[i],b=uRLb[i];vec2 d=vW.xy-a.xy;
+        vec2 l=abs(vec2(d.x*a.z+d.y*a.w,-d.x*a.w+d.y*a.z))-b.xy;
+        float edge=b.x<0.?length(d)+b.x:max(l.x,l.y);
+        float level=max(b.z-vW.z,vW.z-b.w);
+        indoor=indoor||(level<.3&&edge<.25);
+        if(uRLk[i].x<.01||level>1.2||edge>1.3)continue;
+        vec3 L=vec3(-d,(uRLk[i].y-vW.z)*.408);
+        float dist=length(L);
+        float face=.39+.61*max(dot(n,L/max(.001,dist)),0.);
+        float gate=(1.-smoothstep(-.56,1.26,edge))*(1.-smoothstep(-.08,1.2,level));
+        float power=(.5+.78/(1.+dist*dist*.064))*uRLk[i].x*gate;
+        shine+=mix(vec3(1.,.84,.67),vec3(1.,.69,.37),uLit*.7)*power*face;
+      }
+    }
+    return min(shine,vec3(1.45,1.21,1.1));
+  }
   float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
   float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x), mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x), f.y); }
+  // 与相机共用透视比例，波法线与岸边的观察角一起决定看见的水上范围。
+  // 折射只读取当前帧未画水的颜色与深度，避免把前面的鱼、石头或岸边的手扭进水里。
+  vec4 liquid(){
+    vec3 ray=normalize(vec3(vW.xy*${MU},vW.z*${MZ})-uFP.xyz);
+    bool below=uFP.z/${MZ}<uLake.w;
+    float t=uTime,q=uPond.z>uPond.x?.65:1.;
+    vec2 P=vW.xy;
+    float sw=ns(P*.77+vec2(.11,-.125)*t),e=ns(P*1.9-sw+vec2(.25,.113)*t);
+    vec2 ripple=.5*cos(dot(P,vec2(2.34,1.57))+t*.98+2.43*sw)*vec2(.89,.57)
+      +.39*cos(dot(P,vec2(-1.34,3.214))-t*1.31+1.37*e)*vec2(-.39,.91)
+      +.33*(e-.5)*vec2(1.,-.8);
+    for(int i=0;i<4;i++){
+      float age=t-uRip[i].z;
+      if(age<0.||age>4.)continue;
+      vec2 offset=P-uRip[i].xy;float d=length(offset);
+      ripple+=offset/max(d,.01)*sin(d*7.5-age*9.)*exp(-.64*d-.74*age)*smoothstep(.0,.37,age*2.79-d+.48)*1.89;
+    }
+    vec3 wave=normalize(vec3(ripple*.137*q,1.));
+    float c=clamp(abs(dot(ray,wave)),0.,1.);
+    vec2 screen=vec2(textureSize(uThrough,0)),uv=gl_FragCoord.xy/screen;
+    float across=texture(uWaterDepth,uv).r,nearZ=150./(600.-gl_FragCoord.z*599.75);
+    float thickness=max(0.,150./(600.-across*599.75)-nearZ);
+    vec2 cameraR=vec2(-sin(uFP2.x),cos(uFP2.x));
+    vec2 turn=vec2(dot(cameraR,ripple),dot(vec2(cameraR.y,-cameraR.x),ripple));
+    vec2 delta=turn*vec2(screen.y/screen.x,1.)*q*(below?.034:.019)*smoothstep(.2,4.7,thickness);
+    vec2 refr=uv+delta;
+    if(texture(uWaterDepth,refr).r<=gl_FragCoord.z+.00003)refr=uv;
+    vec4 ink=texture(uThrough,refr);
+    float crest=ns(P*vec2(3.6,1.72)+ripple*.52-vec2(.17*t,.29*t));
+    vec3 light=normalize(uSun);
+    if(below){
+      float windowK=smoothstep(.584,.741,c);
+      vec3 sky=mix(uSkyBot,uSkyTop,c*.93);
+      vec3 blue=mix(sky,ink.rgb,ink.a)*vec3(.76,1.,1.);
+      float bead=.016+.028*crest;
+      float thread=1.-smoothstep(bead,bead+.066,abs(e-sw));
+      float rim=(1.-smoothstep(.007,.081,abs(.676-c)))*(.26+crest);
+      vec3 underside=mix(vec3(.014,.124,.204),vec3(.119,.646,.719),uDay*.42+.38*sw*sw);
+      underside*=.811+.25*e+.22*crest;
+      underside+=vec3(.087,.31,.29)*thread*(.53+.47*c)*(.23+.77*uDay);
+      vec3 col=mix(underside,blue,.84*windowK);
+      col+=vec3(.38,.77,.73)*rim*(.092+.25*uDay);
+      float glint=max(dot(refract(ray,-wave,1.333),light),0.);
+      col+=vec3(1.,.93,.74)*pow(glint,31.)*uDay*.74;
+      return vec4(col,1.);
+    }
+    vec3 bounce=reflect(ray,wave);
+    vec3 sky=mix(uSkyBot,uSkyTop,clamp(.22+.91*bounce.z,0.,1.));
+    vec3 reflected=sky*(.86+.19*crest)+uSunCol*(.85*pow(max(dot(bounce,light),0.),89.)+.14*pow(max(dot(bounce,light),0.),6.))*(1.-uLit);
+    float path=1.-exp(-.047*min(thickness,32.));
+    vec3 tint=mix(vC*.45, vC*.91+vec3(.034,.124,.141),uDay);
+    vec3 pool=mix(ink.rgb*vec3(.914,1.01,1.044),tint,.112+.49*path);
+    float fres=.073+.824*pow(1.-c,3.2);
+    vec3 col=mix(pool,reflected,fres);
+    float lace=(1.-smoothstep(.41,1.78,thickness))*smoothstep(.41,.73,e+.23*crest);
+    col+=vec3(.37,.53,.51)*lace*(.16+.52*uDay);
+    return vec4(col+vec3(.043,.088,.092)*smoothstep(.755,.914,crest),1.);
+  }
   void main(){
     if(uCut>-1e5 && vD<uCut) discard;
     // 详细视图：只留一个房间（转了角度的房间按它自己的朝向裁），房间外面和上面的都不画
@@ -254,25 +420,36 @@
     if(uOcc>0.5){ bool keep=false; for(int i=0;i<4;i++){ vec4 q=uPet[i]; if(q.z<=0.0) continue; float yy=uH-gl_FragCoord.y;
       if(abs(gl_FragCoord.x-q.x)<q.z*0.66 && yy>q.y-q.z*1.2 && yy<q.y+q.z*0.15 && vD>q.w+0.6 && vW.z>uPetZ[i].x+0.5) keep=true; }
       if(!keep) discard; }
-    // 第一人称：玻璃是透明的（看得见外面），不再是一整块发光的黄玻璃，一动就闪
-    // 第一人称：玻璃画成很淡的一层（隔几个像素留一点浅蓝），看得见外面也看得出那儿有玻璃挡着；点东西时能点穿玻璃
-    // 第一人称：玻璃单独第二遍画，真正半透明（看得见外面，也看得出有玻璃）；第一遍先跳过玻璃
-    { int mm=int(mod(vM+0.5,32.0)); bool gl5=uFP.w>0.0 && mm==5, lk=mm==29;
+    // 主岛全景也使用透光玻璃。先画室内的东西，再加入玻璃的天光和暖反射。
+    { int mm=int(mod(vM+0.5,32.0)); bool gl5=(uFP.w>0.0||uGlass) && mm==5, lk=mm==29;
       if(gl5){ if(uPick>0.5 || uMode>0.5 || uGP<0.5) discard;
-// Reflect the horizon more strongly at glancing angles.
-        vec3 view=normalize(uFP.xyz-vec3(vW.xy*${MU},vW.z*${MZ}));
-        vec3 ray=reflect(-view,normalize(vN));
-        float fres=pow(1.0-clamp(abs(dot(view,normalize(vN))),0.0,1.0),3.0);
+        bool iso=uFP.w<.5;
+        vec3 view=iso?normalize(uVd):normalize(uFP.xyz-vec3(vW.xy*${MU},vW.z*${MZ}));
+        vec3 normal=normalize(vN),ray=reflect(-view,normal);
+        float fres=pow(1.0-clamp(abs(dot(view,normal)),0.0,1.0),3.0);
         vec3 pane=mix(uSkyBot,uSkyTop,smoothstep(-.25,.65,ray.z));
-        float glint=pow(max(0.0,dot(ray,normalize(uSun))),56.0);
+        float glint=pow(max(0.0,dot(ray,normalize(uSun))),65.0);
         pane+=vec3(1.,.88,.61)*glint*(1.-uLit);
-        o=vec4(pane,.13+.38*fres+.12*uRain); return; }
+        float a=.11+.37*fres+.1*uRain;
+        if(iso){
+          bool insideRoom;
+          vec3 light=roomLight(normal,insideRoom);
+          float warmth=clamp((light.r+.26)*uLit,0.,.8)*(1.-.78*abs(normal.z));
+          pane=mix(pane*vec3(.87,.99,1.07),vec3(1.,.76,.38),warmth);
+          a+=.16+.29*warmth;
+        }
+        o=vec4(pane,min(a,.9)); return; }
       // 湖水：第二遍才画，真半透明（看得见水底的古城）；点选时照样能点到水面（钓鱼）
       if(lk){ if(uMode>0.5 || (uPick<0.5 && uGP<0.5)) discard; } else if(uGP>0.5) discard; }
+    if(uDepthOnly){o=vec4(0.);return;}
+    if(uWetFrame && int(mod(vM+.5,32.))==29 && uGP>.5){o=liquid();return;}
     if(uPick>0.5){ float id=floor(vM/32.0+0.01); o=vec4(mod(id,256.0)/255.0,floor(id/256.0)/255.0,0.0,1.0); return; }
     vec3 n=normalize(vN); vec3 V=normalize(uVd); if(uFP.w>0.0) V=normalize(uFP.xyz-vec3(vW.xy*${MU}, vW.z*${MZ})); if(dot(n,V)<0.0) n=-n;
     int m=int(mod(vM+0.5,32.0)); vec3 c=vC; float emis=0.0; bool lakeW=m==29; if(lakeW) m=10;
-    bool inWater=uLake.z>0.0 && !lakeW && vW.z<uLake.w-0.05 && length(vW.xy-uLake.xy)<uLake.z && vW.z>-27.0;
+    // 古城的洞壁呈五瓣起伏。水下视线止于真实岩壁，拿池口的裁剪圆切它会在远处露出五扇干土色的窗。
+    bool submergedCity=uPond.z>uPond.x && uFP.w>0.0 && uFP.z/${MZ}<uLake.w;
+    bool inWater=uLake.z>0.0 && !lakeW && vW.z<uLake.w-(uPond.z>uPond.x ? .02 : .05)
+      && (submergedCity || length(vW.xy-uLake.xy)<uLake.z) && vW.z>-27.0;
     // 露在空中的岛底岩壁不属于水域；水下镜头仍能看到自然岩礁的水色。
     if(m==28 && (uFP.w<0.5 || uFP.z/${MZ}>uLake.w) && abs(n.z)<0.65) inWater=false;
     if(uCel>0.5){ if(m==1) m=21; else if(m==2) m=17; else if(m==3) m=16; else if(m==4) m=15; else if(m==7) m=18; else if(m==8) m=20; else if(m==14) m=23; }
@@ -282,9 +459,20 @@
       float row=vW.z/2.1; float r=floor(row); float t=hc*1.25+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r));
       float fy=fract(row), fx=fract(t)-0.5; float edge=smoothstep(0.0,0.28,fy-0.42*fx*fx*4.0*0.35);
       c*=0.88+0.20*id; c=mix(c*0.68,c,edge); c*=1.0-0.10*smoothstep(0.38,0.5,abs(fx));
-    } else if(m==30){ // 树皮（0.37）：顺着树干竖着的深裂纹、一条条鳞片似的厚皮，颜色深浅交错；不分正面侧面（世界坐标里连续，不会在 45° 出接缝）
-      float s1=vW.x+vW.y, s2=vW.x-vW.y; float f1=ns(vec2(s1*1.7, vW.z*0.28)), f2=ns(vec2(s2*1.7, vW.z*0.28+7.0)), f3=ns(vec2((s1+s2*0.6)*4.2, vW.z*0.9));
-      float ridge=mix(f1,f2,0.5+0.5*sin(s1*0.37)); c*=0.84+0.3*ridge; c*=1.0-0.42*smoothstep(0.62,0.86,f3)*(wall?1.0:0.4); c*=0.94+0.12*ns(vec2(s2*0.4, vW.z*0.06));
+    } else if(m==30){ // 树皮。两组倾斜的纵纹绕着树干连续展开，暗缝旁只在朝光的一侧起一线亮边。
+      vec2 p=vec2(dot(vW.xy,vec2(.793,.609)),vW.z*.408);
+      vec2 r=vec2(dot(vW.xy,vec2(-.609,.793)),p.y);
+      float coarse=ns(p*vec2(2.26,.64)+ns(r*vec2(1.67,.43))*.42);
+      float turn=ns(r*vec2(3.14,.55)+vec2(3.29,coarse));
+      float fold=ns(vec2(p.x*6.8+coarse*1.73,r.x*5.1+vW.z*.211+turn*.9));
+      float stroke=(p.x+.59*r.x)*27.+(turn+coarse-.8)*4.24+vW.z*.178;
+      float fade=1.-smoothstep(.81,3.45,fwidth(stroke));
+      float crease=sin(stroke+sin(stroke*.37+turn));
+      float crack=smoothstep(.66,.92,crease)*smoothstep(.34,.74,fold+turn*.11);
+      float lip=smoothstep(.33,.76,crease)*(1.-smoothstep(.76,.96,crease));
+      c*=mix(vec3(.68,.72,.83),vec3(1.25,1.2,1.1),turn*.48+coarse*.52);
+      c*=1.+fade*(.061*lip-.272*crack+.026*sin(stroke*2.47));
+      c+=vec3(.043,.032,.021)*fade*lip*smoothstep(.26,.68,turn);
     } else if(m==31){ // 苔藓：绒绒的，颜色一小块一小块深浅不一，边上迎着光有一层浅浅的绒光
       c*=0.84+0.28*ns(vec2(vW.x+vW.y*0.7, vW.z+vW.y)*2.6); c=mix(c, c*vec3(1.08,1.06,0.82), ns(vW.xy*0.7+vW.z*0.3)*0.5); c+=pow(1.0-max(dot(n,V),0.0),3.0)*vec3(0.1,0.13,0.04);
     } else if(m==2){ // 木板
@@ -318,20 +506,29 @@
       float meadowMix=smoothstep(0.22,0.78,meadow*0.74+tuft*0.26);
       c*=mix(vec3(.74,.87,.98),vec3(1.17,1.11,.84),meadowMix);
       // 近景的笔触顺风倾斜，缩小时淡出，避免在远景闪动。
-      vec2 brush=vec2(q.x*4.3-q.y*1.45,q.y*2.7+tuft);
-      float fade=1.0-smoothstep(.22,.92,length(fwidth(brush)));
-      float seed=h1(floor(brush));
-      vec2 tip=fract(brush)-.5;
-      tip.x+=(seed-.5)*(.42+tip.y*.52);
-      float leaf=1.0-smoothstep(.055,.16,abs(tip.x)+tip.y*tip.y*1.15);
-      c*=1.0+fade*leaf*(seed-.46)*.30;
-      c*=1.0-.11*uRain;
+      vec2 brush=vec2(q.x*4.2-q.y*1.08,q.y*3.92+tuft);
+      brush+=vec2(meadow*1.4+tuft*1.32,tuft*2.87);
+      float fade=1.0-smoothstep(.16,.75,length(fwidth(brush)));
+      vec2 cell=floor(brush),tip=fract(brush)-.5;
+      float seed=h1(cell),alt=h1(cell+vec2(47.8,23.6));
+      tip-=vec2(seed-.5,alt-.5)*.283;
+      float curl=sin(uTime*1.02+q.x*.74+q.y*1.52)*uWind*.11;
+      float turn=(alt-.5)*3.12+meadow*.62+curl;
+      tip=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*tip;
+      tip.x+=tip.y*tip.y*.55;
+      float leaf=1.-smoothstep(.029,.115,abs(tip.x)+tip.y*tip.y*1.23);
+      float blade=1.-smoothstep(.031,.085,abs(tip.x+.103-tip.y*.513)+tip.y*tip.y*1.42);
+      float stroke=fade*(leaf+.59*blade)*smoothstep(.24,.67,alt+.51*tuft);
+      c*=1.+stroke*(seed-.56)*.246;
+      c+=vec3(.071,.061,.03)*stroke*smoothstep(.5,.96,seed)*(.8+tip.y);
+      c*=.963+.087*ns(q*2.96+meadow*.77);
+      c*=1.-.11*uRain;
     } else if(m==5){ // 玻璃：映着天；夜里透出屋里的灯光；从屋里看就是窗外的天
       float y=clamp(vW.z*0.02+0.3,0.0,1.0); vec3 sky=mix(uSkyBot,uSkyTop,y);
       float cl=smoothstep(0.55,0.75, ns(vec2(hc*0.35+uTime*0.05, vW.z*0.12))); sky=mix(sky, vec3(1.0), cl*0.7*(1.0-uLit*0.8));
       if(uInside>0.5){ c=sky; float st=h1(floor(vec2(hc*3.0,vW.z*1.2))); if(uLit>0.5 && st>0.97) c+=0.8; if(uRain>0.0){ float rr=fract(hc*4.0+vW.z*0.3+uTime*3.0*h1(vec2(floor(hc*4.0),1.0))); c=mix(c, vec3(0.85,0.9,1.0), step(0.93,rr)*uRain*0.5);} emis=1.0; }
       else { c=mix(c*0.75+sky*0.35, vec3(1.0,0.86,0.5), uLit*0.9); c+=0.25*smoothstep(0.75,1.0,fract((hc+vW.z*0.5)*0.35)); emis=uLit; }
-    } else if(m==6){ emis=1.0; c*=0.97+0.03*sin(uTime*1.5+vW.x*3.0); // 灯：很慢很轻地呼吸，不再一闪一闪
+    } else if(m==6){ emis=.74+.26*uLit; c*=.86+.14*max(dot(n,V),0.)+.024*sin(uTime*1.5+vW.x*3.0); // 灯：很慢很轻地呼吸，不再一闪一闪
     } else if(m==7){ // 土路、湖底和沙地不再共用整齐的瓦楞条纹
       vec2 q=vW.xy;
       float a=ns(q*.38), b=ns(q*2.1);
@@ -341,11 +538,28 @@
       float sand=smoothstep(.55,.84,vC.r)*smoothstep(.4,.67,vC.g);
       c*=1.0+(ridge-.32)*.105*sand*(1.0-smoothstep(.55,2.7,fwidth(wave)));
       if(!inWater)c*=1.0-uRain*(.09+.13*smoothstep(.4,.75,a));
-    } else if(m==8){ // 叶片像手绘色块：低频层次，明亮但不闪成碎玻璃
-      float a=ns(vW.xy*0.48+vW.z*0.16), b=ns(vW.xy*1.3+vW.z*0.3);
-      float canopy=smoothstep(.26,.75,a*.64+b*.36);
-      c*=mix(vec3(.78,.85,.99),vec3(1.15,1.09,.88),canopy);
-      c+=vec3(.075,.062,.018)*smoothstep(.65,.88,b)*max(n.z,0.0)*(1.0-uRain);
+      else{
+        // 沿水流分级沉积的浅色沙脊、细粒和被碎贝阻挡的背流暗痕。向远处按像素宽度淡出。
+        float depth=uLake.w-vW.z;
+        float loose=smoothstep(.43,.95,n.z)*smoothstep(.08,1.35,depth);
+        float bar=dot(q,vec2(4.56,-8.83))+a*6.87+b*.529+sin(q.x*2.13+q.y*.65)*.74;
+        float furrow=(sin(bar)+.361*sin(bar*2.03+1.57))*loose;
+        float ripple=1.-smoothstep(.79,3.01,fwidth(bar));
+        float wedge=ns(q*vec2(1.4,.66)+b*.43)*.77+.23*a;
+        float fleck=ns(q*14.2+3.*b),grit=ns(q*39.3+vec2(17.5,4.6));
+        float fine=1.-smoothstep(.4,1.8,length(fwidth(q))*27.4);
+        vec3 sediment=mix(vec3(.244,.477,.421),vec3(.91,.81,.567),smoothstep(.135,.81,wedge));
+        c=mix(c,sediment,loose*.53);
+        c*=.936+.142*fleck+.107*furrow*ripple+.125*(grit-.5)*fine;
+        c+=vec3(.32,.28,.203)*smoothstep(.81,.95,grit)*fine*smoothstep(.33,.82,fleck);
+      }
+    } else if(m==8){ // 叶片。受光边缘偏黄绿，下面反射天色，暗部保留冷色。
+      vec2 p=vec2(vW.x*.84+vW.y*.41,vW.z*.43-vW.y*.86+vW.x*.26);
+      float a=ns(p*.82), b=ns(p*2.53+a), tip=ns(p*6.+b);
+      float canopy=smoothstep(.21,.77,a*.53+b*.33+tip*.14);
+      c*=mix(vec3(.73,.84,1.01),vec3(1.23,1.11,.81),canopy);
+      c+=vec3(.087,.071,.032)*smoothstep(.57,.87,tip)*max(.08,n.z)*(1.0-uRain);
+      c+=vec3(.038,.05,.065)*smoothstep(.61,.91,b)*clamp(.7-n.z,0.,1.);
     } else if(m==9){ vec2 lime=vec2(hc,vW.z*.41);
       float tint=ns(lime*1.23)*.65+ns(lime*5.8)*.35;
       c*=mix(vec3(.85,.87,.93),vec3(1.09,1.04,.99),tint);
@@ -363,11 +577,19 @@
           float frs=pow(1.0-clamp(Vv.z,0.0,1.0),4.0); c=mix(c, mix(uSkyBot,uSkyTop,0.35)*1.05, frs*0.55);
           vec3 Ls=normalize(uSun); float sp=pow(max(dot(reflect(-Ls,Nw),Vv),0.0),48.0); c+=uSunCol*sp*0.55*(1.0-uLit)*(1.0-uInside); }
         emis=0.25; }
-    } else if(m==11){ vec2 weave=(wall?vec2(hc,vW.z*.41):vW.xy)*29.;
+    } else if(m==11){ // 亚麻经纬线。近看有交错的织纹和散光，远看保留大色块。
+      vec2 p=wall?vec2(hc,vW.z*.41):vW.xy;
+      vec2 weave=p*116.;
+      float fade=1.-smoothstep(.95,4.15,max(fwidth(weave.x),fwidth(weave.y)));
       vec2 stitch=sin(weave);
-      c*=.97+.019*(stitch.x+stitch.y)*(1.-smoothstep(.8,3.,length(fwidth(weave))));
-      c+=vec3(.08,.07,.06)*pow(1.-clamp(dot(n,V),0.,1.),3.);
-    } else if(m==12){ c*=0.85+0.25*ns(vec2(hc*0.5,vW.z*0.6)); c+=0.12*smoothstep(0.8,1.0,fract(vW.z*0.2+hc*0.1));
+      c*=1.+fade*(.041*(stitch.x+stitch.y)+.022*sin(weave.x*.51+weave.y*.5));
+      c*=.951+.077*ns(p*vec2(4.2,2.3))+.023*ns(p*vec2(21.,11.));
+      c+=vec3(.087,.080,.068)*pow(1.-clamp(dot(n,V),0.,1.),2.4);
+    } else if(m==12){ // 金属反射沿曲面连续，细微拉丝只在视点靠近时显示。
+      float y=dot(vW.xy,vec2(.84,.42))+.144*vW.z;
+      float line=vW.z*30.+.4*sin(y*20.);
+      float streak=(1.-smoothstep(.8,3.7,fwidth(line)))*(.023*sin(line)+.012*sin(3.*line));
+      c*=.935+.121*ns(vec2(y*.66,vW.z*.61))+streak;
     } else if(m==13){ // 墙纸：很淡的细竖条纹，菱形错开排着的小碎花（五瓣），远了就淡成底色
       float sl=abs(fract(hc*1.1)-0.5); c*=0.975+0.035*smoothstep(0.44,0.5,sl);
       vec2 g=vec2(hc*0.55, vW.z*0.26); vec2 ce=floor(g); vec2 fr=fract(g)-0.5; if(mod(ce.y,2.0)>0.5){ fr=fract(g+vec2(0.5,0.0))-0.5; }
@@ -411,30 +633,88 @@
       float t=wall? hc*1.6 : (vW.x+vW.y)*1.2; c*=0.88+0.22*h1(vec2(floor(t),floor(vW.z/2.5))); if(fract(vW.z/2.5)<0.25) c*=0.75; }
     // 第一人称：离得远、一个像素盖住好几格花纹时，花纹（草点、木板缝、石缝、墙纸点……）慢慢淡成底色，不在像素间跳来跳去闪
     if(m!=5 && m!=6 && m!=10){ float wpp=max(length(dFdx(vW)),length(dFdy(vW))); c=mix(c, vC*0.98, smoothstep(0.18,0.6,wpp)); }
-    // 湖底：水下的东西有一层晃动的光斑（焦散），越深越蓝
-    if(inWater){ vec2 d=vW.xy-uLake.xy; if(length(d)<uLake.z){ float dep=uLake.w-vW.z, t=uTime;
-      vec2 q=vW.xy*0.9; float k1=ns(q+vec2(t*0.35,t*0.2)), k2=ns(q*1.7-vec2(t*0.25,-t*0.3)); float cs=pow(1.0-abs(k1-k2),10.0);
-      c=mix(c, c*vec3(0.78,0.92,0.96)+vec3(0.01,0.025,0.03), clamp(dep/18.0,0.18,0.5)); c+=cs*vec3(0.35,0.48,0.44)*exp(-dep*0.085)*(n.z>0.3?0.5:0.18); emis=max(emis,0.04); } }
+    // 水下。大面斑驳与细小沉积分别取样；磨蚀和水藻只附着在浸没的建筑硬面上。
+    if(inWater){
+      float depth=uLake.w-vW.z;
+      if(uPond.z>uPond.x&&!uSchool&&!uHands&&
+         (m==1||m==2||m==3||m==9||m==12||m==16||m==17||m==21||m==26||m==28||m==30)){
+        vec2 p=wall?vec2(hc+dot(n.xy,vec2(7.4,-1.65)),vW.z*.43):vW.xy+vW.z*.13;
+        float zone=ns(p*.605+vec2(2.1,15.23));
+        float pool=ns(p*vec2(1.34,wall?.75:1.69)+vec2(zone,.87));
+        float erode=ns(p*5.12+pool*1.6);
+        float barnacle=ns(p*21.6+zone*6.);
+        float patina=.36*zone+.32*pool+.23*erode+.09*barnacle;
+        float low=smoothstep(13.,23.,depth);
+        float tide=smoothstep(.44,.72,patina+.065*low);
+        float veil=smoothstep(.58,.704,patina+.066*max(n.z,0.)+.04*low);
+        vec3 weeds=mix(vec3(.075,.29,.255),vec3(.59,.68,.31),erode*.78+.22*zone);
+        vec3 biofilm=mix(c*vec3(.44,.81,.78),weeds,.59);
+        c=mix(c,biofilm,tide*.74);
+        c=mix(c,weeds*mix(.79,1.13,barnacle),veil*.52);
+        c+=vec3(.16,.15,.13)*smoothstep(.71,.94,barnacle)*tide;
+        float silt=max(0.,n.z)*smoothstep(.325,.747,1.-pool*.63-zone*.37);
+        c=mix(c,vec3(.68,.684,.545),silt*low*.29);
+      }
+      vec2 q=vW.xy*1.2+vW.z*vec2(.067,-.12);
+      float t=uTime*.31;
+      vec2 lens=vec2(ns(q*.73+vec2(.09*t,-.5*t)),ns(q*.69+vec2(t*.45,5.3)));
+      vec2 r=q+lens*1.275;
+      float a=ns(r*1.07+vec2(t*.535,t*.669)),b=ns(r*1.24-vec2(t*.513,t*.512));
+      float bright=1.-smoothstep(.011,.089,abs(a-b));
+      float cst=mix(.31,1.,lens.x)*bright;
+      float optical=exp(-depth*.055)*(.175+.825*max(dot(n,normalize(vec3(.315,-.298,.904))),.0));
+      c=mix(c,c*vec3(.745,.935,1.)+vec3(.01,.016,.024),clamp(depth/19.,.18,.53));
+      c+=cst*vec3(.38,.60,.53)*optical*(.36+.64*uDay);
+      emis=max(emis,.044);
+    }
     float nl=max(dot(n,uSun),0.0);
     float sh=1.0; if(uShadow>0.5 && vS.x>0.0&&vS.x<1.0&&vS.y>0.0&&vS.y<1.0){ /* 软阴影：12 个采样点撒成泊松圆盘，边缘柔和（以前是 3×3 的方格） */
       const vec2 PD[12]=vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
       float s=0.0; for(int i=0;i<12;i++) s+=texture(uSh, vec3(vS.xy+PD[i]*(2.4/2048.0), vS.z-0.0025)); sh=s/12.0; }
+    // 动物和转动的物件用独立的投影层。漫射接触影只画在脚边朝上的地面。
+    float contact=1.;
+    if(uReceive){
+      if(vS.x>.001 && vS.x<.999 && vS.y>.001 && vS.y<.999 && nl>.0){
+        vec3 delta=vec3(.72/1024.,.72/1024.,0.);
+        vec3 p=vec3(vS.xy,vS.z-.00062);
+        float move=.25*(texture(uShMove,p+delta)+texture(uShMove,p-delta)
+                         +texture(uShMove,p+vec3(delta.x,-delta.y,0.))+texture(uShMove,p+vec3(-delta.x,delta.y,0.)));
+        sh*=mix(.13,1.,move);
+      }
+      if(n.z>.21&&m!=10&&m!=6){
+        for(int i=0;i<12;i++){
+          if(i>=uFootN)break;
+          vec4 q=uFeet[i];
+          float dz=abs(vW.z-q.z);
+          if(dz>.95)continue;
+          vec2 d=(vW.xy-q.xy)*q.w;
+          float along=dot(d,uFootAxis[i]);
+          float dist=max(0.,dot(d,d)-along*along);
+          contact=min(contact,1.-.6*(1.-smoothstep(.012,1.,dist))*(1.-smoothstep(.12,.92,dz))*n.z);
+        }
+      }
+    }
     vec3 amb=mix(uGndCol,uSkyCol,n.z*0.5+0.5);
     /* 体素「光追」（0.31）：整座浮岛做成一张 3D 体素图，每个点沿法线和两侧打几条短光线，看身边被东西挡住多少（墙角、桌底、屋檐下变暗）；
        再往正上方打一条光线看头顶有没有屋顶、树冠（有的话天光进不来，屋里、树荫下自然暗一层） */
     float aoK=1.0, skyV=1.0;
-    if(uVoxOn>0.5 && uPick<0.5 && !lakeW && m!=6 && m!=10){ vec3 nw=normalize(vec3(n.x*${MU},n.y*${MU},n.z*${MZ})); vec3 tA=normalize(cross(nw, abs(nw.z)<0.9?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0))), tB=cross(nw,tA); vec3 pp=vW+nw*0.35;
+    if(uVoxOn>0.5 && uPick<0.5 && !lakeW && m!=6 && m!=10){ vec3 nw=normalize(n*vec3(1.,1.,2.45)); vec3 tA=normalize(cross(nw, abs(nw.z)<0.9?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0))), tB=cross(nw,tA); vec3 pp=vW+nw*0.35;
       float occ=vd(pp+nw*0.45)*0.28+vd(pp+nw*1.0)*0.22+vd(pp+nw*2.0)*0.14+vd(pp+nw*0.8+tA*0.9)*0.14+vd(pp+nw*0.8-tA*0.9)*0.14+vd(pp+nw*0.8+tB*0.9)*0.12+vd(pp+nw*0.8-tB*0.9)*0.12;
       aoK=1.0-clamp(occ,0.0,1.0)*0.66;
-      float upB=max(max(vd(pp+vec3(0.0,0.0,2.5)),vd(pp+vec3(0.0,0.0,5.0))),max(vd(pp+vec3(0.0,0.0,9.0)),vd(pp+vec3(0.0,0.0,15.0)))); skyV=1.0-clamp(upB*1.3,0.0,1.0)*0.42; }
+      // 透光率沿整列逐层传播，绕屋檐向内衰减。采样一张预滤过的体积图，
+      // 消除以前固定取四个高度在墙面留下的重复横条。
+      vec3 lightUV=(pp-uVoxO)/uVoxS;
+      float block=texture(uVox,lightUV).g;
+      skyV=1.-.39*block;
+    }
     amb*=aoK*skyV;
+    bool indoor;
+    vec3 lamps=roomLight(n,indoor);
     /* 苔藓（0.36）：露天的石头、瓦、木头、树根朝上的那面，一片一片长着苔（世界坐标里的低频花纹，不闪）；屋里的地板头顶有顶（skyV 低）就不长 */
     if(uSnow<0.5 && uPick<0.5 && !lakeW && (m==3||m==16||m==1||m==21||m==2||m==17||m==30) && n.z>0.45 && (uVoxOn>0.5 ? skyV>0.82 : (m==1||m==21))){ float mz=ns(vW.xy*0.32+vec2(vW.z*0.11,0.0))*0.65+ns(vW.xy*1.1)*0.35; float mk=smoothstep(0.63,0.8,mz)*smoothstep(0.45,0.85,n.z)*(m==2||m==17?0.3:0.4);
       c=mix(c, mix(vec3(0.36,0.52,0.25), vec3(0.47,0.6,0.3), ns(vW.xy*2.3)), mk); }
     /* 阴暗潮湿的地方也长苔（0.37）：贴着地面的墙脚、水下古城、屋檐和树荫底下、墙角缝里、树干背阴的北面；屋里不长（按每间房的范围判断） */
     if((uSnow<0.5 || inWater) && uPick<0.5 && !lakeW && n.z>-0.35 && (m==3||m==16||m==28||m==2||m==17||m==30||m==1||m==21||m==26||m==9)){
-      bool indoor=false; for(int i=0;i<40;i++){ if(i>=uNRL) break; vec4 a=uRLa[i], b=uRLb[i]; if(vW.z<b.z-0.3||vW.z>b.w+0.3) continue; vec2 d=vW.xy-a.xy;
-        if(b.x<0.0){ if(length(d)<-b.x+0.25){ indoor=true; break; } } else { vec2 l=vec2(d.x*a.z+d.y*a.w, -d.x*a.w+d.y*a.z); if(abs(l.x)<b.x+0.25&&abs(l.y)<b.y+0.25){ indoor=true; break; } } }
       if(!indoor){ float gz=vW.z+0.15, damp=(1.0-smoothstep(0.0,4.5,gz))*(m==9?0.45:1.0);
         if(vW.z<-1.3) damp=(uLake.z>0.0 && length(vW.xy-uLake.xy)<uLake.z)?(m==9?0.45:0.72):0.28;
         if(uVoxOn>0.5) damp=max(damp, (1.0-smoothstep(0.62,0.84,skyV))*0.7+(1.0-smoothstep(0.5,0.85,aoK))*0.45);
@@ -452,39 +732,47 @@
       if(m==8 || m==31) lit+=c*uSunCol*pow(max(dot(-n,uSun),0.0),2.0)*0.11*sh; }
     { /* 高光：金属亮、瓦片有一点光泽、石头微微反光（太阳照到的地方才有） */ float ks= m==12?0.42 : (m==1||m==21)?0.13 : (m==3||m==16)?0.05 : 0.0, shin= m==12?42.0 : (m==1||m==21)?26.0 : 12.0;
       if(ks>0.0 && uPick<0.5){ vec3 Hh=normalize(normalize(uSun)+V); lit+=uSunCol*pow(max(dot(n,Hh),0.0),shin)*ks*sh*(1.0-uLit)*aoK; } }
-    // 屋里的灯：每间房一盏，开着的时候整间屋子暖暖地亮起来（只照到这间房的范围、这一层的高度里）
-    for(int i=0;i<40;i++){ if(i>=uNRL) break; float k=uRLk[i]; if(k<=0.01) continue; vec4 a=uRLa[i], b=uRLb[i]; if(vW.z<b.z-0.05||vW.z>b.w+0.05) continue;
-      vec2 d=vW.xy-a.xy; float far;
-      if(b.x<0.0){ float r=length(d); if(r>-b.x+0.3) continue; far=r/(-b.x); }
-      else { vec2 l=vec2(d.x*a.z+d.y*a.w, -d.x*a.w+d.y*a.z); if(abs(l.x)>b.x+0.3||abs(l.y)>b.y+0.3) continue; far=length(l/vec2(b.x,b.y))*0.75; }
-      vec3 lp=vec3(a.xy, b.w-2.4), L2=normalize(lp-vW); float df=0.45+0.55*max(dot(n,L2),0.0);
-      lit+=c*vec3(1.0,0.8,0.55)*k*df*(1.05-0.45*clamp(far,0.0,1.0))*0.95; }
-    // Cool skylight on silhouettes, amber bounce from lighted interiors.
+    // 暖光在深色栗木和青铜表面留下反射，不随房间边界突然断开。
+    lit+=lamps*(c*.94+vec3(.053,.041,.028))*mix(.52,1.,aoK);
+    if (uSheltered && m!=6 && !inWater){
+      // 裂隙处受冷色轮廓光，洞底反弹给伙伴的背光面补一点暖色。
+      float edge=1.-clamp(dot(n,V),0.,1.);
+      lit+=vec3(.06,.19,.24)*edge*edge*(.34+.66*max(0.,n.z+.21));
+      lit+=c*(vec3(.18,.15,.12)+vec3(.14,.14,.16)*max(0.,n.y))*(.72+.28*aoK);
+    }
+    if(uHands && !inWater){
+      float soft=.29+.71*max(dot(n,V),0.);
+      lit+=c*soft*mix(vec3(.04,.031,.016),vec3(.23,.18,.13),uLit);
+    }
     if(uCel<.5 && m!=6 && m!=10){
       float rim=1.-clamp(dot(n,V),0.,1.);
       float wrap=smoothstep(-.58,.5,dot(n,uSun))*sh;
       lit+=rim*rim*(.028+.075*wrap)*skyV*mix(vec3(.46,.64,1.),vec3(1.,.84,.54),wrap)*(1.-.52*uLit);
       if(m==12) {
         vec3 refl=reflect(-V,n);
-        float sheen=smoothstep(.06,.22,refl.z)-smoothstep(.24,.56,refl.z);
-        lit+=mix(uSkyBot,c,.52)*(.045+.18*sheen+.09*rim)*aoK;
+        float sheen=smoothstep(.025,.19,refl.z)-smoothstep(.20,.59,refl.z);
+        float glint=pow(max(0.,dot(refl,normalize(vec3(.6,-.39,.715)))),22.);
+        lit+=mix(uSkyBot,c,.52)*(.047+.225*sheen+.11*rim)*aoK;
+        lit+=mix(vec3(.33,.46,.69),vec3(1.,.88,.61),max(.24,n.z))*glint*.25*aoK;
+        lit+=lamps*sheen*vec3(.31,.29,.26);
       }
     }
-    lit*=mix(1.0,aoK,0.35); // 太阳光也被墙角吃掉一点（接触阴影）
+    lit*=mix(1.0,aoK,0.35)*contact; // 太阳光也被墙角吃掉一点（接触阴影）
     lit=mix(lit, c*(0.9+0.5*emis), clamp(emis,0.0,1.0));
     if(uPost>0.0){ lit=pow(lit,vec3(0.92)); lit=floor(lit*uPost+0.5)/uPost; } // 像素画：颜色分档，暖一点
     if(uPost<0.5 && uPick<0.5){ // 调色：稍微鲜艳一点；第一人称里物体边上一圈淡淡的天光、远处融进天色（空气感）
       // 保留亮部颜色：先缓压超亮区域，再调色，避免绿叶和白墙直接截成荧光色。
       float peak=max(max(lit.r,lit.g),lit.b); if(peak>0.72) lit*= (0.72+0.28*(1.0-exp(-(peak-0.72)/0.28)))/peak;
       float lu=dot(lit,vec3(0.3,0.59,0.11)); lit=mix(vec3(lu),lit,0.96); lit=lit*0.97+vec3(0.022,0.023,0.027);
-      if(uFP.w>0.0){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); vec3 dv=vW-eyeW; float dd=length(dv); vec3 Vd=dv/max(dd,0.001); float rim=pow(1.0-abs(dot(n,Vd)),3.0); lit+=rim*0.08*mix(uSkyBot,vec3(1.0,0.92,0.78),0.5)*(1.0-uLit*0.7)*(1.0-clamp(emis,0.0,1.0));
-        float fk=smoothstep(40.0,230.0,dd)*0.55; lit=mix(lit, mix(uSkyBot,uSkyTop,0.2), fk); } }
+      if(uFP.w>0.0){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); vec3 dv=vW-eyeW; dv.z*=.408; float dd=length(dv); vec3 Vd=dv/max(dd,0.001); float rim=pow(1.0-clamp(abs(dot(n,Vd)),0.,1.),3.0); lit+=rim*0.08*mix(uSkyBot,vec3(1.0,0.92,0.78),0.5)*(1.0-uLit*0.7)*(1.0-clamp(emis,0.0,1.0));
+        float fk=(1.-exp(-max(0.,dd-8.)*(uSheltered?.013:.0065+.011*uRain)))*.84;
+        lit=mix(lit,mix(uSkyBot,uSkyTop,.24),fk); } }
     /* 水下古城（0.36）：古城在地面底下的水洞里，不吃太阳的阴影，自己有一套光——
        白天阳光从池口透进来（池口正下方一道道光柱更亮）、晚上是淡淡的月光；城中央的浮石发蓝光；人潜下去时头上的探照灯照亮看着的地方；
        远处慢慢融进水色（以前从上面往下看大半被压成深蓝绿，现在看得清） */
     if(inWater){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); bool under=uFP.w>0.0 && eyeW.z<uLake.w;
       vec3 sunUW=mix(vec3(0.17,0.23,0.31), vec3(0.43,0.57,0.59), uDay);
-      vec2 pc=clamp(vW.xy, uPond.xy, uPond.zw); float dP=length(vW.xy-pc), shaft=uPond.z>uPond.x ? exp(-dP*0.085) : 0.0;
+      vec2 pc=clamp(vW.xy, uPond.xy, uPond.zw); float dP=length(vW.xy-pc), shaft=uPond.z>uPond.x ? exp(-dP*0.112) : .83;
       vec3 Lw=sunUW*(0.85+0.15*shaft) + mix(vec3(0.3,0.38,0.6), vec3(0.75,0.72,0.61), uDay)*shaft*(0.14+0.22*max(n.z,0.0));
       float dS=length(vW-uStone); Lw+=vec3(0.22,0.39,0.47)*0.65/(1.0+dS*dS*0.006);
       if(under){ vec3 Pw=vec3(vW.xy*${MU}, vW.z*${MZ}), dv=Pw-uFP.xyz; float dd=length(dv); vec3 fwd=vec3(cos(uFP2.x)*cos(uFP2.y), sin(uFP2.x)*cos(uFP2.y), sin(uFP2.y)); float cone=smoothstep(0.55,0.97,dot(dv/max(dd,0.01),fwd)); Lw+=vec3(0.86,0.84,0.72)*(0.09+cone*0.48)/(1.0+dd*dd*0.0018); }
@@ -493,9 +781,32 @@
       float ray=ns(projected*.54+uTime*vec2(.038,-.022));
       float band=smoothstep(.48,.82,ray)*shaft*uDay;
       Lw+=vec3(.24,.33,.26)*band*(.62+.38*n.z);
-      lit=c*Lw*(0.7+0.3*aoK) + c*emis*0.8;
-      if(under)lit+=vec3(.032,.106,.114)*band*smoothstep(2.,12.,length(vW-eyeW));
-      vec3 deepC=mix(vec3(0.035,0.09,0.15), vec3(0.1,0.29,0.34), uDay); float k=under? smoothstep(12.0,46.0,length(vW-eyeW)) : smoothstep(3.0,30.0,uLake.w-vW.z)*0.68; lit*=mix(1.0,0.82,smoothstep(2.0,24.0,uLake.w-vW.z));
+      vec3 downSun=normalize(vec3(.37,-.315,1.));
+      float upLight=smoothstep(-.47,.78,dot(n,downSun));
+      float ambient=.59+.475*upLight;
+      Lw=Lw*vec3(.95,1.05,1.14)*ambient+vec3(.026,.072,.134)*(1.-upLight);
+      lit=c*Lw*(.51+.49*aoK) + c*emis*.8 + (c+.06)*lamps;
+      float edge=1.-clamp(dot(n,V),0.,1.);
+      lit+=edge*edge*vec3(.028,.094,.099)*(.4+.6*upLight);
+      if(under){
+        vec3 span=vW-eyeW;
+        float rd=length(span*vec3(1.,1.,.408));
+        float haze=1.-exp(-rd*.062);
+        // 按观察射线上多个点累积折射光，光柱固定在水面开口下方。转头不会跟着屏幕移动。
+        vec2 origin=eyeW.xy+vec2(.17,-.09)*(uLake.w-eyeW.z);
+        float lens=0.;
+        for(int i=0;i<5;i++){
+          vec2 sampleP=mix(origin,projected,(float(i)+.5)*.2);
+          vec2 uv=mat2(.81,.586,-.586,.81)*sampleP*vec2(.825,.287);
+          float w=ns(uv+vec2(uTime*.057,-uTime*.068));
+          float glow=smoothstep(.45,.87,w)*(.45+.55*ns(uv*2.31+uTime*.052));
+          lens+=glow;
+        }
+        float beams=min(1.,lens*.325+.34*band)*(.26+.74*shaft)*(.28+.72*uDay);
+        lit+=vec3(.171,.399,.353)*beams*haze;
+        lit=mix(lit,vec3(.018,.174,.255)*(.55+.45*uDay),.29*haze);
+      }
+      vec3 deepC=mix(vec3(0.035,0.09,0.15), vec3(.046,.274,.348), uDay); float k=under? smoothstep(9.0,43.0,length((vW-eyeW)*vec3(1.,1.,.73))) : smoothstep(3.0,30.0,uLake.w-vW.z)*0.68; lit*=mix(1.0,0.82,smoothstep(2.0,24.0,uLake.w-vW.z));
       lit=mix(lit, deepC, k*(1.0-clamp(emis,0.0,1.0)*0.5));
       float peakUW=max(lit.r,max(lit.g,lit.b)); if(peakUW>0.78) lit*=(0.78+0.2*(1.0-exp(-(peakUW-0.78)/0.2)))/peakUW; }
     if(lakeW){ vec3 Vw=uFP.w>0.0? normalize(uFP.xyz/vec3(${MU},${MU},${MZ})-vW) : normalize(uVd); float fr=pow(1.0-abs(Vw.z),2.0); vec3 eyeW2=uFP.xyz/vec3(${MU},${MU},${MZ}); bool und=uFP.w>0.0 && eyeW2.z<uLake.w; o=vec4(lit, uPick>0.5?1.0:(und?0.3:clamp(0.32+0.5*fr,0.32,0.85))); return; } /* 池水清：正着往下看几乎透明，看得见底下的城 */ // 水是深的：从上面看大半看不透；潜到水下往上看才透亮 // 俯视时更透，看得见水下的古城 // 正着往下看最透，斜着看反光多
@@ -505,7 +816,8 @@
   precision highp float; out vec4 o; void main(){ o=vec4(1.0); }`;
 
   let gl = null, cv = null, prog = null, progS = null, shTex = null, shFb = null, ok = null, pickFb = null;
-  const SH = 2048;
+  const SH = 2048, MOVE_SH = 1024;
+  let moveTex=null,moveFb=null;
   function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function mk(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); for (const [i, n] of [[0, 'aP'], [1, 'aN'], [2, 'aC'], [3, 'aM'], [4, 'aW']]) gl.bindAttribLocation(p, i, n); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); p.u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); p.u[a.name] = gl.getUniformLocation(p, a.name); } return p; }
   function init() {
@@ -517,6 +829,15 @@
       shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SH, SH, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      moveTex=gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D,moveTex);
+      gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,MOVE_SH,MOVE_SH);
+      for(const [name,value] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],
+        [gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE],[gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL],
+        [gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,name,value);
+      moveFb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,moveFb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,moveTex,0);
+      gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       ok = true;
     } catch (e) { console.warn('isle3d', e); ok = false; }
     return ok;
@@ -524,6 +845,95 @@
   function release(mesh) { if (mesh && gl) { gl.deleteVertexArray(mesh.vao); mesh.bufs.forEach((b) => gl.deleteBuffer(b)); } }
   // 深度图只取决于投影参数和投影物的位置，视角、风、动画时间都不进入 VSS。
   let uploadSerial = 0, shadowKey = null;
+  // 不打乱三角面的原始先后顺序，透明面、拾取及重面优先级均保留。小批次按风幅扩边。
+  const span=192*3;
+  function sliceBounds(mesh) {
+    const {p,w}=mesh;
+    const boxes=new Float32Array(Math.ceil(w.length/span)*6);
+    for(let i=0,k=0;i<w.length;i+=span,k+=6){
+      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity,sway=0;
+      for(let j=i,end=Math.min(w.length,i+span);j<end;j++){
+        const x=p[j*3],y=p[j*3+1],z=p[j*3+2];
+        x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);
+        x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z);
+        sway=Math.max(sway,w[j]);
+      }
+      const margin=.004+.28*sway;
+      boxes[k]=(x0+x1)*.5;boxes[k+1]=(y0+y1)*.5;boxes[k+2]=(z0+z1)*.5;
+      boxes[k+3]=(x1-x0)*.5+margin;boxes[k+4]=(y1-y0)*.5+margin;boxes[k+5]=(z1-z0)*.5+margin;
+    }
+    return boxes;
+  }
+  // 按透视顶点着色器同一坐标系构建五个半空间。拾取只查射线附近的盒子。
+  function frustum(f,W,H,pick) {
+    const cy=Math.cos(f.yaw),sy=Math.sin(f.yaw),cp=Math.cos(f.pitch),sp=Math.sin(f.pitch);
+    const y=Math.tan((f.fov||1.15)*.5),x=y*W/H;
+    const ax=pick?(pick[0]*2/W-1)*x:0,ay=pick?(1-pick[1]*2/H)*y:0;
+    const dx=pick?x*5/W:x,dy=pick?y*5/H:y;
+    const plane=(a,b,c)=>{
+      const u=MU*((a*cp-c*sp)*cy-b*sy),v=MU*((a*cp-c*sp)*sy+b*cy),z=MZ*(a*sp+c*cp);
+      return [u,v,z,Math.abs(u),Math.abs(v),Math.abs(z),u*f.eye[0]+v*f.eye[1]+z*f.eye[2]];
+    };
+    return [plane(1,0,0),plane(dx-ax,1,0),plane(dx+ax,-1,0),plane(dy-ay,0,1),plane(dy+ay,0,-1)];
+  }
+  function visible(planes,x,y,z,w,h,d) {
+    for(let j=0;j<5;j++){
+      const p=planes[j];
+      if(p[0]*x+p[1]*y+p[2]*z+p[3]*w+p[4]*h+p[5]*d<p[6])return false;
+    }
+    return true;
+  }
+  function submit(s,planes){
+    gl.bindVertexArray(s.vao);
+    const b=s.bounds;
+    if(!b||!planes){gl.drawArrays(gl.TRIANGLES,0,s.count);return;}
+    let start=-1,end=0;
+    for(let j=0,first=0;j<b.length;j+=6,first+=span){
+      if(!visible(planes,b[j],b[j+1],b[j+2],b[j+3],b[j+4],b[j+5]))continue;
+      if(start!==-1&&first>end+span){gl.drawArrays(gl.TRIANGLES,start,end-start);start=-1;}
+      if(start===-1)start=first;
+      end=Math.min(s.count,first+span);
+    }
+    if(start!==-1)gl.drawArrays(gl.TRIANGLES,start,end-start);
+  }
+  const schools=new WeakMap();
+  function schoolMesh(t){
+    let gpu=schools.get(t);
+    if(gpu)return gpu;
+    const m=new Float32Array(t.n), w=new Float32Array(t.n).fill(-1);
+    for(let i=0;i<t.n;i++)m[i]=t.M[(i/3)|0];
+    gpu=upload({p:t.P,n:t.N,c:t.C,m,w});
+    gpu.instances=gl.createBuffer();
+    gpu.bufs.push(gpu.instances);
+    gl.bindVertexArray(gpu.vao);gl.bindBuffer(gl.ARRAY_BUFFER,gpu.instances);
+    for(let i=0;i<4;i++){
+      gl.enableVertexAttribArray(5+i);
+      gl.vertexAttribPointer(5+i,i===3?2:4,gl.FLOAT,false,56,i*16);
+      gl.vertexAttribDivisor(5+i,1);
+    }
+    gl.bindVertexArray(null);schools.set(t,gpu);
+    return gpu;
+  }
+  function submitSchool(list,planes){
+    const groups=new Map();
+    for(const a of list){
+      const {shape:b}=a;
+      if(planes&&b&&!visible(planes,a.u,a.v,a.z,b.r,b.r,Math.max(b.down,b.up)+.1))continue;
+      if(!groups.has(a.template))groups.set(a.template,[]);
+      const p=a.pose, pitch=p.pitch||0;
+      groups.get(a.template).push(a.u,a.v,a.z,a.len,Math.cos(a.yaw),Math.sin(a.yaw),
+        Math.cos(pitch),Math.sin(pitch),p.wag||0,(p.phase||0)%(Math.PI*2),p.k||7,p.squash||0,
+        a.id==='turtle'?.17*Math.sin(p.phase):0,32*a.pick);
+    }
+    gl.uniform1i(prog.u.uSchool,1);
+    for(const [t,poses] of groups){
+      const g=schoolMesh(t);
+      gl.bindVertexArray(g.vao);gl.bindBuffer(gl.ARRAY_BUFFER,g.instances);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(poses),gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLES,0,t.n,poses.length/14);
+    }
+    gl.uniform1i(prog.u.uSchool,0);
+  }
   function upload(mesh, old, stream = false) {
     if (!init()) throw new Error('3D 渲染初始化失败，请检查显卡驱动');
     const reuse = stream && old && old.stream;
@@ -534,7 +944,8 @@
     for (let i = 0; i < attrs.length; i++) {
       const b = out.bufs[i] || (out.bufs[i] = gl.createBuffer());
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(attrs[i]), stream ? gl.STREAM_DRAW : gl.STATIC_DRAW);
+      const attr=attrs[i];
+      gl.bufferData(gl.ARRAY_BUFFER, attr instanceof Float32Array ? attr : new Float32Array(attr), stream ? gl.STREAM_DRAW : gl.STATIC_DRAW);
       if (!reuse) {
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i, i < 3 ? 3 : 1, gl.FLOAT, false, 0, 0);
@@ -554,6 +965,9 @@
     }
     gl.bindVertexArray(null);
     out.count = mesh.p.length / 3;
+    out.bounds = !stream && out.count>12000 ? sliceBounds(mesh) : null;
+    out.school = mesh.school || null;
+    out.feet=mesh.feet||null;
     out.serial = ++uploadSerial;
     return out;
   }
@@ -579,6 +993,49 @@
     }
     return msFb;
   }
+  // 只在灯位或房间布局变化时生成空间索引，开关和昼夜变化只更新灯光强度。
+  let cellsTex=null,cellsLayout='';
+  const packedLamps=new Float32Array(48*4);
+  function bindLightCells(u,o){
+    const rooms=(o.rlights||[]).slice(0,40),bulbs=(o.bulbs||[]).slice(0,48);
+    const layout=rooms.map(b=>b.a.join(',')+','+b.b.join(',')).join('|')+'#'+(o.wideLights?'wide':'local')+bulbs.map(b=>b[0]+','+b[1]+','+b[2]).join('|');
+    gl.activeTexture(gl.TEXTURE2);
+    if(!cellsTex){
+      cellsTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,cellsTex);
+      gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texStorage3D(gl.TEXTURE_3D,1,gl.RGBA8UI,128,64,32);
+    }else gl.bindTexture(gl.TEXTURE_3D,cellsTex);
+    if(layout!==cellsLayout){
+      const data=new Uint8Array(64*64*32*8);
+      const place=(id,x,y,z,rx,ry,rz)=>{
+        const i0=Math.max(0,Math.floor((24+x-rx)/1.5)),i1=Math.min(63,Math.floor((24+x+rx)/1.5));
+        const j0=Math.max(0,Math.floor((24+y-ry)/1.5)),j1=Math.min(63,Math.floor((24+y+ry)/1.5));
+        const k0=Math.max(0,Math.floor((32+z-rz)/4)),k1=Math.min(31,Math.floor((32+z+rz)/4));
+        for(let k=k0;k<=k1;k++)for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+          const base=((k*64+j)*64+i)*8;
+          let offset=0;while(offset<8&&data[base+offset])offset++;
+          if(offset===8)data[base]=255;else data[base+offset]=id+1;
+        }
+      };
+      rooms.forEach(({a,b},i)=>{
+        const r=b[0]<0?1.36-b[0]:Math.hypot(b[0]+1.36,b[1]+1.36);
+        place(i,a[0],a[1],(b[2]+b[3])/2,r,r,(b[3]-b[2])/2+1.26);
+      });
+      const radius=o.wideLights?6.72:4.75;
+      bulbs.forEach(([x,y,z],i)=>place(40+i,x,y,z,radius,radius,radius*2.45));
+      gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,128,64,32,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,data);
+      cellsLayout=layout;
+    }
+    gl.uniform1i(u.uCells,2);
+    gl.uniform1i(u.uLampN,bulbs.length);
+    gl.uniform1i(u.uWideLight,o.wideLights?1:0);
+    if(bulbs.length){
+      bulbs.forEach((l,i)=>packedLamps.set(l,i*4));
+      gl.uniform4fv(u['uLamp[0]'],packedLamps);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+  }
   function draw(scenes, o) {
     if (!init()) return null;
     const W = Math.max(2, Math.round(o.w)), H = Math.max(2, Math.round(o.h));
@@ -596,6 +1053,14 @@
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       shadowKey = key;
     }
+    const castMotion=key!==null&&!o.occ&&o.motionShadows!==false&&scenes.some(s=>s?.feet?.length);
+    if(castMotion){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,moveFb);gl.viewport(0,0,MOVE_SH,MOVE_SH);
+      gl.disable(gl.SCISSOR_TEST);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(progS);setL(progS);
+      for(const s of scenes)if(s?.feet?.length){gl.bindVertexArray(s.vao);gl.drawArrays(gl.TRIANGLES,0,s.count);}
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    }
     if (o.pickAt) { if (!pickFb) { pickFb = gl.createFramebuffer(); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); } gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.viewport(-Math.round(o.pickAt[0]), -Math.round(H - 1 - o.pickAt[1]), W, H); }
     else { gl.viewport(0, 0, W, H); var ms = o.msaa && !o.mode && !o.cutPass && !o.scissor && !o.occ && !o.pickAt ? msaaFb(W, H) : null; /* 0.32：浮岛视图精细画质也开 4 倍抗锯齿 */ if (ms) gl.bindFramebuffer(gl.FRAMEBUFFER, ms); }
     if (o.scissor) { gl.enable(gl.SCISSOR_TEST); const s = o.scissor; gl.scissor(Math.floor(s[0]), Math.floor(H - s[1] - s[3]), Math.ceil(s[2]), Math.ceil(s[3])); } else gl.disable(gl.SCISSOR_TEST);
@@ -611,31 +1076,186 @@
       gl.uniform3f(u.uVd, MU * (c + s), MU * (c - s), 2 * MZ * A / Math.max(0.3, B)); }
     { const f = o.fp; if (u.uFP) { gl.uniform4f(u.uFP, f ? f.eye[0] * MU : 0, f ? f.eye[1] * MU : 0, f ? f.eye[2] * MZ : 0, f ? 1 : 0); if (u.uFP2) gl.uniform4f(u.uFP2, f ? f.yaw : 0, f ? f.pitch : 0, f ? 1 / Math.tan((f.fov || 1.15) / 2) : 1, W / H); } } gl.uniform1f(u.uWind, o.wind || 0); gl.uniform1f(u.uMir, o.mirror ? -1 : 1); gl.uniform1f(u.uPick, o.pickAt ? 1 : 0); gl.uniform1f(u.uH, H);
     { const pa = new Float32Array(16), pz = new Float32Array(16), rp = new Float32Array(12); (o.pets || []).slice(0, 4).forEach((q, i) => { pa.set(q.slice(0, 4), i * 4); pz[i * 4] = q[4]; }); (o.rips || []).slice(0, 4).forEach((q, i) => rp.set(q, i * 3)); if (!(o.rips || []).length) for (let i = 0; i < 4; i++) rp[i * 3 + 2] = -99; else for (let i = (o.rips || []).length; i < 4; i++) rp[i * 3 + 2] = -99; if (u['uPet[0]']) gl.uniform4fv(u['uPet[0]'], pa); if (u['uPetZ[0]']) gl.uniform4fv(u['uPetZ[0]'], pz); if (u['uRip[0]']) gl.uniform3fv(u['uRip[0]'], rp); }
-    { const L = (o.rlights || []).slice(0, 40), A4 = new Float32Array(160), B4 = new Float32Array(160), K = new Float32Array(40); L.forEach((q, i) => { A4.set(q.a, i * 4); B4.set(q.b, i * 4); K[i] = q.k; }); if (u['uRLa[0]']) { gl.uniform4fv(u['uRLa[0]'], A4); gl.uniform4fv(u['uRLb[0]'], B4); gl.uniform1fv(u['uRLk[0]'], K); } if (u.uNRL) gl.uniform1i(u.uNRL, L.length); }
+    { const L = (o.rlights || []).slice(0, 40), A4 = new Float32Array(160), B4 = new Float32Array(160), K = new Float32Array(80); L.forEach((q, i) => { A4.set(q.a, i * 4); B4.set(q.b, i * 4); K[2*i] = q.k; K[2*i+1]=q.height??(q.b[3]-2.4); }); if (u['uRLa[0]']) { gl.uniform4fv(u['uRLa[0]'], A4); gl.uniform4fv(u['uRLb[0]'], B4); gl.uniform2fv(u['uRLk[0]'], K); } if (u.uNRL) gl.uniform1i(u.uNRL, L.length); }
     gl.uniform3fv(u.uSkyTop, o.skyTop || [0.48, 0.72, 0.91]); gl.uniform3fv(u.uSkyBot, o.skyBot || [0.81, 0.92, 0.98]);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(u.uSh, 0);
     if (u.uVoxOn) { const on = !!(voxT && o.vox !== false); gl.uniform1f(u.uVoxOn, on ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, on ? voxT.tex : null); gl.uniform1i(u.uVox, 1); if (on) { gl.uniform3fv(u.uVoxO, voxT.o); gl.uniform3fv(u.uVoxS, voxT.s); } gl.activeTexture(gl.TEXTURE0); }
+    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,moveTex);gl.uniform1i(u.uShMove,3);
+    gl.uniform1i(u.uReceive,0);
+    if(castMotion){
+      const feet=[],axes=[];
+      for(const s of scenes)for(const [x,y,z,h,angle,quad] of s?.feet||[]){
+        if(feet.length>=48)break;
+        const k=quad?.844:.38;
+        feet.push(x,y,z,1/Math.max(.2,h*(quad?.205:.18)));
+        axes.push(Math.cos(angle)*k,Math.sin(angle)*k);
+      }
+      gl.uniform1i(u.uFootN,feet.length/4);
+      if(feet.length){
+        gl.uniform4fv(u['uFeet[0]'],feet);gl.uniform2fv(u['uFootAxis[0]'],axes);
+      }
+    }
+    gl.uniform1i(u.uThrough,6);gl.uniform1i(u.uWaterDepth,7);gl.uniform1i(u.uWetFrame,0);
+    gl.uniform1i(u.uSheltered,o.cave?1:0);
+    gl.uniform1i(u.uGlass,o.lake && !o.mode && !o.cutPass && !o.occ && !o.pickAt ? 1 : 0);
+    gl.uniform1i(u.uHands,0);
+    bindLightCells(u,o);
     if (u.uGP) gl.uniform1f(u.uGP, 0);
     if (u.uSnow) gl.uniform1f(u.uSnow, o.snow ? 1 : 0);
     if (u.uLake) gl.uniform4fv(u.uLake, o.lake || [0, 0, 0, 0]); if (u.uPond) gl.uniform4fv(u.uPond, o.pond || [0, 0, 0, 0]); if (u.uDay) gl.uniform1f(u.uDay, o.day != null ? o.day : 1); if (u.uStone) gl.uniform3fv(u.uStone, o.stone || [0, 0, -999]); // 湖：圆心、半径、水面高度（水下光斑、发蓝）
-    for (const s of scenes) { if (!s) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count); }
-    if (!o.pickAt && !o.mode && u.uGP && (o.fp || o.lake)) { gl.uniform1f(u.uGP, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    const planes=o.fp&&!o.fullMesh?frustum(o.fp,W,H,o.pickAt):null;
+    // 密集实景先仅写静态深度，避免花费体素照明和材质采样去绘制被墙或地面挡住的古城。
+    if(o.preDepth!==false && o.fp && !o.mode && !o.pickAt && !o.occ && scenes.some(s=>s?.bounds)){
+      gl.colorMask(false,false,false,false);
+      gl.uniform1i(u.uDepthOnly,1);
+      for(const s of scenes)if(s&&!s.stream)submit(s,planes);
+      gl.uniform1i(u.uDepthOnly,0);
+      gl.colorMask(true,true,true,true);
+    }
+    for (const s of scenes) {
+      if (!s) continue;
+      gl.uniform1i(u.uReceive,castMotion&&!s.stream?1:0);
+      submit(s,planes);
+      if(s.school)submitSchool(s.school,planes);
+    }
+    let haveDepth=false;
+    if(ms && o.fp && !o.cel && o.contactShadows!==false && PP.ContactShadows){
+      haveDepth=PP.ContactShadows.apply(gl,ms,prog,mk,W,H,o.fp.fov);
+    }
+    if (o.horizon?.info.loaded && o.fp && !o.mode && !o.pickAt && !o.occ && !o.cutPass && PP.HORIZON) {
+      // 主场景深度已写好，玻璃还没有绘制。深度为 1 的远景可从窗户透入。
+      try { PP.HORIZON.draw(gl,o,mk); }
+      finally { gl.useProgram(prog); gl.activeTexture(gl.TEXTURE0); gl.depthMask(true); }
+    }
+    gl.uniform1i(u.uReceive,0);
+    if (!o.pickAt && !o.mode && u.uGP && (o.fp || o.lake)) {
+      if(haveDepth&&o.lake&&PP.ContactShadows.waterColor){
+        const [x,y,z]=o.fp.eye,[u0,v0,u1,v1]=o.pond||[];
+        const near=u1>u0 ? Math.hypot(x-Math.max(u0,Math.min(u1,x)),y-Math.max(v0,Math.min(v1,y)))<13 || z<o.lake[3] :
+          Math.hypot(x-o.lake[0],y-o.lake[1])<o.lake[2]+15;
+        if(near&&PP.ContactShadows.waterColor(gl,ms,W,H))gl.uniform1i(u.uWetFrame,1);
+      }
+      gl.uniform1f(u.uGP, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       for (const s of scenes) { if (!s || !s.transparent) continue; gl.bindVertexArray(s.vao); gl.drawElements(gl.TRIANGLES, s.transparent, gl.UNSIGNED_INT, 0); }
       gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(u.uGP, 0); }
     /* 第一人称的手（0.33）：真正的 3D 模型，和场景同一套光照阴影；先清掉深度再画，贴着墙也不会戳进墙里 */
-    if (o.vm && !o.pickAt && !o.mode) { gl.clear(gl.DEPTH_BUFFER_BIT); if (u.uVoxOn) gl.uniform1f(u.uVoxOn, 0); gl.bindVertexArray(o.vm.vao); gl.drawArrays(gl.TRIANGLES, 0, o.vm.count); }
+    if (o.vm && !o.pickAt && !o.mode) { gl.uniform1i(u.uHands,1); gl.clear(gl.DEPTH_BUFFER_BIT); if (u.uVoxOn) gl.uniform1f(u.uVoxOn, 0); gl.bindVertexArray(o.vm.vao); gl.drawArrays(gl.TRIANGLES, 0, o.vm.count); }
     gl.bindVertexArray(null);
-    if (o.pickAt) { const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return px[3] ? px[0] + 256 * px[1] : -1; }
+    if (o.pickAt) {
+      // 悬停读回最多保留一个。用户点击始终立即读取当前画面，不能沿用上次准星的结果。
+      if(o.hover && !hoverFailed){
+        cancelHover();
+        if(!hoverBuffer)hoverBuffer=gl.createBuffer();
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER,hoverBuffer);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER,4,gl.STREAM_READ);
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,0);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+        hoverFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        gl.flush();
+        if(hoverFence){gl.bindFramebuffer(gl.FRAMEBUFFER,null);return null;}
+        hoverFailed=true;
+      }
+      const px=new Uint8Array(4);
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      return decodePick(px);
+    }
     if (typeof ms !== 'undefined' && ms) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     return cv;
   }
+  let hoverBuffer=null,hoverFence=null,hoverFailed=false;
+  const decodePick=p=>p[3]?p[0]+256*p[1]:-1;
+  function cancelHover(){
+    if(!hoverFence)return;
+    gl.deleteSync(hoverFence);hoverFence=null;
+    // 场景或视角切换时丢弃尚未消费的读回，下一次取色不覆盖在途缓冲。
+    if(hoverBuffer){gl.deleteBuffer(hoverBuffer);hoverBuffer=null;}
+  }
+  function readHover(){
+    if(!hoverFence)return -1;
+    const status=gl.clientWaitSync(hoverFence,0,0);
+    if(status===gl.TIMEOUT_EXPIRED)return null;
+    if(status===gl.WAIT_FAILED){cancelHover();hoverFailed=true;return -1;}
+    gl.deleteSync(hoverFence);hoverFence=null;
+    const px=new Uint8Array(4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,hoverBuffer);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,px);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+    return decodePick(px);
+  }
   function alpha(x, y) { if (!gl) return 0; const px = new Uint8Array(4); gl.readPixels(Math.round(x), Math.round(cv.height - y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[3]; }
   /* 体素图：碰撞用的 0.25 格体素，2×2×2 合成一格（实心 1、树叶 0.45 的平均），传成 3D 纹理（线性插值，遮蔽过渡是软的） */
-  let voxT = null;
-  function setVox(V, vx, vz) { if (!init() || !V) return; const nx = Math.ceil(V.nx / 2), ny = Math.ceil(V.ny / 2), nz = Math.ceil(V.nz / 2), d = new Uint8Array(nx * ny * nz), g = V.g, NX = V.nx, NY = V.ny, NZ = V.nz;
-    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let sum = 0; for (let c = 0; c < 8; c++) { const a = 2 * i + (c & 1), b = 2 * j + ((c >> 1) & 1), e = 2 * k + (c >> 2); if (a >= NX || b >= NY || e >= NZ) continue; const q = g[(e * NY + b) * NX + a]; if (q === 1) sum += 1; else if (q === 2) sum += 0.45; } d[(k * ny + j) * nx + i] = Math.min(255, Math.round(sum / 8 * 255 * 1.6)); }
-    if (!voxT) { voxT = { tex: gl.createTexture() }; } gl.bindTexture(gl.TEXTURE_3D, voxT.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, nx, ny, nz, 0, gl.RED, gl.UNSIGNED_BYTE, d);
-    for (const [k2, v2] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k2, v2);
-    gl.bindTexture(gl.TEXTURE_3D, null); voxT.o = [V.u0, V.v0, V.z0]; voxT.s = [nx * 2 * vx, ny * 2 * vx, nz * 2 * vz]; }
-  PP.g3 = { setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
+  // 每两格合并为一个受光体素。R 为遮挡物，G 为由上方天空传下来的累计遮挡。
+  // 预热时分层计算，传送那一帧仅换已上传的纹理。显存只保留当前和上一个场景。
+  let voxT=null;
+  const lightingData=new WeakMap(), lightSlots=[];
+  function prepareVox(V,vx,vz,ms) {
+    if(!V||!ok)return true;
+    const nx=Math.ceil(V.nx/2),ny=Math.ceil(V.ny/2),nz=Math.ceil(V.nz/2);
+    let state=lightingData.get(V);
+    if(state?.tex)return true;
+    if(!state){
+      state={o:[V.u0,V.v0,V.z0],s:[nx*2*vx,ny*2*vx,nz*2*vz]};
+      lightingData.set(V,state);
+    }
+    const start=performance.now();
+    if(!state.data){state.data=new Uint8Array(2*nx*ny*nz);state.z=nz-1;}
+    const d=state.data,g=V.g,ax=V.nx,ay=V.ny,az=V.nz;
+    const stride=nx*ny*2, layer=ax*ay;
+    const table=[0,51,23]; // 实体 1，叶片等软遮挡取 0.45。
+    const maxx=ax&~1,maxy=ay&~1,maxz=az&~1;
+    for(;state.z>=0;state.z--){
+      const k=state.z, z=2*k, ceiling=k===nz-1;
+      for(let j=0;j<ny;j++){
+        let p=(k*ny+j)*nx*2;
+        let a=z*layer+2*j*ax;
+        for(let i=0;i<nx;i++,p+=2,a+=2){
+          let occ=0;
+          if(i*2<maxx && j*2<maxy && z<maxz){
+            const b=a+layer;
+            occ=table[g[a]]+table[g[a+1]]+table[g[a+ax]]+table[g[a+ax+1]]
+               +table[g[b]]+table[g[b+1]]+table[g[b+ax]]+table[g[b+ax+1]];
+          }else{
+            for(let c=0;c<8;c++){
+              const ix=i*2+(c&1),iy=j*2+((c>>1)&1),iz=z+(c>>2);
+              if(ix<ax&&iy<ay&&iz<az)occ+=table[g[iz*layer+iy*ax+ix]];
+            }
+          }
+          d[p]=Math.min(255,occ);
+          if(!ceiling){
+            const hi=p+stride, prev=d[hi+1];
+            // 用两侧上方的天空补光，越往下越柔和。
+            const sides=(i>0?d[hi-1]:prev)+(i+1<nx?d[hi+3]:prev)
+                       +(j>0?d[hi-2*nx+1]:prev)+(j+1<ny?d[hi+2*nx+1]:prev);
+            const b=.64*prev+.082*sides;
+            d[p+1]=Math.min(255,Math.round(b+(255-b)*d[hi]/255));
+          }
+        }
+      }
+      if(ms!=null && performance.now()-start>ms) {state.z--;return false;}
+    }
+    if(lightSlots.length===2){
+      const idx=lightSlots[0]===voxT?1:0;
+      const old=lightSlots.splice(idx,1)[0];gl.deleteTexture(old.tex);old.tex=null;
+    }
+    state.tex=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_3D,state.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+    gl.texImage3D(gl.TEXTURE_3D,0,gl.RG8,nx,ny,nz,0,gl.RG,gl.UNSIGNED_BYTE,d);
+    for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,k,gl.LINEAR);
+    for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_3D,null);
+    gl.activeTexture(gl.TEXTURE0);
+    state.data=null;
+    lightSlots.push(state);
+    return true;
+  }
+  function setVox(V,vx,vz) {
+    if(!init()||!V)return;
+    prepareVox(V,vx,vz,null);
+    voxT=lightingData.get(V);
+  }
+  PP.g3 = { cancelHover, readHover, prepareVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
+  (PP.geometryModules ||= {}).isle3d = loadIsle3d;
 })();

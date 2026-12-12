@@ -62,25 +62,30 @@ runPlaytest(async page=>{
       const f=PP.isle.fpState(), c=document.createElement('canvas');
       c.width=1000;c.height=760;
       f.keys.clear();f.freeMouse=false;f.mx=f.my=null;
-      const walk=i=>{
+      const walk=(p,offset=0)=>{
         D.mapToggle();D.mapRender(c.getContext('2d'),c.width,c.height);
-        const {x,y,p}=D.mapState().links[i];
-        D.mapClick(x+15,y+12);
+        const {links,r}=D.mapState();
+        const link=links.find(l=>l.p.u===p.u&&l.p.v===p.v);
+        // 菜园等的索引按具体站点排列，路灯和超出本页的标记直接在地图上点。
+        if(link)D.mapClick(link.x+15,link.y+12);
+        else D.mapClick(r.X(p.u),r.Y(p.v));
         for(let j=0;j<800&&f.mapGoal;j++)D.tick(1/30);
-        if(!f.auto)throw Error(id+' 无路线 '+p.t);
+        if(!f.auto)throw Error(id+' 无路线 '+p.t+' '+JSON.stringify(f.q));
         for(let t=0;f.auto&&t<400;t++)D.tick(1/30);
-        const v=p.v+(i===0?6:i===1?-2.5:0);
-        if(f.auto||PP.isle.dest()!==id||D.blocked(f.q.u,f.q.v,f.q.z)||Math.hypot(f.q.u-p.u,f.q.v-v)>1.6)
+        const v=p.v+offset;
+        if(f.auto||PP.isle.dest()!==id||D.blocked(f.q.u,f.q.v,f.q.z)||Math.hypot(f.q.u-p.u,f.q.v-v)>(p.pk?4.56:1.6))
           throw Error(id+' 未抵达 '+p.t+JSON.stringify(f.q));
       };
-      walk(0);
-      for(const [i,at] of dest.LAMPS.entries()){
-        walk(i+2);
+      const sites=PP.COUNTRY.sites(id);
+      for(const p of sites)walk({...p,t:p.nm});
+      walk({...dest.LMK,t:'工坊'},6);
+      for(const [i,at] of dest.lamps(id).entries()){
+        walk({u:at[0],v:at[1],t:'路灯 '+i});
         const click=()=>PP.isle.click({k:'trail',id,lamp:true,i,at});
         click();if(e.trailLights?.[id]!==1<<i)throw Error(id+' 关灯失败 '+i);
         click();if(e.trailLights[id]!==0)throw Error(id+' 开灯失败 '+i);
       }
-      walk(1);
+      walk({...dest.GATE,t:'回程门'},-2.5);
       const at=dest.trees(id)[0];
       if(at){
         const [u,v]=at;
@@ -90,7 +95,7 @@ runPlaytest(async page=>{
         for(let j=0;j<2;j++)PP.isle.click({k:'trail',id,lamp:false,i:0,at});
         if(e.fort.fuel!==54)throw Error(id+' 捡柴或冷却异常');
       }
-      return {id,walks:5,wood:!!at};
+      return {id,walks:5+sites.length,wood:!!at};
     },id));
   }
   return report;

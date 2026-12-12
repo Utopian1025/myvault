@@ -3,7 +3,7 @@
 (function () {
   const PP = (window.PP = window.PP || {});
   // 每个地方的 [纬度, 经度]
-  const GEO = { antarctic: [-76, 30], snow: [74, -42], mountain: [31, 86], cave: [27, 92], forest: [50, 12], meadow: [47, 42], farm: [41, -92], lake: [54, -104],
+  const GEO = { antarctic: [-76, 30], snow: [74, -42], mountain: [31, 86], cave: [27, 92], forest: [50, 12], meadow: [47, 42], farm: [41, -92], garden: [45, 7], orchard:[38, 117], pasture:[-39,175], lake: [54, -104],
     beach: [19, -74], sea: [-17, 148], desert: [23, 12], savanna: [-3, 36], jungle: [-5, -62], academy: [57, -4], undergrove: [44, 138] };
   // 大陆（粗略的经纬度多边形）
   const LAND = [
@@ -50,7 +50,7 @@
     tex = new Array(TW * TH);
     for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const lon = (x / TW) * 360 - 180, lat = 90 - (y / TH) * 180; tex[y * TW + x] = hex(biome(lon, lat)); }
     // 每个地方周围涂上它自己的样子（保证地图上一眼对得上）
-    const OWN = { forest: '#386a37', meadow: '#98c65a', farm: '#c8b060', lake: '#4892ae', mountain: '#f4f8fc', cave: '#74707e', desert: '#e8c890', savanna: '#c8b060', jungle: '#22452c', beach: '#f0d8a0', snow: '#f4f8fc', antarctic: '#f4f8fc', academy: '#579642', undergrove: '#2c5a4a' };
+    const OWN = { forest: '#386a37', meadow: '#98c65a', farm: '#c8b060', garden:'#82a560', orchard:'#aa8d62', pasture:'#9aaa65', lake: '#4892ae', mountain: '#f4f8fc', cave: '#74707e', desert: '#e8c890', savanna: '#c8b060', jungle: '#22452c', beach: '#f0d8a0', snow: '#f4f8fc', antarctic: '#f4f8fc', academy: '#579642', undergrove: '#2c5a4a' };
     for (const [k, [la, lo]] of Object.entries(GEO)) { const c = OWN[k]; if (!c) continue; const cx = ((lo + 180) / 360) * TW, cy = ((90 - la) / 180) * TH; for (let y = -3; y <= 3; y++) for (let x = -4; x <= 4; x++) if ((x * x) / 16 + (y * y) / 9 <= 1 + (NZ(x, y, k.length) - 0.5)) { const xx = (Math.round(cx + x) + TW) % TW, yy = Math.max(0, Math.min(TH - 1, Math.round(cy + y))); tex[yy * TW + xx] = hex(c); } }
     return tex;
   }

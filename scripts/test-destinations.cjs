@@ -5,12 +5,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const context = vm.createContext({window:{}, console, performance});
-for (const name of ['isle3d', 'dest3d']) vm.runInContext(fs.readFileSync(path.join(root, 'renderer/js/'+name+'.js'), 'utf8'), context);
+for (const name of ['isle3d', 'coffeeGarden3d', 'country3d', 'cottages', 'wildlands3d', 'dest3d']) vm.runInContext(fs.readFileSync(path.join(root, 'renderer/js/'+name+'.js'), 'utf8'), context);
 const D = context.window.PP.DEST;
-const route = [[24,46],[24,41],[22.5,37],[24,34.5],[30,34]];
 const report = [];
 const ground = new Map();
 for (const id of D.LIST) {
+  const route=D.roads(id);
   const start = performance.now(), m = D.build(id, {season:'summer',snow:false});
   const triangles = m.p.length / 9;
   assert(Number.isInteger(triangles) && triangles > 15000 && triangles < 250000, id+'：三角面预算');
@@ -21,7 +21,7 @@ for (const id of D.LIST) {
   const cells = new Map();
   for(let i=0;i<m.p.length;i+=9) {
     const x=m.p[i],y=m.p[i+1];
-    if(!Number.isInteger(x)||!Number.isInteger(y)||x<16||x>24||y<29||y>36)continue;
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<15||x>30||y<28||y>40)continue;
     const p=m.p.slice(i,i+9);
     if(p[3]===x+1 && p[4]===y && p[6]===x+1 && p[7]===y+1 && !cells.has(x+':'+y))
       cells.set(x+':'+y,m.p.slice(i,i+18));
@@ -77,12 +77,12 @@ for (const id of D.LIST) {
   for(let t=0;t<=22;t+=.25){
     visits=[];
     D.dyn(id,{t});
-    assert.equal(visits.length,2,id+'：两只本地代表动物');
+    assert.equal(visits.length,id==='pasture'?3:2,id+'：当地动物数量');
     last=visits;
   }
   near=true;
   let t=22;
-  for(let i=0;i<2;i++){
+  for(let i=0;i<last.length;i++){
     const [x,y,,,z]=last[i],player={u:x+.15,v:y+.1,z};
     let ran=false;
     for(let frame=0;frame<24;frame++){
@@ -95,19 +95,31 @@ for (const id of D.LIST) {
   }
 }
 delete context.window.PP.PET3DM;
-for(const [id,center] of [['lake',[22,20]],['beach',[26,5]],['sea',[10,10]]]) {
+let strandCount=0;
+for(const id of ['lake','beach','sea']){
+  let group=[],shore=[];
   context.window.PP.AQUA={put(_m,species,u,v,z,_yaw,size){
+    if(species==='crab'){
+      for(const a of D.wildPositions(id))assert(Math.hypot(a.u-u,a.v-v)>1.36,id+' 潮蟹没有让开鸟兽');
+      assert(Math.abs(z-D.B[id].wl)<.76,id+' 潮蟹离开潮线');
+      for(const [x,y] of shore)assert(Math.hypot(x-u,y-v)>1.36,id+' 潮蟹重叠');
+      shore.push([u,v]);strandCount++;return;
+    }
     if(!['reef','puffer','minnow','crucian','carp'].includes(species))return;
     fishCount++;
-    assert(D.inside(u,v,1,id) && z>D.surfZ(id,u,v)+.45 && z<D.B[id].wl-.3,id+'：鱼保持在水内');
-    for(let j=0;j<8;j++){
-      if(j===2||j===6)continue;
-      const a=j*Math.PI/4,x=center[0]+Math.cos(a)*3.1,y=center[1]+Math.sin(a)*3.1;
-      assert(Math.hypot(u-x,v-y)>.34+size*.65,id+'：鱼群避开遗迹立柱');
+    assert(D.inside(u,v,1,id)&&z>D.surfZ(id,u,v)+.45&&z<D.B[id].wl-.3,id+' 鱼保持在水内');
+    for(const [x,y,h,s] of group){
+      const d=Math.hypot(x-u,y-v,(h-z)*1.155/2.83);
+      assert(d>(size+s)*.5,id+' 鱼群重叠 '+species+' '+d.toFixed(3));
     }
+    group.push([u,v,z,size]);
   }};
-  for(let t=1;t<=90;t++)D.dyn(id,{t});
+  for(let t=1;t<=90;t++){
+    group=[];shore=[];D.dyn(id,{t});
+    assert.equal(group.length,18,id+' 鱼群未能全部绘出');
+    assert.equal(shore.length,id==='lake'?0:5,id+' 潮蟹数量');
+  }
 }
 console.table(report);
 console.log('野生动物实绘地面、转向与避让采样通过：'+wildlifeCount);
-console.log('通过：15 个目的地网格、三角面预算、干燥主路、连续水岸，以及 '+fishCount+' 次鱼群位置/立柱避让采样。');
+console.log('通过：'+D.LIST.length+' 个目的地网格、三角面预算、干燥主路、连续水岸，以及 '+fishCount+' 次鱼群水深与间距、'+strandCount+' 次岸边动物避让采样。');

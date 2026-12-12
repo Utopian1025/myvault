@@ -40,7 +40,22 @@ async function runNavigationRegression(page) {
     for (const r of rooms.filter(r => r.id !== 'hall')) { walk('门厅 → ' + r.name, hall, r.stand); walk(r.name + ' → 门厅', r.stand, hall); }
     const living = F.RM.living, table = stand(living.c[0], living.c[1], F.Z[living.lv] + 2);
     if (table && table.z > F.Z[living.lv] + 0.6) walk('起居室矮桌 → 门厅', table, hall);
-    for (let i = 0; i < F.PLOTS.length; i++) { const p = F.plotStand(i), q = stand(p[0], p[1], 4); walk('门厅 → 菜地 ' + (i + 1), hall, q); walk('菜地 ' + (i + 1) + ' → 门厅', q, hall); }
+    // 岸边新设施逐个双向走，避免清空菜地数组后把庭院回归一并跳过。
+    const station = id => {
+      const item = F.FIX.find(obj => obj.id === id);
+      check(item, '固定互动缺失 ' + id);
+      return stand(...item.at, F.Z[item.lv] + 0.6);
+    };
+    const bower = station(168), view = station(169), dock = stand(24, 49.52, 0.6);
+    const corner = stand(36.24, 49.45, 0.6), dining = rooms.find(r => r.id === 'dining').stand;
+    const kitchen = rooms.find(r => r.id === 'kitchen').stand;
+    for (const [a, p, b, q] of [
+      ['门厅', hall, '临水花廊', bower], ['门厅', hall, '看海露台', view],
+      ['门厅', hall, '观鸟平台', station(F.PK.nest)], ['门厅', hall, '平台长椅', station(159)],
+      ['码头', dock, '栈道转角', corner], ['栈道转角', corner, '看海露台', view],
+      ['看海露台', view, '临水花廊', bower], ['临水花廊', bower, '餐厅', dining],
+      ['看海露台', view, '厨房', kitchen],
+    ]) { walk(a + ' → ' + b, p, q); walk(b + ' → ' + a, q, p); }
     const G = F.GATEI, gd = [Math.cos(235 * Math.PI / 180), Math.sin(235 * Math.PI / 180)];
     const bridge = stand(G.c[0] - gd[0] * 10, G.c[1] - gd[1] * 10, 2), front = stand(...G.front, 2);
     const door = stand(G.door[0] - gd[0] * 0.9, G.door[1] - gd[1] * 0.9, 2), lu = G.c[0] - gd[1] * 1.6, lv = G.c[1] + gd[0] * 1.6;

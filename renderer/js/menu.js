@@ -93,7 +93,7 @@
     const econMenu = ec ? { label: '小鱼干 · 成长', hint: T(`${ec.fish} 条${PP.econ.unread() ? ' · 有信' : ''}`), sub: [
       { id: 'econ:bag', label: '背包（零食、收成、装扮）' }, { id: 'econ:shop', label: '商店' }, { id: 'econ:trip', label: '探险' },
       { id: 'econ:book', label: '图鉴 & 明信片' }, { id: 'econ:plant', label: '植物图鉴' }, { id: 'econ:mail', label: `信箱${PP.econ.unread() ? `（${PP.econ.unread()} 封新信）` : ''}` }, { id: 'econ:home', label: '布置小屋和浮岛' },
-      '-', { id: 'mode:isle', label: '去浮岛（种地、进小屋）' },
+      '-', { id: 'mode:isle', label: '去浮岛（逛城堡、走传送门）' }, { id:'coffee', label:'去晨雾咖啡角' },
     ] } : null;
     const viewMenu = { label: '显示', hint: T(PP.scene.active() ? `${modeName} · ${PP.SCENES[PP.scene.view()].name}` : modeName), sub: [
         ...modes, '-',
@@ -142,6 +142,7 @@
     const pomoOn = PP.F && PP.F.pomo.phase !== 'off';
     items.push(petsMenu, ...(econMenu ? [econMenu] : []),
       { id: curMode === 'isle' ? 'mode:band' : 'mode:isle', label: curMode === 'isle' ? '离开浮岛（回风景）' : '去我的浮岛' },
+      { id:'coffee', label:'去咖啡角', hint:curMode==='isle'?'K':'' },
       viewMenu,
       { id: 'pomo', label: pomoOn ? '停止番茄钟' : `开始番茄钟（${s.pomo.focus} 分钟）` },
       { id: 'settings', label: '设置…' },
@@ -158,6 +159,7 @@
     if (a === 'pet') { petCmd(G.all.find((p) => p.d.id === b), c); PP.save.soon(); syncTray(true); return; }
     if (a === 'rem') { s.rem[b] = +c; if (b === 'water') PP.F.lastWater = Date.now(); else PP.F.lastStretch = Date.now(); ui.toast(+c ? `${b === 'water' ? '喝水' : '站立'}提醒：每 ${c} 分钟` : `${b === 'water' ? '喝水' : '站立'}提醒已关闭`); PP.save.soon(); syncTray(true); return; }
     if (a === 'size') { s.size = +b; G.pets.forEach((p) => { p.y = G.ground; }); PP.save.soon(); syncTray(true); return; }
+    if (a === 'coffee') { PP.isle.questGo('coffee'); return; }
     if (a === 'mode') { if (PP.setView) { PP.setView({ mini: 'top', bar: 'in', house: 'house', isle: 'isle', band: 'band', full: 'band' }[b] || 'band'); return; } PP.setMode(b); return; }
     if (a === 'econ') { PP.econ.openPanel(b); return; }
     if (a === 'isle') { PP.isle && PP.isle.cmd(b, c, id.split(':')[3]); return; }
@@ -255,10 +257,15 @@
   };
   window.addEventListener('mousedown', () => { PP.lastUse = performance.now(); }, true);
   window.addEventListener('wheel', () => { PP.lastUse = performance.now(); }, { capture: true, passive: true });
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if (PP.panic()) e.preventDefault(); escT = 0; } }, true);
+  // 手册、选种等有明确取消动作的弹窗先收起，避免把整座岛切回桌面。
+  const dismissPrompt=()=>{
+    if(!document.querySelector('.routebook,.seedpick,.coffee-book'))return false;
+    PP.hud.close();return true;
+  };
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if(dismissPrompt()){e.preventDefault();e.stopImmediatePropagation();escT=0;return;} if (PP.panic()) e.preventDefault(); escT = 0; } }, true);
   if (api && api.onHotkey) api.onHotkey((k) => {
     if (k === 'escTap') { PP.lastEscTap = performance.now(); if (document.hasFocus()) { if (PP.lookLostRecently && PP.lookLostRecently()) PP.panic(); return; } /* 窗口没拿到键盘焦点，但你刚刚还在点它（15 秒内）：单按一下也收起来 */ if (performance.now() - (PP.lastUse || -1e9) < 15000) { escT = 0; PP.panic(); return; } const t = performance.now(); if (t - escT < 450) { escT = 0; PP.panic(); } else escT = t; return; }
-    if (k === 'exitFull') { PP.panic() || (PP.exitFull && PP.exitFull()); return; }
+    if (k === 'exitFull') { dismissPrompt() || PP.panic() || (PP.exitFull && PP.exitFull()); return; }
     else PP.toggleAll(k === 'summon' ? 'summon' : null);
   });
 

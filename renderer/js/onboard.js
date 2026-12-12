@@ -42,7 +42,7 @@
       show(`<b>${esc(pet ? pet.name : '它')}现在是你的伙伴了！</b><br>它会一直陪着你。试试：鼠标在它身上来回蹭蹭（摸摸）、按住拖着它走、双击它。`, '<div class="row"><button class="primary small" data-g="next">知道了，下一步</button></div>');
     } else if (step === 3) {
       target = pet;
-      show(`<b>它的新家在浮岛</b><br>浮岛里有菜园、厨房、卧室……它会在家里过日子。右键它或者左下角的爪子，能打开所有功能（番茄钟、提醒、商店、地图）。`, '<div class="row"><button class="primary small" data-g="castle">带我去浮岛看看</button><button class="small" data-g="close">以后再说</button></div>');
+      show(`<b>它的新家在浮岛</b><br>城堡里有厨房、卧室和花房。想种菜、收麦、摘果或照顾动物，就到传送门选「田园生活」。右键它或者左下角的爪子，能打开所有功能（番茄钟、提醒、商店、地图）。`, '<div class="row"><button class="primary small" data-g="castle">带我去浮岛看看</button><button class="small" data-g="close">以后再说</button></div>');
     }
   }
   function finish(skipped) { F().onboard = 9; PP.save.soon(); clearInterval(timer); timer = 0; if (card) { card.remove(); card = null; } target = null; PP.refreshInteractive && PP.refreshInteractive(); if (skipped) PP.ui.toast('好的，有需要可以右键动物或者点左下角的爪子', 2.5); }

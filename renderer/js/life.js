@@ -153,6 +153,8 @@
   dish('salad', { name: '田园沙拉', icon: 'leaf', need: { cabbage: 1, tomato: 1, radish: 1 }, hunger: 35, thirst: 20, xp: 70, trip: 'seed', desc: '三种菜拌在一起，清清爽爽' });
   dish('grilledfish', { name: '烤鱼', icon: 'fish', need: { fish: 4 }, hunger: 60, xp: 90, trip: 'fish', desc: '用 4 条小鱼干烤的，香喷喷' });
   dish('fishsoup', { name: '奶白鱼汤', icon: 'bowl', need: { fish: 3, cabbage: 1 }, hunger: 45, thirst: 30, xp: 85, trip: 'luck', desc: '熬得奶白奶白的' });
+  dish('milkbread', { name: '牧场牛奶面包', icon: 'bread', need: { breadflour: 1, freshmilk: 1 }, hunger: 50, xp: 115, aff: 4, trip: 'xp', desc: '风车磨出的麦粉，揉进牧场的牛奶，烤成松软的小餐包' });
+  dish('fruitcup', { name: '桃梨蜜盏', icon: 'apple', need: { peach: 1, pear: 1, honeyjar: 1 }, hunger: 25, thirst: 40, xp: 120, aff: 5, trip: 'luck', desc: '熟桃、脆梨切成小瓣，浇一圈花蜜' });
   dish('pancake', { name: '蜂蜜松饼', icon: 'bread', need: { wheat: 2, henegg: 1, honeyjar: 1 }, hunger: 55, xp: 130, aff: 2, trip: 'luck', desc: '一层层叠起来，淋上自己岛上的蜂蜜' });
   dish('onigiri', { name: '饭团', icon: 'bread', need: { rice: 2, fish: 1 }, hunger: 50, xp: 75, trip: 'souv', desc: '最适合带出门的便当' });
   dish('pumpkinpie', { name: '南瓜派', icon: 'cake', need: { pumpkin: 1, henegg: 1, wheat: 1 }, hunger: 60, xp: 150, aff: 3, trip: 'xp', desc: '秋天限定的大餐' });
@@ -185,6 +187,7 @@
 
   // ---------- 工作间：用收成做东西 ----------
   const CRAFT = [
+    { id: 'beanie', need: { combedwool: 2 }, desc: '梳齐两束牧场羊毛，捻成线，给伙伴织一顶暖帽' },
     { id: 'straw', need: { wheat: 4 }, desc: '用麦秆编一顶草帽' },
     { id: 'wreath', need: { tulip: 2, rose: 1 }, desc: '郁金香和玫瑰编的花环' },
     { id: 'hay', need: { wheat: 3, rice: 2 }, desc: '晒干的麦秆和稻草堆成垛' },
@@ -300,7 +303,7 @@
   }
   function ghHtml(open) {
     const e = L0(); ghTick();
-    let h = `<div class="sec">花房</div><p class="muted">四个大花盆专门种带回来的稀有植物。要：浇水（管 12 小时）、把暖气阀门调到它喜欢的温度、开花以后授粉（蜂箱的蜜蜂会飞进来，也可以让它帮忙），然后结出花和种子。</p>`;
+    let h = `<div class="sec">花房</div><p class="muted">四个大花盆专门种带回来的稀有植物。要：浇水（管 12 小时）、把暖气阀门调到它喜欢的温度、开花以后授粉（花园里的野蜂会飞进来，也可以让它帮忙），然后结出花和种子。</p>`;
     h += `<div class="row"><span class="lab">暖气阀门</span>${TEMPS.map(([k, n]) => `<button class="chip ${e.gh.temp === k ? 'on' : ''}" data-ghtemp="${k}">${n}</button>`).join('')}</div><div class="pots">`;
     e.gh.pots.forEach((pt, i) => {
       if (!pt) { const seeds = RARE_IDS.filter((k) => EC.has('r_' + k)); h += `<div class="pot"><b>花盆 ${i + 1}</b><small class="muted">空着</small>${seeds.length ? seeds.map((k) => `<button class="small" data-ghsow="${i}:${k}">种${esc(PL[k].name)}（${E().bag['r_' + k]}）</button>`).join('') : '<small class="muted">还没有稀有种子：去探险，或者在风景里散步</small>'}</div>`; return; }

@@ -1,0 +1,2 @@
+# PNG packaged for offline use. Keep base64 payloads out of code diffs.
+renderer/art/vistas/*.js binary linguist-generated=true

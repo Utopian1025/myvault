@@ -19,13 +19,17 @@
     closePanel() { if (panelEl) { panelEl.remove(); panelEl = null; anims = []; PP.refreshInteractive(); } },
 
     toast(text, kind = 'info') {
+      // 进入三维场景后给字幕留一行，连续触发刷新内容。小窗也不叠出画面。
+      const seconds=typeof kind==='number'?U.clamp(kind,.75,5):0;
+      if(seconds)kind='info';
+      if(G.isle)root.querySelectorAll('.toast').forEach(t=>t.remove());
       const el = $(`<div class="toast ${kind}">${kind === 'egg' ? '<b>★</b> ' : kind === 'gift' ? '<b>♥</b> ' : ''}${esc(text)}</div>`);
       root.appendChild(el);
       const olds = root.querySelectorAll('.toast'); if (olds.length > 4) olds[0].remove();
       const all = root.querySelectorAll('.toast');
       all.forEach((t, i) => (t.style.transform = `translate(-50%, ${(all.length - 1 - i) * 34}px)`));
       // 短一点：一般 2 秒，彩蛋 / 礼物 3.5 秒；不接鼠标，不会挡操作
-      const dur = kind === 'egg' || kind === 'gift' ? 3500 : 2000;
+      const dur = seconds?Math.round(seconds*1000):kind === 'egg' || kind === 'gift' ? 3500 : 2000;
       setTimeout(() => el.classList.add('out'), dur);
       setTimeout(() => el.remove(), dur + 400);
     },
@@ -484,6 +488,13 @@
   // ---------- 声音（WebAudio 合成，默认关闭） ----------
   let ac = null;
   PP.audio = {
+    coffee(verb,ms,iced=false){
+      PP.coffeeSound?.stop();
+      if(!G.save.settings.sound||G.save.settings.quiet||PP.sleepTime?.())return;
+      PP.audio.unlock();
+      if(ac?.state==='suspended')ac.resume().catch(()=>{});
+      PP.coffeeSound?.play(ac,verb,ms,iced);
+    },
     unlock() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } },
     chirp(p) {
       if (PP.sleepTime && PP.sleepTime()) return;

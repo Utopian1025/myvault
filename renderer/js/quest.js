@@ -7,8 +7,8 @@
     { k: 'rare', n: [1, 1], t: () => '钓到一条稀有的鱼（★★★ 以上）', who: '图鉴收藏家', fish: 15, gift: 'tuna' },
     { k: 'harvest', n: [1, 2], t: (n) => `收获 ${n} 次菜`, who: '隔壁岛的厨师', fish: 6 },
     { k: 'water', n: [3, 5], t: (n) => `给菜浇 ${n} 次水`, who: '种子铺老板', fish: 4, gift: 's_carrot' },
-    { k: 'egg', n: [1, 2], t: (n) => `去鸟巢捡 ${n} 个蛋`, who: '面包店', fish: 5 },
-    { k: 'honey', n: [1, 1], t: () => '去蜂箱收一罐蜂蜜', who: '茶馆', fish: 6 },
+    { k: 'egg', n: [1, 2], t: (n) => `去向阳牧场捡 ${n} 个蛋`, who: '面包店', fish: 5 },
+    { k: 'honey', n: [1, 1], t: () => '去花蜜果园收一罐蜂蜜', who: '茶馆', fish: 6 },
     { k: 'cook', n: [1, 1], t: () => '在小屋厨房做一次饭', who: '美食杂志', fish: 5 },
     { k: 'feed', n: [1, 2], t: (n) => `亲手喂伙伴吃 ${n} 次东西`, who: '松鼠邮差', fish: 3, gift: 'biscuit' },
     { k: 'pat', n: [3, 6], t: (n) => `摸摸小伙伴 ${n} 次`, who: '你的小伙伴们', fish: 3 },
@@ -32,7 +32,7 @@
   /* 新手任务：一步一步带你认识玩法（喂 → 种 → 摸 → 探险），每步给经验，做完正好能出门 */
   const STARTER = [
     { k: 'feed', n: 1, t: '亲手喂伙伴一次（背包里有饼干）', go: 'feed' },
-    { k: 'plant', n: 1, t: '在浮岛菜地种下一颗种子（背包里有胡萝卜种子）', go: 'water' },
+    { k: 'plant', n: 1, t: '通过传送门，在四季菜园种一颗种子', go: 'plant' },
     { k: 'pat', n: 3, t: '摸摸伙伴 3 次（鼠标在它身上来回蹭）', go: 'pat' },
     { k: 'trip', n: 1, t: '派伙伴出门探险一次（「出门玩 → 探险」）', go: 'trip' },
   ];
@@ -58,13 +58,13 @@
         if (q.done) continue;
         const hit = q.k === kind || (q.k === 'rare' && kind === 'fish' && data && data.rare >= 3);
         if (!hit) continue;
-        q.got++; if (q.got >= q.n) { q.done = true; PP.ui.toast(`委托完成：${meta(q.k).t(q.n)}（去「成长 → 出门玩 → 委托」领奖励）`, 'gift'); PP.econ.badge && PP.econ.badge(); }
+        q.got=Math.min(q.n,q.got+(kind==='egg'&&data?.count===2?2:1)); if (q.got >= q.n) { q.done = true; PP.ui.toast(`委托完成：${meta(q.k).t(q.n)}（去「成长 → 出门玩 → 委托」领奖励）`, 'gift'); PP.econ.badge && PP.econ.badge(); }
       }
       PP.save && PP.save.soon && PP.save.soon();
     } catch (e) {}
   }
   const todo = () => { try { return list().filter((q) => q.done && !q.claimed).length; } catch (e) { return 0; } };
-  const GO = { fish: '带我去钓鱼', rare: '带我去钓鱼', harvest: '带我去菜地', water: '带我去菜地', egg: '带我去鸟巢', honey: '带我去蜂箱', cook: '带我去厨房', pat: '怎么摸？', feed: '怎么喂？' };
+  const GO = { fish: '带我去钓鱼', rare: '带我去钓鱼', plant:'去四季菜园', harvest:'去四季菜园', water:'去四季菜园', egg:'去向阳牧场', honey:'去花蜜果园', cook: '带我去厨房', pat: '怎么摸？', feed: '怎么喂？' };
   function html() {
     const L = list();
     return `${starterHtml()}<div class="sec">今天的委托</div><p class="muted">每天早上换三张新的。做完点「领取」。</p>${L.map((q, i) => { const m = meta(q.k); return `<div class="quest ${q.done ? 'done' : ''} ${q.claimed ? 'claimed' : ''}"><b>${m.t(q.n)}</b><small>来自 ${m.who} · 奖励 ${m.fish} 小鱼干${m.gift && PP.econ.ITEMS[m.gift] ? ' + ' + PP.econ.ITEMS[m.gift].name : ''}</small><div class="xpbar"><i style="width:${Math.min(100, (q.got / q.n) * 100)}%"></i></div><span>${Math.min(q.got, q.n)}/${q.n}</span>${q.claimed ? '<i class="ok">已领取</i>' : q.done ? `<button class="small primary" data-claim="${i}">领取</button>` : `<button class="small" data-qgo="${q.k}">${GO[q.k] || '带我去'}</button>`}</div>`; }).join('')}`;

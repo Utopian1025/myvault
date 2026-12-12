@@ -56,7 +56,8 @@ async function check() {
   const ok = results.filter((m) => m && m.version);
   if (!ok.length) { state.status = 'error'; state.error = '连不上更新服务器（稍后会自动再试）'; notify(state); return state; }
   ok.sort((a, b) => cmp(b.version, a.version));
-  const m = process.platform === 'darwin' ? ok.find(v => v.mac && (!v.mac.arch || v.mac.arch === process.arch || v.mac.arch === 'universal')) : ok[0];
+  const m = process.platform === 'darwin' ? ok.map(v => ({...v, mac:v.macByArch?.[process.arch] || v.mac}))
+    .find(v => v.mac && (!v.mac.arch || v.mac.arch === process.arch || v.mac.arch === 'universal')) : ok[0];
   if (!m) { state.latest = null; state.status = 'latest'; notify(state); return state; }
   // 已经在下载 / 已经下好了同一个版本：别退回“发现新版”，不然会又从头下一遍
   const same = state.latest && state.latest.version === m.version;

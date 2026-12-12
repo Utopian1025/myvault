@@ -23,7 +23,7 @@ async function runPortalEdges(page) {
 }
 async function runPortalRegression(page) {
   await page.evaluate(() => { window.requestAnimationFrame=()=>0; PP.G.save.settings.fpMouse=false; PP.G.save.settings.fpSpeed=1; PP.setView('isle'); PP.isle.fpStart(); });
-  const boundary = await runPortalEdges(page), ids = await page.evaluate(() => PP.DEST.LIST), report = [];
+  const boundary = await runPortalEdges(page), ids = process.env.DESKTOPIA_PORTAL_TEST?.split(',')||await page.evaluate(() => PP.DEST.LIST), report = [];
   for (const id of ids) {
     const pair=[];
     for (const back of [false,true]) {
@@ -37,6 +37,9 @@ async function runPortalRegression(page) {
         f.keys.clear(); f.keys.add('f'); f.keys.add('run'); D.doorPush(back); D.doorWalk();
       },{id,back});
       await page.waitForFunction(() => {const s=PP.isle.fpDebug.portalStatus();if(s.error)throw Error(s.error);return s.ready;},null,{timeout:120000,polling:100});
+      const preparation=await page.evaluate(()=>PP.isle.fpDebug.portalStatus());
+      if(preparation.fallback)throw Error(id+' 后台建模失败 '+preparation.fallback);
+      if(!back&&!preparation.background&&process.env.DESKTOPIA_ASSERT_WORKER)throw Error(id+' 没有使用后台线程');
       await page.waitForTimeout(750);
       const row=await page.evaluate(({id,back}) => {
         const D=PP.isle.fpDebug,f=PP.isle.fpState(),from=PP.isle.dest(),target=back?null:id,a=D.portalFrame(from),b=D.portalFrame(target),yaw=f.yaw,pitch=f.pitch;
@@ -52,14 +55,14 @@ async function runPortalRegression(page) {
         check(D.portalStatus().cached<=2,'场景缓存超过两份'); f.keys.clear();
         return{back,speed:back?2.5:1,hz:back?20:60,frames,maxTickMs:Math.round(maxTick*100)/100,arrival,end:{...f.q},cached:D.portalStatus().cached};
       },{id,back});
-      pair.push(row);
+      pair.push({...row,worker:preparation.background});
     }
     report.push({id,passed:true,pair,...(id===ids[0]?{boundary}:{})});
   }
   return report;
 }
 module.exports={runPortalRegression,runPortalEdges};
-if(require.main===module)runPlaytest(runPortalRegression).catch(e=>{console.error(e);process.exitCode=1;});
+if(require.main===module)runPlaytest(runPortalRegression,{nativeGPU:process.env.DESKTOPIA_GPU==='1'}).catch(e=>{console.error(e);process.exitCode=1;});
 
 
 

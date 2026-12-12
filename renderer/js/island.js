@@ -6,10 +6,9 @@
   const PP = (window.PP = window.PP || {});
   const U = PP.U, G = PP.G, A = PP.ACTIONS, g3 = PP.g3, F = PP.FORT, FURN = PP.FURN;
   FURN.setScale(F.FS);
-  const { Z, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, NEST, GPOTS, PK, CEN, ROOMS, RM } = F;
+  const { Z, POOL, FISH, BOB, MAILB, TAP, LAMPS, SLOTS, NEST, GPOTS, PK, CEN, ROOMS, RM } = F;
   const SLOT_NAME = ['田边', '信箱旁', '花房门口', '池子东边', '池子西边', '池子前面'];
   const S = () => G.save.settings, E = () => PP.econ.E();
-  let beeBoost = 0;
   let fedit = false, fsel = -1, fdrag = null, fbar = null, cbar = null;
   let fp = null; // 第一人称
   let focus = null; // 详细视图：只看一个房间（房间 id），镜头推近、别的都不画
@@ -47,7 +46,7 @@
     if (bndC && bndC.key === key) return bndC;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const P = extPos;
     for (let i = 0; i < P.length; i += 3) { const du = P[i] - CEN[0], dv = P[i + 1] - CEN[1], ru = du * k.c - dv * k.s + CEN[0], rv = du * k.s + dv * k.c + CEN[1], X = 2 * (ru - rv), Y = (ru + rv) * k.A - P[i + 2] * k.B; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
-    y0 -= 26; // 上面留点地方（热气球、烟）
+    y0 -= 13; y1 += 8; // 给树梢、烟和下垂的细根都留出画幅。
     return (bndC = { key, IW: Math.ceil(x1 - x0 + 8), IH: Math.ceil(y1 - y0 + 4), org: [-x0 + 4, -y0 + 2] });
   }
   function want() { const s = G.save && S(); return !!(s && s.mode === 'mini' && s.isle && !s.taskbar); }
@@ -134,7 +133,13 @@
   function safeB() { let b = G.H - (document.body.classList.contains('web') ? 44 : 0); try { const sc = window.screen; if (sc && sc.availHeight) { const v = (sc.availTop || 0) + sc.availHeight - (window.screenY || 0); if (v > 200 && v < b) b = v; } } catch (e) {} return b; }
   PP.safeB = safeB;
   // 缩放不再被屏幕大小卡住：放大到比屏幕还大时，浮岛框伸出屏幕外，只渲染看得见的那一块（像放大镜），拖动空白处平移
-  const ZMIN = 1.4, ZMAX = 18, Z0 = 3, zoomOf = () => U.clamp(+(G.save && S().isleZ) || Z0, ZMIN, ZMAX);
+  const ZMIN = 1.4, ZMAX = 18, Z0 = 3;
+  function zoomOf(){
+    const chosen=+(G.save&&S().isleZ);
+    if(chosen || focus)return U.clamp(chosen||Z0,ZMIN,ZMAX);
+    // 新存档优先看见完整浮岛，手动缩放与平移仍按玩家保存的数值。
+    return U.clamp(Math.min(Z0,(G.W-8)/IWf(),(safeB()-8)/IHf()),ZMIN,ZMAX);
+  }
   function layout() {
     if (!extPos) ensureExt();
     const u = zoomOf() * focusK(), w = Math.round(IWf() * u), h = Math.round(IHf() * u), pos = G.save && S().islePos, sb = safeB();
@@ -175,7 +180,7 @@
       const z = q.z != null ? q.z : Z[q.lv || 1];
       const human = PP.SPR.HUMAN && PP.SPR.HUMAN.has(p.d.species);
       if (PP.PET3DM) { /* 0.42 真正的 3D 模型：面朝它走的方向（停下来就保持最后的朝向；刚开始按它在画面上朝左还是朝右） */ const pv = p._3dPrev, du = pv ? q.u - pv[0] : 0, dv = pv ? q.v - pv[1] : 0; if (Math.hypot(du, dv) > 0.01) p._3dYaw = Math.atan2(dv, du); else if (p._3dYaw == null) p._3dYaw = Math.atan2(right[1], right[0]) + (p.facing < 0 ? Math.PI : 0); p._3dPrev = [q.u, q.v];
-        const SPc = PP.PET3DM.SP[p.d.species] || {}, plan = human ? 'upright' : SPc.plan || 'quad', hgt = PH * (plan === 'upright' ? 0.95 : plan === 'round' ? 0.5 : plan === 'bird' ? 0.6 : plan === 'octo' ? 0.6 : 0.78) * (p.scale3d || 1); try { PP.PET3DM.put(dm, p, q.u, q.v, z, p._3dYaw, hgt); p._3d = true; } catch (e) { console.error(e); } continue; }
+        const SPc = PP.PET3DM.SP[p.d.species] || {}, plan = human ? 'upright' : SPc.plan || 'quad', hgt = PH * (plan === 'upright' ? 0.95 : plan === 'round' ? 0.5 : plan === 'bird' ? 0.6 : plan === 'octo' ? 0.6 : 0.78) * (p.scale3d || (!destId() && PP.PET3DM.homeScale?.(p.d.species)) || 1); try { PP.PET3DM.put(dm, p, q.u, q.v, z, p._3dYaw, hgt); p._3d = true; } catch (e) { console.error(e); } continue; }
       // 仅旧的像素浮雕需要逐帧绘制精灵，原生模型直接读取角色状态。
       const k = (PH / (human ? 37 : 28)) / ZK3 * (p.scale3d || 1), bv = p._backView;
       try { p._backView = !!me; PP.PET3D.put(dm, p.frameBuf(), [q.u, q.v, z], right, toward, k); p._3d = true; }
@@ -242,7 +247,7 @@
   function sync() {
     const w = want();
     document.body.classList.toggle('isle', !!w);
-    if (w && !G.isle) { G.isle = {}; cut = null; migrateFurn(); layout(); fit(true); for (const ms of [250, 700, 1500]) setTimeout(() => { if (G.isle) fit(false); }, ms); }
+    if (w && !G.isle) { PP.HORIZON?.prepare(destId()); G.isle = {}; cut = null; migrateFurn(); layout(); fit(true); for (const ms of [250, 700, 1500]) setTimeout(() => { if (G.isle) fit(false); }, ms); }
     else if (!w && G.isle) { if (fp) { lookFree(); fp = null; PP.fpOn = false; if (fpBarEl) { fpBarEl.remove(); fpBarEl = null; } if (hotEl) { hotEl.remove(); hotEl = null; } document.body.classList.remove('fpon'); } G.isle = null; cut = null; focus = null; fbC = null; cBar(); for (const p of G.all) { p.isleSpot = null; p.ip = null; p.iw = null; p.lane = null; p.fishing = null; p.isleLv = 0; p.tool = null; p.isleHide = false; } document.body.style.cursor = 'default'; if (petBarEl) { petBarEl.remove(); petBarEl = null; petBarK = ''; } PP.syncPets && PP.syncPets(); window.dispatchEvent(new Event('resize')); }
   }
   function fit(moveIn) {
@@ -286,16 +291,32 @@
   window.addEventListener('wheel', (e) => { if (!G.isle || !L || !hover) return; if (e.target && e.target.closest && e.target.closest('.panel,.menu,.orb-pop,.hud,.cutbar,.furnbar,.rtags')) return; e.preventDefault(); const dy = U.clamp(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, -240, 240); setZoom(zoomOf() * Math.exp(-dy * 0.0011), true, e.clientX, e.clientY); }, { passive: false });
 
   // ---------- 3D 场景 ----------
-  function farmKey() { return PLOTS.map((_, i) => { const inf = PP.econ.plotInfo(i); return inf ? inf.crop + inf.stage + ((E().farm[i].water || 0) > 0 ? 'w' : '') : '-'; }).join(','); }
   const potList = () => [0, 1, 2, 3].map((i) => { const f = PP.LIFE && PP.LIFE.potInfo(i); return f ? { id: f.id, stage: f.stage, wet: f.wet } : null; });
-  const eggOut = () => fort().egg !== today() && new Date().getHours() >= 6;
-  function opts(c) { const e = E(); return { eco: PP.ECO ? PP.ECO.snap() : null, cut: c, focus: c ? focus : null, season: season(), snow: snowy(), deco: e.isleDeco, tripping: tripping(), farm: PLOTS.map((_, i) => { const inf = PP.econ.plotInfo(i); return inf ? { crop: inf.crop, stage: inf.stage, wet: (e.farm[i].water || 0) > 0 } : null; }), finishes: e.finishes, furn: FURN.layout(e), skip: fdrag ? fdrag.i : undefined, pinkBed: !!(e.room || {}).bed, egg: eggOut(), pots: potList() }; }
-  function baseKey() { const e = E(); return [PP.ECO ? PP.ECO.key() : '', season(), snowy() ? 1 : 0, (e.isleDeco || []).join(','), farmKey(), tripping() ? 1 : 0, JSON.stringify(FURN.layout(e)), fdrag ? fdrag.i : '', eggOut() ? 1 : 0, JSON.stringify(potList()), dirtyK].join('|'); }
+  function opts(c) { const e = E(); return { eco: PP.ECO ? PP.ECO.snap() : null, cut: c, focus: c ? focus : null, season: season(), snow: snowy(), deco: e.isleDeco, tripping: tripping(), finishes: e.finishes, furn: FURN.layout(e), skip: fdrag ? fdrag.i : undefined, pinkBed: !!(e.room || {}).bed, pots: potList() }; }
+  function baseKey() { const e = E(); return [PP.ECO ? PP.ECO.key() : '', season(), snowy() ? 1 : 0, (e.isleDeco || []).join(','), tripping() ? 1 : 0, JSON.stringify(FURN.layout(e)), fdrag ? fdrag.i : '', JSON.stringify(potList()), dirtyK].join('|'); }
   // 外部的轮廓（算画框用）：只在季节、摆设变了的时候重算一次
+  let stagedHome=null;
   function ensureExt() {
     if (!G.save || !PP.econ) return;
     const k = [season(), snowy() ? 1 : 0, tripping() ? 1 : 0].join('|'); if (extPos && extKey === k) return;
-    const m = F.build(opts(null)), pos = m.p.filter((_, i) => i % 9 < 3);
+    const m = F.build(opts(null)), pos = [];
+    // 旧版为求边界重复建模并只检查每个三角形的第一个点。
+    // 每格保留最高和最低的点，旋转时只需投影外包络。
+    if (!destId() && cut==null) stagedHome={key:sceneKey(),mesh:m};
+    const lo=new Float32Array(65536),hi=new Float32Array(65536);
+    lo.fill(Infinity);hi.fill(-Infinity);
+    const p=m.p;
+    for(let i=0;i<p.length;i+=3){
+      const x=Math.round(p[i])+96,y=Math.round(p[i+1])+96,z=p[i+2];
+      if(x<0||x>=256||y<0||y>=256){pos.push(p[i],p[i+1],z);continue;}
+      const index=x+256*y;
+      if(z<lo[index])lo[index]=z;
+      if(z>hi[index])hi[index]=z;
+    }
+    for(let i=0;i<lo.length;i++)if(lo[i]!==Infinity){
+      const u=(i&255)-96,v=(i>>8)-96;
+      pos.push(u,v,lo[i],u,v,hi[i]);
+    }
     for (const [u, v] of F.WING_ROOTS) pos.push(u + (u < 20 ? -14 : 14), v - 4, Z[2] + 32, u + (u < 20 ? -12 : 12), v - 3, Z[2] - 8);
     extPos = pos; extKey = k; bndC = null;
   }
@@ -305,31 +326,59 @@
   // 只保留当前场景和门另一头。靠近门时先备好模型、显存和体素，跨门的那一帧只交换引用。
   let portalOther = null;
   function portalBuild(entry) {
-    if (!entry.cpu) {
-      entry.cpu = entry.id ? PP.DEST.build(entry.id, {season:season(), snow:snowy()}) : F.build(opts(null));
-      entry.gpu = g3.upload(entry.cpu);
-    }
-    if (!entry.vox && !entry.builder) entry.builder = voxStart(entry.cpu, entry.id);
+    if (!entry.cpu)entry.cpu=entry.id?PP.DEST.build(entry.id,{season:season(),snow:snowy()}):F.build(opts(null));
+    if (!entry.gpu)entry.gpu=g3.upload(entry.cpu);
+    if (!entry.vox && !entry.builder) entry.builder = voxStart(entry.cpu,entry.id);
   }
   function portalPump(entry) {
-    if (portalOther !== entry || entry.ready) return;
+    if (portalOther !== entry || entry.ready || entry.stop) return;
     try {
       if (entry.key !== sceneKey(entry.id, true)) { portalPrepare(entry.id); return; }
-      portalBuild(entry); voxStep(entry.builder, 5);
-      if (entry.builder.res) { entry.vox = entry.builder.res; entry.builder = null; entry.ready = true; }
-      else setTimeout(() => portalPump(entry), 16);
+      if(entry.id && !entry.cpu && !entry.tried && PP.GATE_BUILDER){
+        entry.tried=true;
+        const fail=err=>{
+          if(portalOther!==entry||entry.ready)return;
+          entry.stop=null;entry.fallback=String(err);
+          console.warn('使用兼容方式准备目的地',err);
+          setTimeout(()=>portalPump(entry),0);
+        };
+        entry.stop=PP.GATE_BUILDER.start({id:entry.id,season:season(),snow:snowy()},
+          {voxStart,fillVox,VX,VZ,MAT_SKIP},data=>{
+            entry.stop=null;
+            if(portalOther!==entry||entry.ready)return;
+            if(entry.key!==sceneKey(entry.id,true)){portalPrepare(entry.id);return;}
+            try{
+              const cpu=Object.assign(new g3.Mesh(),data.mesh);
+              PP.DEST.restoreTrees(entry.id,data.trees);
+              entry.cpu=cpu;
+              entry.builder={m:cpu,t:cpu.p.length,V:{...data.grid,m:cpu},stamped:true,res:null};
+              entry.background={modelMs:data.modelMs,collisionMs:data.collisionMs};
+              setTimeout(()=>portalPump(entry),0);
+            }catch(e){fail(e);}
+          },fail);
+        if(entry.stop)return;
+      }
+      const uploaded=!!entry.gpu;
+      portalBuild(entry);
+      if(!uploaded){setTimeout(()=>portalPump(entry),12);return;}
+      voxStep(entry.builder, 4);
+      if (entry.builder.res) { entry.vox=entry.builder.res;entry.builder=null;entry.ready=true; }
+      else setTimeout(() => portalPump(entry), 12);
     } catch (err) { entry.error = String(err); console.warn('门后场景准备失败', err); }
   }
   function portalPrepare(id, immediate = false) {
     id = id || null;
+    PP.HORIZON?.prepare(id);
+    if(id)PP.CHART.plate(id);
     const key = sceneKey(id, true);
     if (!portalOther || portalOther.id !== id || portalOther.key !== key) {
+      portalOther?.stop?.();
       if (portalOther && portalOther.gpu) g3.release(portalOther.gpu);
       portalOther = {id, key, ready:false};
     }
     const entry = portalOther;
     if (!entry.ready) {
-      if (immediate) { portalBuild(entry); voxStep(entry.builder, null); entry.vox = entry.builder.res; entry.builder = null; entry.ready = true; }
+      if (immediate) { entry.stop?.();entry.stop=null;portalBuild(entry); voxStep(entry.builder, null); entry.vox = entry.builder.res; entry.builder = null; entry.ready = true; }
       else if (!entry.started) { entry.started = true; setTimeout(() => portalPump(entry), 0); }
     }
     return entry;
@@ -339,7 +388,9 @@
     const key = sceneKey(); // 详细视图：边转边换（每 15° 重算一次哪几面墙朝着你）
     const s = meshes.main;
     if (s && s.key === key) return s;
-    const m = destId() ? PP.DEST.build(destId(), { season: season(), snow: snowy() }) : F.build(opts(cutO()));
+    const prepared=stagedHome;
+    stagedHome=null;
+    const m = prepared?.key===key ? prepared.mesh : destId() ? PP.DEST.build(destId(), { season: season(), snow: snowy() }) : F.build(opts(cutO()));
     const r = (meshes.main = { key, gpu: g3.upload(m, s && s.gpu), cpu: m }); // cpu：第一人称拿它当碰撞（看得见的才挡）
     return r;
   }
@@ -358,18 +409,71 @@
   function lightOn(i) { const r = F.ROOMS[i], a = autoLight(r), sw = (E().lightSw || {})[r.id]; if (sw && sw.base === a) return sw.on; if (sw) delete E().lightSw[r.id]; return a; }
   function toggleLight(i) { const e = E(), r = F.ROOMS[i], a = autoLight(r), now = lightOn(i); e.lightSw = e.lightSw || {}; e.lightSw[r.id] = { on: !now, base: a }; PP.save.soon(); if (PP.audio && PP.audio.sfx) try { PP.audio.sfx('click'); } catch (x) {} PP.ui.toast((now ? '关灯了' : '开灯了') + '：' + r.nm, 1.2); }
   function lightState() { const now = performance.now(), dt = Math.min(0.2, (now - (lightT || now)) / 1000); lightT = now; const B = F.lightBoxes(); for (let i = 0; i < B.length; i++) { const tg = lightOn(i) ? 1 : 0, c = lightK[i] == null ? tg : lightK[i]; lightK[i] = c + (tg - c) * Math.min(1, dt * 5); } return lightK; }
-  function rlights() { if (destId()) return []; const K = lightState(), B = F.lightBoxes(), dayK = phase() === 'night' ? 1 : phase() === 'day' ? 0.4 : 0.75, out = [], bounce = phase() === 'day' ? 0.36 : phase() === 'night' ? 0 : 0.2; /* 白天屋里有从窗户进来的暖光（原神的室内是暖的，不是阴影里的灰蓝） */ for (let i = 0; i < B.length; i++) { const k = Math.max(K[i] * dayK, bounce); out.push({ a: B[i].a, b: B[i].b, k }); /* 关着的灯也传：着色器靠这些范围判断「屋里」（屋里不长苔） */ } return out.slice(0, 40); }
+  function rlights() {
+    if (destId()) {
+      const room=PP.DEST.workroom(destId());
+      return room ? [{...room,k:(phase()==='day'?.39:phase()==='night'?.82:.61)*room.cover}] : [];
+    }
+    const K = lightState(), B = F.lightBoxes(), dayK = phase() === 'night' ? 1 : phase() === 'day' ? 0.4 : 0.75, out = [], bounce = phase() === 'day' ? 0.36 : phase() === 'night' ? 0 : 0.2; /* 白天屋里有从窗户进来的暖光（原神的室内是暖的，不是阴影里的灰蓝） */ for (let i = 0; i < B.length; i++) { const k = Math.max(K[i] * dayK, bounce); out.push({ a: B[i].a, b: B[i].b, height:B[i].lampZ, k }); /* 关着的灯也传：着色器靠这些范围判断「屋里」（屋里不长苔） */ } return out.slice(0, 40); }
+  function sceneBulbs(lit) {
+    const id=destId(),out=[];
+    const power=.11+.98*lit;
+    if(id){
+      const off=lampMask(),room=PP.DEST.workroom(id);
+      if(room)out.push([...room.bulb,.65+.95*lit]);
+      PP.DEST.lamps(id).forEach(([u,v],i)=>out.push([u,v,PP.DEST.surfZ(id,u,v)+3.7,(off&(1<<i))?0:power]));
+      return out;
+    }
+    const switches=E().fixtures||{};
+    for(const a of Object.values(F.outdoorFixtures)){
+      if(a.kind==='flowers'||(cut!=null&&a.lv>cut))continue;
+      out.push([a.u,a.v,a.z,switches[a.id]?0:power*(a.kind==='street'?1.65:1.)]);
+    }
+    // 水下遗物只在尚未取走时反光。
+    for(const r of F.RELICS||[]){
+      if(!Number.isFinite(r.z))continue;
+      out.push([r.u,r.v,r.z+1.55,E().relics?.[r.id]?0:-.62]);
+    }
+    if(PP.CITY?.lights)out.push(...PP.CITY.lights);
+    return out;
+  }
   function lightOpts() {
     const ph = phase(), fx = wfx(), dim = Math.min(1, (fx.cloud || 0) * 0.5 + (fx.rain ? 0.35 : 0) + (fx.snow ? 0.25 : 0) + (fx.dark || 0));
     let sun = [1.02, 0.96, 0.86], sky = [0.58, 0.63, 0.74], gnd = [0.5, 0.47, 0.4], lit = 0, dir = [-0.55, 0.42, 0.72], top = [0.38, 0.62, 0.88], bot = [0.8, 0.9, 0.97]; /* 天空之城 / 原神的白天：很蓝很透的天、暖暖的太阳，阴影是带蓝的而不是灰的 */
-    if (ph === 'night') { sun = [0.26, 0.34, 0.62]; sky = [0.2, 0.27, 0.5]; gnd = [0.12, 0.14, 0.26]; lit = 1; dir = [0.4, 0.5, 0.7]; top = [0.04, 0.08, 0.24]; bot = [0.12, 0.2, 0.42]; }
+    if (ph === 'night') { sun = [.35,.43,.61]; sky = [.275,.366,.51]; gnd = [.185,.205,.275]; lit = 1; dir = [0.4, 0.5, 0.7]; top = [0.04, 0.08, 0.24]; bot = [0.12, 0.2, 0.42]; }
     else if (ph === 'dusk') { sun = [1.08, 0.6, 0.32]; sky = [0.48, 0.42, 0.62]; gnd = [0.36, 0.26, 0.3]; lit = 0.8; dir = [-0.8, 0.5, 0.36]; top = [0.3, 0.32, 0.64]; bot = [1.0, 0.66, 0.42]; }
     else if (ph === 'dawn') { sun = [1.04, 0.8, 0.66]; sky = [0.52, 0.54, 0.74]; gnd = [0.38, 0.32, 0.34]; lit = 0.3; dir = [0.2, 0.75, 0.42]; top = [0.42, 0.6, 0.9]; bot = [1.0, 0.8, 0.7]; }
     if (dim > 0) { sun = sun.map((x) => x * (1 - 0.7 * dim)); sky = sky.map((x, i) => x * (1 - 0.25 * dim) + [0.5, 0.52, 0.58][i] * 0.2 * dim); top = top.map((x, i) => x + ([0.55, 0.58, 0.64][i] - x) * dim * 0.8); bot = bot.map((x, i) => x + ([0.66, 0.68, 0.72][i] - x) * dim * 0.8); lit = Math.max(lit, dim * 0.6); }
     if (cut != null) { sky = sky.map((x, i) => x * 0.85 + [0.12, 0.1, 0.06][i]); if (ph === 'night') { sun = [0.42, 0.36, 0.3]; sky = [0.36, 0.3, 0.28]; } }
-    // 夜里有人在床上睡觉：屋里关灯，只剩一点月光（不会看起来像天亮了）
-    if (ph === 'night' && G.pets.some((p) => p.inBed)) { sun = [0.16, 0.18, 0.3]; sky = [0.14, 0.15, 0.24]; lit = 1; }
-    return { sun: dir, sunCol: sun, sky, gnd, lit, skyTop: top, skyBot: bot, rain: fx.rain || 0, wind: Math.min(1, (fx.wind || 0) + (fx.storm ? 0.5 : 0)), inside: false, time: performance.now() / 1000, center: [28, 26, cut == null ? 10 : Z[cut] + 4], radius: 125, rlights: rlights() };
+    const id=destId(), b=PP.HORIZON?.profile(id), cave=b?.rock;
+    let horizon=null;
+    if (b) {
+      const air=b.air || [1,1,1];
+      const tint=air.map(v=>1+(v-1)*.41);
+      const until=PP.ECO?.st()?.rainbow || 0;
+      const rainbow=cave ? 0 : U.clamp((until-Date.now())/300000,0,1);
+      horizon={id,info:PP.HORIZON.prepare(id),phase:ph,tint,overcast:dim,rainbow};
+      if(!cave) {
+        top=top.map((v,i)=>v*air[i]);
+        bot=bot.map((v,i)=>v*tint[i]);
+        sun=sun.map((v,i)=>v*(1+(air[i]-1)*.46));
+        sky=sky.map((v,i)=>v*(1+(air[i]-1)*.64));
+        gnd=gnd.map((v,i)=>v*tint[i]);
+      }
+    }
+    if(cave){
+      // 洞内只保留从裂缝落下的冷光与本地灯火。季节和雨雪不改变洞顶。
+      const r=cave===1;
+      dir=[.28,-.48,.83];
+      top=r?[.016,.056,.128]:[.12,.067,.198];
+      bot=r?[.17,.48,.60]:[.36,.35,.64];
+      sun=r?[.46,.78,.91]:[.82,.66,.94];
+      sky=r?[.22,.37,.50]:[.34,.31,.55];
+      gnd=r?[.14,.18,.29]:[.22,.18,.29];
+      lit=.94;
+    }
+    // 睡眠只通过 autoLight 调节卧室，不能改变岛外的月光或其他房间。
+    return { horizon, cave, sun: dir, sunCol: sun, sky, gnd, lit, skyTop: top, skyBot: bot, rain: cave?0:fx.rain || 0, wind: cave?.07:Math.min(1, (fx.wind || 0) + (fx.storm ? 0.5 : 0)), inside: false, time: performance.now() / 1000, center: [28, 26, cut == null ? 10 : Z[cut] + 4], radius: 125, rlights: rlights(), bulbs: sceneBulbs(lit),wideLights:!!id };
   }
   const hidden = (p) => ((fp || (+S().islePitch || 45) < 0) ? !p.held : false) || cut != null && p.ip && !p.held && (p.ip.lv > cut || (focus && RM[focus] && (p.ip.lv !== RM[focus].lv || !F.inRoom(RM[focus], p.ip.u, p.ip.v, -0.8))));
   function petCuts() {
@@ -393,9 +497,9 @@
     return Object.assign({ w: Wv, h: Math.ceil(L.vh / q), ox, oy: org()[1] - dy / L.u, k: kk, mirror: mir(), yaw: k.yaw, pitch: [k.A, k.B], camC: CEN, posterize: pixOn() ? 26 : 0, cel: pixOn(), msaa: !pixOn(), clip: clipOf(), snow: destId() ? !!PP.DEST.B[destId()].snowy : snowy(), lake: destId() ? PP.DEST.waterBounds(destId()) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !destId() && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !destId() && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }, lastLO); } // lake：湖水半透明、湖底光斑
   function render3d() {
     const s = scene(), t = performance.now() / 1000;
-    const dm = destId() ? PP.DEST.dyn(destId(), { t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    const dm = destId() ? PP.DEST.dyn(destId(), { t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ schoolGPU:true, gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     if (!destId()) try { const X0 = L.x0 + L.w / 2, Y0 = L.y0 + L.h / 2, a = toUV(X0, Y0, 0), b = toUV(X0 + 10, Y0, 0), c = toUV(X0, Y0 + 10, 0), nr = (d) => { const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }; pets3d(dm, nr([b[0] - a[0], b[1] - a[1]]), nr([c[0] - a[0], c[1] - a[1]])); } catch (e) {}
-    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
+    dynMesh = (dm.p.length||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
     lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lightOpts();
     rips = rips.filter((r) => t - r[2] < 4);
     const vo = viewOpts(), cv = g3.draw(lastScenes, Object.assign({}, vo, { pets: [], rips: rips.slice(-4) }));
@@ -579,10 +683,13 @@
   function drawIsoSky0(ctx, now) {
     const x0 = L.vx0, y0 = L.vy0, w = L.vw, h = L.vh, lo = lightOpts(), ph = phase(), ngt = ph === 'night', c3 = (a) => `rgb(${a.map((v) => Math.round(v * 255)).join(',')})`, t = now / 1000, K = Math.min(w, h) / 500;
     const g = ctx.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, c3(lo.skyTop)); g.addColorStop(0.62, c3(lo.skyBot)); g.addColorStop(1, c3(lo.skyBot.map((v) => v * 0.92))); ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
+    const painted=PP.HORIZON?.paint(ctx,x0,y0,w,h,lo,cam().yaw);
+    if(lo.cave)return;
     if (ngt) { for (let i = 0; i < 120; i++) { const tw = 0.5 + 0.5 * Math.sin(t * 1.3 + i); ctx.globalAlpha = (0.3 + hs2(i, 3) * 0.7) * tw; ctx.fillStyle = '#fff8e8'; const r = (hs2(i, 4) < 0.1 ? 1.6 : 0.9) * K; ctx.fillRect(x0 + hs2(i, 1) * w, y0 + hs2(i, 2) * h * 0.6, r * 2, r * 2); }
       ctx.globalAlpha = 1; const mx = x0 + w * 0.82, my = y0 + h * 0.16, mr = 16 * K, mg = ctx.createRadialGradient(mx, my, mr, mx, my, mr * 5); mg.addColorStop(0, 'rgba(230,236,255,.35)'); mg.addColorStop(1, 'rgba(230,236,255,0)'); ctx.fillStyle = mg; ctx.fillRect(mx - mr * 5, my - mr * 5, mr * 10, mr * 10); ctx.fillStyle = '#f4f2e8'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill(); ctx.fillStyle = c3(lo.skyTop); ctx.beginPath(); ctx.arc(mx + mr * 0.45, my - mr * 0.2, mr * 0.85, 0, 6.283); ctx.fill(); }
     else if(!lo.rain && !wfx().storm && !wfx().snow) { const sx = x0 + w * 0.85, sy = y0 + h * (ph === 'dusk' || ph === 'dawn' ? 0.42 : 0.12), sr = h * 0.5, sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr); sg.addColorStop(0, 'rgba(255,250,228,.95)'); sg.addColorStop(0.06, 'rgba(255,240,200,.7)'); sg.addColorStop(0.3, 'rgba(255,230,190,.16)'); sg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = sg; ctx.fillRect(x0, y0, w, h);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 5; i++) { const a = 2.2 + i * 0.12 + Math.sin(t * 0.1 + i) * 0.02, len = h * 1.6, wd = h * (0.03 + hs2(i, 7) * 0.05); ctx.fillStyle = `rgba(255,240,200,${0.05 + hs2(i, 8) * 0.04})`; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a - 0.02) * len, sy + Math.sin(a - 0.02) * len); ctx.lineTo(sx + Math.cos(a + 0.02) * len + wd, sy + Math.sin(a + 0.02) * len); ctx.closePath(); ctx.fill(); } ctx.restore(); }
+    if(painted)return;
     skyline(ctx,x0,y0+h*.68,w,h,lo,u=>u*1.85+t*.00065);
     const mist=ctx.createLinearGradient(0,y0+h*.69,0,y0+h);
     mist.addColorStop(0,'rgba('+lo.skyBot.map(v=>Math.round(v*255)).join(',')+',0)');
@@ -604,20 +711,41 @@
     const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`;
     const metric=(key,label)=>{const value=Math.round(U.clamp(Number(n[key])||0,0,100)),low=value<25,warn=value<45;return `<div class="petmetric ${low?'low':warn?'warn':''}" title="${label} ${value}/100"><div class="petmetric-label">${icon(key)}<span>${label}</span><b>${value}</b></div><span class="petmeter" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${value}"><i style="width:${value}%"></i></span></div>`;};
     const status=p.d.trip?'正在外面探险':why?String(why):'状态很好，可以出门探险',brief=status.replace(/（[^）]*）/g,'').replace('还差：','出发前：').replace(/等级到 Lv(\d+)/,'升到 $1 级');
-    const compact=L.vw<320 || L.vh<260,collapsed=petBarFold || compact,width=Math.max(136,Math.min(360,L.vw-20));
-    const html=`<div class="petcard-head"><div class="petcard-emblem">${icon('paw')}</div><div class="petcard-name" title="${esc(status)}"><b>${esc(p.name)}</b><span>${esc((PP.SPECIES[p.d.species]||{}).name||'伙伴')}<i>${esc(lv)} 级</i></span></div><div class="petcard-switch">${pets.length>1?`<button data-pet-action="prev" aria-label="上一位伙伴">‹</button><small>${ix+1} / ${pets.length}</small><button data-pet-action="next" aria-label="下一位伙伴">›</button>`:''}</div><button class="petcard-quickfeed" data-pet-action="feed" aria-label="喂食" title="打开背包喂食">＋</button><button class="petcard-fold" data-pet-action="fold" aria-label="${petBarFold?'展开':'收起'}状态" aria-expanded="${!collapsed}">${petBarFold?'⌄':'⌃'}</button></div><div class="petcard-needs">${metric('hunger','饱腹')}${metric('thirst','水分')}${metric('energy','精力')}${metric('fun','心情')}</div><div class="petcard-foot"><span class="petcard-status ${why?'warn':''}" title="${esc(status)}"><i></i>${esc(brief)}</span><button class="petcard-feed" data-pet-action="feed">喂食<span>＋</span></button></div>`;
-    const k=html+'|'+[L.vx0,L.vy0,L.vw,L.vh,!!fp,compact,collapsed].join(',');
+    const compact=!fp&&(L.vw<320||L.vh<260),collapsed=(fp?!fp.petExpanded:petBarFold)||compact;
+    // 小窗口以第一行实际余量排布，头像留在地图和操作按钮之间。不要遮住准星或操作进度。
+    const barLeft=fp&&S().fpMap!==false?Math.round(U.clamp(Math.min(L.vw,L.vh)*.23,112,184))+25:8;
+    const barRight=fp&&fpBarEl?.isConnected?fpBarEl.getBoundingClientRect().left-L.vx0-8:L.vw-8;
+    const room=Math.max(0,barRight-barLeft),tiny=!!fp&&collapsed&&room<194;
+    const width=fp&&collapsed?(tiny?40:Math.min(263,room)):Math.max(136,Math.min(360,L.vw-20));
+    const left=!fp?L.vw-width/2-10:!collapsed?L.vw*.5:room<width?L.vw-31:
+      U.clamp(L.vw*.5,barLeft+width*.5,barRight-width*.5);
+    const top=fp&&((!collapsed&&room<width)||(tiny&&room<width))?Math.min(69,L.vh*.23):9;
+    const mood=Math.round(Math.min(n.hunger,n.thirst,n.energy,n.fun));
+    const info=[p.name,'饱腹 '+Math.round(n.hunger),'水分 '+Math.round(n.thirst),'精力 '+Math.round(n.energy),'心情 '+Math.round(n.fun)].join(' · ');
+    const html=`<div class="petcard-head"><button type="button" class="petcard-emblem" data-pet-action="fold" title="${esc(info)}" aria-label="${esc(info)}" aria-expanded="${!collapsed}">${icon('paw')}</button><div class="petcard-name" title="${esc(status)}"><b>${esc(p.name)}</b><span>${esc((PP.SPECIES[p.d.species]||{}).name||'伙伴')}<i>${esc(lv)} 级</i></span></div><div class="petcard-switch">${pets.length>1?`<button data-pet-action="prev" aria-label="上一位伙伴">‹</button><small>${ix+1} / ${pets.length}</small><button data-pet-action="next" aria-label="下一位伙伴">›</button>`:''}</div><button class="petcard-quickfeed" data-pet-action="feed" aria-label="喂食" title="打开背包喂食">＋</button><button class="petcard-fold" data-pet-action="fold" aria-label="${collapsed?'展开':'收起'}状态" aria-expanded="${!collapsed}">${collapsed?'⌄':'⌃'}</button></div><div class="petcard-needs">${metric('hunger','饱腹')}${metric('thirst','水分')}${metric('energy','精力')}${metric('fun','心情')}</div><div class="petcard-foot"><span class="petcard-status ${why?'warn':''}" title="${esc(status)}"><i></i>${esc(brief)}</span><button class="petcard-feed" data-pet-action="feed">喂食<span>＋</span></button></div>`;
+    const k=html+'|'+[L.vx0,L.vy0,L.vw,L.vh,!!fp,compact,collapsed,tiny,left,width,top,p.d.species,p.d.coat,mood<25].join(',');
     if(!petBarEl){petBarEl=document.createElement('section');petBarEl.className='petbar';petBarEl.setAttribute('aria-label','伙伴状态');document.getElementById('ui').appendChild(petBarEl);
-      petBarEl.addEventListener('mousedown',ev=>ev.stopPropagation());petBarEl.addEventListener('keydown',ev=>ev.stopPropagation());
+      petBarEl.addEventListener('mousedown',ev=>ev.stopPropagation());petBarEl.addEventListener('keydown',ev=>{if(!fp||ev.key==='Enter'||ev.key===' ')ev.stopPropagation();});
       petBarEl.addEventListener('click',ev=>{const b=ev.target.closest('button[data-pet-action]');if(!b)return;ev.stopPropagation();const all=G.pets.filter(q=>!q.d.wild),index=all.findIndex(q=>identity(q)===petBarId),action=b.dataset.petAction;
         if(action==='prev'||action==='next'){if(all.length)petBarId=identity(all[(Math.max(0,index)+(action==='next'?1:all.length-1))%all.length]);}
-        else if(action==='fold')petBarFold=!petBarFold;
+        else if(action==='fold'){if(fp)fp.petExpanded=!fp.petExpanded;else petBarFold=!petBarFold;}
         else if(action==='feed'){const selected=all[index];if(!selected)return;if(fp)lookFree();PP.econ.openPanel('bag',{pet:selected});}
         petBarT=0;petBar();
       });
       petBarEl.addEventListener('mouseenter',()=>{if(fp)fp.overUI=true;});petBarEl.addEventListener('mouseleave',()=>{if(fp)fp.overUI=false;});
     }
-    if(k!==petBarK){const active=petBarEl.contains(document.activeElement)?document.activeElement.dataset.petAction:null;petBarK=k;petBarEl.innerHTML=html;petBarEl.classList.toggle('is-compact',compact);petBarEl.classList.toggle('is-folded',collapsed);petBarEl.style.width=width+'px';petBarEl.style.left=(fp?L.vx0+L.vw/2:L.vx0+L.vw-width/2-10)+'px';petBarEl.style.top=(L.vy0+(fp&&L.vw<760&&L.vh>=300?76:10))+'px';if(active){const button=Array.from(petBarEl.querySelectorAll(`[data-pet-action="${active}"]`)).find(b=>b.offsetParent);if(button)button.focus({preventScroll:true});}PP.refreshInteractive&&PP.refreshInteractive();}
+    if(k!==petBarK){const active=petBarEl.contains(document.activeElement)?document.activeElement.dataset.petAction:null;petBarK=k;petBarEl.innerHTML=html;
+      petBarEl.classList.toggle('is-compact',compact);petBarEl.classList.toggle('is-folded',collapsed);
+      petBarEl.classList.toggle('is-tiny',tiny);petBarEl.classList.toggle('needs-help',mood<25);
+      petBarEl.style.width=width+'px';petBarEl.style.left=(L.vx0+left)+'px';petBarEl.style.top=(L.vy0+top)+'px';
+      try{
+        const a=PP.CHART.portrait(p.d);
+        if(a){
+          const cv=document.createElement('canvas');cv.width=a.width;cv.height=a.height;cv.getContext('2d').drawImage(a,0,0);
+          petBarEl.querySelector('.petcard-emblem').replaceChildren(cv);
+        }
+      }catch(e){/* 自定义伙伴没有标准调色板时沿用爪印。 */}
+      if(active){const button=Array.from(petBarEl.querySelectorAll(`[data-pet-action="${active}"]`)).find(b=>b.offsetParent);if(button)button.focus({preventScroll:true});}PP.refreshInteractive&&PP.refreshInteractive();}
   }
   function renderBack(ctx) {
     try { petBar(); } catch (e) {}
@@ -632,18 +760,33 @@
     const cv = glOK && g3.ok() && render3d();
     const bgOn = S().isleBg !== false; /* 浮岛视图可以隐藏背景，只显示浮岛（左上角 🖼） */
     if (cut == null && !focus && bgOn) { try { drawIsoSky(ctx, now); } catch (e) {} }
-    /* 浮岛底下飘着几朵小云：它是浮在天上的（只在看整座浮岛时画） */
-    if (cut == null && !focus && bgOn) { const tt = now / 1000, cu2 = L.u, by = L.vy0 + L.vh * 0.82;
-      for (let i = 0; i < 6; i++) { const r1 = (Math.sin(i * 12.99) * 43758.5) % 1, sp2 = 6 + Math.abs(r1) * 8, xx = L.vx0 + ((Math.abs(r1) * L.vw + tt * sp2 * cu2 * 0.3) % (L.vw + 60 * cu2)) - 30 * cu2, yy = by + (i % 3) * 5 * cu2 - 6 * cu2, R = (5 + (i % 3) * 2) * cu2;
-        ctx.globalAlpha = nt ? 0.35 : 0.6; ctx.fillStyle = nt ? '#9aa4c0' : '#ffffff';
-        for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(xx + (k - 1) * R * 0.8, yy - (k === 1 ? R * 0.35 : 0), R * 0.7, R * 0.42, 0, 0, 6.283); ctx.fill(); } }
-      ctx.globalAlpha = 1; }
+    // 云海中缓慢飘过的水汽，始终在实体和植被背后，并受浮岛窗口裁剪。
+    if (cut==null && !focus && bgOn && !destId()) {
+      ctx.save();
+      ctx.beginPath();ctx.rect(L.vx0,L.vy0,L.vw,L.vh);ctx.clip();
+      for(let i=0;i<5;i++){
+        const span=L.vw+140*u,r=(20+hs2(i,2)*26)*u;
+        const x=L.vx0-70*u+(hs2(i,3)*span+now*.0008*u*(1+hs2(i,4)*1.8))%span;
+        const y=L.vy0+L.vh*(.79+.18*hs2(i,8));
+        ctx.save();ctx.translate(x,y);ctx.scale(1,.23);
+        const mist=ctx.createRadialGradient(0,0,0,0,0,r);
+        mist.addColorStop(0,nt?'rgba(142,177,220,.12)':'rgba(250,253,255,.48)');
+        mist.addColorStop(.48,nt?'rgba(142,177,220,.066)':'rgba(226,246,255,.21)');
+        mist.addColorStop(1,'rgba(215,246,255,0)');
+        ctx.fillStyle=mist;ctx.fillRect(-r,-r,2*r,2*r);ctx.restore();
+      }
+      ctx.restore();
+    }
     if (cv) { ctx.imageSmoothingEnabled = false; const q = pixK(), d = DPR(); ctx.drawImage(cv, Math.round(L.vx0 * d) / d, Math.round(L.vy0 * d) / d, cv.width * q, cv.height * q); }
     if (cv) { try { lifeLayer(ctx); } catch (e) {} }
     else { glOK = false; ctx.fillStyle = 'rgba(40,30,50,.8)'; ctx.fillRect(L.x0 + L.w * 0.1, L.y0 + L.h * 0.45, L.w * 0.8, 40); ctx.fillStyle = '#fff'; ctx.font = PP.FONT(12); ctx.fillText('这台电脑没法开启 3D 渲染（WebGL2），浮岛画不出来', L.x0 + L.w * 0.12, L.y0 + L.h * 0.45 + 24); }
-    if (cut == null) {
+    if (cut == null && !destId()) {
       CHIMS.forEach(([a, b, c], i) => { if (Math.random() < (i === 0 ? 0.04 + pw * 0.1 : cooking && i === 1 ? 0.12 : 0.02)) smoke.push({ x: cx(a, b), y: cy(a, b, c), t: 0 }); });
-      if (Math.random() < 0.5) smoke.push({ x: cx(F.FALL[0] + U.rand(-0.8, 0.8), F.FALL[1]), y: cy(F.FALL[0], F.FALL[1], Z[0] - 8), t: 0, mist: true }); // 瀑布落下去散成雾
+      const fall=PP.CITY?.fallMist;
+      if(fall && Math.random()<.43) smoke.push({
+        x:cx(fall[0],fall[1])+U.rand(-2.1,2.1), y:cy(...fall)+U.rand(-1.,1.),
+        t:0,mist:true,phase:Math.random()*6.28
+      });
       for (const [a, b] of F.WING_ROOTS) if (Math.random() < pw * 0.06) smoke.push({ x: cx(a, b), y: cy(a, b, Z[2] + 13), t: 0 });
       if (nt || phase() === 'dusk') { for (const [i,[a,b]] of LAMPS.entries()) if (!E().fixtures?.[PK.lamp+i]) glow(ctx, scrU(a, b+.5), scrV(a, b+.5, 5.1), 16 * u, 'rgba(255,214,140,', 0.34); (E().isleDeco || []).forEach((id, i) => { if (id === 'lampPost' || id === 'lantern') glow(ctx, scrU(SLOTS[i][0], SLOTS[i][1]), scrV(SLOTS[i][0], SLOTS[i][1], id === 'lampPost' ? 11 : 2), 18 * u); }); }
       if (nt && season() === 'summer' && !fx.rain) { ctx.fillStyle = '#fff6a0'; for (let i = 0; i < 9; i++) { const t = now / 1000 + i * 3.1; if (Math.sin(t * 2.3 + i) > 0) { const pu = 18 + ((i * 13 + Math.sin(t) * 4) % 30), pv = 24 + ((i * 7 + Math.cos(t * 0.8) * 4) % 22); ctx.beginPath(); ctx.arc(scrU(pu, pv), scrV(pu, pv, 4 + Math.sin(t * 2) * 3), u * 0.6, 0, 6.3); ctx.fill(); } } }
@@ -656,8 +799,16 @@
     if (mark && now - mark.t < 700) { const k = (now - mark.t) / 700, x = scrU(mark.u, mark.v), y = scrV(mark.u, mark.v, mark.z); ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = u; ctx.beginPath(); ctx.ellipse(x, y, (2 + k * 5) * u, (1 + k * 2.5) * u, 0, 0, Math.PI * 2); ctx.stroke(); }
     smoke = smoke.filter((m) => (m.t += 1 / 60) < (m.mist ? 1.6 : 3));
     for (const m of smoke) {
-      if (m.mist) { ctx.fillStyle = `rgba(225,242,255,${((1 - m.t / 1.6) * 0.35).toFixed(2)})`; ctx.beginPath(); ctx.arc(sx(m.x + Math.sin(m.t * 4 + m.x) * 1.5), sy(m.y + m.t * 5), (1 + m.t * 2.4) * u, 0, 6.3); ctx.fill(); continue; }
-      ctx.fillStyle = `rgba(240,240,248,${((1 - m.t / 3) * 0.5).toFixed(2)})`; ctx.beginPath(); ctx.arc(sx(m.x + Math.sin(m.t * 2) * 2 + m.t * (3 + wind * 4) * (mir() ? -1 : 1)), sy(m.y - m.t * 8), (1 + m.t * 1.3) * u, 0, 6.3); ctx.fill();
+      const fade=1-m.t/(m.mist?1.6:3), speed=mir()?-1:1;
+      const x=m.mist?sx(m.x+Math.sin(m.t*2+m.phase)*2.1+m.t*wind*3):sx(m.x+Math.sin(m.t*2)*2+m.t*(3+wind*4)*speed);
+      const y=m.mist?sy(m.y+m.t*4):sy(m.y-m.t*8);
+      const radius=(m.mist?2.4+m.t*4.6:1.55+m.t*2.2)*u;
+      const cloud=ctx.createRadialGradient(x,y,0,x,y,radius);
+      const color=m.mist?'200,239,255':nt?'186,184,209':'248,245,234';
+      cloud.addColorStop(0,'rgba('+color+','+fade*(nt?.24:.39)+')');
+      cloud.addColorStop(.46,'rgba('+color+','+fade*(nt?.105:.18)+')');
+      cloud.addColorStop(1,'rgba('+color+',0)');
+      ctx.fillStyle=cloud;ctx.fillRect(x-radius,y-radius,2*radius,2*radius);
     }
     ctx.restore();
   }
@@ -693,15 +844,11 @@
     else if (p.tool.k === 'egg') { ctx.fillStyle = '#f8f0e0'; ctx.strokeStyle = '#5a4a3a'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(0, -1, 2, 2.6, 0, 0, 6.3); ctx.fill(); ctx.stroke(); }
     ctx.restore();
   }
-  // ---------- 会动的小东西：蜜蜂、萤火虫、花瓣 ----------
-  const FCU = PLOTS.reduce((a, q) => a + q[0], 0) / PLOTS.length + PS / 2, FCV = PLOTS.reduce((a, q) => a + q[1], 0) / PLOTS.length + PS / 2;
+  // 萤火虫和落花沿着临水花廊飘动。
+  const [FCU,FCV] = (()=>{const r=F.MD?.bower?.r;return r ? [(r[0]+r[2])/2,(r[1]+r[3])/2] : CEN;})();
   function lifeLayer(ctx) {
     if (focus) return; // 详细视图只看屋里
     const now = performance.now(), t = now / 1000, s = Math.max(1, Math.round(L.u * 0.42)), e = E();
-    if (cut == null || cut >= 2) {
-      const nb = now - beeBoost < 4000 ? 9 : 4, [hu, hv] = HIVES[0], hx = scrU(hu, hv), hy = scrV(hu, hv, F.HIVE_Z + 4);
-      for (let i = 0; i < nb; i++) { const a = t * (1.6 + i * 0.13) + i * 1.7, r = (6 + (i % 3) * 4) * L.u * 0.5, x = hx + Math.cos(a) * r * 1.3, y = hy + Math.sin(a * 1.4) * r * 0.6 - 2 * L.u; ctx.fillStyle = '#2a1a20'; ctx.fillRect(Math.round(x), Math.round(y), s, s); ctx.fillStyle = '#f6c43a'; ctx.fillRect(Math.round(x) + s, Math.round(y), s, s); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(Math.round(x), Math.round(y) - s, s, s); }
-    }
     if (cut == null) {
       if ((e.glowUntil || 0) > Date.now()) for (let i = 0; i < 22; i++) { const a = t * 0.3 + i * 2.39, u = FCU + Math.cos(a * 0.7 + i) * (4 + (i % 5) * 1.4), v = FCV + Math.sin(a * 0.9 + i * 1.3) * (3.5 + (i % 4) * 1.3), z = 3 + Math.sin(t * 1.3 + i) * 2, k = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7); if (k < 0.2) continue; const x = scrU(u, v), y = scrV(u, v, z); ctx.fillStyle = `rgba(200,255,140,${0.25 * k})`; ctx.fillRect(x - 2 * s, y - 2 * s, 5 * s, 5 * s); ctx.fillStyle = `rgba(240,255,170,${k})`; ctx.fillRect(x, y, s, s); }
       if ((e.petalUntil || 0) > Date.now()) for (let i = 0; i < 26; i++) { const k = (t * 0.12 + i * 0.137) % 1, x = L.x0 + ((i * 97) % 100) / 100 * L.w + Math.sin(t + i) * 10, y = L.y0 + k * L.h; ctx.fillStyle = i % 3 ? '#f8c8d4' : '#ffe8ee'; ctx.fillRect(Math.round(x), Math.round(y), 2 * s, s); }
@@ -740,12 +887,28 @@
     const d = FURN.D[it.f], rid = it.room || 'living', r = FURN.rect(it);
     if (!RM[rid] || !inRoomL(rid, r)) return (fOK.why = '出了房间', false);
     for (const q of F.RAMPS) if (!q.out && (q.a === RM[rid].lv || q.b === RM[rid].lv) && !F.frameOf(rid) && ovl(r, q.axis === 'u' ? [q.u0 - 3.5, q.v0 - 1.2, q.u1 + 3.5, q.v1 + 1.2] : [q.u0 - 1.2, q.v0 - 3.5, q.u1 + 1.2, q.v1 + 3.5])) return (fOK.why = '楼梯', false); // 楼梯两头的平台也要空着
-    if (d.walk) return true;
+    // 旧存档的首次比例迁移沿用创建时的摆法，完成后再启用更严格的防穿插检查。
+    const migrating=!(E().layoutV>=10);
+    if(d.walk&&migrating)return true;
+    if (d.walk) {
+      // 地毯可以铺在桌脚下。两个同高度的地毯会闪烁，靠垫也不能嵌进墙或柜里。
+      const others=FURN.layout(E());
+      for(let j=0;j<others.length;j++){
+        const o=others[j], type=FURN.D[o.f];
+        if(j===i || (o.room||'living')!==rid || !!d.flat!==!!type.flat)continue;
+        if(ovl(r,FURN.rect(o,-.035)))return (fOK.why=d.flat?'地毯重叠':'靠垫与家具重叠',false);
+      }
+      if(!d.flat){
+        for(const f of F.FIX) if(f.room===rid && (f.obL||f.ob).some(b=>ovl(r,b)))return (fOK.why='固定陈设',false);
+        if(doorKeep(rid).some(b=>ovl(r,b)))return (fOK.why='门口',false);
+      }
+      return true;
+    }
     for (const f of F.FIX) if (f.room === rid) for (const b of f.obL || f.ob) if (ovl(r, b)) return (fOK.why = '固定陈设 ' + f.do, false);
     if (rid === 'bedroom' && ovl(r, [27.4, 6.5, 31.4, 8.4])) return (fOK.why = '壁炉', false); // 壁炉
     for (const b of doorKeep(rid)) if (ovl(r, b)) return (fOK.why = '门口', false);
     const L0 = FURN.layout(E());
-    for (let j = 0; j < L0.length; j++) { if (j === i) continue; const o = L0[j]; if ((o.room || 'living') !== rid) continue; if (FURN.D[o.f].walk) { if (ovl(r, [o.u - 1.2, o.v - 1.2, o.u + 1.2, o.v + 1.2])) return (fOK.why = '地毯中心 ' + o.f, false); continue; } if (ovl(r, FURN.rect(o, -0.05))) return (fOK.why = '家具 ' + o.f, false); }
+    for (let j = 0; j < L0.length; j++) { if (j === i) continue; const o = L0[j]; if ((o.room || 'living') !== rid) continue; if ((migrating?FURN.D[o.f].walk:FURN.D[o.f].flat)) { if (ovl(r, [o.u - 1.2, o.v - 1.2, o.u + 1.2, o.v + 1.2])) return (fOK.why = '地毯中心 ' + o.f, false); continue; } if (ovl(r, FURN.rect(o, -0.05))) return (fOK.why = '家具 ' + o.f, false); }
     return true;
   }
   function fFree(it, i) {
@@ -753,16 +916,38 @@
     for (let rad = 0; rad < 14; rad += 0.5) for (let a = 0; a < 16; a++) { c.u = Math.round((cu + Math.cos(a / 8 * Math.PI) * rad) * 2) / 2; c.v = Math.round((cv + Math.sin(a / 8 * Math.PI) * rad) * 2) / 2; for (const r of [it.r, (it.r + 1) % 4]) { c.r = r; if (fOK(c, i)) return Object.assign({}, c); } }
     return null;
   }
+  // 只为温室的双门通道做一次修复。其余在用的房间保持原顺序、角度、精确坐标。
+  function clearGlasshouse(e){
+    if(e.glassWalk || e.layoutV!==10 || !RM.green)return;
+    const layout=FURN.layout(e), keep=layout.map((it,i)=>({it,i}))
+      .filter(({it})=>it.room==='green' && !FURN.D[it.f]?.flat);
+    const moved=[];
+    for(let j=keep.length-1;j>=0;j--){
+      const {it,i}=keep[j];
+      if(fOK(it,i) || !/^(门口|固定陈设|出了房间)/.test(fOK.why||''))continue;
+      moved.unshift({it,i});layout.splice(i,1);
+    }
+    for(const {it,i} of moved){
+      // 空位必须仍能抵达所有盆栽。放不下则只收回陈设，仓库的拥有权和购买记录不动。
+      if(placeReach(e,it)){
+        const placed=layout.pop();
+        layout.splice(Math.min(i,layout.length),0,placed);
+      }
+    }
+    e.glassWalk=1;
+    if(moved.length){propKey='';dirty();}
+    PP.save.soon();
+  }
   // 老存档：原来的小屋（楼下 + 阁楼）→ 浮岛的起居室和卧室，按比例搬过去，放不下的收起来
   function migrateFurn() {
-    const e = E(); if (!e || e.layoutV >= 10) return; /* 10：附属小屋的旋转门道也要留出，迁移旧存档里挡门的家具 */ if (e.layoutV >= 4) { repairFurn(e); return; } if (e.layoutV === 3) { furnish2(e); return; } if (e.layoutV === 2) { furnishRooms(e); return; }
+    const e = E(); if(!e)return; if(e.layoutV>=10)return clearGlasshouse(e); /* 10：附属小屋的旋转门道也要留出，迁移旧存档里挡门的家具 */ if (e.layoutV >= 4) { repairFurn(e); return; } if (e.layoutV === 3) { furnish2(e); return; } if (e.layoutV === 2) { furnishRooms(e); return; }
     const L0 = FURN.layout(e), out = [];
     const map = (it) => { const bed = !!it.lv, rid = bed ? 'bedroom' : 'living', R0 = RM[rid].r, src = bed ? [4, 4, 22, 18] : [4, 4, 37.8, 32.6]; return Object.assign({}, it, { room: rid, lv: undefined, u: R0[0] + 1 + ((it.u - src[0]) / (src[2] - src[0])) * (R0[2] - R0[0] - 2), v: R0[1] + 1 + ((it.v - src[1]) / (src[3] - src[1])) * (R0[3] - R0[1] - 2) }); };
     e.layout = []; for (const it of L0) { const n = map(it); delete n.lv; e.layout.push(n); const i = e.layout.length - 1; if (!fOK(n, i)) { const f = fFree(n, i); if (f) e.layout[i] = f; else e.layout.pop(); } }
     e.layoutV = 2; furnishRooms(e); dirty(); PP.save.soon();
   }
   // 第一次进到浮岛 2.0：给每间房先摆上一套合适的家具（之后随你挪、收、换）
-  const ROOM_SET = { kitchen: ['cupboard', 'potrack', 'jars', 'flour'], dining: ['bench', 'pantry', 'candle', 'teacart'], bath: ['washstand', 'towel', 'mirror', 'duck'], hall: ['clock', 'rugrun', 'hangplant', 'screen'], workshop: ['toolwall', 'vise', 'parts', 'anvil'], library: ['globe', 'ladder', 'readlamp', 'bigshelf'], green: ['seedrack', 'flowerstand', 'wcan', 'bonsai'], attic: ['easel', 'horse', 'clothtrunk', 'telescope'], store: ['crates', 'jars'], shed: ['crates'], laundry: ['towel', 'hangplant'], cockpit: ['telescope', 'rugsq'], living: ['fern', 'hangplant'], bedroom: ['screen', 'stove0'] };
+  const ROOM_SET = { kitchen: ['cupboard', 'potrack', 'jars', 'flour'], dining: ['bench', 'pantry', 'candle', 'teacart'], bath: ['washstand', 'towel', 'mirror', 'duck'], hall: ['clock', 'rugrun', 'hangplant', 'screen'], workshop: ['toolwall', 'vise', 'parts', 'anvil'], library: ['globe', 'ladder', 'readlamp', 'bigshelf'], attic: ['easel', 'horse', 'clothtrunk', 'telescope'], store: ['crates', 'jars'], shed: ['crates'], laundry: ['towel', 'hangplant'], cockpit: ['telescope', 'rugsq'], living: ['fern', 'hangplant'], bedroom: ['screen', 'stove0'] };
   // 摆了这件之后，这间房的门、固定陈设、其他家具是不是都还走得到（只在这间房附近做一次小范围的寻路）
   function reachOK(rid) {
     const r = RM[rid], lv = r.lv, B0 = rbox(rid), fr = F.frameOf(rid), C4 = [[B0[0], B0[1]], [B0[2], B0[1]], [B0[0], B0[3]], [B0[2], B0[3]]].map(([u, v]) => F.toW(fr, u, v));
@@ -819,39 +1004,107 @@
     for (const rid of Object.keys(RM)) { if (RM[rid].hut || reachOK(rid)) continue;
       const idx = L0.map((it, i) => [it, i]).filter(([it]) => it.room === rid).sort((A, B) => { const ra = FURN.rect(A[0], 0), rb = FURN.rect(B[0], 0); return (rb[2] - rb[0]) * (rb[3] - rb[1]) - (ra[2] - ra[0]) * (ra[3] - ra[1]); });
       for (const [it] of idx) { const i = L0.indexOf(it); L0.splice(i, 1); if (!reachOK(rid)) { L0.splice(i, 0, it); continue; } (WALL_F.has(it.f) ? placeWall : placeReach)(e, Object.assign({}, it)); break; } }
-    e.layoutV = 10; dirty(); PP.save.soon();
+    e.layoutV = 10; clearGlasshouse(e); dirty(); PP.save.soon();
   }
   function fChanged() { dirty(); PP.save.soon(); for (const p of G.pets) if (p.ip && !p.held && !p.isleSpot) { const a = area(); if (!free(a, p.ip.u, p.ip.v, p.ip.lv)) { const c = nearFree(a, p.ip.u, p.ip.v, p.ip.lv); setIp(p, c[0], c[1], p.ip.lv); p.y = p.floor; } } }
+  // 布置只回退本次编辑的房间配色与家具，不回退时间、伙伴需求和玩家物品。
+  const edits={past:[],future:[]};
+  function recordDecor(){
+    const e=E();
+    return {value:JSON.stringify([FURN.layout(e),e.finishes||{}]),room:froom,index:fsel};
+  }
+  function finishDecor(before){
+    if(before.value!==recordDecor().value){
+      if(edits.past.length>=40)edits.past.shift();
+      edits.past.push(before); edits.future.length=0;
+      fChanged();
+    }
+    fBar();
+  }
+  function restoreDecor(from,to){
+    if(!from.length || fdrag)return;
+    const target=from.pop(),e=E();
+    to.push(recordDecor());
+    [e.layout,e.finishes]=JSON.parse(target.value);
+    fsel=target.index; froom=target.room;
+    if(RM[froom] && F.roomLv(froom)!==cut)setCut(F.roomLv(froom),true);
+    if(focus && focus!==froom)setFocus(froom,true);
+    fChanged();fBar();
+  }
+  // 暂时替换候选对象，再用真实家具占地检查寻路。无论通过与否，先恢复原对象，
+  // 防止布局失败、关闭窗口或寻路抛错时丢掉原来的家具。
+  function clearRoute(q,i) {
+    if(!fOK(q,i))return false;
+    const layout=FURN.layout(E()), old=layout[i];
+    layout[i]=q;
+    try {return reachOK(q.room||'living');}
+    finally {layout[i]=old;propKey='';}
+  }
+  function relocate(it,i,room,rotate){
+    const box=rbox(room);
+    const x=rotate?it.u:(box[0]+box[2])/2, y=rotate?it.v:(box[1]+box[3])/2;
+    const seen=new Set(), turns=rotate?[1]:[0,1,3,2];
+    // 转向时先尝试原地，再向周围挪半格，不能把用户摆好的物件突然搬到房间另一端。
+    for(let radius=0;radius<=(rotate?1.5:14);radius+=.5){
+      for(let k=0;k<(radius?16:1);k++){
+        const u=radius?Math.round(2*(x+Math.cos(k*Math.PI/8)*radius))/2:x;
+        const v=radius?Math.round(2*(y+Math.sin(k*Math.PI/8)*radius))/2:y;
+        const key=u+','+v;
+        if(seen.has(key))continue;
+        seen.add(key);
+        for(const t of turns){
+          const q={...it,u,v,room,r:((it.r||0)+t)%4};
+          if(clearRoute(q,i)){Object.assign(it,q);return true;}
+        }
+      }
+    }
+    return false;
+  }
   function fStart(i, x, y) {
     const L0 = FURN.layout(E()), it = L0[i]; if (!it) return;
-    fsel = i; const z = Z[F.roomLv(it.room || 'living')], ffr = F.frameOf(it.room || 'living'), [gu, gv] = F.toL(ffr, ...toUV(x, y, z));
+    fsel = i; froom=it.room||'living'; const z = Z[F.roomLv(it.room || 'living')], ffr = F.frameOf(it.room || 'living'), [gu, gv] = F.toL(ffr, ...toUV(x, y, z));
     fdrag = { i, it: Object.assign({}, it), orig: Object.assign({}, it), du: it.u - gu, dv: it.v - gv, ok: true };
     G.uiDrag = true; PP.refreshInteractive(); fBar();
     const mv = (ev) => { if (!fdrag) return; const [u, v] = F.toL(ffr, ...toUV(ev.clientX, ev.clientY, z)); fdrag.it.u = Math.round((u + fdrag.du) * 2) / 2; fdrag.it.v = Math.round((v + fdrag.dv) * 2) / 2; fdrag.ok = fOK(fdrag.it, i); document.body.style.cursor = 'grabbing'; };
     const up = () => {
       window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
       const d = fdrag; fdrag = null; G.uiDrag = false; document.body.style.cursor = 'default';
-      if (d && d.ok) { const tgt = FURN.layout(E())[i], old = { u: tgt.u, v: tgt.v }; Object.assign(tgt, { u: d.it.u, v: d.it.v }); dirty(); if (!reachOK(tgt.room || 'living')) { Object.assign(tgt, old); PP.ui.toast('放这儿会把路堵住（门口或者别的东西走不过去了）'); } } else if (d) PP.ui.toast('这儿放不下（压到墙边的东西 / 别的家具 / 门口了）');
-      fChanged(); fBar(); PP.refreshInteractive();
+      if(!d || !fedit)return;
+      const before=recordDecor(),target=FURN.layout(E())[i];
+      if(d.ok && clearRoute(d.it,i))Object.assign(target,{u:d.it.u,v:d.it.v});
+      else if(d.it.u!==d.orig.u || d.it.v!==d.orig.v)PP.ui.toast(d.ok?'这里会挡住门或伙伴的路':'这里会碰到墙、家具或门口');
+      finishDecor(before); PP.refreshInteractive();
     };
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   }
   function fAct(a, arg) {
     const e = E(), L0 = FURN.layout(e), it = L0[fsel], here = froom;
-    if (a === 'room') { froom = arg; if (it && (it.room || 'living') !== froom) fsel = -1; }
-    if (a === 'cat') fcat = arg;
+    if (a==='undo')return restoreDecor(edits.past,edits.future);
+    if (a==='redo')return restoreDecor(edits.future,edits.past);
+    if (a==='room' && RM[arg]) {
+      froom=arg;
+      if(focus && focus!==froom)setFocus(froom,true);
+      fBar();return;
+    }
+    if (a==='cat') { fcat=arg; fBar(); return; }
+    const before=recordDecor();
     if (a === 'finish' && RM[here]) {
       const finishes = e.finishes || (e.finishes = {});
       if (arg === 'original') delete finishes[here];
       else if (F.finishes[arg]) finishes[here] = arg;
-      dirty(); PP.save.soon(); fBar(); return;
     }
-    if (a === 'rot' && it) { const c = Object.assign({}, it, { r: (it.r + 1) % 4 }); if (fOK(c, fsel)) it.r = c.r; else { const f = fFree(c, fsel); if (f) Object.assign(it, f); else PP.ui.toast('转不过来，旁边太挤了'); } }
-    if (a === 'stash' && it) { L0.splice(fsel, 1); fsel = -1; }
-    if (a === 'mv' && it) { const f = fFree(Object.assign({}, it, { room: arg }), fsel); if (f) { Object.assign(it, f); froom = arg; setCut(F.roomLv(arg)); } else PP.ui.toast(fname(arg) + '没地方了'); }
+    if (a==='rot' && it && !relocate(it,fsel,it.room||'living',true)) PP.ui.toast('转向后会挡路，先挪开一点');
+    if (a==='stash' && it) { L0.splice(fsel,1); fsel=-1; }
+    if (a==='mv' && it && RM[arg]) {
+      if(relocate(it,fsel,arg,false)){
+        froom=arg;
+        if(cut!==F.roomLv(arg))setCut(F.roomLv(arg),true);
+        if(focus && focus!==arg)setFocus(arg,true);
+      }else PP.ui.toast(fname(arg)+'里没有不挡路的位置，家具留在原处');
+    }
     if (a === 'add') { if (L0.length >= FURN.MAXN) PP.ui.toast('家具太多啦，先收起几件吧'); else { if (placeReach(e, { f: arg, u: 0, v: 0, r: 0, room: here })) fsel = FURN.layout(e).length - 1; else PP.ui.toast(fname(here) + '没地方了，先收起一件吧'); } }
     if (a === 'reset') { e.layout = FURN.defaultLayout(e); e.layoutV = 0; migrateFurn(); fsel = -1; }
-    fChanged(); fBar();
+    finishDecor(before);
   }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function fBar() {
@@ -864,8 +1117,8 @@
       fbar.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'done') { furnEdit(false); return; } fAct(b.dataset.a, b.dataset.f); });
     }
     const d = it && FURN.D[it.f], lib = own.filter((k) => (FURN.D[k].cat || 'common') === fcat);
-    fbar.innerHTML = `<div class="frow"><b>布置</b>${rs.map((id) => `<button data-a="room" data-f="${id}" class="${id === froom ? 'on' : ''}">${esc(fname(id))}</button>`).join('')}<span class="sp"></span><button data-a="reset" title="回到最开始的摆法">恢复默认</button><button data-a="done" class="primary">完成</button></div>`
-      + `<div class="frow"><span class="muted">${it ? '选中：' + esc(d.name) : '按住家具拖到想放的地方；从下面的库里挑一件放进' + esc(here)}</span>`
+    fbar.innerHTML = `<div class="frow"><b>布置</b>${rs.map((id) => `<button data-a="room" data-f="${id}" class="${id === froom ? 'on' : ''}">${esc(fname(id))}</button>`).join('')}<span class="sp"></span><button data-a="undo" ${edits.past.length?'':'disabled'}>撤销</button><button data-a="redo" ${edits.future.length?'':'disabled'}>重做</button><button data-a="reset" title="回到最开始的摆法">恢复默认</button><button data-a="done" class="primary">完成</button></div>`
+      + `<div class="frow"><span class="muted">${it ? esc(fname(it.room||'living'))+' · '+esc(d.name) : '拖动家具调整位置，选中后可换房间。新家具会放入'+esc(here)}</span>`
       + (it ? `<button data-a="rot" title="转 90°">转向</button><button data-a="stash">收起</button>${(it.room || 'living') !== froom ? `<button data-a="mv" data-f="${froom}">搬到${esc(here)}</button>` : ''}` : '') + `</div>`
       + (RM[froom]?.pod && !RM[froom].noShell ? '<div class="frow"><b>室内配色</b>' + Object.entries(F.finishes).map(([key, pal]) => '<button data-a="finish" data-f="' + key + '" class="' + (((e.finishes || {})[froom] || 'original') === key ? 'on' : '') + '"><span style="color:' + pal[2] + '">◆</span> ' + pal[0] + '</button>').join('') + '</div>' : '')
       + `<div class="frow cats">${FURN.CATS.map(([k, n]) => `<button data-a="cat" data-f="${k}" class="${k === fcat ? 'on' : ''}">${n}</button>`).join('')}</div>`
@@ -876,6 +1129,8 @@
   function furnEdit(on) {
     if (on && !G.isle) return;
     if (on && cut == null) setCut(2);
+    edits.past.length=edits.future.length=0;
+    if(on && focus)froom=focus;
     fedit = !!on; fsel = -1; fdrag = null; fBar(); cBar();
     if (on) PP.ui.toast('布置家具：上面选房间，下面的库里挑家具放进去；按住家具拖动'); else PP.save.soon();
   }
@@ -901,7 +1156,11 @@
     if (!keepFocus && focus) { focus = null; fbC = null; bndC = null; if (cut === lv) { cells = {}; for (const p of G.pets) if (!p.held) p.isleHide = hidden(p); layout(); camFix(); cBar(); return; } }
     if (cut === lv) return;
     cut = lv; hover = null; smoke = []; drops = []; cells = {};
-    if ((lv !== 2 && lv !== 3) && fedit) { fedit = false; fsel = -1; fdrag = null; fBar(); }
+    if (fedit) {
+      if (!lv) { fedit=false; fsel=-1; fdrag=null; }
+      else if(focus)froom=focus;
+      fBar();
+    }
     if (lv != null && G.save.flags) G.save.flags.isleIn = 1;
     for (const p of G.pets) { if (p.held) continue; p.isleHide = hidden(p); }
     layout(); camFix(); cBar(); PP.placeOrb && PP.placeOrb();
@@ -1031,7 +1290,12 @@
   const SWH = 1.3, SWE = 0.75; /* 0.38：在水里是平着游的，身子只有这么高（钻得进水下古城的门和房间） */
   const PH = 8, EYE = 7.2, BODYH = 7.8, CROUCH = 4.2, FOV = 1.12, STEP = 1.0, BODY = 0.3, GRAV = 44, JUMP = 17.5; // 主角在世界里多高、眼睛多高：按真人的比例（门 10、桌面 5.3、天花板 14）
   const fpQ = () => (S().fpQ === 'pixel' ? 'pixel' : 'fine');
-  const fpK = () => (fpQ() === 'pixel' ? pixK() : 1 / Math.min(3, Math.max(1.5, DPR()))); // 0.38：精细画质按屏幕像素的 1.5 倍以上画再缩小（超采样），边缘和细节都更干净 // 精细：按屏幕实际像素画（高分屏最多 2 倍）
+  // 精细模式保留四倍抗锯齿，小窗多采样。超过全高清后不再叠加额外超采样，避免高分屏把成本放大九倍。
+  function fpK(){
+    if(fpQ()==='pixel')return pixK();
+    const budget=Math.sqrt(2020000/Math.max(1,(L?.vw||0)*(L?.vh||0)));
+    return 1/Math.min(2,Math.max(1.5,DPR()),Math.max(1,budget));
+  }
   const fpDist = () => U.clamp(+S().fpDist || 0, 0, 14);
   // 视野（看得多广）：滚轮调，50°～110°，默认 78°
   const fpFovD = () => U.clamp(+S().fpFov || 78, 50, 110), fpFov = () => fpFovD() * Math.PI / 180;
@@ -1066,7 +1330,8 @@
     const nx = Math.ceil((u1 - u0) / VX), ny = Math.ceil((v1 - v0) / VX), nz = Math.ceil((z1 - z0) / VZ);
     return { m, t: 0, res: null, V: { m, dest: destination, g: new Uint8Array(nx * ny * nz), u0, v0, z0, nx, ny, nz } };
   }
-  function voxStep(B, budget) {
+  // 只依赖网格、步长和材质表的计算与目的地线程共用。
+  function fillVox(B, budget) {
     const { m, V } = B, P = m.p, W = m.w, MT = m.m, { g, u0, v0, z0, nx, ny, nz } = V, t0 = performance.now(), sp = VX * 0.6;
     let val = 1; // 1 = 实心（挡人也挡镜头）；2 = 软的（树叶、草丛：人能穿过，镜头不往里钻）
     const put = (u, v, z) => { const i = Math.floor((u - u0) / VX), j = Math.floor((v - v0) / VX), k = Math.floor((z - z0) / VZ); if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz) { const n = (k * ny + j) * nx + i; if (g[n] !== 1) g[n] = val; } };
@@ -1078,7 +1343,14 @@
       const n = Math.min(400, Math.ceil(Math.max(Math.hypot(bx, by, bz), Math.hypot(cx, cy, cz), Math.hypot(bx - cx, by - cy, bz - cz)) / sp));
       for (let a = 0; a <= n; a++) for (let b = 0; b <= n - a; b++) { const fa = a / n, fb = b / n; put(ax + bx * fa + cx * fb, ay + by * fa + cy * fb, az + bz * fa + cz * fb); }
     }
-    stampUnder(V);
+    B.t=P.length;
+  }
+  function voxStep(B,budget){
+    const t0=performance.now(),V=B.V;
+    if(B.t<B.m.p.length)fillVox(B,budget);
+    if(B.t<B.m.p.length)return;
+    if(!B.stamped){stampUnder(V);B.stamped=true;}
+    if(g3.prepareVox && !g3.prepareVox(V,VX,VZ,budget==null?null:Math.max(.1,budget-performance.now()+t0)))return;
     B.res = V;
   }
   /* 桌子、工作台、柜子这些东西底下是空的：身子矮（3.6）能钻进去，可眼睛在 7.2，一钻镜头就穿进桌面。
@@ -1133,6 +1405,7 @@
   function blocked(u, v, z, height = bodyNow) {
     const V = voxels();
     if (V) {
+      if(V.dest && PP.DEST.B[V.dest].country && z<2.5 && PP.COUNTRY3D.solid(V.dest,u,v,.2))return true;
       const st = stepAt(u, v);
       for (const [du, dv] of BODYC) { const i = Math.floor((u + du - V.u0) / VX), j = Math.floor((v + dv - V.v0) / VX); if (i < 0 || j < 0 || i >= V.nx || j >= V.ny) continue;
         for (let k = Math.max(0, Math.floor((z + st - V.z0) / VZ)), k1 = Math.min(V.nz - 1, Math.floor((z + height - V.z0) / VZ)); k <= k1; k++) if (V.g[(k * V.ny + j) * V.nx + i] === 1) return true; } // 只算身子（脚到肩）；头顶低就弯腰钻过去
@@ -1220,11 +1493,16 @@
   // 头顶还有多高的空（身子正上方一小圈里最近的实心方块）：门框、雨棚、横梁低了就弯腰
   function headroom(u, v, z) { const V = voxels(); if (!V) return 99; let best = 99; for (const [du, dv] of FOOT) { const i = Math.floor((u + du - V.u0) / VX), j = Math.floor((v + dv - V.v0) / VX); if (i < 0 || j < 0 || i >= V.nx || j >= V.ny) continue; for (let k = Math.max(0, Math.floor((z + BODYH - V.z0) / VZ)), k1 = Math.min(V.nz - 1, Math.floor((z + PH + 1 - V.z0) / VZ)); k <= k1; k++) if (V.g[(k * V.ny + j) * V.nx + i] === 1) { best = Math.min(best, V.z0 + k * VZ - z); break; } } return best; }
   // 能迈上去多高：平地 1 格（一级台阶），楼梯上 1.75（浮岛里的楼梯一级比较高）
-  const stepAt = (u, v) => (!destId() && area().ramps.some((r) => u > r.u0 - 0.4 && u < r.u1 + 0.4 && v > r.v0 - 0.4 && v < r.v1 + 0.4) ? 1.75 : STEP);
+  // 螺旋梯只在真实的环带上允许大步高。方形包围盒四角是树壁，不能沿着外壁往上爬。
+  const stepAt = (u,v) => !destId() && area().ramps.some(r=>{
+    if(r.spiral) {
+      const rr=(u-r.cu)**2+(v-r.cv)**2;
+      return rr>=(r.r0-.35)**2 && rr<=(r.r1+.35)**2;
+    }
+    return u>r.u0-.4 && u<r.u1+.4 && v>r.v0-.4 && v<r.v1+.4;
+  }) ? 1.75 : STEP;
   const lvAt = (z) => { let lv = 0; for (let L = 0; L < Z.length; L++) if (Z[L] <= z + STEP) lv = L; return lv; };
   // ---- 开始 / 结束 ----
-  /* 3D 手：进第一人称时在后台把 9 种握拳程度的手先算好（每种第一次要算 0.3 秒），之后只查表，不卡 */
-  function handWarm() { const HS = PP.HANDS; if (!HS || !fp) return; const C = fp.p.pal || {}, pal = [C.base || '#d9a066', C.light || '#f4dcb8', C.dark || '#8a5a3a']; let i = 0; const step = () => { if (!fp || i > 8) return; try { HS.hand(i / 8, pal); } catch (e) {} i++; setTimeout(step, 350); }; setTimeout(step, 600); }
   // 旧存档、换家具和城堡扩建后，平面寻路点可能落在新栏杆或门框里。
   function clearStandingSpot(q) {
     const base=Number.isFinite(q.z)?q.z:Z[q.lv];
@@ -1241,12 +1519,13 @@
     }
     return null;
   }
-  function fpStart() { setTimeout(handWarm, 0);
+  function fpStart() {
+    if(fp)return;
     if (!G.isle) { PP.setView && PP.setView('isle'); setTimeout(fpStart, 300); return; }
     const p = mainP(); if (!p) { PP.ui.toast('主角现在不在浮岛里'); return; }
     if (fedit) furnEdit(false);
     if (cut != null || focus) setCut(null, true);
-    // 位置是连续的：主角现在在哪儿（菜地边、床上、正在走的路上），第一人称就从哪儿开始
+    // 位置是连续的：主角现在在哪儿（花廊边、床上、正在走的路上），第一人称就从哪儿开始
     const m = destId() ? Object.assign({ lv: 1, t: Date.now(), z: PP.DEST.surfZ(destId(), PP.DEST.SPAWN.u, PP.DEST.SPAWN.v) }, PP.DEST.SPAWN) : S().fpLast, mOK = m && [0, 1, 2, 3].includes(m.lv) && isFinite(m.u) && isFinite(m.v); /* 在传送门那头：第一人称从门口开始 */
     /* 按 Esc（老板键）或 Q 出去，再进来：回到上次第一人称站的地方、朝着上次的方向（像游戏读档），不跟着主角后来自己溜达到哪儿 */
     const recent = mOK && m.t && Date.now() - m.t < 12 * 3600e3;
@@ -1262,7 +1541,10 @@
       const spot=clearStandingSpot(fp.q);
       if(spot)Object.assign(fp.q,spot);
     }
-    if(!blocked(fp.q.u,fp.q.v,fp.q.z,BODYH))fp.safe={...fp.q};
+    if(!blocked(fp.q.u,fp.q.v,fp.q.z,BODYH)){
+      fp.safe={...fp.q};
+      fp.okUV=[fp.q.u,fp.q.v,fp.q.z];
+    }
     fpSync(); p.run('fp', A.fpCtl);
     PP.fpOn = true; fpMenu = false; bigMap = null; fpHintT = performance.now();
     try { window.petAPI && window.petAPI.focusWin && window.petAPI.focusWin(); } catch (e) {}
@@ -1289,27 +1571,39 @@
   window.addEventListener('mouseup', () => { if (!fpRz) return; fpRz = null; G.uiDrag = false; document.body.style.cursor = 'default'; camChanged(); PP.save.soon(); if (fp) fpBar(); PP.refreshInteractive(); }, true);
   function fpFullToggle() { S().fpFull = !S().fpFull; PP.save.soon(); layout(); camChanged(); if (fp) fpBar(); PP.refreshInteractive(); PP.ui.toast(S().fpFull ? '全屏（再点右上角 ⛶ 回到小窗口）' : '小窗口（右上角 ⛶ 全屏）', 1.4); }
   function fpStop(quiet) {
-    if (!fp) return; lookFree(); fpRemember(); const p = fp.p, q = fp.q; fp = null; PP.fpOn = false; vOpen = false; fpMenu = false; bigMap = null;
-    if (p && G.pets.includes(p)) { if (p.action === 'fp') p.interrupt(true); if (!p.iw) { const at = nearFree(area(), q.u, q.v, q.lv); setIp(p, at[0], at[1], q.lv); } }
+    PP.coffeeSound?.stop();
+    if (!fp) return; document.body.classList.remove('reading-map');g3.cancelHover?.(); lookFree(); fpRemember(); const p = fp.p, q = fp.q; fp = null; PP.fpOn = false; vOpen = false; fpMenu = false; bigMap = null;
+    if (p && G.pets.includes(p)) { if (p.action === 'fp') p.interrupt(true); if (!p.iw) { const at=destId()?F.GATEI.front:nearFree(area(), q.u, q.v, q.lv); setIp(p,at[0],at[1],destId()?1:q.lv); } }
     if (fpBarEl) { fpBarEl.remove(); fpBarEl = null; }
     if (hotEl) { hotEl.remove(); hotEl = null; }
     document.body.classList.remove('fpon'); layout(); camChanged(); try { window.petAPI && window.petAPI.blurWin && window.petAPI.blurWin(); } catch (e) {} PP.refreshInteractive(); if (!quiet) PP.ui.toast('回到上帝视角');
   }
   // 主角的位置跟着镜头走（屏幕坐标也一起改，不然别的地方会按旧的屏幕位置把它“吸”回去）
   function fpSync() { const p = fp.p, q = fp.q; p.ip = { u: q.u, v: q.v, lv: q.lv, z: q.z }; p.isleLv = q.lv; if (L) p.x = scrU(q.u, q.v); }
-  function fpRemember() { if (!fp || fp.air) return; const q = fp.q; S().fpLast = { u: +q.u.toFixed(2), v: +q.v.toFixed(2), lv: q.lv, z: +q.z.toFixed(2), yaw: +fp.yaw.toFixed(3), pitch: +fp.pitch.toFixed(3), t: Date.now() }; PP.save.soon(); }
+  function fpRemember() { if (!fp || fp.air || destId()) return; const q = fp.q; S().fpLast = { u: +q.u.toFixed(2), v: +q.v.toFixed(2), lv: q.lv, z: +q.z.toFixed(2), yaw: +fp.yaw.toFixed(3), pitch: +fp.pitch.toFixed(3), t: Date.now() }; PP.save.soon(); }
   PP.fpOwns = (p) => !!fp && fp.p === p;
   A.fpCtl = function* () { const p = this; p.anim = 'idle'; while (fp && fp.p === p) yield 0.25; };
   // ---- 按钮：左上角一列三个小方块（☰ 菜单 / 🗺 地图 / ✕ 退出），菜单展开在画面里，不占外面的地方 ----
   function fpBar() {
+    document.body.classList.toggle('reading-map',!!bigMap);
     if (!fpBarEl) { fpBarEl = document.createElement('div'); fpBarEl.className = 'cutbar fpbar fphud'; document.getElementById('ui').appendChild(fpBarEl);
       fpBarEl.addEventListener('mousedown', (ev) => ev.stopPropagation());
       fpBarEl.addEventListener('click', (ev) => { const b = ev.target.closest('[data-a]'); if (b) fpAct(b.dataset.a, b); }); }
     const s = S(), on = (v) => (v ? 'class="on"' : ''), sp = fpSpd(), si = SPDS.indexOf(sp), d = fpDist(), se = fpSens();
-    const fk = [s.fpHands, s.fpAutoJump, s.fpFull, fpMenu, !!bigMap, sp, d, fpFovD(), se, lookPref(), s.fpInvX, s.fpInvY, s.fpDrag, fpQ(), s.fpMap !== false].join(',');
-    if (fpBarEl.dataset.k !== fk) { fpBarEl.dataset.k = fk;
+    const hasCup=!!(fp.cup||fp.work?.cafeJob&&fp.work.verb==='sip');
+    const fk = [s.fpHands, s.fpAutoJump, s.fpFull, fpMenu, !!bigMap, sp, d, fpFovD(), se, lookPref(), s.fpInvX, s.fpInvY, s.fpDrag, fpQ(), s.fpMap !== false,hasCup].join(',');
+    const resized=fpBarEl.dataset.k!==fk;
+    if (resized) { fpBarEl.dataset.k = fk;
       const I = (a, ic, key, tip, x = '') => `<button data-a="${a}" ${x} title="${tip}"><i>${ic}</i><small>${key}</small></button>`; /* 像原神：右上角一排圆图标，下面标着按键；小地图在左上角，点一下打开大地图 */
-      fpBarEl.innerHTML = I('map', '🗺', 'Tab', '大地图：点哪儿就自动走过去', on(bigMap)) + I('menu', '⚙', 'P', '设置：视角、镜头、鼠标、画质', on(fpMenu)) + I('full', s.fpFull ? '🗗' : '⛶', '全屏', s.fpFull ? '回到小窗口' : '铺满整个窗口', on(s.fpFull)) + I('out', '✕', 'Q', '回到上帝视角', 'class="primary"')
+      const outline=path=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+      fpBarEl.innerHTML =
+        I('map',outline('M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15'),'Tab','展开地图',on(bigMap))+
+        I('gate',outline('M5 21V10a7 7 0 0 1 14 0v11M3 21h18M9 21V10a3 3 0 0 1 6 0v11M11 14h2'),'G','选择传送门目的地')+
+        I('coffee',outline('M4 9h13v6q0 6-6.5 6T4 15ZM17 10h1.5a3 3 0 0 1 0 6H17M7 6Q5 4 7 2M11 6Q9 4 11 2M15 6Q13 4 15 2'),'K','前往咖啡角 · 做一杯')+
+        (hasCup?I('sip',outline('M3 8h13v7q0 6-6.5 6T3 15ZM16 9h2a3 3 0 0 1 0 6h-2M10 1q-3 3 0 5M6 12h7'),'J','喝一口'): '')+
+        I('menu',outline('M3 6h8m4 0h6M3 18h3m4 0h11M3 12h13m4 0h1M11 4v4h4V4ZM6 16v4h4v-4Zm10-6v4h4v-4Z'),'P','设置',on(fpMenu))+
+        I('full',outline(s.fpFull?'M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5':'M3 8V3h5m8 0h5v5M8 21H3v-5m18 0v5h-5'),s.fpFull?'窗口':'全屏',s.fpFull?'回到小窗口':'铺满整个窗口')+
+        I('out',outline('M5 5l14 14M5 19 19 5'),'Q','回到上帝视角','class="primary"')
         + (fpMenu ? `<div class="fpmenu">
           <div class="r"><span>视角</span><button data-a="god">上帝</button><button data-a="first" ${on(d < 0.5)}>第一人称</button><button data-a="third" ${on(d >= 0.5)}>第三人称</button><small>V 切换</small></div>
           <div class="r"><span>视野</span><button data-a="fovn" ${fpFovD() <= 50 ? 'disabled' : ''}>窄</button><b>${fpFovD()}°</b><button data-a="fovp" ${fpFovD() >= 110 ? 'disabled' : ''}>广</button><small>第一人称滚轮</small></div>
@@ -1320,20 +1614,24 @@
           <div class="r"><span>左右反过来</span><button data-a="invx" ${on(s.fpInvX)}>${s.fpInvX ? '开' : '关'}</button><span>上下反过来</span><button data-a="invy" ${on(s.fpInvY)}>${s.fpInvY ? '开' : '关'}</button></div>
           <div class="r"><span>拖动 / 触屏滑</span><button data-a="drag" class="wide">${s.fpDrag === 'grab' ? '拽画面：往左拖 → 往右看' : '转镜头：往左滑 → 往左看'}</button></div>
           <div class="r"><span>画质</span><button data-a="qfine" ${on(fpQ() === 'fine')}>精细</button><button data-a="qpix" ${on(fpQ() === 'pixel')}>像素风</button><span>小地图</span><button data-a="mini" ${on(s.fpMap !== false)}>${s.fpMap !== false ? '开' : '关'}</button></div>
-          <div class="r"><span>显示手</span><button data-a="hands" ${on(s.fpHands !== false)}>${s.fpHands !== false ? '开' : '关'}</button><small>关掉时只显示手里拿的东西</small></div>
+          <div class="r"><span>显示双爪</span><button data-a="hands" ${on(s.fpHands !== false)}>${s.fpHands !== false ? '开' : '关'}</button><small>关掉时只显示手里拿的东西</small></div>
           <div class="r"><span>自动跳</span><button data-a="ajump" ${on(s.fpAutoJump !== false)}>${s.fpAutoJump !== false ? '开' : '关'}</button><small>碰到矮东西自己跳上去</small></div>
           <div class="help">按键和常见游戏一样（GTA / 我的世界 / 原神）：WASD 走 · 鼠标转向 · 空格 跳（跑起来跳更高；在空中再按一下打开叶子滑翔伞）· Shift 跑 · 按住 Ctrl 或按 C 蹲下（矮的门、缝要蹲着过）· 准星对着东西 E / F / 单击，自动做对的事（种菜、浇水、收菜、钓鱼、摸摸伙伴）· 滚轮 镜头远近 · B 自己吃点东西 · M 或 Tab 地图 · P 设置 · V 切换第一 / 第三人称（近、远）· Z 坐下 / 躺下 · 按住 Alt 放出鼠标 · R 跑到屋顶下不来时回到地面 · 右上角 ⛶ 全屏 · H 显示 / 隐藏左下角的按键说明 · Q 退出 · Esc 老板键</div>
         </div>` : '');
     }
-    const sc = U.clamp(Math.min(L.vw, L.vh) / 560, 0.4, 2.6), pk = [sc.toFixed(3), L.vx0, L.vy0, L.vw].join('|');
+    const sc = U.clamp(Math.min(L.vw/1080,L.vh/680),.52,1.16), pk = [sc.toFixed(3), L.vx0, L.vy0, L.vw].join('|');
     if (fpBarEl.dataset.pk !== pk) { fpBarEl.dataset.pk = pk; fpBarEl.style.transformOrigin = 'right top'; fpBarEl.style.transform = `scale(${sc.toFixed(3)})`; fpBarEl.style.left = 'auto';
       fpBarEl.style.right = Math.max(2, window.innerWidth - (L.vx0 + L.vw) + 8) + 'px'; fpBarEl.style.top = Math.max(2, L.vy0 + 8) + 'px'; }
+    if(resized&&L){petBarT=-Infinity;petBar();}
     fpHot();
   }
   function fpAct(a) {
     const s = S(), sv = () => PP.save.soon();
     if (a === 'menu') { fpMenu = !fpMenu; bigMap = null; if (fpMenu) lookFree(); }
     else if (a === 'map') { toggleMap(); }
+    else if (a === 'gate') { gatePop();return; }
+    else if (a === 'coffee') {coffeeShortcut();return;}
+    else if (a === 'sip') {coffeeSip();return;}
     else if (a === 'full') { fpFullToggle(); return; }
     else if (a === 'out' || a === 'god') { fpStop(); return; }
     else if (a === 'first') { s.fpDist = 0; sv(); }
@@ -1357,6 +1655,13 @@
   const fpKeyMap = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', KeyA: 'l', KeyD: 'r', ArrowLeft: 'tl', ArrowRight: 'tr', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch' };
   window.addEventListener('keydown', (e) => {
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if(e.target?.closest?.('.routebook,.coffee-book')||document.querySelector('.coffee-book'))return;
+    if(G.isle && e.code==='KeyK' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !fedit && !uiOpen()){
+      coffeeShortcut();e.preventDefault();return;
+    }
+    if(G.isle && e.code==='KeyG' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !fedit && !uiOpen()){
+      gatePop();e.preventDefault();return;
+    }
     if (!fp && G.isle && e.code === 'KeyF' && !e.ctrlKey && !e.altKey && !e.metaKey && !fedit) { fpStart(); e.preventDefault(); return; }
     if (!fp) return;
     if (e.key === 'Alt') { lookFree(); e.preventDefault(); return; } // Alt：先把鼠标放出来点按钮
@@ -1365,9 +1670,10 @@
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     /* 按键照成熟游戏来：E / F 互动（GTA / 原神）、M 或 Tab 地图、按住 Alt 放出鼠标（原神）、Ctrl / C 蹲（GTA）、V 视角、滚轮镜头远近（原神）；没有快捷栏，看着东西点一下就做对的事、H 或 F1 按键说明 */
     if (e.code === 'Tab' || e.code === 'KeyM') { toggleMap(); e.preventDefault(); return; }
-    if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') { fpUse(null); e.preventDefault(); return; }
+    if(e.code==='KeyJ'&&!uiOpen()&&!bigMap&&!fpMenu){if(!e.repeat)coffeeSip();e.preventDefault();return;}
+    if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') { if(!e.repeat&&!uiOpen())fpUse(null); e.preventDefault(); return; }
     if (e.code === 'KeyP') { fpAct('menu'); fpBar(); e.preventDefault(); return; } // P：设置（视角、镜头、画质）
-    if (e.code === 'KeyH' || e.code === 'F1') { S().fpKeysHide = !S().fpKeysHide; PP.save.soon(); e.preventDefault(); return; }
+    if (e.code === 'KeyH' || e.code === 'F1') { S().fpKeysHide = S().fpKeysHide===false; PP.save.soon(); e.preventDefault(); return; }
     if (e.code === 'KeyR') { fpRescue(); e.preventDefault(); return; }
     if (e.code === 'KeyV') { const s = S(), d = fpDist(); s.fpDist = d < 0.5 ? 6 : d < 9 ? 11 : 0; PP.save.soon(); fpBar(); PP.ui.toast(s.fpDist === 0 ? '第一人称' : s.fpDist === 6 ? '第三人称（近）· 再按 V 拉远' : '第三人称（远）· 再按 V 回第一人称', 1.2); e.preventDefault(); return; }
     if (fp.swim && (e.code === 'KeyC' || e.code === 'KeyX')) { fp.keys.add('sink'); e.preventDefault(); return; } /* 水里：按住 C 往下沉（不是蹲） */
@@ -1398,6 +1704,7 @@
   // 游泳要查整个矮身子；陆地的 blocked 会略过脚边一格，不能用来检查水下墙和楼板。
   function bodyHits(u, v, z, height = SWH) {
     const V = voxels(); if (!V) return false;
+    if(V.dest && PP.DEST.B[V.dest].country && z<2.5 && PP.COUNTRY3D.solid(V.dest,u,v,.2))return true;
     for (const [du, dv] of BODYC) {
       const i = Math.floor((u + du - V.u0) / VX), j = Math.floor((v + dv - V.v0) / VX);
       if (i < 0 || j < 0 || i >= V.nx || j >= V.ny) continue;
@@ -1470,7 +1777,7 @@
   window.addEventListener('mousemove', (e) => { if (!fp || lookOn()) return; fp.mx = e.clientX; fp.my = e.clientY; fp.overUI = !!(e.target && e.target.closest && e.target.closest('.fphot,.fpbar,.petbar,.cutbar,.panel,.orb-pop,.menu,.seedpick,.toast')); }, true);
   document.addEventListener('mouseleave', () => { if (fp) fp.mx = null; });
   window.addEventListener('blur', () => { if (fp) fp.mx = null; });
-  const turnBy = (dx, dy, k) => { const s = S(); fp.yaw += dx * k * (s.fpInvX ? -1 : 1); fp.pitch = U.clamp(fp.pitch - dy * k * (s.fpInvY ? -1 : 1), -1.3, 1.3); };
+  const turnBy = (dx, dy, k) => { if(fp.work?.cafeJob&&fp.work.st)return; const s = S(); fp.yaw += dx * k * (s.fpInvX ? -1 : 1); fp.pitch = U.clamp(fp.pitch - dy * k * (s.fpInvY ? -1 : 1), -1.3, 1.3); };
   window.addEventListener('mousemove', (e) => {
     if (!lookOn()) return;
     turnBy(U.clamp(e.movementX || 0, -150, 150), U.clamp(e.movementY || 0, -150, 150), 0.0024 * fpSens());
@@ -1497,7 +1804,7 @@
     if (fp.swim) return swimStep(nu, nv);
     const q = fp.q, st = stepAt(nu, nv); if (blocked(nu, nv, q.z)) return false;
     const g = surf(nu, nv, q.z + st); if (!isFinite(g.z)) return false; // 脚下什么都没有（浮岛外面的天空）：过不去
-    if (!fp.air && blocked(nu, nv, g.z)) return false; // 从矮桌/台阶走下来时，身体也不能落进旁边的桌缘或墙里
+    if ((!fp.air || (fp.vz<=0 && q.z-g.z<.65)) && blocked(nu, nv, g.z)) return false; // 从矮桌/台阶走下来时，身体也不能落进旁边的桌缘或墙里
     q.u = nu; q.v = nv;
     if (!fp.air) { if (q.z - g.z > st) { fp.air = true; fp.vz = 0; fp.fallZ = q.z; } else { q.z = g.z; q.lv = g.lv; } }
     return true;
@@ -1507,13 +1814,51 @@
   function onFloor(q) { if (!navC) return true; const i = gi(q.u), j = gi(q.v); if (i < 0 || j < 0 || i >= GN || j >= GN) return false; const k = j * GN + i; return !!navC.g[q.lv] && navC.g[q.lv][k] === 1 && Math.abs(navC.h[q.lv][k] - q.z) < 0.8; }
   /* 脚下这层有地板、只是站在箱子桌子上（不高）：不算跑出去了 */
   function overFloor(q) { if (!navC) return true; const i = gi(q.u), j = gi(q.v); if (i < 0 || j < 0 || i >= GN || j >= GN) return false; const k = j * GN + i, g = navC.g[q.lv]; return !!g && g[k] > 0 && q.z - navC.h[q.lv][k] < 6; }
-  function fpRescue() { if (!fp || !fp.safe) return; Object.assign(fp.q, fp.safe); fp.swim = false; fp.under = false; fp.atPond = false; fp.air = false; fp.vz = 0; fp.auto = null; fp.offT = 0; fp._cam = null; PP.ui.toast('回到刚才站的地面了', 1.4); }
+  function fpRescue() { if (!fp || !fp.safe) return; Object.assign(fp.q, fp.safe); fp.okUV=[fp.q.u,fp.q.v,fp.q.z];fp.glide=false;fp.swim = false; fp.under = false; fp.atPond = false; fp.air = false; fp.vz = 0; fp.auto = null; fp.offT = 0; fp._cam = null; PP.ui.toast('回到刚才站的地面了', 1.4); }
+  // 脚能踩住窗台边缘时，肩膀不一定放得下。只在身侧一个小范围内滑离障碍，
+  // 逐段验算当前高度，不能越过墙面。近处无落点才采用可靠的上一次站位。
+  function avoidEdge(q,zMax,nz) {
+    const u=q.u,v=q.v;
+    const a=fp.okUV?Math.atan2(fp.okUV[1]-v,fp.okUV[0]-u):fp.yaw+Math.PI;
+    for(let ring=1;ring<=6;ring++){
+      for(let i=0;i<12;i++){
+        const angle=a+(i%2?-1:1)*Math.ceil(i/2)*Math.PI/6;
+        const du=Math.cos(angle)*.085,dv=Math.sin(angle)*.085;
+        let x=u,y=v,clear=true;
+        for(let j=0;j<ring;j++){
+          x+=du;y+=dv;
+          if(blocked(x,y,q.z)){clear=false;break;}
+        }
+        if(!clear)continue;
+        const g=surf(x,y,zMax);
+        if(!Number.isFinite(g.z)||Math.abs(g.z-nz)>4||blocked(x,y,g.z)||blocked(x,y,Math.max(g.z,nz)))continue;
+        q.u=x;q.v=y;
+        return g;
+      }
+    }
+    for(const pt of [fp.okUV,fp.safe&&[fp.safe.u,fp.safe.v,fp.safe.z]]){
+      if(!pt)continue;
+      const [x,y,z]=pt,g=surf(x,y,(z??q.z)+STEP);
+      if(!Number.isFinite(g.z)||blocked(x,y,g.z))continue;
+      q.u=x;q.v=y;
+      return g;
+    }
+    return null;
+  }
   /* 每一帧：记下水平速度（助跑跳用），蹲着的身高只在这一帧里生效 */
   function fpTick(dt) { if (!fp) return; const u0 = fp.q.u, v0 = fp.q.v; try { fpTick0(dt); } finally { bodyNow = BODYH; } if (fp && dt > 0) { const s1 = Math.hypot(fp.q.u - u0, fp.q.v - v0) / dt; fp.spd = fp.air ? fp.spd : (fp.spd || 0) + (s1 - (fp.spd || 0)) * Math.min(1, dt * 10); } }
   function fpTick0(dt) {
     const p = fp.p; if (!G.pets.includes(p) || p.held) { fpStop(true); return; }
     if (lookOn() && uiOpen()) popCheck();
     const K = fp.keys, q = fp.q;
+    if(fp.work?.site)countryStep();
+    if(fp.work?.cafeJob)coffeeStep();
+    if(fp.cafeManual&&(destId()||!cafeClose(PP.COFFEE3D.station(coffeeProp(fp.cafeManual)),.64)))fp.cafeManual=null;
+    const cup=PP.COFFEE.record().cup;
+    if(cup || fp.liveCup){
+      fp.liveCup=!!cup;
+      fp.cup=cup&&!cup.stowed&&!fp.swim&&!fp.fish&&!fp.wood&&!fp.glide&&(!fp.work||performance.now()>=fp.work.t0+fp.work.dur)?cup:null;
+    }
     // 地图可先选点。导航分帧准备，手动移动立即取消，场景切换不继承旧目标。
     if(fp.mapGoal && (K.has('f') || K.has('b') || K.has('l') || K.has('r') || fp.swim || fp.mapGoal.id!==destId()))fp.mapGoal=null;
     if((fp.mapGoal || bigMap || S().fpMap!==false) && (!navC || navC.V!==vox || fp.mapGoal)){
@@ -1526,15 +1871,16 @@
     /* 蹲下：按住 Ctrl 或按 X 切换。身子矮到 2.2，能钻矮门、桌子底下；头顶太低时松开也先不站起来 */
     { const want = !fp.swim && (K.has('crouch') || !!fp.crouchT), hr = headroom(q.u, q.v, q.z); fp.crouch = !fp.swim && (want || (fp.crouch && hr < BODYH + 0.3)); bodyNow = fp.swim ? SWH : fp.crouch ? CROUCH : BODYH; } // 站着是真实身高；矮的地方要自己蹲（不会自动蹲），蹲着的时候头顶太低就先站不起来
     let mv = (K.has('f') ? 1 : 0) - (K.has('b') ? 1 : 0), st = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); const tn = (K.has('tr') ? 1 : 0) - (K.has('tl') ? 1 : 0);
-    // 主角被派去干别的事（你点了床、菜地……）：镜头跟着它；你一按方向键就收回来
+    // 主角被派去干别的事（你点了床、浴盆……）：镜头跟着它；你一按方向键就收回来
     if (p.action !== 'fp' && !p.action) { fp.q = Object.assign({}, fp.q, (() => { const q0 = ipOf(p); return { u: q0.u, v: q0.v, lv: q0.lv, z: q0.z != null ? q0.z : Z[q0.lv] }; })()); p.isleSpot = null; p.run('fp', A.fpCtl); }
     if (p.action !== 'fp') {
       if (mv || st) { p.interrupt(true); p.iw = null; p.isleSpot = null; const q0 = ipOf(p); fp.q = { u: q0.u, v: q0.v, lv: q0.lv, z: q0.z != null ? q0.z : Z[q0.lv] }; fp.air = false; p.run('fp', A.fpCtl); }
       else { const q0 = p.isleSpot || ipOf(p); fp.q = { u: q0.u, v: q0.v, lv: p.isleLv != null ? p.isleLv : q.lv, z: q0.z != null ? q0.z : Z[p.isleLv || 1] }; fp.air = false; fp.vz = 0; return; }
     }
-    fp.yaw += tn * 2.4 * dt; // → 往右转，← 往左转
+    const atMachine=!!fp.work?.cafeJob&&!!fp.work.st;
+    if(!atMachine)fp.yaw += tn * 2.4 * dt; // → 往右转，← 往左转
     /* 不锁鼠标：鼠标移到画面左右边上就一直转头，上下边上抬头低头（越靠边转得越快） */
-    if (!lookOn() && fp.mx != null && !fp.overUI && !fpMenu && !bigMap && !G.uiDrag && L) { const bx = L.vw * 0.12, by = L.vh * 0.12, mx = fp.mx - L.vx0, my = fp.my - L.vy0;
+    if (!atMachine && !fp.cafeManual && !lookOn() && fp.mx != null && !fp.overUI && !fpMenu && !bigMap && !G.uiDrag && L && !uiOpen()) { const bx = L.vw * 0.12, by = L.vh * 0.12, mx = fp.mx - L.vx0, my = fp.my - L.vy0;
       if (mx >= 0 && mx <= L.vw && my >= 0 && my <= L.vh) { const kx = mx < bx ? -(1 - mx / bx) : mx > L.vw - bx ? 1 - (L.vw - mx) / bx : 0, ky = my < by ? 1 - my / by : my > L.vh - by ? -(1 - (L.vh - my) / by) : 0;
         fp.yaw += kx * 2.2 * dt * fpSens(); fp.pitch = U.clamp(fp.pitch + ky * 1.1 * dt * fpSens(), -1.3, 1.3); } }
     /* 坐下（C）/ 躺下（Z）：一动就起来；坐着、躺着慢慢回体力 */
@@ -1543,14 +1889,17 @@
     // 地图上点了个地方：自己走过去（按方向键就停）
     if (fp.auto && !mv && !st) {
       const au = fp.auto, t = au.pts[au.i];
-      if (!t) { fp.auto = null; PP.ui.toast('到啦', 1); }
+      if (!t) { fp.auto = null; if(au.cafe)coffeeArrive(au.cafe);else if(au.site)countryFace(au.site);else if(au.animal)faceAnimal(au.animal);else if(au.learn){
+        fp.yaw=Math.atan2(PP.DEST.LMK.v-fp.q.v,PP.DEST.LMK.u-fp.q.u);fp.pitch=-.162;fp._cam=null;
+        PP.ui.toast('对准品鉴屋按 E，学习蕨叶拉花',2.6);
+      }else PP.ui.toast('到啦', 1); }
       else { const du = t.u - q.u, dv = t.v - q.v, d = Math.hypot(du, dv);
         if (d < 0.08) au.i++; // 到达已检查的转角再转弯，不能提前半格抄近路擦进门框/桌边
         else { const want = Math.atan2(dv, du); let dy = Math.atan2(Math.sin(want - fp.yaw), Math.cos(want - fp.yaw)); fp.yaw += U.clamp(dy, -6 * dt, 6 * dt);
           const sp = RUN * 0.8 * fpSpd() * dt, k = Math.min(1, sp / d), u0 = q.u, v0 = q.v; fpMove(du * k, dv * k); fp.bob += dt * 10;
-          // 自动跳：被矮东西（低于 3 格，比如菜地的木框、箱子）挡住走不动，就跳过去（像我的世界）
+          // 自动跳：被矮东西（低于 3 格，比如花廊的木框、箱子）挡住走不动，就跳过去（像我的世界）
           if (!fp.air && Math.hypot(q.u - u0, q.v - v0) < sp * 0.3) { const nu = q.u + du / d * 0.45, nv = q.v + dv / d * 0.45, g2 = surf(nu, nv, q.z + 3.2); if (isFinite(g2.z) && g2.z > q.z + STEP && !blocked(nu, nv, g2.z) && wideTop(nu, nv, g2.z, du / d, dv / d)) fpJump(); }
-          au.prog = (au.prog || 0) + Math.hypot(q.u - u0, q.v - v0); au.t = (au.t || 0) + dt; if (au.t > 1.2) { if (au.prog < 0.6) { /* 卡住了：先往左或右让开半步（擦着家具边的时候），再重新找路 */ { const tt = au.pts[au.i] || au.pts[au.pts.length - 1], ddu = tt.u - q.u, ddv = tt.v - q.v, dl = Math.hypot(ddu, ddv) || 1; for (const sd of [1, -1]) { const nu = q.u - ddv / dl * 0.6 * sd, nv = q.v + ddu / dl * 0.6 * sd, gg = surf(nu, nv, q.z + STEP); if (isFinite(gg.z) && Math.abs(gg.z - q.z) <= STEP && !blocked(nu, nv, gg.z)) { const ou = q.u, ov = q.v; fpMove(nu - ou, nv - ov); if (Math.hypot(q.u - ou, q.v - ov) > 0.01) break; } } } const last = au.pts[au.pts.length - 1], np = (au.retry || 0) < 3 && fpPlan(q, last.u, last.v, last.lv); if (np && np.length) fp.auto = { pts: np, i: 0, retry: (au.retry || 0) + 1 }; else { fp.auto = null; PP.ui.toast('前面过不去了，换个地方试试', 1.6); } } else { au.t = 0; au.prog = 0; } } } }
+          au.prog = (au.prog || 0) + Math.hypot(q.u - u0, q.v - v0); au.t = (au.t || 0) + dt; if (au.t > 1.2) { if (au.prog < 0.6) { /* 卡住了：先往左或右让开半步（擦着家具边的时候），再重新找路 */ { const tt = au.pts[au.i] || au.pts[au.pts.length - 1], ddu = tt.u - q.u, ddv = tt.v - q.v, dl = Math.hypot(ddu, ddv) || 1; for (const sd of [1, -1]) { const nu = q.u - ddv / dl * 0.6 * sd, nv = q.v + ddu / dl * 0.6 * sd, gg = surf(nu, nv, q.z + STEP); if (isFinite(gg.z) && Math.abs(gg.z - q.z) <= STEP && !blocked(nu, nv, gg.z)) { const ou = q.u, ov = q.v; fpMove(nu - ou, nv - ov); if (Math.hypot(q.u - ou, q.v - ov) > 0.01) break; } } } const last = au.pts[au.pts.length - 1], np = (au.retry || 0) < 3 && fpPlan(q, last.u, last.v, last.lv); if (np && np.length) fp.auto = { pts: np, i: 0, site:au.site, animal:au.animal, retry: (au.retry || 0) + 1 }; else { fp.auto = null; PP.ui.toast('前面过不去了，换个地方试试', 1.6); } } else { au.t = 0; au.prog = 0; } } } }
     }
     if (mv || st) {
       const sp = (fp.swim ? (K.has('run') ? RUN : SPEED) : fp.glide ? 6.5 : fp.crouch ? SPEED * 0.4 : K.has('run') ? RUN : SPEED * 0.8) * fpSpd() * dt, c = Math.cos(fp.yaw), s2 = Math.sin(fp.yaw), n = Math.hypot(mv, st) || 1;
@@ -1594,18 +1943,22 @@
       if (!fp.glide && !fp.glideTold && fp.vz < -8 && !S().glideKnown) { const gb = surf(q.u, q.v, q.z); if (!isFinite(gb.z) || q.z - gb.z > 8) { fp.glideTold = true; PP.ui.toast('在往下掉——按一下空格，打开叶子滑翔伞慢慢飘下去', 2.6); } }
       /* 往上跳时头顶碰到天花板 / 楼板就停住往下掉（以前会穿过天花板，落到楼上或屋顶上，镜头卡在楼板里看着像屋顶消失、乱闪） */
       if (fp.vz > 0) { const hr = headroom(q.u, q.v, q.z); if (hr < 99) { const lim = q.z + Math.max(0, hr - (bodyNow + 0.2)); if (nz > lim) { nz = lim; fp.vz = 0; } } }
-      const g2 = surf(q.u, q.v, Math.max(nz, q.z) + STEP);
-      if (fp.vz <= 0 && isFinite(g2.z) && nz <= g2.z && blocked(q.u, q.v, g2.z) && fp.okUV) { /* 落下来会嵌进东西里（空中往前飘进了窗台、桌边底下）：退回上一个能站的地方再落 */ q.u = fp.okUV[0]; q.v = fp.okUV[1]; }
-      const g3b = fp.vz <= 0 ? surf(q.u, q.v, Math.max(nz, q.z) + STEP) : g2;
+      const zMax=Math.max(nz,q.z)+STEP;
+      let g3b=surf(q.u,q.v,zMax);
+      if(fp.vz<=0 && Number.isFinite(g3b.z) && blocked(q.u,q.v,Math.max(nz,g3b.z))){
+        const target=avoidEdge(q,zMax,nz);
+        if(target)g3b=target;
+        else {fp.vz=0;fp.auto=null;fpRescue();fpSync();return;}
+      }
       if (fp.vz <= 0 && isFinite(g3b.z) && nz <= g3b.z) { q.z = g3b.z; q.lv = g3b.lv; fp.air = false; const h = fp.fallZ - q.z; fp.vz = 0; if (h > 8) { fp.land = performance.now(); p.jolt && p.jolt(0, -3); } }
-      else if (!isFinite(g2.z) || nz < Z[0] - 30) { const s = fp.safe; if (s) { q.u = s.u; q.v = s.v; q.z = s.z; q.lv = s.lv; } fp.air = false; fp.vz = 0; PP.ui.toast('差点掉下去！回到刚才站的地方', 1.6); }
+      else if (!isFinite(g3b.z) || nz < Z[0] - 30) { const s = fp.safe; if (s) { q.u = s.u; q.v = s.v; q.z = s.z; q.lv = s.lv; } fp.air = false; fp.vz = 0; PP.ui.toast('差点掉下去！回到刚才站的地方', 1.6); }
       else { q.z = nz; q.lv = lvAt(q.z); }
     } else if (isFinite(g.z)) { if (q.z - g.z > stH) { fp.air = true; fp.vz = 0; fp.fallZ = q.z; } else { q.z = g.z; q.lv = g.lv;
         // 卡在缝里（站着却被墙夹住）超过半秒：回到刚才站稳的地方
         const want = mv || st || fp.auto, movedNow = fp.lastP ? Math.hypot(q.u - fp.lastP[0], q.v - fp.lastP[1]) : 1; fp.lastP = [q.u, q.v];
         if (blocked(q.u, q.v, q.z) && want && movedNow < 0.01) { fp.stuckT = (fp.stuckT || 0) + dt; if (fp.stuckT > 1 && fp.safe) { Object.assign(q, fp.safe); fp.stuckT = 0; fp.auto = null; PP.ui.toast('卡住了，回到刚才站的地方', 1.4); } } // 想走却一动不动 1 秒才救
         else if (!blocked(q.u, q.v, q.z)) { fp.stuckT = 0; if (!g.ramp && q.z > Z[0] - 1 && onFloor(q) && (!fp.safeT || performance.now() - fp.safeT > 300)) { fp.safe = { u: q.u, v: q.v, z: q.z, lv: q.lv }; fp.safeT = performance.now(); } } } }
-    if (!blocked(q.u, q.v, q.z)) fp.okUV = [q.u, q.v];
+    if (!fp.air && !fp.swim && !blocked(q.u,q.v,q.z,BODYH)) fp.okUV=[q.u,q.v,q.z];
     /* 跑到屋顶、外沿上下不来：在地面以外待了一会儿、又不是在楼梯上，就提示按 R 回去 */
     if (!fp.air && !fp.pose && !onFloor(q) && !overFloor(q) && !area().ramps.some((r) => inRampF(r, q.u, q.v))) { fp.offT = (fp.offT || 0) + dt; if (fp.offT > 4 && !fp.offTold) { fp.offTold = true; PP.ui.toast('下不来了？按 R 回到刚才站的地面', 4); } } else { fp.offT = 0; fp.offTold = false; }
     p.anim = fp.air ? (fp.vz > 0 ? 'jump' : 'fall') : fp.pose ? fp.pose : (mv || st || fp.auto) ? (K.has('run') || fp.auto ? 'run' : 'walk') : 'idle';
@@ -1622,7 +1975,8 @@
     fp.camZ = fp.camZ == null || Math.abs(fp.camZ - q.z) > 4 ? q.z : fp.camZ + (q.z - fp.camZ) * 0.3;
     const head = [q.u, q.v, fp.camZ + fp.eyeH + b + land];
     // 第三人称：镜头往后拉，碰到墙、天花板就停在墙前面
-    fp.camD += (fpDist() - fp.camD) * 0.2; const D = fp.camD;
+    const brewing=!!fp.work?.cafeJob||!!fp.cafeManual;
+    fp.camD += ((brewing?0:fpDist()) - fp.camD) * (brewing?.55:.2); const D = fp.camD;
     if (D < 0.3) return { eye: head, yaw: fp.yaw, pitch: fp.pitch, fov: fpFov(), third: 0 };
     const cp = Math.cos(fp.pitch), du = -Math.cos(fp.yaw) * cp, dv = -Math.sin(fp.yaw) * cp, dz = -Math.sin(fp.pitch) * 2.45; // 距离按地面的格子算（竖直方向换算成同样长）
     let k = 0; const step = 0.25, lv = q.lv, ceil = ceilAt(q.u, q.v, lv);
@@ -1643,7 +1997,7 @@
     if(pk===D.PK.tea&&id==='snow')return {k:'trail',id,pk,at:[D.LMK.u+.8,D.LMK.v-2.06],label:'倒一杯热茶',cur:'use',isle:true};
     if(pk===D.PK.station&&id==='antarctic')return {k:'trail',id,pk,at:[D.LMK.u,D.LMK.v-2.6],label:'读取气象记录仪',cur:'use',isle:true};
     const lamp=pk>=D.PK.lamp, i=pk-(lamp?D.PK.lamp:D.PK.tree);
-    const at=lamp?D.LAMPS[i]:D.trees(id)[i];
+    const at=lamp?D.lamps(id)[i]:D.trees(id)[i];
     if(!at)return null;
     const label=lamp ? ((lampMask() & (1<<i))?'点亮路灯':'熄灭路灯') :
       at[2]==='cactus'?'仙人掌旁捡干枝':'树下捡柴';
@@ -1690,8 +2044,27 @@
     PP.save.soon();
   }
   let fixtureGpu, fixtureKey;
+  // 季节地形与可收取的物产分开。播种或摘一颗果子不会重建整座岛的树、碰撞和导航。
+  let produceKey='', produceGPU=null;
+  function produceScene(id) {
+    const C=PP.COUNTRY, model=PP.COUNTRY3D;
+    if(!id || !PP.DEST.B[id].country || !model?.products){
+      if(produceGPU) g3.release(produceGPU);
+      produceGPU=null;produceKey='';return null;
+    }
+    const work=id==='coffee'&&['ccollect','chull'].includes(fp?.work?.verb)?fp.work:null;
+    const key=[id,season(),snowy(),C.key(id),work?.verb||''].join('|');
+    if(key===produceKey)return produceGPU;
+    const m=new g3.Mesh();
+    model.products(m,id,(u,v)=>PP.DEST.surfZ(id,u,v),{state:C.state,work,season:season(),snow:snowy(),snowy:snowy()});
+    if(m.p.length) produceGPU=g3.upload(m,produceGPU);
+    else{if(produceGPU)g3.release(produceGPU);produceGPU=null;}
+    produceKey=key;
+    return produceGPU;
+  }
   function castleScenes(base, dynamic) {
-    const scenes=[base,dynamic];
+    const scenes=[base,dynamic], plants=produceScene(destId());
+    if(plants)scenes.push(plants);
     if (destId() || PP.CITY_ONLY) return scenes;
     const slice=cutO(), room=slice && focus, state=E().fixtures || {};
     const key=JSON.stringify([slice && slice.lv, room, state]);
@@ -1726,19 +2099,412 @@
     }
     PP.save.soon();
   }
+  // 固定柜和 DIY 咖啡柜共用同一加工进度。站在柜前操作，换岛或离开时保留已完成的步骤。
+  const coffeeProp=(id=PK.coffee)=>props().find(q=>q.do==='coffee'&&q.id===id);
+  const cafeClose=(st,d=.38)=>{
+    if(!fp||!st||destId()||fp.swim||fp.air||Math.abs(fp.q.z-st.z)>.66)return false;
+    const [u,v]=PP.COFFEE3D.standing(st);
+    return Math.hypot(fp.q.u-u,fp.q.v-v)<=d;
+  };
+  function coffeeShortcut(){
+    if(fedit)return;
+    if(fp?.swim){PP.ui.toast('先游到岸上，才能去咖啡角',1.7);return;}
+    if(fp?.work?.cafeJob){
+      const w=fp.work;
+      if(w.verb==='sip')return;
+      fp.work=null;PP.coffeeSound.stop();
+      return coffeePanel(w.st);
+    }
+    if(!fp||destId())return depart(null,'coffeeHome');
+    fp.cafeManual=null;
+    const nearest=props().find(p=>p.do==='coffee'&&cafeClose(PP.COFFEE3D.station(p)));
+    coffeeUse(nearest||coffeeProp());
+  }
+  function coffeeUse(pr){
+    if(!pr||destId())return;
+    if(!fp)fpStart();
+    if(!fp||fp.fish||fp.wood||fp.swim||fp.air||fp.work&&performance.now()<fp.work.t0+fp.work.dur){
+      PP.ui.toast('先停稳，腾出双手再做咖啡',1.5);return;
+    }
+    const st=PP.COFFEE3D.station(pr);
+    if(!cafeClose(st,.55))return coffeeGo(pr.id);
+    if(PP.COFFEE.record().brew?.manual&&PP.COFFEE.pending()&&fp.cafeManual===pr.id)return coffeeBegin(st);
+    coffeePanel(st);
+  }
+  function coffeeGo(id=PK.coffee,open=true){
+    if(!fp||destId()||fp.swim)return;
+    const st=PP.COFFEE3D.station(coffeeProp(id));
+    if(!st)return;
+    fp.keys.clear();bigMap=null;fpMenu=false;fpBar();
+    fp.pose=null;fp.auto=null;fp.crouchT=false;
+    if(fp.p.action!=='fp'){fp.p.interrupt(true);fp.p.iw=null;fp.p.isleSpot=null;fp.p.run('fp',A.fpCtl);}
+    fp.mapGoal={id:null,cafe:{id,open}};
+  }
+  function coffeeRoute(cafe){
+    const st=PP.COFFEE3D.station(coffeeProp(cafe.id));
+    if(!st||destId())return;
+    // 优先正对柜台。自摆贴墙或被挡时不把玩家送进墙里。
+    for(const [d,x] of [[2.55,0],[2.41,0],[2.62,-.21],[2.62,.21],[2.29,0]]){
+      const [u,v]=PP.COFFEE3D.standing(st,d,x);
+      if(!navFree(st.lv,u,v)||blocked(u,v,st.z+.06,BODYH))continue;
+      const pts=fpPlan(fp.q,u,v,st.lv);
+      if(!pts||!pts.length&&Math.hypot(fp.q.u-u,fp.q.v-v)>.23)continue;
+      if(!pts.length)return coffeeArrive(cafe);
+      fp.auto={pts,i:0,cafe};PP.ui.toast('去'+(cafe.id===PK.coffee?'餐厅茶水间':'咖啡柜')+' · 方向键可停下',1.65);return;
+    }
+    PP.ui.toast('柜前没有站稳的地方，试着挪开家具或清出通道',2.4);
+  }
+  function coffeeFace(st){
+    const q=fp.q,d=Math.hypot(st.u-q.u,st.v-q.v);
+    fp.yaw=Math.atan2(st.v-q.v,st.u-q.u);fp.pitch=Math.atan2(-2.35,2.45*d);
+    fp._cam=null;fp._camT=null;fp.waitPick=null;fp.aim=null;fp.aimT=-Infinity;g3.cancelHover?.();
+    fp.pose=null;fp.crouchT=false;
+  }
+  function coffeeArrive({id,open}){
+    const st=PP.COFFEE3D.station(coffeeProp(id));
+    if(!cafeClose(st,.51)){PP.ui.toast('请走到咖啡柜正面，再按 E',1.6);return;}
+    coffeeFace(st);
+    if(open)coffeePanel(st);
+  }
+  function coffeePanel(st){
+    if(!cafeClose(st,.55)||!PP.COFFEE_UI)return;
+    if(document.querySelector('.coffee-book'))return;
+    ppCloseModes();
+    const frame=fp,record=E(),C=PP.COFFEE,fresh=C.greet();
+    PP.COFFEE_UI.open({fresh,
+      canUse:()=>fp===frame&&record===E()&&cafeClose(st,.55),
+      go:(id,goal)=>depart(id,goal),
+      begin:()=>coffeeBegin(st),sip:coffeeSip,carry:()=>{if(fp){const c=C.record().cup;fp.cup=c&&!c.stowed?c:null;fpBar();}}
+    });
+    popCheck();
+    function ppCloseModes(){
+      bigMap=null;fpMenu=false;fp.keys.clear();fp.auto=null;fp.mapGoal=null;fp.cafeManual=null;
+      coffeeFace(st);fpBar();
+    }
+  }
+  function coffeeBegin(st){
+    const C=PP.COFFEE,job=C.pending();
+    if(!job||!cafeClose(st,.55)||fp.work?.cafeJob)return;
+    coffeeFace(st);fp.keys.clear();fp.cafeManual=null;fp.auto=null;
+    fp.work={k:'coffee',cafeJob:job,st,record:E(),verb:job.verb,ms:job.ms,dur:job.ms,
+      label:job.label,coffee:{...job.q,station:st,step:job.at},tool:'use',t0:performance.now()};
+    PP.audio?.coffee?.(job.verb,job.ms,job.q.ice);
+  }
+  function coffeeSip(){
+    if(!fp||fp.swim||fp.air||fp.fish||fp.glide||fp.wood||fp.work&&performance.now()<fp.work.t0+fp.work.dur)return;
+    const C=PP.COFFEE,c=C.record().cup;
+    if(!c||c.stowed){PP.ui.toast(c?'杯子放在咖啡角，按 K 去取':'按 K 去咖啡角做一杯',1.65);return;}
+    fp.auto=null;fp.mapGoal=null;fp.cup=null;
+    document.querySelector('#ui .toast')?.remove();
+    const [label,dur]=C.steps.sip;
+    fp.work={k:'coffee',verb:'sip',cafeJob:{id:c.id,sips:c.sips},record:E(),coffee:{...c},tool:'use',label,dur,t0:performance.now()};
+    PP.audio?.coffee?.('sip',dur);
+  }
+  function coffeeStep(){
+    const w=fp.work,C=PP.COFFEE;
+    if(w.record!==E()||fp.air||fp.swim||fp.glide||w.st&&!cafeClose(w.st,.64)){
+      fp.work=null;fp.cafeManual=null;PP.coffeeSound.stop();
+      if(w.st)PP.ui.toast('咖啡进度已保留 · 回柜台继续',1.75);
+      return;
+    }
+    if(performance.now()-w.t0<w.dur)return;
+    fp.work=null;
+    if(w.verb==='sip'){
+      if(!C.sip(w.cafeJob.id,w.cafeJob.sips))return;
+      const c=C.record().cup;
+      PP.ui.toast(c?C.flavour(c):'喝完啦 · 这杯记进了风味簿',2.35);
+      return;
+    }
+    if(!C.finish(w.cafeJob)){PP.ui.toast('原料数量变了，请在柜台补齐后继续',1.8);return;}
+    const state=C.record(),next=C.pending();
+    if(!next){
+      fp.cafeManual=null;
+      if(state.cup)PP.ui.toast(C.drinks[state.cup.drink].name+'做好了 · 按 J 喝一口',2.1);
+      else PP.ui.toast('烘好 5 份'+C.degree[w.coffee.roast]+'咖啡豆',2);
+    }else if(state.brew.manual){
+      fp.cafeManual=w.st.id;
+      PP.ui.toast('E '+next.label+' · K 查看配方',1.8);
+    }else coffeeBegin(w.st);
+  }
+
+  function soilPicker(h,x,y){
+    if(!PP.hud)return;
+    const el=document.createElement('div');
+    el.className='seedpick soilpick';
+    const state=PP.COUNTRY.state(h.site);
+    const emblem=verb=>'<svg viewBox="0 0 64 58" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+      '<ellipse cx="32" cy="51" rx="25" ry="4" fill="#78451828"/>'+
+      (verb==='worm'?'<path d="M8 48Q13 32 26 36T55 47Z" fill="#ac714a"/><path d="M6 46Q26 52 58 43" stroke="#79462b" stroke-width="4"/><path d="M22 43C15 26 26 19 34 24S56 28 48 13" stroke="#a55131" stroke-width="9"/><path d="M22 43C15 26 26 19 34 24S56 28 48 13" stroke="#e8a181" stroke-width="6"/><path d="M21 32L24 33M30 22L29 26M38 24L37 28M47 22L50 23" stroke="#ae553b" stroke-width="2"/>':
+        '<path d="M10 34Q17 20 26 26Q43 14 55 34" fill="#78462a"/><path d="M7 32H57L54 49H10Z" fill="#d39554" stroke="#764728" stroke-width="2.5"/><path d="M11 41H53M20 33V48M45 33V48" stroke="#965733" stroke-width="2"/>'+
+        (verb==='mixGrounds'?'<g transform="rotate(30 32 15)"><path d="M41 11Q57 8 48 17H41" stroke="#225846" stroke-width="3"/><path d="M20 7H44Q45 23 32 23T20 7Z" fill="#ffefc2" stroke="#285949" stroke-width="2"/><ellipse cx="32" cy="7" rx="11" ry="3.4" fill="#68361c"/></g><path d="M20 22L16 19M17 27L20 29" stroke="#a1673f" stroke-width="3"/>':
+        '<path d="M32 29Q32 17 39 10" stroke="#38583e" stroke-width="3"/><path d="M33 22Q14 23 14 8Q32 7 33 22M33 18Q33 4 50 4Q49 19 33 18" fill="#5e9951"/><path d="M24 13L31 20M36 15L43 9" stroke="#d6e88a" stroke-width="2"/>'))+'</svg>';
+    el.innerHTML=`<div class="sp-head"><b>菜园 · 堆肥箱</b><span class="muted">咖啡渣 ${PP.COFFEE.amount('coffeeGrounds')} 份</span></div>`+
+      '<div class="sp-list">'+state.options.map(o=>`<button class="sp" data-soil="${o.verb}" ${o.lack?'disabled':''}>
+        ${emblem(o.verb)}<b>${o.text}</b><small>${esc(o.note)}</small><em>${esc(o.lack||'开始 · '+o.ms/1000+' 秒')}</em></button>`).join('')+'</div>';
+    el.addEventListener('click',ev=>{
+      const b=ev.target.closest('button[data-soil]');
+      if(!b||b.disabled)return;
+      PP.hud.close();countryUse(h,x,y,null,b.dataset.soil);
+    });
+    PP.hud.pop(el,{x:x??L.vx0+L.vw/2,y:y??L.vy0+L.vh/2}); popCheck();
+  }
+  function countryUse(h,x,y,seed,choice) {
+    if(!h || h.id!==destId())return;
+    if(!fp){fpStart(); if(fp)countryGo(h.site);return;}
+    if(fp.work && performance.now()<fp.work.t0+fp.work.dur)return;
+    const error=fpRange(h);
+    if(error){PP.ui.toast(error,1.5);return;}
+    const job=PP.COUNTRY.action(h.site,choice);
+    if(job.verb==='soil')return soilPicker(h,x,y);
+    if(job.verb==='wait'){PP.ui.toast(job.text,2);return;}
+    if(seed && job.verb!=='sow')return;
+    if(job.verb==='sow'&&!seed)return seedPicker(h.site.i,x??L.vx0+L.vw/2,y??L.vy0+L.vh/2);
+    fp.auto=null;fp.mapGoal=null;fp.pose=null;fp.aim=null;
+    if(job.verb==='chull')PP.audio?.coffee?.(job.verb,job.ms);
+    fp.work={k:'country',site:h.site,seed,verb:job.verb,label:job.text.split(' · ')[0],t0:performance.now(),dur:job.ms,
+      tool:job.tool,id:h.id,pk:h.pk,origin:[fp.q.u,fp.q.v],record:E()};
+  }
+  function countryStep(){
+    const w=fp.work;
+    if(w.id!==destId() || w.record!==E() || fpRange(w) || Math.hypot(fp.q.u-w.origin[0],fp.q.v-w.origin[1])>1.05){
+      fp.work=null;PP.coffeeSound.stop();PP.ui.toast('离开了'+w.site.nm+'，已停下',1.4);return;
+    }
+    if(performance.now()<w.t0+w.dur)return;
+    fp.work=null;
+    if(PP.COUNTRY.perform(w.id,w.site,w.verb,w.seed)){
+      fp.aim=null;fp.aimT=-Infinity;fp.waitPick=null;g3.cancelHover?.();
+      fp.p.think?.('heart',1);
+      PP.DEST.tend?.(w.id,w.verb);
+    }
+  }
+  function countryFace(site){
+    const q=fp.q, dx=site.u-q.u+(site.kind==='pump'?-.85:0),dy=site.v-q.v;
+    const target=({coffeeTree:3.7,coffeeBed:2.2,coffeeMill:2.4,wheat:1.65,mill:2.6,pump:3.14,compost:1.77,plot:1.25,fruit:8.7,hive:2.4,nest:1.8,fleece:1.65,trough:1.3})[site.kind];
+    const eye=q.z+EYE, z=PP.DEST.surfZ(destId(),site.u,site.v)+target;
+    fp.yaw=Math.atan2(dy,dx);fp.pitch=Math.atan2(z-eye,Math.max(1,Math.hypot(dx,dy)*2.45));
+    fp._camT=null;fp.aimT=-Infinity;
+    PP.ui.toast(site.nm+' · 对准后按 E '+PP.COUNTRY.action(site).text,2.2);
+  }
+  // 在实物边上挑可达、能看到手边物件的落脚点，避免把人带进树干或送上桌面。
+  function countryRoute(site){
+    const {u,v,kind}=site, q=fp.q;
+    const dist=({coffeeTree:2.7,coffeeBed:2.5,coffeeMill:2.5,mill:2.15,wheat:3.55,pump:2.74,compost:2.42,plot:1.86,fruit:4.15,hive:2.57,nest:2.53,trough:2.88,fleece:2.75})[kind];
+    const p=kind==='mill'?0:kind==='trough'?-.2:kind==='fleece'?-.2:kind==='nest'?Math.PI*.61:Math.PI/2;
+    const candidates=[];
+    for(let i=0;i<16;i++){
+      // 站在两畦间的过道，留出前后净空，避免踩到邻畦高秆作物或正对花架立柱。
+      if(kind==='plot' && i!==0 && i!==8)continue;
+      const a=p+i*Math.PI/8, x=u+dist*Math.cos(a)-(kind==='pump'?.67:0), y=v+dist*Math.sin(a);
+      if(kind==='plot'&&y>28.2 && Math.abs(x-14.59)<1.36)continue;
+      if(!navFree(1,x,y) || blocked(x,y,PP.DEST.surfZ(destId(),x,y)+.08,BODYH))continue;
+      const d=Math.hypot(q.u-x,q.v-y),w=Math.min(i,16-i);
+      candidates.push({x,y,score:d+w*.67+(['mill','pump','compost','coffeeTree','coffeeBed','coffeeMill'].includes(kind)?w*4:0)});
+    }
+    for(const c of candidates.sort((a,b)=>a.score-b.score)){
+      const path=fpPlan(q,c.x,c.y,1);
+      if(path && (path.length || Math.hypot(q.u-c.x,q.v-c.y)<.3))return path;
+    }
+    return null;
+  }
+  function countryGo(site) {
+    if(!site||!fp || !PP.COUNTRY.sites(destId()).includes(site))return;
+    fp.auto=null;fp.mapGoal={u:site.u,v:site.v,lv:1,id:destId(),site};
+    if(bigMap){bigMap=null;fpBar();}
+  }
+  // 对准目的地动物时读取当前个体。移动中的目标按键落下时重新确认位置。
+  // 图鉴导航只走到观察距离，动物的脚点、移动和警觉反应不受导航控制。
+  function faceAnimal(pk){
+    const aim=animalTarget(pk);
+    if(!aim)return;
+    const q=fp.q,{u,v,height}=aim.a,d=Math.hypot(u-q.u,v-q.v);
+    fp.yaw=Math.atan2(v-q.v,u-q.u);
+    fp.pitch=Math.atan2(PP.DEST.surfZ(aim.id,u,v)+(height||3)*.44-q.z-EYE,Math.max(1,d*2.45));
+    fp._camT=null;fp.aimT=-Infinity;fp.aim=null;
+    PP.ui.toast(aim.name+' · '+(d<=8?'对准后按 E '+(aim.id==='pasture'?'打招呼':'观察'):'它走远了，可在地图上查看位置'),1.6);
+  }
+  function watchWalk(pk){
+    const aim=animalTarget(pk);if(!aim||!fp||!destId())return;
+    const V=voxels(), D=PP.DEST,q=fp.q,{u,v,height}=aim.a,z=D.surfZ(aim.id,u,v)+(height||3)*.44;
+    const places=[],dir=Math.atan2(q.v-v,q.u-u);
+    // 在不惊动动物的范围外找视线无遮挡的站位。水、围栏和墙不能用作落点。
+    for(const r of [4.67,5.75,3.92])for(let j=0;j<16;j++){
+      const a=dir+j*Math.PI/8,x=u+r*Math.cos(a),y=v+r*Math.sin(a);
+      if(!D.inside(x,y,.66,aim.id)||!navFree(1,x,y))continue;
+      const floor=D.surfZ(aim.id,x,y);
+      if(floor<(D.B[aim.id].wl??-Infinity)+.04 || blocked(x,y,floor+.08,BODYH))continue;
+      let clear=true;
+      for(let i=1;i<12;i++){
+        const f=i/12;
+        if(V&&vAny(V,x+(u-x)*f,y+(v-y)*f,(floor+EYE)*(1-f)+z*f)){clear=false;break;}
+      }
+      if(clear)places.push({x,y,score:Math.hypot(q.u-x,q.v-y)+2*Math.abs(r-4.67)+Math.min(j,16-j)*.28});
+    }
+    places.sort((a,b)=>a.score-b.score);
+    for(const c of places){
+      const pts=fpPlan(q,c.x,c.y,1);
+      if(!pts)continue;
+      if(pts.length)fp.auto={pts,i:0,animal:pk};
+      else faceAnimal(pk);
+      return;
+    }
+    PP.ui.toast('这里看不清'+aim.name+'，沿小路绕到前面看看',1.8);
+  }
+  function animalTarget(pk) {
+    const id=destId(),a=PP.DEST.wildPositions(id).find(p=>p.pk===pk);
+    if(!a)return null;
+    const name=PP.SPECIES[a.species]?.name || '小动物';
+    return {k:'resident',id,pk,name,a,label:name+' · '+(id==='pasture'?'打个招呼':'停下观察'),cur:'use',isle:true};
+  }
+  function observe(h){
+    if(!destId()||destId()!==h.id)return;
+    const a=animalTarget(h.pk);
+    if(!a)return;
+    const info=PP.DEST.observe(a.id,a.pk,fp?.q);
+    const hint=a.id==='pasture'?({cow:'在谷仓西侧的食槽添草，就能让它过来吃。',sheep:'木台上有梳子，可以收集羊毛。',chick:'早晨六点后看看鸡窝里的蛋。'})[a.a.species]:'';
+    PP.ui.toast(a.name+' · '+(info || '它正在散步。')+(hint||''),2.7);
+  }
+  function countryTarget(pk) {
+    const id=destId(), site=PP.COUNTRY.byPk(id,pk);
+    if(!site)return null;
+    const job=PP.COUNTRY.action(site);
+    return {k:'country',id,site,pk,cur:job.tool||'use',label:site.nm+' · '+job.text,isle:true};
+  }
   function hotFromId(id) {
+    if(destId() && id>=7200 && id<7210)return animalTarget(id);
+    if(destId() && id>=7100 && id<7190) return countryTarget(id);
     if(destId() && id>=PP.DEST.PK.tree)return trailTarget(id);
     if (id == null || id < 0) return null;
     if (F.RELICS && id >= PK.relic && id < PK.relic + F.RELICS.length) { const r = F.RELICS[id - PK.relic]; return (E().relics || {})[r.id] ? null : { k: 'relic', r, label: `古城遗物：${r.nm}（游过去点一下捡起来）` }; }
     if (destId()) { if (id === PP.DEST.PK.gate) return { k: 'dgate', label: '门：推开，回浮岛', cur: 'use' }; if (id === PP.DEST.PK.lmk) { const K = PP.CIV && PP.CIV.KNOW[PP.DEST.B[destId()].know]; return { k: 'lmk', label: K ? (PP.CIV.has(PP.DEST.B[destId()].know) ? `${PP.DEST.N(destId())}的人：「${K.name}」你已经会了` : `走近看看当地人怎么做：能学会「${K.name}」`) : '当地人的地方', cur: 'use' }; } return null; }
     if (F.outdoorFixtures[id]) return fixtureHot(id);
-    if (FIXK[id]) { const h0 = Object.assign({}, FIXK[id]); if (h0.k === 'gate') h0.label = `门：推开，去「${PP.DEST.N(gSel())}」`; if (h0.k === 'globe') h0.label = `地球转盘：点一下转到下一个地方（现在指着「${PP.DEST.N(gSel())}」）`; return h0; }
+    if (FIXK[id]) { const h0 = Object.assign({}, FIXK[id]); if (h0.k === 'gate') h0.label = S().gateSel ? `推门去${PP.DEST.N(gSel())} · G 换去向` : '传送门 · 选择田园、山海或奇境'; if (h0.k === 'globe') h0.label = '传送门 · 田园生活、山海风光、奇境探索'; return h0; }
     if (id >= F.SW_PK && id < F.SW_PK + F.ROOMS.length) { const i = id - F.SW_PK, r = F.ROOMS[i]; return { k: 'switch', i, label: (lightOn(i) ? '电灯开关：关灯' : '电灯开关：开灯') + '（' + r.nm + '）' }; }
-    if (id >= PK.plot && id < PK.plot + 6) { const i = id - PK.plot, inf = PP.econ.plotInfo(i); return { k: 'plot', i, label: !inf ? '菜地：播种' : inf.stage === 3 ? '菜地：收获' : '菜地：浇水' }; }
+
     if (id >= PK.deco && id < PK.deco + 6) { const i = id - PK.deco, d = (E().isleDeco || [])[i]; if (['bench', 'swing', 'hay'].includes(d)) return { k: 'deco', i, id: d, label: { bench: '长椅：坐一会儿', swing: '秋千：荡一荡', hay: '干草垛：趴一会儿' }[d] }; return null; }
     const pr = props().find((q) => q.id === id); return pr ? { k: 'prop', pr, label: propLabel(pr) } : null;
   }
-  function fpPick(x, y) { try { const k = fpK(); return glOK ? g3.draw(lastScenes, fpOpts({ pickAt: [x / k, y / k] })) : -1; } catch (e) { return -1; } }
+  function fpPick(x, y, hover=false) { try { const k = fpK(); return glOK ? g3.draw(lastScenes, fpOpts({ pickAt: [x / k, y / k], hover })) : -1; } catch (e) { return -1; } }
+  // 悬停与按下按键共用实际站位、楼层和游泳限制，杜绝隔空拿取、楼下开楼上灯。
+  function fpRange(h) {
+    if (!h) return '';
+    const q = fp.q, D = PP.DEST;
+    const far = (u,v,d=REACH) => Math.hypot(q.u-u,q.v-v)>d;
+    const onFloor = lv => !Number.isFinite(Z[lv]) || Math.abs(q.z-Z[lv])<8;
+    const tooFar = '够不着，走到跟前再用';
+    const by = (at,lv) => at && (far(at[0],at[1]) || !onFloor(lv)) ? tooFar : '';
+    switch(h.k) {
+      case 'prop': return by(h.pr.at,h.pr.at[2]);
+      case 'mail': return by(F.mailStand(),1);
+
+      case 'tap': return by(F.tapStand(),1);
+      case 'balloon': return far(F.BALLOON.u,F.BALLOON.v,REACH+1) || !onFloor(1) ? tooFar : '';
+      case 'deco': return by(SLOTS[h.i],1);
+
+      case 'relic': return far(h.r.u,h.r.v,REACH+2.5)||Math.abs(h.r.z-q.z)>9 ? '游近一点再捡' : '';
+      case 'gate':
+      case 'dgate': {
+        const p=portalFrame(destId());
+        return far(p.u,p.v,REACH+1)||Math.abs(q.z-p.z)>8 ? '走到门前再推开' : '';
+      }
+      case 'globe':
+      case 'lever': return far(...F.GATEI.globe,REACH+1)||Math.abs(q.z-F.GATEI.z)>8 ? '走到地球转盘旁再用' : '';
+      case 'lmk': return far(D.LMK.u,D.LMK.v,8.5) ? '走到当地工坊附近再了解' : '';
+      case 'resident':{
+        const a=h.id===destId() && D.wildPositions(h.id).find(p=>p.pk===h.pk);
+        return !a||far(a.u,a.v,8)||Math.abs(q.z-D.surfZ(h.id,a.u,a.v))>10?'靠近些，别惊动它':'';
+      }
+      case 'country': {
+        const s=h.site;
+        if(h.id!==destId() || s!==PP.COUNTRY.byPk(h.id,h.pk) || far(s.u,s.v,s.kind==='fruit'?4.56:Math.max(3.15,s.r+2.25)) ||
+           Math.abs(q.z-D.surfZ(h.id,s.u,s.v))>4 || fp.air || fp.swim) return '走到'+s.nm+'旁再试';
+        return '';
+      }
+      case 'trail': {
+        const [u,v]=h.at;
+        return h.id!==destId()||far(u,v)||Math.abs(q.z-D.surfZ(h.id,u,v))>8 ? '走近些再试' : '';
+      }
+      case 'fixture': {
+        const f=F.outdoorFixtures[h.id];
+        return !f||far(f.u,f.v)||Math.abs(q.z+EYE-f.z)>7 ? tooFar : '';
+      }
+      case 'switch': {
+        const w=F.switches()[h.i];
+        if(!w)return tooFar;
+        const [u,v]=w.round?[w.u,w.v]:F.toW(w.fr, w.ax==='v'?w.s:w.at, w.ax==='v'?w.at:w.s);
+        return far(u,v,REACH+1)||!onFloor(F.ROOMS[h.i].lv) ? '够不着开关，走到门边再按' : '';
+      }
+      case 'fish': {
+        const p=PP.CITY?.POND;
+        return p && far((p.u0+p.u1)/2,(p.v0+p.v1)/2,9) ? '走到池边再用' : '';
+      }
+      case 'workshop': return F.WORKSHOP && far(...F.WORKSHOP.bench.slice(0,2), REACH+3.5) ? '走到工作台跟前再做' : '';
+      case 'shrine': return F.SHRINE && far(F.SHRINE.u+1.3,F.SHRINE.v,REACH+3) ? '走到神龛前面再拜' : '';
+      case 'lift': return far(F.LIFT.u,F.LIFT.v,REACH+2)||!onFloor(h.lv) ? '走到吊篮跟前再坐' : '';
+      default: return '';
+    }
+  }
+  // 悬停目标隔帧读取。相机或鼠标已经离开目标时丢掉旧结果。
+  function aimUpdate(now,cur,x0,y0,w,h){
+    const x=cur?cur[0]:w/2,y=cur?cur[1]:h/2;
+    const accept=(id,query)=>{
+      const dx=query.x-x,dy=query.y-y;
+      if(query.dest!==destId() || Math.abs(query.yaw-fp.yaw)>.14 || Math.abs(query.pitch-fp.pitch)>.14 ||
+         !!cur!==query.pointer || dx*dx+dy*dy>32*32){
+        fp.aim=null;fp.aimT=-Infinity;return;
+      }
+      const hh=hotFromId(id),po=aimPet(x0+x,y0+y);
+      const canUse=hh && (!fp.swim || hh.k==='relic') && !fpRange(hh);
+      fp.aim=fp.fish?'收竿':po?(po.d.name||'小伙伴')+' · 摸摸 / 喂食':canUse?hh.label:null;
+      fp.aimAt=cur;
+    };
+    if(fp.waitPick){
+      const id=g3.readHover();
+      if(id==null && now-fp.aimT<500)return;
+      if(id==null){g3.cancelHover();fp.aim=null;}
+      else accept(id,fp.waitPick);
+      fp.waitPick=null;
+    }
+    if(now-fp.aimT<132)return;
+    fp.aimT=now;
+    const query={x,y,dest:destId(),yaw:fp.yaw,pitch:fp.pitch,pointer:!!cur};
+    const id=fpPick(x,y,!!g3.readHover);
+    if(id==null&&g3.readHover)fp.waitPick=query;
+    else accept(id,query);
+  }
+  function aimChip(ctx,x0,y0,w,h,fs){
+    if(bigMap||fpMenu||fp._vmPose?.wk||(fp.work&&performance.now()-fp.work.t0<fp.work.dur))return;
+    if(fp.p?.bubble?.text||fp.p?.bubble?.label)return;
+    const shore=fp.swim&&fp.atPond&&!destId();
+    const cup=fp.cup,cj=cup&&PP.COFFEE?.drinks[cup.drink];
+    const label=shore?'从池口上岸':fp.aim||(cj?cj.name+' · '+PP.COFFEE.serveTime(cup)+' · 还剩 '+cup.sips+' 口':null);
+    if(!label)return;
+    const sip=!fp.aim&&!!cj,mouse=fp.aimAt && !shore&&!sip;
+    const sz=Math.max(11,Math.min(16,fs*.92)),key=sip?'J':mouse?'单击':'E';
+    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=mapFont(sz,500);
+    const kh=Math.ceil(sz*1.52),kw=Math.max(kh,ctx.measureText(key).width+12);
+    const avail=Math.max(25,w-kw-52);
+    const lines=[''];
+    for(const ch of label.replace(/：/g,' · ')){
+      const index=lines.length-1;
+      if(ctx.measureText(lines[index]+ch).width>avail && lines[index]){
+        if(index===1){lines[index]=lines[index].slice(0,-1)+'…';break;}
+        lines.push(ch);
+      }else lines[index]+=ch;
+    }
+    const bw=Math.min(w-12,Math.ceil(Math.max(...lines.map(t=>ctx.measureText(t).width)))+kw+31);
+    const bh=kh+12+(lines.length-1)*(sz+3);
+    const bx=Math.round(x0+U.clamp(mouse&&!fp.cup?fp.aimAt[0]+14:(w-bw)/2,6,w-bw-6));
+    const by=Math.round(y0+U.clamp(fp.cup?h*(h<490?.319:.277)-bh/2:mouse?fp.aimAt[1]+20:h*(S().fpKeysHide!==false?.737:.589),6,h-bh-8));
+    const mid=by+bh/2;
+    ctx.shadowColor='rgba(17,24,35,.26)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;
+    mapRound(ctx,bx,by,bw,bh,Math.min(15,bh*.42));ctx.fillStyle='rgba(24,43,44,.9)';ctx.fill();
+    ctx.shadowColor='transparent';ctx.lineWidth=1;ctx.strokeStyle='#ffdfab99';ctx.stroke();
+    mapRound(ctx,bx+7,mid-kh/2,kw,kh,Math.floor(kh*.36));ctx.fillStyle='#f7e7bd';ctx.fill();
+    ctx.fillStyle='#344634';ctx.font=mapFont(mouse?sz*.86:sz,700);ctx.fillText(key,bx+7+kw/2,mid+.5);
+    ctx.textAlign='left';ctx.fillStyle='#fff9e9';ctx.font=mapFont(sz,500);
+    lines.forEach((t,i)=>ctx.fillText(t,bx+kw+16,mid+.5+(i-(lines.length-1)/2)*(sz+3),Math.max(1,bw-kw-23)));
+    ctx.restore();
+  }
   // ---------- 第一人称钓鱼（像我的世界 / 原神）：对准水面点一下抛竿，浮漂落到你瞄的地方；咬钩时浮漂一沉、溅起水花，这时点一下就钓上来；随时都能收竿 ----------
   function castPoint() {
     const cam = fpCam(), P0 = F.pondFrame(), PL = F.POOL_L, y = cam.yaw, pt = cam.pitch; let x, v2;
@@ -1807,7 +2573,7 @@
   /* 对着伙伴点一下：摸摸 / 喂它吃的；按 B 是给自己吃 */
   function foodPop(o, x, y, self) {
     const I = PP.econ.ITEMS, e = E(), fs = FOODS().slice(0, 6);
-    if (self && !fs.length) { PP.ui.toast('背包里没有吃的（商店能买零食，菜地能收菜）', 2); return; }
+    if (self && !fs.length) { PP.ui.toast('背包里没有吃的（商店能买零食，传送门能去菜园）', 2); return; }
     const el = document.createElement('div'); el.className = 'seedpick';
     el.innerHTML = `<div class="sp-head"><b>${self ? '吃点什么？' : (o.d.name || '小伙伴')}</b></div><div class="sp-list">${self ? '' : '<button class="sp" data-a="pat">✋<b>摸摸它</b></button>'}${fs.map((k) => `<button class="sp" data-a="feed" data-k="${k}">${I[k].icon || '🍪'}<b>${self ? '' : '喂它'}${I[k].name}</b><small>还有 ${e.bag[k]}</small></button>`).join('')}${!self && !fs.length ? '<div class="muted">背包里没有吃的</div>' : ''}</div>`;
     el.addEventListener('click', (ev) => { const b = ev.target.closest('button.sp'); if (!b) return; PP.hud && PP.hud.close();
@@ -1827,14 +2593,61 @@
   /* 光晕和逆光（0.31）：会发光的东西（码头灯笼、楼梯门灯笼、古城遗物、开着的屋里灯、地窖石炉）在画面上叠一圈柔和的光（看得见才画，用体素视线判断），夜里更亮；
      对着太阳看、太阳没被挡住时，画面上有一团耀光、几道光芒和一串淡淡的镜头光斑（像原神里抬头看太阳） */
   let glowPts = null, glowKey = '';
+  // 在世界坐标里画水中细屑与上升的气泡。每个水体单元有稳定的种子，
+  // 透视、墙壁遮挡和镜头运动都与真实场景共用，拐到拱门后不能透墙看见。
+  function waterMotes(ctx,x0,y0,w,h,now,cam,P,seen,V) {
+    const LK=waterAt(fp.q.u,fp.q.v)||F.LAKE, [cx,cy,cz]=cam.eye;
+    if(!LK||cz>LK.z+.2)return;
+    const clock=now*.001,unit=h/705,step=4,bx=Math.floor(cx/step),by=Math.floor(cy/step);
+    const salt=(i,k)=>{let n=Math.imul(i^k,0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9f3b);return ((n^(n>>>16))>>>0)/4294967296;};
+    const fade=(d,r)=>U.clamp((r-d)*.37,0,1)*U.clamp((d-.74)*1.32,0,1);
+    const pond=!destId()&&PP.CITY?.POND;
+    const light=phase()==='night'?.65:1;
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(let j=by-3;j<=by+3;j++)for(let i=bx-3;i<=bx+3;i++){
+      const hash=(i+239)*13471+(j-311)*7151;
+      const X=(i+salt(hash,331))*step,Y=(j+salt(hash,128))*step;
+      if(Math.abs(X-cx)>14||Math.abs(Y-cy)>14)continue;
+      const plumes=salt(hash,529)>.671, max=plumes?14:8;
+      for(let k=0;k<max;k++){
+        const seed=hash+k*31,bubble=k>=8,d=salt(seed,78);
+        const s=clock*(.064+d*.061)+salt(hash,431);
+        const life=bubble?(s%1+.008*(k-8)+d*.066)%1:salt(seed,13);
+        const u=bubble?X+.152*Math.sin(17*life+k*.68)+.29*life:X+3*salt(seed,312)-1.5+.28*Math.sin(clock*.27+d*17);
+        const v=bubble?Y+.142*Math.cos(13*life+seed*.042)+.083*(k-10):Y+2.991*salt(seed,114)-1.5+.16*Math.cos(clock*.282+d*7);
+        const bed=pond?PP.CITY.groundZ(u,v):Math.max(LK.bot??(LK.z-22),LK.z-25);
+        const height=pond&&!PP.CITY.inPond(u,v)?PP.CITY.CEIL:LK.z;
+        const z=bed+.25+(height-bed-.48)*life+(bubble?0:.37*Math.cos(clock*.147+d*54));
+        if(z>=height-.09||z<bed+.08)continue;
+        const p=P(u,v,z);
+        if(!p||p[0]<x0-5||p[0]>x0+w+5||p[1]<y0-5||p[1]>y0+h+5)continue;
+        const dist=p[2]/2.83,a=fade(Math.hypot(u-cx,v-cy,(z-cz)*.408),10)*light;
+        if(a<.015||V&&vAt(V,u,v,z)||!seen(u,v,z))continue;
+        const [x,y]=p,r=unit*U.clamp((4.05+5.7*d)/(dist+.95),.69,5.2);
+        if(bubble){
+          const rise=Math.min(1,life*9,(1-life)*13);
+          ctx.globalAlpha=rise*a*.28;ctx.lineWidth=.42+.135*r;ctx.strokeStyle='#87cee4';
+          ctx.beginPath();ctx.ellipse(x,y,r,r*.894,.156,0,2*Math.PI);ctx.stroke();
+          ctx.strokeStyle='#e6fff7';ctx.globalAlpha=rise*a*.49;ctx.beginPath();ctx.arc(x,y,r*.85,3.57,4.82);ctx.stroke();
+        }else{
+          ctx.globalAlpha=(.12+.082*Math.sin(clock*1.34+seed))*a;
+          ctx.fillStyle=d>.766?'#ffe29f':'#a0efea';ctx.beginPath();ctx.arc(x,y,r*.505,0,Math.PI*2);ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
   function fpGlow(ctx, x0, y0, w, h, now, cam, cyw, syw, cp, sp, f, lo) {
-    const V = voxels(), ph = phase(), nightK = ph === 'night' ? 1 : ph === 'dusk' || ph === 'dawn' ? 0.6 : 0.18;
+    const V = voxels(), ph = phase(), nightK = lo.cave || ph === 'night' ? 1 : ph === 'dusk' || ph === 'dawn' ? 0.6 : 0.18;
     const P = (u, v, z) => { const mx = (u - cam.eye[0]) * 2.83, my = (v - cam.eye[1]) * 2.83, mz = (z - cam.eye[2]) * 1.155, rx = -mx * syw + my * cyw, fw = mx * cyw + my * syw, u2 = mz * cp - fw * sp, f2 = mz * sp + fw * cp; return f2 < 1 ? null : [x0 + w / 2 + (rx * f / (w / h)) / f2 * (w / 2), y0 + h / 2 - (u2 * f) / f2 * (h / 2), f2]; };
     const seen = (u, v, z) => { if (!V) return true; const du = u - cam.eye[0], dv = v - cam.eye[1], dz = z - cam.eye[2], d = Math.hypot(du, dv, dz / 2.45), n = Math.ceil(d / 0.3); for (let i = 2; i < n - 2; i++) { const k = i / n; if (vAt(V, cam.eye[0] + du * k, cam.eye[1] + dv * k, cam.eye[2] + dz * k)) return false; } return true; };
+    if(fp.under)waterMotes(ctx,x0,y0,w,h,now,cam,P,seen,V);
     const id = destId(), K = lightK, got = E().relics || {}, key = id ? id+lampMask() : K.map((k) => (k > 0.5 ? 1 : 0)).join('') + Object.keys(got).join(',');
     if (!glowPts || glowKey !== key) { glowKey = key; glowPts = [];
       if (id) {
-        for (const [i,[u,v]] of PP.DEST.LAMPS.entries()) {
+        const room=PP.DEST.workroom(id);
+        if(room)glowPts.push([...room.bulb,[255,205,133],.6]);
+        for (const [i,[u,v]] of PP.DEST.lamps(id).entries()) {
           if (lampMask() & (1<<i)) continue;
           glowPts.push([u,v,PP.DEST.surfZ(id,u,v)+3.7,[255,196,102],.86]);
         }
@@ -1843,7 +2656,7 @@
 
       for (const [lv, deg] of [[1, 90], [2, 180], [3, 270]]) for (const sg of [-1, 1]) { const a = deg * Math.PI / 180 + sg * 0.3; glowPts.push([24 + Math.cos(a) * 8.7, 24 + Math.sin(a) * 8.7, Z[lv] + 7, [255, 206, 130], 0.8]); }
       for (const r of F.RELICS || []) if (!got[r.id]) { const n2 = parseInt(r.col.slice(1), 16); glowPts.push([r.u, r.v, r.z + 1.6, [(n2 >> 16) & 255, (n2 >> 8) & 255, n2 & 255], 1.3, true]); }
-      F.lightBoxes().forEach((b, i) => { if (K[i] > 0.5) { const c2 = b.a; glowPts.push([c2[0], c2[1], b.b[3] - 2.6, [255, 220, 160], 1.1]); } });
+      F.lightBoxes().forEach((b, i) => { if (K[i] > 0.5 && b.lampZ!=null) { const c2 = b.a; glowPts.push([c2[0], c2[1], b.lampZ, [255, 220, 160], 1.1]); } });
       const st = F.RM.store; if (st && st.c) { const a = st.deg * Math.PI / 180, fu = st.c[0] + Math.cos(a) * 3.2, fv = st.c[1] + Math.sin(a) * 3.2; glowPts.push([fu, fv, Z[1] + 1.5, [255, 150, 70], 1.2]); } } }
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; const S0 = Math.min(w, h);
     for (const [u, v, z, col, pw, under] of glowPts) { const q = P(u, v, z); if (!q || q[2] > 260) continue; if (q[0] < x0 - 80 || q[0] > x0 + w + 80 || q[1] < y0 - 80 || q[1] > y0 + h + 80) continue; if (!seen(u, v, z)) continue;
@@ -1858,34 +2671,10 @@
           const cx = x0 + w / 2, cy = y0 + h / 2; for (const [t2, r2, c3] of [[0.55, 0.05, '200,230,255'], [0.9, 0.025, '255,220,180'], [1.3, 0.07, '180,255,220'], [1.6, 0.035, '255,200,230']]) { const gx = q[0] + (cx - q[0]) * t2 * 1.4, gy = q[1] + (cy - q[1]) * t2 * 1.4, rr = S0 * r2; const g3b = ctx.createRadialGradient(gx, gy, 0, gx, gy, rr); g3b.addColorStop(0, `rgba(${c3},${0.16 * k})`); g3b.addColorStop(1, `rgba(${c3},0)`); ctx.fillStyle = g3b; ctx.fillRect(gx - rr, gy - rr, rr * 2, rr * 2); } } } }
     ctx.restore();
   }
-  /* ---- 第一人称的手：3D 模型（0.33）----
-     袖子（青绿针织）+ 奶白罗纹袖口 + 圆润的手掌 + 四根两节的手指 + 拇指，颜色跟着主角的毛色；
-     手腕在屏幕上的位置、转角、握拳程度都来自 drawHands 里的弹簧（fp._vmPose），换算到镜头前 2.2 的地方 */
   let vmGpu = null;
+  // 双爪和道具使用当前帧相机与同一个局部坐标系。
   function buildVM() {
-    const ps = fp._vmPose, HS = PP.HANDS; if (!ps || !ps.R || ps.R.x == null || !HS) return null;
-    const cam = fpCam(), MU = 2.83, MZ = 1.155, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-    const Fv = [cy * cp, sy * cp, sp], Uv = [-cy * sp, -sy * sp, cp], Rv = [-sy, cy, 0], E = [cam.eye[0] * MU, cam.eye[1] * MU, cam.eye[2] * MZ];
-    const f = 1 / Math.tan(cam.fov / 2), asp = ps.w / ps.h, D = 2.3, K = 1.9, m = new g3.Mesh();
-    // 局部（a 右、b 上、c 前）→ 世界：先绕横轴往前倾一点、再按弹簧给的转角转，最后放到手腕在屏幕上的那个点（镜头前 D 远）
-    const frame = (st, mir, tilt = 0.45) => { const xn = (st.x / 100) * 2 - 1, yn = 1 - (st.y / 100) * 2, rx0 = xn * D * asp / f, uy0 = yn * D / f, cr = Math.cos(st.r), sr = Math.sin(st.r), k = (st.k || 1) * K, ct = Math.cos(tilt), stt = Math.sin(tilt);
-      const rot = (a, b, c) => { a *= mir; const b2 = b * ct - c * stt, c2 = b * stt + c * ct; return [a * cr + b2 * sr, -a * sr + b2 * cr, c2]; };
-      const pos = (p) => { const [a, b, c] = rot(p[0], p[1], p[2]), X = rx0 + a * k, Y = uy0 + b * k, Zf = D + c * k; return [(E[0] + Rv[0] * X + Uv[0] * Y + Fv[0] * Zf) / MU, (E[1] + Rv[1] * X + Uv[1] * Y + Fv[1] * Zf) / MU, (E[2] + Rv[2] * X + Uv[2] * Y + Fv[2] * Zf) / MZ]; };
-      const nor = (n) => { const [a, b, c] = rot(n[0], n[1], n[2]); return [Rv[0] * a + Uv[0] * b + Fv[0] * c, Rv[1] * a + Uv[1] * b + Fv[1] * c, Rv[2] * a + Uv[2] * b + Fv[2] * c]; };
-      const scr = (p) => { const [a, b, c] = rot(p[0], p[1], p[2]), X = rx0 + a * k, Y = uy0 + b * k, Zf = D + c * k; return [ps.x0 + ps.w / 2 + X * f / asp / Zf * (ps.w / 2), ps.y0 + ps.h / 2 - Y * f / Zf * (ps.h / 2)]; };
-      return { pos, nor, scr }; };
-    const emit = (geo, fr) => { for (let i = 0; i + 2 < geo.length; i += 3) { const a = geo[i], b = geo[i + 1], c = geo[i + 2]; m.triN(fr.pos(a[0]), fr.pos(b[0]), fr.pos(c[0]), fr.nor(a[1]), fr.nor(b[1]), fr.nor(c[1]), a[2], b[2], c[2], a[3] || 0); } };
-    const kind = ps.kind, R = ps.R, Lh = ps.L, frR = frame(R, 1), showL = ps.twoL && Lh && Lh.x != null && Lh.y < 125, frL = showL ? frame(Lh, -1) : null;
-    emit(HS.hand(R.g || 0, ps.pal), frR); if (showL) emit(HS.hand(Lh.g || 0, ps.pal), frL);
-    // 手里的东西
-    fp._tip = null;
-    if (kind === 'can' || kind === 'water') emit(HS.item('can'), frR);
-    else if (kind === 'rod' || kind === 'fish') { emit(HS.item('rod'), frR); fp._tip = frR.scr(HS.rodTip()); }
-    else if (kind === 'snack') emit(HS.item('bun'), frame({ x: R.x - 4, y: R.y - 12, r: 0, k: R.k }, 1, 0.2));
-    if (showL && (kind === 'seed' || kind === 'sow')) emit(HS.item('pouch'), frL);
-    if (showL && kind === 'harvest') emit(HS.item('basket'), frL);
-    if (showL && (kind === 'wood' || kind === 'eat')) { const mid = { x: (R.x + Lh.x) / 2, y: Math.min(R.y, Lh.y) - (kind === 'eat' ? 16 : 10), r: 0, k: (R.k + Lh.k) / 2 }; emit(HS.item(kind === 'wood' ? 'logs' : 'bun'), frame(mid, 1, kind === 'eat' ? 0.2 : 0.1)); }
-    return m;
+    return fp._vmPose && PP.HANDS?.build?.(fp._vmPose,fpCam(),fp);
   }
   /* 神龛（0.36）：上香（一炷香烧半小时，烟袅袅；全家心情变好，每天第一次上香得一点福气）、许愿（写下来挂在许愿架上）、还愿（愿望实现了回来谢一谢） */
   const shrineE = () => { const e = E(); return (e.shrine = e.shrine || { incense: 0, day: '', wishes: [] }); };
@@ -1935,8 +2724,8 @@
   function workshopPop(x, y) {
     const CR = PP.CRAFT; if (!CR) return; const e = E(), I = PP.econ.ITEMS;
     const el = document.createElement('div'); el.className = 'seedpick craftpick';
-    el.innerHTML = `<div class="sp-head"><b>加工工坊</b><span class="muted">找鱼饵 · 做东西 · 柴 ${Math.round(fort().fuel)}</span></div><div class="sp-list">${CR.FIND.filter((f) => f.where === 'work').map((f) => { const ls = CR.findLack(f); return `<button class="sp find" data-f="${f.id}" ${ls.length ? 'disabled' : ''} title="${esc(f.how)}"><img class="bico" src="${CR.iconURL(f.icon)}"><b>${esc(f.name)}</b><small>${ls.length ? esc(ls.join('、')) : '现在' + (PP.ECO ? ['很少', '不多', '挺多', '很多'][Math.min(3, Math.floor(PP.ECO.st().pop[f.pop] * 4))] : '')}</small><em>岛上找的</em></button>`; }).join('')}${CR.RECIPES.map((r) => { const ls = CR.lack(r); const ok = Object.keys(r.out)[0]; return `<button class="sp" data-r="${r.id}" ${ls.length ? 'disabled' : ''} title="${esc(r.how)}">${/^bait_/.test(ok) ? `<img class="bico" src="${CR.iconURL(ok)}">` : `<span class="ico">${r.icon}</span>`}<b>${esc(r.name)}</b><small>${esc(CR.inText(r))}</small><em>→ ${esc(CR.outText(r))}</em>${ls.length ? `<small class="lack">还差：${esc(ls.join('、'))}</small>` : ''}</button>`; }).join('')}</div><div class="sp-foot">方向键选 · 回车做 · Esc 关　　背包里的鱼饵：${Object.keys(I).filter((k) => I[k].kind === 'bait' && e.bag[k]).map((k) => I[k].name + ' ' + e.bag[k]).join(' · ') || '还没有'}</div>`;
-    el.addEventListener('click', (ev) => { const b = ev.target.closest('button.sp'); if (!b || b.disabled) return; if (b.dataset.f) { PP.hud && PP.hud.close(); const f = CR.FIND.find((q) => q.id === b.dataset.f), p2 = mainP(); if (fp) fp.work = { t0: performance.now(), dur: f.t * 1000, label: '正在' + f.name }; setTimeout(() => { const r2 = CR.findDo(f); if (r2) { if (p2) gain(p2, r2); else PP.ui.toast(r2, 2); } }, f.t * 1000); return; } const r = CR.RECIPES.find((q) => q.id === b.dataset.r); PP.hud && PP.hud.close(); if (!r) return;
+    el.innerHTML = `<div class="sp-head"><b>加工工坊</b><span class="muted">找鱼饵 · 做东西 · 柴 ${Math.round(fort().fuel)}</span></div><div class="sp-list">${CR.FIND.filter((f) => f.where === 'work').map((f) => { const ls = CR.findLack(f); return `<button class="sp find" data-f="${f.id}" ${ls.length ? 'disabled' : ''} title="${esc(f.how)}"><img class="bico" src="${CR.iconURL(f.icon)}"><b>${esc(f.name)}</b><small>${ls.length ? esc(ls.join('、')) : '现在' + (PP.ECO ? ['很少', '不多', '挺多', '很多'][Math.min(3, Math.floor(PP.ECO.st().pop[f.pop] * 4))] : '')}</small><em>岛上找的</em></button>`; }).join('')}<button class="sp" data-garden="compost"><b>去菜园找蚯蚓</b><small>在堆肥箱翻土</small><em>前往四季菜园 ›</em></button>${CR.RECIPES.filter(r=>r.where!=='garden').map((r) => { const ls = CR.lack(r); const ok = Object.keys(r.out)[0]; return `<button class="sp" data-r="${r.id}" ${ls.length ? 'disabled' : ''} title="${esc(r.how)}">${/^bait_/.test(ok) ? `<img class="bico" src="${CR.iconURL(ok)}">` : `<span class="ico">${r.icon}</span>`}<b>${esc(r.name)}</b><small>${esc(CR.inText(r))}</small><em>→ ${esc(CR.outText(r))}</em>${ls.length ? `<small class="lack">还差：${esc(ls.join('、'))}</small>` : ''}</button>`; }).join('')}</div><div class="sp-foot">方向键选 · 回车做 · Esc 关　　背包里的鱼饵：${Object.keys(I).filter((k) => I[k].kind === 'bait' && e.bag[k]).map((k) => I[k].name + ' ' + e.bag[k]).join(' · ') || '还没有'}</div>`;
+    el.addEventListener('click', (ev) => { const b = ev.target.closest('button.sp'); if (!b || b.disabled) return; if (b.dataset.garden) { PP.hud.close(); depart('garden','compost'); return; } if (b.dataset.f) { PP.hud && PP.hud.close(); const f = CR.FIND.find((q) => q.id === b.dataset.f), p2 = mainP(); if (fp) fp.work = { t0: performance.now(), dur: f.t * 1000, label: '正在' + f.name }; setTimeout(() => { const r2 = CR.findDo(f); if (r2) { if (p2) gain(p2, r2); else PP.ui.toast(r2, 2); } }, f.t * 1000); return; } const r = CR.RECIPES.find((q) => q.id === b.dataset.r); PP.hud && PP.hud.close(); if (!r) return;
       const p = mainP(); if (p) { p.tool = { k: 'work', t0: performance.now() }; } if (fp) fp.work = { t0: performance.now(), dur: r.t * 1000, label: '正在' + r.name };
       setTimeout(() => { if (p && p.tool && p.tool.k === 'work') p.tool = null; const mr = CR.make(r); if (mr) { const tx = typeof mr === 'string' ? mr : '做好了：' + CR.outText(r); if (p) gain(p, tx); else PP.ui.toast(tx, 2); } else PP.ui.toast('材料不够了', 1.4); }, r.t * 1000); });
     if (PP.hud) PP.hud.pop(el, { x, y }); popCheck();
@@ -1945,7 +2734,7 @@
   const BAIT_ITEM = { worm: 'bait_worm', blood: 'bait_blood', shrimp: 'bait_shrimp', hopper: 'bait_hopper', cricket: 'bait_cricket', duck: 'bait_duck', minnow: 'bait_minnow', dough: 'bait_dough', sweetcorn: 'bait_corn', leaf: 'bait_leaf', jerky: 'jerky', lure: 'bait_lure' };
   function baitPop(go) {
     const e = E(), D = PP.FISHDEX, have = Object.keys(BAIT_ITEM).filter((k) => (e.bag[BAIT_ITEM[k]] || 0) > 0).sort((a, b) => (b === S().bait) - (a === S().bait));
-    if (!have.length) { PP.ui.toast('没有鱼饵：空钩很难有鱼来咬。池边能捞红虫、浮萍、放虾笼；工坊能翻蚯蚓、捉虫、做面团', 3.2); go(null); return; }
+    if (!have.length) { PP.ui.toast('没有鱼饵：空钩很难有鱼来咬。池边能捞红虫、浮萍、放虾笼；四季菜园能翻蚯蚓，工坊能捉虫、做面团', 3.2); go(null); return; }
     const fans = (k) => D.FISH.filter((f) => (D.PREF[f.id] || []).includes(k)).sort((a, b) => (D.PREF[a.id].indexOf(k)) - (D.PREF[b.id].indexOf(k))).map((f) => f.name).slice(0, 4).join('、');
     const el = document.createElement('div'); el.className = 'seedpick baitpick';
     el.innerHTML = `<div class="sp-head"><b>挂什么饵？</b><span class="muted">不同的鱼爱吃不同的饵</span></div><div class="sp-list">${have.map((k) => `<button class="sp" data-b="${k}"><img class="bico" src="${PP.CRAFT ? PP.CRAFT.iconURL(BAIT_ITEM[k]) : ''}"><b>${esc(D.BAIT[k].name)}</b><small>有 ${k === 'lure' ? (e.lureUses || 8) + ' 次' : e.bag[BAIT_ITEM[k]] + ' 个'}</small><em>${esc(fans(k) || '杂鱼')} 爱吃</em></button>`).join('')}<button class="sp" data-b=""><b>不挂饵</b><small>空钩</small><em>很少有鱼来</em></button></div><div class="sp-foot">方向键选 · 回车抛竿 · Esc 不钓了</div>`;
@@ -1963,12 +2752,15 @@
     if (now < gs.spinUntil) gs.rot += 0.35 * Math.min(1, (gs.spinUntil - now) / 800) + 0.02; else { const d = Math.atan2(Math.sin(tgt - gs.rot), Math.cos(tgt - gs.rot)); gs.rot += d * 0.08; }
     const o = gs.opening ? Math.min(1, (now - gs.openT) / 900) : Math.max(0, 1 - (now - gs.openT) / 600); gs.open = o; const lv = Math.max(0, 1 - Math.abs((now - gs.leverT) / 350 - 1)); return { sel, rot: gs.rot, open: o, lever: lv }; }
   function destOpen(now) { return gs.dOpening ? Math.min(1, (now - gs.dOpenT) / 900) : 0; }
-  // 点地球：转到下一个地方（按经度顺序，像真的转了一格）
-  function globeNext() { const G2 = PP.GLOBE.GEO, L2 = PP.DEST.LIST.filter((k) => G2[k]).sort((a, b) => G2[a][1] - G2[b][1]), i = L2.indexOf(gSel()); S().gateSel = L2[(i + 1) % L2.length]; PP.save.soon(); PP.ui.toast(`地球转了一格——门现在通到「${PP.DEST.N(S().gateSel)}」`, 1.8); }
-  function leverPull() { const now = performance.now(), L2 = PP.DEST.LIST.filter((k) => k !== gSel()), pick = L2[Math.floor(Math.random() * L2.length)]; gs.leverT = now; gs.spinUntil = now + 2400; setTimeout(() => { S().gateSel = pick; PP.save.soon(); PP.ui.toast(`地球慢慢停下来……停在了「${PP.DEST.N(pick)}」。推开门就过去`, 2.6); }, 2000); PP.ui.toast('哗啦——地球飞快地转起来了', 1.4); }
+  // 地球打开分组手册。拉杆保留随机路线，手动选择后旧计时器不再抢回选择。
+  function globeNext() { gatePop(); }
+  function leverPull() { clearTimeout(gs.spinTimer); const now = performance.now(), L2 = PP.DEST.LIST.filter((k) => k !== gSel()), pick = L2[Math.floor(Math.random() * L2.length)]; gs.leverT = now; gs.spinUntil = now + 2400; gs.spinTimer=setTimeout(() => { S().gateSel = pick; S().gateUsed=true; PP.save.soon(); PP.ui.toast(`地球慢慢停下来……停在了「${PP.DEST.N(pick)}」。推开门就过去`, 2.6); }, 2000); PP.ui.toast('哗啦——地球飞快地转起来了', 1.4); }
   function doorPush(home) { const now = performance.now(); if (home) { gs.dOpening = true; gs.dOpenT = now; } else { gs.opening = true; gs.openT = now; }
     portalPrepare(home ? null : gSel()); gs.last = null;
-    if (!fp) setTimeout(() => { travel(home ? null : gSel()); }, 1000); else PP.ui.toast(home ? '门开了——走进门洞就回浮岛' : `门开了，门洞里是「${PP.DEST.N(gSel())}」的光——走进去`, 2.2); }
+    if (!fp) {
+      clearTimeout(gs.hopTimer);const from=destId(), target=home?null:gSel();
+      gs.hopTimer=setTimeout(()=>{if(destId()===from && G.isle)travel(target);},1000);
+    } else PP.ui.toast(home ? '门开了——走进门洞就回浮岛' : `门开了，门洞里是「${PP.DEST.N(gSel())}」的光——走进去`, 2.2); }
   function portalFrame(id) {
     if (id) { const p = PP.DEST.GATE; return {u:p.u, v:p.v, z:PP.DEST.surfZ(id,p.u,p.v-1.5), nx:0, ny:1}; }
     const g = F.GATEI, dx = g.door[0]-g.front[0], dy = g.door[1]-g.front[1], n = Math.hypot(dx,dy);
@@ -1977,7 +2769,7 @@
   const portalLocal = (q, p) => ({depth:(q.u-p.u)*p.nx+(q.v-p.v)*p.ny, side:-(q.u-p.u)*p.ny+(q.v-p.v)*p.nx});
   /* 穿过门平面才换场景；靠近门不再突然被吸走，按住前进会沿同一个方向走出另一扇门。 */
   function doorWalk() {
-    if (!fp || !F.GATEI) return;
+    if (!fp || !F.GATEI || departure) return;
     const id = destId(), p = portalFrame(id), at = portalLocal(fp.q,p), now = performance.now(), target = id ? null : gSel();
     if (Math.hypot(fp.q.u-p.u,fp.q.v-p.v) < 20) portalPrepare(target);
     const open = id ? gs.dOpening && now-gs.dOpenT>700 : gs.opening && now-gs.openT>700, previous = gs.last;
@@ -1992,28 +2784,73 @@
     }
     travel(target, {frame:p, local:at});
   }
+  let departure=null;
+  function chooseRoute(id) {
+    if(!PP.DEST.LIST.includes(id))return;
+    clearTimeout(gs.spinTimer);clearTimeout(gs.hopTimer);gs.spinUntil=0;
+    const s=S();s.gateSel=id;s.gateUsed=true;PP.save.soon();
+    if(!G.isle){PP.setView('isle');sync();}
+    gs.opening=false;gs.openT=performance.now()-900;gs.last=null;
+    portalPrepare(id);
+    PP.ui.toast('门通向'+PP.DEST.N(id)+' · 推开门后向前走',2.8);
+  }
+  function depart(id,goal) {
+    if(id && !PP.DEST.LIST.includes(id))return;
+    if(!G.isle){PP.setView('isle');sync();}
+    if(fedit)furnEdit(false);
+    if(!G.isle || !mainP()){PP.ui.toast('等伙伴回到城堡再一起出发',2);return;}
+    if(fp){fp.keys.clear();fp.auto=null;fp.mapGoal=null;fp.work=null;PP.coffeeSound.stop();}
+    bigMap=null;fpMenu=false;
+    const from=destId(), trip=departure={from,id};
+    const tick=()=>{
+      if(departure!==trip)return;
+      if(!G.isle || destId()!==from || !mainP()){departure=null;return;}
+      if(from!==id){
+        const next=portalPrepare(id);
+        if(next.error){departure=null;PP.ui.toast('这条路线暂时没有接通，请重新选一次',2);return;}
+        if(!next.ready){setTimeout(tick,16);return;}
+        travel(id);
+      }
+      departure=null;
+      if(!fp)fpStart();
+      if(fp && goal==='coffeeHome')coffeeGo();
+      else if(fp && goal==='learn')fp.mapGoal={id,u:PP.DEST.LMK.u,v:PP.DEST.LMK.v+1.5,lv:1,learn:true};
+      else if(fp && goal)countryGo(PP.COUNTRY.suggest(id,goal));
+    };
+    clearTimeout(gs.spinTimer);clearTimeout(gs.hopTimer);gs.spinUntil=0;
+    // 手册捷径也走同一套预载，交换前保留眼前画面。
+    tick();
+  }
   function gatePop() {
-    const L2 = PP.DEST.LIST, cur = destId(), el = document.createElement('div'); el.className = 'orb-pop map2 size-L gatepop';
-    const pins = L2.map((k) => `<button class="pin ${cur === k ? 'on' : ''}" data-s="${k}"><span>${esc(PP.DEST.N(k))}</span>${PP.CIV && PP.CIV.has(PP.DEST.B[k].know) ? '' : '<em>能学</em>'}</button>`).join('');
-    el.innerHTML = `<div class="sp-head"><b>传送门</b><span class="muted">转动地球（按住拖），点一个地方，门就通到那儿</span></div><div class="mapwrap"><canvas class="worldmap" width="520" height="330"></canvas>${pins}</div><div class="gaterow"><span class="gpick">还没选地方</span><button class="small" data-a="rand">🎲 随便去哪儿</button><button class="small on" data-a="go" disabled>推开门</button></div>`;
-    let pick = null; const set = (k) => { pick = k; el.querySelectorAll('.pin').forEach((b) => b.classList.toggle('on', b.dataset.s === k)); el.querySelector('.gpick').textContent = '门那头：' + PP.DEST.N(k); el.querySelector('[data-a=go]').disabled = false; };
-    el.addEventListener('mousedown', (ev) => ev.stopPropagation());
-    el.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.s) { set(b.dataset.s); return; } if (b.dataset.a === 'rand') { const opts = L2.filter((k) => k !== cur); set(opts[Math.floor(Math.random() * opts.length)]); PP.hud && PP.hud.close(); travel(pick); return; } if (b.dataset.a === 'go' && pick) { PP.hud && PP.hud.close(); travel(pick); } });
-    if (PP.hud) PP.hud.pop(el, null); try { PP.GLOBE && PP.GLOBE.mount(el.querySelector('.mapwrap')); } catch (e) {} popCheck();
+    if(!PP.hud || document.querySelector('.routebook'))return;
+    departure=null;
+    if(fp){fp.keys.clear();fp.auto=null;fp.mapGoal=null;fpMenu=false;bigMap=null;fpBar();}
+    PP.ROUTES.open({current:destId(),selected:S().gateSel,go:depart,choose:chooseRoute,preview:id=>PP.HORIZON?.prepare(id)});
+    popCheck();
   }
   function travel(id, crossing = null) {
     id = id || null;
-    const s = S(), from = destId(); if (id === from) return;
+    const s = S(), from = destId(); if (id === from || (id && !Object.hasOwn(PP.DEST.B,id))) return;
+    departure=null;clearTimeout(gs.hopTimer);clearTimeout(gs.spinTimer);gs.spinUntil=0;
+    PP.coffeeSound?.stop();
+    if(fp && !from)fpRemember();
+    if(fp){fp.work=null;fp.fish=null;fp.glide=false;fp.pose=null;fp.crouch=false;fp.crouchT=false;bigMap=null;}
     const oldScene = meshes.main, oldVox = oldScene && vox && vox.m===oldScene.cpu ? vox : null;
     const previous = oldScene ? {id:from, key:oldScene.key, cpu:oldScene.cpu, gpu:oldScene.gpu, vox:oldVox, ready:!!oldVox, nav:navC} : null;
     const next = portalPrepare(id, true), now = performance.now();
-    s.dest = id; s.gateSel = id || from; PP.save.soon(); cut = null; focus = null;
+    if(from==='coffee')PP.COFFEE_GARDEN?.release?.();
+    s.dest = id; s.gateSel = id || from; s.gateUsed=true; PP.save.soon(); cut = null; focus = null;
     aquaV = null; aquaView = null; if (F.aquaReset) F.aquaReset(); // 不让旧水生态的闭包额外保留已淘汰的整份主岛网格。
     meshes.main = {key:next.key, cpu:next.cpu, gpu:next.gpu}; vox = next.vox; voxB = null; voxSent = null;
     navC = next.nav && next.nav.V===vox ? next.nav : null; navB = null; if(fp)fp.mapGoal=null;
     portalOther = previous; cells = {}; bndC = null;
     gs.opening = !id && !!crossing; gs.dOpening = !!id && !!crossing; gs.openT = gs.dOpenT = now-1000; gs.open = gs.opening ? 1 : 0; gs.crossedAt = now; gs.last = null;
     const nm = id ? PP.DEST.N(id) : '浮岛';
+    if(!fp && !id && from) {
+      const g=F.GATEI;
+      s.fpLast={u:g.front[0],v:g.front[1],lv:1,z:g.z,yaw:55*Math.PI/180,pitch:0,t:Date.now()};
+      const p=mainP();if(p)setIp(p,...g.front,1);
+    }
     if (fp) { let q; const oldZ=fp.q.z, oldPitch=fp.pitch, oldCamOffset=fp.camZ==null?0:fp.camZ-oldZ, wasAir=fp.air, oldVz=fp.vz;
       if (crossing) { const to=portalFrame(id), side=U.clamp(crossing.local.side,-.85,.85), depth=Math.max(.12,crossing.local.depth+.08);
         q={u:to.u-to.nx*depth+to.ny*side, v:to.v-to.ny*depth-to.nx*side, lv:1, z:to.z};
@@ -2028,12 +2865,13 @@
       if (arrival) q = arrival;
       if (crossing && wasAir) { const dz=U.clamp(oldZ-crossing.frame.z,0,1.2); if(!bodyHits(q.u,q.v,q.z+dz,BODYH))q.z+=dz; }
       Object.assign(fp.q, q); fp.safe = Object.assign({}, q); fp.okUV = [q.u, q.v]; fp.air = !!(crossing&&wasAir); fp.vz = crossing&&wasAir?oldVz:0; fp.swim = false; fp.under = false; fp.atPond = false; fp.auto = null;
-      fp.pitch = crossing?oldPitch:0; fp.camZ = crossing?q.z+oldCamOffset:null; fp.fade = 0; fp._roomK = null; fp._cam = null; fp._camT = null; fp._lastYaw = fp.yaw; fp._lastPit = fp.pitch;
+      fp.pitch = crossing?oldPitch:0; fp.camZ = crossing?q.z+oldCamOffset:null; fp.fade = 0; fp._roomK = null; fp.roomPop = null;
+      fp.aim=null;fp.aimAt=null;fp.waitPick=null;fp.aimT=-Infinity;g3.cancelHover?.(); fp._cam = null; fp._camT = null; fp._lastYaw = fp.yaw; fp._lastPit = fp.pitch;
       const frame=portalFrame(id); gs.last={id,depth:portalLocal(q,frame).depth}; fpSync(); }
-    PP.ui.toast(id ? `推开门——${nm}到了。${PP.CIV && !PP.CIV.has(PP.DEST.B[id].know) ? '那边有当地人的地方，过去看看能学到本事。' : ''}脚下这扇门推开就回浮岛` : '推开门，回到浮岛了', 3.2);
-    if (PP.ECO && id) PP.ECO.note(`推开传送门去了一趟${nm}`); if (!fp && id && lookPref && 0) {}
+    PP.ui.toast(id && PP.DEST.B[id].country ? nm+' · Tab 地图可选田园地点，南边的门回家' : id ? `推开门——${nm}到了。${PP.CIV && !PP.CIV.has(PP.DEST.B[id].know) ? '那边有当地人的地方，过去看看能学到本事。' : ''}脚下这扇门推开就回浮岛` : '推开门，回到浮岛了', 3.2);
+    if (PP.ECO && id) PP.ECO.note(`推开传送门去了一趟${nm}`);
     try { if (PP.CIV && id) PP.CIV.st().seenAt = { id, t: Date.now() }; } catch (e) {}
-    void from; camChanged();
+    camChanged();
   }
   function lmkUse() { const id = destId(); if (!id || !PP.CIV) return; const k = PP.DEST.B[id].know, K = PP.CIV.KNOW[k]; if (!K) return; if (PP.CIV.has(k)) { PP.ui.toast(`「${K.name}」你已经学会了：${K.does}`, 2.4); return; } PP.CIV.learn(k); const p = mainP(); if (p) gain(p, `学会了「${K.name}」`); if (k === 'salt') { PP.econ.give('salt', 3); PP.ui.toast('当地人还送了你三包盐', 2); } }
   function pondPop(x, y) {
@@ -2047,6 +2885,7 @@
     if (PP.hud) PP.hud.pop(el, { x, y }); popCheck();
   }
   function fpUse(at) {
+    if(fp.work?.cafeJob||bigMap||fpMenu)return;
     fp.useT = performance.now();
     const x = at ? at[0] - L.vx0 : L.vw / 2, y = at ? at[1] - L.vy0 : L.vh / 2;
     if (fp.fish) { fpFish(); return; } // 正在钓鱼：点哪儿都是收竿（随时都能收）
@@ -2054,20 +2893,22 @@
     { const o = aimPet(L.vx0 + x, L.vy0 + y); if (o) { foodPop(o, L.vx0 + x, L.vy0 + y); return; } }
     const h = hotFromId(fpPick(x, y));
     if (fp.swim && (!h || h.k !== 'relic')) { PP.ui.toast(destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸', 2); return; }
-    if (h && h.k === 'fish') { const P0 = PP.CITY && PP.CITY.POND; if (P0 && Math.hypot(fp.q.u - (P0.u0 + P0.u1) / 2, fp.q.v - (P0.v0 + P0.v1) / 2) > 9) { PP.ui.toast('走到池边再用', 1.4); return; } pondPop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; } // 对着池塘点一下：钓鱼还是下潜
-    if (!h) { if (!at) PP.ui.toast(fp.swim ? (destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸') : '准星对着能用的东西（床、椅子、菜地、鱼塘……）再按 E', 2); return; }
-    if (h.k === 'relic') { const r = h.r; if (Math.hypot(r.u - fp.q.u, r.v - fp.q.v) > REACH + 2.5 || Math.abs(r.z - fp.q.z) > 9) { PP.ui.toast('游近一点再捡', 1.4); return; } relicGet(r); return; }
-    if (h.k === 'gate') { doorPush(false); return; } if (h.k === 'globe') { globeNext(); return; } if (h.k === 'lever') { leverPull(); return; }
+    const error = fpRange(h);
+    if (error) { PP.ui.toast(error,1.4); return; }
+    if (h && h.k === 'fish') { pondPop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; } // 对着池塘点一下：钓鱼还是下潜
+    if(!h&&!at&&fp.cup)return coffeeSip();
+    if (!h) { if (!at) PP.ui.toast(fp.swim ? (destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸') : '准星对着能用的东西（床、椅子、花盆、鱼塘……）再按 E', 2); return; }
+    if (h.k === 'relic') { relicGet(h.r); return; }
+    if (h.k === 'gate') { if(S().gateSel)doorPush(false);else gatePop();return; } if (h.k === 'globe') { globeNext(); return; } if (h.k === 'lever') { leverPull(); return; }
+    if(h.k==='resident')return observe(h);
+    if (h.k==='country')return countryUse(h,L.vx0+x,L.vy0+y);
     if (h.k === 'trail') return useTrail(h);
     if (h.k === 'dgate') { doorPush(true); return; }
     if (h.k === 'lmk') { lmkUse(); return; }
-    if (h.k === 'workshop') { const WS = F.WORKSHOP; if (WS && Math.hypot(WS.bench[0] - fp.q.u, WS.bench[1] - fp.q.v) > REACH + 3.5) { PP.ui.toast('走到工作台跟前再做', 1.4); return; } workshopPop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; }
-    if (h.k === 'shrine') { const S2 = F.SHRINE; if (S2 && Math.hypot(S2.u + 1.3 - fp.q.u, S2.v - fp.q.v) > REACH + 3) { PP.ui.toast('走到神龛前面再拜', 1.4); return; } shrinePop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; }
-    if (h.k === 'lift') { const LF = F.LIFT; if (Math.hypot(LF.u - fp.q.u, LF.v - fp.q.v) > REACH + 2) { PP.ui.toast('走到吊篮跟前再坐', 1.4); return; } liftPop(h.lv, at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; }
-    if (h.k === 'plot' && !nearPlot(fp.q.u, fp.q.v, h.i)) { PP.ui.toast('离菜地远了点，走到菜地边上再用', 1.4); return; }
-    if (h.k === 'switch') { const w = F.switches()[h.i], p0 = w && (w.round ? [w.u, w.v] : F.toW(w.fr, w.ax === 'v' ? w.s : w.at, w.ax === 'v' ? w.at : w.s)); if (p0 && Math.hypot(p0[0] - fp.q.u, p0[1] - fp.q.v) > REACH + 1) { PP.ui.toast('够不着开关，走到门边再按', 1.4); return; } toggleLight(h.i); return; }
-    const where = h.pr ? h.pr.at : null;
-    if (where && Math.hypot(where[0] - fp.q.u, where[1] - fp.q.v) > REACH) { PP.ui.toast('够不着，走到跟前再用', 1.4); return; }
+    if (h.k === 'workshop') { workshopPop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; }
+    if (h.k === 'shrine') { shrinePop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; }
+    if (h.k === 'lift') { liftPop(h.lv, at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; }
+    if (h.k === 'switch') { toggleLight(h.i); return; }
     fp.auto = null; fpSync(); h.isle = true; PP.fpAllow = true; try { click(h, at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); } finally { PP.fpAllow = false; }
   }
   // ---- 地图：右上角小地图（点一下打开大地图）；大地图上点哪儿，主角自己走过去 ----
@@ -2120,57 +2961,8 @@
     ctx.restore();return hits;
   }
   const chartLevel=()=>!destId() && fp.under ? 0 : fp.q.lv;
-  // 15 张固定地形图共约 3.75 MiB。回访时复用底图，动态路线和方位仍逐帧绘制。
-  const terrainAtlas = new Map();
-  function mapData() {
-    const id = destId();
-    if (id) {
-      if (terrainAtlas.has(id)) return terrainAtlas.get(id);
-      // 首帧先按相同高程低采样绘制，高清等高线在帧间分批填充，回访直接复用。
-      const first=terrainTiles(id,64).next().value;
-      terrainAtlas.set(id,first);
-      const work=terrainTiles(id,256);
-      function advance(){
-        const step=work.next();
-        if(step.done)terrainAtlas.set(id,step.value);
-        else setTimeout(advance,16);
-      }
-      setTimeout(advance,16);
-      return first;
-    }
-    return homeAtlas;
-  }
-  function* terrainTiles(id,size) {
-      let deadline=performance.now()+2;
-      const b = PP.DEST.B[id], box = [-4, -4, 52, 52], c = document.createElement('canvas'); c.width = c.height = size;
-      const g = c.getContext('2d'), pixels = g.createImageData(size, size), terrain = new Float32Array(size * size);
-      const base = b.snowy ? [225, 234, 231] : ['desert', 'beach', 'sea', 'savanna'].includes(id) ? [217, 205, 164] : b.dark ? [148, 160, 140] : [179, 195, 158];
-      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-        if(size>64 && !i && performance.now()>deadline){yield;deadline=performance.now()+2;}
-        const u = box[0] + (i + .5) / size * 56, v = box[1] + (j + .5) / size * 56, at = j * size + i;
-        if (!PP.DEST.inside(u, v, 0, id)) { terrain[at] = NaN; continue; }
-        const z = PP.DEST.surfZ(id, u, v), wet = b.wl != null && z < b.wl && (!b.wet || b.wet(u, v)), shore = b.wl != null && Math.abs(z - b.wl) < .3;
-        terrain[at] = z;
-        const col = wet ? b.ice ? [196, 218, 222] : [143, 183, 185] : shore ? [225, 217, 188] : base;
-        const shade = wet ? Math.max(-15, (z - b.wl) * 2) : Math.min(12, z * 1.5);
-        const off=at*4;
-        pixels.data[off]=col[0]+shade; pixels.data[off+1]=col[1]+shade;
-        pixels.data[off+2]=col[2]+shade; pixels.data[off+3]=255;
-      }
-      // 等高线与真正的高度一致，水线独立描边，不把绘画网格当成地图。
-      for (let j = 1; j < size - 1; j++) for (let i = 1; i < size - 1; i++) {
-        if(size>64 && i===1 && performance.now()>deadline){yield;deadline=performance.now()+2;}
-        const at = j * size + i, z = terrain[at]; if (!Number.isFinite(z)) continue;
-        const east=terrain[at+1], south=terrain[at+size], west=terrain[at-1], north=terrain[at-size];
-        const coast=!Number.isFinite(east+south+west+north) || (b.wl!=null && ((east<b.wl)!==(z<b.wl) || (south<b.wl)!==(z<b.wl)));
-        const level=Math.floor(z/2), contour=Math.floor(east/2)!==level || Math.floor(south/2)!==level;
-        // 西北侧入光，以坡面明暗显示山脊和谷底。与实际地图共享高程。
-        const relief=coast ? .75 : (contour ? .91 : 1) + U.clamp((east-west+south-north)*.16,-.15,.13);
-        for (let k=0;k<3;k++) pixels.data[at*4+k]*=relief;
-      }
-      g.putImageData(pixels, 0, 0);
-      const entry = {id, imgs:[c,c,c,c], box, imgBox:box, labels:[{u:PP.DEST.LMK.u,v:PP.DEST.LMK.v,t:'当地工坊',kind:'landmark'},{u:PP.DEST.GATE.u,v:PP.DEST.GATE.v,t:'返回浮岛',kind:'gate'}]};
-      return entry;
+  function mapData(){
+    return destId()?PP.CHART.plate(destId()):homeAtlas;
   }
   const mapLabels = (lv) => {
     const out = [];
@@ -2182,36 +2974,14 @@
   function mapRound(ctx, x, y, w, h, r = 10) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
   const mapFont = (size, weight = 500) => `${weight} ${Math.round(size)}px "Segoe UI", "Microsoft YaHei", sans-serif`;
   const atlasNames={cabin:'林间木屋',jars:'陶罐棚',strips:'晾晒架',cistern:'蓄水池',pots:'陶器摊',barn:'谷仓',hatch:'孵化场',saltpan:'盐田',drying:'晒场',mill:'水磨坊',kiln:'窑炉',icehouse:'冰屋',tower:'高塔',logs:'木料场'};
-  const landmarkName=id=>id==='snow'?'雪地茶屋':id==='antarctic'?'南极观测站':atlasNames[PP.DEST.B[id].lmk];
+  const landmarkName=id=>({farm:'风车磨坊',garden:'拱顶育苗房',orchard:'蜂蜜亭',pasture:'牧草谷仓',coffee:'山间品鉴屋'})[id] || (id==='snow'?'雪地茶屋':id==='antarctic'?'南极观测站':atlasNames[PP.DEST.B[id].lmk]);
   function atlasScene(ctx,id,X,Y,sc,big,lv) {
     ctx.save();
     ctx.lineJoin='round';ctx.lineCap='round';
     const dot=(x,y,r,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()};
     const path=(points,col,width)=>{ctx.beginPath();for(const [i,p] of points.entries())i?ctx.lineTo(...p):ctx.moveTo(...p);if(width){ctx.strokeStyle=col;ctx.lineWidth=width;ctx.stroke()}else{ctx.closePath();ctx.fillStyle=col;ctx.fill()}};
     if(id){
-      const b=PP.DEST.B[id];
-      for(const [u,v,sp] of PP.DEST.trees(id)){
-        const x=X(u),y=Y(v),r=sc*(.78+.24*Math.sin(7*u));
-        dot(x+r*.25,y+r*.36,r,'rgba(61,73,43,.18)');
-        if(!big){dot(x,y,r,'#73946b');continue;}
-        path([[x,y],[x,y+r]],'#795e45',Math.max(1,r*.31));
-        if(sp==='cactus'){
-          path([[x-r*.6,y-r*.4],[x-r*.6,y],[x,y],[x+r*.5,y-r*.35],[x+r*.5,y-r*.8]],'#547b60',r*.35);
-          path([[x,y-r*1.3],[x,y+r*.5]],'#598c75',r*.48);
-        } else if(sp==='pine'||b.snowy){
-          for(let j=0;j<2;j++){const yy=y-j*r*.6;path([[x-r,yy+r*.5],[x,yy-r],[x+r,yy+r*.5]],j?(b.snowy?'#eff6f4':'#648767'):'#406d60')}
-        }else{
-          dot(x,y,r,'#416e57');dot(x-r*.32,y-r*.27,r*.78,sp==='birch'?'#aac378':'#78a165');dot(x+r*.34,y-r*.42,r*.54,'#94b679');
-        }
-      }
-      for(const [i,[u,v]] of PP.DEST.LAMPS.entries()){
-        dot(X(u),Y(v),big?3.7:1.6,'#765a38');dot(X(u),Y(v),big?2.4:1,lampMask()&(1<<i)?'#807970':'#ffe898');
-      }
-      for(const a of PP.DEST.wildPositions(id)){
-        const x=X(a.u),y=Y(a.v),r=big?8:3;
-        dot(x,y,r+1.5,'#fffbea');dot(x,y,r,'#ae6445');
-        if(big){dot(x,y+1.6,2.9,'#fff6de');for(let i=-1;i<2;i++)dot(x+i*3.5,y-3+Math.abs(i),1.25,'#fff6de')}
-      }
+      PP.CHART.scene(ctx,id,X,Y,sc,big,lampMask());
     }else if(lv>0){
       const cx=X(24),cy=Y(24);
       for(const [radius,width,col] of [[9.6,3.1,'#977859'],[9.6,2.65,'#ddbf8e'],[9.6,.16,'#a7895a']]){
@@ -2237,7 +3007,7 @@
     let cu = (u0 + u1) / 2, cv = (v0 + v1) / 2; if (big && bigMap && (bigMap.z || 1) > 1) { cu = fp.q.u; cv = fp.q.v; }
     const X = (u) => x + w / 2 + (u - cu) * sc, Y = (v) => y + h / 2 + (v - cv) * sc;
     ctx.save(); mapRound(ctx,x,y,w,h,big?12:18);ctx.clip();
-    const paper=ctx.createLinearGradient(x,y,x+w,y+h);paper.addColorStop(0,city?'#163c50':'#f8f6ec');paper.addColorStop(1,city?'#0c263b':'#e9eddd');ctx.fillStyle=paper;ctx.fillRect(x,y,w,h);
+    const paper=ctx.createLinearGradient(x,y,x+w,y+h);paper.addColorStop(0,city?'#163c50':destination?'#dcefe7':'#f8f6ec');paper.addColorStop(1,city?'#0c263b':destination?'#bbd8ce':'#e9eddd');ctx.fillStyle=paper;ctx.fillRect(x,y,w,h);
     ctx.strokeStyle='rgba(149,159,126,.11)';ctx.lineWidth=1;
     for(let u=Math.floor(u0/10)*10;u<u1;u+=10){ctx.beginPath();ctx.moveTo(X(u),y);ctx.lineTo(X(u),y+h);ctx.stroke();}
     for(let v=Math.floor(v0/10)*10;v<v1;v+=10){ctx.beginPath();ctx.moveTo(x,Y(v));ctx.lineTo(x+w,Y(v));ctx.stroke();}
@@ -2293,15 +3063,22 @@
         }
         return;
       }
-      ctx.drawImage(md.imgs[L2],X(ib[0]),Y(ib[1]),(ib[2]-ib[0])*sc,(ib[3]-ib[1])*sc);
+      ctx.drawImage(big?md.imgs[L2]:md.mini,X(ib[0]),Y(ib[1]),(ib[2]-ib[0])*sc,(ib[3]-ib[1])*sc);
     };
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     if(!destination&&lv>1){ctx.globalAlpha=.18;drawLayer(lv-1);ctx.globalAlpha=1;}
     drawLayer(lv);
     if(!destination&&lv===1)for(const q of F.MODS){
+      if(q.poly){
+        ctx.save();ctx.beginPath();
+        q.poly.forEach(([u,v],i)=>{if(!i)ctx.moveTo(X(u),Y(v));else ctx.lineTo(X(u),Y(v));});
+        ctx.closePath();ctx.fillStyle=q.kind==='patio'?'#a4ba89':'#c8ad84';ctx.fill();
+        ctx.strokeStyle='#f3e3b9';ctx.lineWidth=.9;ctx.stroke();ctx.restore();
+        continue;
+      }
       const [l,t,r,b]=q.r;ctx.save();ctx.translate(X((l+r)/2),Y((t+b)/2));ctx.rotate(q.rot||0);
       const w=(r-l)*sc,h=(b-t)*sc;
-      ctx.fillStyle=q.kind==='farm'?'#ad946c':'#c8ad84';ctx.fillRect(-w/2,-h/2,w,h);
+      ctx.fillStyle=q.kind==='patio'?'#a4ba89':'#c8ad84';ctx.fillRect(-w/2,-h/2,w,h);
       ctx.strokeStyle='#f3e3b9';ctx.lineWidth=.8;ctx.beginPath();
       for(let i=-w/2;i<w/2;i+=sc){ctx.moveTo(i,-h/2);ctx.lineTo(i,h/2);}
       ctx.stroke();ctx.restore();
@@ -2331,11 +3108,6 @@
       }
       ctx.closePath();ctx.fillStyle='rgba(102,76,54,.24)';ctx.fill();
     }
-    if(destination){
-      const route=[[24,46],[24,41],[22.5,37],[24,34.5],[30,34],[30,30]];
-      ctx.strokeStyle='#e6d7b7';ctx.lineWidth=Math.max(3,sc*1.6);ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.stroke();
-      ctx.strokeStyle='#b7a47e';ctx.lineWidth=1;ctx.setLineDash([2,4]);ctx.stroke();ctx.setLineDash([]);
-    }
     // 楼梯
     if(!destination && lv>0){
       ctx.save();ctx.translate(X(24),Y(24));ctx.scale(sc,sc);
@@ -2348,8 +3120,7 @@
     }
     // 水城入口按实际池口绘制，不能被地表底图吞掉。
     if(!destination && lv===1 && PP.CITY){const p=PP.CITY.POND;ctx.fillStyle='#91b9ba';ctx.strokeStyle='#e9dfc3';ctx.lineWidth=2.5;mapRound(ctx,X(p.u0),Y(p.v0),(p.u1-p.u0)*sc,(p.v1-p.v0)*sc,2);ctx.fill();ctx.stroke();ctx.strokeStyle='rgba(243,250,241,.6)';ctx.lineWidth=1;for(let i=1;i<4;i++){const yy=Y(p.v0+(p.v1-p.v0)*i/4);ctx.beginPath();ctx.moveTo(X(p.u0)+sc,yy);ctx.lineTo(X(p.u1)-sc,yy);ctx.stroke();}}
-    // 菜地
-    if (!destination&&lv === 1) for (let i = 0; i < 6; i++) { const s = F.plotStand(i); ctx.fillStyle = '#8fa77c'; ctx.fillRect(X(s[0]) - sc * 1.2, Y(s[1]) - sc * 2.6, sc * 2.4, sc * 1.6); }
+
     const sites=city?drawSeaSites(ctx,X,Y,sc,big):[];
     if(city&&big){
       ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=mapFont(11,600);
@@ -2391,12 +3162,14 @@
       labels.unshift({u:F.GATEI.door[0]+7,v:F.GATEI.door[1],t:'传送门'},{u:PP.CITY.ROTUNDA.u,v:4,t:'古城入口'});
     }
     if(big)for(const l of labels){
-      const fs=U.clamp(sc*1.5,10,13),px=X(l.u)+(destination&&l.kind==='gate'?46:0),py=Y(l.v)-(destination&&l.kind==='landmark'?25:0);ctx.font=mapFont(fs,l.soft?400:600);const tw=ctx.measureText(l.t).width,rect=[px-tw/2-5,py-fs/2-4,tw+10,fs+8];
+      const fs=U.clamp(sc*1.5,10,13),px=X(l.u)+(destination&&l.kind==='gate'?46:0),py=Y(l.v)-(destination&&l.kind==='landmark'?PP.DEST.B[destination].country?Math.min(56,Math.max(32,sc*4.93)):25:0);ctx.font=mapFont(fs,l.soft?400:600);const tw=ctx.measureText(l.t).width,rect=[px-tw/2-5,py-fs/2-4,tw+10,fs+8];
       if(rect[0]<x+5||rect[0]+rect[2]>x+w-5||rect[1]<y+6||rect[1]+rect[3]>y+h-8||occupied.some(a=>rect[0]<a[0]+a[2]+4&&rect[0]+rect[2]>a[0]-4&&rect[1]<a[1]+a[3]+3&&rect[1]+rect[3]>a[1]-3))continue;
       occupied.push(rect);mapRound(ctx,...rect,6);ctx.fillStyle='rgba(251,249,240,.88)';ctx.fill();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=l.soft?'#849078':'#626f55';ctx.fillText(l.t,px,py);
     }
     const pins=destination?[{u:PP.DEST.GATE.u,v:PP.DEST.GATE.v,k:'gate'},{u:PP.DEST.LMK.u,v:PP.DEST.LMK.v,k:'landmark'}]:lv===1&&F.GATEI?[{u:F.GATEI.door[0],v:F.GATEI.door[1],k:'gate'}]:[];
-    for(const pin of pins){const px=X(pin.u),py=Y(pin.v),r=big?5:3.5;
+    for(const pin of pins){
+      if(pin.k==='landmark'&&PP.DEST.B[destination]?.country)continue;
+      const px=X(pin.u),py=Y(pin.v),r=big?5:3.5;
       if(big){
         ctx.save();ctx.translate(px,py);ctx.fillStyle='#fffbec';ctx.strokeStyle='#835d3e';ctx.lineWidth=1.5;
         ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.stroke();
@@ -2425,25 +3198,33 @@
     if (!big && chartLevel() === lv) { const px = X(fp.q.u), py = Y(fp.q.v), R0 = w * 0.42, hf = fpFov() / 2, g = ctx.createRadialGradient(px, py, 0, px, py, R0); g.addColorStop(0, 'rgba(255,246,200,.32)'); g.addColorStop(1, 'rgba(255,246,200,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, R0, fp.yaw - hf, fp.yaw + hf); ctx.closePath(); ctx.fill(); } // 看着的方向：一片淡淡的扇形
     ctx.restore();
     mapRound(ctx,x+.5,y+.5,w-1,h-1,big?12:18);ctx.strokeStyle='#c8cfb5';ctx.lineWidth=1;ctx.stroke();
-    ctx.font=mapFont(big?11:9,600);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=city?'#b4e7dd':'#77816a';ctx.fillText('N',x+w-18,y+18);ctx.strokeStyle='#9aab88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+w-18,y+27);ctx.lineTo(x+w-18,y+38);ctx.stroke();
+    PP.CHART.compass(ctx,x+w-(big?27:15),y+(big?39:25),big,!!city);
+    ctx.fillStyle=city?'#b4e7dd':'#486956';
     if(big){const unit=10,len=unit*sc;ctx.strokeStyle='#9aa38d';ctx.beginPath();ctx.moveTo(x+16,y+h-15);ctx.lineTo(x+16+len,y+h-15);ctx.stroke();ctx.font=mapFont(9);ctx.textAlign='left';ctx.fillText('10 格',x+16,y+h-24);}
     return { X, Y, sc, cu, cv, x, y, w, h, sites };
   }
   let miniR = null;
   function drawMapPanel(ctx, x0, y0, w, h) {
-    const m=bigMap,id=destId(),bw=Math.max(230,Math.min(w-32,860)),bh=Math.max(190,Math.min(h-56,720)),bx=x0+(w-bw)/2,by=y0+(h-bh)/2;
+    const m=bigMap,id=destId(),bw=Math.max(230,Math.min(w-32,1000)),bh=Math.max(190,Math.min(h-56,720)),bx=x0+(w-bw)/2,by=y0+(h-bh)/2;
     ctx.fillStyle='rgba(52,64,49,.24)';ctx.fillRect(x0,y0,w,h);
     ctx.save();ctx.shadowColor='rgba(47,58,39,.22)';ctx.shadowBlur=32;ctx.shadowOffsetY=12;mapRound(ctx,bx,by,bw,bh,20);ctx.fillStyle='#faf9f0';ctx.fill();ctx.restore();
     mapRound(ctx,bx+.5,by+.5,bw-1,bh-1,20);ctx.strokeStyle='#ccd1b9';ctx.lineWidth=1;ctx.stroke();
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=mapFont(17,600);ctx.fillStyle='#58694c';ctx.fillText(id?PP.DEST.N(id):m.lv===0?'水下古城':'浮岛地图',bx+20,by+28);
-    ctx.font=mapFont(10);ctx.fillStyle='#929b83';ctx.fillText(m.lv===0?(fp.beacon?'已标记 · '+fp.beacon.t:'从圆殿上浮返回城堡'):id?'沿着小径，去发现这个地方':'熟悉的小屋，也有值得探索的角落',bx+20,by+49);
+    ctx.font=mapFont(10);ctx.fillStyle='#929b83';ctx.fillText(m.lv===0?(fp.beacon?'已标记 · '+fp.beacon.t:'从圆殿上浮返回城堡'):id?(PP.DEST.B[id].country?'点田园标记，走到手边再按 E 互动':'沿着小径，去发现这个地方'):'熟悉的小屋，也有值得探索的角落',bx+20,by+49);
     m.controls=[];m.tabs=[];
     const controls=[['−','out'],['+','in'],['⌖','home']];
     for(let i=0;i<controls.length;i++){
       const [label,action]=controls[i],r=[bx+bw-148+i*32,by+15,28,28];mapRound(ctx,...r,8);ctx.fillStyle='#edf0e2';ctx.fill();ctx.fillStyle='#6c7b5c';ctx.font=mapFont(17,500);ctx.textAlign='center';ctx.fillText(label,r[0]+14,r[1]+14);m.controls.push([...r,action]);
     }
     m.close=[bx+bw-40,by+15,26,28];mapRound(ctx,...m.close,8);ctx.fillStyle='#f0eee2';ctx.fill();ctx.font=mapFont(17);ctx.fillStyle='#8a927d';ctx.fillText('×',m.close[0]+13,m.close[1]+14);
-    let tx=bx+20;const floors=id?[1]:[1,2,3,0];
+    let tx=bx+20;const floors=id?[]:[1,2,3,0];
+    if(id){
+      const n=PP.COUNTRY.sites(id).filter(s=>PP.COUNTRY.action(s).verb!=='wait').length;
+      const place=PP.ROUTES.groups.find(q=>q.ids.includes(id))?.name||'旅行';
+      const summary=PP.DEST.B[id].country?n+' 处可打理':PP.DEST.wildPositions(id).length+' 只动物';
+      mapRound(ctx,tx,by+65,76,26,13);ctx.fillStyle='#4a735f';ctx.fill();ctx.fillStyle='#fffcee';ctx.font=mapFont(12,600);ctx.textAlign='center';ctx.fillText(place,tx+38,by+78);
+      ctx.textAlign='left';ctx.fillStyle='#5b785f';ctx.font=mapFont(12,500);ctx.fillText(summary,tx+90,by+78);
+    }
     for(const floor of floors){const label=id?'岛屿全貌':floor===0?'水下古城':F.NAME[floor],tw=bw<420?52:70,r=[tx,by+65,tw,26];mapRound(ctx,...r,13);ctx.fillStyle=floor===m.lv?'#7d9169':'#e9eddd';ctx.fill();ctx.fillStyle=floor===m.lv?'#fffdf4':'#829073';ctx.font=mapFont(bw<420?10:11,500);ctx.textAlign='center';ctx.fillText(label,tx+tw/2,by+78);if(!id&&floor===chartLevel()){ctx.fillStyle=floor===m.lv?'#e6d5a4':'#b3a375';ctx.beginPath();ctx.arc(tx+tw-8,by+72,2,0,Math.PI*2);ctx.fill();}m.tabs.push([...r,floor]);tx+=tw+6;}
     ctx.font=mapFont(10);ctx.fillStyle='#96a087';ctx.textAlign='right';ctx.fillText(Math.round((m.z||1)*100)+'%',bx+bw-22,by+78);
     m.r=drawMap(ctx,bx+16,by+103,bw-32,bh-146,m.lv,true);
@@ -2451,10 +3232,13 @@
     const r=m.r;
     if(r && r.w-r.h>=254 && r.h>=190 && m.z===1){
       const D=PP.DEST, px=r.x+12, py=r.y+16;
-      const stops=m.lv===0?chartSites():id?[
+      const stops=m.lv===0?chartSites():id && D.B[id].country?[
+        ...PP.COUNTRY.sites(id).map(site=>({...site,t:site.kind==='plot'?(site.i+1)+' · '+(PP.econ.ITEMS[PP.COUNTRY.state(site)?.crop]?.name||'待播种'):site.nm,site,off:PP.COUNTRY.action(site).verb==='wait'})),
+        {...D.LMK,t:landmarkName(id)},{...D.GATE,t:'回程传送门'}
+      ]:id?[
         {...D.LMK,t:landmarkName(id)||'工坊'},
         {...D.GATE,t:'回程传送门'},
-        ...D.LAMPS.map(([u,v],i)=>({u,v,t:['南径灯','岔路灯','东径灯'][i],off:!!(lampMask()&(1<<i))}))
+        ...D.lamps(id).map(([u,v],i)=>({u,v,t:D.lampNames?.(id)?.[i]||['南径灯','岔路灯','东径灯','日晒床灯','脱壳机灯'][i]||'路灯 '+(i+1),off:!!(lampMask()&(1<<i))}))
       ]:mapLabels(m.lv).filter(p=>p.t&&!p.soft);
       if(!id&&m.lv===1&&F.GATEI&&PP.CITY){
         stops.splice(1,0,{u:F.GATEI.door[0],v:F.GATEI.door[1],t:'传送门'},{u:PP.CITY.ROTUNDA.u,v:4,t:'古城入口'});
@@ -2466,17 +3250,38 @@
         ctx.fillStyle='#738466';ctx.font=mapFont(12,600);ctx.fillText(m.lv===0?'标记方位':'步行前往',px+12,py+19);
         rows.forEach((p,i)=>{
           const y=py+34+i*32;
-          mapRound(ctx,px+6,y,100,28,8);ctx.fillStyle=i%2?'#f6f3e8':'#eff1e1';ctx.fill();
+          const hover=fp.mx!=null && fp.mx>=px+6&&fp.mx<=px+106&&fp.my>=y&&fp.my<=y+28;
+          mapRound(ctx,px+6,y,100,28,8);ctx.fillStyle=hover?'#d3e6d0':i%2?'#f6f3e8':'#eff1e1';ctx.fill();
           ctx.fillStyle=p===fp.beacon?'#df8643':p.off===undefined?'#80936b':p.off?'#a6aaa1':'#d39546';
-          ctx.beginPath();ctx.arc(px+17,y+14,3,0,Math.PI*2);ctx.fill();
-          ctx.font=mapFont(11,500);ctx.fillStyle='#485c43';ctx.fillText(p.t,px+26,y+14,68);
+          if(p.site&&p.site.kind!=='plot')PP.CHART.icon(ctx,p.site.kind,px+17,y+14,14,p.off?'#849380':'#a96536');
+          else{ctx.beginPath();ctx.arc(px+17,y+14,3.31,0,Math.PI*2);ctx.fill();}
+          ctx.font=mapFont(12,500);ctx.fillStyle='#485c43';ctx.fillText(p.t,px+26,y+14,68);
           ctx.fillText('›',px+96,y+13);m.links.push({x:px+6,y,p});
         });
         ctx.restore();
       }
     }
-    const yy=by+bh-22;ctx.font=mapFont(10);ctx.textAlign='left';ctx.fillStyle='#7d8871';
-    for(const [i,label,col]of m.lv===0?[[0,'我','#657f53'],[1,'建筑','#d4ad62']]:[[0,'我','#657f53'],[1,'伙伴','#b89588'],[2,'传送门','#a38a57']]){const xx=bx+22+i*62;ctx.fillStyle=col;ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7d8871';ctx.fillText(id&&i===1?'野生动物':label,xx+9,yy);}
+    if(id&&r)PP.CHART.residents(ctx,m,id,fp);
+    if(r&&fp.mx!=null){
+      const found=m.links.find(h=>fp.mx>=h.x&&fp.mx<=h.x+(h.w||100)&&fp.my>=h.y&&fp.my<=h.y+(h.h||28));
+      const target=found?.p, x=target&&r.X(target.u), y=target&&r.Y(target.v);
+      if(target){
+        ctx.save();ctx.beginPath();ctx.arc(x,y,15,0,Math.PI*2);ctx.lineWidth=2.1;ctx.strokeStyle='#fffad3';ctx.stroke();
+        ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.strokeStyle='#397568';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
+      }
+      if(id&&PP.DEST.B[id].country){
+        const near=target?.site || (!target&&PP.COUNTRY.sites(id).find(k=>Math.hypot(r.X(k.u)-fp.mx,r.Y(k.v)-fp.my)<11));
+        if(near){
+          const action=PP.COUNTRY.action(near),label=near.nm+' · '+action.text;
+          ctx.save();ctx.font=mapFont(12,500);ctx.textAlign='center';ctx.textBaseline='middle';
+          const tw=Math.min(r.w-14,ctx.measureText(label).width+22),mh=28;
+          const X=U.clamp(r.X(near.u),r.x+tw/2+7,r.x+r.w-tw/2-7),Y=r.Y(near.v)-44<r.y?r.Y(near.v)+17:r.Y(near.v)-44;
+          mapRound(ctx,X-tw/2,Y,tw,mh,10);ctx.fillStyle='#24493ee8';ctx.fill();ctx.fillStyle='#fff8dc';ctx.fillText(label,X,Y+mh*.51,tw-12);ctx.restore();
+        }
+      }
+    }
+    const yy=by+bh-22;ctx.font=mapFont(11);ctx.textAlign='left';ctx.fillStyle='#7d8871';
+    for(const [i,label,col]of m.lv===0?[[0,'我','#657f53'],[1,'建筑','#d4ad62']]:[[0,'我','#657f53'],[1,'伙伴',id?'#567b74':'#b89588'],[2,'传送门','#a38a57']]){const xx=bx+22+i*62;ctx.fillStyle=col;ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7d8871';ctx.fillText(id&&i===1?'野生动物':label,xx+9,yy);}
     if(bw>500){ctx.textAlign='right';ctx.fillStyle='#969e89';ctx.fillText(m.lv===0?'点建筑标记方位，再点取消  ·  Tab 收起':'点选前往  ·  滚轮缩放  ·  Tab 收起',bx+bw-22,yy);}
   }
   const miniHit = (x, y) => !!(miniR && x >= miniR[0] && x <= miniR[0] + miniR[2] && y >= miniR[1] && y <= miniR[1] + miniR[3]);
@@ -2487,12 +3292,20 @@
     if (m.close && x >= m.close[0] && x <= m.close[0] + m.close[2] && y >= m.close[1] && y <= m.close[1] + m.close[3]) { toggleMap(); return; }
     for(const c of m.controls||[])if(x>=c[0]&&x<=c[0]+c[2]&&y>=c[1]&&y<=c[1]+c[3]){m.z=c[4]==='home'?1:U.clamp((m.z||1)*(c[4]==='in'?1.25:.8),1,4);return;}
     if(!m.r)return;
-    const link=m.links?.find(b=>x>=b.x&&x<=b.x+100&&y>=b.y&&y<=b.y+28);
+    const link=m.links?.find(b=>x>=b.x&&x<=b.x+(b.w||100)&&y>=b.y&&y<=b.y+(b.h||28));
     if(link){x=m.r.X(link.p.u);y=m.r.Y(link.p.v);}
     const r = m.r; if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) { toggleMap(); return; }
     let u = r.cu + (x - r.x - r.w / 2) / r.sc, v = r.cv + (y - r.y - r.h / 2) / r.sc;
     const a=area();
     if(destId()){
+      if(fp.swim){PP.ui.toast('请先游到岸边');return;}
+      const site=link?.p?.site||(!link && PP.COUNTRY.sites(destId()).map(s=>[s,Math.hypot(r.X(s.u)-x,r.Y(s.v)-y)]).filter(k=>k[1]<=Math.max(7,Math.min(12,1.29*r.sc))).sort((a,b)=>a[1]-b[1])[0]?.[0]);
+      if(site)return countryGo(site);
+      const hit=link?.p?.animal||(!link && PP.DEST.wildPositions(destId()).find(a=>Math.hypot(r.X(a.u)-x,r.Y(a.v)-y)<8.6)?.pk);
+      if(hit){
+        fp.auto=null;fp.mapGoal={id:destId(),animal:hit,lv:1};
+        bigMap=null;fpBar();return;
+      }
       const {LMK,GATE}=PP.DEST;
       if(Math.hypot(x-r.X(LMK.u),y-r.Y(LMK.v))<14){u=LMK.u;v=LMK.v+6;}
       if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14){u=GATE.u;v=GATE.v-2.5;}
@@ -2525,24 +3338,33 @@
     }
     startMapWalk(goal);
   }
-  function startMapWalk({u,v,lv}) {
+  function startMapWalk({u,v,lv,site,animal,cafe,learn}) {
+    if(cafe)return coffeeRoute(cafe);
+    if(animal)return watchWalk(animal);
+    if(site){
+      const route=countryRoute(site);
+      if(!route){PP.ui.toast('这边有遮挡，换个方向靠近'+site.nm,2);return;}
+      if(!route.length)return countryFace(site);
+      fp.auto={pts:route,i:0,site};bigMap=null;fpBar();
+      PP.ui.toast('前往'+site.nm+' · 方向键可停下',1.4);
+      return;
+    }
     const pts = fpPlan(fp.q, u, v, lv);
     if (!pts || !pts.length) { PP.ui.toast('那儿走不过去（被东西挡住了），换个地方试试', 1.6); return; }
-    fp.auto = { pts, i: 0 }; if (fp.p.action !== 'fp') { fp.p.interrupt(true); fp.p.iw = null; fp.p.isleSpot = null; fp.p.run('fp', A.fpCtl); }
+    fp.auto = { pts, i: 0, learn }; if (fp.p.action !== 'fp') { fp.p.interrupt(true); fp.p.iw = null; fp.p.isleSpot = null; fp.p.run('fp', A.fpCtl); }
     bigMap = null; fpBar(); PP.ui.toast('自己走过去啦（按方向键可以停下）', 1.6);
   }
   // ---- 每一帧 ----
-  /* 第一人称的手：右下角一直画着主角的爪子，手里拿什么看正在干什么；干活时有动作，准星上面显示「正在……」和进度条，做完闪一下 */
-  const WORK_KIND = { isleWater: ['water', '正在浇水', 3.2], isleSow: ['sow', '正在播种', 3.5], isleHarvest: ['harvest', '正在收菜', 2.6], isleFish: ['fish', '正在钓鱼', 10], isleHive: ['use', '正在收蜂蜜', 3], isleDrink: ['use', '正在喝水', 3], isleMail: ['use', '正在看信箱', 2], isleUse: ['use', '正在用', 4], fed: ['eat', '正在吃', 2.5], isleStoke: ['use', '正在添柴', 6] };
+  // 第一人称的双爪。和三维角色在同一帧计算动作，界面反馈单独绘制。
+  const WORK_KIND = { isleFish: ['fish', '正在钓鱼', 10], isleDrink: ['use', '正在喝水', 3], isleMail: ['use', '正在看信箱', 2], isleUse: ['use', '正在用', 4], fed: ['eat', '正在吃', 2.5], isleStoke: ['use', '正在添柴', 6] };
   const SLOT_KIND = [null, 'hand', 'can', 'seed', 'rod', 'snack'];
-  function drawHands(ctx, x0, y0, w, h, now) {
-    const p = fp.p, a = p.action, fw = fp.work && now - fp.work.t0 < fp.work.dur ? fp.work : null, wk = WORK_KIND[a] || (fw ? ['hand', fw.label, fw.dur / 1000] : null), t = now / 1000; /* 加工工坊做东西时准星上方也有进度 */
+  function advanceHands(x0, y0, w, h, now) {
+    const p = fp.p, a = p.action, fw = fp.work && now - fp.work.t0 < fp.work.dur ? fp.work : null, wk = WORK_KIND[a] || (fw ? [fw.tool||'hand', fw.label, fw.dur / 1000] : null), t = now / 1000; /* 加工工坊做东西时准星上方也有进度 */
     if (fp._wa !== a) { if (fp._wa && WORK_KIND[fp._wa] && (!a || a === 'fp')) fp._done = { t: now, tx: WORK_KIND[fp._wa][1].replace('正在', '') + '完成' }; fp._wa = a; fp._wt = now; }
     let kind = wk ? wk[0] : fp.wood ? 'wood' : fp.fish ? 'rod' : 'hand'; /* 手里拿什么看正在干什么（钓鱼拿鱼竿、浇水拿水壶），不用自己切 */ const el = wk ? (now - (WORK_KIND[a] ? fp._wt : fw.t0)) / 1000 : 0;
     if (wk && p.tool && p.tool.k === 'can') kind = 'water'; else if (wk && p.tool && p.tool.k === 'basket') kind = 'harvest';
-    /* 手是矢量画的（圆润的掌心、四根指头、肉垫、明暗和轮廓光），每个姿势都是一个「目标」，手用弹簧慢慢追过去：
-       走路是 8 字形的轻晃、转头时手稍微落后、落地往下一沉、跳起来往上提；双手的活（抱柴、捧着吃、挎篮子、撒种）左手才从下面伸上来 */
-    const s = Math.min(w, h) / 82, sx = w / 100, sy = h / 100, C = p.pal || {}, base = C.base || '#d9a066', light = C.light || '#f4dcb8', dark = C.dark || '#8a5a3a';
+    // 相机、前爪和道具在同一帧采样。左爪始终有静止姿态，不会从画面外飞入。
+    const C=p.pal||{},base=C.base||'#d9a066',light=C.light||'#f4dcb8',dark=C.dark||'#8a5a3a';
     const dt = U.clamp((now - (fp._hn || now)) / 1000, 0, 0.1); fp._hn = now;
     const sm = (k) => 1 - Math.exp(-dt * k), ease = (x) => { x = U.clamp(x, 0, 1); return x * x * (3 - 2 * x); }, wave = (x) => 0.5 - 0.5 * Math.cos(x * Math.PI * 2);
     const moving = fp.keys.has('f') || fp.keys.has('b') || fp.keys.has('l') || fp.keys.has('r') || !!fp.auto, walking = !fp.air && !fp.swim && moving;
@@ -2557,10 +3379,12 @@
     const ofs = { x: Math.sin(ph * 0.5) * 2.2 * bobA + fp._hlx, y: Math.abs(Math.sin(ph * 0.5)) * 2.6 * bobA - 1.3 * bobA + br * (1 - Math.min(1, bobA)) + fp._hly + fp._hdy };
     const tap = fp.useT ? U.clamp((now - fp.useT) / 420, 0, 1) : 1, tapK = tap < 1 ? Math.sin(tap * Math.PI) * (1 - tap * 0.4) : 0; // 刚点了一下：往前探一下再收回
     // 右手、左手的目标姿势（屏幕上的位置按 s = 短边的 1%；r 转角；k 远近缩放；g 握着东西 / 张开）
-    const R0 = { x: 78, y: 91, r: -0.25, k: 1.05, g: 0.35 }, Lout = { x: 18, y: 135, r: 0.2, k: 1, g: 0 };
-    let RT = { ...R0 }, LT = { ...Lout };
-    const sit = fp.pose === 'sit' || fp.pose === 'lie'; if (sit) { RT.y += 6; RT.r -= 0.1; }
-    if (fp.crouch) RT.y += 3;
+    const stride=Math.sin(ph*.5)*bobA, swing=Math.cos(ph*.5)*bobA;
+    const R0={x:78.7+ofs.x*.55,y:92+ofs.y*.65-stride*2.86,r:-.27+.066*swing,k:.99+.044*stride,g:.27};
+    const L0={x:20.8+ofs.x*.49,y:94.5+ofs.y*.6+stride*2.86,r:.29-.063*swing,k:.955-.042*stride,g:.21};
+    let RT={...R0},LT={...L0};
+    const sit = fp.pose === 'sit' || fp.pose === 'lie'; if (sit) { RT.y+=3;LT.y+=2.5;RT.r-=.1;LT.r+=.094; }
+    if (fp.crouch){RT.y+=2;LT.y+=2;}
     if (kind === 'hand' && fp.swim) { const k = moving ? (t * 1.3) % 1 : 0.15 + Math.sin(t * 1.2) * 0.1, sw = Math.sin(k * Math.PI * 2), out = wave(k);
       RT = { x: 64 + out * 22, y: 80 - sw * 8, r: -0.6 + out * 0.9, k: 0.95, g: 0 }; LT = { x: 100 - (64 + out * 22), y: 80 - sw * 8, r: 0.6 - out * 0.9, k: 0.95, g: 0 }; }
     else if (kind === 'can') { RT = { x: 74, y: 90, r: -0.12, k: 1, g: 1 }; }
@@ -2571,7 +3395,7 @@
     else if (kind === 'harvest') { LT = { x: 28, y: 96, r: 0.15, k: 1, g: 1 }; const c = (el * 0.8) % 1, down = ease(c / 0.4), up = ease((c - 0.45) / 0.35), drop = ease((c - 0.82) / 0.18);
       RT = { x: 66 - 30 * up * (1 - drop) * 0 - 34 * drop + 10 * down * (1 - up), y: 88 + 14 * down * (1 - up) - 12 * up + 6 * drop, r: -0.22 + 0.4 * down * (1 - up) - 0.3 * up, k: 1 - 0.15 * down * (1 - up), g: down > 0.6 || (up > 0 && drop < 0.6) ? 1 : 0 }; fp._hv = up > 0.1 && drop < 0.6; }
     else if (kind === 'use') { const k = ease(el / 0.4), j = Math.sin(t * 7) * (0.5 + 0.5 * Math.sin(t * 2.3)); RT = { x: 64 + j * 1.5, y: 74 + j * 2, r: -0.45 + j * 0.12, k: 0.85, g: 0.6 }; RT.x = R0.x + (RT.x - R0.x) * k; RT.y = R0.y + (RT.y - R0.y) * k; RT.k = 1 + (RT.k - 1) * k; }
-    else if (kind === 'eat') { const k = ease(el / 0.5), bite = Math.max(0, Math.sin(el * Math.PI * 2 / 0.8)) ** 3; RT = { x: 78 - 22 * k, y: 92 - 4 * k - 8 * bite * k, r: -0.22 + 0.35 * k, k: 1 + 0.12 * k, g: 1 }; LT = { x: 22 + 20 * k, y: 120 - 30 * k - 8 * bite * k, r: 0.22 - 0.35 * k, k: 1 + 0.12 * k, g: 1 }; }
+    else if (kind === 'eat') { const k = ease(el / 0.5), bite = Math.max(0, Math.sin(el * Math.PI * 2 / 0.8)) ** 3; RT = { x: 78 - 22 * k, y: 92 - 4 * k - 8 * bite * k, r: -0.22 + 0.35 * k, k: 1 + 0.12 * k, g: 1 }; LT = { x: 22 + 20 * k, y: L0.y+(90-L0.y)*k-8*bite*k, r: 0.22 - 0.35 * k, k: 1 + 0.12 * k, g: 1 }; }
     else if (kind === 'snack') { RT = { x: 74, y: 90, r: -0.12, k: 1, g: 1 }; }
     else if (kind === 'rod' || kind === 'fish') { const f2 = p.fishing || fp.fish, phs = f2 && f2.ph, bite = phs === 'bite' || phs === 'nibble', reel = phs === 'reel';
       RT = { x: 72, y: 92, r: -0.38 + (reel ? -0.25 : 0) + (bite ? Math.sin(t * 34) * 0.05 : 0), k: 1, g: 1 }; if (kind === 'fish' && el < 0.7) { const c = el / 0.7; RT.r += -0.9 * Math.sin(ease(c / 0.45) * Math.PI / 2) * (1 - ease((c - 0.45) / 0.55)) + 0.25 * ease((c - 0.45) / 0.55) * (1 - c); } // 刚抛竿：往后一扬、往前一甩
@@ -2581,8 +3405,15 @@
     if (tapK && !wk) { RT.x -= 6 * tapK; RT.y -= 12 * tapK; RT.k -= 0.12 * tapK; RT.r -= 0.25 * tapK; }
     // 弹簧追目标（稍微欠阻尼：停下时有一点点回弹，不硬）
     const spring = (st, tg, kk) => { for (const key of ['x', 'y', 'r', 'k', 'g']) { if (st[key] == null) { st[key] = tg[key]; st['v' + key] = 0; } const n = Math.max(1, Math.ceil(dt / 0.016)), h2 = dt / n; for (let i = 0; i < n; i++) { const a3 = kk * (tg[key] - st[key]) - 2 * Math.sqrt(kk) * 0.78 * st['v' + key]; st['v' + key] += a3 * h2; st[key] += st['v' + key] * h2; } } };
-    fp._hR = fp._hR || {}; fp._hL = fp._hL || { ...Lout }; spring(fp._hR, RT, kind === 'sow' || kind === 'harvest' || kind === 'eat' ? 260 : 150); spring(fp._hL, LT, 120);
-    // 画在一张离屏画布上：最后整体按光线（夜里、黄昏、水下）染一层色，不会染到别的东西
+    fp._hR = fp._hR || {}; fp._hL=fp._hL||{}; spring(fp._hR, RT, kind === 'sow' || kind === 'harvest' || kind === 'eat' ? 260 : 150); spring(fp._hL, LT, 120);
+    fp._vmPose = { t,dt,moving,tap,tapK,walking,ph,dur:wk?wk[2]:0,label:wk?wk[1]:'', R: Object.assign({}, fp._hR), L: Object.assign({}, fp._hL), twoL:true, wk, w, h, pal: [base, light, dark], kind, el, x0, y0 };
+  }
+  function drawHands(ctx,x0,y0,w,h,now) {
+    const {wk,t,kind,el,pal:[base,light,dark]}=fp._vmPose,p=fp.p;
+    // 正常的三维双手无需每帧清空、染色和合成另一张全屏画布。
+    if(!PP.HANDS?.build || (S().fpHands===false&&(kind!=='hand'||fp._tip||fp.glide||now-fp.glideT<350)) || (!PP.HANDS.glider3d&&(fp.glide || now-fp.glideT<350))){
+    const s=Math.min(w,h)/82,sx=w/100,sy=h/100;
+    const ease=x=>{x=U.clamp(x,0,1);return x*x*(3-2*x);};
     const cv = fp._hc = fp._hc || document.createElement('canvas'); if (cv.width !== Math.ceil(w) || cv.height !== Math.ceil(h)) { cv.width = Math.ceil(w); cv.height = Math.ceil(h); }
     const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.lineJoin = g.lineCap = 'round';
     const hx2 = (c) => { const n = parseInt(String(c).replace('#', '').slice(0, 6), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }, mix = (a, b, k) => { const A2 = hx2(a), B2 = hx2(b); return `rgb(${A2.map((x, i) => Math.round(x + (B2[i] - x) * k)).join(',')})`; };
@@ -2595,7 +3426,6 @@
        平时看到的是手背（自己的手从第一人称看就是手背），握东西时四个指头卷过来盖在东西前面 */
     const SLV = '#6fa7b4', SLV_D = '#4f8796', SLV_L = '#9cc9d2', CUFF = '#f3ead6', CUFF_D = '#d8ccb0';
     const showPaw = false; /* 0.33：手改成 3D 模型（buildVM），这里只画手里拿的东西 */
-    fp._vmPose = { R: Object.assign({}, fp._hR), L: Object.assign({}, fp._hL), twoL: LT !== Lout || fp._hL.y < 128, w, h, pal: [base, light, dark], kind, el, x0, y0 };
     function arm(st, mir, under) { if (!showPaw) return; g.save(); g.translate(st.x * sx, st.y * sy); g.rotate(st.r); g.scale(st.k * mir, st.k);
       // 袖子：微微张开的筒，暗面在外侧
       g.beginPath(); g.moveTo(-7.4 * s, 5 * s); g.bezierCurveTo(-8.6 * s, 22 * s, -10.5 * s, 40 * s, -12 * s, 64 * s); g.lineTo(12.5 * s, 64 * s); g.bezierCurveTo(10.6 * s, 40 * s, 8.8 * s, 22 * s, 7.6 * s, 5 * s); g.closePath();
@@ -2622,14 +3452,18 @@
       if (gr) { g.save(); g.translate(6.2 * s, -3.6 * s); g.rotate(-0.5); g.beginPath(); g.ellipse(0, -1.8 * s, 1.7 * s, 2.6 * s, 0, 0, 6.283); g.fillStyle = furD; g.fill(); g.strokeStyle = line; g.lineWidth = 0.55 * s; g.stroke(); g.restore(); } }
     /* 叶子滑翔伞：一片大叶子撑在头顶（叶脉、亮边、往下卷的叶缘），两根藤绳垂到横杆上；打开时从上面展开下来 */
     function glider(k) { const W = w * 0.62 * (0.6 + 0.4 * k), cx = w / 2 + Math.sin(t * 1.3) * w * 0.01, cy = -h * 0.12 + h * 0.16 * k, rot = Math.sin(t * 1.1) * 0.025 + (fp._hlx || 0) * 0.004;
+      if(!PP.HANDS?.glider3d || S().fpHands===false){
       g.save(); g.translate(cx, cy); g.rotate(rot); g.globalAlpha = Math.max(0, Math.min(1, k * 1.4));
       const L2 = fp._hL, Rr = fp._hR, bar = [toScreen(L2, -1, 0, -10 * s), toScreen(Rr, 1, 0, -10 * s)];
-      g.strokeStyle = '#7a5a30'; g.lineWidth = 1.4 * s; g.beginPath(); for (const [i, p2] of bar.entries()) { const ex = (i ? 1 : -1) * W * 0.42; g.moveTo(ex, h * 0.1); g.lineTo(p2[0] - cx, p2[1] - cy); } g.stroke();
+      g.strokeStyle = '#7a5a30'; g.lineWidth = 1.4 * s; g.beginPath(); for (const [i, p2] of bar.entries()) { const ex = (i ? 1 : -1) * W * 0.42; g.moveTo(ex, h * 0.1); g.lineTo(p2[0]-cx+(i?1:-1)*6*s,p2[1]-cy); } g.stroke();
       g.beginPath(); g.moveTo(-W / 2, h * 0.11); g.bezierCurveTo(-W * 0.4, -h * 0.12, W * 0.4, -h * 0.12, W / 2, h * 0.11); g.bezierCurveTo(W * 0.25, h * 0.04, -W * 0.25, h * 0.04, -W / 2, h * 0.11); g.closePath();
       const gr = g.createLinearGradient(0, -h * 0.1, 0, h * 0.12); gr.addColorStop(0, '#9ad860'); gr.addColorStop(0.6, '#5cae3e'); gr.addColorStop(1, '#3f8a34'); g.fillStyle = gr; g.fill(); g.strokeStyle = '#2f6a2a'; g.lineWidth = 0.8 * s; g.stroke();
       g.strokeStyle = 'rgba(230,255,190,.55)'; g.lineWidth = 0.9 * s; g.beginPath(); g.moveTo(0, -h * 0.05); g.lineTo(0, h * 0.07); for (let i = -3; i <= 3; i++) { if (!i) continue; const xx = i * W * 0.12; g.moveTo(0, -h * 0.03 + Math.abs(i) * h * 0.012); g.quadraticCurveTo(xx * 0.6, -h * 0.05 + Math.abs(i) * h * 0.015, xx, h * 0.0 + Math.abs(i) * h * 0.022); } g.stroke();
       g.restore(); g.globalAlpha = 1;
-      g.strokeStyle = '#8a6038'; g.lineWidth = 2.2 * s; g.beginPath(); g.moveTo(bar[0][0] - 6 * s, bar[0][1]); g.lineTo(bar[1][0] + 6 * s, bar[1][1]); g.stroke();
+      if(!PP.HANDS?.build||S().fpHands===false||!fp.glide){
+        g.strokeStyle = '#8a6038'; g.lineWidth = 2.2 * s; g.beginPath(); g.moveTo(bar[0][0] - 6 * s, bar[0][1]); g.lineTo(bar[1][0] + 6 * s, bar[1][1]); g.stroke();
+      }
+      }
       if (fp.glide) { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.2; for (let i = 0; i < 7; i++) { const ph = (t * 1.6 + i / 7) % 1, side = i % 2 ? 1 : -1, xx = w / 2 + side * w * (0.32 + (i % 3) * 0.05), yy = h * (0.2 + (i * 0.11) % 0.6) + ph * h * 0.25; g.globalAlpha = Math.sin(ph * Math.PI) * 0.7; g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + side * w * 0.02, yy + h * 0.1); g.stroke(); } g.globalAlpha = 1; } } // 风从身边往后刮
     const inHand = (st, mir, fn) => { g.save(); g.translate(st.x * sx, st.y * sy); g.rotate(st.r); g.scale(st.k * mir, st.k); fn(); fingers(st, true); g.restore(); };
     const toScreen = (st, mir, lx, ly) => { const c = Math.cos(st.r), sn = Math.sin(st.r), X = lx * st.k * mir, Y = ly * st.k; return [st.x * sx + X * c - Y * sn, st.y * sy + X * sn + Y * c]; };
@@ -2666,7 +3500,7 @@
       g.beginPath(); g.ellipse(0, 0, 8 * s, 6 * s, 0, 0, 6.283); g.fillStyle = shade(0, -6 * s, 0, 6 * s, '#f0c070', '#d8984a', '#a8682a'); g.fill(); ol(0.6);
       g.globalAlpha = 0.5; g.fillStyle = '#fff4d0'; g.beginPath(); g.ellipse(-2.4 * s, -3 * s, 3 * s, 1.3 * s, -0.3, 0, 6.283); g.fill(); g.globalAlpha = 1; g.fillStyle = '#f8ecd0'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse((-4 + i * 2) * s, (-1.5 + (i % 2) * 2) * s, 0.5 * s, 0.3 * s, i, 0, 6.283); g.fill(); } g.restore(); };
     const veg1 = () => { g.fillStyle = '#f08a3a'; g.beginPath(); g.ellipse(0, -13 * s, 2.6 * s, 2.3 * s, 0, 0, 6.283); g.fill(); ol(0.45); g.fillStyle = '#4c9a48'; g.beginPath(); g.ellipse(0.4 * s, -15.8 * s, 1 * s, 1.6 * s, 0.3, 0, 6.283); g.fill(); };
-    const twoL = LT !== Lout || fp._hL.y < 128;
+    const twoL=true;
     if (fp.glide || (fp.glideT && now - fp.glideT < 350)) { const k = fp.glide ? Math.min(1, (now - fp.glideT) / 300) : 1 - (now - fp.glideT) / 350; glider(k); } // 左手在画面里
     // 画的先后：先左手（远一点），再右手；握着的东西夹在掌心和卷起的指头之间
     g.shadowColor = 'rgba(20,10,30,.28)'; g.shadowBlur = 3 * s; g.shadowOffsetY = 1.2 * s;
@@ -2680,31 +3514,80 @@
     }
     g.shadowColor = 'transparent';
     // 浇水：从莲蓬头洒下来的一串水（屏幕上往下落）
-    if (kind === 'water' && el > 0.45) { const [tx, ty] = toScreen(Rh, 1, -31.4 * s, -25 * s); for (let i = 0; i < 26; i++) { const k = ((t * 1.7 + i / 26) % 1), spread = (i % 5 - 2) * 1.4 * s; const px = tx - k * 4 * s + spread * k * 2, py = ty + k * k * 40 * s + k * 6 * s; g.globalAlpha = 0.75 * (1 - k); g.fillStyle = '#bfe6ff'; g.beginPath(); g.ellipse(px, py, 0.6 * s, 1.4 * s, 0, 0, 6.283); g.fill(); } g.globalAlpha = 1; }
+    if ((!PP.HANDS?.build || S().fpHands===false) && kind === 'water' && el > 0.45) { const [tx, ty] = toScreen(Rh, 1, -31.4 * s, -25 * s); for (let i = 0; i < 26; i++) { const k = ((t * 1.7 + i / 26) % 1), spread = (i % 5 - 2) * 1.4 * s; const px = tx - k * 4 * s + spread * k * 2, py = ty + k * k * 40 * s + k * 6 * s; g.globalAlpha = 0.75 * (1 - k); g.fillStyle = '#bfe6ff'; g.beginPath(); g.ellipse(px, py, 0.6 * s, 1.4 * s, 0, 0, 6.283); g.fill(); } g.globalAlpha = 1; }
     // 撒种：甩手那一下，种子划着弧线往前下方飞出去
-    if (kind === 'sow' && fp._sowF != null) { const c = fp._sowF, [tx, ty] = toScreen(Rh, 1, 0, -12 * s); for (let i = 0; i < 9; i++) { const k = U.clamp((c - 0.5) / 0.4 + i * 0.03, 0, 1); if (k <= 0) continue; const px = tx - k * (18 + i * 3) * s, py = ty - Math.sin(k * Math.PI) * (6 + i % 3) * s + k * k * 26 * s; g.globalAlpha = 1 - k * 0.7; g.fillStyle = i % 2 ? '#e8d090' : '#a8743a'; g.beginPath(); g.ellipse(px, py, 0.7 * s, 0.5 * s, i, 0, 6.283); g.fill(); } g.globalAlpha = 1; }
+    if ((!PP.HANDS?.build || S().fpHands===false) && kind === 'sow' && fp._sowF != null) { const c = fp._sowF, [tx, ty] = toScreen(Rh, 1, 0, -12 * s); for (let i = 0; i < 9; i++) { const k = U.clamp((c - 0.5) / 0.4 + i * 0.03, 0, 1); if (k <= 0) continue; const px = tx - k * (18 + i * 3) * s, py = ty - Math.sin(k * Math.PI) * (6 + i % 3) * s + k * k * 26 * s; g.globalAlpha = 1 - k * 0.7; g.fillStyle = i % 2 ? '#e8d090' : '#a8743a'; g.beginPath(); g.ellipse(px, py, 0.7 * s, 0.5 * s, i, 0, 6.283); g.fill(); } g.globalAlpha = 1; }
     if (!PP.HANDS || S().fpHands === false) fp._tip = kind === 'rod' || kind === 'fish' ? toScreen(Rh, 1, 0, -78 * s).map((v, i) => v + (i ? y0 : x0)) : null;
     // 按光线染色：夜里偏蓝暗、黄昏偏暖、水下偏青
     const ph2 = phase(), tint = fp.under ? 'rgba(30,110,140,.38)' : ph2 === 'night' ? 'rgba(28,36,80,.42)' : ph2 === 'dusk' ? 'rgba(255,140,90,.16)' : null;
     if (tint) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = tint; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; }
     ctx.drawImage(cv, x0, y0);
-    // 正在干什么 + 进度条（准星上方）；做完闪一下
-    const cx = x0 + w / 2, cy = y0 + h / 2, fs = U.clamp(Math.min(w, h) / 34, 11, 18);
-    ctx.font = PP.FONT(fs); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    if (wk) { const k = Math.min(1, el / wk[2]), tx = wk[1] + '…', tw = Math.max(ctx.measureText(tx).width + 20, 120), by = cy - fs * 2.6;
-      ctx.fillStyle = 'rgba(30,24,40,.7)'; ctx.fillRect(cx - tw / 2, by - fs - 6, tw, fs + 16); ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, cx, by + 1);
-      ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(cx - tw / 2 + 6, by + 4, tw - 12, 4); ctx.fillStyle = '#ffd84a'; ctx.fillRect(cx - tw / 2 + 6, by + 4, (tw - 12) * k, 4); }
-    /* 主角自己说的话（看书、闻花、看望远镜时的那句）：第一人称看不到它头顶的气泡，就当字幕显示在下面 */
-    const bb = p.bubble, said = bb && (bb.text || bb.label);
-    if (said) { const a3 = U.clamp(Math.min(bb.t / 0.15, (bb.dur - bb.t) / 0.4), 0, 1), tx = `${p.name}：${said}`, tw = ctx.measureText(tx).width + 24, sy = y0 + h - fs * 5.2;
-      ctx.globalAlpha = a3; ctx.fillStyle = 'rgba(30,24,40,.78)'; ctx.fillRect(cx - tw / 2, sy - fs - 8, tw, fs + 14); ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, cx, sy + 2); ctx.globalAlpha = 1; }
-    /* 第一人称：「+体力」「心情变好」这类小字从准星下面往上飘 */
-    if (fp.pops && fp.pops.length) { fp.pops = fp.pops.filter((q) => now - q.t < 1600); fp.pops.forEach((q, i) => { const k = (now - q.t) / 1600, tw = ctx.measureText(q.tx).width + 16, py = cy + fs * 3 - k * fs * 3 - i * (fs + 8);
-      ctx.globalAlpha = 1 - k; ctx.fillStyle = 'rgba(70,150,80,.9)'; ctx.fillRect(cx - tw / 2, py - fs - 4, tw, fs + 10); ctx.fillStyle = '#fff'; ctx.fillText(q.tx, cx, py + 3); ctx.globalAlpha = 1; }); }
-    if (wk) {} else if (fp._done && now - fp._done.t < 1300) { const a2 = 1 - (now - fp._done.t) / 1300, tx = '✓ ' + fp._done.tx, tw = ctx.measureText(tx).width + 20, by = cy - fs * 2.6 - (1 - a2) * 10;
-      ctx.globalAlpha = a2; ctx.fillStyle = 'rgba(40,120,60,.85)'; ctx.fillRect(cx - tw / 2, by - fs - 6, tw, fs + 12); ctx.fillStyle = '#fff'; ctx.fillText(tx, cx, by + 1); ctx.globalAlpha = 1; }
+    }
   }
-  /* 浮岛是飘在天上的：第一人称往下看是下面那片风景的大地（跟着你最近去的地方），身边有云，远处一圈山；地面慢慢往后退，像在飞 */
+
+  function workHUD(ctx,x0,y0,w,h,now) {
+    if(bigMap||fpMenu)return;
+    const fw=fp.work&&now-fp.work.t0<fp.work.dur?fp.work:null;
+    const pose=fp._vmPose, wk=pose?.wk || (fw&&[fw.tool,fw.label,fw.dur/1000]);
+    const bb=fp.p?.bubble,said=bb&&(bb.text||bb.label);
+    const done=fp._done, elapsed=now-(done?.t??-Infinity), completed=elapsed<1250;
+    const pops=fp.pops;
+    if(!wk&&!said&&!completed&&!pops?.length)return;
+    const fs=U.clamp(Math.min(w,h)/39,11.5,16),cx=x0+w/2;
+    ctx.save();ctx.font=mapFont(fs,500);ctx.textAlign='left';ctx.textBaseline='middle';
+    function tag(text,cy,icon,k=null,alpha=1,green=false) {
+      if(!alpha || !text)return;
+      const track=k!=null, pad=fs*.72, iconSize=track?fs*1.83:fs*1.42;
+      const limit=Math.min(w-22,fs*32),lines=[''];
+      for(const letter of String(text)){
+        const index=lines.length-1;
+        if(lines[index] && ctx.measureText(lines[index]+letter).width>limit-3*pad-iconSize){
+          if(index>=1){lines[index]=lines[index].slice(0,-1)+'…';break;}
+          lines.push(letter);
+        }else lines[index]+=letter;
+      }
+      const width=Math.ceil(Math.max(...lines.map(t=>ctx.measureText(t).width))+pad*3+iconSize);
+      const height=Math.ceil(Math.max(iconSize,lines.length*fs*1.33)+fs*(track?.91:.87));
+      const x=Math.round(cx-width/2),y=Math.round(cy-height/2),ix=x+pad+iconSize/2;
+      const color=green?'#ddf7af':'#ffdfa0';
+      ctx.save();ctx.globalAlpha=alpha;ctx.shadowColor='#111f2460';ctx.shadowBlur=9;ctx.shadowOffsetY=3;
+      mapRound(ctx,x,y,width,height,height*.46);
+      ctx.fillStyle=green?'#234e42ed':'#132d2dee';ctx.fill();ctx.shadowColor='transparent';
+      ctx.lineWidth=1;ctx.strokeStyle=green?'#cfeaa875':'#f3dfaa85';ctx.stroke();
+      if(track){
+        ctx.lineCap='round';
+        for(const [a,col]of [[1,'#ffedbd43'],[k,color]]){
+          ctx.beginPath();ctx.arc(ix,cy,iconSize*.491,-Math.PI/2,Math.PI*(2*a-.5));
+          ctx.strokeStyle=col;ctx.lineWidth=fs*.144;ctx.stroke();
+        }
+      }
+      PP.CHART?.icon(ctx,icon,ix,cy,iconSize*(track?.706:.865),color);
+      ctx.fillStyle='#fffbea';
+      lines.forEach((s,i)=>ctx.fillText(s,x+2*pad+iconSize,cy+.5+(i-(lines.length-1)*.5)*fs*1.33,width-iconSize-3*pad));
+      ctx.restore();
+    }
+    const y=y0+Math.max(fs*2,h*(h<490?.319:.277));
+    if(wk){
+      const k=U.clamp((pose?.wk?pose.el:(now-fw.t0)/1000)/wk[2],0,1);
+      const symbol=fw?.coffee?'coffee':wk[0]==='water'?'water':fw?.site?.kind||'work';
+      tag(wk[1],y,symbol,k);
+    }else if(completed){
+      tag(done.tx,y-fs*.7*elapsed/1250,'check',null,Math.min(1,(1250-elapsed)/470),true);
+    }
+    if(pops?.length) {
+      fp.pops=pops.filter(q=>now-q.t<1600).slice(-2);
+      fp.pops.forEach((q,i)=>{
+        const f=(now-q.t)/1600;
+        tag(q.tx,y0+h*.593-f*fs*.74+i*fs*2.52,'check',null,Math.min(1,2.2*(1-f)),true);
+      });
+    }
+    if(said&&!wk&&!fp.pops?.length) {
+      const alpha=U.clamp(Math.min(bb.t/.15,(bb.dur-bb.t)/.4),0,1);
+      tag((fp.p.name||fp.p.d?.name||'伙伴')+' · '+said,y0+h*.735,'heart',null,alpha);
+    }
+    ctx.restore();
+  }
+  /* 浮岛是飘在天上的  /* 浮岛是飘在天上的：第一人称往下看是下面那片风景的大地（跟着你最近去的地方），身边有云，远处一圈山；地面慢慢往后退，像在飞 */
   const BIOME = {
     forest: ['#4f7a3c', '#6a9a48', '#3e6a34', '#8aa85a', '#c8b060'], meadow: ['#7ab04e', '#98c65a', '#c8c060', '#5f9a44', '#e0d080'], farm: ['#c8b060', '#9ac058', '#e0c870', '#7aa048', '#b08a50'],
     lake: ['#4f8a50', '#3f7aa8', '#6aa060', '#3f7aa8', '#8ab060'], desert: ['#e0c088', '#d4b070', '#e8cc98', '#c8a060', '#e0c088'], savanna: ['#c8b060', '#b8a050', '#a8a858', '#d0bc70', '#8a9a50'],
@@ -2712,7 +3595,7 @@
     snow: ['#eef2f6', '#dfe6ee', '#cfd8e2', '#eef2f6', '#8aa0b0'], antarctic: ['#f2f6fa', '#e0e8f0', '#d0dce8', '#f2f6fa', '#4f7aa0'], mountain: ['#8a9a7a', '#6a8a5a', '#a8b0b8', '#eef2f6', '#5f7a4a'],
   };
   const BIOME_DEF = BIOME.meadow;
-  function underScene() { const sc = S().scene; return PP.SCENES && PP.SCENES[sc] ? sc : 'meadow'; }
+  function underScene() { const sc = destId() || S().scene; return PP.SCENES && PP.SCENES[sc] ? sc : 'meadow'; }
   function drawBelow(ctx, x0, y0, w, h, now, lo) {
     const cam = fpCam(), cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), f = 1 / Math.tan(cam.fov / 2);
     const P = (u, v, z) => { const mx = (u - cam.eye[0]) * 2.83, my = (v - cam.eye[1]) * 2.83, mz = (z - cam.eye[2]) * 1.155, rx = -mx * syw + my * cyw, fw = mx * cyw + my * syw, u2 = mz * cp - fw * sp, f2 = mz * sp + fw * cp; return f2 < 1 ? null : [x0 + w / 2 + (rx * f / (w / h)) / f2 * (w / 2), y0 + h / 2 - (u2 * f) / f2 * (h / 2), f2]; };
@@ -2790,14 +3673,23 @@
     if (PP.ECO && !destId() && now - (fp._pickT || 0) > 400) { fp._pickT = now; try { const msg = PP.ECO.nearPick(fp.q.u, fp.q.v); if (msg) gain(fp.p, msg); } catch (e) {} } /* 走到陨石、蘑菇圈、熟了的野草莓、神树的果子、野蜂窝底下：自动捡起来 */
     const lo = lightOpts(), x0 = L.vx0, y0 = L.vy0, w = L.vw, h = L.vh, c3 = (a) => `rgb(${a.map((v) => Math.round(v * 255)).join(',')})`;
     ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
-    // 天空
+    // 新远景按相机射线从三维空间中取样。延迟解码或资源不可用时保持已有天空。
+    if (!lo.horizon?.info.loaded){
     const sg = ctx.createLinearGradient(0, y0, 0, y0 + h); sg.addColorStop(0, c3(lo.skyTop || [0.48, 0.72, 0.91])); sg.addColorStop(1, c3(lo.skyBot || [0.81, 0.92, 0.98])); ctx.fillStyle = sg; ctx.fillRect(x0, y0, w, h);
-    try { drawBelow(ctx, x0, y0, w, h, now, lo); } catch (e) {}
-    try { const E0 = PP.ECO && PP.ECO.st(); if (E0 && E0.rainbow > Date.now()) { /* 雨后的彩虹：挂在东边的天上，走着转身才看得到 */ const cm = fpCam(), d = Math.atan2(Math.sin(0.4 - cm.yaw), Math.cos(0.4 - cm.yaw)), cxr = x0 + w / 2 + d / (cm.fov * 0.9) * w, hy = y0 + h * 0.5 + cm.pitch * h * 0.9, R = h * 0.75, k = Math.min(1, (E0.rainbow - Date.now()) / 300000);
+    if(!lo.cave && !fp.under)try { drawBelow(ctx, x0, y0, w, h, now, lo); } catch (e) {}
+    if(!lo.cave && !fp.under)try { const E0 = PP.ECO && PP.ECO.st(); if (E0 && E0.rainbow > Date.now()) { /* 雨后的彩虹：挂在东边的天上，走着转身才看得到 */ const cm = fpCam(), d = Math.atan2(Math.sin(0.4 - cm.yaw), Math.cos(0.4 - cm.yaw)), cxr = x0 + w / 2 + d / (cm.fov * 0.9) * w, hy = y0 + h * 0.5 + cm.pitch * h * 0.9, R = h * 0.75, k = Math.min(1, (E0.rainbow - Date.now()) / 300000);
       if (Math.abs(d) < 2.2) { ctx.save(); ctx.globalAlpha = 0.28 * k; ctx.lineWidth = R * 0.028; ['#ff5050', '#ffa040', '#ffe060', '#60d060', '#50a0ff', '#6060e0', '#a060d0'].forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(cxr, hy, R - i * ctx.lineWidth, Math.PI, 0); ctx.stroke(); }); ctx.restore(); } } } catch (e) {}
-    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { t, lampsOff: lampMask(), open: destOpen(now), player: fp.q }) : F.dyn({ gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: (fishTick(now), bobNow(now)), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    }
+    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { t, lampsOff: lampMask(), open: destOpen(now), player: fp.q, work: fp.work, progress: fp.work ? U.clamp((now-fp.work.t0)/fp.work.dur,0,1) : 0 }) : F.dyn({ schoolGPU:true, gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: (fishTick(now), bobNow(now)), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     try { const cm = fpCam(), cy0 = Math.cos(cm.yaw), sy0 = Math.sin(cm.yaw); pets3d(dm, [-sy0, cy0], [-cy0, -sy0], (o) => (o === fp.p && cm.third < 0.6) || (destId() && o !== fp.p), true); } catch (e) {}
-    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lo;
+    dynMesh = (dm.p.length||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lo;
+    if(fpCam().third<.6) {
+      try{advanceHands(x0,y0,w,h,now);}
+      catch(e){fp._vmPose=null;fp._herr=String(e.stack||e);}
+    }else{
+      fp._vmPose=null;fp._hn=now;fp._hyaw=fp.yaw;fp._hpit=fp.pitch;
+      fp._hR=fp._hL=null;fp._tip=null;
+    }
     const pix = fpQ() === 'pixel'; let vmM = null; try { const hm = S().fpHands !== false && fpCam().third < 0.6 ? buildVM() : null; vmM = hm && hm.p.length ? (vmGpu = g3.upload(hm, vmGpu, true)) : null; } catch (e) { vmM = null; fp._herr = String(e && e.stack || e); }
     let cv = g3.draw(lastScenes, fpOpts(vmM ? { vm: vmM } : null)); if (cv && pix && pixOn()) cv = outline(cv);
     if (cv) { ctx.imageSmoothingEnabled = !pix; const k = fpK(); ctx.drawImage(cv, x0, y0, cv.width * k, cv.height * k); ctx.imageSmoothingEnabled = false; }
@@ -2813,21 +3705,16 @@
     vis.sort((a, b) => b.d - a.d); fp.vis = vis; // 留给「准星对着哪个伙伴」用
     for (const v of vis) { const o = v.o, keep = [o.x, o.y, o.scaleMul, o.isleHide, o.hopY]; o.x = v.sx; o.y = v.sy; o.hopY = 0; o._backView = v.me; /* 第三人称：主角背对着镜头 */ o.scaleMul = U.clamp(v.px / ((PP.SPR.HUMAN && PP.SPR.HUMAN.has(o.d.species) ? 37 : 28) * G.S), 0.15, 10); o.isleHide = false; try { if (!o._3d) o.render(ctx); if (!v.me && v.d < 60 && (o.bubble || o.d.note)) { o._fpDraw = true; o.renderOverlay(ctx); } } catch (e) {} o._fpDraw = false; o._backView = false; [o.x, o.y, o.scaleMul, o.isleHide, o.hopY] = keep; }
     try { fpGlow(ctx, x0, y0, w, h, now, cam, cyw, syw, cp, sp, f, lo); } catch (e) {}
-    if (fp.under) try { /* 水下：整个画面泛蓝绿、越往下越暗；头顶斜斜的几道光；小气泡往上冒 */
+    if (fp.under) try { /* 保留薄薄的观察罩色调。光柱由水面折射和视线深度决定。 */
       const LK = waterAt(fp.q.u, fp.q.v) || F.LAKE, dep = U.clamp((LK.z - (fp.q.z + (fp.swim ? SWE : EYE))) / 18, 0, 1), gr = ctx.createLinearGradient(0, y0, 0, y0 + h);
       gr.addColorStop(0, `rgba(54,126,135,${0.045 + dep * 0.035})`); gr.addColorStop(1, `rgba(13,48,58,${0.08 + dep * 0.10})`); /* 距离雾由 3D 材质处理，这层只保留轻微水色，不能把近处遗迹压成黑蓝。 */ ctx.fillStyle = gr; ctx.fillRect(x0, y0, w, h);
-      const PD = !destId() && PP.CITY && PP.CITY.POND, nearP = !PD ? 1 : U.clamp(1 - (Math.hypot(fp.q.u - (PD.u0 + PD.u1) / 2, fp.q.v - (PD.v0 + PD.v1) / 2) - 4) / 8, 0, 1) * (phase() === 'night' ? 0.35 : 1); /* 光束只在池口附近（水洞别处头顶是洞顶） */
-      if (nearP > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 5; i++) { const xx = x0 + w * (0.15 + i * 0.18) + Math.sin(now / 1500 + i) * w * 0.04, ww = w * (0.04 + 0.02 * Math.sin(now / 900 + i * 2)); const g2 = ctx.createLinearGradient(0, y0, 0, y0 + h * 0.8); g2.addColorStop(0, `rgba(190,240,230,${0.12 * (1 - dep) * nearP})`); g2.addColorStop(1, 'rgba(190,240,230,0)'); ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(xx, y0); ctx.lineTo(xx + ww, y0); ctx.lineTo(xx + ww * 3 + w * 0.08, y0 + h * 0.8); ctx.lineTo(xx + w * 0.08, y0 + h * 0.8); ctx.closePath(); ctx.fill(); } ctx.restore(); }
-      const B = fp.bub = fp.bub || Array.from({ length: 10 }, () => ({ x: Math.random(), y: Math.random(), r: 0.7 + Math.random() * 1.3, s: 0.045 + Math.random() * 0.08 }));
-      const bt = fp.bubT == null ? 0 : Math.min(0.05, (now - fp.bubT) / 1000); fp.bubT = now;
-      ctx.strokeStyle = 'rgba(214,239,237,.28)'; ctx.lineWidth = 0.7; for (const b of B) { b.y -= b.s * bt; b.x += Math.sin(now / 1100 + b.r * 3) * bt * 0.009; if (b.y < -0.05) { b.y = 1.05; b.x = Math.random(); } ctx.beginPath(); ctx.arc(x0 + b.x * w, y0 + b.y * h, b.r * (h / 650), 0, Math.PI * 2); ctx.stroke(); }
     } catch (e) {}
     try { /* 空中飘的东西：白天是花瓣（风吹着斜斜地飘），晚上是一闪一闪的萤火虫；转头时跟着画面挪，像真的在空气里 */
       const id = destId(), biome = id && PP.DEST.B[id], autumn = season() === 'autumn';
       const frost = biome ? biome.snowy || (snowy() && !biome.dry && !['sea','beach','desert','jungle','savanna','cave'].includes(id)) : snowy();
       const dry = biome?.dry || ['desert','savanna','beach'].includes(id);
       const ngt = !frost && !dry && (lo.lit || 0) > 0.6, P2 = fp.air2 = fp.air2 || Array.from({ length: 46 }, (_, i) => ({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7, ph: Math.random() * 6.28 }));
-      const dyaw = (fp._lastYaw == null ? 0 : fp.yaw - fp._lastYaw), dpit = (fp._lastPit == null ? 0 : fp.pitch - fp._lastPit); fp._lastYaw = fp.yaw; fp._lastPit = fp.pitch; const indoor = id ? id === 'cave' : !!F.roomAt(fp.q.u, fp.q.v, fp.q.lv);
+      const dyaw = (fp._lastYaw == null ? 0 : fp.yaw - fp._lastYaw), dpit = (fp._lastPit == null ? 0 : fp.pitch - fp._lastPit); fp._lastYaw = fp.yaw; fp._lastPit = fp.pitch; const indoor = id ? !!lo.cave : !!F.roomAt(fp.q.u, fp.q.v, fp.q.lv);
       const elapsed = Math.min(.1, Math.max(0, (now - (fp._airTime ?? now)) / 1000));
       fp._airTime = now;
       for (const a of (fp.under ? [] : P2)) { /* 水下不飘花瓣 */ a.x -= dyaw * 0.35 * a.z; a.y += dpit * 0.35 * a.z; if (ngt) { a.x += Math.sin(now / 1300 + a.ph) * .018 * elapsed; a.y += Math.cos(now / 1700 + a.ph) * .015 * elapsed; } else { a.x += (.023 + lo.wind*.06) * a.z * elapsed; a.y += (dry ? .004 : .034) * a.z * elapsed; }
@@ -2838,7 +3725,7 @@
         else if (indoor || dry || frost || (!autumn && season() !== "spring")) { const tw = 0.4 + 0.6 * Math.abs(Math.sin(now / 900 + a.ph * 2)), r2 = sz * 0.35; ctx.fillStyle = `rgba(255,236,190,${0.55 * tw})`; ctx.beginPath(); ctx.arc(px + Math.sin(now / 2200 + a.ph) * 6, py + Math.cos(now / 2600 + a.ph) * 5, r2, 0, 6.283); ctx.fill(); }
         else { ctx.save(); ctx.translate(px, py); ctx.rotate(now / 600 + a.ph); ctx.scale(1, 0.55 + 0.45 * Math.sin(now / 300 + a.ph)); ctx.fillStyle = autumn ? (i%2 ? '#d78942' : '#eec65a') : i % 3 ? 'rgba(255,196,214,.85)' : 'rgba(255,240,246,.9)'; ctx.beginPath(); ctx.ellipse(0, 0, sz, sz * 0.6, 0, 0, 6.283); ctx.fill(); ctx.restore(); } } } catch (e) {}
     if (fp.fade) { const k = (now - fp.fade) / 700; if (k < 1) { ctx.fillStyle = `rgba(16,12,24,${(1 - k) * (1 - k)})`; ctx.fillRect(x0, y0, w, h); } else fp.fade = 0; } // 坐吊篮：画面黑一下再亮起来
-    if (cam.third < 0.6) { try { drawHands(ctx, x0, y0, w, h, now); } catch (e) { fp._herr = String(e && e.stack || e); } }
+    if (cam.third < 0.6 && fp._vmPose) { try { drawHands(ctx, x0, y0, w, h, now); } catch (e) { fp._herr = String(e && e.stack || e); } }
     try { /* 鱼线：从右下角手里的鱼竿尖拉到浮漂；咬钩时浮漂那儿一圈圈水花 */ const bb = bobNow(now); if (bb) { const mx = (bb.u - cam.eye[0]) * 2.83, my = (bb.v - cam.eye[1]) * 2.83, mz = (POOL.z + 0.3 - bb.dip - cam.eye[2]) * 1.155, rx = -mx * syw + my * cyw, fw = mx * cyw + my * syw, u2 = mz * cp - fw * sp, f2 = mz * sp + fw * cp;
         if (f2 > 1) { const bx = x0 + w / 2 + (rx * f / (w / h)) / f2 * (w / 2), by = y0 + h / 2 - (u2 * f) / f2 * (h / 2); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.2; ctx.beginPath(); const tp = fp._tip || [x0 + w * 0.7, y0 + h * 0.46]; ctx.moveTo(tp[0], tp[1]); ctx.quadraticCurveTo((tp[0] + bx) / 2, Math.max(tp[1], by) + h * 0.06, bx, by); ctx.stroke();
           if (fp.fish && fp.fish.ph === 'bite') { const k = (now % 500) / 500; ctx.strokeStyle = `rgba(255,255,255,${0.8 * (1 - k)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(bx, by + 4, 8 + k * 26, (8 + k * 26) * 0.35, 0, 0, 6.283); ctx.stroke(); } } }
@@ -2846,18 +3733,30 @@
       const cs = fp.catchShow; if (cs && now - cs.t < 2600 && PP.FISHDEX && cs.id) { const im = PP.AQUA ? PP.AQUA.paint(cs.id, 480, 270, { yaw: 0.35 }) : PP.FISHDEX.sprite(cs.id), k = Math.min(1, (now - cs.t) / 250), sw = Math.min(w, h) * 0.5 * k, sh = sw * im.height / im.width, cx = x0 + w * 0.6, cy = y0 + h * 0.6 + Math.sin(now / 90) * 3; ctx.save(); ctx.imageSmoothingEnabled = true; /* 0.38：钓上来的鱼是立体的、有鳞有鳍的样子，在手里扑腾 */ ctx.translate(cx, cy); ctx.rotate(-0.25 + Math.sin(now / 120) * 0.06); ctx.drawImage(im, -sw / 2, -sh / 2, sw, sh); ctx.restore(); ctx.font = PP.FONT(Math.min(w, h) / 22); ctx.textAlign = 'center'; ctx.fillStyle = '#fff6d8'; ctx.strokeStyle = 'rgba(30,24,40,.8)'; ctx.lineWidth = 4; ctx.strokeText(cs.name, cx, cy + sh / 2 + 8); ctx.fillText(cs.name, cx, cy + sh / 2 + 8); } } catch (e) {}
     // 准星 + 准星指着的东西
     const cur = !lookOn() && fp.mx != null && !fp.overUI && fp.mx >= x0 && fp.mx <= x0 + w && fp.my >= y0 && fp.my <= y0 + h ? [fp.mx - x0, fp.my - y0] : null;
-    if (now - fp.aimT > 160) { fp.aimT = now; const hh = hotFromId(fpPick(cur ? cur[0] : w / 2, cur ? cur[1] : h / 2)), po = aimPet(x0 + (cur ? cur[0] : w / 2), y0 + (cur ? cur[1] : h / 2)); fp.aim = po ? (po.d.name || '小伙伴') + '：摸摸 / 喂点吃的' : fp.fish ? '收竿' : hh && hh.label ? hh.label : null; fp.aimAt = cur; }
-    const cx0 = x0 + w / 2, cy0 = y0 + h / 2, us = Math.max(1, Math.round(Math.min(w, h) / 260));
-    if (lookOn() || !cur) { /* 准星：锁着鼠标时才用；不锁时鼠标本身就是指针 */
-    ctx.fillStyle = 'rgba(20,16,30,.55)'; ctx.fillRect(cx0 - 7 * us, cy0 - us * 1.5, 14 * us, 3 * us); ctx.fillRect(cx0 - us * 1.5, cy0 - 7 * us, 3 * us, 14 * us); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillRect(cx0 - 6 * us, cy0 - us / 2, 4 * us, us); ctx.fillRect(cx0 + 2 * us, cy0 - us / 2, 4 * us, us); ctx.fillRect(cx0 - us / 2, cy0 - 6 * us, us, 4 * us); ctx.fillRect(cx0 - us / 2, cy0 + 2 * us, us, 4 * us); }
+    aimUpdate(now,cur,x0,y0,w,h);
+    workHUD(ctx,x0,y0,w,h,now);
+    const cx0 = x0+w/2,cy0=y0+h/2;
+    const occupied=fp._vmPose?.wk||(fp.work && now-fp.work.t0<fp.work.dur);
+    if(!bigMap&&!fpMenu&&(lookOn()||!cur)){
+      // 准星始终留有空心。手在工作时收成一颗微小的点，给器具留出空间。
+      const s=U.clamp(Math.min(w,h)/615,.76,1.39);
+      ctx.save();ctx.translate(cx0,cy0);ctx.lineCap='round';
+      if(occupied||!fp.aim){
+        ctx.globalAlpha=occupied?.46:.95;ctx.beginPath();ctx.arc(0,0,s*(occupied?1.48:2.17),0,2*Math.PI);
+        ctx.strokeStyle='#18332cc2';ctx.lineWidth=s*1.78;ctx.stroke();ctx.fillStyle='#fffced';ctx.fill();
+      }else{
+        for(const [line,color] of [[4,'#18282098'],[1.84,'#fff5cf']]){
+          ctx.beginPath();ctx.lineWidth=s*line;ctx.strokeStyle=color;
+          for(let i=0;i<4;i++){ctx.moveTo(0,-9.5*s);ctx.lineTo(0,-5.1*s);ctx.rotate(Math.PI*.5);}
+          ctx.stroke();
+        }
+        ctx.beginPath();ctx.arc(0,0,s*1.14,0,Math.PI*2);ctx.fillStyle='#fffce6';ctx.fill();
+      }
+      ctx.restore();
+    }
     const fs = U.clamp(Math.min(w, h) / 34, 11, 18); ctx.font = PP.FONT(fs); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    let ty = cy0 + 12 * us; const pill = (tx, a = 0.72) => { const tw = ctx.measureText(tx).width; ctx.fillStyle = `rgba(30,24,40,${a})`; ctx.fillRect(cx0 - tw / 2 - 8, ty, tw + 16, fs + 10); ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, cx0, ty + 5); ty += fs + 16; };
-    if (fp.aim && fp.aimAt) { const tx = '单击：' + fp.aim, tw = ctx.measureText(tx).width, ax = U.clamp(x0 + fp.aimAt[0] + 16, x0 + 4, x0 + w - tw - 20), ay = U.clamp(y0 + fp.aimAt[1] + 14, y0 + 4, y0 + h - fs - 14); ctx.save(); ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(30,24,40,.78)'; ctx.fillRect(ax, ay, tw + 16, fs + 10); ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, ax + 8, ay + 5); ctx.restore(); }
-    else if (fp.aim) { /* 互动提示：像原神 / GTA，前面一个按键方块 */ const tx = fp.aim, kw = fs * 1.5, tw = ctx.measureText(tx).width, bx = cx0 + 22 * us, by = cy0 - fs / 2 - 5; ctx.save(); ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(30,24,40,.72)'; ctx.fillRect(bx, by, kw + tw + 22, fs + 10); ctx.fillStyle = '#fff6d8'; ctx.fillRect(bx + 4, by + 3, kw, fs + 4); ctx.fillStyle = '#2a2030'; ctx.textAlign = 'center'; ctx.fillText('E', bx + 4 + kw / 2, by + 5); ctx.textAlign = 'left'; ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, bx + kw + 14, by + 5); ctx.restore(); }
-    if (fp.swim && fp.atPond) pill('E / 单击：从池口上岸');
-    if (false) { const t2 = '', fs2 = fs * 0.85; ctx.save(); ctx.font = PP.FONT(fs2); ctx.textBaseline = 'top'; const tw2 = ctx.measureText(t2).width; ctx.fillStyle = 'rgba(30,24,40,.6)'; ctx.fillRect(cx0 - tw2 / 2 - 8, y0 + 8, tw2 + 16, fs2 + 8); ctx.fillStyle = '#fff6d8'; ctx.fillText(t2, cx0, y0 + 12); ctx.restore(); }
-    // 刚进来：一行操作提示，6 秒后淡掉（菜单 ☰ 里有完整说明）
-    // 按键说明：默认一直显示在左下角（像很多游戏的按键提示），按 H 收起 / 展开
+    aimChip(ctx,x0,y0,w,h,fs);
+    // 默认给左爪和地面留空间，H 可以展开，已设置的偏好继续沿用。
     if (!bigMap) { const KS = fp.swim ? [['WASD / 方向键', '前后左右游'], ['空格（按住）', '往上浮'], ['C / Ctrl（按住）', '往下沉'], ['Shift（按住）', '游动 / 上下加速'], ['E / 单击', '捡东西 · 看鱼'], [destId() ? '游向浅岸' : 'E（浮在池口）', '上岸'], ['头灯', '天黑或深处自动亮'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Q', '退出第一人称'], ['H', '隐藏说明']] : [['WASD', '移动'], ['空格', '跳 · 空中再按：滑翔伞'], ['Shift', '跑'], ['Ctrl / C', '蹲下'], ['E / F / 单击', '互动'], ['滚轮', '镜头远近'], ['B', '自己吃点东西'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Z', '坐下 / 躺下'], ['按住 Alt', '放出鼠标'], ['R', '回到地面'], ['Q', '退出第一人称'], ['Esc', '老板键'], ['H', '隐藏说明']];
       if (!lookOn() && !fpMenu && lastPT !== 'touch') {
         KS.splice(KS.length - 1, 0, lookPref() && !fp.freeMouse ? ['单击', '锁定视角'] : ['移到边缘', '转动视角']);
@@ -2869,16 +3768,40 @@
         if (!fp.swim) KS[1][1] = '跳 / 再按滑翔';
         if (!lookOn() && !fpMenu && lastPT !== 'touch') KS.unshift(lookPref() && !fp.freeMouse ? ['单击', '锁定视角'] : ['移到边缘', '转动视角']);
       }
+      if(!fp.swim)KS.splice(KS.findIndex(k=>k[1]==='地图')+1,0,['G','传送门'],fp.cup?['J','喝一口']:['K','咖啡角']);
       const f3 = fs * 0.72; ctx.save(); ctx.font = PP.FONT(f3); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-      if (S().fpKeysHide) { const t3 = 'H 显示按键说明', tw3 = ctx.measureText(t3).width; ctx.fillStyle = 'rgba(30,24,40,.5)'; ctx.fillRect(x0 + 8, y0 + h - f3 - 18, tw3 + 14, f3 + 10); ctx.fillStyle = '#fff6d8'; ctx.fillText(t3, x0 + 15, y0 + h - f3 / 2 - 13); }
+      if(S().fpKeysHide!==false){
+        if(!fp.work?.site&&!fp._vmPose?.wk&&!fp.glide&&!fp.aim&&!fp.cup&&!fp.swim&&!fpMenu&&w>375){
+          const compact=w<650||h<400,buttons=compact?[['G','传送门'],['H','操作']]:[['G','传送门'],['H','按键说明']];
+          const size=U.clamp(f3,10.5,12),bh=size+16,cy=y0+h-bh*.5-9;
+          ctx.font=mapFont(size,500);
+          const widths=buttons.map(([,name])=>ctx.measureText(name).width+36),bw=widths[0]+widths[1]+6;
+          let bx=x0+(w-bw)*.5;
+          mapRound(ctx,bx,cy-bh/2,bw,bh,Math.min(13,bh*.5));ctx.fillStyle='rgba(23,45,44,.72)';ctx.fill();ctx.strokeStyle='#fff3c85c';ctx.lineWidth=1;ctx.stroke();
+          ctx.textAlign='center';
+          buttons.forEach(([k,name],i)=>{
+            mapRound(ctx,bx+7,cy-8.5,17,17,5);ctx.fillStyle='#efeac8';ctx.fill();ctx.fillStyle='#314d49';ctx.font=mapFont(11,700);ctx.fillText(k,bx+15.5,cy+.5);
+            ctx.fillStyle='#fff8e4';ctx.font=mapFont(size,500);ctx.fillText(name,bx+(widths[i]+23)*.5,cy+.5);
+            bx+=widths[i];
+          });
+        }
+      }
       else { const lh = f3 + 7, rows = Math.ceil(KS.length / 2), kwid = Math.max(...KS.map(([k]) => ctx.measureText(k).width)) + 12, twid = Math.max(...KS.map(([, t]) => ctx.measureText(t).width)), colW = kwid + twid + 18, bh = rows * lh + 10, bx = x0 + 8, by = y0 + h - bh - 8;
         ctx.fillStyle = 'rgba(30,24,40,.42)'; ctx.fillRect(bx, by, colW * 2 + 8, bh);
         KS.forEach(([k, t], i) => { const col = Math.floor(i / rows), row = i % rows, xx = bx + col * colW, yy = by + 5 + row * lh + lh / 2, kw2 = ctx.measureText(k).width + 8; ctx.fillStyle = 'rgba(255,246,216,.9)'; ctx.fillRect(xx + 6, yy - lh / 2 + 2, kw2, lh - 4); ctx.fillStyle = '#2a2030'; ctx.fillText(k, xx + 10, yy); ctx.fillStyle = '#fff6d8'; ctx.fillText(t, xx + kwid + 12, yy); }); }
       ctx.restore(); }
-    const age = 99;
-    if (age < 6) { ctx.globalAlpha = Math.min(1, 6 - age); ctx.textBaseline = 'bottom'; const tx = 'WASD 走 · 移动鼠标转向 · 准星对准东西单击 · M 松开鼠标· 空格跳 · E 用 · 滚轮 镜头远近 · Tab 地图 · F 全屏 · Q 退出', tw = ctx.measureText(tx).width; ctx.fillStyle = 'rgba(30,24,40,.7)'; ctx.fillRect(cx0 - tw / 2 - 10, y0 + h - fs - 22, tw + 20, fs + 12); ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, cx0, y0 + h - 14); ctx.globalAlpha = 1; }
     // 走进一个房间：屏幕上方淡入房间名字（像原神进入新地方），两三秒后淡掉
-    { const rr = F.roomAt(fp.q.u, fp.q.v, fp.q.lv), md = !rr && F.MODS.find((q) => q.lv === fp.q.lv && F.inMod(q, fp.q.u, fp.q.v)), key = fp.under ? 'under' : rr ? rr.id : md ? 'm:' + md.id : 'out:' + fp.q.lv; if (fp._roomK !== key) { if (fp._roomK != null) fp.roomPop = { nm: fp.under ? '水下古城' : rr ? rr.nm : md ? md.name : '浮岛外面', sub: F.NAME[fp.q.lv], t: now }; fp._roomK = key; }
+    { const dest=destId(), submerged=fp.under;
+      const rr=!dest&&!submerged&&F.roomAt(fp.q.u,fp.q.v,fp.q.lv);
+      const md=!dest&&!submerged&&!rr&&F.MODS.find(q=>q.lv===fp.q.lv&&F.inMod(q,fp.q.u,fp.q.v));
+      const key=dest?dest+(submerged?'#swim':'#shore'):submerged?'under':rr?rr.id:md?'m:'+md.id:'out:'+fp.q.lv;
+      if(fp._roomK!==key){
+        if(fp._roomK!=null)fp.roomPop={
+          nm:dest?PP.DEST.N(dest):submerged?'水下古城':rr?rr.nm:md?md.name:'浮岛外面',
+          sub:dest?(submerged?'水下':'岸上'):submerged?'古城之池':F.NAME[fp.q.lv],t:now
+        };
+        fp._roomK=key;
+      }
       const rp = fp.roomPop; if (rp && now - rp.t < 2800) { const k = now - rp.t, al = k < 400 ? k / 400 : k > 2200 ? (2800 - k) / 600 : 1, fz = Math.min(w, h) / 16; ctx.save(); ctx.globalAlpha = al; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const yy = y0 + h * 0.16;
         ctx.font = PP.FONT(fz); const tw = ctx.measureText(rp.nm).width; ctx.strokeStyle = 'rgba(255,246,216,.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx0 - tw / 2 - fz * 2.2, yy); ctx.lineTo(cx0 - tw / 2 - fz * 0.5, yy); ctx.moveTo(cx0 + tw / 2 + fz * 0.5, yy); ctx.lineTo(cx0 + tw / 2 + fz * 2.2, yy); ctx.stroke();
         ctx.fillStyle = 'rgba(30,24,40,.5)'; ctx.fillText(rp.nm, cx0 + 2, yy + 2); ctx.fillStyle = '#fff6d8'; ctx.fillText(rp.nm, cx0, yy); ctx.font = PP.FONT(fz * 0.42); ctx.fillStyle = 'rgba(255,246,216,.85)'; ctx.fillText(rp.sub, cx0, yy + fz * 0.85); ctx.restore(); } }
@@ -2890,7 +3813,7 @@
         ctx.font = PP.FONT(fs * 0.78); ctx.fillStyle = 'rgba(255,248,232,.85)'; const words = [...rs.r.desc]; let line = '', ly = by + fs * 3.6; for (const ch2 of words) { if (ctx.measureText(line + ch2).width > cw - fs * 4.3) { ctx.fillText(line, bx + fs * 3.3, ly); line = ''; ly += fs * 1.05; } line += ch2; } ctx.fillText(line, bx + fs * 3.3, ly); ctx.restore(); } }
     if (fp.under && !destId() && F.RELICS) { const got = E().relics || {}, n = F.RELICS.filter((q) => got[q.id]).length; ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = PP.FONT(fs * 0.8); const tx = `◆ 古城遗物 ${n} / ${F.RELICS.length}`, tw = ctx.measureText(tx).width + 24, bx = x0 + w - tw - 18, by = y0 + h - fs * 0.8 - 28; ctx.fillStyle = 'rgba(22,49,54,.75)'; ctx.beginPath(); ctx.roundRect(bx, by, tw, fs * 0.8 + 14, 8); ctx.fill(); ctx.fillStyle = '#d1e3d5'; ctx.fillText(tx, bx + tw / 2, by + 7); ctx.restore(); } // 遗物计数避开顶部伙伴卡，目的地不显示主岛的收集进度。
     // 小地图（右上角）+ 在哪儿
-    const rm = F.roomAt(fp.q.u, fp.q.v, fp.q.lv), under = PP.SCENES && PP.SCENES[underScene()] ? PP.SCENES[underScene()].name : '', where = destId() ? `${PP.DEST.N(destId())} · 传送门那头（南边那扇门推开就回浮岛）` : `${F.NAME[fp.q.lv]} · ${fp.under ? '古城之池 · 水下古城' : rm ? rm.nm : '外面'}${under ? ' · 飘在' + under + '上空' : ''}`;
+    const rm = !destId() && !fp.under && F.roomAt(fp.q.u, fp.q.v, fp.q.lv), under = PP.SCENES && PP.SCENES[underScene()] ? PP.SCENES[underScene()].name : '', where = destId() ? `${PP.DEST.N(destId())} · 传送门那头（南边那扇门推开就回浮岛）` : `${fp.under ? '古城之池' : F.NAME[fp.q.lv]} · ${fp.under ? '水下古城' : rm ? rm.nm : '外面'}${under ? ' · 飘在' + under + '上空' : ''}`;
     if (S().fpMap !== false && !bigMap) { const ms=Math.round(U.clamp(Math.min(w,h)*.23,112,184)),mx=x0+16,my=y0+16;drawMap(ctx,mx,my,ms,ms,chartLevel(),false);miniR=[mx,my,ms,ms];const beacon=!destId()&&fp.under&&fp.beacon;const label=beacon?beacon.t:destId()?PP.DEST.N(destId()):fp.under?'水下古城':rm?rm.nm:F.NAME[fp.q.lv];mapRound(ctx,mx,my+ms+6,ms,29,10);ctx.fillStyle='rgba(250,249,240,.94)';ctx.fill();ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=mapFont(11,500);ctx.fillStyle='#6c7b5d';ctx.fillText(label,mx+11,my+ms+20);ctx.textAlign='right';ctx.font=mapFont(9);ctx.fillStyle='#a1a78e';ctx.fillText(beacon?Math.round(Math.hypot(beacon.u-fp.q.u,beacon.v-fp.q.v))+' 格':'Tab 地图',mx+ms-9,my+ms+20); }
     else if (!bigMap) { miniR = null; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = PP.FONT(fs * 0.85); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(where, x0 + 12, y0 + 12); }
     // 大地图
@@ -2927,7 +3850,7 @@
   const fmtLeft = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} 小时 ${m % 60} 分` : `${m} 分钟`; };
   function hoverText(h) {
     if (h.label) return h.label;
-    if (h.k === 'plot') { const inf = PP.econ.plotInfo(h.i); if (!inf) return '空种植箱：点一下选种子'; const n = PP.econ.ITEMS[PP.econ.CROPS[inf.crop].item].name; return inf.stage === 3 ? `${n}熟了：点一下收（秸秆会拿去当柴）` : `${n}：还有 ${fmtLeft(inf.left)}${(E().farm[h.i].water || 0) < 3 ? '（点一下浇水）' : ''}`; }
+
     return '';
   }
 
@@ -2953,11 +3876,33 @@
   // 固定陈设（fort.js 的 FIX）+ 你摆的家具（每件一个），宠物站在 at 用它
   const USE_LABEL = { sit: '坐一会儿（回体力）', rock: '摇一摇，打个盹', lamp: '摸一摸', climb: '爬上去看看', play: '玩毛线', warm: '窝一会儿', rug: '在上面打滚', sleep: '睡一觉（回体力）', write: '写日记', rummage: '翻一翻（说不定有小鱼干）', sniff: '闻一闻', table: '坐一坐，喝口热可可', book: '看书', piano: '弹一曲（心情变好）', nap: '窝进去打个盹', music: '放一张唱片，跳个舞', look: '看一看' };
   let propKey = '', propList = null;
+  // 圆形摆件没有固定的正面。按房间本地坐标选向内且不穿入邻物的一侧，
+  // 不依赖摆件纹饰朝向。椅子、镜子和工作台仍从正面互动。
+  const everySide=new Set(['vase','hangplant','flamp','potplant','plant','lamp','candle','yarn','globe']);
+  function useFrom(it,layout,box){
+    const front=FURN.front(it);
+    if(!everySide.has(it.f) || !(E().layoutV>=10))return front;
+    const room=it.room||'living',cu=(box[0]+box[2])/2,cv=(box[1]+box[3])/2;
+    const blocks=[];
+    for(const q of layout)if(q!==it && (q.room||'living')===room && !FURN.D[q.f].walk)
+      blocks.push(FURN.rect(q,.3));
+    for(const q of F.FIX)if(q.room===room)blocks.push(...(q.obL||q.ob));
+    let found=null,score=Infinity;
+    for(let a=0;a<8;a++){
+      const angle=a*Math.PI/4,step=FURN.D[it.f].w*F.FS*.5+1.72;
+      const u=it.u+Math.cos(angle)*step,v=it.v+Math.sin(angle)*step;
+      if(!inRoomL(room,[u-.4,v-.4,u+.4,v+.4]) ||
+          blocks.some(b=>u>b[0]-.45&&u<b[2]+.45&&v>b[1]-.45&&v<b[3]+.45))continue;
+      const dist=(u-cu)**2+(v-cv)**2;
+      if(dist<score){found=[u,v];score=dist;}
+    }
+    return found||FURN.front({...it,r:0});
+  }
   function props() {
     const L0 = FURN.layout(E()), k = JSON.stringify(L0) + dirtyK; if (k === propKey && propList) return propList;
     propKey = k;
     const fix = F.FIX.map((f) => { const o = { id: f.id, at: [f.at[0], f.at[1], f.lv], do: f.do, label: f.label, cur: f.cur, room: f.room, i: f.i }; if (f.spot) o.spot = { u: f.spot.u, v: f.spot.v, z: Z[f.lv] + f.spot.dz }; return o; });
-    const fur = L0.map((it, i) => { const d = FURN.D[it.f], lv = F.roomLv(it.room || 'living'), R0 = rbox(it.room || 'living'), f0 = FURN.front(it), fr = d.walk ? [U.clamp(it.u, R0[0] + 1.2, R0[2] - 1.2), U.clamp(it.v, R0[1] + 1.2, R0[3] - 1.2)] : [U.clamp(f0[0], R0[0] + 1, R0[2] - 1), U.clamp(f0[1], R0[1] + 1, R0[3] - 1)], st = FURN.seat(it), ffr = F.frameOf(it.room || 'living'), fw = F.toW(ffr, fr[0], fr[1]), sw = st ? F.toW(ffr, st.u, st.v) : null; return { id: FURN.PICK0 + i, f: it.f, it, room: it.room || 'living', at: [fw[0], fw[1], lv], spot: st ? { u: sw[0], v: sw[1], z: Z[lv] + st.z } : undefined, do: d.use, label: d.name + '：' + (d.act || USE_LABEL[d.use] || '看一看'), say: d.say, cur: ['sit', 'rock', 'warm', 'sleep', 'nap', 'rug'].includes(d.use) ? 'rest' : 'use' }; });
+    const fur = L0.map((it, i) => { const d = FURN.D[it.f], lv = F.roomLv(it.room || 'living'), R0 = rbox(it.room || 'living'), f0 = useFrom(it,L0,R0), fr = d.walk ? [U.clamp(it.u, R0[0] + 1.2, R0[2] - 1.2), U.clamp(it.v, R0[1] + 1.2, R0[3] - 1.2)] : [U.clamp(f0[0], R0[0] + 1, R0[2] - 1), U.clamp(f0[1], R0[1] + 1, R0[3] - 1)], st = FURN.seat(it), ffr = F.frameOf(it.room || 'living'), fw = F.toW(ffr, fr[0], fr[1]), sw = st ? F.toW(ffr, st.u, st.v) : null; return { id: FURN.PICK0 + i, f: it.f, it, room: it.room || 'living', at: [fw[0], fw[1], lv], spot: st ? { u: sw[0], v: sw[1], z: Z[lv] + st.z } : undefined, do: d.use, label: d.name + '：' + (d.act || USE_LABEL[d.use] || '看一看'), say: d.say, cur: ['sit', 'rock', 'warm', 'sleep', 'nap', 'rug'].includes(d.use) ? 'rest' : 'use' }; });
     return (propList = fix.concat(fur));
   }
   // 花房的花盆、阀门：标签跟着花盆里的情况变
@@ -2978,11 +3923,15 @@
     PP.ui.panel(f ? '花房 · ' + f.name : '花房 · 空花盆', box);
   }
   function propLabel(pr) {
+    if(pr.do==='coffee'){
+      const r=PP.COFFEE.record(),n=PP.COFFEE.pending();
+      return '晨雾咖啡角 · '+(n?'继续'+n.label:r.cup?'我的'+PP.COFFEE.drinks[r.cup.drink].name:'磨豆、冲煮、品饮');
+    }
     const L0 = PP.LIFE, TN = L0 ? L0.TEMPN : {};
     if (pr.do === 'pot') { const f = L0 && L0.potInfo(pr.i); return f ? `${f.name}：${['种子', '发芽了', '开花了', '可以收获了'][f.stage]}${f.wet ? '' : ' · 该浇水了'}${f.stage === 2 && !f.pol ? ' · 等授粉' : ''}${f.tempOk ? '' : ' · 想要' + TN[f.temp]}（点开花房面板）` : `花盆 ${pr.i + 1}：空着，种一颗稀有种子`; }
     if (pr.do === 'valve') { const e = E(), t = e && e.gh ? e.gh.temp : 'mild'; return `暖气阀门：现在是「${TN[t] || '温和'}」${fort().fuel < 10 ? '（锅炉没柴了，暖气不热）' : ''}（点开调）`; }
     if (pr.do === 'stoke') return `石炉：柴还剩 ${Math.round(fort().fuel)}%（点一下去柴房抱柴来添）`;
-    if (pr.do === 'nest') return eggOut() ? '鸟巢：里面有一个蛋！' : '鸟巢：今天的蛋已经捡过了';
+    if (pr.do === 'nest') return '鸟巢 · 安静地看小鸟';
     return pr.label;
   }
   // 门：外部视角点门 → 剖切进那一层
@@ -2999,7 +3948,7 @@
     for (const lv of order) { const [gu, gv] = toUV(x, y, a.z[lv]); if (!free(a, gu, gv, lv)) continue; if (cut == null && F.roomAt(gu, gv, lv)) continue; return { k: 'ground', u: gu, v: gv, z: a.z[lv], lv }; }
     return null;
   }
-  const FIXK = { [PK.mail]: { k: 'mail', label: '信箱：看信', cur: 'mail' }, [PK.tap]: { k: 'tap', label: '水龙头：打水喝（解渴）', cur: 'water' }, [PK.balloon]: { k: 'balloon', label: '热气球：出门探险', cur: 'trip' }, [PK.fish]: { k: 'fish', label: '古城之池：钓鱼 / 下潜（往下看，水底是一整座古城）', cur: 'fish' }, [PK.hive]: { k: 'hive', label: '蜂箱：收蜂蜜', cur: 'use' }, [PK.shrine]: { k: 'shrine', label: '神龛：上香 · 许愿 · 还愿', cur: 'use' }, [PK.gate]: { k: 'gate', label: '门', cur: 'use' }, [PK.globe]: { k: 'globe', label: '地球转盘', cur: 'use' }, [PK.lever]: { k: 'lever', label: '随机拉杆：拉一下，地球乱转，停在哪儿门就通到哪儿', cur: 'use' }, [PK.workshop]: { k: 'workshop', label: '加工工坊：做鱼饵、熬果酱、留种、晾干花', cur: 'use' }, [PK.lift + 1]: { k: 'lift', lv: 1, label: '吊篮：坐上去，到二层、三层', cur: 'use' }, [PK.lift + 2]: { k: 'lift', lv: 2, label: '吊篮站：去一层、三层', cur: 'use' }, [PK.lift + 3]: { k: 'lift', lv: 3, label: '吊篮站：去一层、二层', cur: 'use' } };
+  const FIXK = { [PK.mail]: { k: 'mail', label: '信箱：看信', cur: 'mail' }, [PK.tap]: { k: 'tap', label: '水龙头：打水喝（解渴）', cur: 'water' }, [PK.balloon]: { k: 'balloon', label: '热气球：出门探险', cur: 'trip' }, [PK.fish]: { k: 'fish', label: '古城之池：钓鱼 / 下潜（往下看，水底是一整座古城）', cur: 'fish' }, [PK.shrine]: { k: 'shrine', label: '神龛：上香 · 许愿 · 还愿', cur: 'use' }, [PK.gate]: { k: 'gate', label: '门', cur: 'use' }, [PK.globe]: { k: 'globe', label: '地球转盘', cur: 'use' }, [PK.lever]: { k: 'lever', label: '随机拉杆：拉一下，地球乱转，停在哪儿门就通到哪儿', cur: 'use' }, [PK.workshop]: { k: 'workshop', label: '加工工坊：做鱼饵、熬果酱、留种、晾干花', cur: 'use' }, [PK.lift + 1]: { k: 'lift', lv: 1, label: '吊篮：坐上去，到二层、三层', cur: 'use' }, [PK.lift + 2]: { k: 'lift', lv: 2, label: '吊篮站：去一层、三层', cur: 'use' }, [PK.lift + 3]: { k: 'lift', lv: 3, label: '吊篮站：去一层、二层', cur: 'use' } };
   function hot(x, y) {
     hover = null;
     if (fp) { if (L && x >= L.vx0 && x <= L.vx1 && y >= L.vy0 && y <= L.vy1) return (hover = { k: 'fp', isle: true, cur: 'crosshair' }); return null; }
@@ -3016,12 +3965,15 @@
     if (!h) {
       const id = pickAt(x, y);
       if (id < 0) return null;
-      if (destId() && id >= PP.DEST.PK.tree) return (hover=trailTarget(id));
+      if (destId()) {
+        const target=hotFromId(id);
+        return hover=target?{...target,isle:true,lx:x,ly:y-12*L.u}:{k:'hull',cur:'default',isle:true};
+      }
       if (F.outdoorFixtures[id]) h = fixtureHot(id);
       else if (FIXK[id]) h = Object.assign({}, FIXK[id]);
-      else if (id >= PK.plot && id < PK.plot + 6) { const i = id - PK.plot, inf = PP.econ.plotInfo(i); h = { k: 'plot', i, cur: !inf ? 'sow' : inf.stage === 3 ? 'harvest' : 'water' }; }
+
       else if (id >= PK.deco && id < PK.deco + 6) { const i = id - PK.deco, d = (E().isleDeco || [])[i]; if (['bench', 'swing', 'hay'].includes(d)) h = { k: 'deco', i, id: d, label: { bench: '长椅：坐一会儿', swing: '秋千：荡一荡', hay: '干草垛：趴一会儿' }[d], cur: 'rest' }; }
-      else { const pr = props().find((q) => q.id === id); if (pr && seenLv(pr.at[2]) && (cut != null || pr.room === 'garden' || F.RM[pr.room]?.hut)) h = { k: 'prop', pr, label: propLabel(pr), cur: pr.cur }; }
+      else { const pr = props().find((q) => q.id === id); if (pr && seenLv(pr.at[2]) && (cut != null || pr.room === 'garden' || F.MD?.[pr.room]?.kind === 'patio' || F.RM[pr.room]?.hut)) h = { k: 'prop', pr, label: propLabel(pr), cur: pr.cur }; }
       if (!h && cut == null) { // 外部视角：指到门 → 进去
         for (const lv of [3, 2, 1]) { for (const dz of [5, 3, 7]) { const [gu, gv] = toUV(x, y, Z[lv] + dz), d = doorFor(gu, gv, lv); if (d) { h = { k: 'door', d, label: `进${doorName(d)}（${F.NAME[lv]}）`, cur: 'enter' }; break; } } if (h) break; }
       }
@@ -3059,36 +4011,33 @@
   function click(h, x, y) {
     if (!h) return;
     if (h.k === 'trail') return useTrail(h);
+    if(h.k==='resident')return observe(h);
+    if (h.k==='country')return countryUse(h,x,y);
     if (destId() && !['dgate', 'lmk'].includes(h.k)) { PP.ui.toast(`在${PP.DEST.N(destId())}：按 F 用第一人称走走看；脚下那扇门推开就回浮岛`, 2.6); return; }
     if (h.k === 'fixture') return useFixture(h.id);
     const p = mainP(), go = (name, fn, ...args) => { if (p) { p.interrupt(true); p.inDoor = false; p.fishing = null; p.tool = null; p.run(name, fn, ...args); p._byYou = true; p._stayUntil = performance.now() + 25000; } };
-    /* 它正在干你让它干的活（种菜、浇水、收菜、钓鱼……）：点到地面不打断它，免得一不小心就跑走了 */
-    const WORK = ['isleSow', 'isleWater', 'isleHarvest', 'isleFish', 'isleHive', 'isleUse', 'isleDrink', 'isleMail'];
+    /* 它正在干你让它干的活（钓鱼、做饭……）：点到地面不打断它，免得一不小心就跑走了 */
+    const WORK = ['isleFish', 'isleUse', 'isleDrink', 'isleMail'];
     if (h.k === 'ground' && p && WORK.includes(p.action) && p._byYou) { PP.ui.toast(`${p.name}正在忙，等它做完再走（点地面不会打断它）`, 1.6); return; }
     if (h.k === 'ground') { mark = { u: h.u, v: h.v, z: h.z, t: performance.now() }; go('isleGo', A.isleGo, h.u, h.v, h.lv); return; }
     if (h.k === 'hull') return;
     if (h.k === 'door' && !h.d) { setFocus('living', true); if (p) go('isleHouse', A.isleHouse, 'house'); return; } // 菜单里的“进屋”：去起居室
     if (h.k === 'door') { const d = h.d, r = d.room, c = r.c ? [r.c[0] + (d.inP[0] - r.c[0]) * 0.6, r.c[1] + (d.inP[1] - r.c[1]) * 0.6] : [d.inP[0] + (d.inP[0] - d.outP[0]) * 0.8, d.inP[1] + (d.inP[1] - d.outP[1]) * 0.8]; setCut(d.lv); go('isleGo', A.isleGo, c[0], c[1], d.lv); return; }
     if (h.k === 'exit') { setCut(null); return; } // 兼容：菜单里的“出门”
+    if (h.k==='prop' && h.pr.do==='coffee') return coffeeUse(h.pr);
     if (h.k === 'prop' && h.pr.do === 'pot' && PP.LIFE) { potCard(h.pr.i != null ? h.pr.i : h.pr.id - 160); return; } // 花盆：弹出这株植物自己的卡片
     if (h.k === 'prop') { const pk = { cookp: 'cook', dex: 'plant', craft: 'craft', store: 'bag', pot: 'gh', valve: 'gh' }[h.pr.do]; if (pk) PP.econ.openPanel(pk); if (cut == null && h.pr.at[2] !== 1) setCut(h.pr.at[2], true); go('isleUse', A.isleUse, h.pr); return; }
     if (h.k === 'deco') { go('isleSit', A.isleSit, { id: h.id, i: h.i, u: SLOTS[h.i][0], v: SLOTS[h.i][1] }); return; }
     if (h.k === 'shrine') { shrinePop(x, y); return; }
     if (h.k === 'workshop') { workshopPop(x, y); return; }
-    if (h.k === 'gate') { doorPush(false); return; } if (h.k === 'globe') { globeNext(); return; } if (h.k === 'lever') { leverPull(); return; } if (h.k === 'dgate') { doorPush(true); return; } if (h.k === 'lmk') { lmkUse(); return; }
+    if (h.k === 'gate') { if(S().gateSel)doorPush(false);else gatePop();return; } if (h.k === 'globe') { globeNext(); return; } if (h.k === 'lever') { leverPull(); return; } if (h.k === 'dgate') { doorPush(true); return; } if (h.k === 'lmk') { lmkUse(); return; }
     if (h.k === 'lift') { if (fp) liftPop(h.lv, x, y); else PP.ui.toast('吊篮：进第一人称（👁 → 第一人称）后点它，就能直接去别的楼层', 2.4); return; }
     if (h.k === 'mail') { go('isleMail', A.isleMail); PP.econ.openPanel('mail'); return; }
     if (h.k === 'fish') { if (p && p.fishing) { if (p.fishing.ph === 'bite') p.fishing.helped = true; return; } go('isleFish', A.isleFish); return; }
     if (h.k === 'balloon') { PP.econ.openPanel('trip'); return; }
-    if (h.k === 'hive') { go('isleHive', A.isleHive); return; }
+
     if (h.k === 'tap') { go('isleDrink', A.isleDrink); return; }
     if (h.k === 'door0' || h.k === 'home') { setFocus('living', true); if (p) go('isleGo', A.isleGo, ...Object.values(roomSpot('living'))); return; } // 菜单里的“进屋”：去起居室
-    if (h.k === 'plot') {
-      const inf = PP.econ.plotInfo(h.i);
-      if (inf && inf.stage === 3) { if (p) go('isleHarvest', A.isleHarvest, h.i); else { PP.econ.harvest(h.i); fort().fuel = Math.min(100, fort().fuel + 4); } return; }
-      if (inf) { if (p && (E().farm[h.i].water || 0) < 3) go('isleWater', A.isleWater, h.i); else PP.ui.toast(hoverText(h)); return; }
-      seedPicker(h.i, x, y);
-    }
   }
   const cropCache = {}, CROP_COL = { carrot: '#f08a3a', berry: '#e8405a', corn: '#ffd36a', sunflower: '#f6c43a', pumpkin: '#f2832a', tomato: '#e0402a', cabbage: '#9ad070', melon: '#3f8a44', tulip: '#f2a6c2' };
   function cropSpr(crop) {
@@ -3102,19 +4051,26 @@
   }
   PP.cropSpr = cropSpr;
   function seedPicker(i, x, y) {
+    const actual=PP.COUNTRY.sites(destId()).find(s=>s.kind==='plot' && s.i===i);
+    if(!actual || !fp || fpRange(countryTarget(actual.pk)) || PP.econ.plotInfo(i))return;
     const e = E(), I = PP.econ.ITEMS, seeds = Object.keys(I).filter((k) => I[k].kind === 'seed').map((k) => [k, (e.bag[k] ? 2 : 0) + (PP.cropSpeed && PP.cropSpeed(I[k].crop) < 1 ? 1 : 0)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
     const el = document.createElement('div'); el.className = 'seedpick';
     el.innerHTML = `<div class="sp-head"><b>种点什么？</b><span class="muted">小鱼干 ${e.fish}</span></div><div class="sp-list">${seeds.map((k) => { const it = I[k], c = PP.econ.CROPS[it.crop], crop = I[c.item], have = e.bag[k] || 0; return `<button class="sp" data-k="${k}" ${!have && e.fish < it.price ? 'disabled' : ''}><canvas data-crop="${it.crop}"></canvas><b>${crop.name}</b><small>${c.min >= 60 ? c.min / 60 + ' 小时' : c.min + ' 分钟'} · 卖 ${crop.sell}</small><em>${have ? '有 ' + have + ' 颗' : it.price + ' 小鱼干'}</em></button>`; }).join('')}</div>`;
     el.querySelectorAll('canvas[data-crop]').forEach((cv) => { const s = cropSpr(cv.dataset.crop); cv.width = s.width * 3; cv.height = s.height * 3; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(s, 0, 0, cv.width, cv.height); });
     el.addEventListener('click', (ev) => {
       const b = ev.target.closest('button.sp'); if (!b || b.disabled) return;
-      const k = b.dataset.k; if (!(E().bag[k] > 0)) { const it = I[k]; if (E().fish < it.price) return; E().fish -= it.price; PP.econ.give(k, 1); }
+      const k = b.dataset.k;
       PP.hud && PP.hud.close(); cmd('plant', i, k);
     });
     if (PP.hud) PP.hud.pop(el, { x, y });
     popCheck();
   }
-  function cmd(a, b, c) { if (a === 'plant') { const p = mainP(); if (p) { p.interrupt(true); PP.fpAllow = true; try { p.run('isleSow', A.isleSow, +b, c); } finally { PP.fpAllow = false; } p._byYou = true; p._stayUntil = performance.now() + 25000; } else if (PP.econ.plant(+b, c)) PP.ui.toast('种下了'); } }
+  function cmd(a,b,c) {
+    if(a!=='plant')return;
+    const site=PP.COUNTRY.sites(destId()).find(s=>s.kind==='plot' && s.i===+b);
+    if(!site || !fp)return questGo('plant');
+    countryUse(countryTarget(site.pk),null,null,c);
+  }
   // 兼容老接口：setInside('house') = 进起居室；false = 回到外面
   function setInside(v) {  if (v === 'house' || v === true) setFocus('living', true); else if (v === 'gh') setCut(1); else if (typeof v === 'number') setCut(v); else setCut(null); }
 
@@ -3140,35 +4096,6 @@
   A.isleWait = function* () { const p = this; p.anim = 'idle'; p.look = [0, 1]; if (Math.random() < 0.3) p.think(U.pick(['heart', 'note']), 1.2); yield U.rand(2.5, 4); };
   A.isleGo = function* (u, v, lv) { const p = this; yield* walkTo(p, u, v, null, lv == null ? 1 : lv); p.anim = 'idle'; p.look = [0, 1]; if (Math.random() < 0.3) p.think(U.pick(['heart', 'note', 'sparkle']), 1.2); yield U.rand(2, 4); };
   A.isleOut = function* () { const p = this; p.anim = 'idle'; p.eyes = 'happy'; p.jolt(0, -3); yield 0.4; yield* walkTo(p, HALL_OUT.u + U.rand(-2, 3), HALL_OUT.v + U.rand(1, 4)); p.eyes = 'open'; };
-  const plotStand = (i) => F.plotStand(i);
-  /* 去菜地：第一人称时站在菜地任意一边、够得着就行（不用走到固定的那个位置） */
-  function nearPlot(u, v, i) { const [cu, cv] = F.plotC(i); return Math.hypot(u - cu, v - cv) < PS * 0.72 + 2.4; }
-  function* goPlot(p, i) {
-    if (fp && fp.p === p) { if (!nearPlot(fp.q.u, fp.q.v, i)) { PP.ui.toast('离菜地远了点，走到菜地边上再用', 1.4); return false; } return true; }
-    const [su, sv] = plotStand(i); return yield* walkTo(p, su, sv);
-  }
-  const plotC = (i) => F.plotC(i);
-  A.isleWater = function* (i) {
-    const p = this, [su, sv] = plotStand(i), [cu, cv, cz] = plotC(i);
-    p.tool = { k: 'can', t0: performance.now() }; if (!(yield* goPlot(p, i))) { p.tool = null; if (!fp) stuck(p); return; } face(p, cu, cv - 2); p.anim = 'idle'; p.eyes = 'happy'; yield 0.2;
-    p.tool = { k: 'can', t0: performance.now(), pour: true };
-    for (let k = 0; k < 14; k++) { fxAt(cu + U.rand(-1.2, 1.2), cv + U.rand(-1.2, 1.2), cz + 4.5, { vy: 46, icon: 'drop', life: 0.45 }); if (k % 4 === 0) p.jolt(0, 1); yield 0.11; }
-    if (PP.econ.waterPlot(i)) p.think('heart', 1); p.tool = null; p.jolt(0, -2); yield 0.5;
-  };
-  A.isleSow = function* (i, seed) {
-    const p = this, [su, sv] = plotStand(i), [cu, cv, cz] = plotC(i);
-    if (!(yield* goPlot(p, i))) { if (!fp) stuck(p); return; } face(p, cu, cv - 2); p.anim = 'eat';
-    for (let k = 0; k < 4; k++) { p.jolt(k % 2 ? 1.5 : -1.5, 1); fxAt(cu + U.rand(-1, 1), cv + 0.6, cz + 1, { vx: U.rand(-30, 30), vy: -50, icon: 'leaf', life: 0.4 }); yield 0.22; }
-    if (PP.econ.plant(i, seed)) { for (let k = 0; k < 5; k++) fxAt(cu + U.rand(-1, 1), cv + U.rand(-1, 1), cz + 3, { vy: 30, icon: 'sparkle', life: 0.5 }); PP.ui.toast(`种下了${PP.econ.ITEMS[seed].name.replace('种子', '').replace('球茎', '')}`); }
-    p.anim = 'idle'; p.jolt(0, 2); yield 0.3; p.jolt(0, 2); yield 0.3;
-    yield* A.isleWater.call(p, i);
-  };
-  A.isleHarvest = function* (i) {
-    const p = this, [su, sv] = plotStand(i), [cu, cv, cz] = plotC(i), inf = PP.econ.plotInfo(i), col = inf && CROP_COL[inf.crop];
-    p.tool = { k: 'basket', t0: performance.now(), col }; if (!(yield* goPlot(p, i))) { p.tool = null; if (!fp) stuck(p); return; } face(p, cu, cv - 2);
-    for (let k = 0; k < 3; k++) { p.anim = 'eat'; p.jolt(k % 2 ? 2 : -2, 1.5); yield 0.28; p.anim = 'idle'; p.jolt(0, -2.5); fxAt(cu + (k - 1), cv, cz + 3, { vy: -70, vx: (p.x - scrU(cu, cv)) * 1.5, icon: 'sparkle', life: 0.5 }); yield 0.22; }
-    PP.econ.harvest(i); fort().fuel = Math.min(100, fort().fuel + 4); p.tool.full = true; p.anim = 'jump'; p.jolt(0, -4); p.eyes = 'happy'; p.think('heart', 1.4); yield 0.5; p.anim = 'idle'; yield 0.9; p.tool = null;
-  };
   A.isleMail = function* () { const p = this; if (!(yield* walkTo(p, ...F.mailStand()))) { stuck(p); return; } face(p, MAILB.u, MAILB.v); p.anim = 'jump'; p.jolt(0, -3); yield 0.35; p.anim = 'idle'; p.think('excl', 1.5); yield 1; if (PP.econ.unread()) say(p, '信箱里有信哦～', 3); yield 1.5; };
   A.isleDrink = function* () { const p = this; if (!(yield* walkTo(p, ...F.tapStand()))) { stuck(p); return; } face(p, TAP.u, TAP.v); p.anim = 'idle'; p.jolt(0, -2); yield 0.3; p.anim = 'eat'; for (let k = 0; k < 6; k++) { fxAt(TAP.u, TAP.v - 0.9, 3, { vy: 30, icon: 'drop', life: 0.3 }); yield 0.3; } p.n.thirst = 100; gain(p, '不渴了'); p.anim = 'idle'; p.eyes = 'happy'; p.think('heart', 1); yield 1; p.eyes = 'open'; };
   A.isleFish = function* () {
@@ -3200,14 +4127,6 @@
     p.interrupt(true); p.fishing = null; p.tool = null;
     p.run('isleCookDish', function* () { if (!(yield* walkTo(p, pr.at[0], pr.at[1], null, pr.at[2]))) { stuck(p); return; } face(p, pr.at[0], 0); yield* cookJiggle(p); say(p, `「${name}」做好啦！`, 2.5); p.eyes = 'happy'; yield 1.2; p.eyes = 'open'; });
   }
-  A.isleHive = function* () {
-    const p = this, d = day(), [hu, hv] = HIVES[0], hs = F.hiveStand(); if (!(yield* walkTo(p, hs[0], hs[1], null, 2))) { stuck(p); return; } face(p, hu, hv);
-    beeBoost = performance.now(); p.eyes = 'wide'; yield 0.6;
-    for (let k = 0; k < 4; k++) { p.jolt(k % 2 ? 2 : -2, 0); yield 0.3; }
-    if (!d.honey) { d.honey = 1; PP.econ.give('honeyjar', 1); p.anim = 'jump'; p.jolt(0, -4); say(p, ['一罐金黄的蜂蜜！', '好香好甜'], 2.2); if (PP.quest) PP.quest.on('honey'); yield 0.5; p.anim = 'idle'; }
-    else { say(p, ['蜜蜂还在酿，明天再来', '嗡嗡嗡……先不打扰它们'], 2.2); }
-    p.eyes = 'happy'; yield 1; p.eyes = 'open';
-  };
   A.isleBedSleep = function* (pr) {
     const p = this;
     p.eyes = 'sleepy'; say(p, ['困了……', '要睡觉觉了', '呼——好困'], 1.6); p.anim = 'idle'; yield 1;
@@ -3289,7 +4208,11 @@
     else if (k === 'tele') { p.look = [0, -1]; p.anim = 'sit'; const fx = wfx(); yield 1.5; say(p, night() ? ['看到好多星星！', '那颗最亮的是什么星？', '月亮好圆'] : fx.rain ? ['云好厚……'] : ['看到远处的热气球了', '那边的云像一条鱼', '天好蓝']); p.n.fun = Math.min(100, p.n.fun + 10); yield 2.5; }
     else if (k === 'helm') { face(p, ...(F.RM.cockpit ? F.RM.cockpit.c : [12, 18])); p.anim = 'idle'; for (let i = 0; i < 6; i++) { p.jolt(i % 2 ? 2 : -2, 0); yield 0.35; } const pw = power(); say(p, wfx().rain > 0.3 ? ['帆收起一半，雨天慢慢飘', '往云少的地方转一点舵'] : ['风正好，帆鼓起来了！', '往那片云的方向转一点', '慢慢飘～']); p.n.fun = Math.min(100, p.n.fun + 10); yield 2; }
     else if (k === 'pump') { face(p, 37, 4); p.look = [0, -1]; yield 1.4; const wet = wfx().rain > 0.3; say(p, wet ? ['下雨了，屋顶的水槽在往水塔里灌水', '水塔满满的'] : ['水泵咕嘟咕嘟，把池子的水抽上去烧', '水塔的水是雨水和云里的雾接来的']); yield 2.4; }
-    else if (k === 'nest') { face(p, NEST.u, NEST.v); p.anim = 'eat'; yield 0.6; if (eggOut()) { fort().egg = today(); dirty(); PP.econ.give('henegg', 1); p.tool = { k: 'egg', t0: performance.now() }; p.anim = 'jump'; p.jolt(0, -3); say(p, ['鸟巢里有个蛋！', '野鸟留下一个蛋～'], 2); if (PP.quest) PP.quest.on('egg'); yield 1.2; p.tool = null; } else { say(p, ['今天的蛋已经捡过了', '小鸟飞走了'], 2); yield 1; } p.anim = 'idle'; }
+    else if (k === 'nest') {
+      face(p,NEST.u,NEST.v); p.anim='sit'; p.eyes='happy'; yield .65;
+      say(p, night() ? '嘘，雏鸟们睡着了。' : ['小家伙正试着张开翅膀。','听，巢里有细细的啾啾声。'],2.3);
+      yield 1.8; p.eyes='open';p.anim='idle';
+    }
     else if (k === 'pot' || k === 'valve') { p.tool = { k: 'can', t0: performance.now(), pour: true }; for (let i = 0; i < 6; i++) { PP.fx({ x: p.x + p.facing * 14 * S2(), y: p.y - 12 * S2(), vy: 30, icon: 'drop', life: 0.4, s: 1 }); yield 0.25; } p.tool = null; if (k === 'pot' && pr.i != null && PP.LIFE) { const f = PP.LIFE.potInfo(pr.i); if (f && !f.wet) { PP.LIFE.potWater(pr.i); dirty(); gain(p, '浇好水了'); } else if (f && f.stage === 2 && !f.pol) { PP.LIFE.potPollinate(pr.i); gain(p, '授粉了'); } } p.think('flower', 1.4); yield 0.8; }
     else if (k === 'sit') { p.anim = 'sit'; p.eyes = 'sleepy'; p.think(U.pick(['book', 'note', 'heart']), 2.5); yield U.rand(5, 9); p.n.energy = Math.min(100, p.n.energy + 15); gain(p, '+体力'); p.eyes = 'open'; }
     else if (k === 'piano') { p.anim = 'sit'; for (let i = 0; i < 10; i++) { PP.fx({ x: p.x + U.rand(-10, 10), y: p.y - 24 * S2(), vy: -24, icon: 'note', life: 1, s: 1 }); p.jolt(0, i % 2 ? -1 : 1); yield 0.4; } p.n.fun = Math.min(100, p.n.fun + 15); gain(p, '+心情'); }
@@ -3323,13 +4246,7 @@
   function chore(p, wet) {
     const e = E(), PR = props(), mine = (k) => G.pets.some((o) => o !== p && o._chore === k && o.action && o.action !== 'fp');
     const free = (k) => !mine(k), out = [];
-    PLOTS.forEach((_, i) => { const inf = PP.econ.plotInfo(i), k = 'plot' + i; if (!free(k)) return;
-      if (inf && inf.stage === 3) out.push([3, { key: k, name: 'isleHarvest', fn: A.isleHarvest, args: [i] }]);
-      else if (inf && !wet && (e.farm[i].water || 0) < 2) out.push([1.6, { key: k, name: 'isleWater', fn: A.isleWater, args: [i] }]);
-      else if (!inf) { const seed = Object.keys(e.bag).find((id) => e.bag[id] > 0 && PP.econ.ITEMS[id] && PP.econ.ITEMS[id].kind === 'seed'); if (seed) out.push([1.4, { key: k, name: 'isleSow', fn: A.isleSow, args: [i, seed] }]); } });
     if (fort().fuel < 45 && free('wood')) out.push([1.5, { key: 'wood', name: 'isleStoke', fn: A.isleStoke, args: [] }]);
-    if (eggOut() && free('nest')) { const pr = PR.find((x) => x.do === 'nest'); if (pr) out.push([1.2, { key: 'nest', name: 'isleUse', fn: A.isleUse, args: [pr] }]); }
-    if (!day().honey && free('hive') && !wet) out.push([1, { key: 'hive', name: 'isleHive', fn: A.isleHive, args: [] }]);
     if (free('fish') && !G.pets.some((o) => o !== p && (o.action === 'isleFish' || o.fishing)) && (day().fish || 0) < 6) out.push([0.5, { key: 'fish', name: 'isleFish', fn: A.isleFish, args: [] }]);
     { const pr = PR.find((x) => x.do === 'cookp'); if (pr && free('cook') && (day().cook || 0) < 4) out.push([0.4, { key: 'cook', name: 'isleUse', fn: A.isleUse, args: [pr] }]); }
     if (!out.length) return null;
@@ -3375,18 +4292,16 @@
       const roam = (lv) => { const cs = cellList().filter((c) => lv == null || c[4] === lv); if (!cs.length) return false; const c = U.pick(cs); return R('isleGo', A.isleGo, c[2], c[3], c[4]); };
       if (p.n.energy < 35 || (night() && p.n.energy < 70 && Math.random() < 0.2)) return R('isleSleep', A.isleSleep); // 晚上也不是一到天黑就全去睡：累了才睡，各睡各的地方
       if (fort().fuel < 15 && Math.random() < 0.35) return R('isleStoke', A.isleStoke);
-      /* 家务：浮岛里有活就先干活（收菜、种菜、浇水、添柴、捡蛋、收蜂蜜、钓鱼、做饭），几只分着干，不抢同一块地 */
+      /* 家务：浮岛里有活就先干活（添柴、钓鱼、做饭），伙伴们分着干 */
       { const ch = chore(p, wet); if (ch && Math.random() < 0.8) { p._chore = ch.key; return R(ch.name, ch.fn, ...ch.args); } }
       if (wet && !indoor && Math.random() < 0.6) return R('isleHouse', A.isleHouse, U.pick(['house', 'house', 'gh']));
       if (!wet) {
-        const grow = PLOTS.map((_, i) => i).filter((i) => { const inf = PP.econ.plotInfo(i); return inf && inf.stage < 3 && (e.farm[i].water || 0) < 3; });
-        if (grow.length && !fx.rain && Math.random() < 0.25) return R('isleWater', A.isleWater, U.pick(grow));
         if (PP.econ.unread() && Math.random() < 0.2) return R('isleMail', A.isleMail);
         if (p.n.thirst < 60 && Math.random() < 0.5) return R('isleDrink', A.isleDrink);
         const sl = (e.isleDeco || []).map((id, i) => ({ id, i, u: SLOTS[i] && SLOTS[i][0], v: SLOTS[i] && SLOTS[i][1] })).filter((s) => ['bench', 'swing', 'hay'].includes(s.id));
         if (sl.length && Math.random() < 0.15) return R('isleSit', A.isleSit, U.pick(sl));
         if (Math.random() < 0.08 && !G.pets.some((o) => o !== p && (o.action === 'isleFish' || o.fishing))) return R('isleFish', A.isleFish); // 池边一次只坐一只，别都挤到蓄水池去
-        if (eggOut() && Math.random() < 0.1) return R('isleUse', A.isleUse, PR.find((x) => x.do === 'nest'));
+        if (!night() && Math.random() < 0.04 && PR.some(x=>x.do==='nest')) return R('isleUse', A.isleUse, PR.find((x) => x.do === 'nest'));
       }
       if (p.n.thirst < 50 && Math.random() < 0.5) return R('isleUse', A.isleUse, PR.find((x) => x.do === 'drink'));
       if (use(PR.filter((x) => !['stoke', 'wood', 'sleep', 'nest', 'pot', 'valve'].includes(x.do)), wet ? 0.6 : 0.4)) return true;
@@ -3399,7 +4314,7 @@
   function dirty() { dirtyK++; propKey = ''; }
   setInterval(() => { if (PP.started && G.save) sync(); if (G.isle) for (const p of G.pets) if (p.action === 'sleep' && !p._bedSleep && !p.held && !p.d.trip) { p.interrupt(true); p.run('sleep', A.sleep); } }, 1500);
   const doorX = () => { if (!L) layout(); return scrU(HALL_OUT.u - 1, HALL_OUT.v - 1); };
-  function furnAdd(f) { const e = E(), L0 = FURN.layout(e); if (!FURN.D[f] || L0.some((q) => q.f === f)) return false; const q = fFree({ f, u: 0, v: 0, r: 0, room: 'living' }, -1) || fFree({ f, u: 0, v: 0, r: 0, room: 'bedroom' }, -1); if (!q) return false; L0.push(q); fChanged(); return true; }
+  function furnAdd(f) { const e = E(), L0 = FURN.layout(e); if (!FURN.D[f] || L0.some((q) => q.f === f)) return false; if (L0.length>=FURN.MAXN || !['living','bedroom'].some(room=>placeReach(e,{f,u:0,v:0,r:0,room}))) return false; fChanged(); return true; }
   const insideV = () => (cut == null ? false : focus === 'living' ? 'house' : 'in'); // 「小屋」视图 = 起居室的详细视图
   // 测试用：直接推着第一人称跑几帧、叫它自己走到某个地方
   const fpDebug = { A: () => A, cpu: () => scene().cpu, fok: (it) => [fOK(it, -1), fOK.why],  reach: (rid) => reachOK(rid), rbox, placeWall: (it) => placeWall(E(), it), warmSt: () => ({ on: !!warm.on, vox: !!vox, voxT: voxB && voxB.t, nav: !!navC, navB: navB && navB.lv + ":" + navB.j }), tick: (dt) => fp && fpTick(dt), surf, blocked, cam: () => fp && fpCam(),
@@ -3411,29 +4326,30 @@
     rebuild: () => { vox = null; voxB = null; navC = null; navB = null; const t0 = performance.now(); voxels(); const t1 = performance.now(); return [Math.round(t1 - t0)]; },
     col: (u, v, z0, z1) => { const V = voxels(), o = []; for (let z = z0; z <= z1; z += VZ) if (vAt(V, u, v, z + 0.01)) o.push(+z.toFixed(2)); return o; },
     // 画一帧，数一数“什么都没画到”（透出去）的像素占多少
-    holes: () => { if (!fp) return -1; fp._cam = null; fp.last = performance.now(); const s0 = scene(); lastScenes = castleScenes(s0.gpu, dynMesh); lastLO = lightOpts(); const cv = g3.draw(lastScenes, fpOpts()); if (!cv) return -1; const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.drawImage(cv, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] < 10) n++; return n / (d.length / 16); },
+    holes: () => { if (!fp) return -1; fp._cam = null; fp.last = performance.now(); const s0 = scene(); lastScenes = castleScenes(s0.gpu, dynMesh); lastLO = lightOpts(); const cv = g3.draw(lastScenes, fpOpts({horizon:null})); if (!cv) return -1; const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.drawImage(cv, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] < 10) n++; return n / (d.length / 16); },
     nav: () => nav(), navFree, go: (u, v, lv) => { if (!fp) return false; const pts = fpPlan(fp.q, u, v, lv); if (!pts || !pts.length) return false; fp.auto = { pts, i: 0 }; return true; } };
   /* 委托里的「带我去」：进浮岛，主角自己走过去做 */
   function questGo(k) {
     const run = () => {
+      if(k==='coffee')return coffeeShortcut();
+      const destination=({plant:'garden',water:'garden',harvest:'garden',honey:'orchard',egg:'pasture'})[k];
+      if(destination)return depart(destination,k);
+      if(destId())travel(null);
       const P = props(), pr = (d) => P.find((q) => q.do === d);
-      if (k === 'fish') return click({ k: 'fish' });
-      if (k === 'honey') return click({ k: 'hive' });
-      if (k === 'egg' && pr('nest')) return click({ k: 'prop', pr: pr('nest') });
-      if (k === 'cook' && pr('cookp')) return click({ k: 'prop', pr: pr('cookp') });
-      if (k === 'water' || k === 'harvest') {
-        const inf = PLOTS.map((_, i) => PP.econ.plotInfo(i));
-        let i = k === 'harvest' ? inf.findIndex((x) => x && x.stage === 3) : -1;
-        if (i < 0) i = inf.findIndex((x, j) => x && x.stage < 3 && (E().farm[j].water || 0) < 3);
-        if (i >= 0) return click({ k: 'plot', i });
-        const empty = inf.findIndex((x) => !x);
-        if (empty >= 0) { PP.ui.toast(k === 'harvest' ? '菜还没种：先选一种种子种下，长好了再来收' : '先种点东西，才能浇水', 4); return seedPicker(empty, G.W / 2, G.H / 2); }
-        PP.ui.toast('菜地都种满了，等它们长一会儿', 3); return;
+      if(k==='glass'){
+        const pot=pr('pot');
+        if(!pot)return;
+        if(fp){fp.mapGoal={u:pot.at[0],v:pot.at[1],lv:pot.at[2],id:null};}
+        else click({k:'prop',pr:pot});
+        return;
       }
+      if (k === 'fish') return click({ k: 'fish' });
+      if (k === 'cook' && pr('cookp')) return click({ k: 'prop', pr: pr('cookp') });
     };
-    if (!G.isle) { PP.setView && PP.setView('isle'); setTimeout(run, 1400); } else run();
+    if(!G.isle){PP.setView('isle');sync();}
+    run();
   }
-  Object.assign(fpDebug, { portalFrame, portalLocal, doorWalk, portalStatus: () => ({id:portalOther&&portalOther.id, ready:!!(portalOther&&portalOther.ready), error:portalOther&&portalOther.error, cached:(meshes.main?1:0)+(portalOther?1:0)}), waterAt, bodyHits, shoreAt, dive: () => pondDive(), out: () => pondOut(), shrine: () => shrinePop(300, 200), liftGo: (lv) => liftGo(lv), glide: () => fpGlideKey(), hot: () => (fp ? hotFromId(fpPick(L.vw / 2, L.vh / 2)) : null), use: () => fpUse(null), relicGet: (i) => relicGet(F.RELICS[i]), props: () => props(), fish: () => fpFish(), doorPush: (h) => doorPush(h), globeNext: () => globeNext(), lever: () => leverPull(), workshop: () => workshopPop(300, 200), fishState: () => fp && fp.fish, fishTick: (t) => fishTick(t) }); // 试玩脚本用
+  Object.assign(fpDebug, { fpRange, hotFromId, portalFrame, portalLocal, doorWalk, portalStatus: () => ({id:portalOther&&portalOther.id, ready:!!(portalOther&&portalOther.ready), error:portalOther?.error,background:portalOther?.background,fallback:portalOther?.fallback,cached:(meshes.main?1:0)+(portalOther?1:0)}), waterAt, bodyHits, shoreAt, dive: () => pondDive(), out: () => pondOut(), shrine: () => shrinePop(300, 200), liftGo: (lv) => liftGo(lv), glide: () => fpGlideKey(), hot: () => (fp ? hotFromId(fpPick(L.vw / 2, L.vh / 2)) : null), use: () => fpUse(null), relicGet: (i) => relicGet(F.RELICS[i]), props: () => props(), fish: () => fpFish(), doorPush: (h) => doorPush(h), globeNext: () => globeNext(), lever: () => leverPull(), workshop: () => workshopPop(300, 200), fishState: () => fp && fp.fish, fishTick: (t) => fishTick(t) }); // 试玩脚本用
   Object.assign(fpDebug,{hotFromId,mapState:()=>bigMap,mapToggle:toggleMap,mapClick,mapRender:(ctx,w,h)=>bigMap?drawMapPanel(ctx,0,0,w,h):drawMap(ctx,16,16,184,184,chartLevel(),false)});
   PP.isle = { aquaCollision, gatePop, travel, dest: () => destId(), questGo, fpDebug, fpStart, fpStop, fpOn: () => !!fp, looking: lookOn, fpState: () => fp, camChanged, setFocus, focus: () => focus, neighbours, cookAnim, furnEdit, furnAdd, furnEditing: () => fedit, resetCam, props, doorX, floorY, sync, layout, groundY, zone, renderBack, renderFront, hot, click, down, cmd, dirty, inside: insideV, setInside, setCut, cut: () => cut, rect: () => L, scale: () => (L ? L.u : zoomOf()) * 0.34 * F.FS, zoom: () => (L ? L.u : zoomOf()), setSize, setZoom, resetPos, setMirror, mirror: mir, SIZES, Z0, safeB, SLOT_NAME, seedPicker, pressing: () => !!press, uvOf, walking: (p) => !!p.iw, step, gotoX, cells: cellList, areas: { fort: AREA }, free: (u, v, lv) => free(area(), u, v, lv), fort, power };
 })();

@@ -293,7 +293,8 @@
     const B = (on, attrs, txt, tip) => `<button class="small ${on ? 'on' : ''}" ${attrs} title="${tip || ''}">${txt}</button>`;
     pop = $(`<div class="orb-pop view-pop">
       <div class="vrow"><span>极简</span>${mac ? B(v === 'top', 'data-v="top"', '桌面边缘', '主角在桌面边缘活动，避开程序坞') : B(v === 'top', 'data-v="top"', '任务栏上', '主角在任务栏上面溜达，别的都收起来') + B(v === 'in', 'data-v="in"', '任务栏中', '主角住进任务栏里：只待在没有图标的空白处，点击都穿透给任务栏')}</div>
-      <div class="vrow"><span>场景</span>${B(v === 'house', 'data-v="house"', '小屋', '只看起居室：镜头推近，像以前的小屋')}${B(v === 'isle', 'data-v="isle"', '浮岛', '上帝视角：整座浮岛能转能剖开，进每个房间，种地、钓鱼')}${B(false, 'data-fp="1"', '第一人称', '用主角的眼睛在浮岛里走：方向键走，鼠标拖动转头，E 互动')}</div>
+      <div class="vrow"><span>场景</span>${B(v === 'house', 'data-v="house"', '小屋', '只看起居室：镜头推近，像以前的小屋')}${B(v === 'isle', 'data-v="isle"', '浮岛', '上帝视角：整座浮岛能转能剖开，进每个房间，布置、钓鱼')}${B(false, 'data-fp="1"', '第一人称', '用主角的眼睛在浮岛里走：方向键走，鼠标拖动转头，E 互动')}</div>
+      <div class="vrow"><span>出门</span>${B(false,'data-routes="1"','传送门','田园生活、山海风光、奇境探索')}<span class="hint">田园生活 · 山海风光 · 奇境探索</span></div>
       ${s.isle && s.mode === 'mini' ? `<div class="vrow"><span>浮岛大小</span><button class="small" data-izo="-1" title="缩小">－</button>${[[1, '小'], [2, '中'], [3, '大']].map(([z, n]) => B(Math.abs((s.isleZ || PP.isle.Z0) - PP.isle.SIZES[z]) < 0.05, `data-isz="${z}"`, n)).join('')}<button class="small" data-izo="1" title="放大">＋</button><button class="small" data-ipos="1" title="拖动浮岛可以放到任何地方">放回右下角</button></div><div class="vrow"><span>朝向</span>${B(!s.isleMirror, 'data-imir="0"', '朝左', '放在屏幕右边时用')}${B(!!s.isleMirror, 'data-imir="1"', '朝右（镜像）', '放在屏幕左边时用')}<button class="small" data-icam="1" title="回到默认的斜上方视角">回到默认视角</button></div><div class="hint">滚轮缩放；按住按住 Ctrl + 左键拖动转视角；按住浮岛拖动可以挪位置</div>` : ''}
       ${v === 'band' ? `<div class="hint">在风景上滚滚轮可以放大缩小</div>` : ''}
       ${v === 'in' ? `<div class="vrow"><span>住在</span>${B(s.barSide !== 'right', 'data-side="left"', '左边')}${B(s.barSide === 'right', 'data-side="right"', '右边')}</div>` : ''}</div>`);
@@ -302,6 +303,7 @@
       const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset;
       if (d.v) { hidePop(); setView(d.v); return; }
+      if (d.routes) { hidePop(); PP.isle.gatePop(); return; }
       if (d.fp) { hidePop(); if (curView() !== 'isle') setView('isle'); setTimeout(() => PP.isle.fpStart(), 200); return; }
       if (d.side) { hidePop(); S().barSide = d.side; PP.save.soon(); for (const p of G.pets) { const [a, c] = barZone(); p.x = U.clamp(p.x, a, c); } return; }
       if (d.isz) { PP.isle.setSize(+d.isz); showPop(); return; }
@@ -741,6 +743,6 @@
 
   PP.modes = {
     init() { applyMenuScale(); buildHud(); window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePop(); }); setInterval(barTick, 50); setInterval(menuWatch, 300); setFullFlag(); },
-    drawOrb, hideBar, placeOrb, showMap: () => { /* 0.42：去别的地方都从浮岛的传送门过去 */ if (!G.isle) PP.setView('isle'); setTimeout(() => PP.ui.toast('去别的地方：走到浮岛西北边的传送门之岛，点地球转到想去的地方（或拉一下旁边的拉杆随便去），再推开门走进去', 4), G.isle ? 0 : 600); },
+    drawOrb, hideBar, placeOrb, showMap: () => PP.isle.gatePop(),
   };
 })();

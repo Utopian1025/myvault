@@ -14,9 +14,9 @@
     biscuit: { kind: 'snack', name: '小饼干', price: 3, icon: 'bread', xp: 20, aff: 1, hunger: 30, desc: '香香脆脆，+20 经验' },
     jerky: { kind: 'snack', name: '肉干', price: 5, icon: 'meat', xp: 35, aff: 1.5, hunger: 40, desc: '嚼劲十足，+35 经验' },
     tuna: { kind: 'snack', name: '鱼罐头', price: 8, icon: 'fish', xp: 60, aff: 2, hunger: 60, desc: '大餐！+60 经验' },
-    henegg: { kind: 'snack', name: '鸡蛋', icon: 'egg', xp: 15, aff: 1, hunger: 25, desc: '屋顶鸟巢里捡的，热乎乎，+15 经验' },
-    honeyjar: { kind: 'snack', name: '一罐蜂蜜', icon: 'drop', xp: 45, aff: 2, hunger: 20, thirst: 40, desc: '自己岛上的蜂蜜，+45 经验' },
-    apple: { kind: 'snack', name: '苹果', icon: 'apple', xp: 12, aff: 1, hunger: 20, thirst: 10, desc: '老橡树上摇下来的（？），+12 经验' },
+    henegg: { kind: 'snack', name: '鸡蛋', icon: 'egg', xp: 15, aff: 1, hunger: 25, desc: '从向阳牧场鸡窝里捡的，热乎乎，+15 经验' },
+    honeyjar: { kind: 'snack', name: '一罐蜂蜜', icon: 'drop', xp: 45, aff: 2, hunger: 20, thirst: 40, desc: '花蜜果园的蜂蜜，+45 经验' },
+    apple: { kind: 'snack', name: '苹果', icon: 'apple', xp: 12, aff: 1, hunger: 20, thirst: 10, desc: '果园的苹果，+12 经验' },
     honey: { kind: 'snack', name: '蜂蜜水', price: 4, icon: 'drop', xp: 25, aff: 1, thirst: 60, desc: '甜甜的，解渴，+25 经验' },
     cake: { kind: 'snack', name: '小蛋糕', price: 20, icon: 'cake', xp: 150, aff: 5, hunger: 50, desc: '特别的日子吃，+150 经验，好感大涨' },
 
@@ -57,7 +57,7 @@
     bench: { kind: 'deco', name: '木长椅', price: 15, icon: 'friend', desc: '浮岛上：会坐上去发呆' },
     swing: { kind: 'deco', name: '木秋千', price: 30, icon: 'heart', desc: '浮岛上：会去荡秋千' },
     lampPost: { kind: 'deco', name: '小路灯', price: 12, icon: 'sun', desc: '浮岛上：晚上亮灯' },
-    scarecrow: { kind: 'deco', name: '稻草人', price: 10, icon: 'hay', desc: '浮岛上：守着菜地' },
+    scarecrow: { kind: 'deco', name: '稻草人', price: 10, icon: 'hay', desc: '手作摆件，可放在花园里' },
     hay: { kind: 'deco', name: '干草垛', price: 6, icon: 'hay', desc: '浮岛上：可以趴上面晒太阳' },
     lantern: { kind: 'deco', name: '南瓜灯', price: 8, icon: 'melon', desc: '浮岛上：秋天的味道' },
     flowers: { kind: 'deco', name: '花坛', price: 8, icon: 'flower', desc: '浮岛上：一圈小花' },
@@ -202,7 +202,7 @@
   };
   // 用零食 / 收成喂
   function feedItem(p, id) {
-    const it = ITEMS[id]; if (!it || !has(id) || !p) return false;
+    const it = ITEMS[id]; if (!it || it.coffee || !has(id) || !p) return false;
     give(id, -1);
     if (it.hunger) p.n.hunger = Math.min(100, p.n.hunger + it.hunger);
     if (it.thirst) p.n.thirst = Math.min(100, p.n.thirst + it.thirst);
@@ -337,7 +337,7 @@
     return out;
   }
 
-  // ---------- 种地（小岛上的菜地） ----------
+  // ---------- 种地（四季菜园） ----------
   function plant(i, seedId) {
     const e = E(), it = ITEMS[seedId]; if (!it || it.kind !== 'seed' || !has(seedId) || e.farm[i]) return false;
     give(seedId, -1);
@@ -430,7 +430,7 @@
     if (tab === 'bag') {
       const ids = Object.keys(e.bag).filter((k) => e.bag[k] > 0 && ITEMS[k]);
       h += (p ? lvBar(p) : '') + petPick(p && p.d.id);
-      h += ids.length ? `<div class="grid items">${ids.map((k) => { const it = ITEMS[k]; const acts = it.kind === 'snack' || it.kind === 'crop' || it.kind === 'dish' ? `<button class="small" data-feed="${k}">喂${p ? esc(p.name) : ''}</button>` : it.kind === 'seed' || it.kind === 'rseed' ? `<button class="small" data-goisle="1">去种</button>` : it.kind === 'egg' ? `<button class="small" data-incub="1" ${e.incub ? 'disabled' : ''}>孵蛋</button>` : ''; return `<div class="cell">${it.pic && PP.CRAFT ? `<img class="bico" src="${PP.CRAFT.iconURL(k)}">` : `<i data-ico="${it.icon}"></i>`}<b>${esc(it.name)} ×${e.bag[k]}</b><small>${esc(it.desc || '')}</small><div>${acts}${it.sell ? `<button class="small" data-sell="${k}">卖 ${it.sell}</button>` : ''}</div></div>`; }).join('')}</div>` : '<p class="muted">背包空空的。去商店逛逛，或者派伙伴去探险。</p><div class="row"><button class="small" data-tab="shop">去商店看看</button><button class="small" data-tab="trip">去探险</button></div>';
+      h += ids.length ? `<div class="grid items">${ids.map((k) => { const it = ITEMS[k]; const acts = it.kind === 'snack' || it.kind === 'crop' || it.kind === 'dish' ? `<button class="small" data-feed="${k}">喂${p ? esc(p.name) : ''}</button>` : it.kind === 'seed' || it.kind === 'rseed' ? `<button class="small" data-goisle="${it.kind==='seed'?'garden':'glass'}">${it.kind==='seed'?'去菜园':'去花房'}</button>` : it.kind === 'egg' ? `<button class="small" data-incub="1" ${e.incub ? 'disabled' : ''}>孵蛋</button>` : ''; return `<div class="cell">${it.pic && PP.CRAFT ? `<img class="bico" src="${PP.CRAFT.iconURL(k)}">` : `<i data-ico="${it.icon}"></i>`}<b>${esc(it.name)} ×${e.bag[k]}</b><small>${esc(it.desc || '')}</small><div>${acts}${it.sell ? `<button class="small" data-sell="${k}">卖 ${it.sell}</button>` : ''}</div></div>`; }).join('')}</div>` : '<p class="muted">背包空空的。去商店逛逛，或者派伙伴去探险。</p><div class="row"><button class="small" data-tab="shop">去商店看看</button><button class="small" data-tab="trip">去探险</button></div>';
       if (e.incub) h += `<p class="good">神秘蛋孵化中：还有 ${fmtLeft(e.incub.end - Date.now())}</p>`;
       const hats = Object.keys(e.owned).filter((k) => ITEMS[k] && ITEMS[k].kind === 'hat');
       if (p && hats.length) h += `<div class="sec">装扮 ${esc(p.name)}</div><div class="row">${['', ...hats].map((k) => `<button class="chip ${(p.d.outfit || '') === k ? 'on' : ''}" data-wear="${k}">${k ? esc(ITEMS[k].name) : '不戴'}</button>`).join('')}</div>`;
@@ -522,7 +522,7 @@
       else if (d.furnedit) { PP.ui.closePanel(); PP.setView && PP.setView('house'); setTimeout(() => PP.isle && PP.isle.furnEdit(true), 300); }
       else if (d.room) { E().room[d.room] = d.f || null; PP.isle && PP.isle.dirty(); save(); }
       else if (d.deco != null) { E().isleDeco[+d.deco] = d.f || null; PP.isle && PP.isle.dirty(); save(); }
-      else if (d.goisle) { PP.ui.closePanel(); PP.setMode('isle'); return; }
+      else if (d.goisle) { PP.ui.closePanel(); PP.isle?.questGo(d.goisle==='garden'?'plant':'glass'); return; }
       render();
     });
     render();
