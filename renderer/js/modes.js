@@ -3,6 +3,7 @@
   const PP = (window.PP = window.PP || {});
   const U = PP.U, G = PP.G;
   const api = window.petAPI;
+  const mac = api?.platform === 'darwin';
   const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const S = () => G.save.settings;
@@ -71,6 +72,7 @@
   // 进 / 出任务栏视图：窗口要盖住任务栏那一条
   let barBusy = false;
   async function applyBar() {
+    if (mac) { S().taskbar = false; S().lastMini = 'top'; return; }
     const want = S().mode === 'mini' && !!S().taskbar;
     if (want === !!G.bar || barBusy || !api || !api.setBarMode) { if (want && !api) PP.ui.toast('任务栏视图只在桌面版里有'); return; }
     barBusy = true;
@@ -111,6 +113,7 @@
   PP.curView = curView;
   const isMini = () => { const v = curView(); return v === 'top' || v === 'in'; };
   function setView(v) {
+    if (mac && v === 'in') v = 'top';
     const s = S();
     if (v === 'top' || v === 'in') { s.taskbar = v === 'in'; s.isle = false; if (s.mode === 'mini') PP.setMode('mini', true, true); else PP.setMode('mini', true); s.lastMini = v; }
     else if (v === 'isle' || v === 'house') {
@@ -241,7 +244,7 @@
   function dockBtns() {
     const s = S(), isle = !!G.isle, inside = isle && PP.isle.inside(), n = PP.econ && PP.econ.unread(), p = PP.mainPet && PP.mainPet();
     return [
-      ['mini', '极简：只留主角（任务栏上 / 任务栏中）'],
+      ['mini', mac ? '极简：只留主角，避开程序坞' : '极简：只留主角（任务栏上 / 任务栏中）'],
       ['view', '换一种：小屋 / 浮岛'],
       ['bag', n ? `背包 · 商店（${n} 封新信）` : '背包 · 商店 · 探险'],
       ...(isle ? [[inside ? 'out' : 'home', inside ? '回到外面看整座浮岛' : '进屋（起居室）']] : []),
@@ -289,7 +292,7 @@
     const s = S(), v = curView();
     const B = (on, attrs, txt, tip) => `<button class="small ${on ? 'on' : ''}" ${attrs} title="${tip || ''}">${txt}</button>`;
     pop = $(`<div class="orb-pop view-pop">
-      <div class="vrow"><span>极简</span>${B(v === 'top', 'data-v="top"', '任务栏上', '主角在任务栏上面溜达，别的都收起来')}${B(v === 'in', 'data-v="in"', '任务栏中', '主角住进任务栏里：只待在没有图标的空白处，点击都穿透给任务栏')}</div>
+      <div class="vrow"><span>极简</span>${mac ? B(v === 'top', 'data-v="top"', '桌面边缘', '主角在桌面边缘活动，避开程序坞') : B(v === 'top', 'data-v="top"', '任务栏上', '主角在任务栏上面溜达，别的都收起来') + B(v === 'in', 'data-v="in"', '任务栏中', '主角住进任务栏里：只待在没有图标的空白处，点击都穿透给任务栏')}</div>
       <div class="vrow"><span>场景</span>${B(v === 'house', 'data-v="house"', '小屋', '只看起居室：镜头推近，像以前的小屋')}${B(v === 'isle', 'data-v="isle"', '浮岛', '上帝视角：整座浮岛能转能剖开，进每个房间，种地、钓鱼')}${B(false, 'data-fp="1"', '第一人称', '用主角的眼睛在浮岛里走：方向键走，鼠标拖动转头，E 互动')}</div>
       ${s.isle && s.mode === 'mini' ? `<div class="vrow"><span>浮岛大小</span><button class="small" data-izo="-1" title="缩小">－</button>${[[1, '小'], [2, '中'], [3, '大']].map(([z, n]) => B(Math.abs((s.isleZ || PP.isle.Z0) - PP.isle.SIZES[z]) < 0.05, `data-isz="${z}"`, n)).join('')}<button class="small" data-izo="1" title="放大">＋</button><button class="small" data-ipos="1" title="拖动浮岛可以放到任何地方">放回右下角</button></div><div class="vrow"><span>朝向</span>${B(!s.isleMirror, 'data-imir="0"', '朝左', '放在屏幕右边时用')}${B(!!s.isleMirror, 'data-imir="1"', '朝右（镜像）', '放在屏幕左边时用')}<button class="small" data-icam="1" title="回到默认的斜上方视角">回到默认视角</button></div><div class="hint">滚轮缩放；按住按住 Ctrl + 左键拖动转视角；按住浮岛拖动可以挪位置</div>` : ''}
       ${v === 'band' ? `<div class="hint">在风景上滚滚轮可以放大缩小</div>` : ''}
@@ -547,7 +550,7 @@
     if (miniBar(p)) return [['view', '换到：小屋 / 浮岛'], ['bag', n ? `背包（${n} 封新信）` : '背包 · 商店']];
     return [
       [isPure() ? 'expand' : 'mini', isPure() ? '退出极简（回到刚才的样子）' : '极简：只留主角'],
-      ['view', '视图：任务栏上 / 任务栏中 · 小屋 / 浮岛 / 风景'],
+      ['view', mac ? '视图：桌面边缘 · 小屋 / 浮岛 / 风景' : '视图：任务栏上 / 任务栏中 · 小屋 / 浮岛 / 风景'],
       ['bag', n ? `背包 · 商店（${n} 封新信）` : '背包 · 商店 · 探险'],
       ...(isle ? [[inside ? 'out' : 'home', inside ? '回到外面' : '进屋']] : []),
     ];

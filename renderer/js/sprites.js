@@ -1168,7 +1168,12 @@
     const py = ly < -0.3 ? 0 : 1;
     switch (kind) {
       case 'open':
-        ring(); rect(b, x0 + 1 + px, y0 + 1 + py, 2, 2, C.pupil || K);
+        ring();
+        // 上眼睑投影、深瞳和下缘的琥珀色反光随视线一起移动。
+        rect(b, x0 + 1, y0 + 1, 3, 1, '#ede4e2');
+        rect(b, x0 + 1 + px, y0 + 1 + py, 2, 2, C.pupil || K);
+        b.set(x0 + 2 + px, y0 + 2 + py, C.iris || '#755047');
+        b.set(x0 + 1 + px, y0 + 1 + py, '#fffaf0');
         break;
       case 'wide':
         ring(); b.set(x0 + 2, y0 + 2, K);
@@ -1625,7 +1630,10 @@
     if (!_tmp) _tmp = document.createElement('canvas');
     if (_tmp.width !== buf.w || _tmp.height !== buf.h) { _tmp.width = buf.w; _tmp.height = buf.h; }
     const tctx = _tmp.getContext('2d');
-    const img = tctx.createImageData(buf.w, buf.h);
+    let img = _tmp.pixels;
+    if (!img || img.width !== buf.w || img.height !== buf.h) {
+      img = _tmp.pixels = tctx.createImageData(buf.w, buf.h);
+    } else img.data.fill(0);
     for (let i = 0; i < buf.d.length; i++) {
       const c = buf.d[i];
       if (c == null) continue;
@@ -1664,5 +1672,5 @@
   var HP = { ell, rect, poly, outline, K, OUT, RIM, drawEye, lookX, blobFit, FACES: null };
   const STAND_IDLE = new Set(['lion', 'tiger', 'snowleopard', 'polarbear', 'brownbear', 'zebra', 'antelope', 'deer', 'cow', 'yak', 'alpaca', 'sheep', 'hippo', 'pig', 'capybara']);
   const STAND_WALK = new Set([...STAND_IDLE, 'cat', 'dog', 'fox', 'arcticfox', 'fennec']);
-  PP.SPR = { HUMAN, STAND_IDLE, STAND_WALK, HP, customPal, tone, _h: { outline, outlineSel, sceneRim, ell, rect, poly, flipV, shift, rot90, mirrorX, buried, drawHat }, W, H, PAD, Buf, PAL, drawPet, blit, drawIcon, iconSize, drawItem, itemSize, ICONS };
+  PP.SPR = { HUMAN, STAND_IDLE, STAND_WALK, HP, customPal, tone, _h: { volume, outline, outlineSel, sceneRim, ell, rect, poly, flipV, shift, rot90, mirrorX, buried, drawHat }, W, H, PAD, Buf, PAL, drawPet, blit, drawIcon, iconSize, drawItem, itemSize, ICONS };
 })();

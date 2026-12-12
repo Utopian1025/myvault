@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('petAPI', {
+  platform: process.platform,
   setInteractive: (v) => ipcRenderer.send('set-interactive', !!v),
   focusWin: () => ipcRenderer.send('focus-win'),
   blurWin: () => ipcRenderer.send('blur-win'),

@@ -5,7 +5,8 @@
 // 所有几何都在「手的局部坐标」里：a 往右、b 往上（指尖方向）、c 往前（离开镜头），单位大约是手掌宽 0.26。
 // 结果按手势（握拳程度）缓存，之后每帧只做位置变换。
 (function () {
-  const PP = (window.PP = window.PP || {});
+  const background = typeof window === 'undefined';
+  const PP = background ? {} : (window.PP = window.PP || {});
   const v3 = (x, y, z) => [x, y, z], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(a[0], a[1], a[2]);
   const nrm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
   const hex = (c) => { const n = parseInt(String(c).replace('#', '').slice(0, 6), 16) || 0; return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
@@ -56,8 +57,15 @@
       let p = [x0, y0, 0.012], a = 0; const pts = [p]; for (let s2 = 0; s2 < 3; s2++) { a += ang[s2]; p = [p[0] + sp * L[s2], p[1] + Math.cos(a) * L[s2], p[2] + Math.sin(a) * L[s2]]; pts.push(p); } F.push({ pts, rad }); }
     const ta = 0.75 - g * 0.35, tb = [0.1, 0.085, 0.02], t1 = [tb[0] + Math.cos(ta) * 0.075, tb[1] + Math.sin(ta) * 0.06, tb[2] + 0.03 + g * 0.05], t2 = [t1[0] + Math.cos(ta + 0.5) * 0.055 - g * 0.05, t1[1] + Math.sin(ta + 0.5) * 0.05, t1[2] + 0.02 + g * 0.06];
     const parts = (p) => {
-      let palm = rbox(p, [0, 0.165, 0.004], [0.088, 0.1, 0.022], 0.038); palm = smin(palm, ellip(p, [0, 0.17, -0.012], [0.11, 0.13, 0.042]), 0.04); // 手掌 + 手背微微鼓起
-      let fing = 1e9; for (const f of F) { let d = 1e9; for (let s2 = 0; s2 < 3; s2++) d = smin(d, capsule(p, f.pts[s2], f.pts[s2 + 1], f.rad[s2], f.rad[s2 + 1]), 0.014); fing = Math.min(fing, d); }
+      // Narrow heel and arched metacarpals blend into the thumb mound.
+      let palm = ellip(p, [0, .16, .004], [.107, .15, .056]);
+      palm = smin(palm, ellip(p, [-.004,.233,.009], [.117,.078,.047]), .024);
+      palm = smin(palm, capsule(p,[.035,.072,.015],[.077,.151,.024],.051,.053),.03);
+      if(p[1]>.07 && p[2]<.065)for(const f of F){
+        const root=f.pts[0];
+        palm=smin(palm,capsule(p,[root[0]*.58,.118,-.021],[root[0],root[1]-.009,-.009],.021,.026),.013);
+      }
+      let fing = 1e9; if(p[1]>.09)for (const f of F) { if(Math.abs(p[0]-f.pts[0][0])>.092)continue; let d = 1e9; for (let s2 = 0; s2 < 3; s2++) d = smin(d, capsule(p, f.pts[s2], f.pts[s2 + 1], f.rad[s2], f.rad[s2 + 1]), 0.014); fing = Math.min(fing, d); }
       const thumb = smin(capsule(p, tb, t1, 0.036, 0.031), capsule(p, t1, t2, 0.031, 0.026), 0.012);
       const wrist = capsule(p, [0, -0.3, 0.02], [0, 0.05, 0.004], 0.07, 0.075);
       let handD = smin(smin(palm, fing, 0.03), thumb, 0.03); handD = smin(handD, wrist, 0.05);
@@ -67,7 +75,22 @@
     };
     const sdf = (p) => { const q = parts(p); return Math.min(q.handD, q.cuff, q.sleeve); };
     const col = (p) => { const q = parts(p), m = Math.min(q.handD, q.cuff, q.sleeve); if (m === q.sleeve) return mixc(SLV, SLVD, Math.max(0, Math.min(1, (p[0] + 0.12) * 3))); if (m === q.cuff) return mixc(CUF, CUFD, 0.5 + 0.5 * Math.cos(Math.atan2(p[2], p[0]) * 22)); const tip = q.fing < q.palm - 0.01 ? Math.max(0, Math.min(1, (p[1] - 0.3) * 8)) : 0; return mixc(mixc(fur, furL, Math.max(0, -p[2] * 4) * 0.5), furD, tip * 0.35); };
-    const geo = nets(sdf, col, [-0.2, -0.72, -0.15], [0.24, 0.5, 0.3], 0.0165);
+    // Only contour the articulated part. The long sleeve uses a tapered woven
+    // surface, avoiding the previous full-arm distance grid on every grip.
+    const geo = nets(sdf, col, [-0.16, -0.151, -0.133], [0.254, 0.512, 0.231], 0.014);
+    const cloth=PP.g3.MAT.cloth, gold=hex('#dba356'), trim=hex('#2c6265');
+    tube(geo,[.005,-.76,.085],[0,-.126,.011],.139,.114,i=>mixc(SLV,SLVD,.45+.19*Math.cos(i*2.3)),cloth,32,false);
+    for(const y of [-.146,-.098]){
+      tube(geo,[0,y-.011,.01],[0,y+.011,.01],.116,.115,trim,cloth,30,false);
+      torusArc(geo,[0,y,.01],.116,.003,0,2*Math.PI,[1,0,0],[0,0,1],gold,cloth,30,4);
+    }
+    // Embroidered paw over the cuff, facing the player.
+    ball(geo,[0,-.051,-.101],[.022,.016,.007],trim,cloth,6,10);
+    for(let i=-1;i<=1;i++)ball(geo,[i*.018,-.026-.006*Math.abs(i),-.101],[.007,.009,.005],trim,cloth,5,8);
+    // Right thumb faces inward in first person. Left hand is mirrored by buildVM.
+    const mirrored=new Set();
+    for(const [p,n] of geo)for(const v of [p,n])if(!mirrored.has(v)){mirrored.add(v);v[0]*=-1;}
+    for(let i=0;i<geo.length;i+=3){const a=geo[i];geo[i]=geo[i+1];geo[i+1]=a;}
     handCache.set(key, geo); if (handCache.size > 40) handCache.delete(handCache.keys().next().value); return geo;
   }
   // ---- 手里的东西（右手局部坐标；双手捧的东西放在两只手之间，用 ITEM_AT 说清楚） ----
@@ -96,5 +119,55 @@
     const geo = pack(out); itemCache.set(kind, geo); return geo;
   }
   let ROD_TIP = [-0.05, 1.55, 1.05];
-  PP.HANDS = { hand, item, rodTip: () => ROD_TIP };
+  // Meshing a new grip is expensive. Keep drawing the nearest completed pose
+  // while the remaining positions bake off the UI thread.
+  if(background){
+    self.onmessage=({data:{pal,cloth,first}})=>{
+      PP.g3={MAT:{cloth}};
+      for(const i of [0,1,2,3,4,5,6,7,8].sort((a,b)=>Math.abs(a-first)-Math.abs(b-first))){
+        if(i===first)continue;
+        const verts=hand(i/8,pal), buf=new Float32Array(verts.length*10);
+        for(let j=0;j<verts.length;j++){
+          const [p,n,c,m]=verts[j], offset=j*10;
+          buf.set(p,offset);buf.set(n,offset+3);buf.set(c,offset+6);buf[offset+9]=m;
+        }
+        self.postMessage({i,buf},[buf.buffer]);
+        handCache.clear();
+      }
+      self.postMessage(null);
+    };
+    return;
+  }
+  const workerURL=typeof document!=='undefined' && document.currentScript?.src;
+  let active=null, failed=false;
+  function readyHand(g,pal){
+    if(!workerURL || typeof Worker==='undefined' || failed)return hand(g,pal);
+    const pos=Math.round(Math.max(0,Math.min(1,g))*8), id=pal.join(',');
+    const key=i=>(i/8)+'|'+id;
+    if(handCache.has(key(pos)))return handCache.get(key(pos));
+    if(active?.id===id){
+      for(let k=1;k<=8;k++){
+        const near=handCache.get(key(pos-k)) || handCache.get(key(pos+k));
+        if(near)return near;
+      }
+    }
+    const current=hand(pos/8,pal);
+    active?.worker.terminate();
+    try{
+      const worker=new Worker(workerURL);
+      active={worker,id};
+      worker.onerror=()=>{worker.terminate();active=null;failed=true;};
+      worker.onmessage=({data})=>{
+        if(active?.worker!==worker)return;
+        if(!data){worker.terminate();active=null;return;}
+        const {buf,i}=data, verts=[];
+        for(let j=0;j<buf.length;j+=10)verts.push([buf.subarray(j,j+3),buf.subarray(j+3,j+6),buf.subarray(j+6,j+9),buf[j+9]]);
+        handCache.set(key(i),verts);
+        while(handCache.size>27)handCache.delete(handCache.keys().next().value);
+      };
+      worker.postMessage({pal,first:pos,cloth:PP.g3.MAT.cloth});
+    }catch{active?.worker.terminate();active=null;failed=true;}
+    return current;
+  }
+  PP.HANDS = { hand:readyHand, item, rodTip: () => ROD_TIP };
 })();

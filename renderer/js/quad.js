@@ -200,6 +200,7 @@
     drawHorns(P, d, C, hx, hy, hrx, hry, p);
 
     // ---- 轮廓 ----
+    Hh.volume(b);
     Hh.outlineSel(b);
 
     // ---- 轮廓里面的细节：明暗、花纹、肚皮、脸 ----

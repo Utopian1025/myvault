@@ -1,0 +1,53 @@
+name: Desktopia Mac 验收构建
+on:
+  push:
+    branches: ['desktopia/preview-044']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
+      npm_config_registry: https://registry.npmjs.org
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: 构建两种架构的本地测试包
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            npx electron-builder --mac dir --"$arch" --publish never
+            folder=dist/mac
+            if [[ "$arch" == arm64 ]]; then folder=dist/mac-arm64; fi
+            app=$(find "$folder" -maxdepth 1 -name '*.app' -print -quit)
+            exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+            lipo -verify_arch "$arch" "$app/Contents/MacOS/$exe"
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --strict "$app"
+            if [[ "$arch" == arm64 ]]; then
+              npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund playwright-core@1.52.0
+              PLAYWRIGHT_MODULE="$RUNNER_TEMP/qa/node_modules/playwright-core" DESKTOPIA_TEST_EXE="$app/Contents/MacOS/$exe" node scripts/test-native.cjs
+            fi
+            ln -s /Applications "$folder/Applications"
+            dmg="dist/Desktopia-$(node -p 'require("./package.json").version')-$arch.dmg"
+            hdiutil create -volname Desktopia -srcfolder "$folder" -format UDZO "$dmg"
+            hdiutil verify "$dmg"
+            shasum -a 256 "$dmg" >> dist/SHA256SUMS
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Desktopia-Mac-preview
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error

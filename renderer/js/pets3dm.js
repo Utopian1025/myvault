@@ -110,7 +110,28 @@
     if(sp.disc) for(const s of [-1,1]) ell(t,[np[0]+nr*.72,s*nr*.85,np[2]+nr*.1],[nr*.06,nr*.28,nr*.3],()=>mix(nose,dark,.6),m,4,8);
     else { const mouth=[surface(-.35,-.13),surface(-.38,0),surface(-.35,.13)].map(q=>[q[0]+.005,q[1],q[2]]);tube(t,mouth,hr*.014,hr*.014,mix(nose,dark,.35),m,6); }
     for(const side of [-1,1]) { const ep=surface(.13,side*.60), ya=side*.64; ep[0]+=.004; eye(t,ep,hr*(sp.blunt ? .18 : .215),f.sleep || f.closed,side,ya); }
+    // Facial markings follow the muzzle surface across different snout lengths.
     const ear=sp.ear || 'point';
+    for(const side of [-1,1]){
+      const cheek=surface(-.19,side*.82);
+      ell(t,cheek,[hr*.042,hr*.19,hr*.083],d=>mix(base,hex('#fa9483'),.35+.28*d[0]),m,6,10,0,side*.82);
+      if(!sp.blunt && !sp.disc){
+        const brow=surface(.45,side*.59);
+        ell(t,brow,[hr*.052,hr*.135,hr*.057],()=>mix(base,light,.68),m,5,9,0,side*.59);
+      }
+      if(sp.tail==='long'&&!sp.wings || sp.tail==='thick'||sp.tail==='bushy'||ear==='long'||sp.mane===1){
+        for(let j=0;j<2;j++){
+          const a=surface(-.27-j*.09,side*.36);
+          tube(t,[a,[a[0]+hr*.09,a[1]+side*hr*.42,a[2]+hr*(.05-j*.06)],[a[0]+hr*.04,a[1]+side*hr*.9,a[2]+hr*(.08-j*.21)]],hr*.013,hr*.003,mix(dark,light,.46),m,4);
+        }
+      }
+    }
+    if(sp.wool || sp.mane===1 || ear==='point' || ear==='big'){
+      for(let i=-1;i<=1;i++){
+        const p=surface(1.07,.38*i);
+        ell(t,p,[hr*.27,hr*.154,hr*(sp.wool?.19:.118)],d=>mix(base,light,.14+.15*d[2]),m,6,9,-.4,i*.36);
+      }
+    }
     for(const side of [-1,1]) { const b=[hc[0]-hr*.10,hc[1]+side*hr*.60,hc[2]+hr*.48];
       if(['point','big','huge','long'].includes(ear)) { const k=ear==='long'?1.85:ear==='huge'?1.48:ear==='big'?1.12:.86;
         earLeaf(t,b,[b[0]-hr*(ear==='long'?.23:.03),b[1]+side*hr*(ear==='long'?.13:.26)*k,b[2]+hr*k],hr*(ear==='long'?.23:ear==='huge'?.44:.34),hr*.16,base,inner,m,ear==='long');
@@ -135,7 +156,7 @@
     if (sp.shag) ell(t, [0, 0, bz - bh * 0.4], [L * 1.02, bw * 1.08, bh * 0.75], (d) => mix(base, hex(P.dark), 0.3 + 0.2 * Math.sin(d[0] * 20)), m, 6, 14);
     // 头（坐着抬头，睡觉时搁在前爪上）
     const nk = (sp.neck || 0) * 0.8, hr = (sp.head || .3) * (sp.blunt ? 1 : 1.05), hx = L * (sit ? 0.55 : 0.75) + hr * 0.35 + nk * 0.06, hz = f.sleep ? hr * 0.85 : (sit ? bz * 0.75 + 0.12 + L * 0.55 + hr * 0.6 : bz + bh * 0.55 + hr * 0.45) + nk * 0.65 + (f.walk ? Math.sin(f.phase * 2) * 0.02 : 0); /* Q 版的大头 */
-    if (nk) tube(t, [[L * 0.75, 0, bz + bh * 0.3], [hx - hr * 0.3, 0, hz - hr * 0.3]], bw * 0.55, hr * 0.5, (k) => mix(base, hex(P.light), k * 0.15), m, 8);
+    if (nk) tube(t, [[L*.53,0,bz],[L*.73,0,bz+bh*.52],[hx-hr*.52,0,hz-hr*.79],[hx-hr*.29,0,hz-hr*.21]],bw*.73,hr*.47,k=>mix(base,hex(P.light),k*.2),m,12);
     headModel(t, sp, P, [hx, 0, hz], hr, f);
     // 腿
     for (const [fx, sy, ph] of [[1, 1, 0], [1, -1, Math.PI], [-1, 1, Math.PI], [-1, -1, 0]]) { const lx = fx * L * 0.55, ly = sy * bw * 0.55;
@@ -146,7 +167,9 @@
       const thick=sp.legs>.6?.062:bw*.39;
       if(fx<0)ell(t,[top[0],top[1],top[2]-.035],[thick*1.15,thick,Math.max(.09,legL*.42)],()=>base,m,8,12);
       tube(t,[top,knee,foot],thick,thick*.78,k=>k>.7?paw:base,m,10);
-      ell(t,[foot[0]+.035,foot[1],foot[2]],[thick*1.38,thick*1.04,.06],()=>paw,m,8,12);
+      const hoof=sp.legs>.6 || sp.disc || sp.shag;
+      ell(t,[foot[0]+.035,foot[1],foot[2]],[thick*1.33,thick*1.04,.06],d=>mix(paw,dark,Math.max(0,-d[2])*.28),m,7,11);
+      if(!hoof)for(let i=-1;i<=1;i++)ell(t,[foot[0]+thick*(1.44-.14*Math.abs(i)),foot[1]+i*thick*.51,foot[2]-.014],[thick*.49,thick*.4,.038],d=>mix(paw,hex(P.light),.12+.08*d[2]),m,4,7);
     }
     // 尾巴
     const tl = sp.tail || 'long', tb = [-L * (sit ? 0.85 : 0.95), 0, sit ? hipZ * 0.6 : bz + bh * 0.2], sway = Math.sin((f.phase || 0) * 0.5 + (f.tt || 0) * 2) * 0.15;
@@ -185,7 +208,11 @@
     for (const s2 of [-1, 1]) { eye(t, [hc[0] + hr * 0.75, hc[1] + s2 * hr * 0.55, hc[2] + hr * 0.12], hr * 0.215, f.sleep || f.closed, s2, s2 * 0.6); }
     const bk = sp.beak; if (bk === 'flat') ell(t, [hc[0] + hr * 1.05, 0, hc[2] - hr * 0.15], [hr * 0.55, hr * 0.38, hr * 0.12], () => beakC, m, 4, 8); else if (bk === 'hook') tube(t, [[hc[0] + hr * 0.8, 0, hc[2]], [hc[0] + hr * 1.2, 0, hc[2] - hr * 0.1], [hc[0] + hr * 1.15, 0, hc[2] - hr * 0.4]], hr * 0.3, hr * 0.05, beakC, m, 6); else tube(t, [[hc[0] + hr * 0.8, 0, hc[2] - hr * 0.1], [hc[0] + hr * (bk === 'long' ? 1.8 : 1.25), 0, hc[2] - hr * 0.15]], hr * 0.22, hr * 0.04, beakC, m, 6);
     const fl = f.walk ? 0.1 : Math.sin((f.tt || 0) * 2) * 0.05; for (const s2 of [-1, 1]) ell(t, [up ? 0 : -0.04, s2 * 0.21, bz + 0.05 + hop], [0.2 * (sp.wing || 1), 0.05, (up ? 0.28 : 0.15) * (sp.wing || 1)], (d) => mix(base, hex(P.dark || P.base), 0.3 + Math.max(0, -d[0]) * 0.3), m, 6, 10, -0.3 - fl, s2 * 0.15);
-    if (sp.tailf) tube(t, [[-0.25, 0, bz], [-0.55, 0, bz - 0.15]], 0.07, 0.02, hex(P.dark || P.base), m, 5); else ell(t, [-0.3, 0, bz + 0.05], [0.1, 0.08, 0.05], () => base, m, 4, 8);
+    for(const side of [-1,1]){
+      if(up)ell(t,[.04,side*.095,.095+hop*.45],[.09,.072,.09+hop*.5],()=>base,m,6,10);
+      else for(let i=0;i<3;i++)ell(t,[-.14-i*.022,side*(.237-i*.005),bz+.102-i*.057+hop],[.14*sp.wing,.029,.045],d=>mix(base,hex(P.dark),.13+i*.12-.09*d[2]),m,5,9,-.28-fl,side*.14);
+    }
+    if(!up)for(let i=-1;i<=1;i++)ell(t,[-.3,i*.05,bz+.052+hop],[sp.tailf?.25:.115,.048,.036],d=>mix(base,hex(P.dark),.25-.22*d[0]),m,6,10,sp.tailf?.4:-.21,-i*.25);
     for (const s2 of [-1, 1]) { if (up) { ell(t, [0.08, s2 * 0.1, 0.03], [0.1, 0.06, 0.03], () => beakC, m, 4, 8); continue; } const sw = f.walk ? Math.sin(f.phase + (s2 > 0 ? 0 : 3.14)) * 0.08 : 0; tube(t, [[0, s2 * 0.08, bz - 0.15], [sw, s2 * 0.08, 0.03]], 0.025, 0.02, beakC, m, 5); ell(t, [sw + 0.04, s2 * 0.08, 0.02], [0.07, 0.05, 0.02], () => beakC, m, 4, 6); } }
   function blob(t, sp, P, f) { const m = MAT().flat, base = hex(P.base), light = hex(P.light); ell(t, [0, 0, 0.25], [0.5, 0.25, 0.24], (d) => (d[2] < -0.3 ? light : base), m, 9, 16); ell(t, [0.48, 0, 0.36], [0.2, 0.19, 0.18], () => base, m, 7, 12); for (const s2 of [-1, 1]) { eye(t, [0.62, s2 * 0.09, 0.42], 0.04, f.sleep); ell(t, [0.15, s2 * 0.25, 0.1], [0.16, 0.05, 0.04], () => base, m, 4, 8); } ell(t, [-0.5, 0, 0.12], [0.14, 0.16, 0.04], () => base, m, 4, 8); }
   function octo(t, sp, P, f) { const m = MAT().flat, base = hex(P.base), light = hex(P.light); ell(t, [0, 0, 0.55], [0.3, 0.3, 0.35], () => base, m, 9, 14); for (const s2 of [-1, 1]) eye(t, [0.26, s2 * 0.11, 0.5], 0.06, f.sleep); for (let k = 0; k < 8; k++) { const a = k * 0.785, w = Math.sin((f.tt || 0) * 2 + k) * 0.06; tube(t, [[Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0.3], [Math.cos(a) * 0.35, Math.sin(a) * 0.35 + w, 0.12], [Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.04]], 0.07, 0.025, (k2) => mix(base, light, k2 * 0.4), m, 6); } }
@@ -209,6 +236,24 @@
     // 直立伙伴睡觉时也会趴回四肢；鸟和圆身伙伴收低身体，脚仍然贴地。
     const plan=sp.plan||'quad',fn=plan==='quad'?quad:plan==='round'?round:plan==='bird'?bird:plan==='upright'?(f.sleep?quad:upright):plan==='octo'?octo:blob;
     fn(t,sp,P,f);
+    if(plan==='blob'){
+      const m=MAT().flat;
+      for(const s of [-1,1]){
+        ell(t,[.65,s*.046,.337],[.061,.067,.057],()=>hex(P.light),m,7,12);
+        for(let j=0;j<3;j++)tube(t,[[.682,s*.07,.347-j*.015],[.72,s*.21,.36-j*.03]],.004,.001,hex(P.dark),m,5);
+        ell(t,[-.527,s*.085,.124],[.145,.08,.038],d=>mix(hex(P.base),hex(P.light),.22+.18*d[2]),m,7,12,.15,-s*.45);
+      }
+      ell(t,[.699,0,.375],[.024,.039,.024],()=>hex(P.dark),m,6,10);
+    }
+    if(plan==='octo'){
+      const m=MAT().flat, light=hex(P.light), coral=mix(hex(P.base),hex('#ff8579'),.66);
+      for(const s of [-1,1])ell(t,[.218,s*.172,.419],[.025,.052,.026],()=>coral,m,5,9,0,s*.65);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        ell(t,[.31*Math.cos(a),.31*Math.sin(a)+Math.sin((f.tt||0)*2+i)*.044,.15],[.035,.035,.029],()=>light,m,5,7);
+        ell(t,[.182*Math.cos(a),.182*Math.sin(a),.82],[.036,.036,.029],()=>mix(light,coral,.44),m,5,7);
+      }
+    }
     const vertices=new Set(t.P); // 相邻三角形共享顶点，只能变换一次。
     if(f.sleep&&(plan==='round'||plan==='bird')){const k=plan==='bird'?.64:.72;for(const q of vertices)q[2]*=k;for(let i=0;i<t.N.length;i++)t.N[i]=nrm([t.N[i][0],t.N[i][1],t.N[i][2]/k]);}
     let floor=0;for(const q of vertices)floor=Math.min(floor,q[2]);if(floor<0)for(const q of vertices)q[2]-=floor;

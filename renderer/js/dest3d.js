@@ -43,6 +43,30 @@
     undergrove: { top: ['#4a5a3e', '#3e4e36', '#56664a'], soil: '#3a3028', h: (u, v) => fbm(u / 12, v / 12, 31) * 2.2, wl: null, trees: [['shroom', 1]], dens: 0.04, under: ['mush', 'fern', 'glow'], lmk: 'logs', know: 'logshroom', fauna: ['glowfly'], dark: true },
   };
   const LIST = Object.keys(B);
+  // 入岛后，主路左侧留出一块林缘空地。沿地形散步，停下观察后再转身。
+  // 不写入认养、背包和城堡住户，离岛时也不留下计时器。
+  const residents = {
+    forest: [['deer',6.2,'buck'],['fox',2.8]], jungle: [['tiger',4.4],['parrot',2.1]],
+    meadow: [['deer',5.4,'fawn'],['rabbit',2.2]], savanna: [['zebra',6.1],['antelope',5.1]],
+    desert: [['camel',7.3],['fennec',2.4]], farm: [['cow',5.4],['sheep',3.7]],
+    lake: [['capybara',3],['duck',2.2]], beach: [['otter',2.5],['seagull',2]],
+    sea: [['seagull',2.3],['albatross',3.1]], mountain: [['yak',5.4],['marmot',2.1]],
+    cave: [['brownbear',5.3],['porcupine',2.4]], snow: [['arcticfox',2.9],['arctichare',2.3]],
+    antarctic: [['penguin',4.5],['penguin',2.9]], academy: [['dragon',4.5],['cat',2.5]],
+    undergrove: [['hedgehog',2],['rabbit',2.3]]
+  };
+  function wildlife(m,id,t) {
+    if (!PP.PET3DM || !residents[id]) return;
+    residents[id].forEach(([species,height,coat],i)=>{
+      const palette=PP.SPR?.PAL?.[species], pal=palette?.[coat] || (palette && Object.values(palette)[0]);
+      const phase=(t/(i?17:21)+i*.37)%1, half=phase>=.5?1:0, p=(phase-half*.5)*2;
+      const progress=sm(Math.min(1,p/.58)), turn=sm(Math.max(0,(p-.76)/.24));
+      const u=(i?18:22)+(half?1:-1)*(1-progress*2)*(i?.75:1.05), v=(i?34:31.4)+.25*Math.sin(phase*6.283);
+      const yaw=(half?Math.PI:0)+(half?-1:1)*Math.PI*turn+.16*Math.cos(phase*6.283);
+      const pet={d:{species},pal,t:t*.57+i,anim:p<.58?'walk':'idle'};
+      PP.PET3DM.put(m,pet,u,v,hAt(id,u,v),yaw,height);
+    });
+  }
   const waterBounds = (id) => {
     const b = B[id]; if (!b || b.wl == null) return null;
     const bounds = {lake:[22, 22, 10], desert:[15, 18, 5.5], snow:[32, 18, 4.5]};
@@ -389,6 +413,18 @@
       }
     }
     if (id === 'snow' || id === 'antarctic') {
+      // 远端冰架按同一条脊线生成相接的蓝冰断面，顶部留被风侵蚀的雪檐。
+      for(let i=0;i<18;i++){
+        const a=3.72+i*.135,x=24+18*Math.cos(a),y=24+18*Math.sin(a),z=h(x,y);
+        const ht=6+5*Math.sin(i*.64)**2+H(i,762)*5,r=1.7+H(i,763)*.65;
+        const tip=[x+.65*Math.cos(a),y+.65*Math.sin(a),z+ht];
+        m.stem([x,y,z-1],tip,r,r*.78,i%2?'#87b7cb':'#9dc8d8',ROCK,7);
+        m.cyl(tip[0],tip[1],tip[2]-.4,tip[2]+.58,r*.84,r*.65,'#e9f5fc',M.snow,7);
+        for(let j=-1;j<=1;j++){
+          const b=a+Math.PI+j*.4,xx=tip[0]+Math.cos(b)*r*.71,yy=tip[1]+Math.sin(b)*r*.71;
+          m.cyl(xx,yy,tip[2]-1.2-H(i,j+765)*2,tip[2],.015,.18,'#cdeaf5',M.glass,5);
+        }
+      }
       for (let i = 0; i < 6; i++) {
         const x = 11 + i * 4.7, y = 10 + Math.sin(i * 1.6) * 3, z = h(x, y), hh = 3 + H(i, 221) * 5;
         m.blob(x, y, z + 0.3, 2.5, hh, '#c2d8e5', ROCK, 220 + i, 3, 6);
@@ -405,6 +441,31 @@
         for (let j = 0; j < 3; j++) m.leaf([x + j * 0.12, y, z + 0.2], H(i, j) * 6.28, 0.22, Math.min(1.2, depth * 0.75), '#719686', 0.3);
         m.sway = sw0;
       } else if (depth > -0.4 && depth < 0.25 && i % 4 === 0) m.blob(x, y, z, 0.25 + H(i, 216) * 0.3, 0.15, '#b6b3a2', ROCK, i, 3, 6);
+    }
+    // 小路两侧各自成片，近景颜色按生态区变化，主路和观察空地留白。
+    const ice=o.snowy, crystal=id==='cave'||id==='undergrove'||id==='academy';
+    const coast=id==='sea'||id==='beach', gold=id==='savanna'||id==='farm'||id==='desert';
+    const hues=ice?['#9bc5dc','#c2e3ef','#effaff']:crystal?['#a78cda','#7acbbe','#d1b6ed']:
+      coast?['#f6d5b2','#efa992','#fff4da']:gold?['#f7bb61','#ffda87','#cf8654']:
+      id==='jungle'?['#e77453','#f6a45d','#efbe52']:['#e9b6cf','#fff6d0','#afa4e2'];
+    for(let n=0;n<28;n++){
+      const x=(n%2?28.5:18.3)+(H(n,381)-.5)*4, y=36.5+H(n,382)*7;
+      if(!inside(x,y,1.3)||trailAt(x,y).d<2.2||h(x,y)<(b.wl??-99)+.15)continue;
+      for(let j=0;j<4;j++){
+        const a=H(n,j+383)*6.283,u=x+.7*Math.cos(a),v=y+.7*Math.sin(a),z=h(u,v),c=hues[(j+n)%3];
+        if(ice||crystal){
+          const ht=(ice?.34:.75)*(.4+H(n,j+402)),r=.07+.09*H(n,j+404);
+          m.stem([u,v,z-.12],[u+.12*Math.cos(a),v+.12*Math.sin(a),z+ht],r,.01,c,ice?M.snow:M.glass,5);
+        }else if(coast){
+          for(let k=-2;k<=2;k++)m.leaf([u,v,z+.04],a+k*.31,.12,.17,k%2?c:'#ffedcf',.32);
+        }else{
+          const top=z+.35+H(n,j+377)*.64;
+          m.stem([u,v,z-.09],[u,v,top],.022,.012,gold?'#ac8849':'#5b8052',M.leaf,3);
+          for(let k=0;k<3;k++)m.leaf([u,v,z+.13],a+k*2.1,.58,.37,gold?'#cbac62':'#759852',.27);
+          if(gold)m.stem([u,v,top-.19],[u+.09*Math.cos(a),v+.09*Math.sin(a),top+.16],.09,.018,c,M.grass,5);
+          else for(let k=0;k<5;k++)m.leaf([u,v,top],a+k*1.257,.29,.16,c,.46);
+        }
+      }
     }
     workyard(m, id, o);
     landmarkDetails(m, id, o);
@@ -562,14 +623,19 @@
       m.box(x - 0.26, y - 0.26, z + 3.25, x + 0.26, y + 0.26, z + 4.1, '#c2ae82', M.metal);
       m.box(x - 0.2, y - 0.27, z + 3.4, x + 0.2, y + 0.27, z + 3.95, '#ead9ab', M.glow);
       m.cyl(x, y, z + 4.1, z + 4.5, 0.42, 0.06, '#7f8d80', M.metal, 6);
+      m.cyl(x,y,z-.08,z+.4,.29,.18,'#8b8377',M.stone,8);
+      for(const zz of [2.98,3.23,4.05])m.cyl(x,y,z+zz,z+zz+.09,.23,.24,'#73604a',M.metal,8);
+      for(const dx of [-.21,.21])for(const dy of [-.26,.26])
+        m.cyl(x+dx,y+dy,z+3.36,z+4.04,.025,.025,'#735a43',M.metal,5);
+      m.ball(x,y,z+4.53,.072,.12,'#c29451',M.metal,3,6);
     }
     // 地标
     const lz = h(LMK.u, LMK.v); landmark(m, Object.assign({ z0: lz }, oo), id, b.lmk);
     // 草木：按密度撒，不长在路上、门口、地标边上、水里
-    const okAt = (u, v, pad) => inside(u, v, 2 + Math.max(0, pad * 0.3)) && trailAt(u, v).d > pad + 1.5 && Math.hypot(u - GATE.u, v - GATE.v + 2) > pad + 3 && Math.hypot(u - LMK.u, v - LMK.v) > pad + 7 && !(b.wl != null && h(u, v) < b.wl + 0.25);
+    const okAt = (u, v, pad) => !(u>16-pad && u<24+pad && v>29-pad && v<36+pad) && inside(u, v, 2 + Math.max(0, pad * 0.3)) && trailAt(u, v).d > pad + 1.5 && Math.hypot(u - GATE.u, v - GATE.v + 2) > pad + 3 && Math.hypot(u - LMK.u, v - LMK.v) > pad + 7 && !(b.wl != null && h(u, v) < b.wl + 0.25);
     // 原来的种树循环误放在单行注释后面，整片风景从未真正种过树。
     // 成群的高树与幼树间留空地；最多 36 棵，避免重新生成碰撞时暴涨。
-    const nT = Math.min(id === 'jungle' ? 32 : id === 'lake' ? 34 : 36, Math.round(Math.PI * RAD * RAD * b.dens)), planted = [];
+    const nT = Math.min(id === 'jungle' || id === 'forest' ? 32 : id === 'lake' ? 34 : 36, Math.round(Math.PI * RAD * RAD * b.dens)), planted = [];
     for (let i = 0; i < nT * 22 && planted.length < nT; i++) {
       const group = i % 7, a = group * 0.89 + 0.15, radius = 14 + H(group, 49) * 6;
       const u = 24 + Math.cos(a) * radius + (H(i, 51) - 0.5) * 14, v = 24 + Math.sin(a) * radius + (H(i, 52) - 0.5) * 14;
@@ -604,14 +670,44 @@
     scenery(m, id, oo);
     underwater(m, id);
     if (b.fields) for (let i = 0; i < 4; i++) { const u0 = 10 + i * 5, v0 = 12; for (let j = 0; j < 6; j++) for (let q = 0; q < 3; q++) { const u = u0 + q * 1.2, v = v0 + j * 1.2; if (!inside(u, v, 2)) continue; canopy(m, u, v, h(u, v) + 0.5, 0.45, 0.45, i % 2 ? ['#8ac060', '#6aa850'] : ['#c8b050', '#d8c060'], 10, i * 50 + j * 5 + q, 0.4); } }
-    if (b.arch) { const ax = 14, ay = 22; for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI, x = ax + Math.cos(a) * 7, z = Math.sin(a) * 14; m.blob(x, ay, h(x, ay) + z, 2.2, 1.6, ['#8a8070', '#7a7062', '#968a78'][i % 3], ROCK, i); } }
+    if (b.arch) {
+      let prev;
+      for(let i=0;i<=18;i++){
+        const a=i*Math.PI/18,x=14+Math.cos(a)*7,z=h(x,22)+Math.sin(a)*14,r=1.6+H(i,880)*.5;
+        const center=[x,22,z];
+        if(prev)m.stem(prev,center,1.68,1.68,i%2?'#81796c':'#8b8172',ROCK,9);
+        m.blob(x,22,z,r,1.85,['#8a8070','#7a7062','#968a78'][i%3],ROCK,i);
+        if(i>4 && i<14)m.stem([x,22.6,z-1],[x+.08,22.6,z-2.1-H(i,879)*1.45],.34,.02,'#a29986',ROCK,6);
+        prev=center;
+      }
+    }
     return m;
   }
   /* 会动的：鸟在天上绕、蝴蝶、萤火、水里的鱼、海边的螃蟹、湖里的野鸭、青蛙、海龟 */
   function dyn(id, o = {}) {
     const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
-    const b = B[id] || B.forest, m = new Mesh(), t = o.t || performance.now() / 1000, A = PP.AQUA, F = b.fauna || [], h = (u, v) => hAt(id, u, v);
-    if (F.includes('bird')) for (let i = 0; i < 5; i++) { const a = t * 0.15 + i * 1.3, r = 10 + i * 2.5, u = C0[0] + Math.cos(a) * r, v = C0[1] + Math.sin(a) * r, z = 14 + i * 1.5 + Math.sin(t + i) * 0.6, fl = Math.sin(t * 7 + i) * 0.5, tx = -Math.sin(a), ty = Math.cos(a); m.tri([u, v, z], [u - tx * 0.4 + ty * 0.8, v - ty * 0.4 - tx * 0.8, z + fl], [u + tx * 0.3, v + ty * 0.3, z], '#3a3a40', M.flat); m.tri([u, v, z], [u - tx * 0.4 - ty * 0.8, v - ty * 0.4 + tx * 0.8, z + fl], [u + tx * 0.3, v + ty * 0.3, z], '#3a3a40', M.flat); }
+    const b = B[id] || B.forest, m = new Mesh(), t = o.t ?? performance.now() / 1000, A = PP.AQUA, F = b.fauna || [], h = (u, v) => hAt(id, u, v);
+    wildlife(m,id,t);
+    if (F.includes('bird')) for(let i=0;i<5;i++){
+      const a=t*.15+i*1.3,r=10+i*2.5,x=24+Math.cos(a)*r,y=24+Math.sin(a)*r,z=14+i*1.5+Math.sin(t+i)*.6;
+      const point=(f,s,h)=>[x-Math.sin(a)*f+Math.cos(a)*s,y+Math.cos(a)*f+Math.sin(a)*s,z+h];
+      const stroke=Math.sin(t*5+i)*.52, feather='#495467',body='#617084';
+      m.stem(point(-.34,0,0),point(.28,0,.06),.058,.097,body,M.flat,6);
+      m.ball(...point(.29,0,.09),.1,.15,body,M.flat,3,6);
+      m.stem(point(.35,0,.1),point(.49,0,.08),.055,.005,'#bd9363',M.flat,5);
+      for(const side of [-1,1]){
+        const p=(f,s,h)=>point(f,s*side,h);
+        const wing=(a,b,c,d,col)=>{m.quad(a,b,c,d,col,M.flat);m.quad(d,c,b,a,col,M.flat);};
+        const elbow=p(.11,.49,.24+stroke*.43),back=p(-.19,.49,.18+stroke*.43);
+        wing(p(.15,0,.08),elbow,back,p(-.22,0,0),body);
+        wing(elbow,p(-.17,.94,stroke+.14),p(-.27,.82,stroke+.08),back,feather);
+        wing(p(-.26,0,0),p(-.25,.06,0),p(-.56,.18,.05),p(-.45,0,.04),feather);
+        for(let j=0;j<3;j++){
+          const tip=p(-.26-j*.052,.99-j*.075,stroke+.10-j*.03),a=p(-.12,.78,stroke*.82+.16),b=p(-.25,.74,stroke*.82+.08);
+          m.tri(a,b,tip,feather,M.flat);m.tri(tip,b,a,feather,M.flat);
+        }
+      }
+    }
     if (F.includes('fly')) for (let i = 0; i < 10; i++) { const a = t * 0.5 + i * 2, u = C0[0] - 10 + (i % 5) * 5 + Math.cos(a) * 1.4, v = C0[1] - 6 + Math.floor(i / 5) * 12 + Math.sin(a * 1.3) * 1.4, z = h(u, v) + 1 + Math.sin(t * 1.7 + i) * 0.4, fl = Math.sin(t * 18 + i) * 0.8, c = ['#f4f0e0', '#f0c040', '#e88a3a', '#8ab8e8'][i % 4]; m.tri([u, v, z], [u + 0.18, v + 0.05, z + 0.18 * fl], [u + 0.05, v + 0.2, z + 0.12 * fl], c, M.flat); m.tri([u, v, z], [u - 0.18, v + 0.05, z + 0.18 * fl], [u - 0.05, v + 0.2, z + 0.12 * fl], c, M.flat); }
     if (F.includes('glowfly')) for (let i = 0; i < 30; i++) { const u = C0[0] + Math.sin(i * 2.3 + t * 0.2) * 16, v = C0[1] + Math.cos(i * 1.7 + t * 0.17) * 16; if (Math.sin(t * 2 + i) > 0) m.ball(u, v, h(u, v) + 1.5 + Math.sin(t + i) * 0.8, 0.07, 0.07, '#a8ffd8', M.glow, 3, 5); }
     { const gz = h(GATE.u, GATE.v - 1.5); doorLeaves(m, GATE.u, GATE.v, gz, o.open || 0, PK.gate, '#ffe8b8'); } // 回浮岛的门（开着时门洞里是浮岛那边暖暖的光）

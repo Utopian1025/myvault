@@ -205,13 +205,17 @@
     const pts = plan(a, q, u, v, a.z[lv] != null ? lv : 1);
     if (!pts.length) { p.iw = null; return false; }
     let len = 0, c = q; for (const t of pts) { len += Math.hypot(t.u - c.u, t.v - c.v); c = t; }
-    p.iw = { pts, i: 0, run: run != null ? run : len > 30, gen: p.gen, d: 0, t: 0 }; p.target = p.x; return true;
+    // 自主散步与玩家操控分开。远处的目的地不应触发全程冲刺。
+    const pace = U.clamp(((p.sp || {}).speed || 38) / 38, 0.54, 1.24);
+    p.iw = { pts, i: 0, run: !!run, pace, len, gen: p.gen, d: 0, t: 0 }; p.target = p.x; return true;
   }
   function step(p, dt) {
     const w = p.iw, a = area(), q = ipOf(p);
     if (!w || w.gen !== p.gen) { p.iw = null; p.target = null; p.hopY = 0; return; }
     w.t += dt;
-    let left = (w.run ? RUN : SPEED) * (p.dizzy > 0 ? 0.5 : 1) * Math.min(1, 0.35 + w.t * 3) * dt, moved = 0, du = 0, dv = 0, onRamp = false;
+    const cruise = (w.run ? 6.2 : 2.85) * (w.pace || 1) * (p.dizzy > 0 ? 0.5 : 1);
+    const brake = Math.sqrt(14 * Math.max(0, (w.len ?? Infinity) - w.d));
+    let left = Math.min(cruise, 0.45 + w.t * 7, Math.max(0.5, brake)) * dt, moved = 0, du = 0, dv = 0, onRamp = false;
     while (left > 0 && w.i < w.pts.length) {
       const t = w.pts[w.i], d = Math.hypot(t.u - q.u, t.v - q.v); onRamp = !!t.ramp; if (onRamp) left *= 0.8;
       if (d <= left) { du += t.u - q.u; dv += t.v - q.v; q.u = t.u; q.v = t.v; q.lv = t.lv; p.isleLv = t.lv; q.z = t.z != null ? t.z : Zf(a, t.lv); left -= d; moved += d; w.i++; }
@@ -282,7 +286,7 @@
   function farmKey() { return PLOTS.map((_, i) => { const inf = PP.econ.plotInfo(i); return inf ? inf.crop + inf.stage + ((E().farm[i].water || 0) > 0 ? 'w' : '') : '-'; }).join(','); }
   const potList = () => [0, 1, 2, 3].map((i) => { const f = PP.LIFE && PP.LIFE.potInfo(i); return f ? { id: f.id, stage: f.stage, wet: f.wet } : null; });
   const eggOut = () => fort().egg !== today() && new Date().getHours() >= 6;
-  function opts(c) { const e = E(); return { eco: PP.ECO ? PP.ECO.snap() : null, cut: c, focus: c ? focus : null, season: season(), snow: snowy(), deco: e.isleDeco, tripping: tripping(), farm: PLOTS.map((_, i) => { const inf = PP.econ.plotInfo(i); return inf ? { crop: inf.crop, stage: inf.stage, wet: (e.farm[i].water || 0) > 0 } : null; }), furn: FURN.layout(e), skip: fdrag ? fdrag.i : undefined, pinkBed: !!(e.room || {}).bed, egg: eggOut(), pots: potList() }; }
+  function opts(c) { const e = E(); return { eco: PP.ECO ? PP.ECO.snap() : null, cut: c, focus: c ? focus : null, season: season(), snow: snowy(), deco: e.isleDeco, tripping: tripping(), farm: PLOTS.map((_, i) => { const inf = PP.econ.plotInfo(i); return inf ? { crop: inf.crop, stage: inf.stage, wet: (e.farm[i].water || 0) > 0 } : null; }), finishes: e.finishes, furn: FURN.layout(e), skip: fdrag ? fdrag.i : undefined, pinkBed: !!(e.room || {}).bed, egg: eggOut(), pots: potList() }; }
   function baseKey() { const e = E(); return [PP.ECO ? PP.ECO.key() : '', season(), snowy() ? 1 : 0, (e.isleDeco || []).join(','), farmKey(), tripping() ? 1 : 0, JSON.stringify(FURN.layout(e)), fdrag ? fdrag.i : '', eggOut() ? 1 : 0, JSON.stringify(potList()), dirtyK].join('|'); }
   // 外部的轮廓（算画框用）：只在季节、摆设变了的时候重算一次
   function ensureExt() {
@@ -388,7 +392,7 @@
     const s = scene(), t = performance.now() / 1000;
     const dm = destId() ? PP.DEST.dyn(destId(), { t, open: destOpen(performance.now()) }) : F.dyn({ gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     if (!destId()) try { const X0 = L.x0 + L.w / 2, Y0 = L.y0 + L.h / 2, a = toUV(X0, Y0, 0), b = toUV(X0 + 10, Y0, 0), c = toUV(X0, Y0 + 10, 0), nr = (d) => { const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }; pets3d(dm, nr([b[0] - a[0], b[1] - a[1]]), nr([c[0] - a[0], c[1] - a[1]])); } catch (e) {}
-    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh), { noShadow: true }) : null;
+    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
     lastScenes = [s.gpu, dynMesh]; lastLO = lightOpts();
     rips = rips.filter((r) => t - r[2] < 4);
     const vo = viewOpts(), cv = g3.draw(lastScenes, Object.assign({}, vo, { pets: [], rips: rips.slice(-4) }));
@@ -720,6 +724,12 @@
     const e = E(), L0 = FURN.layout(e), it = L0[fsel], here = froom;
     if (a === 'room') { froom = arg; if (it && (it.room || 'living') !== froom) fsel = -1; }
     if (a === 'cat') fcat = arg;
+    if (a === 'finish' && RM[here]) {
+      const finishes = e.finishes || (e.finishes = {});
+      if (arg === 'original') delete finishes[here];
+      else if (F.finishes[arg]) finishes[here] = arg;
+      dirty(); PP.save.soon(); fBar(); return;
+    }
     if (a === 'rot' && it) { const c = Object.assign({}, it, { r: (it.r + 1) % 4 }); if (fOK(c, fsel)) it.r = c.r; else { const f = fFree(c, fsel); if (f) Object.assign(it, f); else PP.ui.toast('转不过来，旁边太挤了'); } }
     if (a === 'stash' && it) { L0.splice(fsel, 1); fsel = -1; }
     if (a === 'mv' && it) { const f = fFree(Object.assign({}, it, { room: arg }), fsel); if (f) { Object.assign(it, f); froom = arg; setCut(F.roomLv(arg)); } else PP.ui.toast(fname(arg) + '没地方了'); }
@@ -741,6 +751,7 @@
     fbar.innerHTML = `<div class="frow"><b>布置</b>${rs.map((id) => `<button data-a="room" data-f="${id}" class="${id === froom ? 'on' : ''}">${esc(fname(id))}</button>`).join('')}<span class="sp"></span><button data-a="reset" title="回到最开始的摆法">恢复默认</button><button data-a="done" class="primary">完成</button></div>`
       + `<div class="frow"><span class="muted">${it ? '选中：' + esc(d.name) : '按住家具拖到想放的地方；从下面的库里挑一件放进' + esc(here)}</span>`
       + (it ? `<button data-a="rot" title="转 90°">转向</button><button data-a="stash">收起</button>${(it.room || 'living') !== froom ? `<button data-a="mv" data-f="${froom}">搬到${esc(here)}</button>` : ''}` : '') + `</div>`
+      + (RM[froom]?.pod && !RM[froom].noShell ? '<div class="frow"><b>室内配色</b>' + Object.entries(F.finishes).map(([key, pal]) => '<button data-a="finish" data-f="' + key + '" class="' + (((e.finishes || {})[froom] || 'original') === key ? 'on' : '') + '"><span style="color:' + pal[2] + '">◆</span> ' + pal[0] + '</button>').join('') + '</div>' : '')
       + `<div class="frow cats">${FURN.CATS.map(([k, n]) => `<button data-a="cat" data-f="${k}" class="${k === fcat ? 'on' : ''}">${n}</button>`).join('')}</div>`
       + `<div class="frow lib">${lib.length ? lib.map((k) => `<button data-a="add" data-f="${k}" title="放一件到${esc(here)}">＋${esc(FURN.D[k].name)}</button>`).join('') : '<span class="muted">这一类还没有可以摆的</span>'}</div>`;
     fbPlace(); PP.refreshInteractive();
@@ -2228,8 +2239,8 @@
       if (Math.abs(d) < 2.2) { ctx.save(); ctx.globalAlpha = 0.28 * k; ctx.lineWidth = R * 0.028; ['#ff5050', '#ffa040', '#ffe060', '#60d060', '#50a0ff', '#6060e0', '#a060d0'].forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(cxr, hy, R - i * ctx.lineWidth, Math.PI, 0); ctx.stroke(); }); ctx.restore(); } } } catch (e) {}
     const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { t, open: destOpen(now) }) : F.dyn({ gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: (fishTick(now), bobNow(now)), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     try { const cm = fpCam(), cy0 = Math.cos(cm.yaw), sy0 = Math.sin(cm.yaw); pets3d(dm, [-sy0, cy0], [-cy0, -sy0], (o) => (o === fp.p && cm.third < 0.6) || (destId() && o !== fp.p), true); } catch (e) {}
-    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh), { noShadow: true }) : null; lastScenes = [s.gpu, dynMesh]; lastLO = lo;
-    const pix = fpQ() === 'pixel'; let vmM = null; try { const hm = S().fpHands !== false && fpCam().third < 0.6 ? buildVM() : null; vmM = hm && hm.p.length ? (vmGpu = g3.upload(hm, vmGpu)) : null; } catch (e) { vmM = null; fp._herr = String(e && e.stack || e); }
+    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = [s.gpu, dynMesh]; lastLO = lo;
+    const pix = fpQ() === 'pixel'; let vmM = null; try { const hm = S().fpHands !== false && fpCam().third < 0.6 ? buildVM() : null; vmM = hm && hm.p.length ? (vmGpu = g3.upload(hm, vmGpu, true)) : null; } catch (e) { vmM = null; fp._herr = String(e && e.stack || e); }
     let cv = g3.draw(lastScenes, fpOpts(vmM ? { vm: vmM } : null)); if (cv && pix && pixOn()) cv = outline(cv);
     if (cv) { ctx.imageSmoothingEnabled = !pix; const k = fpK(); ctx.drawImage(cv, x0, y0, cv.width * k, cv.height * k); ctx.imageSmoothingEnabled = false; }
     // 动物：同一个房间（或者都在外面）才看得见，按远近画成立着的纸片；第三人称时也画出主角自己
@@ -2281,11 +2292,20 @@
     if (fp.aim && fp.aimAt) { const tx = '单击：' + fp.aim, tw = ctx.measureText(tx).width, ax = U.clamp(x0 + fp.aimAt[0] + 16, x0 + 4, x0 + w - tw - 20), ay = U.clamp(y0 + fp.aimAt[1] + 14, y0 + 4, y0 + h - fs - 14); ctx.save(); ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(30,24,40,.78)'; ctx.fillRect(ax, ay, tw + 16, fs + 10); ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, ax + 8, ay + 5); ctx.restore(); }
     else if (fp.aim) { /* 互动提示：像原神 / GTA，前面一个按键方块 */ const tx = fp.aim, kw = fs * 1.5, tw = ctx.measureText(tx).width, bx = cx0 + 22 * us, by = cy0 - fs / 2 - 5; ctx.save(); ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(30,24,40,.72)'; ctx.fillRect(bx, by, kw + tw + 22, fs + 10); ctx.fillStyle = '#fff6d8'; ctx.fillRect(bx + 4, by + 3, kw, fs + 4); ctx.fillStyle = '#2a2030'; ctx.textAlign = 'center'; ctx.fillText('E', bx + 4 + kw / 2, by + 5); ctx.textAlign = 'left'; ctx.fillStyle = '#fff6d8'; ctx.fillText(tx, bx + kw + 14, by + 5); ctx.restore(); }
     if (fp.swim && fp.atPond) pill('E / 单击：从池口上岸');
-    if (!lookOn() && !fpMenu && !bigMap && lastPT !== 'touch' && !S().fpKeysHide) { const priorY=ty; ty=y0+h-fs-48; pill(lookPref() && !fp.freeMouse ? '单击锁定视角 · H 收起提示' : '移到边缘转向 · 单击互动 · H 收起提示', 0.38); ty=priorY; }
     if (false) { const t2 = '', fs2 = fs * 0.85; ctx.save(); ctx.font = PP.FONT(fs2); ctx.textBaseline = 'top'; const tw2 = ctx.measureText(t2).width; ctx.fillStyle = 'rgba(30,24,40,.6)'; ctx.fillRect(cx0 - tw2 / 2 - 8, y0 + 8, tw2 + 16, fs2 + 8); ctx.fillStyle = '#fff6d8'; ctx.fillText(t2, cx0, y0 + 12); ctx.restore(); }
     // 刚进来：一行操作提示，6 秒后淡掉（菜单 ☰ 里有完整说明）
     // 按键说明：默认一直显示在左下角（像很多游戏的按键提示），按 H 收起 / 展开
     if (!bigMap) { const KS = fp.swim ? [['WASD / 方向键', '前后左右游'], ['空格（按住）', '往上浮'], ['C / Ctrl（按住）', '往下沉'], ['Shift（按住）', '游动 / 上下加速'], ['E / 单击', '捡东西 · 看鱼'], [destId() ? '游向浅岸' : 'E（浮在池口）', '上岸'], ['头灯', '天黑或深处自动亮'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Q', '退出第一人称'], ['H', '隐藏说明']] : [['WASD', '移动'], ['空格', '跳 · 空中再按：滑翔伞'], ['Shift', '跑'], ['Ctrl / C', '蹲下'], ['E / F / 单击', '互动'], ['滚轮', '镜头远近'], ['B', '自己吃点东西'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Z', '坐下 / 躺下'], ['按住 Alt', '放出鼠标'], ['R', '回到地面'], ['Q', '退出第一人称'], ['Esc', '老板键'], ['H', '隐藏说明']];
+      if (!lookOn() && !fpMenu && lastPT !== 'touch') {
+        KS.splice(KS.length - 1, 0, lookPref() && !fp.freeMouse ? ['单击', '锁定视角'] : ['移到边缘', '转动视角']);
+      }
+      // 小窗只保留当前最常用的操作，鼠标说明也随按键表排版，避免覆盖。
+      if (w < 880 || h < 560) {
+        KS.splice(fp.swim ? 6 : 5, KS.length - (fp.swim ? 6 : 5) - 1,
+          ['M', '地图'], ['P', '全部按键'], ['Q', '退出视角']);
+        if (!fp.swim) KS[1][1] = '跳 / 再按滑翔';
+        if (!lookOn() && !fpMenu && lastPT !== 'touch') KS.unshift(lookPref() && !fp.freeMouse ? ['单击', '锁定视角'] : ['移到边缘', '转动视角']);
+      }
       const f3 = fs * 0.72; ctx.save(); ctx.font = PP.FONT(f3); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       if (S().fpKeysHide) { const t3 = 'H 显示按键说明', tw3 = ctx.measureText(t3).width; ctx.fillStyle = 'rgba(30,24,40,.5)'; ctx.fillRect(x0 + 8, y0 + h - f3 - 18, tw3 + 14, f3 + 10); ctx.fillStyle = '#fff6d8'; ctx.fillText(t3, x0 + 15, y0 + h - f3 / 2 - 13); }
       else { const lh = f3 + 7, rows = Math.ceil(KS.length / 2), kwid = Math.max(...KS.map(([k]) => ctx.measureText(k).width)) + 12, twid = Math.max(...KS.map(([, t]) => ctx.measureText(t).width)), colW = kwid + twid + 18, bh = rows * lh + 10, bx = x0 + 8, by = y0 + h - bh - 8;

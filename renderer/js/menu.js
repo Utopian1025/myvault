@@ -71,7 +71,7 @@
         ...[[22, 7], [23, 7], [0, 8], [12, 14]].map(([a, b]) => ({ id: `sleep:${a}:${b}`, label: `${a}:00 – ${b}:00${a === 12 ? '（午休）' : ''}`, type: 'radio', checked: !!(s.sleepMode && s.sleepMode.on && s.sleepMode.from === a && s.sleepMode.to === b) })),
         { id: 'sleepCustom', label: '自定义时间…' },
       ] },
-      '-', { id: 'toggleAll', label: s.allAway ? '把大家叫出来' : '让大家都回电脑里', hint: T('Ctrl+Alt+Shift+P') },
+      '-', { id: 'toggleAll', label: s.allAway ? '把大家叫出来' : '让大家都回电脑里', hint: T(window.petAPI?.platform === 'darwin' ? '⌘⌥⇧P' : 'Ctrl+Alt+Shift+P') },
     ] };
     const remind = { label: '提醒', sub: [
       { label: '喝水提醒', hint: T(s.rem.water ? `${s.rem.water} 分钟` : '关'), sub: intervalSub('water') },

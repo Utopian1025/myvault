@@ -455,7 +455,17 @@
     if (!r.glass && LAMP_ROOMS[r.id] && !cutHere && h >= 10.5) { const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, top = z + h, lo = Math.max(z + 8.6, top - 2.2); /* 灯罩底边不低于 8.6，站着的眼睛（7.2）不会钻进灯里 */ m.cyl(cu, cv, top - 0.18, top - 0.02, 0.38, 0.3, '#c8a060', M.metal, 10); m.box(cu - 0.04, cv - 0.04, lo + 1.0, cu + 0.04, cv + 0.04, top - 0.18, '#3a2a20', M.metal); m.cyl(cu, cv, lo + 0.95, lo + 1.12, 0.22, 0.16, '#c8a060', M.metal, 8);
       m.cyl(cu, cv, lo, lo + 1.0, 1.0, 0.36, LAMP_ROOMS[r.id], M.cloth, 14, false); m.cyl(cu, cv, lo - 0.06, lo + 0.06, 1.03, 1.03, '#c8a060', M.metal, 14, false); } // 吊灯：铜灯座、布灯罩带铜边；里面的灯泡在 dyn() 里画（跟着开关亮灭）
   }
+  // 同一房间的墙、护墙板、地面和金属嵌条共用一套材料，不修改寻路使用的房间对象。
+  const finishes = {
+    original: ['原色', null, '#ad784a', null, '#deae68'],
+    pine: ['松林', '#d6e1c4', '#476c62', '#ac825b', '#efcb86'],
+    tide: ['海盐', '#e5efee', '#507390', '#bc9b78', '#a7d6d4'],
+    rose: ['蔷薇', '#ffe4d5', '#a65e63', '#92654e', '#ffd295'],
+    dusk: ['暮紫', '#e5d9e5', '#615375', '#856253', '#efbd74']
+  };
   function roundRoom(m, r, cut, o) {
+    const pal = finishes[o.finishes?.[r.id]] || finishes.original;
+    if (pal[1]) r = { ...r, in: pal[1], fl: pal[3] };
     const z = Z[r.lv], [cu, cv, rad] = r.c, cutHere = cut && cut.lv === r.lv, h = roomH(r), n = RSEG(r);
     m.pk(0);
     const fl = (a, rr) => [cu + Math.cos(a) * rr, cv + Math.sin(a) * rr];
@@ -481,7 +491,19 @@
       m.quad([B0[0], B0[1], z], [B1[0], B1[1], z], [B1[0], B1[1], top], [B0[0], B0[1], top], i % 3 ? r.out : shade(r.out, 0.88), r.om);
       m.quad([A0[0], A0[1], top], [A1[0], A1[1], top], [B1[0], B1[1], top], [B0[0], B0[1], top], shade(r.out, 0.75), r.om);
       if (r.pod && !fc && !r.glass) { /* 屋里（0.31）：下半截一圈木护墙板 + 一道木线，每隔几段一根木柱；外面开窗的地方屋里也有一扇亮窗（白天透进天光、夜里是深蓝的夜色），带窗框窗台——屋里不再是一圈光秃秃的白墙 */
-        const W0 = pi(a, ri - 0.04), W1 = pi(b, ri - 0.04), wz = Math.min(3.2, top - z - 0.5); m.quad([W0[0], W0[1], z], [W1[0], W1[1], z], [W1[0], W1[1], z + wz], [W0[0], W0[1], z + wz], i % 2 ? '#b88350' : '#ad784a', M.plank);
+        const W0 = pi(a, ri - 0.04), W1 = pi(b, ri - 0.04), wz = Math.min(3.2, top - z - 0.5); m.quad([W0[0], W0[1], z], [W1[0], W1[1], z], [W1[0], W1[1], z + wz], [W0[0], W0[1], z + wz], i % 2 ? shade(pal[2], 1.07) : pal[2], M.plank);
+        // 在同一面板上插值，花纹沿墙贴合，门洞自然断开。
+        const inset = (t, h) => [cu + ((W0[0]-cu)*(1-t)+(W1[0]-cu)*t)*0.993, cv + ((W0[1]-cv)*(1-t)+(W1[1]-cv)*t)*0.993, z+h];
+        const line = (x,y,X,Y,col) => m.quad(inset(x,y),inset(X,y),inset(X,Y),inset(x,Y),col,0);
+        const trim = shade(pal[2],0.74);
+        line(0,0.12,1,0.35,trim); line(0,wz-0.16,1,wz-0.09,pal[4]);
+        line(0.11,0.56,0.89,wz-0.38,trim);
+        const face = (t,h) => [cu+(inset(t,h)[0]-cu)*0.992,cv+(inset(t,h)[1]-cv)*0.992,z+h];
+        m.quad(face(.15,.64),face(.85,.64),face(.85,wz-.46),face(.15,wz-.46),pal[2],M.plank);
+        if (i%3===1) {
+          const jewel = (t,h) => [...pi(am+(t-.5)*(b-a),ri-.23),z+h];
+          m.quad(jewel(.33,1.64),jewel(.5,1.27),jewel(.67,1.64),jewel(.5,2.01),pal[4],M.metal);
+        }
         const R0 = pi(a, ri - 0.1), R1 = pi(b, ri - 0.1); m.quad([R0[0], R0[1], z + wz], [R1[0], R1[1], z + wz], [R1[0], R1[1], z + wz + 0.28], [R0[0], R0[1], z + wz + 0.28], '#6e4a2c', M.plank);
         if (i % 3 === 0) { const pp = pi(a, ri - 0.14); m.box(pp[0] - 0.14, pp[1] - 0.14, z, pp[0] + 0.14, pp[1] + 0.14, top, '#7a5432', M.plank); }
         if (i % 4 === 2 && !ringGap(r, (i + 1) % n) && !ringGap(r, (i + n - 1) % n) && top - z > 6) { const g0 = pi(a + (b - a) * 0.14, ri - 0.08), g1 = pi(b - (b - a) * 0.14, ri - 0.08);
@@ -1798,5 +1820,5 @@
   }
   const FALL = CITY ? (([u, v]) => [u, v])(polarW(-8, 31)) : [50, 38]; // 东边的瀑布
   const DECK = { v1: DK.v1 };
-  PP.FORT = { aquaReset, aquaState: () => ({ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, plotStand, plotC, hiveStand, mailStand, tapStand, HIVE_Z, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
+  PP.FORT = { finishes, aquaReset, aquaState: () => ({ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, plotStand, plotC, hiveStand, mailStand, tapStand, HIVE_Z, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
 })();

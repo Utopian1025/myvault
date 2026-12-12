@@ -580,7 +580,16 @@
         ctx.fillStyle = `rgba(28,26,40,${(band ? 0.3 : 0.16) * k})`; ctx.fillRect(Math.round(this.x - wpx), Math.round(gy - hpx * 0.5), wpx * 2, hpx); ctx.fillRect(Math.round(this.x - wpx + 2 * SS), Math.round(gy - hpx * 0.5 - hpx), Math.max(0, wpx * 2 - 4 * SS), hpx); ctx.fillRect(Math.round(this.x - wpx + 2 * SS), Math.round(gy + hpx * 0.5), Math.max(0, wpx * 2 - 4 * SS), hpx);
       }
       if (sink) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, G.W, clipY); ctx.clip(); }
-      PP.SPR.blit(ctx, buf, px, py, SS);
+      // 摸头时往掌心靠，顺背时先压低再回弹。变形以脚底为锚，像素对齐。
+      const pose = this.touchPose, age = pose ? this.t - pose.start : 1;
+      if (age >= 0 && age < 0.48 && !this.held && !this.sleeping && !G.isle) {
+        const k = Math.sin(age / 0.48 * Math.PI), h = Math.max(1, Math.round(SS * 22));
+        const lift = Math.round(k * SS * (pose.head ? 1 : -1.6));
+        ctx.save(); ctx.translate(this.x, this.y);
+        ctx.transform(1 - lift / (2*h), 0, -pose.dir * k * (pose.head ? .09 : .04), 1 + lift / h, 0, 0);
+        PP.SPR.blit(ctx, buf, px - this.x, py - this.y, SS);
+        ctx.restore();
+      } else PP.SPR.blit(ctx, buf, px, py, SS);
       if (sink) ctx.restore();
       // 水里：身边一圈小水纹
       if (this.wade && this.surf && this.surf.water && Math.floor(this.t * 3) % 2 === 0) { ctx.fillStyle = 'rgba(230,246,255,.85)'; ctx.fillRect(Math.round(this.x - 12 * SS), Math.round(this.y), Math.round(6 * SS), Math.max(1, SS)); ctx.fillRect(Math.round(this.x + 6 * SS), Math.round(this.y), Math.round(6 * SS), Math.max(1, SS)); }

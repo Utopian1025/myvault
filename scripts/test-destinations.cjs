@@ -39,6 +39,25 @@ for(const id of ['lake','beach','sea']) {
   assert(depth>4,id+'：水下生态需要足够深度');
 }
 let fishCount=0;
+// 取样覆盖完整的散步和停步周期，检查门口视野内有本地动物且没有落水或瞬移。
+for (const id of D.LIST) {
+  let last=[], visits=[];
+  context.window.PP.PET3DM={put(m,p,x,y,z,yaw,height){
+    const index=visits.length, distance=D.SPAWN.v-y;
+    assert(distance>0 && Math.abs(x-D.SPAWN.u)<distance*.8,id+'：动物在入岛视野');
+    assert(D.inside(x,y,1,id) && z===D.surfZ(id,x,y) && (D.B[id].wl==null||z>D.B[id].wl),id+'：贴地且未入水');
+    assert(Number.isFinite(yaw) && height>=2 && p.d.species,id+'：动物数据');
+    if(last[index])assert(Math.hypot(x-last[index][0],y-last[index][1])<.19,id+'：无瞬移');
+    visits.push([x,y]);
+  }};
+  for(let t=0;t<=22;t+=.25){
+    visits=[];
+    D.dyn(id,{t});
+    assert.equal(visits.length,2,id+'：两只本地代表动物');
+    last=visits;
+  }
+}
+delete context.window.PP.PET3DM;
 for(const [id,center] of [['lake',[22,20]],['beach',[26,5]],['sea',[10,10]]]) {
   context.window.PP.AQUA={put(_m,species,u,v,z,_yaw,size){
     if(!['reef','puffer','minnow','crucian','carp'].includes(species))return;

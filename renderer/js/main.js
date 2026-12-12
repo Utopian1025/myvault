@@ -128,8 +128,11 @@
     const now = performance.now();
     acc += Math.min(0.25, (now - last) / 1000); last = now;
     if (api && api.beat && now - lastBeat > 2000) { lastBeat = now; api.beat(); } // 报平安：主进程 15 秒收不到就重新载入页面
-    if (acc < STEP) return;
-    const dt = Math.min(acc, 0.1); acc = 0;
+    // 保留显示器刷新和游戏节拍的余数，避免 60Hz 下两帧、三帧交替。
+    if (acc + 0.0005 < STEP) return;
+    const elapsed = Math.floor((acc + 0.0005) / STEP) * STEP;
+    acc -= elapsed;
+    const dt = Math.min(elapsed, 0.1);
     try { update(dt); } catch (e) { oops(e, 'update'); }
     try { render(); } catch (e) { oops(e, 'render'); }
   }

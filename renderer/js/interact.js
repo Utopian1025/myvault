@@ -157,7 +157,9 @@
     p.n.fun = Math.min(100, p.n.fun + 0.8);
     p.n.battery = Math.max(0, p.n.battery - 0.5 * (1.3 - p.tr.extro));
     p.purr = 1.2;
-    if (p.hitHead(G.mouse.x, G.mouse.y) && PP.F) PP.F.purr(p); // 摸头 → 呼噜
+    const head = p.hitHead(G.mouse.x, G.mouse.y);
+    if (head && PP.F) PP.F.purr(p);
+    if (!p.sleeping && !p.dizzy) p.touchPose = { head, dir: rub.dir, start: p.t };
     p.jolt(-0.9, rub.dir * 2.2); // 被摸的方向，身体跟着软软地歪一下
     if (!wasPetting && !['petted', 'landing', 'greet', 'handNap'].includes(p.action)) { p.run('petted', PP.ACTIONS.petted); if (PP.quest && !p.d.wild) PP.quest.on('pat'); }
     if (Math.random() < 0.35) { const [hx, hy] = p.headPos; PP.hearts(hx, hy - 6 * G.S, 1); }

@@ -449,13 +449,40 @@
     return ok;
   }
   function release(mesh) { if (mesh && gl) { gl.deleteVertexArray(mesh.vao); mesh.bufs.forEach((b) => gl.deleteBuffer(b)); } }
-  function upload(mesh, old) {
+  // 深度图只取决于投影参数和投影物的位置，视角、风、动画时间都不进入 VSS。
+  let uploadSerial = 0, shadowKey = null;
+  function upload(mesh, old, stream = false) {
     if (!init()) throw new Error('3D 渲染初始化失败，请检查显卡驱动');
-    release(old);
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const bufs = [];
-    [[mesh.p, 3], [mesh.n, 3], [mesh.c, 3], [mesh.m, 1], [mesh.w, 1]].forEach(([a, k], i) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0); });
+    const reuse = stream && old && old.stream;
+    if (!reuse) release(old);
+    const out = reuse ? old : { vao: gl.createVertexArray(), bufs: [], stream };
+    gl.bindVertexArray(out.vao);
+    const attrs = [mesh.p, mesh.n, mesh.c, mesh.m, mesh.w];
+    for (let i = 0; i < attrs.length; i++) {
+      const b = out.bufs[i] || (out.bufs[i] = gl.createBuffer());
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(attrs[i]), stream ? gl.STREAM_DRAW : gl.STATIC_DRAW);
+      if (!reuse) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, i < 3 ? 3 : 1, gl.FLOAT, false, 0, 0);
+      }
+    }
+    // 保留原始混合顺序和拾取编号。第二遍只提交窗玻璃和湖面，避免重画整座城堡。
+    const ids = [];
+    for (let i = 0; i < mesh.m.length; i += 3) {
+      const mat = mesh.m[i] & 31;
+      if (mat === MAT.glass || mat === MAT.lake) ids.push(i, i + 1, i + 2);
+    }
+    out.transparent = ids.length;
+    if (ids.length) {
+      const index = out.bufs[5] || (out.bufs[5] = gl.createBuffer());
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(ids), stream ? gl.STREAM_DRAW : gl.STATIC_DRAW);
+    }
     gl.bindVertexArray(null);
-    return { vao, bufs, count: mesh.p.length / 3 };
+    out.count = mesh.p.length / 3;
+    out.serial = ++uploadSerial;
+    return out;
   }
   // 太阳方向（真实空间里指向太阳）→ 光照空间的基
   function lightBasis(s) {
@@ -467,6 +494,7 @@
   // 第一人称用 4 倍抗锯齿画到一张多重采样的画布上，再拷回来：细栏杆、窗格、树枝不再时有时无地闪
   let msFb = null, msRb = null, msDb = null, msW = 0, msH = 0;
   function msaaFb(W, H) {
+    if (msFb && msW === W && msH === H) return msFb;
     const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0); if (n < 2) return null;
     if (!msFb || msW !== W || msH !== H) {
       if (!msFb) { msFb = gl.createFramebuffer(); msRb = gl.createRenderbuffer(); msDb = gl.createRenderbuffer(); }
@@ -486,11 +514,14 @@
     const off = [0, 1, 2].map((i) => lb.m[i] * cm[0] + lb.m[i + 3] * cm[1] + lb.m[i + 6] * cm[2]);
     const setL = (p) => { gl.uniformMatrix3fv(p.u.uL, false, lb.m); gl.uniform3f(p.u.uLs, 1 / R, 1 / R, 1 / R); gl.uniform3f(p.u.uLo, off[0], off[1], off[2]); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-    if (o.shadow !== false && !o.cutPass && !o.pickAt && !o.mode) {
+    const key = o.shadow !== false && !o.cutPass && !o.pickAt && !o.mode
+      ? [...lb.m, ...off, R, ...scenes.filter(s => s && !s.noShadow).map(s => s.serial)].join('|') : null;
+    if (key !== null && key !== shadowKey) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.viewport(0, 0, SH, SH); gl.disable(gl.SCISSOR_TEST); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(progS); setL(progS); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4);
       for (const s of scenes) { if (!s || s.noShadow) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count); }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      shadowKey = key;
     }
     if (o.pickAt) { if (!pickFb) { pickFb = gl.createFramebuffer(); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); } gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.viewport(-Math.round(o.pickAt[0]), -Math.round(H - 1 - o.pickAt[1]), W, H); }
     else { gl.viewport(0, 0, W, H); var ms = o.msaa && !o.mode && !o.cutPass && !o.scissor && !o.occ && !o.pickAt ? msaaFb(W, H) : null; /* 0.32：浮岛视图精细画质也开 4 倍抗锯齿 */ if (ms) gl.bindFramebuffer(gl.FRAMEBUFFER, ms); }
@@ -516,7 +547,7 @@
     if (u.uLake) gl.uniform4fv(u.uLake, o.lake || [0, 0, 0, 0]); if (u.uPond) gl.uniform4fv(u.uPond, o.pond || [0, 0, 0, 0]); if (u.uDay) gl.uniform1f(u.uDay, o.day != null ? o.day : 1); if (u.uStone) gl.uniform3fv(u.uStone, o.stone || [0, 0, -999]); // 湖：圆心、半径、水面高度（水下光斑、发蓝）
     for (const s of scenes) { if (!s) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count); }
     if (!o.pickAt && !o.mode && u.uGP && (o.fp || o.lake)) { gl.uniform1f(u.uGP, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      for (const s of scenes) { if (!s) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count); }
+      for (const s of scenes) { if (!s || !s.transparent) continue; gl.bindVertexArray(s.vao); gl.drawElements(gl.TRIANGLES, s.transparent, gl.UNSIGNED_INT, 0); }
       gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(u.uGP, 0); }
     /* 第一人称的手（0.33）：真正的 3D 模型，和场景同一套光照阴影；先清掉深度再画，贴着墙也不会戳进墙里 */
     if (o.vm && !o.pickAt && !o.mode) { gl.clear(gl.DEPTH_BUFFER_BIT); if (u.uVoxOn) gl.uniform1f(u.uVoxOn, 0); gl.bindVertexArray(o.vm.vao); gl.drawArrays(gl.TRIANGLES, 0, o.vm.count); }
