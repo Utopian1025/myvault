@@ -2,6 +2,7 @@ name: Desktopia Mac 验收构建
 on:
   push:
     branches: ['desktopia/preview-044']
+    paths-ignore: ['docs/**', '*.md']
   workflow_dispatch:
 permissions:
   contents: read
