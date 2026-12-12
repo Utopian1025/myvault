@@ -1121,26 +1121,67 @@
     if (F.includes('bird')) for(let i=0;i<5;i++){
       const a=t*.15+i*1.3,r=10+i*2.5,x=24+Math.cos(a)*r,y=24+Math.sin(a)*r,z=14+i*1.5+Math.sin(t+i)*.6;
       const point=(f,s,h)=>[x-Math.sin(a)*f+Math.cos(a)*s,y+Math.cos(a)*f+Math.sin(a)*s,z+h];
-      const stroke=Math.sin(t*5+i)*.52, feather='#495467',body='#617084';
-      m.stem(point(-.34,0,0),point(.28,0,.06),.058,.097,body,M.flat,6);
-      m.ball(...point(.29,0,.09),.1,.15,body,M.flat,3,6);
-      m.stem(point(.35,0,.1),point(.49,0,.08),.055,.005,'#bd9363',M.flat,5);
+      // 一条从尾脂腺、胸腹到额头的截面线，保持掠飞时的流线剪影。
+      const stroke=Math.sin(t*5+i)*.68, feather='#425476',body='#667e94';
+      const sections=[[-.367,.005,.006,0],[-.22,.053,.096,.012],[-.06,.097,.186,.026],
+        [.08,.113,.212,.034],[.184,.096,.175,.059],[.239,.079,.174,.133],[.287,.088,.19,.153],
+        [.338,.071,.146,.144],[.372,.027,.061,.105]];
+      let prev;
+      for(const [f,w,h0,zc] of sections){
+        const row=Array.from({length:10},(_,j)=>point(f,w*Math.cos(j*Math.PI/5),zc+h0*Math.sin(j*Math.PI/5)));
+        if(prev)for(let j=0;j<10;j++){
+          const n=(j+1)%10;
+          m.quad(prev[j],prev[n],row[n],row[j],j>=5?(f>.19?'#f3cf9b':'#f4efdc'):f>.18?feather:body,M.flat);
+        }
+        prev=row;
+      }
+      m.stem(point(.345,0,.099),point(.482,0,.047),.04,.004,'#df9d56',M.flat,6);
       for(const side of [-1,1]){
         const p=(f,s,h)=>point(f,s*side,h);
+        m.ball(...p(.303,.081,.17),.016,.037,'#192136',M.flat,3,6);
+        // 外翼比腕部晚半拍，翼尖在下拍时后掠。
+        const lift=s=>.06+.34*Math.sin(Math.PI*s)+stroke*s+.33*s*s*Math.sin(t*5+i-.86);
         const wing=(a,b,c,d,col)=>{m.quad(a,b,c,d,col,M.flat);m.quad(d,c,b,a,col,M.flat);};
-        const elbow=p(.11,.49,.24+stroke*.43),back=p(-.19,.49,.18+stroke*.43);
-        wing(p(.15,0,.08),elbow,back,p(-.22,0,0),body);
-        wing(elbow,p(-.17,.94,stroke+.14),p(-.27,.82,stroke+.08),back,feather);
-        wing(p(-.26,0,0),p(-.25,.06,0),p(-.56,.18,.05),p(-.45,0,.04),feather);
-        for(let j=0;j<3;j++){
-          const tip=p(-.26-j*.052,.99-j*.075,stroke+.10-j*.03),a=p(-.12,.78,stroke*.82+.16),b=p(-.25,.74,stroke*.82+.08);
-          m.tri(a,b,tip,feather,M.flat);m.tri(tip,b,a,feather,M.flat);
+        let lead=p(.146,.047,.082),trail=p(-.237,.037,.041);
+        for(let j=1;j<=9;j++){
+          const s=j/9,edge=.148+.104*Math.sin(s*Math.PI)-.331*s*s;
+          const a=p(edge,s,lift(s)),b=p(edge-.36*(1-s*s)-.046,s,lift(s)-.087*(1-s));
+          wing(lead,a,b,trail,j===5?'#f5e5bb':j<5?body:feather);
+          if(j>3){
+            const tip=p(edge-.46+.178*s,s-.03,lift(s)-.128),color=j%2?'#42516a':'#536483';
+            m.tri(trail,b,tip,color,M.flat);m.tri(tip,b,trail,color,M.flat);
+          }
+          lead=a;trail=b;
+        }
+        wing(p(-.25,0,0),p(-.225,.046,.006),p(-.592,.178,.03),p(-.412,0,.06),feather);
+      }
+    }
+    if(F.includes('fly'))for(let i=0;i<10;i++){
+      const a=t*.5+i*2,u=C0[0]-10+(i%5)*5+Math.cos(a)*1.4,v=C0[1]-6+Math.floor(i/5)*12+Math.sin(a*1.3)*1.4;
+      const z=h(u,v)+1+Math.sin(t*1.7+i)*.4,open=.63+.54*Math.sin(t*16+i);
+      const col=['#f6ecd6','#f2c957','#ef9461','#8ccae1'][i%4];
+      const P=(x,y)=>[u+x*Math.cos(open)*Math.cos(a)-y*Math.sin(a),v+x*Math.cos(open)*Math.sin(a)+y*Math.cos(a),z+Math.abs(x)*Math.sin(open)*2.45];
+      m.stem(P(0,-.096),P(0,.09),.011,.015,'#483844',M.flat,4);
+      for(const d of [-1,1]){
+        let prev;
+        for(const [x,y] of [[0,.062],[.11,.165],[.208,.162],[.176,.058],[.101,0],[.142,-.081],[.083,-.116],[0,-.06]]){
+          const q=P(x*d,y),r=P(x*d*.83,y*.83);
+          if(prev){
+            const [a,b]=prev;
+            m.quad(a,q,r,b,'#49394c',M.flat);
+            m.tri(P(0,0),b,r,col,M.flat);
+          }
+          prev=[q,r];
         }
       }
     }
-    if (F.includes('fly')) for (let i = 0; i < 10; i++) { const a = t * 0.5 + i * 2, u = C0[0] - 10 + (i % 5) * 5 + Math.cos(a) * 1.4, v = C0[1] - 6 + Math.floor(i / 5) * 12 + Math.sin(a * 1.3) * 1.4, z = h(u, v) + 1 + Math.sin(t * 1.7 + i) * 0.4, fl = Math.sin(t * 18 + i) * 0.8, c = ['#f4f0e0', '#f0c040', '#e88a3a', '#8ab8e8'][i % 4]; m.tri([u, v, z], [u + 0.18, v + 0.05, z + 0.18 * fl], [u + 0.05, v + 0.2, z + 0.12 * fl], c, M.flat); m.tri([u, v, z], [u - 0.18, v + 0.05, z + 0.18 * fl], [u - 0.05, v + 0.2, z + 0.12 * fl], c, M.flat); }
-    if (F.includes('glowfly')) for (let i = 0; i < 30; i++) { const u = C0[0] + Math.sin(i * 2.3 + t * 0.2) * 16, v = C0[1] + Math.cos(i * 1.7 + t * 0.17) * 16; if (Math.sin(t * 2 + i) > 0) m.ball(u, v, h(u, v) + 1.5 + Math.sin(t + i) * 0.8, 0.07, 0.07, '#a8ffd8', M.glow, 3, 5); }
-    { const gz = h(GATE.u, GATE.v - 1.5); doorLeaves(m, GATE.u, GATE.v, gz, o.open || 0, PK.gate, '#ffe8b8'); } // 回浮岛的门（开着时门洞里是浮岛那边暖暖的光）
+    if(F.includes('glowfly'))for(let i=0;i<30;i++){
+      const u=C0[0]+Math.sin(i*2.3+t*.2)*16,v=C0[1]+Math.cos(i*1.7+t*.17)*16;
+      const z=h(u,v)+1.5+Math.sin(t+i)*.8,l=.5+.5*Math.sin(t*2+i);
+      m.stem([u,v-.042,z],[u,v+.05,z+.03],.023,.012,'#30515b',M.flat,4);
+      m.ball(u,v-.04,z,.028+.018*l,.067+.044*l,l>.27?'#a8ffd8':'#628c74',l>.27?M.glow:M.flat,3,5);
+      for(const d of [-1,1])m.tri([u,v+.016,z],[u+.071*d,v-.025,z+.08*Math.sin(t*23+i)],[u+.046*d,v+.048,z+.012],'#abcbd0',M.flat);
+    }
     if (!A) return m;
     if (F.includes('fish') && b.wl != null) {
       const marine = id !== 'lake', center = RUIN[id] || [22, 22];
