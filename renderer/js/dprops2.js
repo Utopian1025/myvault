@@ -18,7 +18,40 @@
     puddle(W, u, v, r = 2) { W.shape(['e', u, v, r, r * 0.7, 0.4], (uu, vv, i) => { W.water[i] = W.h[i] + 0.15; }); },
     beehive(W, u, v) { const m = W.mesh, z = Z(W, u, v); m.box(u - 0.15, v - 0.15, z, u + 0.15, v + 0.15, z + 4, '#5e3e2c', 0); for (let i = 0; i < 4; i++) m.cyl(u, v, z + 4 + i * 1.2, z + 5.2 + i * 1.2, 1.4 - i * 0.25, 1.3 - i * 0.25, '#e0b860', T().pthatch, 9); },
     // ---------- 湖 ----------
-    willow(W, u, v, s = 1) { const m = W.mesh, M = T(), z = Z(W, u, v), cols = PP.DPROPS.leafCols(W, 'oak'); m.cyl(u, v, z, z + 13 * s, 1.0 * s, 0.6 * s, '#5e3e2c', M.pplank, 7); if (W.snowy) { for (let i = 0; i < 7; i++) { const a = i * 0.9; m.quad([u, v, z + 12 * s], [u + 0.25, v, z + 12 * s], [u + Math.cos(a) * 4 * s, v + Math.sin(a) * 4 * s, z + 17 * s], [u + Math.cos(a) * 4 * s - 0.2, v + Math.sin(a) * 4 * s, z + 17 * s], '#4c3024', 0); } W.claim(u, v, 2); return; } m.ball(u, v, z + 18 * s, 4 * s, 6 * s, cols[1], M.pleaf, 5, 10); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, r = 3.8 * s, x = u + Math.cos(a) * r, y = v + Math.sin(a) * r; m.quad([x - 0.3, y + 0.3, z + 19 * s], [x + 0.3, y - 0.3, z + 19 * s], [x + 0.35 * Math.cos(a), y + 0.35 * Math.sin(a) - 0.3, z + 5 * s + R(i) * 4], [x + 0.35 * Math.cos(a) - 0.3, y + 0.35 * Math.sin(a), z + 5 * s + R(i) * 4], cols[i % cols.length], M.pleaf); } W.claim(u, v, 3); },
+    willow(W,u,v,s=1){
+      const m=W.mesh,M=T(),z=Z(W,u,v),cold=W.snowy;
+      const tones=W.season==='autumn'?['#a77337','#c49242','#e9b54f']:W.season==='spring'?
+        ['#649b43','#83bb4c','#aed465']:['#3b7b3f','#568f45','#77b051'];
+      const split=[u-1.25*s,v+.38*s,z+9*s];
+      m.stem([u,v,z-.42],split,1.19*s,.8*s,'#694530',M.bark,7);
+      for(let i=0;i<7;i++){
+        const a=i*.898+1,dx=Math.cos(a),dy=Math.sin(a);
+        const p=[u+dx*3.14*s,v+dy*3.14*s,z+(15+R(i)*5)*s];
+        const q=[u-.78*s+dx*1.97*s,v+dy*1.84*s,z+13.8*s];
+        m.stem(split,q,.68*s,.37*s,'#654938',M.bark,6);
+        m.stem(q,p,.38*s,.17*s,'#684d39',M.bark,5);
+        m.stem([u,v,z+2.43*s],[u+dx*3*s,v+dy*3*s,z+.14],.47*s,.08*s,'#6d5638',M.bark,5);
+        if(cold){
+          m.stem([q[0],q[1],q[2]+.46],[p[0],p[1],p[2]+.46],.43*s,.23*s,'#e6f6ff',M.psnow,5);
+          m.blob(...p,1.92*s,.94*s,'#f6feff',M.psnow,i,3,7);
+        }else{
+          m.blob(...p,2.42*s,4.8*s,tones[i%3],M.pleaf,i,4,7);
+          m.blob(u+dx*s,v+dy*s,z+19.76*s,2.11*s,4.24*s,tones[(i+1)%3],M.pleaf,i+6,3,7);
+        }
+        for(let j=0;j<(cold?2:4);j++){
+          const th=a+j*.19-.25,h=p[2],len=(cold?5:9+R(j+13*i)*8)*s;
+          const x=u+Math.cos(th)*4.65*s,y=v+Math.sin(th)*4.36*s;
+          let prev=p;
+          for(let k=0;k<6;k++){
+            const b=[x+Math.sin(k+i)*.33,y+Math.cos(k+j)*.24,h-len*k/5];
+            m.stem(prev,b,.105*s,.073*s,cold?'#795840':tones[0],0,4);
+            if(!cold)m.leaf(b,k*2.41+j,-.76,(1.64-.12*k)*s,tones[(j+k)%3],0);
+            prev=b;
+          }
+        }
+      }
+      W.claim(u,v,3.2);
+    },
     reeds(W, u, v, n = 6, o = {}) { const m = W.mesh; for (let i = 0; i < n; i++) { const a = u + (R(u + i) - 0.5) * (o.spread || 2.5), b = v + (R(v + i * 3) - 0.5) * (o.spread || 2.5), z = W.ok(Math.floor(a), Math.floor(b)) && !isNaN(W.water[W.i(Math.floor(a), Math.floor(b))]) ? W.water[W.i(Math.floor(a), Math.floor(b))] : Z(W, a, b), h = (o.h || 7) * (0.7 + R(i) * 0.5); m.box(a - 0.07, b - 0.07, z - 1, a + 0.07, b + 0.07, z + h, W.snowy ? '#b4885a' : '#579642', 0); if (i % 2 === 0) m.box(a - 0.18, b - 0.18, z + h - 2, a + 0.18, b + 0.18, z + h - 0.4, '#5e3e2c', 0); m.leaf([a + 0.2, b, z + h * 0.4], i, 0.9, 0.9, W.snowy ? '#9e744c' : '#6aa848'); } },
     lily(W, u, v, o = {}) { const m = W.mesh, z = o.z != null ? o.z : -0.75; m.cyl(u, v, z, z + 0.12, 1.1, 1.1, '#46803c', T().pleaf, 9); m.tri([u, v, z + 0.13], [u + 1.1, v - 0.15, z + 0.13], [u + 1.1, v + 0.15, z + 0.13], '#2e5a3a', 0); if (o.flower) { m.ball(u - 0.2, v, z + 0.6, 0.35, 0.6, '#f8c8d6', 0, 3, 6); m.box(u - 0.3, v - 0.1, z + 0.9, u - 0.1, v + 0.1, z + 1.1, '#f8d872', 0); } },
     dock(W, u0, v0, u1, v1, o = {}) { const m = W.mesh, M = T(), z = o.z != null ? o.z : 0.6; m.box(Math.min(u0, u1), Math.min(v0, v1), z, Math.max(u0, u1), Math.max(v0, v1), z + 0.6, '#b4885a', M.pplank); for (const [a, b] of [[u0, v0], [u1, v1], [u0, v1], [u1, v0]]) { m.cyl(a, b, -3, z + 2.4, 0.35, 0.35, '#5e3e2c', M.pplank, 6); } W.perches.push([u1, v1, z + 2.4]); },
@@ -32,10 +65,80 @@
     shell(W, u, v, col = '#f8d4c4') { const m = W.mesh, z = Z(W, u, v); m.ball(u, v, z + 0.2, 0.45, 0.6, col, 0, 3, 6); },
     driftwood(W, u, v) { P.log(W, u, v, 5, 'v', { col: '#a0968a', moss: false, r: 0.6 }); },
     // ---------- 海底 ----------
-    coral(W, u, v, o = {}) { const m = W.mesh, z = Z(W, u, v), c = o.col || '#e07a98', s = o.s || 1; const br = (x, y, zz, a, l, d) => { if (d > 3) return; const ex = x + Math.cos(a) * l * 0.35, ey = y + Math.sin(a) * l * 0.35, ez = zz + l * 1.6; m.quad([x - 0.25, y + 0.25, zz], [x + 0.25, y - 0.25, zz], [ex + 0.18, ey - 0.18, ez], [ex - 0.18, ey + 0.18, ez], d % 2 ? c : sh(c, 0.88), 0); m.quad([x - 0.25, y - 0.25, zz], [x + 0.25, y + 0.25, zz], [ex + 0.18, ey + 0.18, ez], [ex - 0.18, ey - 0.18, ez], sh(c, 0.8), 0); if (d === 3) m.ball(ex, ey, ez, 0.35, 0.6, sh(c, 1.2), 0, 3, 5); br(ex, ey, ez, a + 0.7, l * 0.75, d + 1); br(ex, ey, ez, a - 0.8, l * 0.7, d + 1); }; for (let i = 0; i < 3; i++) br(u + (i - 1) * 0.6, v, z, i * 2.1 + u, 3.2 * s, 0); W.claim(u, v, 1.4 * s); },
-    brain(W, u, v, o = {}) { const m = W.mesh, z = Z(W, u, v), c = o.col || '#d87c64'; m.ball(u, v, z + 0.2, 1.8 * (o.s || 1), 2.8 * (o.s || 1), c, T().pthatch, 5, 10); W.claim(u, v, 1.6); },
-    fan(W, u, v, o = {}) { const m = W.mesh, z = Z(W, u, v), c = o.col || '#a688cc'; for (let i = 0; i < 9; i++) { const a = -1.2 + i * 0.3; m.tri([u, v, z], [u + Math.sin(a) * 2.6, v + 0.1, z + Math.cos(a) * 9], [u + Math.sin(a + 0.3) * 2.6, v + 0.1, z + Math.cos(a + 0.3) * 9], i % 2 ? c : sh(c, 0.85), 0); } W.claim(u, v, 1); },
-    anemone(W, u, v, col = '#f0a2b8') { const m = W.mesh, z = Z(W, u, v); m.cyl(u, v, z, z + 1.4, 0.9, 0.8, '#c8587a', 0, 8); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; m.quad([u + Math.cos(a) * 0.6, v + Math.sin(a) * 0.6, z + 1.4], [u + Math.cos(a) * 0.75, v + Math.sin(a) * 0.75, z + 1.4], [u + Math.cos(a) * 1.4, v + Math.sin(a) * 1.4, z + 3.2], [u + Math.cos(a) * 1.25, v + Math.sin(a) * 1.25, z + 3.2], col, 0); } },
+    // 外礁枝珊瑚从粗枝分叉，向光端颜色较浅，转到另一边仍有真实厚度。
+    coral(W,u,v,o={}) {
+      const m=W.mesh,z=Z(W,u,v),c=o.col||'#f28480',s=o.s||1,rng=PP.DIO.rng((u*173+v*69)*39);
+      const pale=PP.DIO.mixh(c,'#ffebbd',.46),root=sh(c,.69);
+      const grow=(a,angle,len,rad,level)=>{
+        const b=[a[0]+Math.cos(angle)*len,a[1]+Math.sin(angle)*len,a[2]+len*(1.6+rng()*1.24)];
+        m.stem(a,b,rad,rad*.57,level===2?root:level?c:pale,0,5);
+        if(!level){m.ball(...b,.26*s,.52*s,pale,0,2,5);return;}
+        grow(b,angle+.29+rng()*.73,len*(.58+rng()*.29),rad*.61,level-1);
+        grow(b,angle-.29-rng()*.94,len*(.55+rng()*.31),rad*.62,level-1);
+      };
+      for(let i=0;i<4;i++)grow([u,v,z-.17],u+1.57*i,(1.38+rng()*1.05)*s,.52*s,2);
+      W.claim(u,v,1.45*s);
+    },
+    // 脑珊瑚蜿蜒的珊瑚杯脊
+    brain(W,u,v,o={}) {
+      const m=W.mesh,z=Z(W,u,v),c=o.col||'#d87c64',s=o.s||1;
+      m.ball(u,v,z,2.05*s,3.3*s,sh(c,.83),0,5,10,.055,u);
+      for(let j=-2;j<=2;j++){
+        let last;
+        for(let i=0;i<11;i++){
+          const a=(i/10-.5)*2.4,b=j*.3+.103*Math.sin(i*2.1+j);
+          const pt=[u+Math.sin(a)*2.08*s*Math.cos(b),v+Math.sin(b)*2.1*s,z+Math.cos(a)*3.38*s*Math.cos(b)];
+          if(last)m.stem(last,pt,.15*s,.14*s,sh(c,1.25),0,4);
+          last=pt;
+        }
+      }
+      W.claim(u,v,1.72*s);
+    },
+    fan(W,u,v,o={}) {
+      const m=W.mesh,z=Z(W,u,v),c=o.col||'#ff7867',s=o.s||1;
+      const at=(a,r)=>[u+Math.sin(a)*r*3.4*s,v-Math.sin(a)*r*2.38*s,z+Math.cos(a)*r*12*s];
+      for(let j=0;j<13;j++){
+        const a=-1.1+j*.18,last=.75+Math.sin(j*2.8)*.08;
+        m.stem(at(a,0),at(a,last),.24*s,.13*s,j%2?c:sh(c,.83),0,4);
+        if(j)m.stem(at(a-.18,last),at(a,last),.11,.12,sh(c,1.14),0,4);
+        if(j)m.stem(at(a-.18,.48),at(a,.56),.11,.11,sh(c,.85),0,4);
+        for(let k=0;k<2;k++){
+          const tip=at(a+k*.09,.96+Math.sin(j*3.6+k)*.05);
+          m.stem(at(a,last),tip,.15,.09,sh(c,1.22),0,4);
+          m.ball(...tip,.19,.36,'#ffd89d',0,2,4);
+        }
+      }
+      W.claim(u,v,2);
+    },
+    anemone(W,u,v,col='#f0a2b8'){
+      const m=W.mesh,z=Z(W,u,v),pale=PP.DIO.mixh(col,'#fff5c9',.39);
+      m.ball(u,v,z+.77,1.45,1.3,sh(col,.76),0,3,8);
+      for(let i=0;i<15;i++){
+        const a=i*2.4,r=i%3===0?.77:1.57;
+        const tip=[u+Math.cos(a)*r,v+Math.sin(a)*r,z+3.82+Math.sin(i*2.75)];
+        m.stem([u+.78*Math.cos(a),v+.78*Math.sin(a),z+1.18],tip,.32,.16,col,0,5);
+        m.ball(...tip,.28,.53,pale,0,2,5);
+      }
+    },
+    // 杯口与共生藻着色的台状珊瑚，外缘层层叠起。
+    tableCoral(W,u,v,c,s=1){
+      const m=W.mesh,z=Z(W,u,v);
+      for(let j=0;j<4;j++){
+        const a=j*2.42,r=(1.5+R(u+j))*s,x=u+Math.sin(a)*1.68*s,y=v+Math.cos(a)*1.71*s;
+        const h=z+(2.1+j*1.32)*s;
+        m.stem([u,v,z],[x,y,h],.54,.38,sh(c,.73),0,6);
+        m.cyl(x,y,h-.9,h,.44,r,c,0,13,false);
+        m.cyl(x,y,h,h+.42,r,r*.96,sh(c,1.35),0,13);
+        m.cyl(x,y,h+.42,h+.49,r*.77,r*.77,sh(c,1.13),0,13);
+        // 假轴珊瑚在桌状枝面上伸出一簇簇短枝芽，边缘生长点最明亮。
+        for(let k=0;k<12;k++){
+          const th=k*2.398,rr=r*.81*Math.sqrt((k+1)/12),xa=x+Math.cos(th)*rr,ya=y+Math.sin(th)*rr,h0=h+.48+R(u+j+k)*.75;
+          m.cyl(xa,ya,h+.37,h0,.18*s,.11*s,k%3===1?sh(c,1.16):c,0,4);
+          if(k%3===0)m.cyl(xa,ya,h0,h0+.21,.125*s,.09*s,'#ffe7cf',0,4);
+        }
+      }
+      W.claim(u,v,2.4*s);
+    },
     kelpstem(W, u, v, h = 22) { const m = W.mesh, z = Z(W, u, v); for (let i = 0; i < 6; i++) { const zz = z + i * h / 6, sw = Math.sin(i * 0.9 + u) * 0.6; m.quad([u + sw - 0.15, v + 0.15, zz], [u + sw + 0.15, v - 0.15, zz], [u + Math.sin((i + 1) * 0.9 + u) * 0.6 + 0.15, v - 0.15, zz + h / 6], [u + Math.sin((i + 1) * 0.9 + u) * 0.6 - 0.15, v + 0.15, zz + h / 6], '#46803c', 0); m.leaf([u + sw + 0.3, v, zz + 1], i * 1.7 + u, 0.6, 1.3, i % 2 ? '#579642' : '#6aa848'); m.ball(u + sw, v + 0.3, zz + 2, 0.3, 0.5, '#e0b860', 0, 2, 5); } W.claim(u, v, 0.6); },
     chest(W, u, v) { const m = W.mesh, M = T(), z = Z(W, u, v); m.box(u - 1.6, v - 1, z, u + 1.6, v + 1, z + 2.4, '#886040', M.pplank); m.gable(u - 1.6, v - 1, u + 1.6, v + 1, z + 2.4, 1.4, 'u', '#724e36', M.pplank, 0.05); m.box(u - 1.65, v - 1.05, z + 2.2, u + 1.65, v + 1.05, z + 2.6, '#f0bc56', 0); m.box(u - 0.3, v + 1, z + 1.4, u + 0.3, v + 1.1, z + 2.4, '#f0bc56', 0); for (let i = 0; i < 5; i++) m.box(u - 1 + i * 0.5, v + 1.1, z, u - 0.7 + i * 0.5, v + 1.6, z + 0.35, '#f8d872', T().glow); W.claim(u, v, 1.6); },
     anchor(W, u, v) { const m = W.mesh, z = Z(W, u, v), c = '#5e5650'; m.quad([u - 0.2, v, z], [u + 0.2, v, z], [u + 0.2, v, z + 9], [u - 0.2, v, z + 9], c, 0); m.quad([u - 1.6, v, z + 7.5], [u + 1.6, v, z + 7.5], [u + 1.6, v, z + 8.1], [u - 1.6, v, z + 8.1], c, 0); m.quad([u - 2.4, v, z + 2.5], [u - 0.2, v, z], [u - 0.2, v, z + 1], [u - 2, v, z + 3], c, 0); m.quad([u + 0.2, v, z], [u + 2.4, v, z + 2.5], [u + 2, v, z + 3], [u + 0.2, v, z + 1], c, 0); m.disc(u, v + 0.05, z + 10, 0.8, 'v', c, 0, 8); },
@@ -47,7 +150,24 @@
     pot(W, u, v, col = '#c87a44') { const m = W.mesh, z = Z(W, u, v); m.cyl(u, v, z, z + 1.6, 0.6, 1.0, col, 0, 9); m.cyl(u, v, z + 1.6, z + 3, 1.0, 0.5, col, 0, 9); m.cyl(u, v, z + 3, z + 3.6, 0.5, 0.65, sh(col, 0.85), 0, 9); m.cyl(u, v, z + 1.5, z + 1.8, 1.02, 1.02, '#4c3024', 0, 9, false); },
     bones(W, u, v) { const m = W.mesh, z = Z(W, u, v); m.ball(u, v, z + 0.7, 0.9, 1.4, '#f4e2bc', 0, 3, 7); for (let i = 0; i < 4; i++) m.box(u + 0.8 + i * 0.7, v - 1, z + 0.2, u + 1.1 + i * 0.7, v + 1, z + 0.5 + (i % 2) * 0.3, '#e8cc9c', 0); },
     termite(W, u, v) { const m = W.mesh, z = Z(W, u, v); m.cyl(u, v, z, z + 9, 2, 0.6, '#b4885a', T().pdirt, 8); m.cyl(u + 1, v + 0.5, z, z + 5, 1.1, 0.3, '#9e744c', T().pdirt, 7); W.claim(u, v, 2); },
-    baobab(W, u, v, s = 1) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 16 * s, 2.6 * s, 2.0 * s, '#9e8a76', M.prock, 10); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; m.quad([u, v, z + 16 * s], [u + 0.4, v, z + 16 * s], [u + Math.cos(a) * 4 * s, v + Math.sin(a) * 4 * s, z + 21 * s], [u + Math.cos(a) * 4 * s - 0.3, v + Math.sin(a) * 4 * s, z + 21 * s], '#8a7666', 0); m.ball(u + Math.cos(a) * 4.2 * s, v + Math.sin(a) * 4.2 * s, z + 22 * s, 1.8 * s, 2 * s, W.season === 'autumn' ? '#b4885a' : '#6a8a3a', M.pleaf, 3, 7); } W.claim(u, v, 3); },
+    baobab(W,u,v,s=1){
+      const m=W.mesh,M=T(),z=Z(W,u,v),bark='#82664e';
+      m.cyl(u,v,z,z+2.3*s,3.46*s,2.65*s,'#735943',M.bark,9);
+      m.cyl(u,v,z+2.13*s,z+15.6*s,2.9*s,2.11*s,'#a07e57',M.bark,9);
+      for(let i=0;i<7;i++){
+        const a=i*.898,x=Math.cos(a)*s,y=Math.sin(a)*s;
+        const joint=[u+x*2.9,v+y*2.9,z+(15+R(i)*2)*s];
+        m.stem([u+x*1.2,v+y*1.2,z+13*s],joint,.97*s,.72*s,bark,M.bark,6);
+        m.stem([u+x*1.9,v+y*1.9,z+4*s],[u+x*4.4,v+y*4.4,z+.12],.75*s,.07*s,bark,M.bark,6);
+        for(let j=-1;j<=1;j+=2){
+          const a1=a+j*.38,dx=Math.cos(a1)*s*4.13,dy=Math.sin(a1)*s*4.13,h=z+(19+R(i*4+j)*4)*s;
+          m.stem(joint,[u+dx,v+dy,h],.55*s,.22*s,bark,M.bark,6);
+          m.blob(u+dx,v+dy,h,s*(1.39+.6*R(i)),2.7*s,W.season==='autumn'?'#b68a48':j===1?'#719437':'#4f7634',M.pleaf,i,4,7);
+          if(i%3===0)m.ball(u+dx,v+dy,h-s*2.81,.38*s,1.26*s,'#e1ac53',0,3,6);
+        }
+      }
+      W.claim(u,v,3.6);
+    },
     tallgrass(W, u, v, n = 6) { const m = W.mesh, dry = W.scene === 'savanna' || W.scene === 'desert'; for (let i = 0; i < n; i++) { const a = u + (R(u * 3 + i) - 0.5) * 3, b = v + (R(v * 5 + i) - 0.5) * 3; m.tuft(a, b, Z(W, a, b), 4.5 + R(i) * 2.5, 6, dry ? ['#d8b65a', '#c8a050', '#e0c870'][i % 3] : ['#6aa848', '#80b84e', '#579642'][i % 3], u + i); } },
     // ---------- 雨林 ----------
     giant(W, u, v, s = 1) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 30 * s, 2.2 * s, 1.4 * s, '#5e4a38', M.pplank, 10); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + 0.3; m.quad([u + Math.cos(a) * 1.4 * s, v + Math.sin(a) * 1.4 * s, z + 7 * s], [u + Math.cos(a + 0.3) * 1.4 * s, v + Math.sin(a + 0.3) * 1.4 * s, z + 7 * s], [u + Math.cos(a + 0.15) * 4.5 * s, v + Math.sin(a + 0.15) * 4.5 * s, z], [u + Math.cos(a + 0.15) * 4.2 * s, v + Math.sin(a + 0.15) * 4.2 * s, z], '#4c3a2c', 0); } const cols = ['#22452c', '#2c5632', '#386a37', '#46803c', '#579642']; for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283, r = i === 8 ? 0 : 3.6 * s; m.ball(u + Math.cos(a) * r, v + Math.sin(a) * r, z + 31 * s + (i === 8 ? 5 * s : (i % 2) * 2), 3 * s, 5 * s, cols[i === 8 ? 4 : i % 4], M.pleaf, 4, 9); } m.vine([[u + 1.5 * s, v + 1.2 * s, z + 28 * s], [u + 1.6 * s, v + 1.4 * s, z + 6 * s]], { seed: u, drop: 6, bloom: '#e07a98' }); m.vine([[u - 1.2 * s, v + 1.5 * s, z + 26 * s], [u - 1.4 * s, v + 1.6 * s, z + 10 * s]], { seed: v, drop: 4 }); W.claim(u, v, 3); },
@@ -59,13 +179,55 @@
     cairn(W, u, v) { const m = W.mesh, M = T(), z = Z(W, u, v); let zz = z; for (let i = 0; i < 5; i++) { const r = 1.3 - i * 0.2, h = 1.2 - i * 0.1; m.ball(u + (i % 2) * 0.15, v, zz + h * 0.9, r, h * 1.2, i % 2 ? '#a0968a' : '#8a8076', M.prock, 3, 7); zz += h * 1.9; } W.claim(u, v, 1.3); },
     // ---------- 洞穴 / 地底 ----------
     stalag(W, u, v, h = 8, o = {}) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + h, (o.r || 1.2), 0.08, o.col || '#6a6070', M.prock, 7); W.claim(u, v, 1); },
-    crystal(W, u, v, o = {}) { const m = W.mesh, M = T(), z = Z(W, u, v), c = o.col || '#88aae0', s = o.s || 1; for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + u, l = (2 + R(i + u) * 3) * s, du = Math.cos(a) * 0.35 * (i ? 1 : 0), dv = Math.sin(a) * 0.35 * (i ? 1 : 0); m.cyl(u + du, v + dv, z, z + l * 2.2, 0.45 * s, 0.45 * s, i % 2 ? c : sh(c, 1.2), M.pcrys, 6, false); m.cyl(u + du, v + dv, z + l * 2.2, z + l * 2.2 + 1.4 * s, 0.45 * s, 0.02, sh(c, 1.3), M.pcrys, 6, false); } W.light(u, v, z + 3, { r: 9, col: c, always: true }); W.claim(u, v, 1.4 * s); },
-    glowshroom(W, u, v, s = 1, col = '#40b89c') { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 9 * s, 0.6 * s, 0.45 * s, '#c4a8e0', 0, 8); m.cyl(u, v, z + 8 * s, z + 11 * s, 3.4 * s, 0.4 * s, col, M.pcrys, 12); m.cyl(u, v, z + 7.6 * s, z + 8 * s, 3.2 * s, 3.4 * s, sh(col, 0.7), 0, 12); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; m.box(u + Math.cos(a) * 1.9 * s - 0.15, v + Math.sin(a) * 1.9 * s - 0.15, z + 9.4 * s, u + Math.cos(a) * 1.9 * s + 0.15, v + Math.sin(a) * 1.9 * s + 0.15, z + 9.9 * s, '#d0fff0', M.glow); } W.light(u, v, z + 9 * s, { r: 12, col, always: true }); W.claim(u, v, 3 * s); },
+    crystal(W,u,v,o={}){
+      const m=W.mesh,z=Z(W,u,v),c=o.col||'#82d9fb',s=o.s||1,d=PP.DIO.rng(193*u+7*v);
+      for(let i=0;i<6;i++){
+        const a=i*2.4+u,h=(i===0?11:3+d()*6)*s,r=(i===0?.94:.46+d()*.35)*s;
+        const x=u+Math.cos(a)*(i?1.3:0)*s,y=v+Math.sin(a)*(i?1.3:0)*s;
+        const lean=i===0?.27:.91,base=[x,y,z-.08],end=[x+Math.cos(a)*lean,y+Math.sin(a)*lean,z+h*.78];
+        m.stem(base,end,r,r*.92,i%2?c:sh(c,1.24),T().pcrys,6);
+        m.stem(end,[end[0]+Math.cos(a)*lean*.26,end[1]+Math.sin(a)*lean*.26,z+h],r*.92,.02,sh(c,1.53),T().pcrys,6);
+      }
+      W.light(u,v,z+5*s,{r:17*s,col:c,always:true});W.claim(u,v,1.9*s);
+    },
+    glowshroom(W,u,v,s=1,col='#40b89c'){
+      const m=W.mesh,z=Z(W,u,v),M=T(),top=z+10*s;
+      const pale=PP.DIO.mixh(col,'#e9fff1',.47),deep=PP.DIO.mixh(col,'#24315b',.52);
+      m.cyl(u,v,z,z+s*5,1.17*s,.51*s,'#aa98d4',0,9);
+      m.stem([u,v,z+5*s],[u+.55*s,v,top],.54*s,.77*s,'#e3cbff',0,8);
+      m.cyl(u+.55*s,v,top-2.7*s,top-2.41*s,1.24*s,.55*s,'#c895e8',0,9);
+      const cx=u+.58*s,r=4.3*s;
+      m.cyl(cx,v,top-s,top,r*.35,r,deep,0,14);
+      m.cyl(cx,v,top,top+.74*s,r,r*.93,pale,M.pcrys,14);
+      m.ball(cx,v,top+.55*s,r*.95,3.8*s,col,M.pcrys,4,13,.07,u+v,true);
+      for(let i=0;i<15;i++){
+        const a=i*2.4,k=.25+.63*R(i+u),dx=Math.cos(a)*r,dy=Math.sin(a)*r;
+        m.ball(cx+dx*k,v+dy*k,top+.56*s+Math.sqrt(1-k*k)*3.82*s,(.14+.32*R(v+i))*s,.31*s,pale,M.glow,2,5);
+        m.stem([cx+dx*.3,v+dy*.3,top-.8*s],[cx+dx*.92,v+dy*.92,top-.1*s],.09,.14,pale,0,4);
+        if(i%4===1)m.stem([cx+dx*.96,v+dy*.96,top],[cx+dx*.96,v+dy*.96,top-2.65*s],.12,.02,pale,M.glow,4);
+      }
+      W.light(cx,v,top,{r:19*s,col,always:true});W.claim(u,v,3*s);
+    },
     rails(W, pts) { const m = W.mesh, M = T(); for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(len / 1.1), du = (b[0] - a[0]) / len, dv = (b[1] - a[1]) / len, pu = -dv, pv = du; for (let j = 0; j <= n; j++) { const t = j / n, u = a[0] + (b[0] - a[0]) * t, v = a[1] + (b[1] - a[1]) * t, z = Z(W, u, v); m.box(u - pu * 1.3 - 0.25, v - pv * 1.3 - 0.25, z, u + pu * 1.3 + 0.25, v + pv * 1.3 + 0.25, z + 0.35, '#5e3e2c', M.pplank); } for (const sgn of [-0.8, 0.8]) { const za = Z(W, ...a), zb = Z(W, ...b); m.quad([a[0] + pu * sgn - 0.1 * du, a[1] + pv * sgn, za + 0.35], [b[0] + pu * sgn, b[1] + pv * sgn, zb + 0.35], [b[0] + pu * sgn, b[1] + pv * sgn, zb + 0.75], [a[0] + pu * sgn, a[1] + pv * sgn, za + 0.75], '#808c94', M.metal); } } },
     minecart(W, u, v) { const m = W.mesh, M = T(), z = Z(W, u, v); m.box(u - 1.8, v - 1.3, z + 1, u + 1.8, v + 1.3, z + 4, '#5e5650', M.metal); m.box(u - 1.9, v - 1.4, z + 3.8, u + 1.9, v + 1.4, z + 4.2, '#3c3846', 0); m.ball(u, v, z + 4.2, 1.4, 1.6, '#74707e', M.prock, 3, 7); m.ball(u + 0.6, v, z + 4.6, 0.5, 0.7, '#88aae0', M.pcrys, 2, 5); for (const a of [u - 1.1, u + 1.1]) m.disc(a, v + 1.35, z + 0.9, 0.7, 'v', '#3c3846', 0, 8); W.claim(u, v, 1.8); },
     // ---------- 冰雪 ----------
     snowman(W, u, v) { const m = W.mesh, M = T(), z = Z(W, u, v); m.ball(u, v, z + 2, 1.9, 4.4, '#f4f8fc', M.psnow, 5, 10); m.ball(u, v, z + 7.6, 1.3, 3, '#f4f8fc', M.psnow, 5, 10); m.ball(u, v, z + 11.4, 0.95, 2.2, '#f4f8fc', M.psnow, 5, 10); m.box(u - 0.1, v + 0.8, z + 11.2, u + 0.1, v + 1.7, z + 11.6, '#e49a42', 0); for (const d of [-0.35, 0.35]) m.box(u + d - 0.1, v + 0.85, z + 12, u + d + 0.1, v + 0.95, z + 12.4, '#16141c', 0); m.cyl(u, v, z + 9.4, z + 10.2, 1.15, 1.15, '#c66252', M.cloth, 10); m.box(u + 0.5, v + 0.6, z + 9.2, u + 0.9, v + 1.0, z + 7, '#c66252', M.cloth); m.cyl(u, v, z + 12.9, z + 13.3, 1.2, 1.2, '#2e2a38', 0, 10); m.cyl(u, v, z + 13.3, z + 15, 0.75, 0.75, '#2e2a38', 0, 10); for (const s of [-1, 1]) m.quad([u + s * 1.1, v, z + 8], [u + s * 1.2, v, z + 8.2], [u + s * 3, v - 0.3, z + 10], [u + s * 2.9, v - 0.3, z + 10.2], '#5e3e2c', 0); W.claim(u, v, 2); },
-    iceblock(W, u, v, s = 1) { const m = W.mesh, z = Z(W, u, v); m.box(u - 1.2 * s, v - 1.2 * s, z, u + 1.2 * s, v + 1.2 * s, z + 4 * s, '#b4cce0', T().pice); W.claim(u, v, 1.2 * s); },
+    iceblock(W,u,v,s=1){
+      const z=Z(W,u,v),m=W.mesh;
+      for(let i=0;i<3;i++){
+        const a=i*2.1+R(u),x=u+Math.cos(a)*s,y=v+Math.sin(a)*s,h=(2+R(v+i)*4.44)*s,r=(.97+R(i)*.73)*s;
+        const pts=(f,k)=>Array.from({length:6},(_,j)=>[x+r*k*Math.cos(a+j*1.047)+.44*s*f,
+          y+r*k*Math.sin(a+j*1.047),z+f*h+(.37*j%1)*s-.28*s]);
+        const b=pts(0,1),c=pts(.81,.86),d=pts(1,.69);
+        for(let j=0;j<6;j++){
+          const k=(j+1)%6;
+          m.quad(b[j],b[k],c[k],c[j],['#568bb3','#70b9d5','#79b3cd'][j%3],0);
+          m.quad(c[j],c[k],d[k],d[j],j%2?'#d5eff8':'#b5ddec',0);
+          m.tri(d[j],d[k],[x+.44*s,y,z+h+.36*s],'#f3fcff',0);
+        }
+      }
+      W.claim(u,v,1.9*s);
+    },
     iceberg(W, u, v, s = 1) { const m = W.mesh, M = T(), z = -1; m.ball(u, v, z, 3.4 * s, 8 * s, '#e6eef6', M.pice, 4, 7, 0.18, u); m.ball(u + 1, v - 1, z + 6 * s, 1.8 * s, 5 * s, '#f4f8fc', M.psnow, 3, 6, 0.15, v); },
     sled(W, u, v) { const m = W.mesh, M = T(), z = Z(W, u, v); m.box(u - 2.2, v - 1, z + 1, u + 2.2, v + 1, z + 1.5, '#c66252', M.pplank); for (const b of [v - 0.9, v + 0.9]) { m.box(u - 2.4, b - 0.12, z, u + 2.2, b + 0.12, z + 0.25, '#3c3846', 0); m.box(u + 2.2, b - 0.12, z, u + 2.5, b + 0.12, z + 1.6, '#3c3846', 0); } m.box(u - 1.6, v - 0.1, z + 0.25, u - 1.3, v + 0.1, z + 1, '#3c3846', 0); m.box(u + 1.3, v - 0.1, z + 0.25, u + 1.6, v + 0.1, z + 1, '#3c3846', 0); },
     // ---------- 浮空岛 ----------

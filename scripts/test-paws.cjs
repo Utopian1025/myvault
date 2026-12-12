@@ -10,7 +10,7 @@ const ctx={Math,console,Date,Set,Map,Float32Array,Uint8Array,Uint16Array,Uint32A
 ctx.window=ctx;vm.createContext(ctx);
 for(const mod of ['core','sprites','data','beasts','isle3d','econ','life','hands3d']){
   const src=fs.readFileSync(path.join(baseDir,mod+'.js'),'utf8');
-  vm.runInContext(src.replace('PP.HANDS = {build,glider3d:true}', 'PP.HANDS = {build,glider3d:true,props,animals}'),ctx,{filename:mod});
+  vm.runInContext(src.replace('PP.HANDS = {build,glider3d:true}', 'PP.HANDS = {build,glider3d:true,props,animals,anatomy,portion}'),ctx,{filename:mod});
 }
 const {SPECIES,SPR,HANDS,g3,LIFE}=ctx.PP;
 const pet=(species,coat=SPECIES[species].coats[0])=>({d:{species,coat},pal:SPR.PAL[species][coat]});
@@ -56,11 +56,24 @@ assert(report.idle<26000,'双手常态的流式顶点预算过大');
 const original=cold.p.slice(),repeat=HANDS.build(defaults,cam,tracker);
 assert.strictEqual(cold.p.buffer,repeat.p.buffer,'连续帧未复用流式缓冲区');
 assert.deepEqual(repeat.p,original,'相同角色和时间投影不同');
+// 只看皮肤和活动关节。排除袖口、徽章、相机、姿态和整体缩放，避免靠换装通过。
+const forms=new Map(),coats=new Map();
+function hash(...arrays){
+  const h=require('node:crypto').createHash('sha256');
+  for(const a of arrays)h.update(a);
+  return h.digest('hex');
+}
 for(const sp of Object.keys(SPECIES)){
   report.species++;
   for(const coat of Object.keys(SPR.PAL[sp])){
     const fp={p:pet(sp,coat)};
     const id=sp+'/'+coat;
+    const a=HANDS.anatomy(fp.p);
+    const geometry=hash(a.body.P,...a.bones.flatMap(b=>[b.g.P,new Float32Array(b.p)]));
+    const tintKey=hash(a.body.C,...a.bones.map(b=>b.g.C));
+    assert(!forms.has(geometry)||forms.get(geometry)===sp,id+' 和 '+forms.get(geometry)+' 复用了同样的手形');
+    assert(!coats.has(tintKey),id+' 和 '+coats.get(tintKey)+' 的掌部着色完全相同');
+    forms.set(geometry,sp);coats.set(tintKey,id);
     const m=HANDS.build(defaults,cam,fp);verify(m,id);bounds(m,defaults,cam,id);
     const tint=m.c.slice();const stretch=HANDS.build({...defaults,t:11},cam,fp);
     verify(stretch,id+' 翻掌');assert.deepEqual(stretch.c,tint,id+' 翻掌时毛色改变');
@@ -73,6 +86,19 @@ for(const sp of Object.keys(SPECIES)){
     if(fp.swim)bounds(m,pose,cam,sp+'/划水');
   }
 }
+report.distinctForms=forms.size;report.distinctCoats=coats.size;
+const foods=new Set();
+for(const id of Object.keys(ctx.PP.econ.ITEMS)){
+  if(!ctx.PP.econ.edible(id))continue;
+  const p={...cat,fpFood:id},name=HANDS.portion(id)[0];
+  const m=HANDS.build({...defaults,kind:'eat',dur:2.5,el:1.055},cam,{p});
+  verify(m,'进食 '+id);
+  const g=HANDS.props.get(name);
+  assert(g?.I.length,'进食未出现对应的物品 '+id);
+  assert(!foods.has(name),'进食复用了同一件道具 '+id);
+  foods.add(name);
+}
+report.foods=foods.size;
 const dims=[[480,300],[848,511],[1280,720],[1920,1080],[2560,1080],[720,900]];
 for(const [w,h] of dims)for(const fov of [50,78,110]){
   const view={...cam,fov:fov*Math.PI/180,yaw:fov*.087,pitch:Math.sin(fov)*1.375};

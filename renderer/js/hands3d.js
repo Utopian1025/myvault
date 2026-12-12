@@ -176,34 +176,132 @@
     return m;
   }
 
-  // 暖白的翻边、扭绳、压脚、针织罗纹。胸针落在袖子外层，腕部转动时不会穿过皮毛。
-  let sleeve;
-  function knit(){
-    if(sleeve)return sleeve;
-    const s=new Shape(),c0=rgb('#295b62'),c1=rgb('#538b8b'),c2=rgb('#91b6ad'),rib=rgb('#f7e4bc'),dim=rgb('#ba9263');
-    loft(s,[[-8,.873],[-4.8,.708],[-3.607,.651],[-3.13,.682],[-2.88,.627],[-2.174,.623],[-1.578,.566],[-1.313,.581],[-1.128,.535],[-1.028,.556],
-      [-.837,.516],[-.681,.546],[-.612,.532],[-.541,.458]],18,
-      (p,a,i)=>mul(mix(mix(c0,c1,.48+.246*cos(4*a+i*.42)),c2,.154+.11*cos(9*a)),.927+.113*sin(i*1.962+a)),cloth,
-      (p,a,i)=>{const k=1+.033*cos(5*a+sin(i)),w=i<11 ? .115:0;return [k*p[0],p[1]+w*cos(a+i*.4),k*p[2]];});
-    const border=[[-.6,.467],[-.565,.496],[-.49,.491],[-.47,.492],[-.418,.476],[-.39,.47]];
-    loft(s,border,20,(p,a,i)=>[c0,c0,c1,gold,brass,c0][i],cloth);
-    loft(s,[[-.411,.453],[-.378,.458],[-.132,.424],[-.102,.415]],40,
-      (p,a,i,j)=>mix(dim,rib,(i===0||i===3 ? .21:.636)+(j%2===0 ? .33:-.211)),cloth,
-      (p,a,i,j)=>{const k=j%2===0?1.011:.984;return [p[0]*k,p[1],p[2]*k];});
-    loft(s,[[-.148,.423],[-.112,.452],[-.095,.454],[-.08,.454],[-.022,.44],[.002,.397],[-.018,.326]],22,
-      (p,a,i)=>[dim,teal,gold,gold,c1,c2,shadow][i],cloth);
-    // 绣在袖口上的小爪，分散的针脚绕到两侧，透视下仍有层次。
-    const badge=[0,-.277,-.442];
-    oval(s,badge,[.132,.136,.032],gold,steel,12,4);
-    oval(s,[0,-.272,-.456],[.117,.118,.029],teal,cloth,12,4);
-    oval(s,[0,-.305,-.482],[.051,.038,.012],gold,0,8,4);
-    for(let i=-1;i<=1;i++)oval(s,[i*.051,-.234-.018*abs(i),-.48],[.019,.025,.012],cream,0,6,4,-i*.43);
-    for(const side of [-1,1])for(let j=0;j<3;j++){
-      const a=.49+j*.29,b=a+.1;
-      line(s,[side*sin(a)*.459,-.318,-cos(a)*.459],[side*sin(b)*.446,-.24,-cos(b)*.446],.013,teal,cloth,5,false);
-      line(s,[side*sin(b)*.446,-.24,-cos(b)*.446],[side*sin(b+.1)*.459,-.318,-cos(b+.1)*.459],.013,teal,cloth,5,false);
+  // 编织外套按伙伴的栖地配色。保留亮色翻边和深色徽章，让细窄的小窗口也能看清前肢。
+  const wardrobes={
+    home:    ['284e58','518a8a','9bbcaf','f7e4bc','d8a259','27656a','ridge'],
+    grove:   ['284a42','577961','a8b68a','f4e2b8','dfa459','40583f','vine'],
+    prairie: ['5d3942','a34f3f','dc8661','fce5bf','f6b75f','6c3740','ridge'],
+    forest:  ['35403d','536957','b3a773','e5d5ab','bf904d','474b38','vine'],
+    arctic:  ['29465e','527493','a6c8d5','ecf4f1','adafd8','374b69','snow'],
+    harbor:  ['183448','285270','6ca6b2','f6e6c3','d8a14b','1d465a','wave'],
+    lagoon:  ['194353','287476','79bbb4','f1d8ae','df8c5b','265e6c','wave'],
+    marsh:   ['345c4f','74956a','bccb83','f8e8b5','f4b453','3e614d','leaf'],
+    meadow:  ['744536','bd7951','e8a965','ffe3aa','ce7d37','854532','bud'],
+    flower:  ['6a485c','b47370','ebb194','ffebc7','dfa386','784657','bud'],
+    nocturne:['302a49','57426a','a489a7','e9d6b5','bea6d9','3d3553','star'],
+    cloud:   ['536675','8eacc1','b2d8d4','fff9e3','f2c575','406277','snow']
+  };
+  function uniform(sp,c){
+    if(c.coat==='shiny')return 'cloud';
+    if(/^(polarbear|arcticfox|arctichare|snowleopard|penguin)$/.test(sp))return 'arctic';
+    if(/^(seagull|albatross|shark|seal|otter)$/.test(sp))return 'harbor';
+    if(/^(parrot|crab|octopus|gardeneel|turtle)$/.test(sp))return 'lagoon';
+    if(/^(frog|duck|capybara|dragon)$/.test(sp))return 'marsh';
+    if(/^(chick|hamster|meerkat|fennec)$/.test(sp))return 'meadow';
+    if(/^(rabbit|pig|alpaca|sheep)$/.test(sp))return 'flower';
+    if(/^(bat|hedgehog|porcupine)$/.test(sp))return 'nocturne';
+    if(/^(tiger|lion|camel|antelope|zebra|hippo)$/.test(sp))return 'prairie';
+    if(/^(deer|monkey|marmot|fox|brownbear)$/.test(sp))return 'grove';
+    if(/^(yak|cow)$/.test(sp))return 'forest';
+    return 'home';
+  }
+  const sleeves=new Map();
+  function knit(crest,c){
+    const kind=uniform(c.sp,c),id=kind+'/'+crest;
+    if(sleeves.has(id))return sleeves.get(id);
+    const s=new Shape(),tones=wardrobes[kind];
+    const [c0,c1,c2,rib,trim,enamel]=tones.slice(0,6).map(rgb),motif=tones[6];
+    const dim=mix(trim,c0,.453),button=mix(cream,trim,.526);
+    // 斜向密针与肘部大褶分开，翻边的压线稍向里收。纯顶点色，不采样会随视角漂移的世界纹理。
+    const fabric=[[-8,.873],[-4.81,.708],[-3.602,.677],[-3.227,.601],[-2.893,.654],[-2.294,.614],
+      [-1.828,.554],[-1.534,.582],[-1.328,.559],[-1.235,.522],[-1.124,.578],[-.852,.511],[-.686,.502],[-.602,.515],[-.537,.462]];
+    loft(s,fabric,18,(p,a,i,j)=>{
+      const crease=i===6||i===9||i===12;
+      const shine=.43+.134*cos(4*a-.396*i)+.093*sin(7*a+i*.437)+.054*cos(j*PI+i*1.93);
+      const face=mul(mix(c0,c1,shine+.11),crease?.746:1);
+      if(i===12)return mix(face,c2,.283);
+      return mix(face,c2,.047+.113*ramp(-.7,.94,-sin(a))+.072*cos(a*11-.411*i));
+    },cloth,(p,a,i)=>{
+      const k=1+.034*cos(5*a+sin(i))+.011*cos(8*a-.473*i);
+      const d=i<11?.108:i<14?.029:0;
+      return [k*p[0],p[1]+d*(.624*cos(a+i*.451)+.379*sin(3*a+i*.326)),k*p[2]];
+    });
+    loft(s,[[-.605,.469],[-.559,.497],[-.503,.489],[-.471,.487],[-.418,.475],[-.386,.462]],20,
+      (p,a,i)=>[c0,c1,c2,trim,dim,c0][i],cloth);
+    loft(s,[[-.411,.453],[-.378,.458],[-.132,.424],[-.102,.415]],36,
+      (p,a,i,j)=>mix(dim,rib,(i===0||i===3?.314:.793)+(j%2===0?.181:-.148)),cloth,
+      (p,a,i,j)=>{const k=j%2===0?1.008:.985;return [p[0]*k,p[1],p[2]*k];});
+    // 旧内口止于半径 .326 的悬空圆环，翻腕时能从羽根旁边望见地面。
+    // 双层回折把开口收至腕心，下面的柔性腕围与这个内衬相交。
+    const edge=[[-.147,.426],[-.116,.452],[-.082,.455],[-.036,.447],[.014,.407],[.038,.369],[.014,.329],[-.058,.29],[-.099,0]];
+    const yarn=[dim,enamel,trim,button,c1,c2,c0,shadow,shadow];
+    loft(s,edge,20,(p,a,i)=>yarn[i],cloth);
+    const badge=[0,-.277,-.439];
+    oval(s,badge,[.144,.137,.036],trim,steel,14,4);
+    oval(s,[0,-.272,-.456],[.128,.12,.029],enamel,cloth,14,4);
+    const stitch=(x,y,w,d,a=0,col=button)=>oval(s,[x,-.277+y,-.481],[w,d,.013],col,0,7,4,a);
+    if(crest==='hoof'){
+      for(const d of [-1,1]){stitch(d*.037,.004,.029,.063,d*.29);stitch(.059*d,-.059,.013,.015,0,rib);}
+    }else if(crest==='wing'){
+      for(let i=0;i<3;i++)stitch(-.036+.039*i,.014-.021*i,.022,.057,.45+.163*i,i===2?button:rib);
+    }else if(crest==='fin'){
+      stitch(-.021,0,.049,.036,0,rib);stitch(.051,.023,.017,.039,-.56);stitch(.051,-.023,.017,.039,.56);
+    }else if(crest==='leaf'){
+      for(const d of [-1,1])stitch(.043*d,-.008,.022,.054,d*.72,rib);
+      stitch(0,.04,.024,.051);
+    }else if(crest==='star'){
+      for(let i=0;i<5;i++)stitch(.039*sin(i*TAU/5),.039*cos(i*TAU/5),.02,.047,-i*TAU/5,rib);
+      stitch(0,0,.023,.023);
+    }else{
+      stitch(0,-.028,.054,.04);
+      for(let i=-1;i<=1;i++)stitch(i*.051,.044-.018*abs(i),.02,.026,-i*.43,rib);
     }
-    return sleeve=s.done();
+    for(const side of [-1,1]){
+      const at=(a,y)=>{
+        const r=.455-(y+.354)*.098;
+        return [side*sin(a)*r,y,-cos(a)*r];
+      };
+      if(motif==='wave'||motif==='vine'){
+        const pts=Array.from({length:11},(_,j)=>at(.432+j*.083,-.27+.034*sin(1.156*j)));
+        tube(s,pts,.013,enamel,cloth,5,false);
+        for(let i=0;i<2;i++){
+          const a=.591+i*.463;
+          line(s,at(a,-.326),at(a+.095,-.301),.014,dim,cloth,5,false);
+        }
+      }else if(motif==='snow'||motif==='star'||motif==='bud'){
+        const a=.651;
+        line(s,at(a,-.202),at(a,-.338),.014,enamel,cloth,5,false);
+        line(s,at(a-.163,-.267),at(a+.163,-.267),.014,enamel,cloth,5,false);
+        if(motif==='snow'){
+          line(s,at(a-.11,-.223),at(a+.11,-.314),.011,enamel,cloth,4,false);
+          line(s,at(a+.11,-.223),at(a-.11,-.314),.011,enamel,cloth,4,false);
+        }
+        for(let i=0;i<2;i++)line(s,at(.96+i*.22,-.296),at(1.046+i*.22,-.239),.014,dim,cloth,5,false);
+      }else for(let j=0;j<3;j++){
+        const a=.455+j*.284,b=a+.112;
+        const t=motif==='leaf'&&j%2?dim:enamel;
+        line(s,at(a,-.319),at(b,-.228),.014,t,cloth,5,false);
+        line(s,at(b,-.228),at(b+.118,-.319),.014,t,cloth,5,false);
+      }
+    }
+    const cuff=s.done();
+    if(sleeves.size>=8)sleeves.delete(sleeves.keys().next().value);
+    sleeves.set(id,cuff);
+    return cuff;
+  }
+  // 腕围由同一个腕心延伸到前肢内侧。下圈埋在袖口衬里，上圈埋在翅膀、鳍或掌骨里，
+  // 以手臂方向画近端，以前肢方向画远端。转掌、持物与划水时也保留一整圈遮挡。
+  function joinWrist(c,crest){
+    const s=new Shape(),fleece=c.a.wool&&c.sp==='sheep'?rgb(c.a.wool):c.base;
+    const hue=c.sp==='seagull'?c.mark:c.sp==='albatross'?mix(c.wing,c.base,.413):fleece;
+    const r=crest==='wing'?.388:.35;
+    const cuff=[[-.126,0],[-.103,.329,.309],[-.016,r*.983,.357],[.052,r,.351],[.114,r*.945,.319],
+      [.173,r*.818,.269],[.227,r*.592,.197],[.271,0]];
+    loft(s,cuff,16,(p,a,i)=>{
+      const glow=.814+.177*ramp(-.078,.168,p[1])+.041*cos(6*a-.31*i);
+      return mul(mix(hue,c.light,.064+.057*sin(3*a)),glow);
+    },0,(p,a,i)=>[p[0],p[1]+.016*cos(5*a)*sin(i*.439),p[2]]);
+    return s.done();
   }
   const profiles={
     cat:[.5,.56,.18],dog:[.455,.62,.152],fox:[.414,.626,.139],arcticfox:[.456,.566,.157],fennec:[.405,.525,.143],
@@ -212,13 +310,40 @@
     capybara:[.431,.592,.125],marmot:[.427,.55,.128],porcupine:[.412,.589,.112],hedgehog:[.392,.517,.114,5],
     hamster:[.375,.48,.108],meerkat:[.397,.626,.117],monkey:[.433,.73,.12],frog:[.394,.711,.084],dragon:[.476,.639,.176,3]
   };
-  function palette(p,fallback) {
-    const a=p.pal || {},sp=p.d?.species||'cat';
+  function palette(sp,a,coat,fallback) {
     const base=rgb(a.base||fallback?.[0]||'#e88b3d'),light=rgb(a.light||fallback?.[1]||'#f9d7ad'),dark=rgb(a.dark||fallback?.[2]||'#b8592a');
     const paw=rgb(a.paw||a.base||fallback?.[0]),sole=rgb(a.inner||'#ea9595');
-    const pad=/^(dog|fox|arcticfox|fennec|polarbear|brownbear|otter|lion|meerkat)$/.test(sp)
-      ?mix(shadow,dark,.24):mix(sole,rgb('#da786d'),.4);
-    return {sp,base,light,dark,paw,pad,sole,pattern:a.pattern,wing:rgb(a.wing||a.tail||a.dark||a.base),mark:rgb(a.tail2||a.light||a.base)};
+    const pad=/^(dog|fox|arcticfox|fennec|polarbear|brownbear|otter|lion|meerkat|tiger|snowleopard|marmot|porcupine)$/.test(sp)
+      ?mix(shadow,dark,.26):mix(sole,rgb('#da786d'),.4);
+    return {sp,a,coat,base,light,dark,paw,pad,sole,pattern:a.pattern,
+      wing:rgb(a.wing||a.tail||a.dark||a.base),mark:rgb(a.tail2||a.light||a.base)};
+  }
+  // 翼膜、鳍、触腕连续弯曲，鳞斑、骨线、吸盘等细节沿用同一弧长坐标。
+  // 变形仅修改模型自带的暂存区，投影输出完成后另一侧立即复用，避免每帧拷贝全部属性。
+  function bendPoint(q,start,k){
+    if(!k||q[1]<=start)return q;
+    const a=k*(q[1]-start),r=1/k-q[2];
+    return [q[0],start+r*sin(a),1/k-r*cos(a)];
+  }
+  function bend(g,start,k){
+    if(abs(k)<.0001)return g;
+    const temp=g.curve||(g.curve={...g,P:g.P.slice(),N:g.N.slice()});
+    const {P,N}=g,inv=1/k;
+    for(let i=0;i<P.length;i+=3){
+      const y=P[i+1]-start;
+      if(y<=0)continue;
+      const a=k*y,r=inv-P[i+2],s=sin(a),c=cos(a);
+      temp.P[i+1]=start+r*s;temp.P[i+2]=inv-r*c;
+      const nx=N[i],ny=N[i+1]/max(.16,1-k*P[i+2]),nz=N[i+2],w=1/sqrt(nx*nx+ny*ny+nz*nz);
+      temp.N[i]=nx*w;temp.N[i+1]=(c*ny-s*nz)*w;temp.N[i+2]=(s*ny+c*nz)*w;
+    }
+    return temp;
+  }
+  // 毛色斑块直接写入表面顶点，不另贴图层或放一排小球。
+  function flecks(points,x,y,edge=.46){
+    let d=2;
+    for(const [a,b,w,h=w] of points)d=min(d,((x-a)/w)**2+((y-b)/h)**2);
+    return 1-ramp(1-edge,1+edge,d);
   }
   // 趾根藏在圆掌内部，屈趾以掌指交界为轴。每根趾有独立的趾垫和外展幅度。
   function rounded(s,c,bones) {
@@ -326,100 +451,474 @@
       bones.push({p:[-w*.741,.341,.128],g:th.done(),thumb:true});
     }
   }
-  // 鸟翼有长短两层飞羽，涉水伙伴有连续的鳍缘；钳、触腕、蹄各自单独放样。
+  // 长短飞羽从掌骨向翼尖放射，外片狭窄、内片弧宽。覆羽的尖端错开，
+  // 近侧羽片始终覆盖主羽根部，展翼和持物分别改变扇面和卷曲角度。
   function wing(s,c,bones) {
-    const {sp,base,dark,light,wing,mark}=c;
-    const chick=sp==='chick',parrot=sp==='parrot',duck=sp==='duck';
-    const L=chick ? .84:sp==='albatross'?1.23:1;
-    loft(s,[[-.246,0],[-.106,.313,.23],[.09,.369,.244],[.356,.471,.251,.051],
-      [.57,.411,.203,.098],[.8,.266,.128,.155],[.942,0,0,.153]],20,
-      (p,a,i)=>mix(base,light,max(0,sin(a))*.61+i*.03));
-    const count=chick?4:6;
-    for(let i=0;i<count;i++){
-      const t=i/(count-1),x=(t-.5)*.73,b=new Shape();
-      const l=L*(.718+.317*t-.11*t*t),w=chick ? .172:.134;
-      loft(b,[[-.16,0],[0,w*.9,.078],[l*.28,w,.09],[l*.78,w*.877,.065,.052],[l*.955,w*.574,.04,.081],[l,0,0,.102]],9,
-        (p,a,j)=>mix(mix(wing,light,chick ? .37:duck ? .11:.02),dark,abs(cos(a))*.37+(j===1 ? .2:0)));
-      line(b,[0,.18,-.081],[.067,l*.89,-.04],[.013,.004],mix(wing,light,.38),0,4,false);
-      bones.push({p:[x,.334,-.031-abs(t-.5)*.035],g:b.done(),fan:(t-.45)*.47,curl:.574});
-      for(let j=0;j<2;j++){
-        const hue=j===1?base:parrot?mark:mix(base,wing,.46);
-        oval(s,[x*(j ? .81:1),.58+.12*t-j*.24,-.151-.058*j+.082*abs(t-.5)],
-          [w*1.183,.245-.028*j,.078],(x,y,z)=>mix(hue,light,.29*clamp(y+.4)+.085*abs(z)),0,9,6,.03-.25*t,-.01);
+    const {sp,a:raw,coat,base,dark,light,wing,mark}=c;
+    const chick=sp==='chick',parrot=sp==='parrot',duck=sp==='duck',
+      gull=sp==='seagull',ocean=sp==='albatross',mallard=duck&&!!raw.head;
+    // 数量、外缘长、腕宽、翎尖宽、外掠、张开角
+    const [count,L,W,tip,sweep,fan]=chick?[4,.649,.403,.765,.034,.426]:
+      duck?[6,.883,.448,.539,.081,.471]:parrot?[7,1.034,.398,.359,.152,.369]:
+      gull?[7,1.122,.426,.308,.14,.414]:[8,1.303,.393,.267,.23,.318];
+    // 海鸟翼面有白色后缘与深色初级飞羽，绿头鸭收翅时仍露出蓝色翼镜。
+    const root=ocean?mix(wing,base,.413):gull?mark:base;
+    const primary=gull?mix(wing,shadow,.138):chick?mix(base,dark,.335):duck?mix(base,dark,.631):wing;
+    const pale=mix(light,ivory,chick?.046:.18);
+    const speculum=mallard?mix(rgb('#264d9a'),rgb(raw.head),.154):primary;
+    const shade=ocean?mix(shadow,wing,.684):mix(shadow,dark,.754);
+    loft(s,[[-.246,0],[-.106,.334,.273],[.064,.381,.308],[.186,W*1.025,.287,.01],
+      [.379,W*1.032,.251,.033],[.551,W*.982,.197,.045],[.686,W*.676,.127,.084],[chick?.779:.844,0,0,.123]],19,
+      (p,a,i)=>mix(mix(root,pale,max(0,sin(a))*.87),shade,.037+.272*ramp(.19,.78,p[1])));
+    function feather(g,layer,T,l,r,at,angle){
+      const long=layer===0,cx=cos(angle),sx=sin(angle);
+      const arch=long?(chick?.023:.055):.044;
+      const bend=long?sweep*(.75+.372*T):.026;
+      const sub=layer===2,taper=long?tip:chick?.86:.673,cl=long?.072:sub?.059:.068;
+      const rows=long?[[-.111,0],[0,r*.617,cl*.808],[l*.221,r*.921,cl],
+        [.481*l,r,cl*.863],[.646*l,r*.962,cl*.777],[.79*l,r*(.643+.374*taper),cl*.693],
+        [.901*l,r*(.36+.514*taper),cl*.558],[.966*l,r*taper*.723,cl*.316],[l,0]]:
+        [[-.059,0],[0,r*.591,cl*.82],[.284*l,r*.952,cl],[.614*l,r,cl*.968],
+          [.837*l,r*(.455+.689*taper),cl*.725],[.95*l,r*.483,cl*.465],[l,0]];
+      const ink=(p,a,j)=>{
+        const q=rows[j][0]/l,ridge=abs(cos(a)),underside=max(0,sin(a));
+        let hue=long?primary:sub?root:parrot?mark:ocean?mix(wing,base,.183):mix(root,primary,.147);
+        if(long){
+          if(gull){
+            const slate=mix(mark,base,.333);
+            hue=mix(slate,primary,ramp(.436,.842,q+.214*T));
+            hue=mix(hue,pale,ramp(.898,.958,q+.081*(T>.694?1-ridge:0)));
+          }else if(ocean){
+            hue=mix(mix(wing,shadow,.174),base,.149*(1-T)+.382*underside);
+          }else if(mallard){
+            const blue=ramp(.361,.478,q)*(1-ramp(.651,.79,q));
+            hue=mix(hue,speculum,blue);
+            if(j===5||j===2)hue=mix(hue,pale,.846);
+          }else if(duck){
+            hue=mix(hue,pale,.537*ramp(.684,.95,q));
+          }else if(parrot){
+            hue=mix(hue,shade,.325*ramp(.743,.992,q));
+            hue=mix(hue,raw.crest?rgb(raw.crest):mark,.087*ridge);
+          }
+        }else if(gull)hue=mix(hue,pale,.327+.523*ramp(.667,.954,q));
+        else if(mallard&&!sub)hue=mix(hue,rgb('#fcf6e9'),.882*ramp(.783,.95,q));
+        else if(ocean)hue=mix(hue,mark,sub?.134:.075);
+        const edge=ramp(.594,.999,ridge),darken=(long?.194:.141)*edge+.168*(1-ramp(.061,.518,q));
+        const down=max(0,-sin(a)),fleck=.034*cos((13*q+3*T)*PI+cos(a)*1.746);
+        return mul(mix(mix(hue,shade,darken),pale,.081*down+.091*underside),
+          .946+.098*ramp(.324,.851,q)+fleck+.036*cos(8.151*T));
+      };
+      loft(g,rows,long?8:7,ink,0,(p,a,j)=>{
+        const q=max(0,p[1]/l),x=p[0]*(1-.171*cos(a))+bend*q*q,y=p[1]-.021*cos(a)*q,z=p[2]+arch*(q*q-.71*q)-.027*sin(q*PI);
+        return [at[0]+x*cx-y*sx,at[1]+x*sx+y*cx,at[2]+z+.034*p[0]/r];
+      });
+      if(long&&!chick){
+        const h=mix(primary,pale,ocean?.201:.291);
+        tube(g,[[.003,.19*l,-cl-.012],[bend*.2,.46*l,-cl-.032],[bend*.493,.712*l,-cl*.84-.018],
+          [bend*.79,.89*l,-cl*.511+.004]],[.012,.009,.007,.002],h,0,4,false);
       }
     }
-  }
-  function flipper(s,c,bones) {
-    const {sp,base,light,dark}=c;
-    const turtle=sp==='turtle',shark=sp==='shark',eel=sp==='gardeneel',seal=sp==='seal',bat=sp==='bat';
-    const L=shark||bat?1.32:eel ? .87:1.13,W=bat ? .55:eel ? .29:.39;
-    loft(s,[[-.26,0],[-.1,.334,.255],[.07,.343,.216],[.25,W,.187],[.49*L,W*1.14,.157,.055],
-      [.789*L,W*.94,.131,.117],[.953*L,W*.64,.085,.172],[1.076*L,W*.32,.058,.213],[1.126*L,0,0,.242]],
-      20,(p,a,i,j)=>mix(mix(base,dark,.18+ramp(.35,1,p[1])*.43),light,ramp(-.13,.22,sin(a))*.88),
-      0,(p,a,i)=>[p[0]+(shark?max(0,p[1]-.42)*.31:0),p[1]+(i>4&&bat ? .102*cos(5*a):0),p[2]+(i>3 ? .068*sin(p[1]*3):0)]);
-    if(turtle||seal||eel)for(let i=0;i<5;i++)for(let j=0;j<3;j++){
-      const x=(j-1)*.159+.027*i+.041*sin(2*i+j),y=.18+i*.153+.028*cos(j*6+i);
-      oval(s,[x,y,-.209+i*.036+.014*abs(j-1)],[turtle ? .086:.039,.069,.03],mix(dark,base,.19+.1*((j+i)%3)),0,7,4,.13*j,.21);
+    for(let i=0;i<count;i++){
+      const t=i/(count-1),x=(t-.5)*W*1.501,b=new Shape();
+      const q=chick?1-.284*(t-.474)**2:duck?.806+.221*t-.087*(t-.586)**2:
+        parrot?.647+.409*t-.112*(t-.521)**2:.561+.496*t-.061*t*t;
+      const l=L*q,r=W/count*(chick?1.857:1.797),extra=(t-.4)*fan;
+      feather(b,0,t,l,r,origin,0);
+      bones.push({p:[x,.317-.045*cos(t*PI),-.038+.112*(t-.539)**2],g:b.done(),fan:extra,curl:.577+.224*t,plume:t});
+      for(let layer=1;layer<=2;layer++){
+        const sub=layer===2;
+        if(sub&&i===count-1)continue;
+        const turn=-(t-.41)*(sub?.383:.289)+.069-.127*t;
+        const baseX=x*(sub?.74:.886)+(sub?.052:.012);
+        const y=(sub?-.008:.17)+.034*t;
+        const z=(sub?-.196:-.152)+.122*(t-.36)**2;
+        const blade=(sub?.557:.636)+.098*t-.14*(t-.571)**2+(chick?-.087:0);
+        feather(s,layer,t,blade,r*(sub?1.053:.961),[baseX,y,z],turn);
+      }
     }
-    if(bat)for(let i=-2;i<3;i++){
-      line(s,[0,.15,-.193],[i*.174+.15,1.23-abs(i)*.08,-.101],[.036,.015],dark,0,6,false);
-    }
+    return {contact:[.022,chick?.587:.687,.213],style:'feather'};
   }
+  // 蝙蝠翼的四根长指之间是一整张翼膜。弧形后缘在两根长指之间内收，
+  // 近腕的小拇指单独弯曲，避免把蝙蝠误画成鱼鳍。
+  function membrane(s,c){
+    const {base,dark,wing,light,paw}=c,vein=mix(base,light,.179),fold=mix(wing,shadow,.446);
+    loft(s,[[-.235,0],[-.118,.322,.255],[.088,.339,.228],[.245,.299,.175,-.071],
+      [.396,.197,.145,-.195],[.644,.119,.114,-.353],[.777,0,0,-.359]],16,
+      (p,a,j)=>mix(base,dark,.27*ramp(.137,.71,p[1])+.16*cos(3*a)));
+    const rays=[[-.433,1.399,.086],[-.107,1.297,.008],[.22,1.163,-.018],[.528,.945,-.019],[.599,.541,-.013]];
+    function ray(i,t){
+      const [x,y,z]=rays[i],u=i/4;
+      const elbow=.072*sin(PI*t);
+      return [lerp(-.231+.436*u,x,t)-.082*sin(t*PI)+.035*sin(TAU*t),
+        lerp(.252-.09*u,y,t)+elbow*.61,lerp(-.072,z,t)-elbow*.496];
+    }
+    for(let i=0;i<rays.length;i++){
+      const line=Array.from({length:9},(_,j)=>ray(i,j/8));
+      tube(s,line,[.083,.074,.057,.05,.046,.041,.033,.029,.018],
+        (j,k,a)=>mix(dark,vein,.561+.194*sin(3*a)+.181*j/8),0,7,false);
+      if(i===rays.length-1)continue;
+      // 一前一后的薄膜在末端缝合。弦与指关节共享端点，持物弯曲不拉开膜面。
+      const grid=Array.from({length:9},(_,j)=>{
+        const t=j/8,l=line[j],r=ray(i+1,t);
+        return Array.from({length:7},(_,n)=>{
+          const h=n/6,v=sin(PI*h),p=mix(l,r,h);
+          p[1]-=.144*v*t**3;
+          p[2]+=.045*v*(.825+.175*t)-.014*sin(2*PI*h);
+          return p;
+        });
+      });
+      const faces=[];
+      for(const side of [-1,1]){
+        const face=[];
+        for(let j=0;j<grid.length;j++){
+          const ids=[];
+          for(let n=0;n<=6;n++){
+            const y=sub(grid[min(j+1,8)][n],grid[max(0,j-1)][n]);
+            const x=sub(grid[j][min(n+1,6)],grid[j][max(n-1,0)]);
+            const normal=mul(unit(cross(x,y)),side);
+            const col=mix(fold,mix(wing,light,.284),.118+.709*sin(n*PI/6)+.091*cos(j*.966));
+            ids.push(s.vertex(add(grid[j][n],[0,0,side*.011]),normal,col,0));
+            if(j&&n){
+              const a=face[j-1][n-1],b=face[j-1][n],c=ids[n],d=ids[n-1];
+              if(side>0)s.I.push(a,b,c,a,c,d);else s.I.push(a,c,b,a,d,c);
+            }
+          }
+          face.push(ids);
+        }
+        faces.push(face);
+      }
+      for(let j=0;j<6;j++){
+        const a=faces[0][8],b=faces[1][8];
+        s.I.push(a[j],a[j+1],b[j],b[j],a[j+1],b[j+1]);
+      }
+    }
+    tube(s,[[-.27,.464,-.039],[-.437,.478,-.083],[-.617,.608,-.116],[-.658,.697,-.064],[-.623,.746,.003]],
+      [.108,.094,.061,.031,.006],(i,j)=>i<2?mix(base,paw,.273):mix(dark,ivory,.224*i),0,8,false);
+    return {flex:[.243,.076,1.258,.067],contact:[-.031,.679,.071],style:'winglet'};
+  }
+  const blotches=[[-.557,.17,.138,.074],[.289,.216,.156,.061],[.021,.287,.07,.048],
+    [-.776,.338,.114,.076],[-.234,.453,.184,.086],[.631,.368,.11,.074],[.123,.532,.098,.063],
+    [-.608,.684,.131,.083],[.47,.718,.144,.078],[-.086,.771,.133,.046],[.326,.871,.097,.049]];
+  function flipper(s,c) {
+    const {sp,a:raw,coat,base,light,dark,paw}=c;
+    if(sp==='bat')return membrane(s,c);
+    const turtle=sp==='turtle',shark=sp==='shark',eel=sp==='gardeneel',seal=sp==='seal',penguin=sp==='penguin';
+    const whale=shark&&coat==='whale',orange=eel&&coat==='orange',baby=penguin&&raw.baby;
+    // 从腕端到鳍尖的侧移、宽度与厚度采样。海龟前鳍有明显肩峰，鲨鱼胸鳍前直后弯。
+    const profile=turtle?[[0,.323,.231,0],[.146,.351,.207,-.056],[.303,.434,.175,-.051],
+      [.466,.423,.141,.018],[.694,.346,.11,.137],[.872,.248,.088,.228],[.965,.134,.068,.281],[1,0,0,.286]]:
+      shark&&!whale?[[0,.32,.228,0],[.135,.389,.193,.013],[.299,.434,.147,.081],[.486,.361,.108,.203],
+        [.684,.246,.074,.358],[.876,.129,.047,.498],[.964,.067,.028,.563],[1,0,0,.597]]:
+      whale?[[0,.337,.231,0],[.237,.411,.199,.027],[.413,.43,.167,.073],[.621,.37,.123,.147],
+        [.823,.279,.093,.241],[.962,.141,.059,.312],[1,0,0,.361]]:
+      eel?[[0,.321,.208,0],[.151,.298,.149,-.023],[.284,.313,.117,-.016],[.503,.323,.096,.033],
+        [.728,.262,.082,.113],[.901,.165,.048,.168],[.979,.072,.028,.201],[1,0,0,.216]]:
+      seal?[[0,.316,.244,0],[.131,.311,.216,-.048],[.297,.347,.182,-.021],[.652,.453,.153,.042],
+        [.844,.432,.11,.058],[.947,.376,.094,.027],[.988,.264,.069,-.03],[1,0,0,-.097]]:
+      [[0,.329,.229,0],[.161,.336,.192,-.039],[.315,.369,.149,-.011],[.597,.348,.117,.086],
+        [.776,.293,.098,.174],[.913,.211,.074,.236],[.979,.098,.052,.284],[1,0,0,.303]];
+    const L=turtle?1.394:shark?whale?1.328:1.448:eel?.977:seal?1.156:baby?1.02:1.327;
+    const ink=mix(dark,shadow,.298),rim=mix(light,ivory,.18),plating=raw.shell?mix(base,rgb(raw.shell),.324):base;
+    const rows=[[-.251,0],[-.114,.313,.248]];
+    for(let i=1,index=1;i<=24;i++){
+      const t=i/24;
+      while(index<profile.length-1&&profile[index][0]<t)index++;
+      const lo=profile[index-1],hi=profile[index],r=(t-lo[0])/(hi[0]-lo[0]);
+      const w=lerp(lo[1],hi[1],r)*(baby?1.105:1);
+      rows.push([L*t,w,lerp(lo[2],hi[2],r),lerp(lo[3],hi[3],r),.051*sin(t*3.732)-.023]);
+    }
+    const inkAt=(p,a,j)=>{
+      const y=max(0,rows[j][0]/L),u=cos(a),f=-sin(a),edge=abs(u);
+      const front=ramp(-.016,.372,f),belly=ramp(-.131,.299,-f);
+      let color=mix(base,dark,.089+.183*y);
+      if(turtle){
+        // 背鳍镶嵌状角质鳞片，格点随前缘弯曲。颜色写在皮肤上，不会出现悬空颗粒。
+        const h=5.377*y+.118*cos(3*u)+.063*cos(8*u),v=(u+.01*sin(7*h))*(2.04-.936*y*y)+.182*y;
+        let cell=Infinity,index=0;
+        for(let row=Math.floor(h)-1;row<=Math.floor(h)+1;row++){
+          const shift=(row&1)*.5,col=Math.round(v-shift);
+          const dist=(v-shift-col)**2+1.195*(h-row)**2;
+          if(dist<cell){cell=dist;index=row*7.18+col*2.35;}
+        }
+        const plate=mix(mix(plating,ink,.437+.259*cos(2.11*index)),light,.101+.116*sin(index));
+        color=mix(plate,mix(rim,plating,.15),ramp(.117,.298,cell));
+        color=mix(color,base,.889*(1-ramp(.039,.149,y))+.387*(1-front));
+      }else if(shark){
+        color=mix(base,ink,.348*edge+.246*y);
+        if(whale){
+          const n=Math.round(y*6),d=(y*6-n)**2+(u*(2.76-.894*y)+.436*(n%2)-Math.round(u*(2.76-.894*y)+.436*(n%2)))**2;
+          color=mix(color,rim,(1-ramp(.025,.092,d))*ramp(.023,.153,y)*front);
+        }else{
+          color=mix(color,ink,.714*ramp(.692,.936,y+.123*u));
+          color=mix(color,rim,.717*ramp(.924,.974,y+.027*u));
+        }
+      }else if(eel){
+        const mark=orange?1-ramp(.129,.241,abs((y-.134*u)*2.37-Math.round((y-.134*u)*2.37))):flecks(blotches,u,y,.58);
+        color=mix(base,dark,.98*mark);
+        color=mix(color,light,.288*abs(cos(u*12.276+.207*y))*ramp(.268,.811,y));
+      }else if(seal){
+        const d=cos((u+1)*PI*2.5+.49*y);
+        color=mix(base,ink,.219*ramp(.436,.835,y)*d+.137+.08*edge);
+        const spots=coat==='pup'?.211:.631;
+        color=mix(color,ink,spots*flecks(blotches,u,y,.81));
+      }else{
+        // 企鹅翅膀短而硬。白色的内侧沿后缘翻上翼尖，幼鸟保留蓬松灰绒。
+        const white=ramp(.801,.962,u+.152*ramp(.521,.987,y)+.193*ramp(.802,.987,y));
+        color=mix(mix(base,dark,.193+.249*y),rim,white);
+        color=mix(color,baby?light:base,.045+.083*cos(19*u+3*y)*cos(37*y));
+      }
+      color=mix(color,mix(rim,base,seal?.566:.089),belly);
+      return mul(color,.916+.132*max(0,f)+.061*y-.121*edge+.03*cos(13*u+.07*j));
+    };
+    loft(s,rows,turtle||whale?36:26,inkAt,0,(p,a,i)=>{
+      const v=max(0,p[1]/L),x=cos(a);
+      if(i<2||i===rows.length-1)return p;
+      if(seal){
+        const scallop=cos(PI*2.5*x+.49*v);
+        p[1]+=ramp(.747,1,v)*(.047*scallop-.136*x);
+        p[2]-=.014*scallop*ramp(.473,.912,v);
+      }else if(eel)p[1]+=.049*sin(10*x+v)*ramp(.411,1,v);
+      else if(shark)p[1]+=.056*x*ramp(.09,.476,v);
+      else p[1]-=(turtle?.104:.067)*x*ramp(.116,.786,v);
+      if(baby)p[0]*=1+.02*sin(a*14+v*11);
+      return p;
+    });
+    if(seal)for(let i=0;i<5;i++){
+      const x=(i-2)/2,y=L-.256-.104*x;
+      loft(s,[[y,0,0,x*.384+.033,-.096],[y+.074,.029,.031,x*.384+.032,-.099],
+        [y+.154,.019,.016,x*.401+.024,-.091],[y+.189,0,0,x*.402+.021,-.078]],
+        7,(p,a,j)=>mix(mix(paw,ink,.65),ivory,j/5.4));
+    }
+    if(turtle){
+      tube(s,[[-.412,.319,.03],[-.492,.411,.01],[-.533,.466,-.014],[-.529,.526,-.043]],
+        [.056,.044,.027,.005],(j)=>mix(ink,rim,j*.273+.116),0,7,false);
+    }
+    const rate=shark?.739:penguin?.853:turtle?.934:seal?1.252:1.547;
+    return {flex:[.229,.092,rate,shark?.038:.082],contact:[shark?.117:.04,.623,seal?.218:.192],
+      style:seal?'seal':turtle?'turtle':penguin?'penguin':'fin'};
+  }
+  // 腕宽、掌骨长、趾端宽、蹄长、冠带厚度、蹄尖收束、趾数。
+  const hooves={
+    pig:     [.365,.644,.368,.354,.259,.683,2],
+    antelope:[.289,.726,.318,.441,.214,.426,2],
+    deer:    [.321,.67,.353,.423,.232,.514,2],
+    cow:     [.406,.643,.465,.48,.332,.806,2],
+    yak:     [.451,.696,.481,.451,.343,.759,2],
+    sheep:   [.356,.672,.351,.387,.259,.612,2],
+    alpaca:  [.351,.701,.378,.429,.258,.638,2],
+    camel:   [.393,.658,.483,.46,.29,.676,2],
+    hippo:   [.474,.569,.521,.441,.324,.679,4],
+    zebra:   [.347,.614,.423,.519,.325,.93,1]
+  };
   function hoof(s,c,bones){
-    const {sp,base,dark,paw,light}=c;
-    const shag=/^(alpaca|sheep|yak)$/.test(sp),zebra=sp==='zebra',hippo=sp==='hippo';
-    const n=zebra?1:hippo?4:2,coal=mix(paw,shadow,sp==='pig' ? .28:.35);
-    loft(s,[[-.15,0],[-.121,.318,.235],[.095,.331,.245],[.18,.349,.254],[.249,.355,.27],
-      [.386,.341,.29],[.488,.38,.32],[.528,.404,.316],[.561,.397,.315],[.727,.289,.248],[.803,0]],22,
-      (p,a,i)=>mix(i>7?dark:zebra&&[3,6].includes(i)?dark:base,light,.27*max(0,sin(a))));
-    for(let i=0;i<n;i++){
-      const off=(i+.5)/n-.5,k=max(.67,1-.57*abs(off)),w=(zebra ? .415:hippo ? .14:.223);
-      const b=new Shape();
-      loft(b,[[-.17,0],[-.067,w*.822,.231],[0,w,.292],[.093,w*1.013,.291],
-        [.34*k,w,.26,off*.115],[.492*k,w*.89,.222,off*.146],[.53*k,w*.725,.206,off*.129],[.547*k,0,0,off*.116]],
-        14,(p,a,j)=>mix(coal,light,.055+.16*ramp(.3,.4,-sin(a))+.064*cos(5*a)+.041*j*(j%2)));
-      bones.push({p:[off*.83,.559,.01],g:b.done(),fan:off*.171,curl:.61});
+    const {sp,base,dark,paw,light,coat,a:raw}=c;
+    const [w,l,width,len,d,taper,count]=hooves[sp];
+    const pig=sp==='pig',cow=sp==='cow',yak=sp==='yak',sheep=sp==='sheep',alpaca=sp==='alpaca',
+      zebra=sp==='zebra',hippo=sp==='hippo',deer=sp==='deer',swift=sp==='antelope'||deer;
+    const padfoot=alpaca||sp==='camel'||hippo,shag=alpaca||yak||sheep;
+    const hoofColor=pig?mix(paw,strap,.41):padfoot?mix(paw,shadow,.19):mix(paw,shadow,.396);
+    const rim=mix(hoofColor,cream,pig?.34:swift?.226:.305),hock=mix(base,dark,hippo?.09:.264);
+    const horn=raw.patch?rgb(raw.patch):dark;
+    // 关节处前后不等高。野生蹄类有短袜和浅色边，奶牛保留从腿上延伸的色块。
+    const hair=(p,a,i,j)=>{
+      const x=cos(a),f=-sin(a),q=p[1]/l+.047*cos(3*a)+.028*sin(7*a);
+      let h=mix(base,light,.21*max(0,-f));
+      if(zebra){
+        const line1=q-.224*sin(1.37*a+.941),line2=q-.119*cos(2*a-1.2);
+        h=mix(h,dark,clamp(1-ramp(.092,.149,abs(line1-.232))+1-ramp(.055,.135,abs(line2-.643))));
+      }else if(cow&&raw.patch){
+        const r=(x+.512+.17*cos(q*6.921))**2+(q-.211)**2*1.76;
+        h=mix(h,horn,1-ramp(.536,.633,r));
+      }else if(pig&&coat==='spotty'){
+        h=mix(h,horn,flecks([[-.26,.48,.538,.26],[.47,.625,.127,.168],[.767,.16,.449,.193]],x,q));
+      }else if(swift){
+        const white=ramp(.44,.77,q+(deer?.13:.255)*x+.091*f);
+        h=mix(h,light,(deer?.715:.966)*white);
+        const stripe=deer?max(0,-f):ramp(.467,.846,q)*ramp(.552,.939,f);
+        h=mix(h,dark,.622*stripe);
+        if(deer&&raw.spots)h=mix(h,ivory,.932*flecks([[-.424,.159,.165,.086],[-.624,.342,.132,.077],[.309,.378,.138,.086],[.134,.143,.118,.07]],x,q));
+      }else if(hippo)h=mix(h,light,.338*ramp(.326,.902,q)+.119*cos(a*2.841));
+      const crease=.108*ramp(.123,.199,q)*(1-ramp(.227,.343,q));
+      h=mix(h,hock,.297*ramp(.727,1.014,q));
+      return mul(h,.926+.115*ramp(-.12,.539,q)-crease-.172*ramp(.748,1.061,q)+.059*f+.032*cos(j*2+i*.267));
+    };
+    const rows=[[-.23,0],[-.118,.338,.26],[.031,.328,.264],[.104,lerp(.328,w*.855,.56),lerp(.264,d,.461)],[.163,w*.876,d*.993],
+      [.261,w*.876,d*.977],[.336,w*.857,d*.963],[.407,w*.871,d*.991],[.485,w*.884,d*1.016],
+      [.563,w*.917,d*1.044],[.62,w*.974,d*1.103],[.723,w*1.022,d*1.142],[.82,w*1.031,d*1.153],
+      [.9,w*1.021,d*1.132],[.975,width*.906,d],[1.128,width*.71,d*.772],[1.262,0]];
+    for(let i=3;i<rows.length;i++)rows[i][0]*=l;
+    loft(s,rows,26,hair,0,(p,a,i)=>{
+      const f=sin(a),g=ramp(.072,.369,p[1]);
+      p[1]+=g*(.037*cos(a*3)+.042*f);
+      p[2]+=g*(.037+.013*cos(3*a));
+      return p;
+    });
+    // 对蹄动物两瓣蹄间有一道窄缝，后缘高于蹄尖。软脚趾的角质甲只包住远端。
+    for(let i=0;i<count;i++){
+      const side=(i+.5)*2/count-1,edge=abs(side);
+      const wi=width/count*(count===4?1.137:.986),size=len*(hippo?1.099-.297*edge:1);
+      const b=new Shape(),tint=mix(base,paw,alpaca?.293:hippo?.203:.386);
+      const shoe=(p,a,j)=>{
+        const f=-sin(a),stripe=.042*sin(a*9+.4*j),inner=clamp(-Math.sign(side)*cos(a));
+        const tip=ramp(.416,.843,p[1]/size+.118*f-.106*abs(cos(a)));
+        let h;
+        if(padfoot)h=mix(tint,hoofColor,tip*ramp(-.412,.44,f));
+        else h=j<3?mix(dark,hoofColor,.852):j===3?rim:hoofColor;
+        const gloss=ramp(.724,.967,cos(a*1.78+.755))*ramp(.046,.315,p[1])*ramp(.113,.596,f);
+        h=mix(h,rim,(padfoot?.166:.47)*gloss+(j===8?.176:0));
+        h=mix(h,shadow,(count>1?.318:0)*inner**3+.269*ramp(.55,.916,-f));
+        return mul(h,.887+.19*ramp(0,.379,p[1])+.062*f+stripe);
+      };
+      loft(b,[[-.187,0],[-.114,wi*.693,d*.737],[-.043,wi*.94,d*.896],
+        [.024,wi*.992,d*.973],[.063,wi*.984,d*.984],
+        [size*.323,wi*(zebra?1.019:.982),d*.958],[size*.589,wi*(.756+.249*taper),d*.879],
+        [size*.811,wi*(.494+.482*taper),d*.755],[size*.921,wi*taper,d*.569],
+        [size*.977,wi*taper*.694,d*.323],[size,0]],zebra?22:hippo?11:15,shoe,0,(p,a,j)=>{
+          const q=ramp(0,size,p[1]);
+          // 蹄心两侧较平，前缘比中央长，蹄冠略鼓。外缘弧面使受光连续。
+          if(count===2&&side*p[0]<0)p[0]*=1+.273*(1-abs(cos(a)));
+          p[0]+=side*q*(hippo?.036:swift?.136:.079);
+          p[1]+=(j<10?.044:.015)*sin(a)*q+.018*sin(2*a)*ramp(-.128,.066,p[1]);
+          p[2]+=(swift?.075:.031)*q;
+          return p;
+        });
+      if(padfoot){
+        oval(b,[0,.553*size,.177],[wi*.841,.372*size,d*.359],
+          (x,y,z)=>mix(mix(paw,shadow,.244),light,.154+.117*y+.064*cos(x*7)),0,9,5,side*.136,.031);
+      }
+      bones.push({p:[side*width,l-(hippo?.076*edge:0),.007],g:b.done(),
+        fan:side*(hippo?.176:swift?.089:.052),curl:padfoot?.51:swift?.36:.334});
     }
-    if(shag)for(let i=0;i<9;i++){
-      const a=TAU*i/9;
-      oval(s,[cos(a)*.324,.43+.048*sin(3*a),sin(a)*.252],[.148,.181,.137],mix(base,light,.15+.12*cos(3*a)),0,8,5);
+    if(!hippo&&!padfoot&&!zebra)for(const side of [-1,1]){
+      loft(s,[[l*.493,0,0,side*w*.722,d*.545],[l*.637,.089,.087,side*w*.816,d*.663],
+        [l*.756,.073,.084,side*w*.851,d*.711],[l*.874,0,0,side*w*.877,d*.831]],8,
+        (p,a,j)=>mix(hoofColor,light,j===2?.276:.108));
     }
+    if(shag){
+      // 绵羊卷毛、羊驼顺毛、牦牛长鬃用不同披覆轮廓。异色绵羊在腿上也保留云蓝外套。
+      const wool=rgb(raw.wool||raw.base||'#e1ceb5'),dim=rgb(raw.woolShade||raw.dark||'#8c7054');
+      const n=yak?13:alpaca?9:11;
+      const fleece=(p,a,i,j)=>{
+        const wave=cos(n*a+.476*sin(3*a)+p[1]);
+        const lightness=.51+.228*wave+.093*cos(5*a)+.118*sin(2.816*j);
+        return mix(mix(dim,wool,lightness),light,ramp(.402,.876,p[1])*.196);
+      };
+      loft(s,[[-.092,.314,.256],[.023,.386,.326],[.171,w*1.216,d*1.416],[.319,w*1.28,d*1.53],
+        [.453,w*1.265,d*1.531],[.567,w*1.127,d*1.329],[.592,w*.852,d*.93]],n*4,fleece,0,(p,a,i)=>{
+        const wave=cos(n*a+.476*sin(3*a)+p[1]),k=ramp(.046,.487,p[1]);
+        p[0]*=1+.076*k*wave;p[2]*=1+.073*k*wave;
+        p[1]+=k*((yak?.116:alpaca?.05:.026)*wave+.07*sin(3*a)-.051*sin(a)+(yak?.087:alpaca?.043:-.06));
+        return p;
+      });
+      if(sheep){
+        for(let i=0;i<n;i++){
+          const a=TAU*i/n,r=.368+.036*cos(3*a);
+          oval(s,[r*cos(a),.284+.042*sin(4*a),r*.883*sin(a)],[.129,.18,.128],
+            (x,y,z)=>mix(dim,wool,.631+.154*cos(6*x-2*y)+.176*sin(6*y-2*z)),0,7,4,a*.415);
+        }
+      }else if(yak){
+        for(let i=0;i<8;i++){
+          const a=TAU*i/8,ex=cos(a),ez=sin(a),r=w*1.016;
+          loft(s,[[.068,0,0,ex*r*.731,ez*r*.631],[.313,.102,.12,ex*r,ez*r*.823],
+            [.596,.073,.086,ex*r*1.023,ez*r*.882],[.736+.133*sin(i*5),0,0,ex*r*.948-.047,ez*r*.877]],
+            7,(p,u,j)=>mix(dim,wool,.611+.199*cos(u)+.16*sin(3*a+j)));
+        }
+      }
+    }
+    return {contact:[0,l+.086,d+.093],style:swift?'nimble':'solid'};
   }
   function pinch(s,c,bones){
-    const {sp,base,dark,paw,light}=c;
+    const {sp,base,dark,paw,light,coat}=c;
     if(sp==='octopus'){
-      loft(s,[[-.27,0],[-.12,.31,.255],[.1,.331,.25],[.25,.334,.224],[.524,.277,.191,-.052],
-        [.76,.204,.166,-.14],[.98,.154,.138,-.183],[1.17,.107,.107,-.125],[1.266,.084,.088,.02],[1.242,.051,.063,.172],[1.17,0,0,.233]],
-        18,(p,a)=>mix(mix(base,dark,.17),light,ramp(-.24,.62,cos(a))*.7),
-        0,(p,a,i)=>{if(i>5){const k=(i-5)*.415;p[1]-=cos(a)*.101*sin(k);}return p;});
-      for(let i=0;i<6;i++){
-        const a=[.205,.177,.121,.017,-.057,-.07][i];
-        ring(s,[a,.174+i*.17,-.168+i*.008],.069-i*.004,.024,mix(paw,light,.55),0,10,[X,Y],5);
+      // 吸盘沿触腕内侧螺旋排成两行。伸手时前端自然内卷，握杆时整条腕绕接触处弯曲。
+      const ink=mix(dark,shadow,.171),tint=mix(ivory,light,.569);
+      const tip=1.544;
+      const lineAt=t=>[-.124*sin(t*4.311)+.025,.293*(1-t)**.872+.021,.884+.132*t];
+      const rows=[[-.266,0],[-.12,.327,.276]];
+      for(let i=0;i<=20;i++){
+        const t=i/20,[x,r,f]=lineAt(t);
+        rows.push([t*tip,r,r*f,x,0]);
       }
-    }else{
-      loft(s,[[-.226,0],[-.051,.293,.246],[.127,.337,.24],[.362,.486,.286],[.538,.462,.267],[.663,.317,.213],[.728,0]],20,
-        (p,a)=>mix(base,dark,.31*abs(cos(a))));
-      for(const side of [-1,1]){
-        const b=new Shape();
-        loft(b,[[-.2,0],[-.076,.165,.166],[.057,.209,.195,side*.04],[.312,.159,.142,side*.109],
-          [.568,.1,.087,side*.026],[.676,.041,.054,-side*.069],[.708,0,0,-side*.176]],12,
-          (p,a,i)=>mix(mix(base,dark,.14),light,ramp(.31,.699,p[1])*.67));
-        bones.push({p:[side*.226,.51,0],g:b.done(),pinch:side});
+      rows.push([tip+.029,0,0,lineAt(1)[0],0]);
+      loft(s,rows,20,(p,a,i)=>{
+        const t=p[1]/tip,side=cos(a-2.64-.784*t);
+        let k=mix(mix(base,dark,.199+.129*cos(3*a+.276*i)),tint,.827*ramp(.382,.873,side));
+        const dots=flecks(blotches,cos(a),t,.489)*max(0,-sin(a));
+        k=mix(k,ink,.501*dots);
+        return mul(k,.947+.156*ramp(-.123,.321,t)+.046*cos(4*a+i*.267));
+      });
+      for(let i=0;i<9;i++)for(const side of [-1,1]){
+        const t=.103+.094*i+side*.023,[x,r,f]=lineAt(t),a=2.512+.947*t+side*.483;
+        const nx=cos(a),nz=sin(a);
+        const w=.062*(1-.657*t)+.003,at=[x+nx*(r+.011),tip*t,nz*(r*f+.01)];
+        const ac=mix(tint,base,.211+.158*cos(i*2.111));
+        ring(s,at,w,w*.327,ac,0,8,[[nz,0,-nx],Y],4);
+        // 中央凹下的短碟与边缘同锚，弯腕时不会在皮肤上方悬空。
+        const disk=[];
+        const center=s.vertex([at[0]-.003*nx,at[1],at[2]-.003*nz],[nx,0,nz],mix(ink,paw,.456),0);
+        for(let j=0;j<8;j++){
+          const a=j*TAU/8;
+          const p=[at[0]+.916*w*cos(a)*nz,at[1]+.916*w*sin(a),at[2]-.916*w*cos(a)*nx];
+          disk.push(s.vertex(add(p,[.005*nx,0,.005*nz]),[nx,0,nz],mix(ac,dark,.437),0));
+        }
+        s.join([center],disk);
       }
+      return {flex:[.12,.826,1.517,.213],contact:[-.137,.783,.308],style:'arm'};
     }
+    // 螯掌与固定指共用颜色和曲线，活动指绕基节闭合。寄居蟹的大螯比普通蟹更圆。
+    const hermit=coat==='hermit',w=hermit?.503:.45;
+    const shell=mix(base,light,.14),border=mix(paw,shadow,.177);
+    loft(s,[[-.226,0],[-.101,.311,.258],[.021,.286,.246],[.117,.334,.254],[.165,.321,.217],
+      [.188,.349,.234],[.264,w*.915,.247],[.383,w,.279],[.506,w*1.027,.278],
+      [.594,w*.92,.248,.026],[.673,w*.691,.176,.056],[.736,w*.422,.132,.081],[.781,0,0,.117]],
+      26,(p,a,i,j)=>{
+        const y=p[1],f=-sin(a);
+        const tone=mix(mix(base,border,i===4?.639:.144*abs(cos(a))),light,.433*max(0,-f));
+        const shine=.216*ramp(.253,.544,y)*max(0,f)+.113*(i===5);
+        const stipple=(j%3===0&&i%2===0?.274:0)*ramp(.263,.489,y)*max(0,f);
+        return mix(mix(tone,light,shine+stipple),dark,ramp(.649,.752,y)*.31);
+      });
+    for(const side of [-1,1]){
+      const b=new Shape(),outer=side===1,reach=outer?.739:.635;
+      const width=outer?.197:.163,depth=outer?.175:.156;
+      loft(b,[[-.176,0],[-.127,width*.77,depth*.874],[.014,width,depth],
+        [.247*reach,width*.947,depth*.896,side*.051],[.464*reach,width*.762,depth*.766,side*.078],
+        [.652*reach,width*.573,depth*.655,side*.045],[.793*reach,width*.417,depth*.423,-side*.022],
+        [.901*reach,width*.3,depth*.327,-side*.106],[reach,0,0,-side*(outer?.227:.196)]],
+        13,(p,a,i)=>{
+          const f=(outer?-1:1)*cos(a),inside=ramp(.296,.911,f);
+          const hue=mix(mix(base,border,.142),light,.394*inside+.085*i/8);
+          const to=hermit?mix(dark,shadow,.499):mix(ivory,light,.256);
+          return mix(hue,to,ramp(.567,.959,p[1]/reach+.058*sin(a*3)));
+        });
+      for(let j=0;j<3;j++){
+        const h=.152+j*.118;
+        oval(b,[-side*(.123-.012*j),h,.016],[.045,.054,.077],mix(shell,ivory,.317),0,6,4);
+      }
+      bones.push({p:[side*(outer?.228:.216),outer?.502:.548,0],g:b.done(),pinch:side,lever:outer?.196:1});
+    }
+    return {contact:[-.053,.978,.103],style:'claw'};
   }
   const animals=new Map();
   function anatomy(p,backup){
-    const raw=p.pal||{},sp=p.d?.species||'cat';
-    const key=[sp,raw.pattern,raw.base,raw.paw,raw.light,raw.dark,raw.inner,raw.wing,raw.tail,raw.tail2,...(backup||[])].join('|');
+    const d=p?.d||{},sp=d.species||'cat',table=PP.SPR?.PAL?.[sp];
+    const raw=p?.pal||(d.custom&&PP.SPR?.customPal?.(sp,d.custom))||(d.shiny&&table?.shiny)||table?.[d.coat]||{};
+    const coat=d.custom?'custom':d.shiny||raw===table?.shiny?'shiny':d.coat||PP.SPECIES?.[sp]?.coats?.[0]||'';
+    // 同色异种、异色羊毛与玩家调色均会换模板，不能只看前三个色值。
+    const key=[sp,coat,raw.pattern,raw.base,raw.paw,raw.light,raw.dark,raw.inner,raw.wing,raw.tail,raw.tail2,
+      raw.wool,raw.woolShade,raw.patch,raw.mane,raw.spots,raw.shell,raw.rim,raw.head,...(!raw.base&&backup||[])].join('|');
     if(animals.has(key))return animals.get(key);
-    const s=new Shape(),bones=[],c=palette({d:p.d,pal:raw},backup);
+    const s=new Shape(),bones=[],c=palette(sp,raw,coat,backup);
     const fn=/^(duck|chick|parrot|seagull|albatross)$/.test(sp)?wing:
       /^(penguin|turtle|seal|shark|gardeneel|bat)$/.test(sp)?flipper:
       /^(yak|sheep|alpaca|cow|camel|pig|antelope|hippo|deer|zebra)$/.test(sp)?hoof:
       /^(crab|octopus)$/.test(sp)?pinch:rounded;
-    fn(s,c,bones);
-    const model={body:s.done(),bones,shape:fn};
+    const info=fn(s,c,bones)||{};
+    const crest=fn===wing||sp==='bat'?'wing':fn===hoof?'hoof':fn===flipper?'fin':fn===pinch?'star':
+      sp==='frog'||sp==='dragon'?'leaf':'paw';
+    const sizes={hamster:.857,hedgehog:.903,chick:.888,meerkat:.93,fennec:.919,rabbit:.938,frog:.932,
+      lion:1.041,tiger:1.046,polarbear:1.059,brownbear:1.049,hippo:1.062,yak:1.049,otter:.96};
+    const model={body:s.done(),bones,shape:fn,sp,cuff:knit(crest,c),socket:joinWrist(c,crest),size:sizes[sp]||1,...info};
     if(animals.size>=6)animals.delete(animals.keys().next().value);
     animals.set(key,model);return model;
   }
@@ -781,6 +1280,67 @@
       }
     }
   }
+  // 背包进食沿用收获时的实物。半径和握点一起缩放，避免小颗果实落在两掌之间。
+  const portions={
+    apple:['apple',1.56],pear:['pear',1.46],peach:['peach',1.58],tomato:['tomato',1.55],
+    carrot:['carrot',1.25,.134],henegg:['egg',1.43,.203],honeyjar:['hive',1.14,.251],freshmilk:['milk',1.14,.251],
+    d_milkbread:['bun',1],d_onigiri:['meal/onigiri',1],biscuit:['meal/biscuit',1],jerky:['meal/jerky',1]
+  };
+  const meals={
+    tuna:'#db8065',d_carrotsoup:'#e48035',d_tomatoegg:'#db482f',d_mash:'#ecd08c',d_salad:'#78a636',
+    d_grilledfish:'#c6813d',d_fishsoup:'#f4e3c5',d_fruitcup:'#ffbc79',d_cornsoup:'#e9b94c',d_ratatouille:'#c35539',
+    d_peasoup:'#89b34b',d_seagrapebowl:'#73a685',d_glowstew:'#a9a3e3',
+    honey:'#d38631',d_grapejuice:'#713d88',d_lavendertea:'#b991c0',d_melonslush:'#d44148',
+    cake:'#e3ad64',d_pancake:'#d78e45',d_pumpkinpie:'#e58c3c',d_berrycake:'#db6b69',
+    d_blueberryjam:'#543375',d_flowerjelly:'#e392ac'
+  };
+  function portion(id){
+    if(!id)return portions.d_milkbread;
+    if(Object.hasOwn(portions,id))return portions[id];
+    if(PP.LIFE?.CROPS_IDS?.includes(id)){
+      const r=id==='pea' ? .119 : id==='corn'||id==='eggplant' ? .188 : id==='melon'||id==='pumpkin' ? .306 : .233;
+      return ['crop/'+id,min(1.52,.394/r),r];
+    }
+    return Object.hasOwn(meals,id)?['meal/'+id,1,.316]:portions.d_milkbread;
+  }
+  function meal(s,id){
+    const crust=rgb('#b76335'),berry=rgb('#da483e'),leaf=rgb('#6da344');
+    if(id==='onigiri'){
+      loft(s,[[-.31,0],[-.3,.365,.18],[-.231,.447,.231],[-.13,.451,.247],[.053,.365,.222],[.31,.154,.152],[.354,.093,.09],[.369,0]],18,
+        (p,a,i)=>i<5&&abs(p[0])<.153&&p[2]<0?shadow:mix(cream,ivory,.55+.28*cos(a)));
+      oval(s,[0,-.082,-.217],[.136,.229,.043],rgb('#35443c'),0,10,5);
+      for(let i=0;i<7;i++)oval(s,[.152*cos(i*2.39),.17+.063*sin(i*2.39),-.194+.026*sin(i*2.39)],[.018,.031,.012],brass,0,5,3,i);
+      return;
+    }
+    if(id==='biscuit'||id==='jerky'){
+      const meat=id==='jerky';
+      oval(s,origin,[.47,meat ? .175:.385,.16],(x,y,z)=>mix(meat?rgb('#79312a'):crust,meat?crust:gold,.55+.41*y),0,16,8);
+      for(let i=0;i<12;i++){
+        const a=i*2.4,r=.135+.041*(i%5);
+        oval(s,[r*cos(a),r*sin(a)*(meat ? .359:.778),-.158+.241*r*r],[.038,meat ? .02:.039,.022],meat?cream:strap,0,7,4,a);
+      }
+      return;
+    }
+    const hue=rgb(meals[id]);
+    if(/cake|pie|jam|jelly/.test(id)){
+      loft(s,[[-.238,0],[-.218,.332],[-.168,.413],[-.028,.422],[-.018,.417],[.051,.423],[.176,.419],[.217,.369],[.222,0]],20,
+        (p,a,i)=>i===4?ivory:i>6?hue:mix(crust,cream,.245+.258*(i%3)));
+      for(let i=0;i<8;i++){
+        const a=i*TAU/8;
+        oval(s,[.297*cos(a),.225,.297*sin(a)],[.065,.04,.065],ivory,0,7,4);
+      }
+      oval(s,[0,.264,0],[.121,.074,.119],id.includes('cake')?berry:hue,0,10,5);
+      return;
+    }
+    const drink=/juice|tea|slush|honey/.test(id),h=drink ? .35:.153,r=drink ? .319:.463;
+    loft(s,[[-h-.049,0],[-h-.046,.221],[-h,.243],[.04-h,r*.85],[h-.061,r],[h-.025,r],[h,r],[h,r-.036],[h-.039,r-.05],[h-.036,0]],18,
+      (p,a,i)=>i>7?hue:i===6||i===3?gold:i===4?teal:ivory,steel);
+    ring(s,[0,h-.085,0],r*.99,.012,brass,steel,18);
+    for(let i=0;i<(drink?4:13);i++){
+      const a=i*2.4,k=r*(.18+.123*(i%5));
+      oval(s,[k*cos(a),h-.04,k*sin(a)],[.068,.045,.048],drink?mix(hue,cream,.61):[hue,cream,leaf,gold,berry][i%5],0,7,4,a);
+    }
+  }
   function prop(name){
     if(props.has(name))return props.get(name);
     const s=new Shape();
@@ -832,7 +1392,10 @@
         line(s,[0,0,-.029],[-.213,0,-.059],.034,brass,steel);
         line(s,[-.211,0,-.039],[-.211,0,-.271],.058,strap,0);
         oval(s,[0,0,-.067],[.062,.062,.018],gold,steel,8,5);break;
-      default:if(name.startsWith('crop/'))crop(s,name.slice(5));else produce(s,name);
+      default:
+        if(name.startsWith('crop/'))crop(s,name.slice(5));
+        else if(name.startsWith('meal/'))meal(s,name.slice(5));
+        else produce(s,name);
     }
     const g=s.done();props.set(name,g);return g;
   }
@@ -877,8 +1440,10 @@
       return worldPoint([site.u+point[0],site.v+point[1],z+point[2]]);
     }
     // 翼缘、鳍和钳口都比趾垫更薄。按各自的接触面贴住同一把手。
-    const contact=pet.shape===flipper?[0,.714,.221]:pet.shape===wing?[0,.697,.254]:
-      pet.shape===hoof?[0,.702,.344]:pet.shape===pinch?[0,.847,.129]:[0,.641,.468];
+    const contact=pet.contact||(pet.shape===flipper?[0,.714,.221]:pet.shape===wing?[0,.697,.254]:
+      pet.shape===hoof?[0,.702,.344]:pet.shape===pinch?[0,.847,.129]:[0,.641,.468]);
+    const curvature=(side,grip)=>pet.flex?pet.flex[1]+pet.flex[2]*clamp(grip)+
+      (pet.flex[3]||0)*(1-clamp(grip))*sin(t*(fp.swim?3.3:1.937)+side*1.31):0;
     fp._tip=null;
     function paw(side,pos,turn,pitch,roll,grip=0,k=1,splay=0,cuffTurn=turn) {
       // 每次操作只有一个起落过程。短任务按完成比例分配时间，避免短于一秒的动作只演到一半。
@@ -888,9 +1453,11 @@
         turn=lerp(side>0 ? .48:.577,turn,blend);cuffTurn=lerp(.481,cuffTurn,blend);pitch=lerp(side>0 ? .538:.7,pitch,blend);
         roll=lerp(side>0?-.404:-.667,roll,blend);grip=lerp(.122,grip,blend);
       }
-      const arm=orient(pos,max(-.47,min(.89,cuffTurn)),max(.02,min(.43,.163+pitch*.24)),roll*.128,side,k);
-      const hand=orient(pos,turn,pitch,roll,side,k);
-      emit(knit(),arm);emit(pet.body,hand);
+      const size=k*pet.size;
+      const arm=orient(pos,max(-.47,min(.89,cuffTurn)),max(.02,min(.43,.163+pitch*.24)),roll*.128,side,size);
+      const hand=orient(pos,turn,pitch,roll,side,size);
+      const skin=pet.flex?bend(pet.body,pet.flex[0],curvature(side,grip)):pet.body;
+      emit(pet.cuff,arm);emit(pet.socket,arm);emit(skin,hand);
       for(const b of pet.bones){
         let r=b.r || ID,p=b.p;
         if(b.thumb){
@@ -899,18 +1466,25 @@
           p=add(p,[.129*tuck,.051*tuck,.078*tuck]);
           r=rotation(.17-.55*grip,.23+.67*grip,.51*grip);
         }
-        if(b.curl)r=rotation(-b.fan*(.94+splay*.93-grip*.42),(.034+grip*1.17)*b.curl,b.fan*.4);
-        if(b.pinch)r=rotation(b.pinch*(grip*.32-.31),.371*grip,0);
+        if(b.curl){
+          const plume=b.plume!=null;
+          const loose=(1-clamp(grip))*(plume?.041:.029);
+          const flutter=loose*sin(t*(fp.swim?5.31:2.103)+b.fan*8+side);
+          const arc=plume?.123+.187*(1-b.plume):0;
+          r=rotation(-b.fan*(.94+splay*.93-grip*.42),(.034+grip*1.17+flutter+arc)*b.curl,b.fan*.4+flutter*.275);
+        }
+        if(b.pinch)r=rotation(b.pinch*b.lever*(grip*.395-.385),.21*grip,.056*splay);
         emit(b.g,child(hand,p,r));
       }
       return hand;
     }
     const held=(side,p,turn,pitch,roll,g=1,k=1,cuff=turn)=>{
-      const r=orient(origin,turn,pitch,roll,side,k);
-      return paw(side,sub(p,pt(r,contact)),turn,pitch,roll,g,k,0,cuff);
+      const r=orient(origin,turn,pitch,roll,side,k*pet.size);
+      const here=pet.flex?bendPoint(contact,pet.flex[0],curvature(side,g)):contact;
+      return paw(side,sub(p,pt(r,here)),turn,pitch,roll,g,k,0,cuff);
     };
     function tool(name,f){emit(prop(name),f);}
-    const work=fp.work,action=(work&&dur&&work.verb)||kind;
+    const work=fp.work,action=kind==='eat'?kind:(work&&dur&&work.verb)||kind;
     const u=clamp(el/(dur||1)),reach=ramp(0,.245,u)*(1-ramp(.792,1,u)),tremor=sin(t*2.07);
     const swayX=(fp._hlx||0)*.026,swayY=(fp._hly||0)*-.033;
     const tick=ps.ph||0,walk=fp._hwk||0;
@@ -921,7 +1495,9 @@
     // 镜头暂停、换角色或从其他场景返回，不要重新播放上一次的收杆和收伞。
     let state=history.get(fp);
     if(!state||state.p!==fp.p||t-state.t>1.5||t<state.t){
-      state={t,p:fp.p};history.set(fp,state);
+      const keepStroke=fp.swim&&state&&t>=state.t&&t-state.t<=1.5;
+      state=keepStroke?{t:state.t,p:fp.p,stroke:state.stroke,speed:state.speed}:{t,p:fp.p};
+      history.set(fp,state);
     }
     const delta=min(.113,t-state.t);
     state.t=t;
@@ -979,12 +1555,14 @@
       }
       const float=state.speed;
       for(const side of [-1,1]){
-        const phase=state.stroke+(side<0?PI:0);
+        const paddle=pet.style==='penguin'||pet.style==='turtle';
+        const phase=state.stroke+(side<0&&!paddle?PI:0);
         const sweep=.5-.5*cos(phase),stroke=sin(phase);
         const x=min(hx-.873,1.32+sweep*(1.965+.604*float));
         const y=1.31+stroke*(.255+.41*float)-.235*sweep;
-        paw(side,position(side*x,y,.18+.35*stroke),.51-.8*sweep,.73+.25*stroke,
-          -.23-sweep*1.51,.09-.05*stroke,.963,.8,.34-.41*sweep);
+        const flare=paddle?.31:pet.style==='feather'?.136:0;
+        paw(side,position(side*x,y,.18+.35*stroke),.51-(.8+flare)*sweep,.73+.25*stroke,
+          -.23-sweep*(1.51+flare),.09-.05*stroke,.963,.8,.34-.41*sweep);
       }
     }else if(winding){
       gestures('retract');
@@ -1129,10 +1707,12 @@
       }else if(a==='wood'||a==='eat'||a==='snack'){
         const logs=a==='wood',eat=a==='eat',bite=eat?Math.pow(max(0,sin(el*TAU/.82)),3):0;
         const p=position((eat ? .03:logs?0:.424)+swayX,logs ? .942+walk*.084*sin(tick):1.512+.582*bite-.134*tremor-2.413*off+swayY,-.179-.153*bite);
-        const f=orient(p,.037*tremor,.142+.152*bite,logs?-.211:0,1,eat?1.17-.362*u:1);
-        tool(logs?'logs':'bun',f);
+        const [item,scale,width=.351]=logs?['logs',1,.734]:portion(eat&&fp.p?.fpFood);
+        const cup=/(juice|tea|slush|honey|milk|hive)$/.test(item);
+        const f=orient(p,.037*tremor,.142+(cup ? .582:.152)*bite,logs?-.211:0,1,eat?(1.17-.362*u)*scale:1);
+        tool(item,f);
         for(const side of [-1,1]){
-          const pos=pt(f,[side*(logs ? .734:.351),logs?-.279:-.116,-.164]);
+          const pos=pt(f,[side*width,logs?-.279:-.116/scale,-.164/scale]);
           held(side,pos,.437,logs ? .651:.522,logs?-1.721:-1.375,logs ? .669:.633,.973,.573);
         }
       }else if(a==='feed'||a==='wheat'){

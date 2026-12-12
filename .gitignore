@@ -3,3 +3,5 @@ dist/
 release/
 test-results/
 playwright-report/
+scripts/blender/__pycache__/
+*.blend1

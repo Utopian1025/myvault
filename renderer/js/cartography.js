@@ -33,6 +33,7 @@
     if(cut(a,c)){const d=(t-a)/(c-a);point(d,d);}
   }
   const inks={
+    metro:[190,201,170],brook:[142,175,131],
     desert:[222,178,111],savanna:[216,192,104],beach:[223,208,143],sea:[222,204,151],
     cave:[147,140,153],undergrove:[118,156,153],forest:[144,183,127],jungle:[127,176,126],
     mountain:[170,189,154],farm:[199,202,124],garden:[175,201,127],orchard:[157,193,123],coffee:[146,178,109],
@@ -124,20 +125,74 @@
     }
     if(b.country)gardens(g,id);
     // 路径随实际路面中心线，不把未验证的直线画成可走的小径。
-    const route=[...D.roads(id),[30,30]];
-    for(const [w,col] of [[1.65,'#a7835480'],[1.41,'#f2dbac'],[.93,'#f5e8c4']])line(g,route,col,w);
-    g.setLineDash([.234,.503]);line(g,route,'#be9552',.102);g.setLineDash([]);
+    if(id==='metro')quays(g,D.local(id));
+    if(id==='brook')creek(g,D.local(id));
+    const route=D.local(id)?D.roads(id):[...D.roads(id),[30,30]];
+    if(id!=='metro')for(const [w,col] of [[1.65,'#a7835480'],[1.41,'#f2dbac'],[.93,'#f5e8c4']])line(g,route,col,w);
+    if(!D.local(id)){g.setLineDash([.234,.503]);line(g,route,'#be9552',.102);g.setLineDash([]);}
     g.strokeStyle='#fff8d485';g.lineWidth=.724;g.stroke(land);
     g.restore();g.strokeStyle='#506e5b';g.lineWidth=.165;g.stroke(land);
     const mini=paper(248),q=mini.getContext('2d');
     q.imageSmoothingQuality='high';q.drawImage(c,0,0,248,248);
     const data={id,imgs:[c,c,c,c],mini,box:extent,imgBox:extent,labels:[
-      {...D.LMK,t:'当地工坊',kind:'landmark'},{...D.GATE,t:'返回浮岛',kind:'gate'}
+      ...(D.local(id)?[]:[{...D.landmark(id),t:'当地工坊',kind:'landmark'}]),{...D.GATE,t:'返回浮岛',kind:'gate'}
     ]};
     // 每张大图约 3.3 MiB，快速切换时也只留最近四张。
     cache.set(id,data);
     while(cache.size>4)cache.delete(cache.keys().next().value);
     return data;
+  }
+  // 画街区平面图时仍使用场景的首层尺寸。临街侧打开一个缺口，并画出入口方向。
+  const district=['#427667','#af5e47','#6b9054','#85624b','#477895','#4a6177'];
+  function quays(g,town){
+    const paved=[[8,27],[8,16],[10,6.35],[25,4.2],[31.9,8.4],[35.7,19],[36.9,31],[34,42],[26,47],[18,44]];
+    fill(g,paved,'#e4d7bc');
+    for(const p of town.sites)line(g,[p.outside,p.door,p.stand],'#fff3d3',2.12);
+    // 滨海步道、慢行道的两处斑马线及广场。
+    const walk=[[33.3,10],[33,15],[35.1,18],[35.24,25],[36.24,31.4],[35.75,36.5],[33.7,40]];
+    line(g,walk,'#977c5e',1.17);line(g,walk,'#f8ddb1',.98);
+    for(const [x,y,r]of [[24,40.8,3.19],[24.5,16.84,3.38],[30.7,15.75,2.26]]){
+      dot(g,x,y,r,'#c4af8d');dot(g,x,y,r-.2,'#f0e4ca');dot(g,x,y,r*.59,'#d7c19c');dot(g,x,y,r*.54,'#eee3bd');
+    }
+    rect(g,20.39,18.79,5.31,20.6,'#fff4d9',.31);
+    rect(g,20.59,18.94,4.91,20.24,'#879598',.21);
+    for(let i=19.15;i<38.94;i+=1.12)rect(g,22.98,i,.13,.53,'#fbe3b1');
+    for(const v of [21.7,32.61])for(let x=20.87;x<25.25;x+=.479)rect(g,x,v,.28,2,'#ffefd6');
+    for(const x of [6,8.1,18.5,19.43,26.6,28.5,33.95])for(let y=6;y<=41;y+=2.27){
+      const u=x+.29*Math.cos(y),v=y+.49*Math.sin(x);
+      if(!D.inside(u,v,1,'metro')||town.sites.some(p=>Math.abs(p.cx-u)<p.w+1.18&&Math.abs(p.cy-v)<p.d+.7))continue;
+      if(town.roads.some(([a,b])=>Math.hypot(u-a,v-b)<1.65))continue;
+      const r=.39+rand(x,y)*.38;dot(g,u+.21,v+.24,r,'#41695770');dot(g,u,v,r,'#527660');dot(g,u-.067,v-.073,r*.85,'#83a075');dot(g,u-.12,v-.19,r*.56,'#a4b77e');
+    }
+    for(let i=0;i<town.sites.length;i++){
+      const p=town.sites[i],w=p.w,d=p.d,color=district[i];
+      g.save();g.translate(p.cx,p.cy);g.rotate(Math.atan2(-p.dx,p.dy));
+      rect(g,-w+.35,-d+.52,w*2,d*2,'#354b4b4f',.39);
+      rect(g,-w,-d,w*2,d*2,'#f9efda',.33);rect(g,-w+.11,-d+.11,w*2-.22,d*2-.22,color,.28);
+      rect(g,-w+.45,-d+.48,w*2-.9,d*2-.98,'#fff1d496',.16);
+      rect(g,-w+.58,-d+.61,w*2-1.16,d-.58,'#ffeccb66');
+      for(let x=-w+.8;x<w-.5;x+=.76)line(g,[[x,-d+.5],[x,d-.5]],'#fffbed6e',.07);
+      rect(g,-1.1,d-.48,2.2,1.08,'#fff6d6',.16);
+      fill(g,[[-.51,d+.44],[0,d-.14],[.51,d+.44]],color);
+      g.restore();
+    }
+    // 码头用与实际桥面相同的轮廓，泊船与街区分开。
+    for(let v=17;v<32.2;v+=.2)for(let u=34.6;u<43.1;u+=.2){
+      if(!town.onPier(u,v))continue;
+      rect(g,u-.02,v-.02,.24,.24,'#c99e6a');
+    }
+    fill(g,[[39.7,25.4],[39.7,19.2],[41.15,16.8],[42.6,19.2],[42.6,25.4]],'#fff7df');
+    rect(g,40,19,2.3,4.62,'#4e8188',.43);rect(g,40.4,19.45,1.5,2.1,'#a4cecf',.26);
+    for(let j=0;j<10;j++)line(g,[[38.2,28+j*.22],[42.55,28+j*.22]],'#8d663f66',.047);
+  }
+  function creek(g,site){
+    const path=[];
+    for(let v=28.35;v<35.9;v+=.21)path.push([site.pierX(v),v]);
+    line(g,path,'#745641',2.7);line(g,path,'#c99968',2.28);
+    for(const [x,y]of path)line(g,[[x-1,y],[x+1,y]],'#f1cd96',.074);
+    const {u,v}=site.landmark;
+    rect(g,u-2.36,v-1.84,4.72,3.68,'#76523c',.53);rect(g,u-2.18,v-1.67,4.36,3.34,'#bd7144',.51);
+    line(g,[[u-1.56,v],[u+1.56,v]],'#ffdfa3',.23);
   }
   function gardens(g,id){
     const C=PP.COUNTRY3D;
@@ -349,6 +404,32 @@
   }
   function scene(g,id,X,Y,s,big,mask){
     const b=D.B[id];
+    const local=D.local(id);
+    if(local){
+      if(id==='metro'){
+        for(const [i,p]of local.sites.entries()){
+          const x=X(p.u),y=Y(p.v),w=big?Math.max(21,Math.min(47,6*s)):5.44;
+          if(big){
+            const px=Math.max(9,Math.min(12,s*1.57));
+            g.save();g.font='600 '+px+'px "Microsoft YaHei", sans-serif';g.textAlign='center';g.textBaseline='middle';
+            const ww=Math.max(w,g.measureText(p.nm).width+10);
+            rect(g,x-ww/2,y-px*.85,ww,px*1.7,'#fff9e8',4);
+            rect(g,x-ww/2+1,y-px*.85+1,ww-2,px*1.7-2,district[i],3);
+            g.fillStyle='#fffcea';g.fillText(p.nm,x,y+.8);
+            g.restore();
+          }else{dot(g,x,y,3.71,'#fff9db');dot(g,x,y,2.86,district[i]);}
+        }
+        if(big)for(const p of local.people()){
+          const x=X(p.u),y=Y(p.v);
+          dot(g,x,y,4.6,'#fdf2da');dot(g,x,y,3.53,'#a96332');
+        }
+      }
+      for(const p of local.spots){
+        const x=X(p.u),y=Y(p.v);
+        dot(g,x,y,big?8.9:3.85,'#fff8de');dot(g,x,y,big?7.76:2.87,'#2f7583');
+        if(big){oval(g,x-.8,y,3.88,2.3,'#f7e9c7');fill(g,[[x+2,y],[x+5,y-2.88],[x+5,y+2.88]],'#f7e9c7');dot(g,x-2.74,y-.48,.71,'#246171');}
+      }
+    }
     for(const [x,y,sp] of D.trees(id))tree(g,X(x),Y(y),sp,s,id,big,x+.87*y);
     for(const [i,[x,y]] of D.lamps(id).entries()){
       const px=X(x),py=Y(y),r=big?3.34:1.248;
@@ -356,7 +437,7 @@
       if(big)dot(g,px-.3,py-.5,1.67,mask&(1<<i)?'#756c54':'#fffae5');
     }
     if(b.country){
-      landmark(g,id,X(D.LMK.u),Y(D.LMK.v),s,big);
+      landmark(g,id,X(D.landmark(id).u),Y(D.landmark(id).v),s,big);
       for(const site of PP.COUNTRY.sites(id))station(g,site,X(site.u),Y(site.v),s,big);
     }
     for(const a of D.wildPositions(id)){

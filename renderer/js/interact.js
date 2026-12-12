@@ -161,7 +161,7 @@
     if (head && PP.F) PP.F.purr(p);
     if (!p.sleeping && !p.dizzy) p.touchPose = { head, dir: rub.dir, start: p.t };
     p.jolt(-0.9, rub.dir * 2.2); // 被摸的方向，身体跟着软软地歪一下
-    if (!wasPetting && !['petted', 'landing', 'greet', 'handNap'].includes(p.action)) { p.run('petted', PP.ACTIONS.petted); if (PP.quest && !p.d.wild) PP.quest.on('pat'); }
+    if (!wasPetting && !['petted', 'landing', 'greet', 'handNap'].includes(p.action)) { p.run('petted', PP.ACTIONS.petted); if (PP.quest && !p.d.wild) PP.quest.on('pat',{pet:p}); }
     if (Math.random() < 0.35) { const [hx, hy] = p.headPos; PP.hearts(hx, hy - 6 * G.S, 1); }
     if (p.d.stats.pets % 100 === 0) { p.log(`主人已经摸了我 ${p.d.stats.pets} 次了。`, 'love'); }
     if (Math.random() < 0.04) p.line('happy');

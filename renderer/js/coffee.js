@@ -89,6 +89,8 @@
         EC.give('coffeeDried',-1);EC.give('coffeeGreen');say('得到一批咖啡生豆 · 回家烘焙，可做 5 杯');break;
       default:return false;
     }
+    const item={cpick:'coffeeCherry',ccollect:'coffeeDried',chull:'coffeeGreen'}[verb];
+    PP.journal?.note('work',{place:'coffee',id:item||s.kind,verb});
     save();return true;
   }
   // 在家。咖啡不是伙伴的零食，原料进自己的材料格，出杯记录归当前玩家。
@@ -229,6 +231,7 @@
         st.last={...q};
         st.history=[{...q,brewed,id:r.id},...(st.history||[])].slice(0,21);
         st.count=(st.count||0)+1;EC.give('coffeeGrounds');
+        PP.journal?.note('work',{place:'castle',id:q.drink||'coffee',verb:'brew'});
       }
     }
     save();return true;

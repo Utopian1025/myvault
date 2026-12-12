@@ -505,7 +505,7 @@
     brownbear: S('棕熊', ['brown', 'honey'], 'treat_berry', '浆果', 'berry', CH.diurnal, 26, '冬天在洞里睡一整个冬天，春天醒来饿坏了', '在溪里等鱼 · 摘浆果 · 冬眠', '站起来', L(['（站起来看你）', '嗷～'], ['饿……'], ['（蹭蹭树）'], ['浆果在哪', '（嗅嗅）', '好困'], ['让我再睡会儿']), { pitch: 180, bias: { lazy: 0.4 } }),
     porcupine: S('豪猪', ['crested'], 'treat_berry', '果子', 'berry', CH.noctur, 22, '满身长刺，一紧张就竖起来沙沙响', '夜里出去啃树皮 · 在石缝里睡觉', '竖刺', L(['（抖抖刺）', '沙沙'], ['饿了'], ['（刺放下来）'], ['别摸我的刺', '（啃啃）', '洞里好凉快'], ['（竖起刺）']), { pitch: 900, bias: { timid: 0.4, extro: -0.2 } }),
     otter: S('海獭', ['sea'], 'treat_shrimp', '贝壳', 'shrimp', CH.diurnal, 34, '仰面漂在海上，用石头敲贝壳吃', '在浪里漂着 · 敲贝壳 · 抓着海带睡觉', '敲贝壳', L(['（漂过来）', '嘿～'], ['想吃贝壳'], ['（拍肚子）'], ['这块石头是我的', '（梳毛）', '浪好舒服'], ['（抓着海带睡）']), { pitch: 1100, bias: { playful: 0.5, extro: 0.3 } }),
-    shark: S('鲨鱼', ['reef', 'whale'], 'treat_fish', '鱼', 'fish', CH.crepus, 36, '看起来凶，其实是个爱巡游的老实人', '在礁石边巡游 · 傍晚出来找吃的 · 绕着沉船转圈', '露背鳍', L(['（游过来）', '嗨～'], ['饿了…'], ['（转个圈）'], ['我不咬人的', '游一圈去', '（露出背鳍）'], ['我去深一点的地方']), { pitch: 260, bias: { curious: 0.3 } }),
+    shark: S('鲨鱼', ['reef', 'whale'], 'treat_fish', '鱼', 'fish', CH.crepus, 36, '看起来凶，其实是个爱巡游的老实人', '在礁石边巡游 · 傍晚出来找吃的 · 绕着柳珊瑚转圈', '露背鳍', L(['（游过来）', '嗨～'], ['饿了…'], ['（转个圈）'], ['我不咬人的', '游一圈去', '（露出背鳍）'], ['我去深一点的地方']), { pitch: 260, bias: { curious: 0.3 } }),
   });
   const extra = ['lion', 'tiger', 'snowleopard', 'polarbear', 'arcticfox', 'fennec', 'zebra', 'antelope', 'hippo', 'cow', 'yak', 'alpaca', 'deer', 'sheep', 'camel', 'monkey', 'parrot', 'meerkat', 'seal', 'seagull', 'gardeneel', 'shark', 'arctichare', 'albatross', 'marmot', 'bat', 'brownbear', 'porcupine', 'otter'];
   for (const k of extra) if (!PP.SPECIES_LIST.includes(k)) PP.SPECIES_LIST.push(k);

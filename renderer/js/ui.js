@@ -114,7 +114,10 @@
       box.querySelector('.go').onclick = () => {
         const name = nameIn.value.trim() || PP.randomName();
         const p = PP.Pet.create(pick, PP.SPECIES[pick].coats[coatIdx], name);
+        if(!G.save.settings.mainId||!G.all.some(q=>q.d.id===G.save.settings.mainId&&!q.d.wild))G.save.settings.mainId=p.d.id;
+        if(!p.d.ownHome&&PP.canMoveIn?.(p))p.d.ownHome='castle';
         PP.addPet(p);
+        PP.onboard?.step('adopted',p);PP.syncTray?.(true);
         PP.petEmerge(p, U.rand(G.W * 0.3, G.W * 0.7));
         if (!G.save.flags.firstAdopt) G.save.flags.firstAdopt = Date.now();
         PP.diary.add(p, `来到了新家，名字叫${name}。`, 'love');
@@ -143,7 +146,7 @@
           <div>相伴第 <b>${days}</b> 天</div>
           <div class="tags">${traits.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
           <div>对你：<span class="hearts">${hearts}</span> ${p.affName}</div>
-          ${!p.d.wild && PP.econ ? `<div>等级：<b>Lv${PP.econ.lvOf(p)}</b> <small>${p.d.xp || 0}/${PP.econ.need(PP.econ.lvOf(p))} 经验${PP.econ.listless(p) ? ' · 饿得没精神' : (p.d.nourish || 0) > Date.now() ? ' · 吃得好（经验翻倍）' : ''}${p.d.trip ? ' · 在外面探险' : ''}</small> <button class="small grow">零食 / 探险</button></div>` : ''}
+          ${!p.d.wild && PP.econ ? `<div>成长足迹　<b>${esc(PP.econ.growth(p).title)}</b> <small>${esc(PP.econ.growth(p).detail)}${p.d.trip ? ' · 正在远行' : ''}</small> <button class="small grow">背包 / 远行</button></div>` : ''}
           <div>现在：${p.moodName}${p.action === 'eco' && p.ecoTask ? ` · ${esc(p.ecoTask.label || '')}` : p.action ? ` · ${actName(p.action)}` : ''}</div>`;
         const gb = box.querySelector('.grow'); if (gb) gb.onclick = () => PP.econ.openPanel('bag', { pet: p.d.id });
         box.querySelector('.rename').onclick = () => {

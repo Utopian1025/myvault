@@ -119,7 +119,7 @@
       F.roll.last = Date.now();
       if (p.action !== 'rollPaper' && !F.busy(p)) p.run('rollPaper', A.rollPaper);
     },
-    busy(p) { return ['bigStretch', 'remind', 'remindDrink', 'held', 'landing', 'hunt'].includes(p.action) || p.held || p.airborne; },
+    busy(p) { return ['bigStretch', 'remind', 'remindDrink', 'held', 'landing', 'hunt', 'fishDesk'].includes(p.action) || p.held || p.airborne; },
 
     // ---------- 每帧 ----------
     tick(dt) {
@@ -184,6 +184,7 @@
           { const t = F.call('专注结束！休息一下～'); remind(t, () => { p.peekPop = 1; p.run('bigStretch', A.bigStretch, t); }); }
           if (p) PP.diary.add(p, '陪主人专注了一个番茄钟。', 'love');
           PP.econ && PP.econ.onFocusDone(s.pomo.focus);
+          PP.journal?.note('focus',{pet:p,n:s.pomo.focus});
         } else {
           F.pomo = { phase: 'focus', start: now, end: now + s.pomo.focus * 60000 };
           { const t = F.call('休息结束，继续加油！'); remind(t, () => { p.peekPop = 1; p.run('remind', A.remind, t); }); }

@@ -19,6 +19,7 @@ const legacy = [
 ].map(([f, room, u, v, r]) => ({f, room, u, v, r}));
 
 async function runDecoratingRegression(page) {
+  page.on('pageerror',e=>console.error(e.stack?.slice(0,520)));
   const result = await page.evaluate(legacy => {
     const I = PP.isle, F = PP.FURN, D = I.fpDebug, checks = [];
     const check = (ok, text) => {
@@ -35,6 +36,7 @@ async function runDecoratingRegression(page) {
     const button = (action, key) => document.querySelector('.furnbar button[data-a="' + action + '"]' +
       (key ? '[data-f="' + key + '"]' : ''));
     const press = (action, key) => {
+      if(action==='room'&&document.querySelector('.fd-rooms[hidden]'))button('rooms').click();
       const el = button(action, key);
       if (!el || el.disabled) throw Error('装修按钮不可用 ' + [action, key].join(' '));
       el.click();
@@ -119,7 +121,8 @@ async function runDecoratingRegression(page) {
       '门厅能从浴室分类添置毛巾架');
     const towel = state();
     press('room', 'workshop');
-    check(state() === towel && !!button('mv', 'workshop'), '换房浏览保留选中物件，搬家需要明确操作');
+    check(state()===towel,'仅浏览工坊改变了布局 '+JSON.stringify([current(),e.finishes,JSON.parse(towel)[0].at(-1)]));
+    check(!!button('mv', 'workshop'), '换房浏览应保留选中物件并提供搬家按钮 '+JSON.stringify([document.querySelector('.furnbar header')?.textContent,document.querySelector('.furnbar footer')?.textContent,current(),[...document.querySelectorAll('.furnbar [data-a=mv]')].map(x=>x.dataset.f)]));
     press('mv', 'workshop');
     const moved = state();
     check(current().room === 'workshop' && D.reach('hall') && D.reach('workshop'), '搬家后两间房仍可通行');

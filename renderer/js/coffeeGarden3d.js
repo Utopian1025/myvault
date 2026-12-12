@@ -179,9 +179,49 @@
   }
   const scarlet=['#c2322a','#e2462c','#b82532','#cf3632','#ef642e','#b1252a'];
   const immature=['#849442','#9eae38','#97ba3a','#c3b445','#6fa341'];
+  const cherryProfiles=new Map(),paintedCherries=new Map();
   function cherry(m,p,r,color,front){
-    // 果实上端稍圆，芽痕与柔和反光直接落在果皮顶点上。
-    orb(m,p,r,r*2.856,color,front?7:5,r,front);
+    // 近手的果实保留凹蒂和果脐。复用带法线与蜡质亮斑的剖面，每帧只移动手能摘到的两颗。
+    const n=front?10:7;
+    let shape=cherryProfiles.get(n);
+    if(!shape){
+      const rings=front?[[0,2.412],[.568,2.32],[.944,1.112],[.97,-.783],[.68,-2.179],[.291,-2.683],[0,-2.594]]:
+        [[0,2.412],[.696,2.123],[.986,.391],[.813,-1.837],[0,-2.667]];
+      shape=rings.map(([radius,z],j)=>{
+        const [l,top]=rings[Math.max(0,j-1)],[u,bottom]=rings[Math.min(rings.length-1,j+1)];
+        return Array.from({length:n},(_,i)=>{
+          const a=i*TAU/n,x=Math.cos(a),y=Math.sin(a);
+          const norm=radius?unit(x*(top-bottom),y*(top-bottom),Z*(u-l)):[0,0,j?-1:1];
+          const light=Math.max(0,-.37*x+.841*y+.074*z);
+          return {p:[x*radius,y*radius,z],n:norm,k:.957+z*.073,
+            shine:light**10*(j===2?.392:j===1?.094:.041)};
+        });
+      });
+      cherryProfiles.set(n,shape);
+    }
+    const key=n+color;
+    let tpl=paintedCherries.get(key);
+    if(!tpl){
+      tpl=new PP.g3.Mesh();
+      let prev;
+      for(let j=0;j<shape.length;j++){
+        const row=shape[j].map(v=>({p:v.p,n:v.n,c:mix(tint(color,v.k),[1,.926,.752],v.shine)}));
+        if(prev)for(let k=0;k<n;k++){
+          const b=(k+1)%n;
+          if(j>1)face(tpl,prev[k],row[k],prev[b]);
+          if(j<shape.length-1)face(tpl,prev[b],row[k],row[b]);
+        }
+        prev=row;
+      }
+      paintedCherries.set(key,tpl);
+    }
+    const x=p[0]+m.ox,y=p[1]+m.oy,z=p[2]+m.oz,tag=m.pick*32+M.flat;
+    for(let j=0;j<tpl.p.length;j+=3){
+      m.p.push(x+r*tpl.p[j],y+r*tpl.p[j+1],z+r*tpl.p[j+2]);
+      m.c.push(tpl.c[j],tpl.c[j+1],tpl.c[j+2]);
+      m.n.push(tpl.n[j],tpl.n[j+1],tpl.n[j+2]);
+      m.w.push(m.sway);m.m.push(tag);
+    }
   }
   function seedling(m,k=1){
     const p=[0,.098,.224],a=dx(p,.072*k,.038*k,1.137*k),b=dx(a,-.114*k,.043*k,.89*k);
@@ -240,7 +280,7 @@
   // 进入或结束收果、脱壳时物产层要和动态层交接。树没有变化，按地块复用上一次的局部顶点。
   // 仅缓存三块田的最后一种形态。离岛时与场景一起释放，背包和时钟始终由 COFFEE 读取。
   const crowns=new Map();
-  function release(){crowns.clear();}
+  function release(){crowns.clear();paintedCherries.clear();}
   harvest.coffeeTree=(m,s,state)=>{
     if(!state?.planted){crowns.delete(s.i);return;}
     if(state.stage===0&&state.sapling){crowns.delete(s.i);seedling(m);return;}
@@ -638,12 +678,79 @@
     }
   };
 
+  // 两个采摘腰篓，松垮的肩带落在口沿，篓底可见漏下的果皮。只在晒床西边占地。
+  function pickingCreel(m,p,size,seed) {
+    const n=20;
+    const point=(j,f,off=0)=>{
+      const t=j*TAU/n,r=size*(.372+.189*f+.034*Math.sin(f*3.14)+off);
+      return dx(p,Math.cos(t)*r,Math.sin(t)*r*.859,size*(f*1.875+.047*Math.sin(3*t)*f));
+    };
+    for(let j=0;j<n;j++){
+      m.tri(dx(p,0,0,size*.086),point(j,.045),point(j+1,.045),umber,M.plank);
+      for(let k=0;k<11;k++){
+        const f=k/11,t=(k+1)/11,band=[7,8,9].includes(k);
+        const col=band?(k===8?cream:enamel):[wood,sand,'#c39355','#ce9559'][(k*13+j+seed)%4];
+        const d=(j+k)%2?.015:.003;
+        m.quad(point(j,f,d),point(j+1,f,d),point(j+1,t,d),point(j,t,d),col,M.cloth);
+      }
+      if(j%2===0)rod(m,point(j,0),point(j,1),.021*size,wood,M.plank,.019*size,5);
+      for(const k of [.041,.956,1.004])rod(m,point(j,k),point(j+1,k),.035*size,k===1.004?straw:oak,M.plank,.035*size,5);
+    }
+    const strap=(j,sign)=>{
+      const f=j/12,q=Math.sin(Math.PI*f);
+      return dx(p,size*(.562*Math.cos(Math.PI*f)+sign*.052*q),size*(.458*q+.569*q*q+sign*.043),size*(1.65-1.332*q*q+.487*Math.sin(f*TAU)**2));
+    };
+    for(let j=0;j<12;j++){
+      m.quad(strap(j,-1),strap(j,1),strap(j+1,1),strap(j+1,-1),mahogany,M.cloth);
+      rod(m,strap(j,-1),strap(j+1,-1),.013*size,brass,M.cloth,.013*size,4);
+    }
+    for(let j=0;j<9;j++){
+      const q=polar(p,j*2.4,.241*size*rand(seed,j),.081*size);
+      pip(m,...q,.056*size,.123*size,j%2?sienna:wood,j);
+    }
+  }
+  // 晒床北面竹编挡风矮篱。分节青竹之间的竹篾轮流经过立柱内外。
+  function windbreak(m,land,u,v,length,n,seed) {
+    const at=(i,h,d=0)=>land(u+length*i/n,v+Math.sin(i*.714+seed)*.079+d,h);
+    for(let i=0;i<=n;i++){
+      const tall=2.326+.452*rand(i,seed),p=at(i,-.046),col=i%3?'#8a8947':'#ab974a';
+      woodPost(m,p[0],p[1],p[2],p[2]+tall,.088,col);
+      for(const h of [.446,1.493,tall-.277])tie(m,p[0],p[1],p[2]+h,.101,.052,2);
+      if(i===n)continue;
+      for(let j=0;j<7;j++){
+        const sign=(i+j)%2===0?-1:1,height=.277+j*.261;
+        const start=at(i,height,.102*sign),end=at(i+1,height,-.102*sign);
+        const mid=at(i+.478,height-.031);
+        slat(m,start,mid,.021,.104,j%2?'#b79554':'#caa567');
+        slat(m,mid,end,.021,.104,j%2?'#af884a':'#c39e54');
+      }
+      const a=at(i,2.139),b=at(i+1,2.139);
+      rod(m,a,b,.068,'#a5a157',M.plank,.07,7);
+    }
+    const sway=m.sway;m.sway=.08;
+    for(let j=0;j<n*2;j++){
+      const root=at(j*.497,-.024,.304+.231*rand(j,seed));
+      for(let k=0;k<5;k++){
+        const b=j*2.4+k*1.26,t=.342+.261*rand(j,k);
+        leaf(m,root,b,t,.229*t,.311+.427*rand(k,j),.424,'#517e4c',k+seed,false);
+      }
+      if(j%3)continue;
+      const base=polar(root,j,.082,.687);
+      rod(m,root,base,.013,blade,M.leaf,.011,4);
+      flower(m,base,j,.127+.034*rand(seed,j));
+    }
+    m.sway=sway;
+  }
   // 顺坡压成窄畦。内侧是红土和碎果壳，外侧用贴地的竹编护边，东西向和南坡始终留出操作面。
   // 坡缘只种伴生的姜花和蕨草，可采的咖啡树全部来自实际地块。
   function landscape(m,h){
     const {ox,oy,oz,pick,sway}=m,sites=PP.COUNTRY3D.sites('coffee');
     m.pk(0);
     const land=(u,v,d=0)=>[u,v,h(u,v)+d];
+    pickingCreel(m,land(9.712,20.343,-.029),1,9);
+    pickingCreel(m,land(9.831,21.857,-.026),.714,4);
+    windbreak(m,land,11.22,17.482,4.162,5,9);
+    windbreak(m,land,17.101,17.551,3.78,4,12);
     const terrace=(site,length,w,angle)=>{
       const {u,v,i}=site,c=Math.cos(angle),s=Math.sin(angle);
       const point=(f,d,z)=>land(u+f*c-d*s,v+f*s+d*c,z);
@@ -674,7 +781,13 @@
         if(Math.hypot(p[0]-u,p[1]-v)<1.239)continue;
         const a=TAU*rand(j,5),r=.048+.136*rand(j,2);
         if(j%4===0)pip(m,...dx(p,0,0,-.05),r,.097,'#ac7848',a,.64);
-        else m.tri(p,polar(p,a+.453,r*.5,.057),polar(p,a,r,.029),j%3?'#d2954e':'#bdb155',M.flat);
+        else if(j%3===1){
+          const mid=polar(p,a,r,.029),tip=polar(p,a+.071,r*1.93,.012);
+          const l=polar(p,a+.414,r*.941,.037),b=polar(p,a-.36,r,.058);
+          m.quad(p,l,tip,mid,j%2?'#b59c4e':'#ca893f',M.leaf);
+          m.quad(p,mid,tip,b,j%2?'#97813b':'#a2623d',M.leaf);
+          m.tri(p,polar(mid,a-.768,.027,.011),tip,'#e0b976');
+        }else m.tri(p,polar(p,a+.453,r*.5,.057),polar(p,a,r,.029),j%3?'#d2954e':'#bdb155',M.flat);
       }
     };
     for(const s of sites.filter(s=>s.kind==='coffeeTree'))terrace(s,s.i===0?2.28:2.197,1.618,-.093+.061*s.i);
@@ -719,6 +832,7 @@
     wear(12.16,22.856,20.27,22.672,.641,39);
     wear(16.1,29.11,19.31,28.11,.483,31);
     wear(16.18,35.16,13.24,34.921,.473,22);
+    wear(16.159,38.413,22.361,39.636,.431,75);
     // 竹条席、压边和流苏，均贴地。茶青釉色与加工器具的轮辋、主路砖带一致。
     function mat(u,v,w,d,seed){
       const tile=(x,y,z)=>land(u+x,v+y,z);

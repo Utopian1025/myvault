@@ -4,10 +4,10 @@
   const PP=window.PP, EC=PP.econ, HOUR=3600000;
   const F=['apple','pear','peach'], yields=['苹果','脆梨','水蜜桃'];
   Object.assign(EC.ITEMS,{
-    pear:{kind:'crop',name:'脆梨',icon:'apple',sell:4,xp:20,hunger:15,thirst:24,desc:'花蜜果园的脆梨，秋日最甜'},
-    peach:{kind:'crop',name:'水蜜桃',icon:'apple',sell:5,xp:24,hunger:17,thirst:20,desc:'捧在手里的夏天气息，可以做桃梨蜜盏'},
+    pear:{kind:'crop',name:'脆梨',icon:'apple',sell:4,hunger:15,thirst:24,desc:'花蜜果园的脆梨，秋日最甜'},
+    peach:{kind:'crop',name:'水蜜桃',icon:'apple',sell:5,hunger:17,thirst:20,desc:'捧在手里的夏天气息，可以做桃梨蜜盏'},
     breadflour:{kind:'material',name:'小麦粉',icon:'seed',sell:6,desc:'风车磨坊磨出的细粉，加牛奶能做面包'},
-    freshmilk:{kind:'snack',name:'牧场牛奶',icon:'drop',sell:5,xp:26,hunger:18,thirst:23,desc:'向阳牧场的鲜奶，和麦粉一起送进厨房'},
+    freshmilk:{kind:'snack',name:'牧场牛奶',icon:'drop',sell:5,hunger:18,thirst:23,desc:'向阳牧场的鲜奶，和麦粉一起送进厨房'},
     combedwool:{kind:'material',name:'梳好的羊毛',icon:'cloud',sell:7,desc:'在工作间用两束羊毛织毛线帽'}
   });
   // 鸟巢和蜂箱曾按本地日结算。跨版本当日已领过的份额不可重复获得。
@@ -129,7 +129,8 @@
     if(id==='coffee')return PP.COFFEE.tend(site,verb);
     const e=EC.E(), {i,pk}=site, now=Date.now(), life=e.country ||= {}, day=today();
     const toast=t=>PP.ui.toast(t,2.4);
-    const award=(item,count,text)=>{EC.give(item,count);toast(text||EC.ITEMS[item].name+' × '+count+' 已放进背包');};
+    let produce;
+    const award=(item,count,text)=>{produce=item;EC.give(item,count);toast(text||EC.ITEMS[item].name+' × '+count+' 已放进背包');};
     switch(verb){
       case 'sow':{
         const it=EC.ITEMS[seed];
@@ -170,13 +171,16 @@
       case 'fruit':life[pk]=now;award(F[i],1+Number(prime(i))+(prime(i)&&PP.CIV?.has('grafting')?1:0));break;
       case 'hive':
         if(!life.hivesSplit && e.isleDay?.d===day && e.isleDay.honey)return false;
-        life.hivesSplit=true;life[pk]=day;award('honeyjar',1);PP.quest?.on('honey');break;
+        life.hivesSplit=true;life[pk]=day;award('honeyjar',1);PP.quest?.on('honey',{place:id,id:'honeyjar'});break;
       case 'nest':
-        life[pk]=day;PP.isle.fort().egg=day;award('henegg',2);PP.quest?.on('egg',{count:2});break;
+        life[pk]=day;PP.isle.fort().egg=day;award('henegg',2);PP.quest?.on('egg',{place:id,id:'henegg',count:2});break;
       case 'feed':life.fed=now;life.feedDay=day;toast('食槽添满了青草 · 等奶牛过来慢慢吃');break;
       case 'milk':life[pk]=day;award('freshmilk',1);break;
       case 'fleece':life[pk]=now;award('combedwool',PP.CIV?.has('herding')?2:1);break;
       default:return false;
+    }
+    if(!['sow','pick','pump','water','hive','nest'].includes(verb)){
+      PP.journal?.note('work',{place:id,id:produce||({worm:'bait_worm',feed:'hay'})[verb]||site.kind,verb});
     }
     PP.save.soon();
     return true;

@@ -3,7 +3,8 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(path.join(__dirname,'../renderer/js',name+'.js'),'utf8').replace(/\r\n/g,'\n');
 const context=vm.createContext({window:{},performance,console,Math});
-for(const name of ['isle3d','coffeeGarden3d','country3d','cottages','wildlands3d','dest3d','gateBuilder'])vm.runInContext(read(name),context,{filename:name+'.js'});
+require('./load-landscapes.cjs')(context);
+vm.runInContext(read('gateBuilder'),context,{filename:'gateBuilder.js'});
 const island=read('island');
 const begin=island.indexOf('  function voxStart('),end=island.indexOf('  function voxStep(',begin);
 assert.ok(begin>0&&end>begin);
@@ -23,7 +24,7 @@ const seasons=process.argv[3]?process.argv[3].split(','):['summer','winter'];
 const cases=[];
 for(const season of seasons)for(const id of ids){
   const options={id,season,snow:season==='winter'};
-  result=null;self.onmessage({data:options});
+  result=null;self.onmessage({data:{...options,models:PP.ATELIER.collect(id)}});
   assert.equal(result.id,id);
   const m=D.build(id,options);
   const grid=model.voxStart(m,id);

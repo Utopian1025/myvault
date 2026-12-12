@@ -7,7 +7,7 @@ const ctx = { console, Math, Date, Set, Map, Float32Array, Uint8Array };
 ctx.window = ctx;
 vm.createContext(ctx);
 const source = path.join(__dirname, '..', 'renderer', 'js');
-for (const name of ['core.js', 'sprites.js', 'data.js', 'beasts.js', 'isle3d.js', 'pets3dm.js']) vm.runInContext(fs.readFileSync(path.join(source,name),'utf8'),ctx,{filename:name});
+for (const name of ['core.js', 'sprites.js', 'data.js', 'beasts.js', 'isle3d.js', 'atelier.js', '../art/meshes/faunaAuricles.js', 'pets3dm.js']) vm.runInContext(fs.readFileSync(path.join(source,name),'utf8'),ctx,{filename:name});
 const PP = ctx.PP;
 PP.G = {isle:true,W:1000,ground:700,pets:[]};
 vm.runInContext(fs.readFileSync(path.join(source,'pet.js'),'utf8'),ctx,{filename:'pet.js'});

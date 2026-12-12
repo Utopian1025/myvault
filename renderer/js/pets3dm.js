@@ -886,7 +886,7 @@
     const face={...a,at,coord,eyeY,eyeZ,eyeW,eyeH,tilt};
     for(const side of [-1,1]){
       livingEye(face,side);
-      pinna(face,side);
+      if(!atelierEar(face,side))pinna(face,side);
       faceDetail(face,side);
       if(sp.horns||sp===SP.dragon)horns(face,side);
     }
@@ -1105,21 +1105,34 @@
       tube(t,[-1,-.5,0,.5,1].map(u=>spot(u,.368*u*u-.228,.016)),R*.017,R*.004,ink,MAT().flat,5);
       return;
     }
-    const m=22;
+    const m=24;
+    const sclera=mix(hex('#fff3e1'),iris,.069),sky=hex('#b8e5ff');
     let prev;
-    const center=g.point(spot(0,0,.099),deep,head,0);
-    for(const r of [.481,.592,.707,.811,.9,.969,1.028,1.108]){
+    const center=g.point(spot(-.032,.01,.099),mix(deep,sky,.031),head,0);
+    for(const r of [.43,.512,.612,.729,.827,.861,.939,.993,1.028,1.108]){
       const row=g.ring(m,th=>{
-        const inner=r<.6,tall=cat||sp===SP.dragon||sp===SP.fox;
-        const u=Math.cos(th)*r*(inner?(tall?.687:hoof?1.087:1):1);
+        const inner=r<.59,tall=cat||sp===SP.dragon||sp===SP.fox;
+        const u=Math.cos(th)*r*(inner?(tall?.8:hoof?1.034:1):1)-(r<.83?.042:0);
         const v=-Math.sin(th)*side*r*(1-(large?.372:canine?.293:longFace?.316:.147)*u*u)*(inner?(hoof?.623:tall?1.07:1):1);
         const h=r<1?.016+.083*(1-r*r):r===1.028?.023:-.004;
         const p=spot(u,v,h);
-        const sun=ramp(-v,-.43,.812),edge=.57+.43*sun;
-        let color=inner?mix(deep,ink,sun*.427):r<=.811?mix(ink,iris,(.244+.756*sun)*(r===.707?1:.732)):ink;
-        if(r===.9&&v<.116)color=mix(color,iris,.28*edge);
-        if(r===.969&&v<-.556)color=mix(ink,rim,.7);
-        if(r>=1)color=r===1.028?mix(ink,rim,ramp(-v,-.312,.372)):mix(a.base,rim,.375);
+        // 柔亮的下虹膜，外眼角保留一弧象牙白和暗色眼线。
+        const sun=ramp(-v,-.51,.66),edge=sat(.52+.48*sun);
+        const glint=bell((v-.324)/.246)*bell((u-.109*side)/.543);
+        const fibre=.036*Math.cos(th*10+side)*edge;
+        let color;
+        if(inner)color=mix(mix(deep,ink,.52*sun),sky,.134*glint);
+        else if(r<.8){
+          const body=r===.612?.786:.961;
+          color=mix(ink,iris,sat((.43+.57*sun)*body+fibre));
+          color=mix(color,hex('#fff1b8'),.24*bell((v+.659)/.192)*edge);
+        }else if(r<1){
+          const outer=ramp(u,.091,.769),bottom=ramp(-v,.271,.669);
+          const area=r===.939||r===.861;
+          const white=area?ramp(-v,-.45,.168)*(.19+.82*outer+.46*bottom)*(large?.472:canine?.736:.94):0;
+          color=mix(ink,sclera,sat(white));
+          if(r===.993&&v<-.418)color=mix(ink,rim,.75);
+        }else color=r===1.028?mix(ink,rim,ramp(-v,-.312,.372)):mix(a.base,rim,.375);
         return g.point(p,color,head,0);
       });
       if(prev)g.link(prev,row);
@@ -1127,8 +1140,8 @@
       prev=row;
     }
     // 同一盏主灯在两只眼球的同向反射，次级亮斑带一点虹膜色。
-    if(!f.half)for(const [cx,cy,size,b] of [[-.265*side,.303,.21,hex('#fffdf5')],[.31*side,-.392,.103,mix(iris,hex('#ffffff'),.765)]]){
-      const patch=(u,v)=>g.point(spot(u,v,.026+.083*(1-u*u-v*v)),b,head,0);
+    if(!f.half)for(const [cx,cy,size,b] of [[-.252*side,.311,.246,hex('#fffdf5')],[.322*side,-.406,.114,mix(iris,hex('#ffffff'),.821)],[.066*side,.553,.066,sky]]){
+      const patch=(u,v)=>g.point(spot(u,v,.032+.083*(1-u*u-v*v)),b,head,0);
       const mid=patch(cx,cy),ring=g.ring(10,th=>patch(cx+size*Math.cos(th),cy+side*size*Math.sin(th)));
       for(let i=0;i<10;i++)g.triangle(mid,ring[i],ring[(i+1)%10]);
     }
@@ -1143,6 +1156,38 @@
     }
   }
   // 耳屏、耳轮和内耳是同一张折返的皮。耳尖有圆角，迎光面留一圈浅毛。
+  const sculptNames=new Map(Object.entries(SP).map(([name,spec])=>[spec,name]));
+  // 同一批 Blender 控制笼只在生成毛色模板时解码一次。耳根随头，耳尖保留独立的抖动。
+  function atelierEar(a,side){
+    const {sp,t,at,P,head,base,dark,light,pat}=a;
+    const species=sculptNames.get(sp),name='fauna_'+species;
+    if(!PP.ATELIER?.has(name)||P.lop||!t.rig)return false;
+    const {v,f,palette}=PP.ATELIER.model(name),n=v.length/6;
+    const inner=hex(P.inner||'#de9b94'),fur=pat==='point'?dark:base;
+    const tip=sp===SP.fox||sp.stripes?mix(dark,hex('#241b29'),.59):dark;
+    const soft=pat==='point'?mix(dark,light,.159):light;
+    const shade=sp===SP.deer||sp===SP.antelope;
+    const colors={fur,tip,halo:mix(fur,soft,shade?.74:.372),shadow:mix(fur,dark,.64),
+      bowl:mix(inner,soft,.175),well:mix(inner,tip,.319),ridge:mix(inner,light,.46),
+      down:mix(soft,fur,.145),tuft:mix(fur,soft,sp===SP.fox?.55:.273),root:mix(fur,dark,.207),cheek:mix(fur,soft,.577)};
+    const col=palette.map(p=>colors[p.name]||base),tips=new Array(19);
+    const points=new Array(n),normals=new Array(n);
+    const high=({cat:1.31,dog:1.41,fox:1.58,arcticfox:1.23,fennec:2.04,rabbit:2.39,arctichare:2.35,zebra:1.43,alpaca:1.83})[species];
+    for(let i=0,j=0;i<n;i++,j+=6){
+      const x=v[j],y=v[j+1],z=v[j+2];
+      const q=points[i]=at(x,y*side,z);
+      normals[i]=[v[j+3],v[j+4]*side,v[j+5]];
+      const w=shade?(y-.522)/(sp===SP.deer?1.091:.654):(z-.356)/(high-.356);
+      const k=Math.round(sat(w)*18);
+      t.rig.tags.set(q,k?(tips[k]||=( {kind:'ear',w:k/18,side} )):head);
+    }
+    // 负手性一侧同时反转面绕序与法线的侧向分量。
+    for(let j=0;j<f.length;j+=4){
+      const i=f[j],b=f[j+(side>0?1:2)],c=f[j+(side>0?2:1)],color=col[f[j+3]];
+      push(t,points[i],points[b],points[c],normals[i],normals[b],normals[c],color,color,color,MAT().flat);
+    }
+    return true;
+  }
   function pinna(a,side){
     const {g,head,at,sp,P,cat,dog,fox,white,desert,large,bear,lion,tiger,snow,hare,otter,base,dark,light,pat}=a;
     const round=large||bear||otter||sp.ear==='tiny'||sp.ear==='flop'||sp.ear==='round'||sp===SP.monkey;

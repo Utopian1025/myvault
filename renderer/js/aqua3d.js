@@ -326,6 +326,24 @@
     sakura:[
       [31,57,122,194,217,188,142,90,47,23,0],[0,0,-10,-16,-8,4,6,5,6,5,4],
       [18,31,48,76,97,93,83,66,42,24,0],[.845,.25,.06],[.695,.404,.17,.143],[.34,.268,'petal'],[.206,.117]],
+    mackerel:[
+      [37,41,74,98,110,113,105,86,62,31,0],[1,1,0,7,9,11,6,0,-5,-11,-15],
+      [17,20,36,62,76,74,72,52,31,15,0],[.872,.39,.032],[.603,.41,.104,.076],[.231,.162,'fork'],[.156,.064]],
+    snapper:[
+      [59,63,141,195,221,218,194,142,80,38,0],[0,4,18,41,51,56,39,25,3,-21,-32],
+      [28,34,54,82,103,97,85,65,34,17,0],[.825,.31,.043],[.783,.15,.111,.087],[.276,.20,'fork'],[.244,.086]],
+    char:[
+      [56,47,89,122,138,144,113,83,51,31,0],[0,-2,1,9,8,6,7,4,0,-1,8],
+      [20,21,41,73,89,86,71,48,31,13,0],[.883,.31,.033],[.571,.335,.105,.105],[.244,.145,'round'],[.133,.087]],
+    silvercod:[
+      [39,46,73,109,139,150,137,96,71,41,0],[0,3,12,16,20,24,23,22,15,11,1],
+      [26,24,43,67,83,87,89,65,51,23,0],[.861,.48,.043],[.741,.198,.094,.092],[.216,.15,'round'],[.163,.105]],
+    caver:[
+      [59,64,91,121,143,144,134,91,63,24,0],[3,5,4,8,11,22,25,21,14,8,-2],
+      [33,34,50,62,79,83,89,78,61,27,0],[.887,.28,.025],[.512,.352,.099,.061],[.194,.149,'fork'],[.148,.071]],
+    darter:[
+      [41,43,69,101,116,130,116,93,61,37,0],[1,1,0,3,4,8,10,17,18,26,36],
+      [25,31,42,68,72,79,73,54,34,13,0],[.842,.48,.041],[.538,.355,.087,.068],[.29,.189,'fork'],[.183,.095]],
     reef:[
       [45,69,173,271,291,244,175,112,59,25,0],[0,-2,-4,25,57,42,16,-4,-16,-24,-27],
       [19,29,51,83,98,89,74,54,32,19,0],[.817,.42,.059],[.799,.116,.145,.171],[.24,.19,'round'],[.194,.109]],
@@ -388,6 +406,12 @@
     bitterling:['#436388','#95bbd3','#ffe9de','#e16877','#ffe6af'],
     goldfish:['#cf4424','#fc983a','#ffecaf','#ef5733','#ffecab'],
     sakura:  ['#aa5183','#f293b1','#fff0e3','#ec7394','#ffe8e6'],
+    mackerel:['#153853','#43919a','#edf5e5','#405575','#fffada'],
+    snapper: ['#9c4443','#eb9678','#ffefdb','#b0443a','#fedbbc'],
+    char:    ['#27354c','#6f857d','#ff9965','#a44039','#fff8e5'],
+    silvercod:['#34485c','#7fa3ad','#f4fbfa','#60838a','#e0eee6'],
+    caver:   ['#b4768c','#edbcae','#ffeae0','#e7a7aa','#fff1e8'],
+    darter:  ['#334354','#68a3a4','#ffe6ae','#cf6625','#ffe4ad'],
     reef:    ['#17365a','#298e9b','#fff0b9','#f0793e','#ffdf85'],
     grass:   ['#3f5943','#9ca563','#f8edc6','#85734d','#f6cd84'],
     minnow:  ['#575440','#c1b37a','#fff3d6','#93775b','#ffe1a3'],
@@ -496,7 +520,7 @@
     const glow=id==='mooneel'||id==='glowfish';
     for(const d of [-1,1]){
       const center=skin(socket,az,d,-eyeR*(id==='goldfish'||id==='medaka'?.34:.263));
-      eye(t,center,eyeR,[id==='catfish'?.23:.41,d,id==='catfish'?.69:.21],glow?'#87f7f5':id==='sakura'?'#e395ad':'#ffbd61');
+      if(id!=='caver')eye(t,center,eyeR,[id==='catfish'?.23:.41,d,id==='catfish'?.69:.21],glow?'#87f7f5':id==='sakura'?'#e395ad':'#ffbd61');
       if(low)continue;
       // 鳃盖外侧细线随颊弧渐收，前缘压上一笔反光。
       const cut=socket-(id==='mooneel'?.093:id==='mandarin'?.184:id==='catfish'?.16:.147);
@@ -565,6 +589,14 @@
             mark(x,a,d,w,Math.min(.214,w/heights[4]*1080),c);
           }
         }
+        if(id==='mackerel')for(let k=0;k<13;k++){
+          const x=.119+.044*k;for(let j=0;j<5;j++)mark(x+.009*Math.sin(j*1.77+k),.375+.196*j,d,.011,.129,back);
+        }
+        if(id==='snapper'||id==='char'||id==='silvercod'){
+          const glaze=id==='snapper'?C('#71dfec'):id==='char'?C('#ffecc7'):mix(back,body,.23);
+          for(let k=0;k<24;k++)mark(.195+(k%8)*.064+.016*Math.sin(52*k),.044+Math.floor(k/8)*.326+.137*Math.cos(25.6*k),d,.008+.004*(k%2),.063,glaze);
+        }
+        if(id==='darter')for(let k=0;k<8;k++)mark(.176+.064*k,.08+.061*Math.sin(k),d,.022,.44,k%2?C('#216b8a'):C('#e49857'),false,'petal');
         if(id==='reef')mark(.26,.481,d,.056,.31,ink);
       }
       if(glow){
@@ -1397,7 +1429,12 @@
     const yaw=o.yaw??.42, pit=o.pitch??.2, coat=o.coat||'';
     const key=[id,W,H,yaw,pit,coat,+!!o.dark].join(':');
     if(pcache.has(key))return pcache.get(key);
-    const t=tpl(id,1,coat),cv=document.createElement('canvas');
+    return previewModel(tpl(id,1,coat),key,W,H,yaw,pit,o);
+  }
+  // 同一深度与顶点法线处理供图鉴和手作预览共用，预览与实景直接读同一组面。
+  function previewModel(t,key,W,H,yaw,pit,o={}){
+    if(pcache.has(key))return pcache.get(key);
+    const cv=document.createElement('canvas');
     cv.width=W;cv.height=H;
     const ctx=cv.getContext('2d'),img=ctx.createImageData(W,H);
     const aa=W*H<=150000?2:1,w=W*aa,h=H*aa;
@@ -1458,5 +1495,6 @@
     pcache.set(key,cv);
     return cv;
   }
+  PP.previewModel=previewModel;
   PP.AQUA = { tpl, put, paint, swim, bitePose };
 })();

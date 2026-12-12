@@ -558,11 +558,11 @@
       P.set(x, y, A.mix(c, '#2a5a8a', 0.12 + (1 - (y - gy) / (rows - gy)) * 0.15));
     }
     for (let x = 0; x < cols; x++) P.set(x, gy, '#b8a47a');
-    // 家：海龟的珊瑚拱门、螃蟹的大海螺、章鱼的沉船
+    // 家：海龟的珊瑚拱门、螃蟹的大海螺、章鱼的陶罐
     const ra = PP.HOMES.reefArch(SZ(lay, 26)); home(lay, 'turtle', ra.s, C(lay, 0.18), lay.base + 1, ra.door);
     const eh = PP.HOMES.sandHoles(SZ(lay, 26)); home(lay, 'gardeneel', eh.s, C(lay, 0.52), lay.base + 4, eh.door);
     const rc2 = PP.HOMES.reefCave(SZ(lay, 20)); home(lay, 'shark', rc2.s, C(lay, 0.075), lay.base + 1, rc2.door);
-    const wr = PP.HOMES.wreck(SZ(lay, 24)); home(lay, 'octopus', wr.s, C(lay, 0.84), lay.base + 1, wr.door);
+    const wr = PP.HOMES.clayJar(SZ(lay, 24)); home(lay, 'octopus', wr.s, C(lay, 0.84), lay.base + 1, wr.door);
     // 海草地、海带、珊瑚丛
     for (let i = 0; i < 8; i++) put(lay, seagrass(SZ(lay, 9) + (i % 3) * 2, R), C(lay, 0.25) + i * 5, lay.base + 3 + (i % 3));
     spot(lay, 'seagrass', C(lay, 0.3), lay.base + 5);

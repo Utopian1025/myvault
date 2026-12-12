@@ -3,8 +3,9 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 async function runPlaytest(run, options = {}) {
   const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-  const driver = options.nativeGPU ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-  const browser = await chromium.launch({headless:true, executablePath:process.env.BROWSER_PATH || undefined, args:[...driver, '--disable-background-networking']});
+  const native = options.nativeGPU ?? process.env.DESKTOPIA_GPU === '1';
+  const driver = native ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const browser = await chromium.launch({headless:true, ignoreDefaultArgs:native?['--enable-unsafe-swiftshader']:[], executablePath:process.env.BROWSER_PATH || undefined, args:[...driver, '--disable-background-networking']});
   try {
     const page = await browser.newPage({viewport:options.viewport||{width:1000, height:720}}), errors = [];
     if(options.setup) await options.setup(page);

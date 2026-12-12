@@ -148,3 +148,42 @@ body.fpon .petbar.is-folded .petmetric-label svg{width:13px;height:13px}
   .routebook article p,.routebook figcaption{display:none}
   .routebook .rt-copy{row-gap:1px}
 }
+
+#ui .routebook[data-section="3"]{--green:#235e69;--tint:#dff0ed}
+#ui .routebook .rt-list .rt-stop{min-height:53px;height:53px;flex-shrink:0;padding:5px 12px;gap:13px;color:var(--green)}
+#ui .routebook .rt-stop em{font:600 15px Georgia,serif;font-variant-numeric:tabular-nums;color:#ae7342}
+#ui .routebook .rt-stop b{font-size:13px}
+#ui .routebook .rt-stop small{font-size:11px;margin-top:1px}
+#ui .routebook .rt-stop-title{padding:6px 4px 0;font-size:12px;letter-spacing:.105em;color:var(--green)}
+#ui .routebook [data-cmd=rand]:disabled{visibility:hidden}
+@media(max-width:815px){#ui .routebook nav{gap:2px}#ui .routebook nav button{padding:7px 9px;font-size:13px}}
+@media(max-width:660px){#ui .routebook nav button svg{display:none}#ui .routebook nav button{padding:7px 5px}#ui .routebook header>b{font-size:0;gap:0}}
+@media(max-width:435px){#ui .routebook header>b{display:none}#ui .routebook header{padding-inline:8px}#ui .routebook nav button{font-size:12px;padding-inline:4px}}
+
+/* 随行伙伴。名单缩放保留伙伴画像，避免隐藏伙伴误选。 */
+#ui .actor-book{
+  box-sizing:border-box;display:flex;flex-direction:column;gap:14px;position:fixed;inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);width:min(440px,95vw);max-width:none;max-height:min(84vh,570px);
+  padding:21px;background:#f9f7ee;color:#294d4e;box-shadow:0 18px 54px #162e3442;
+  border:1px solid #fffef7;border-radius:21px;text-align:left;overflow:hidden;
+}
+#ui .actor-book header{display:flex;align-items:center;justify-content:space-between}
+#ui .actor-book header small{display:block;font-size:11px;color:#916534;letter-spacing:.2em;margin-bottom:5px}
+#ui .actor-book strong{font-size:20px;letter-spacing:.03em}
+#ui .actor-book header button{display:grid;place-items:center;color:#396459;border:none;border-radius:50%;width:30px;height:30px;font-size:20px;padding:0;background:#e4ecdd}
+#ui .actor-book footer{color:#617571;font-size:12px}
+#ui .actor-book .actor-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;overflow-y:auto;scrollbar-width:thin;min-height:0;padding:4px}
+#ui .actor-list button{display:flex;align-items:center;justify-content:start;gap:9px;height:66px;padding:10px;font-family:inherit;
+  background:#fffefa;border:1px solid #dfdfcd;border-radius:13px;color:#234d4c;box-shadow:none;text-align:left}
+#ui .actor-list button[aria-pressed=true]{background:#deede1;border-color:#41847d}
+#ui .actor-list button:hover:not(:disabled){background:#e6f0e8}
+#ui .actor-list button:focus-visible{outline:2px solid #28726b;outline-offset:1px}
+#ui .actor-list button:disabled{opacity:.64;filter:grayscale(.62)}
+#ui .actor-list i{display:grid;place-items:center;width:43px;height:43px;flex-shrink:0;border-radius:10px;background:linear-gradient(#fffae7,#f4edce)}
+#ui .actor-list canvas{position:static;width:36px;height:36px;object-fit:contain;image-rendering:pixelated}
+#ui .actor-list span{flex:1;min-width:0}
+#ui .actor-list b,#ui .actor-list small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ui .actor-list b{font-size:14px}
+#ui .actor-list small{margin-top:3px;font-size:11px;color:#698280}
+#ui .actor-list em{font-style:normal;color:#267062}
+@media(max-width:370px){#ui .actor-book{padding:12px}#ui .actor-list button{gap:5px;padding:5px}#ui .actor-list i{width:32px;height:32px}#ui .actor-list canvas{width:30px;height:30px}}

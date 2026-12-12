@@ -116,17 +116,21 @@
   const A = PP.ACTIONS;
   A.fed = function* (what) {
     const p = this;
-    if (p.sleeping) { p.sleeping = false; p.eyes = 'open'; yield 0.4; }
-    const icon = what === 'water' ? 'drop' : p.sp.favIcon || 'heart';
-    const hx = p.x + p.facing * 6 * G.S, hy = p.y - 30 * G.S;
-    PP.fx({ kind: 'icon', icon, x: hx, y: hy - 40, vx: 0, vy: 60, life: 0.7, s: Math.max(1, G.S) });
-    yield 0.6;
-    p.anim = what === 'water' ? 'drink' : 'eat'; p.mouth = 'chew'; p.eyes = 'closed';
-    yield what === 'both' ? 2.6 : 1.8;
-    p.anim = 'idle'; p.mouth = 'w'; p.eyes = 'happy';
-    PP.hearts(p.x, p.y - 30 * G.S, what === 'water' ? 1 : 2);
-    if (Math.random() < 0.6) { p._forceSay = true; p.say(what === 'water' ? U.pick(['咕嘟咕嘟', '好解渴！', '（舔舔嘴）']) : U.pick(PP.LINES.fav || ['好吃！']), 2); p._forceSay = false; }
-    yield 1.2; p.eyes = 'open';
+    try {
+      if (p.sleeping) { p.sleeping = false; p.eyes = 'open'; yield 0.4; }
+      const icon = what === 'water' ? 'drop' : p.sp.favIcon || 'heart';
+      const hx = p.x + p.facing * 6 * G.S, hy = p.y - 30 * G.S;
+      PP.fx({ kind: 'icon', icon, x: hx, y: hy - 40, vx: 0, vy: 60, life: 0.7, s: Math.max(1, G.S) });
+      yield 0.6;
+      p.anim = what === 'water' ? 'drink' : 'eat'; p.mouth = 'chew'; p.eyes = 'closed';
+      yield what === 'both' ? 2.6 : 1.8;
+      p.anim = 'idle'; p.mouth = 'w'; p.eyes = 'happy';
+      PP.hearts(p.x, p.y - 30 * G.S, what === 'water' ? 1 : 2);
+      if (Math.random() < 0.6) { p._forceSay = true; p.say(what === 'water' ? U.pick(['咕嘟咕嘟', '好解渴！', '（舔舔嘴）']) : U.pick(PP.LINES.fav || ['好吃！']), 2); p._forceSay = false; }
+      yield 1.2; p.eyes = 'open';
+    } finally {
+      p.fpFood=null;p.mouth='w';p.eyes='open';
+    }
   };
 
   // ---------- 改名字 ----------

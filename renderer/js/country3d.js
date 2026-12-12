@@ -47,7 +47,7 @@
     trough:[1.51, .61], fleece:[1.26, .82]};
   const planting = {coffeeTree:[2.82],wheat:[2.67, 2.87], plot:[2.46, 1.27], fruit:[4.795]};
   const barriers = {
-    coffee:[],
+    coffee:[[11.22,17.482,15.382,17.482],[17.101,17.551,20.881,17.551]],
     farm: [[9.68, 29.7, 9.68, 36.32], [10.73, 22.78, 15.85, 22.78], [17.28, 19.79, 23.24, 19.79]],
     garden: [[10.63, 18.16, 10.63, 27.87], [10.63, 17.84, 15.5, 17.84], [18.28, 17.84, 22.62, 17.84]],
     orchard: [[9.18, 28.76, 9.18, 35.56], [38.67, 30.43, 38.67, 36.64]],
@@ -63,11 +63,12 @@
     pasture:[[20, 32.5, 4.22, 3.69], [27.74, 39.24, 2.41, 1.56], [15.19, 29.4, 1.49, 1.74]]
   };
   const props = {
-    coffee:[],
+    coffee:[[9.712,20.343,.674,.837],[9.831,21.857,.463,.604]],
     farm:[[16.07, 37.41, 1.873, .911], [16.37, 29.247, .219], [30.46, 38.47, 1.978, 1.029], [28.674, 28.4, .342]],
     garden:[[14.59, 29.12, .221, .526], [19.01, 29.12, .221, .526]],
     orchard:[[14.74, 35.69, .767, .538], [29.75, 38.45, 1.562, .734]],
-    pasture:[[15.19, 29.43, 1.626, .912], [12.88, 32.18, 1.263, .441], [19.37, 27.2, .435]]
+    pasture:[[15.19, 29.43, 1.626, .912], [12.88, 32.18, 1.263, .441], [19.37, 27.2, .435],
+      [14.51,23.678,1.921,.646]]
   };
   const obstacle = {}, beds = {};
   for (const id of Object.keys(plots)) {
@@ -97,6 +98,14 @@
     const x = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453;
     return x - Math.floor(x);
   };
+  const unit = (x,y,z) => {const n=Math.hypot(x,y,z)||1;return [x/n,y/n,z/n];};
+  const radial = (p,a,d,h=0) => [p[0]+Math.cos(a)*d,p[1]+Math.sin(a)*d,p[2]+h];
+  const mix = (a,b,f) => [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
+  const shade = (col,k) => {
+    const c=typeof col==='string'?PP.g3.hex(col):col;
+    return [Math.min(1,c[0]*k),Math.min(1,c[1]*k),Math.min(1,c[2]*k)];
+  };
+  const face = (m,a,b,c,mat) => m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,mat);
   // 立柱沿着实地高差逐段调整，上下横杆共用端点。
   function fence(m, h, edge, dairy) {
     const [x, y, X, Y] = edge, n = Math.ceil(Math.hypot(X - x, Y - y) / 2.55);
@@ -120,6 +129,7 @@
   // 橱柜等永久设施只建一次。随存档变化的部分另交给 products，避免浇一次水重建地形。
   const fixtures = {}, harvest = {}, motion = {}, landscape = {};
   function drawSites(m, id, h, o, group) {
+    const fixed=group===fixtures,moving=group===motion;
     if(id==='coffee'){
       group=PP.COFFEE_GARDEN?.[group===fixtures?'fixtures':group===motion?'motion':'harvest'];
       if(!group)return;
@@ -130,14 +140,17 @@
       const draw = group[s.kind];
       if (!draw) continue;
       m.at(ox + s.u, oy + s.v, oz + h(s.u, s.v)).pk(s.pk);
-      draw(m, s, group === fixtures ? null : read?.(s), o);
+      // 常驻模型不依赖背包。静置中的泵不需要每帧遍历六块地，堆肥箱动画也只看手上的工作。
+      const needsState=!fixed&&(!moving||id==='coffee'||s.kind==='fruit'||(s.kind==='pump'&&o.work?.verb==='pump'));
+      draw(m,s,needsState?read?.(s):null,o);
       m.sway = sway;
     }
     m.at(ox, oy, oz).pk(pick);
   }
   function build(m, id, h, o = {}) {
     if (!plots[id]) return;
-    for (const edge of barriers[id]) fence(m, h, edge, id === 'pasture');
+    if(id!=='coffee')fieldMargins(m,id,h,o);
+    if(id!=='coffee')for (const edge of barriers[id]) fence(m, h, edge, id === 'pasture');
     if(id==='coffee')PP.COFFEE_GARDEN?.landscape?.(m,h,o);
     if (landscape[id]) landscape[id](m, h, o);
     drawSites(m, id, h, o, fixtures);
@@ -174,21 +187,23 @@
       m.cyl(x, y, z, Z, radius, R, color, mat, n, j === rows.length - 1);
     }
   };
-  // 叶脉向阳鼓起，叶缘拢成弧，尖端可垂落到叶根下。
-  function leaf(m, x, y, z, a, len, w, rise, arch, color, vein) {
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const pt = (u, v, h) => [x + ca * len * u - sa * w * v, y + sa * len * u + ca * w * v,
-      z + rise * u + h * arch - Math.abs(v) * w * .96];
-    const base = [x, y, z], ridge = pt(.51, 0, 1), tip = pt(1, 0, 0);
-    for (const s of [-1, 1]) {
-      const l = pt(.32, s * .94, .84), r = pt(.733, s * .73, .69);
-      if (s < 0) {
-        m.tri(base, l, ridge, color, M.leaf);
-        m.quad(l, r, tip, ridge, color, M.leaf);
-      } else {
-        m.tri(base, ridge, l, vein || color, M.leaf);
-        m.quad(ridge, tip, r, l, vein || color, M.leaf);
-      }
+  // 顺着主脉卷起的叶肉。叶缘的明暗随曲面法线过渡，背面也保留嫩色。
+  function leaf(m,x,y,z,a,len,w,rise,arch,color,vein) {
+    const c=Math.cos(a),s=Math.sin(a),bend=.084*Math.sin(x+z+a*3),twist=Math.sin(a*5.6+x)*.16;
+    const base=shade(color,.85),tip=shade(vein||color,1.03);
+    const at=(t,side,width=0)=>{
+      const bulge=4*t*(1-t),d=w*(side*width+bend*bulge*1.4);
+      const slope=-(rise+arch*4*(1-2*t))/(Z*len);
+      const edge=side*(.38+.21*t)+twist;
+      return {p:[x+c*len*t-s*d,y+s*len*t+c*d,z+rise*t+arch*bulge-w*width*(.74+side*twist)],
+        n:unit(c*slope-s*edge,s*slope+c*edge,1),
+        c:shade(mix(base,tip,Math.min(1,.17+t*.76)),side===0?1.095:side>0?.93:.98)};
+    };
+    const b=at(0,0),mid=at(.47,0),end=at(1,0);
+    for(const k of [-1,1]){
+      const l=at(.22,k,.725),r=at(.489,k,1),t=at(.768,k,.653);
+      const fan=[b,l,r,t,end];
+      for(let j=0;j<4;j++)face(m,mid,fan[k<0?j:j+1],fan[k<0?j+1:j],M.leaf);
     }
   }
   function rosette(m, p, n, r, ht, seed, dark = LEAF, light = MOSS) {
@@ -244,6 +259,119 @@
     m.sway=prev;
   }
 
+  // 磨坊的车辙、蜂场踩出来的小路、菜畦间的窄路和奶牛的蹄印。贴合已有网格地形。
+  const tracks={
+    farm:[[[16.43,36.45],[17.13,32.02],[17.51,29.35],[20.56,27.12]],
+      [[16.95,31.63],[20.33,32.39],[24.11,33.28],[27.79,33.14]]],
+    orchard:[[[14.82,34.61],[17.25,31.16],[19.13,29.76],[21.37,29.78],[25.63,33.86]],
+      [[17.47,31.18],[16.57,27.33],[14.78,25.86]],
+      [[31.65,33.22],[33.27,33.81],[35.27,33.79],[35.36,35.53]]],
+    garden:[[[16.95,28.28],[16.83,30.41],[16.31,32.6],[14.75,33.41]],
+      [[16.78,30.45],[20.05,31.02],[23.83,33.84],[26.72,34.21]],
+      [[11.52,30.78],[10.39,30.69],[9.34,30.55]]],
+    pasture:[[[21.57,27.74],[21.29,30.39],[21.99,32.71],[24.71,33.86]],
+      [[14.76,24.51],[16.85,25.29],[17.637,26.29],[20.67,28.63]],
+      [[15.25,33.47],[17.35,33.31],[19.52,32.54],[21.69,31.57]]]
+  };
+  function countryTrail(m,id,h,path,idx,o){
+    const hoof=id==='pasture',up=[0,0,1],snow=o.snowy,fall=o.season==='autumn';
+    const width=hoof?.696:id==='garden'?.53:id==='orchard'?.432:.651;
+    const tint=snow?['#d5dfe2','#c7d1d1','#b3c1c5']:fall?['#afa354','#af9453','#bc9051']:
+      hoof?['#98ad57','#a79f56','#a28a4e']:id==='orchard'?['#98ad68','#af9f61','#c8a36a']:
+      ['#9baa57','#b99c5e','#cd9f64'];
+    let prev;
+    for(let j=1;j<path.length;j++){
+      const [x,y]=path[j-1],[u,v]=path[j],angle=Math.atan2(v-y,u-x),n=Math.ceil(Math.hypot(u-x,v-y)*2.84);
+      for(let k=j===1?0:1;k<=n;k++){
+        const f=k/n,key=j*61+k+idx*264;
+        const w=width*Math.min(1,j===1?k*.27+.17:1,j===path.length-1?(n-k)*.273+.18:1);
+        const ctr=[x+(u-x)*f,y+(v-y)*f,0];
+        const at=(offset,z)=>{
+          const [a,b]=radial(ctr,angle+Math.PI*.5,offset);
+          return [a,b,h(a,b)+z];
+        };
+        const p=[-1,-.683,-.069,.626,1].map((s,i)=>{
+          const base=(.897+.216*rand(key,i))*w*s+.044*Math.sin(k*.852);
+          return {p:at(base,Math.abs(s)===1?-.014:.041+.017*(1-Math.abs(s))-.011*idx),
+            n:up,c:shade(tint[2-Math.abs(i-2)],.956+.089*rand(key,11+i))};
+        });
+        if(prev)for(let i=0;i<4;i++){
+          face(m,prev[i],p[i],p[i+1],M.soil);
+          face(m,prev[i],p[i+1],prev[i+1],M.soil);
+        }
+        prev=p;
+        if(hoof&&k%2===1){
+          const side=k%4===3?-1:1;
+          const p=at(w*.34*side,.07-.011*idx),d=angle+.169*side;
+          for(const sign of [-1,1]){
+            const a=radial(p,d+Math.PI/2,sign*.031),b=radial(a,d,.174);
+            const c=radial(a,d+Math.PI/2,sign*.078),e=radial(c,d,.085,.008);
+            m.quad(a,b,e,c,snow?'#9faeb4':'#82643b',M.soil);
+          }
+        }else if(!snow){
+          const a=at(w*.646*(k%2?-1:1),.057-.011*idx);
+          if(id==='orchard'&&rand(key,3)>.413){
+            const color=fall?'#c16c35':o.season==='spring'?'#ffcdb1':'#b8c168';
+            leaf(m,...a,2.41*key,.158,.053,.019,.056,color);
+          }else{
+            const q=radial(a,key,.097,.024),r=radial(a,key+1.25,.106,.017);
+            m.tri(a,q,r,k%3?'#8f7449':'#e0b777',M.stone);
+          }
+        }
+      }
+    }
+  }
+  // 紧沿栅栏留一条没有被割平的草带。长草按株丛分配，短草向常走的路面渐次过渡。
+  function fieldMargins(m,id,h,o){
+    const prev=m.sway;
+    m.sway=.001;
+    tracks[id].forEach((path,i)=>countryTrail(m,id,h,path,i,o));
+    const fall=o.season==='autumn',spring=o.season==='spring',snow=o.snowy;
+    const green=snow?['#857965','#b19567','#dfcb98']:fall?['#7a803e','#9b9846','#d6a246']:
+      spring?['#487943','#80aa48','#b4cb6b']:['#43683a','#729245','#9cb053'];
+    for(const [j,[x,y,X,Y]] of barriers[id].entries()){
+      const a=Math.atan2(Y-y,X-x),n=Math.ceil(Math.hypot(Y-y,X-x)*2.64);
+      for(let i=0;i<n;i++){
+        const seed=j*97+i+115;
+        const f=(i+rand(i,j)*.87)/n,d=(i%3?1:-1)*(.124+.343*rand(seed,13));
+        const cx=x+(X-x)*f-Math.sin(a)*d,cy=y+(Y-y)*f+Math.cos(a)*d;
+        if(id==='pasture'&&Math.abs(cy-23.68)<1.011&&Math.abs(cx-14.51)<2.203)continue;
+        const scale=.616+.596*rand(seed,1),tuft=rand(seed,7);
+        if(snow&&tuft<.579){
+          const p=[cx,cy,h(cx,cy)+.022];
+          m.ball(...p,.151*scale,.219*scale,'#e4edf6',M.snow,3,6,.15,i);
+          continue;
+        }
+        m.sway=.218;
+        for(let k=0;k<9;k++){
+          const t=k*2.4+i,dx=Math.cos(t),dy=Math.sin(t),w=.036+.043*rand(seed,k);
+          const u=cx+dx*rand(k+9,seed)*.241,v=cy+dy*rand(k+7,seed)*.213;
+          const p=[u,v,h(u,v)-.057],height=(.52+.95*rand(seed+3,k))*(snow?.75:1)*scale;
+          const amount=.113+.18*rand(seed+4,k),q=radial(p,t,amount*.44,height*.634);
+          const l=radial(q,t-1.57,w*.43,-.031),r=radial(q,t+1.57,w*.43,-.031);
+          const tip=radial(p,t,amount,height*.814);
+          m.tri(radial(p,t-1.57,w),radial(p,t+1.57,w),r,green[0],M.leaf);
+          m.tri(radial(p,t-1.57,w),r,l,green[1],M.leaf);m.tri(l,r,tip,green[k%2?1:2],M.leaf);
+          if(k===0&&tuft>.531){
+            const end=radial(p,t,.178,height+.641);
+            beam(m,p,end,.012,green[1],.008,M.leaf,3);
+            for(let b=0;b<7;b++){
+              const u=radial(end,t,-.021*b,-.065*b);
+              m.tri(u,radial(u,t+b*2.4,.061,.125),radial(u,t+.438,.026,.262),snow?CREAM:fall?OCHRE:'#bfd17d',M.leaf);
+            }
+          }
+        }
+        if(!snow&&tuft<.33){
+          const p=[cx,cy,h(cx,cy)],colors=id==='farm'?['#d86442','#778fc7','#eac55b']:id==='pasture'?
+            ['#e9bfbe','#faf2d5','#dbc0dc']:['#ffd7a1','#e4a16d','#e5c8ec'];
+          const q=radial(p,seed,.159,scale*1.358);
+          beam(m,p,q,.019,green[1],.015,M.leaf,4);
+          bloomSpur(m,q,a+.438,.172,colors[i%3],seed);
+        }
+      }
+    }
+    m.sway=prev;
+  }
   // 麦田有垄、沟和压低的收割茬。谷粒和叶片共用风场，收割后不再摇晃。
   function furrow(m, x, y, a, b, z, high, col) {
     const p = (s, t, h, r) => [x + s * a * r, y + t * b * r, z + high * h];
@@ -273,29 +401,42 @@
     }
     if (stage < 2) return;
     const top = p(1, 0, 0), crop = ripe ? (rice ? '#f5db8e' : '#f7cc61') : '#b6c670';
-    const offset = rice ? .381 : .092 + rand(seed, 7) * .147;
-    const pt = (f, d, w = 0) => [top[0] + c * (f * offset + w) - s * d, top[1] + s * (f * offset + w) + c * d,
-      top[2] + f * (rice ? .77 - f * 1.18 : .821)];
-    // 穗从两侧交替抽出。每粒有侧棱和背光面，细芒会随穗头一同弯曲。
-    for (let i = 0; i < 7; i++) {
-      const side = i%2 ? -1 : 1, f = i/8, w = 1.09-.064*i;
-      const u = (rice ? .047 : .063)*side*w, width = (rice ? .039 : .054)*w;
-      const a = pt(f,-.018*side), l = pt(f+.156,u,-width), b = pt(f+.347,u*1.135);
-      const r = pt(f+.134,u,width), mid = pt(f+.241,-.009*side);
-      m.tri(a,l,r,crop); m.tri(l,b,r,i%3 ? crop : leafCol);
-      m.tri(l,mid,b,leafCol); m.tri(r,b,mid,crop);
-      if (!rice && i%2===0) m.tri(l,pt(f+.624,u*1.543),pt(f+.268,u,-width*.734),crop);
+    const offset=rice?.383:.082+rand(seed,7)*.148;
+    const pt=(f,d,w=0)=>[top[0]+c*(f*offset+w)-s*d,top[1]+s*(f*offset+w)+c*d,
+      top[2]+f*(rice?.79-f*1.181:.826-.097*f)];
+    // 交错的小穗绕着穗轴长，外稃的尖端继续长出细芒。水稻穗梗更重，末段下弯。
+    for(let i=0;i<8;i++){
+      const side=i%2?-1:1,f=i*.103,w=1.112-.057*i;
+      const u=(rice?.052:.057)*side*w,width=(rice?.03:.041)*w;
+      const twist=(rand(seed+i,37)-.5)*.063,base=pt(f,0,twist*.3),tip=pt(f+.289,u*1.262,twist*.921);
+      const hull=[pt(f+.138,u,twist-width),pt(f+.157,u+side*width,twist),
+        pt(f+.137,u,twist+width),pt(f+.154,.003*side,twist*.5)];
+      const hue=shade(crop,.92+.134*rand(i,seed));
+      for(let k=0;k<4;k++){
+        const a=hull[k],b=hull[(k+1)%4];
+        m.tri(base,a,b,k===2?stem:leafCol);
+        m.tri(tip,b,a,k?crop:hue);
+      }
+      if(!rice){
+        const end=pt(f+.521+.13*rand(i+7,seed),u*1.67,twist+.023);
+        m.tri(tip,hull[1],end,hue,M.leaf);
+      }
     }
-    m.tri(pt(.809,-.046),pt(.824,.052),pt(1.283,.014),crop);
+    m.tri(pt(.793,-.032),pt(.791,.03),pt(1.254,.016),crop);
   }
-  harvest.wheat = (m, site, state) => {
+  harvest.wheat = (m, site, state,o) => {
     const st = state?.stage ?? 0;
     m.sway = st ? .37 : 0;
     for (let i = -3; i <= 3; i++) for (let j = 0; j < 13; j++) {
       const seed = (i + 4) * 39 + j + site.i * 163;
       const x = i * .658 + (rand(seed, 2) - .5) * .247, y = (j - 6) * .386 + .172 * rand(seed, 6);
-      const ht = [.25, .84, 1.86, 2.467][st] * (.84 + .29 * rand(seed, 3));
+      const ht = [.25, .84, 1.86, 2.467][st] * (.867 + .28 * rand(seed, 3))*(1+.081*Math.sin(j*.78+i*.53));
       grain(m, x, y, .15, ht, seed, st);
+      if((i+j)%3===0){
+        const base=[x-.078,y-.033,.287];
+        const straw=o.snowy?'#dde8ed':o.season==='spring'?'#9f9e4a':'#d4ac5e';
+        for(let l=0;l<3;l++)m.tri(base,radial(base,l+seed,.174,.039),radial(base,l+seed+.255,.123,.083),straw,M.flat);
+      }
       if (st>0) {
         // 同一粒麦分蘖成丛，保留垄沟和收割后露出的茬。
         const a=seed*2.4, c=Math.cos(a), s=Math.sin(a), stem=st===3?'#cba43d':'#7b9b4e';
@@ -517,24 +658,97 @@
       m.tri(p(a-.023/q,q,h),p(a+.023/q,q,h),p(a,q+.039,h+.016),j%4 ? '#dfa747' : '#552c1e');
     }
   }
-  function bloom(m, p, crop, color, seed) {
-    const [x,y,z] = p;
-    if (crop === 'sunflower') return sunflower(m,x,y,z,seed);
-    const rose = crop === 'rose', n = rose ? 11 : 6;
-    const h = rose ? .332 : .536, phase = seed*2.4;
+  // 攀援月季的花朵围绕法向展开。内层卷起，外层向下翻，向门外的花能看到花心。
+  function rose(m,p,seed,yaw,tilt=.73){
+    const radius=.302+.078*rand(seed,24),u=tilt,v=Math.sqrt(1-u*u),c=Math.cos(yaw),s=Math.sin(yaw);
+    const orient=(x,y,h)=>[(v*x+u*h)*c-s*y,(v*x+u*h)*s+c*y,v*h-u*x];
+    const bud=seed%3?'#b43343':'#b54053',edge=seed%3?'#ffa08a':'#ffbaac';
+    for(let i=0;i<12;i++){
+      const d=i/12,a=i*2.4+seed,r=1-.806*d,b=.149+.536*d;
+      const point=(turn,width,height,light)=>{
+        const t=a+turn,x=Math.cos(t),y=Math.sin(t);
+        const [X,Y,H]=orient(x*width*r,y*width*r,height);
+        return {p:[p[0]+radius*X,p[1]+radius*Y,p[2]+Z*radius*H],
+          n:unit(...orient(x,y,.559+.32*light)),c:mix(shade(bud,1.123-.406*d),shade(edge,1-.191*d),light)};
+      };
+      const mid=point(0,.778,b-.154,.42);
+      const petal=[point(-.4,.131,-.319,0),point(-1,.669,b-.184,.31),
+        point(-.731,.908,b+.016,.756),point(-.313,1.017,b+.091,.938),
+        point(0,1,b+.068,.989),point(.416,.963,b+.133,.923),
+        point(.851,.783,b+.011,.763),point(.841,.489,b-.246,.147)];
+      for(let k=0;k<petal.length;k++)face(m,mid,petal[k],petal[(k+1)%petal.length],M.flat);
+    }
+  }
+  function bloom(m,p,crop,color,seed){
+    const [x,y,z]=p;
+    if(crop==='sunflower')return sunflower(m,x,y,z,seed);
+    if(crop==='rose')return rose(m,p,seed,seed*2.4,.273);
+    const h=.536,phase=seed*2.4;
     m.ball(x,y,z,.132,h,color,M.flat,4,7);
-    for (let i=0;i<n;i++) {
-      const t=i/n, a=phase+i*2.4, c=Math.cos(a), s=Math.sin(a), r=rose ? .259-.146*t : .184+.047*(i%2);
-      const q = (d,w,h)=>[x+(c*d-s*w)*r,y+(s*d+c*w)*r,z+h];
-      const top=rose ? .174+.284*t : .438+.142*rand(seed,i);
-      const base=q(.16,0,-h),mid=q(1.132,0,-.021),lip=q(rose?1.27:.768,.16,top);
-      const col = rose ? ['#bb3a43','#e85552','#f68274'] : [color,'#f27782','#ffb2a0'];
+    for(let i=0;i<6;i++){
+      const a=phase+i*2.4,c=Math.cos(a),s=Math.sin(a),r=.184+.047*(i%2);
+      const q=(d,w,h)=>[x+(c*d-s*w)*r,y+(s*d+c*w)*r,z+h];
+      const top=.438+.142*rand(seed,i);
+      const base=q(.16,0,-h),mid=q(1.132,0,-.021),lip=q(.768,.16,top);
+      const col=[color,'#f27782','#ffb2a0'];
       const l=q(.763,-.754,.119),r0=q(.762,.735,.061);
       m.quad(base,l,lip,mid,col[i%2]);
       m.quad(base,mid,lip,r0,col[1+i%2]);
       m.tri(l,q(.854,-.537,top*.894),lip,col[2]);
     }
-    for(let i=0;i<5;i++) leaf(m,x,y,z-h,phase+i*1.256,.133,.056,.169,.07,LEAF,MOSS);
+    for(let i=0;i<5;i++)leaf(m,x,y,z-h,phase+i*1.256,.133,.056,.169,.07,LEAF,MOSS);
+  }
+  // 茄科果实共用的五层受光剖面，果柄、萼片和果身共用蒂点。
+  function nightshade(m,p,crop,seed,color,k) {
+    const pepper=crop==='pepper',egg=crop==='eggplant',a=seed*2.411,r=(egg?.139:pepper?.174:.186)*k;
+    const length=(egg?1.193:pepper?.834:.709)*k,n=12;
+    const low=shade(color,.698),light=shade(color,1.133);
+    const form=egg?[[.01,.078],[.412,.132],[.707,.342],[1.013,.67],[.887,.844],[.539,.965],[.024,1]]:
+      pepper?[[.01,.103],[.733,.022],[.993,.232],[.968,.537],[.848,.883],[.535,.973],[.013,.889]]:
+      [[.01,.106],[.626,.025],[.945,.246],[1,.503],[.871,.774],[.49,.958],[.01,.978]];
+    let old;
+    for(const [j,[width,f]] of form.entries()){
+      const row=[];
+      for(let i=0;i<n;i++){
+        const angle=i*TAU/n,theta=angle+a,off=Math.cos(angle*(pepper?4:5));
+        const w=width*r*(1+off*(pepper?.129:egg?.012:.049));
+        const pole=j===0||j===form.length-1;
+        const center=radial(p,a,(egg?.114:.034)*k*f*f,-length*f+(pole?0:.019*off));
+        const q=radial(center,theta,pole?0:w),c=Math.cos(theta),s=Math.sin(theta);
+        const norm=unit(c,s,j===0?-.18:j===1?.941:j===2?.364:j===3?.054:j===4?-.491:-1.512);
+        const hue=mix(low,light,.661-.486*f+.14*off+.102*Math.sin(a));
+        const shine=Math.max(0,(.841*s-.52*c))**9*(j===2?.343:j===3?.109:.012);
+        row.push({p:q,n:norm,c:mix(hue,[1,.915,.758],shine)});
+      }
+      if(old)for(let i=0;i<n;i++){
+        const b=(i+1)%n;
+        if(j!==1)face(m,old[i],row[i],old[b],M.flat);
+        if(j!==form.length-1)face(m,old[b],row[i],row[b],M.flat);
+      }
+      old=row;
+    }
+    for(let i=0;i<5;i++){
+      const t=a+i*1.256;
+      const mid=radial(p,t,.513*r,.034),l=radial(p,t-.65,.41*r,.01),right=radial(p,t+.627,.429*r,.008);
+      const tip=radial(p,t+.122,.934*r,egg?-.339:-.089);
+      m.quad(p,l,tip,mid,LEAF,M.leaf);m.quad(p,mid,tip,right,MOSS,M.leaf);
+    }
+  }
+  function pinnate(m,p,a,len,height,seed,dark,light,carrot){
+    const mid=radial(p,a,len*.526,height*.662),tip=radial(p,a,len,height);
+    beam(m,p,mid,.013,dark,.012,M.leaf,3);beam(m,mid,tip,.012,light,.006,M.leaf,3);
+    for(let j=0;j<4;j++){
+      const k=j/4,f=j*.237+.19;
+      const base=f<.5?mix(p,mid,f*2):mix(mid,tip,(f-.5)*2);
+      for(const d of [-1,1]){
+        const t=a+d*(1.21-.41*k),size=(carrot?.119:.173)*(1-.41*k);
+        const q=radial(base,t,size,.173+.032*rand(j,seed));
+        const l=radial(base,t+.49,size*.516,.151),r=radial(base,t-.518,size*.637,.113);
+        const x=radial(q,t+.125,.072,.061);
+        m.tri(base,r,q,dark,M.leaf);m.quad(base,q,x,l,light,M.leaf);
+      }
+    }
+    leaf(m,...tip,a,.167,.056,.111,.125,dark,light);
   }
   function grow(m, crop, p, st, seed) {
     const [x, y, z] = p, ready = st === 3;
@@ -615,6 +829,11 @@
       if (ready) m.ball(x, y, z + .071, crop === 'carrot' ? .167 : .234, .435, col, M.flat, 4, 7);
       if (crop === 'onion') {
         for (let j = 0; j < 6; j++) beam(m, [x, y, top], [x + .239 * Math.sin(j), y + .245 * Math.cos(j), top + .967 + rand(seed, j)], .036, light, .012, M.leaf, 4);
+      } else if(crop==='carrot'){
+        for(let j=0;j<5;j++){
+          const k=rand(j,seed);
+          pinnate(m,[x,y,top],seed+2.412*j,.227+.207*k,(ready?1.253:.776)*(1.24-.698*k),seed+j,dark,light,true);
+        }
       } else rosette(m, [x, y, top], 7, .434, ready ? 1.221 : .773, seed, dark, light);
       if (ready && crop === 'potato') petals(m, x, y, top, 1.38, .19, '#dfcaf8', seed);
     } else if (crop === 'berry') {
@@ -660,11 +879,19 @@
       for (let i = 0; i < 7; i++) {
         const q = pt((i + 1) / 7), a = seed + i * 2.4;
         beam(m, prev, q, .042, dark, .034, M.leaf, 4);
-        leaf(m, ...q, a, .386, .179, .134 + i * .077, .21, dark, light);
+        if(crop==='tomato'&&i%2===0)pinnate(m,q,a,.433,.016+i*.064,seed+i,dark,light,false);
+        else leaf(m, ...q, a, .386, .179, .134 + i * .077, .21, dark, light);
         if (!climbing) leaf(m, ...q, a + 2.18, .456, .162, .137, .21, dark, light);
         prev = q;
       }
-      if (!ready) return;
+      if(!ready){
+        if(['tomato','pepper','eggplant','pea','blueberry'].includes(crop)){
+          const t=seed*2.4,p=pt(.81),tip=radial(p,t,.193,.046);
+          beam(m,p,tip,.021,dark,.015,M.leaf,4);
+          bloomSpur(m,tip,t,.144,crop==='tomato'?'#f7ca48':plant?.flw||CREAM,seed);
+        }
+        return;
+      }
       if (crop === 'tea') {
         rosette(m, prev, 5, .33, .836, seed, light, col);
         daisy(m, prev[0], prev[1], prev[2] + .272, .168, CREAM, seed);
@@ -683,9 +910,15 @@
         } else if (crop === 'pea') {
           for (let k = 0; k < 3; k++) m.ball(X + s*.056*k, Y, H - k*.256, .083, .218, col, M.leaf, 4, 5);
         } else {
-          const tall = crop === 'eggplant', k=.818+.216*rand(seed,6+s), h=(tall ? .645 : .384)*k;
-          m.ball(X,Y,H-h,(tall ? .146 : .189)*k,h,crop==='pepper' && s<0? RED:col,M.flat,5,8);
-          rosette(m, [X, Y, H-.074], 4, .143, .112, seed);
+          const k=.819+.212*rand(seed,6+s),tomato=crop==='tomato';
+          const color=crop==='pepper'&&s<0?RED:tomato?['#be3929','#dc4532','#ef6432'][Math.abs(seed+s)%3]:col;
+          const pedicel=[X,Y,H];
+          nightshade(m,pedicel,crop,seed+s,color,k);
+          if(tomato){
+            const top=[X+.263*s,Y+(y<0?-.131:.131),H+.112];
+            beam(m,origin,top,.021,dark,.015,M.leaf,4);
+            nightshade(m,top,crop,seed-s,seed%3?'#ef893b':'#d8ad41',k*.638);
+          }
         }
       }
     }
@@ -724,94 +957,208 @@
     }
   };
 
-  // 苹果开张、梨树直立、桃树低矮。果柄与树叶共用枝梢点，果子不随镜头转动。
-  function boughs(s, fn) {
-    const i = s.i, n = [7, 6, 8][i];
-    for (let j = 0; j < n; j++) {
-      const a = TAU * j / n + i * .42 + .348 * rand(i + 21, j);
-      const d = [2.14, 1.67, 2.44][i] * (.752 + .38 * rand(9, j));
-      const z = [10.661, 11.576, 10.876][i] + (j % 3) * .718 + 1.628 * rand(j, 3 + i);
-      fn(j, a, d, z, [1.47, 1.39, 1.548][i]);
+  // 三种果树的树冠由主枝和短果枝共同决定。静态和采摘层反复走同一套节点。
+  const orchards=[
+    {bark:'#73503b',summer:['#365f3b','#639142','#a4bc50'],spring:['#628444','#99ba56','#cedd76'],
+      autumn:['#8c6335','#c78d39','#daba59'],blossom:'#fff0e5',n:7,span:2.29,h:11.26,width:.37},
+    {bark:'#684833',summer:['#335f47','#608544','#94b556'],spring:['#538354','#96ae45','#bad973'],
+      autumn:['#8e4936','#bf632e','#e2a050'],blossom:'#fffbdc',n:6,span:1.76,h:11.74,width:.31},
+    {bark:'#895441',summer:['#356b51','#5b9958','#a6c268'],spring:['#64904f','#93be63','#d0dd87'],
+      autumn:['#a15937','#d48a35','#ecc458'],blossom:'#fa9ab3',n:7,span:2.45,h:11.08,width:.236}
+  ];
+  function branch(m,pts,radii,col,n=6,seed=4) {
+    // 弯木沿中线平行输送截面，保留树皮纵向的棱线和枝领。
+    let prev,side=[1,0,0];
+    const cross=(a,b)=>unit(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
+    for(let j=0;j<pts.length;j++){
+      const p=pts[j],r=radii[j],a=pts[Math.max(0,j-1)],b=pts[Math.min(pts.length-1,j+1)];
+      const tangent=unit(b[0]-a[0],b[1]-a[1],(b[2]-a[2])/Z);
+      if(!j&&Math.abs(tangent[0])>.81)side=[0,1,0];
+      const up=cross(tangent,side);side=cross(up,tangent);
+      const row=[];
+      for(let i=0;i<n;i++){
+        const t=TAU*i/n+.088*j+seed,c=Math.cos(t),s=Math.sin(t),f=rand(seed,i);
+        const normal=side.map((v,k)=>v*c+up[k]*s),d=r*(.941+.123*f);
+        row.push({p:[p[0]+normal[0]*d,p[1]+normal[1]*d,p[2]+normal[2]*d*Z],
+          n:normal,c:shade(col,(.859+.24*f)*(.92+.155*j/pts.length))});
+      }
+      if(prev)for(let i=0;i<n;i++){
+        const k=(i+1)%n;
+        face(m,prev[i],prev[k],row[k],M.bark);face(m,prev[i],row[k],row[i],M.bark);
+      }
+      prev=row;
     }
+    const normal=unit(pts.at(-1)[0]-pts.at(-2)[0],pts.at(-1)[1]-pts.at(-2)[1],(pts.at(-1)[2]-pts.at(-2)[2])/Z);
+    for(let i=0;i<n;i++)m.triN(pts.at(-1),prev[i].p,prev[(i+1)%n].p,normal,normal,normal,col,col,col,M.bark);
   }
-  // 内侧短果枝从树杈长出。与外围长枝共用同一套花、青果和成熟剖面。
-  function spurs(s,draw) {
-    for (const side of [-1,1]) {
-      const a=s.i*.417+.226, x=Math.cos(a)*side, y=Math.sin(a)*side;
-      const high=10.241+.172*s.i+.083*side;
-      const top=[.622*x-.946*y,.622*y+.946*x,high];
-      draw(side,[.239*x-.35*y,.239*y+.35*x,8.627],top);
-    }
-  }
-  fixtures.fruit = (m, s, state, o) => {
-    const i = s.i, high = [14.575, 16.647, 14.812][i], bark = i === 2 ? '#79513f' : '#644531';
-    const cols = o.snowy ? ['#92afa3','#bccfbe','#d5dfd0'] : o.season === 'autumn' ?
-      ['#ad7238','#ca8542','#daa949'] : [['#487043','#6d9d49','#8aad51'],
-        ['#597944','#6c9546','#a4be55'], ['#4b8358','#568553','#94b655']][i];
-    patch(m, 0, 0, .046, 1.724, 1.427, o.snowy ? '#977c61' : '#89613b', s.pk);
-    if (!o.snowy) {
-      const color = o.season === 'autumn' ? ['#d59b45','#b47036','#b99352'] :
-        ['#ddd588','#799348','#91b154'];
-      for (let j=0;j<28;j++) {
-        const a=j*2.4, d=.67+1.45*rand(s.pk,j), x=Math.cos(a)*d, y=Math.sin(a)*d;
-        leaf(m,x,y,.084,a+1.5,.136+.079*rand(j,3),.057,.012,.072,color[j%3]);
+  function skeleton(s) {
+    const {i}=s,{n,span,h}=orchards[i],pear=i===1,peach=i===2;
+    const trunk=[[0,0,-.17],[.027,-.021,1.05],[-.109,.075,2.81],[.024,.031,4.62],[.083,-.061,6.17],
+      [-.062,.119,7.61],[.164,.032,9.21],[.097,-.079,11.66],[-.013,.208,pear?14.72:13.17]];
+    const limbs=[],buds=[];
+    for(let j=0;j<n;j++){
+      const seed=41*i+17*j+3,a=TAU*j/n+i*.942+.396*(rand(seed,9)-.5);
+      const r=span*(.87+.267*rand(seed,17)),sign=j%2?1:-1;
+      const z=h+(.456+.28*rand(seed,19))*(j%3)+.174*rand(seed,5);
+      const foot=trunk[3+(j%3)],node=radial([0,0,0],a-.14*sign,r*.46,8.29+.41*(j%3));
+      const bend=radial([0,0,0],a+.09*sign,r*.842,z-.687);
+      const tip=radial([0,0,0],a,r,z);
+      const leader=radial(tip,a+.447*sign,pear?.23:.51,pear?2.675:peach?1.074:1.848);
+      const end=radial(leader,a-.62*sign,pear?.24:.329,pear?1.624:.846);
+      const side=radial(bend,a-sign*1.67,.941,1.552);
+      const fork=radial(node,a+sign*.674,r*.536,2.724);
+      limbs.push({seed,a,wood:[foot,node,bend,tip,leader,end],side,fork});
+      const count=1+((j+2*i)%3);
+      for(let k=0;k<count;k++){
+        const key=seed+k*103,t=a+(k-(count-1)*.5)*1.23+.236*(rand(key,17)-.5);
+        const off=radial(tip,t,.472,-.308-.412*rand(key,9));
+        const p=radial(off,t+.126*sign,.418+.165*rand(key,3),-.389-.498*rand(key,29));
+        buds.push({stem:[tip,off,p],a:t,seed:key});
       }
     }
-    for (let j = 0; j < 7; j++) {
-      const a = j * 2.4, x = Math.cos(a), y = Math.sin(a);
-      beam(m, [x * .138, y * .132, 1.986], [x * 1.374, y * 1.376, -.04], .219, bark, .032, M.bark, 5);
-      m.sway=.126;
-      if (!o.snowy) rosette(m, [x * 1.227, y * 1.337, 0], 5, .479, .77, j);
-      m.sway=0;
+    // 靠近树干的短枝对准第一人称手能触及的一圈，最低果皮仍高过站姿。
+    // 短果枝从两条主枝之间探出。按各树主杈朝向留出口，最大果围仍和树皮保持间隙。
+    const angles=[[24,282],[140,262],[130,190]][i];
+    for(const sign of [-1,1]){
+      const a=angles[sign<0?0:1]*Math.PI/180;
+      buds.push({stem:[trunk[5],radial(trunk[5],a+.156,.671,1.857),radial([0,0,0],a,1.254,10.322)],
+        a,seed:659+sign*9+i});
     }
-    const root = [0, 0, -.067], elbow = [-.173, .113, 3.295], fork = [.134, -.128, 6.127];
-    beam(m, root, elbow, .497, bark, .348, M.bark, 9);
-    beam(m, elbow, fork, .364, bark, .32, M.bark, 8);
-    beam(m, fork, [0, 0, high - 1.31], .331, bark, .097, M.bark, 7);
-    spurs(s,(side,mid,tip)=>{
-      beam(m,[.081,-.094,7.648],mid,.083,bark,.055,M.bark);
-      beam(m,mid,tip,.061,bark,.036,M.bark);
-      m.sway=.127;
-      for (let i=0;i<4;i++) leaf(m,...tip,i*1.571+side,.534,.182,.116,.233,cols[i%2],cols[2]);
-      m.sway=0;
-    });
-    boughs(s, (j, a, d, height, r) => {
-      const c = Math.cos(a), sn = Math.sin(a), X = c * d, Y = sn * d;
-      const node = [X * .61 - sn * .19, Y * .61 + c * .19, height * .672 + 1.052], top = [X, Y, height];
-      const base = j % 2 ? fork : [.134, -.128, 5.113];
-      beam(m, base, node, .203, bark, .132, M.bark, 7);
-      beam(m, node, top, .139, bark, .065, M.bark);
-      const sub = [X - sn * .668, Y + c * .668, height - .43];
-      beam(m, node, sub, .088, bark, .031, M.bark);
-      m.sway = .127;
-      m.ball(...top, r, 2.216, cols[j % 2], M.leaf, 6, 7, .147, j + s.pk);
-      for (let l = 0; l < 4; l++) {
-        const a0 = a + Math.sin(l * 2.4) * 1.519, r0 = r * (.741 + .15 * rand(j+1, l));
-        const x = X + Math.cos(a0) * r0, y = Y + Math.sin(a0) * r0, z = height + Math.cos(l*4.29) * 1.43;
-        m.ball(x, y, z, .687, 1.136, cols[(l + j) % 3], M.leaf, 4, 7, .178, l + j*7);
-        for (let k = 0; k < 4; k++) {
-          const t = k * 1.7 + a0;
-          leaf(m, x + Math.cos(t)*.433, y + Math.sin(t)*.433, z+.186,
-            t, .542, .172, -.349+.28*rand(k,l), .199, cols[1], cols[2]);
+    if(peach){
+      // 留出低矮中干的疏枝切口，采后仍可从各面辨认树种和选中主干。
+      trunk.length=7;
+      trunk[6]=[.046,.058,9.47];
+    }
+    return {trunk,limbs,buds};
+  }
+  // 不用封闭的球面造冠。叶丛中心是带缺口的几层折面，外沿的叶尖各自在枝梢上卷曲。
+  function spray(m,p,a,r,cols,width,seed,light) {
+    const center=radial(p,a,.172*r,.19*r),n=9;
+    const top={p:radial(center,a,.14*r,1.466*r),n:[0,0,1],c:shade(cols[2],light)};
+    const low={p:radial(center,a+.56,.085*r,-.251*r),n:[0,0,-1],c:shade(cols[0],light)};
+    const inner=[],edge=[];
+    for(let j=0;j<n;j++){
+      const angle=a+j*TAU/n,t=angle+.123*Math.sin(j*2.4),c=Math.cos(t),s=Math.sin(t);
+      const d=r*(.651+.304*rand(seed,j)),k=.863+.247*rand(j+4,seed);
+      inner.push({p:radial(center,t,d*.62,(.717+.359*rand(seed,j+15))*r),
+        n:unit(c,s,1.52),c:shade(cols[1],light*k*1.12)});
+      edge.push({p:radial(center,t+.12,d,(rand(j,seed)-.57)*.69*r),
+        n:unit(c,s,-.12),c:shade(cols[j%3?1:0],light*k)});
+    }
+    for(let j=0;j<n;j++){
+      const k=(j+1)%n;
+      face(m,top,inner[j],inner[k],M.leaf);
+      face(m,inner[j],edge[j],edge[k],M.leaf);face(m,inner[j],edge[k],inner[k],M.leaf);
+      if(j%3)face(m,edge[k],edge[j],low,M.leaf);
+      const angle=a+j*TAU/n,dir=angle+.335*(rand(j+51,seed)-.5);
+      const len=(.439+.331*rand(seed,j+23))*r;
+      const root=mix(inner[j].p,edge[j].p,.452);
+      leaf(m,...root,dir,len,len*width,-(.297+.607*rand(j,seed))*r,.247*r,cols[j%3?1:0],cols[j%2?1:2]);
+      const out=mix(top.p,inner[j].p,.782);
+      leaf(m,...out,dir-.514,len*1.141,len*width,.182-.433*rand(seed,j),.39*r,cols[1],cols[j%3?2:1]);
+      if(j%2)leaf(m,...root,dir+.857,.774*len,len*width*.9,-.761*r,.095*r,cols[0],cols[1]);
+    }
+  }
+  function bloomSpur(m,p,a,scale,color,seed){
+    // 五瓣细薄、瓣缘微凹，花药向外翻开，树上的花与药用花畦区别开。
+    const c=Math.cos(a),s=Math.sin(a),u=.529+.37*rand(seed,1),v=Math.sqrt(1-u*u);
+    const at=(t,r,h)=>{
+      const x=Math.cos(t)*r,y=Math.sin(t)*r;
+      return [p[0]+scale*((v*x+u*h)*c-s*y),p[1]+scale*((v*x+u*h)*s+c*y),p[2]+Z*scale*(v*h-u*x)];
+    };
+    for(let j=0;j<5;j++){
+      const t=TAU*j/5+seed,mid=at(t,.614,.143);
+      const points=[p,at(t-.647,.71,.294),at(t-.244,1,.387),at(t,.904,.304),at(t+.306,1,.373),at(t+.635,.667,.268),p];
+      for(let k=0;k<6;k++)m.tri(mid,points[k],points[k+1],k===0||k===5?shade(color,.929):color,M.flat);
+      m.tri(at(t-.639,.228,.123),at(t+.639,.228,.123),at(t,.144,.408),'#f3bc52');
+    }
+  }
+  function branchSnow(m,pts,radii) {
+    for(let j=1;j<pts.length;j++){
+      const a=pts[j-1],b=pts[j],d=Math.atan2(b[1]-a[1],b[0]-a[0]);
+      const slice=(p,w)=>[-1,0,1].map(k=>radial(p,d+Math.PI/2,w*k*.648,(k?.76:1.53)*w*Z));
+      const lo=slice(a,radii[j-1]),hi=slice(b,radii[j]);
+      for(let k=0;k<2;k++)m.quad(lo[k],hi[k],hi[k+1],lo[k+1],k?'#ecf3fc':'#dae9f6',M.snow);
+    }
+  }
+  fixtures.fruit=(m,s,state,o)=>{
+    const {i}=s,spec=orchards[i],{bark,width}=spec,{trunk,limbs,buds}=skeleton(s);
+    const winter=o.snowy||o.season==='winter',spring=o.season==='spring',autumn=o.season==='autumn';
+    const colors=spec[o.season]||spec.summer;
+    patch(m,0,0,.046,1.594,1.41,winter?'#9b856d':'#916b46',s.pk);
+    for(let j=0;j<8;j++){
+      const a=j*2.4+i,p=radial(trunk[1],a,.275,.14),q=radial(p,a,.37,.014-.694),r=radial(q,a+.35,.761,-.671);
+      branch(m,[p,q,r],[.212,.121,.024],bark,6,j+1);
+      if(winter)branchSnow(m,[q,r],[.144,.045]);
+      if(!winter){
+        m.sway=.125;
+        rosette(m,radial(q,a,.414,-.505),5,.437,.587,j);
+        m.sway=0;
+      }
+    }
+    const radii=[.577,.455,.351,.332,.303,.236,.16,.121,.038];
+    branch(m,trunk,radii,bark,13,i+1);
+    if(!winter){
+      for(let j=0;j<(autumn?86:44);j++){
+        const a=j*2.4,d=.61+Math.sqrt(rand(s.pk,j))*(autumn?2.99:2.34);
+        const p=radial([0,0,.078],a,d);
+        leaf(m,...p,a+1.53,.099+.117*rand(j,3),.059,.02,.051,spring&&j%3?spec.blossom:colors[j%3]);
+      }
+    }
+    for(const {seed,a,wood,side,fork} of limbs){
+      const rs=[.217,.171,.111,.088,.057,.017];
+      branch(m,wood,rs,bark,8,seed);
+      branch(m,[wood[2],side],[.085,.019],bark,5,seed+5);
+      branch(m,[wood[1],fork],[.093,.021],bark,5,seed+9);
+      const sprays=[[wood[3],a,1.071],[side,a-1,.871],[wood[4],a+.73,1.17],[wood[5],a-.983,.825],[fork,a+.642,.816]];
+      if(winter){
+        branchSnow(m,wood.slice(1),rs.slice(1));
+        branchSnow(m,[wood[2],side],[.085,.019]);
+        branchSnow(m,[wood[1],fork],[.093,.021]);
+      }
+      for(const [k,[p,t,r]] of sprays.entries()){
+        const key=seed+18*k,h=rand(key,14);
+        const shoot=radial(p,t,.63+.173*h,.55+.662*h);
+        branch(m,[p,shoot],[.046,.012],bark,4,key);
+        if(winter&&h<.744)branchSnow(m,[p,shoot],[.047,.014]);
+        for(let f=0;f<2;f++){
+          const b=t+(f?1:-1)*.894,end=radial(mix(p,shoot,.489),b,.41,.521+h*.412);
+          beam(m,mix(p,shoot,.489),end,.027,bark,.008,M.bark,4);
+          if(winter){
+            beam(m,end,radial(end,b,.049,.102),.032,'#ae654c',.011,M.bark,4);
+          }else if(spring){
+            m.sway=.13;
+            bloomSpur(m,end,b,.146+.069*rand(key,f),spec.blossom,key+f);
+            bloomSpur(m,radial(end,b+.476,.118,-.114),b+.673,.119,spec.blossom,key+f+6);
+            m.sway=0;
+          }
         }
+        if(winter)continue;
+        m.sway=.137;
+        spray(m,p,t,r*(spring?.737:autumn?.934:1),colors,width,key,.884+.188*h);
+        if(spring)bloomSpur(m,shoot,t,.208,spec.blossom,key);
+        m.sway=0;
       }
-      m.ball(...sub, .913, 1.563, cols[(j + 1) % 2], M.leaf, 4, 7, .131, j + 9);
-      m.ball(X*.879, Y*.879, height + 1.876, r * .868, 1.894, cols[1 + j%2], M.leaf, 5, 7, .143, j + 11);
-      for (let k = 0; k < 12; k++) {
-        const angle = k * 2.4, x = Math.cos(angle), y = Math.sin(angle);
-        const dz = Math.sin(k * 1.73) * 1.71;
-        const radius = r * Math.sqrt(1 - (dz / 2.216) ** 2) * .89;
-        leaf(m, X + x * radius, Y + y * radius, height + dz, angle + .177,
-          .491, .194, -.244 + .278 * y, .267, cols[1], cols[2]);
-      }
-      m.sway = 0;
-    });
-    for (let j = 0; j < 7; j++) {
-      const t = j * 2.4, r = i === 1 ? .817 : 1.061 + .48 * rand(28, j);
-      m.ball(r * Math.cos(t), r * Math.sin(t), high - 1.832 + Math.sin(j * 4.8),
-        1.57, 2.396, cols[1 + j % 2], M.leaf, 5, 7, .146, s.pk + j);
     }
-    m.ball(.428, .116, high + .35, 1.317, i === 1 ? 2.881 : 1.899, cols[2], M.leaf, 5, 7, .19, 6);
+    if(!winter&&i!==2){
+      m.sway=.137;
+      for(let j=0;j<4;j++){
+        const p=radial(trunk.at(-1),j*2.4,.261+.231*j,-.768*j+.581);
+        spray(m,p,j*2.4,1.31-.087*j,colors,width,j+752,1.09);
+      }
+      m.sway=0;
+    }
+    for(const {stem,a,seed} of buds){
+      branch(m,stem,[.065,.041,.017],bark,5,seed);
+      if(winter)continue;
+      m.sway=.127;
+      for(let j=0;j<5;j++){
+        const p=mix(stem[1],stem[2],j*.249),length=.434+.201*rand(seed,j);
+        leaf(m,...p,a+(j%2?1:-1)*(j===4?.366:1.27),length,length*width,
+          -.34+.412*rand(j,seed),.267,colors[j%2],colors[1+(j%2)]);
+      }
+      m.sway=0;
+    }
   };
   // 由果蒂向下的一圈圈剖面，含苹果两端的凹口、梨肩和桃缝。果皮亮面随朝向转动。
   const fruitProfile = [
@@ -820,67 +1167,70 @@
     [[0,.739],[.542,.941],[.864,.664],[1,.153],[.923,-.432],[.596,-.797],[.253,-.978],[0,-1.238]]
   ];
   const skin = [
-    [[.689,.14,.146],[1,.393,.239]], [[.776,.506,.121],[1,.865,.412]],
-    [[.911,.32,.215],[1,.737,.478]], [[.396,.581,.218],[.743,.837,.315]]
+    [[.741,.125,.128],[1,.475,.276]], [[.825,.568,.168],[1,.918,.471]],
+    [[.976,.339,.374],[1,.839,.548]], [[.396,.581,.218],[.743,.837,.315]]
   ];
-  function pomes(m, x, y, z, i, stage, seed) {
-    const r = (stage === 2 ? .111 : .197) * (.826 + .341 * rand(seed, 47)), n = 10;
-    const profile = fruitProfile[i], [a, b] = skin[stage === 2 ? 3 : i];
-    const tilt = (rand(seed, 5) - .5) * .327, turn = seed * 2.33;
-    const rings = profile.map(([rad, up], j) => {
-      const prev = profile[Math.max(0, j-1)], next = profile[Math.min(j+1, profile.length-1)];
-      const h = prev[1] - next[1], slope = next[0] - prev[0], len = Math.hypot(h, slope);
-      return Array.from({length:n}, (_, k) => {
-        const t = TAU * k / n + turn, c = Math.cos(t), s = Math.sin(t);
-        const q = i === 2 && !k ? .864 : i === 0 ? .978 + .032 * Math.cos(t * 5) : 1;
-        const drop = up - profile[0][1], x0 = rad * q * c, y0 = rad * q * s;
-        const p = [x + (x0 + drop*tilt)*r, y + y0*r, z + (drop - tilt*x0)*r*Z];
-        const d = !rad ? [0,0,j===0?1:-1] : [c * h / len, s * h / len, slope / len];
-        const f = .49 + .341 * Math.cos(t - turn - .7) + .143 * up;
-        const rgb = a.map((lo, k) => lo + (b[k] - lo) * f);
-        return [p, d, rgb];
+  function pomes(m,x,y,z,i,stage,seed,autumn) {
+    const r=(stage===2?.121:.212)*(.872+.243*rand(seed,47)),n=i===2?22:18;
+    const profile=fruitProfile[i],[lo,hi]=skin[stage===2?3:i];
+    const tilt=(rand(seed,5)-.5)*.371,turn=seed*2.33,blush=rand(seed,34)*.16;
+    const rings=profile.map(([rad,up],j)=>{
+      const prev=profile[Math.max(0,j-1)],next=profile[Math.min(j+1,profile.length-1)];
+      const h=prev[1]-next[1],slope=next[0]-prev[0];
+      return Array.from({length:n},(_,k)=>{
+        const t=TAU*k/n+turn,c=Math.cos(t),s=Math.sin(t),wave=Math.cos(t-turn);
+        const seam=i===2?Math.max(0,wave)**24:0;
+        const q=i===2?1-.128*seam:i===0?.98+.046*Math.cos(t*5):1;
+        const drop=up-profile[0][1],u=rad*q*c,v=rad*q*s;
+        const p=[x+(u+drop*tilt)*r,y+v*r,z+(drop-tilt*u)*r*Z];
+        const norm=!rad?[0,0,j===0?1:-1]:unit(c*h+tilt*slope,s*h,slope-tilt*c*h);
+        const k0=.41+.314*Math.cos(t-turn-.7)+.17*up+blush;
+        const sun=Math.max(0,Math.cos(t-turn+1.4))**8;
+        const tint=shade(mix(lo,hi,Math.min(1,Math.max(.074,k0))),1-.143*seam);
+        const highlight=sun*(j===2?.31:j===3?.087:.017),bounce=.052*Math.max(0,-up);
+        const glossy=mix(tint,[1,.961,.804],highlight+bounce);
+        return {p,n:norm,c:glossy};
       });
     });
-    const face = (p, q, t) => m.triN(p[0], q[0], t[0], p[1], q[1], t[1], p[2], q[2], t[2], M.flat);
-    for (let j = 1; j < rings.length; j++) for (let k = 0; k < n; k++) {
-      const u = rings[j-1], v = rings[j], l = (k+1)%n;
-      if (j > 1) face(u[k], v[k], u[l]);
-      if (j < rings.length-1) face(u[l], v[k], v[l]);
+    for(let j=1;j<rings.length;j++)for(let k=0;k<n;k++){
+      const u=rings[j-1],v=rings[j],l=(k+1)%n;
+      if(j>1)face(m,u[k],v[k],u[l],M.flat);
+      if(j<rings.length-1)face(m,u[l],v[k],v[l],M.flat);
     }
-    leaf(m, x, y, z + .086, seed, r * 1.861, r * .679, .157, .197, '#619348', '#a7c15e');
-    leaf(m, x, y, z + .177, seed+2.5, r * 1.643, r * .579, .239, .163, LEAF, MOSS);
-  }
-  harvest.fruit = (m, s, state) => {
-    const stage = state?.stage || 0;
-    if (!stage) return;
-    spurs(s,(side,mid,tip)=>{
-      const p=[tip[0]+.113*side,tip[1]+.082,tip[2]-.349], seed=37*s.i+side*87;
-      m.sway=.127;
-      beam(m,tip,p,.022,NUT,.017,M.bark,4);
-      if (stage===1) daisy(m,...p,.257,['#ffe9cd','#fcfbdd','#f197ad'][s.i],seed,5);
-      else pomes(m,...p,s.i,stage,seed);
-    });
-    boughs(s, (j, a, d, z, r) => {
-      const count = stage === 1 ? 5 : 1 + (j + s.i * 3) % 3;
-      for (let k = 0; k < count; k++) {
-        const seed = 27 * s.i + j * 5 + k, side = k / Math.max(1, count - 1);
-        const t = a + (side - .5) * 1.57 + .246 * rand(seed, 39);
-        const x = Math.cos(a) * d + Math.cos(t) * r * .618, y = Math.sin(a) * d + Math.sin(t) * r * .618;
-        const origin = [x, y, z - .481], tip = [x + Math.cos(t)*.424, y + Math.sin(t)*.424,
-          z - .979 - 1.171 * rand(seed, 46)];
-        m.sway = .127;
-        beam(m, origin, tip, .048, NUT, .028, M.bark, 5);
-        leaf(m, ...tip, t+.5, .528, .206, .056, .221, '#4b8346', MOSS);
-        leaf(m, ...tip, t-1.2, .481, .179, -.124, .197, '#659243', SPRING);
-        const p = [tip[0]+.094*Math.cos(t), tip[1]+.094*Math.sin(t), tip[2]-.159-.334*rand(seed, 18)];
-        beam(m, tip, p, .023, '#785331', .016, M.bark, 4);
-        if (stage === 1) {
-          const col = ['#ffe9cd', '#fcfbdd', '#f197ad'][s.i];
-          daisy(m, ...p, .298, col, seed, 5);
-          daisy(m, tip[0], tip[1], tip[2] + .092, .201, col, seed+1, 5);
-        } else pomes(m, ...p, s.i, stage, seed);
+    // 梨皮的果点随弧面散落，苹果的萼片回卷到果脐，桃子保留尖端。
+    if(stage===3&&i===1)for(let j=0;j<32;j++){
+      const k=Math.floor(rand(seed,j)*n),row=2+j%5,col=j%3?'#ad7334':'#fff2b4';
+      const a=rings[row][k],b=rings[row][(k+1)%n],c=rings[row+1][k],q=mix(mix(a.p,b.p,.429),c.p,.241);
+      const d=q.map((v,i)=>v+a.n[i]*(i===2?.006:.003));
+      m.tri(mix(d,a.p,.123),mix(d,b.p,.096),mix(d,c.p,.117),col);
+    }
+    if(i!==2){
+      const bottom=rings.at(-1)[0].p;
+      for(let j=0;j<5;j++){
+        const a=turn+j*1.257;
+        m.tri(bottom,radial(bottom,a,.27*r,-.221*r*Z),radial(bottom,a+.536,.115*r,-.226*r*Z),NUT);
       }
-    });
+    }
+    const cols=autumn?orchards[i].autumn:orchards[i].summer;
+    leaf(m,x,y,z+.076,seed,r*1.732,r*.625,.176,.194,cols[1],cols[2]);
+  }
+  harvest.fruit=(m,s,state,o)=>{
+    const stage=state?.stage||0;
+    if(!stage)return;
+    const {buds}=skeleton(s);
+    m.sway=.127;
+    for(const {stem,a,seed} of buds){
+      const tip=stem[2],p=radial(tip,a,.093,-.262-.182*rand(seed,18));
+      beam(m,tip,p,.025,'#856039',.017,M.bark,5);
+      if(stage===1){
+        const {blossom}=orchards[s.i];
+        for(let j=0;j<4;j++){
+          const b=a+j*2.4,q=radial(p,b,j?.179:0,j?.088:-.056);
+          beam(m,p,q,.012,'#79834a',.009,M.leaf,4);
+          bloomSpur(m,q,b,j?.161:.224,blossom,seed+j);
+        }
+      }else pomes(m,...p,s.i,stage,seed,o.season==='autumn');
+    }
   };
   // 轻片逐个从树冠外侧飘落。不参与拾取，静止时不另外生成掉在地上的「果实」。
   motion.fruit = (m, s, state, o) => {
@@ -1297,7 +1647,7 @@
     }
   };
   // 菜园入口的花架是镂空拱门，净高大于站姿。攀藤沿两侧开花，留出看向畦间的视线。
-  function roseGate(m, snowy) {
+  function roseGate(m, snowy,season) {
     const w = 2.21;
     for (const s of [-1, 1]) {
       const x = w*s;
@@ -1314,7 +1664,12 @@
         const t = j/16, a = p(t);
         beam(m,a,p(t+1/16),.04,LEAF,.035,M.bark);
         if (!snowy || j%3 === 0) rosette(m,a,5,.379,.795,j,snowy?'#576e56':LEAF,snowy?'#94aba0':MOSS);
-        if (!snowy && j%3===1)daisy(m,...a,.219,j%2?'#dd746c':'#f9d2ac',j,7);
+        if(!snowy&&j%3===1){
+          const p=radial(a,s>0?.78:2.4,.141,.138);
+          beam(m,a,p,.034,LEAF,.024,M.leaf,5);
+          if(season==='autumn')m.ball(...p,.113,.303,'#c05032',M.flat,4,7);
+          else rose(m,p,j,s>0?.78:2.4);
+        }
       }
     }
     const arc = (u,y) => [w*Math.cos(Math.PI*u),y,9.24+2.344*Math.sin(Math.PI*u)];
@@ -1322,16 +1677,37 @@
       const f=i/14;
       beam(m,arc(f,-.624),arc(f,.625),.052,HONEY);
       if(i<14)for(const y of [-.43,.43])beam(m,arc(f,y),arc(f+1/14,y),.103,JADE,.103,M.plank,7);
-      const p=arc(f,.383),r=.307+.124*Math.cos(i*.831);
-      m.ball(...p,r*1.276,.688,snowy?'#799581':i%3?LEAF:MOSS,M.leaf,4,7,.14,i);
+      const p=arc(f,.383);
+      const turn=u=>{const q=arc(u,.387*Math.cos(u*23));q[2]+=.317*Math.sin(u*23);return q;};
+      if(i<14)beam(m,turn(f),turn(f+1/14),.054,'#64773d',.049,M.bark);
       if (snowy) {
-        m.ball(p[0],p[1],p[2]+.361,r*1.302,.541,'#dfeaf0',M.snow,4,7,.112,i);
+        for(const side of [-1,1]){
+          const q=arc(f,.43*side),thickness=u=>.171+.046*Math.cos(u*23);
+          if(i<14)branchSnow(m,[q,arc(f+1/14,.43*side)],[thickness(f),thickness(f+1/14)]);
+          for(let j=0;j<4;j++)leaf(m,...q,side*1.571+(j-1.5)*.727,.221+.213*rand(i,j),.124,
+            -.474-.654*rand(i+j,8),.158,'#576e56','#94aba0');
+          if((side+i)%3===0){
+            const hip=radial(q,side*1.571,.208,-.561);
+            beam(m,q,hip,.023,'#754733',.017,M.bark);
+            m.ball(...hip,.096,.299,'#b44731',M.flat,5,8);
+          }
+        }
         continue;
       }
       for(const side of [-1,1]){
-        const q=[p[0],.574*side,p[2]-.136];
-        rosette(m,q,4,.366,.783,i);
-        daisy(m,...q,i%2 ? .309 : .23,i%3?'#ef8c71':'#ffe6bf',.634,7,OCHRE,1.26);
+        const q=[p[0],.574*side,p[2]-.136-.213*rand(i,side)];
+        beam(m,turn(f),q,.036,LEAF,.019,M.leaf,4);
+        const fall=season==='autumn';
+        rosette(m,q,6,.558,.821,i,fall?'#81513b':'#437149',fall?'#c4873d':'#8ba944');
+        for(let j=0;j<3;j++)leaf(m,...q,i+j*2.419,.491,.183,-.57-.184*rand(i,j),.191,
+          fall?'#96552e':'#46683f',fall?'#bc7334':'#629347');
+        const flower=[q[0],side*.787,q[2]+.253];
+        beam(m,q,flower,.036,MOSS,.019,M.leaf,4);
+        if(fall){
+          for(let j=0;j<3;j++)m.ball(...radial(flower,j*2.4,.127,.078*j),.087,.259,'#d35731',M.flat,4,7);
+        }else if(season==='spring'||i%3===1){
+          bloomSpur(m,flower,side*Math.PI/2,.269+.089*rand(i,4),i%2?'#f9bd9d':'#ffdec6',i);
+        }else rose(m,flower,i,side*Math.PI/2+.425*Math.sin(i*2.4),.897);
       }
     }
   }
@@ -1347,11 +1723,49 @@
     m.cyl(.08,0,3.313,3.498,.154,.155,IRON,M.metal,8);
     m.stem([-.926,-.214,5.13],[-.926,.214,5.13],.112,.112,IRON,M.metal,8);
     m.disc(-.944,.294,4.607,.088,'v',OCHRE,M.metal,9);
-    // 木桶在出水口下，绷箍与桶板齐平。用真实水面材质接住水柱。
+    // 桶板内外共用口沿。水面在木缘下，铜管从桶底引水，不再把水画在封死的盖板上。
     const x=.435;
-    shell(m,x,0,[[.289,.498,NUT],[.439,.511,OAK,M.plank],[1.534,.652,IRON,M.metal],[1.767,.674,OAK,M.plank],[1.93,.678]],9);
-    m.cyl(x,0,.563,.693,.547,.571,IRON,M.metal,9,false);
-    m.cyl(x,0,1.914,1.931,.615,.621,snowy?'#c5dde5':'#75b8bf',snowy?M.snow:M.water,10);
+    const edge=(j,r,z)=>radial([x,0,z],j*TAU/18,r);
+    for(let j=0;j<18;j++){
+      const tint=shade(OAK,.914+.267*rand(j,23)),z=2.026+.073*rand(j,24);
+      const ring=(r,h,i=j)=>[edge(i,r,h),edge(i+1,r,h)];
+      const foot=ring(.508,.287),rim=ring(.678,z),inside=ring(.615,z),low=ring(.59,1.807);
+      m.quad(...foot,rim[1],rim[0],tint,M.plank);
+      m.quad(...rim,inside[1],inside[0],HONEY,M.plank);
+      m.quad(...inside,low[1],low[0],NUT,M.plank);
+      m.tri([x,0,1.929],edge(j,.615,1.929),edge(j+1,.615,1.929),snowy?'#84b4bf':'#518e90',M.water);
+      if(snowy&&j>3&&j<12)m.tri(edge(j,.627,1.962),edge(j+1,.627,1.962),edge(j+.37,.473,1.942),'#d6e6f1',M.pice);
+      if(j%3===2)beam(m,edge(j,.686,1.78),edge(j,.711,1.78),.029,COPPER,.026,M.metal,5);
+    }
+    for(const z of [.473,1.697]){
+      const r=.527+(z-.29)*.099;
+      m.cyl(x,0,z,z+.151,r,r+.014,IRON,M.metal,11,false);
+      m.cyl(x,0,z+.152,z+.183,r+.015,r+.016,COPPER,M.metal,11,false);
+    }
+    for(const side of [-1,1]){
+      const u=x+side*.657;
+      beam(m,[u-.042*side,0,1.66],[u+.094*side,0,1.66],.071,IRON,.067,M.metal,8);
+    }
+    for(let k=0;k<16;k++){
+      const handle=i=>[x+.722*Math.cos(i*Math.PI/16),-.201*Math.sin(i*Math.PI/16),1.661+1.596*Math.sin(i*Math.PI/16)];
+      beam(m,handle(k),handle(k+1),.024,IRON,.024,M.metal,5);
+      if(k>=6&&k<10)beam(m,handle(k),handle(k+1),.046,HONEY,.046,M.plank,7);
+    }
+    for(let j=0;j<4;j++){
+      const z=1.254+.46*j;
+      m.cyl(-.92,0,z,z+.058,.26,.262,shade(JADE,1.21),M.metal,10,false);
+    }
+    m.disc(-.921,.252,2.271,.128,'v',COPPER,M.metal,14);
+    m.disc(-.921,.261,2.271,.103,'v',BLUE,M.flat,12);
+    m.tri([-.947,.266,2.227],[-.896,.266,2.227],[-.917,.266,2.466],CREAM);
+    // 吸水管经鹅颈弯接至汇流沟，中间埋在供人过路的木桥下。
+    const elbow=[[x,-.46,.791],[x,-.869,.791],[x,-1.028,.639],[x+.081,-1.098,.384],
+      [x+.239,-1.102,.31],[3.311,-1.102,.31],[3.512,-1.296,.277],[3.52,-1.682,.252]];
+    for(let i=1;i<elbow.length;i++)beam(m,elbow[i-1],elbow[i],.097,i===5?JADE:COPPER,.098,M.metal,9);
+    for(const x of [.993,1.973,3.069]){
+      beam(m,[x,-1.106,.31],[x+.085,-1.106,.31],.12,IRON,.12,M.metal,9);
+      m.box(x-.089,-1.287,-.012,x+.176,-.913,.169,'#ab926a',M.stone);
+    }
     if (snowy) m.cyl(-.92,0,5.241,5.371,.212,.158,'#e4eff1',M.snow,8);
     beam(m,[1.195,-.441,.239],[1.508,.177,3.345],.053,OAK);
     for (const s of [-1,1])beam(m,[1.503,.148,3.234],[1.517,.175+s*.204,3.725],.029,IRON,.026,M.metal);
@@ -1371,6 +1785,8 @@
     for(const z of [.58,1.018,1.762])
       beam(m,pumpArm(f,z),pumpArm(f,z+.093),.093,COPPER,.093,M.metal,7);
     if(f<=0 || f>=1)return;
+    irrigationFlow(m,site,state,f);
+    m.pk(site.pk);
     const t=f*3, w=Math.sin((t-.28)*Math.PI)**2, r=.033+.071*w;
     beam(m,[.081,0,3.324],[.081,0,1.937],r,'#acede9',.047+w*.025,M.water,6);
     for(let i=0;i<8;i++) {
@@ -1382,18 +1798,71 @@
       m.cyl(.125+q*.203,0,z,z+.015,.084+.387*q,.066+.385*q,'#c6f6e7',M.water,12,false);
     }
   };
+  const sluiceX=16.8,sluiceY=18.259;
   function sluice(m,snowy) {
-    // 低矮进水沟，两列菜畦共用。每条交叉通道铺三块踏板，跨过水槽。
-    m.box(-.21,-.062,-.042,.21,10.1,.149,NUT,M.stone);
-    m.box(-.174,-.037,.151,.167,10.074,.174,snowy?'#bad5da':'#67a7a5',snowy?M.snow:M.water);
-    for(const x of [-.197,.197])m.box(x-.033,-.064,.083,x+.033,10.11,.249,'#bbb997',M.stone);
-    for(const y of [3.212,6.779,10.243]) for(let j=-1;j<=1;j++)
-      m.box(-.593,y+j*.302-.121,.113,.593,y+j*.302+.118,.357,j?OAK:HONEY,M.plank);
-    for (const side of [-1,1])for (let j=0;j<3;j++) {
-      const y=1.354+j*3.6;
-      beam(m,[side*.135,y,.203],[side*.733,y,.253],.082,BLUE,.083,M.metal,7);
-      m.cyl(.364*side,y,.237,.574,.046,.041,COPPER,M.metal,5);
-      m.cyl(.364*side,y,.573,.643,.114,.118,RED,M.metal,7);
+    // 从木桶到水渠再到每块畦各有一根出水管，三处过沟的脚桥盖住管槽。
+    const length=12.801;
+    m.box(-.238,-.062,-.061,.238,length,.134,'#785742',M.stone);
+    for(let j=0;j<26;j++){
+      const y=j*length/26,Y=(j+1)*length/26;
+      for(const side of [-1,1]){
+        const x=.202*side,k=rand(j,side);
+        m.box(x-.043,y,.071,x+.043,Y-.012,.237+k*.065,shade('#b7a986',.887+.216*k),M.stone);
+      }
+      const up=[0,0,1],a=[-.176,y,.163],b=[.176,y,.163],c=[.176,Y,.163],d=[-.176,Y,.163];
+      const mid=[0,(y+Y)*.5,.169],edge=snowy?'#9ab9c1':'#4e8983',core=snowy?'#bee0e9':'#75b9b1';
+      const rim=[a,b,c,d,a];
+      for(let i=0;i<4;i++)m.triN(mid,rim[i],rim[i+1],up,up,up,core,edge,edge,M.water);
+      if(j%3===0){
+        const x=j%2?.183:-.183;
+        m.tri([x,y,.268],[x+.036,y+.122,.278],[x-.03,y+.194,.284],snowy?'#ddeff3':'#829347',M.moss);
+      }
+    }
+    for(const y of [3.141,6.741,10.829])for(let j=-1;j<=1;j++){
+      const c=j?OAK:HONEY,b=y+j*.294;
+      m.box(-.593,b-.127,.124,.593,b+.127,.357,c,M.plank);
+      for(const x of [-.331,.331])m.cyl(x,b,.355,.384,.028,.028,IRON,M.metal,6);
+    }
+    m.box(-.247,-.114,-.037,.247,-.041,.269,'#a49677',M.stone);
+    m.box(-.247,length-.046,-.037,.247,length+.037,.267,'#a49677',M.stone);
+    for(const s of sites('garden')){
+      if(s.kind!=='plot')continue;
+      const y=s.v-sluiceY,side=s.i%2?1:-1;
+      beam(m,[side*.073,y,.152],[side*.471,y,.267],.087,BLUE,.079,M.metal,7);
+      beam(m,[side*.471,y,.267],[side*.679,y,.473],.079,BLUE,.074,M.metal,7);
+      beam(m,[side*.679,y,.473],[side*.747,y,.87],.074,BLUE,.071,M.metal,7);
+      beam(m,[side*.747,y,.87],[side*.956,y,.829],.078,COPPER,.065,M.metal,8);
+      m.cyl(.951*side,y,.733,.852,.069,.074,COPPER,M.metal,7);
+      m.cyl(.364*side,y,.196,.516,.054,.048,COPPER,M.metal,7);
+      m.cyl(.364*side,y,.516,.582,.108,.108,RED,M.metal,8);
+      m.cyl(.364*side,y,.582,.611,.044,.043,COPPER,M.metal,6);
+      m.box(.364*side-.082,y-.017,.601,.364*side+.083,y+.016,.621,CREAM);
+    }
+  }
+  function irrigationFlow(m,site,state,f){
+    // 分水阀只给本次实际能分到水的地块开。读进度，不在动画里扣水或修改作物。
+    const {fields=[],amount=0}=state||{};
+    if(!amount)return;
+    m.pk(0);
+    const x=sluiceX-site.u;
+    for(let j=0;j<11;j++){
+      const t=(f*1.77+j/11)%1;
+      if(t>2.3*f||t<3.14*(f-.701))continue;
+      const y=-1.585-12.457*t,k=.074+.036*Math.cos(j*2.4);
+      m.tri([x-k,y,.182],[x+k,y,.182],[x,y-.149,.205],'#c1eee2',M.water);
+    }
+    for(const {i} of fields.slice(0,amount)){
+      const s=plots.garden[i];
+      if(s?.kind!=='plot')continue;
+      const side=i%2?1:-1,y=s.v-site.v,offset=(site.v-s.v)/54;
+      if(f<=offset||f>=.977)continue;
+      const t=(f-offset)/(.977-offset),strength=Math.min(1,t*8,(1-t)*8);
+      const stream=u=>[x+side*(.951+.738*u),y,.752+.217*u-.544*u*u];
+      for(let j=0;j<4;j++)beam(m,stream(j/4),stream((j+1)/4),.041*strength,'#85d2ca',.035*strength,M.water,5);
+      for(let j=0;j<7;j++){
+        const r=(t*4+j/7)%1,p=radial(stream(1),j*2.4,r*.271,.071+.246*Math.sin(r*Math.PI));
+        m.tri(p,radial(p,j,.056,.013),radial(p,j+.935,.032,.091),'#caf6e7',M.water);
+      }
     }
   }
   function waterDrops(m,h,t) {
@@ -1414,9 +1883,9 @@
     }
   }
   landscape.garden = (m,h,o) => {
-    local(m,16.8,29.12,h(16.8,29.12),m=>roseGate(m,o.snowy));
+    local(m,16.8,29.12,h(16.8,29.12),m=>roseGate(m,o.snowy,o.season));
     wear(m,8.77,29.45,h(8.77,29.45),1.85,1.215,13,true);
-    local(m,16.8,18.259,h(16.8,18.259),m=>sluice(m,o.snowy));
+    local(m,sluiceX,sluiceY,h(sluiceX,sluiceY),m=>sluice(m,o.snowy));
     if (o.snowy) return;
     wear(m,13.28,32.547,h(13.28,32.547),2.112,1.214,16,true);
     border(m,h,10.421,28.294,3.865,.216,[CREAM,'#ce6853','#bc91cf'],13,17);
@@ -1438,12 +1907,12 @@
 
   function pickingLadder(m) {
     for(const x of [-.58,.58]) {
-      beam(m,[x,.439,-.026],[x,-.69,8.221],.084,HONEY,.071);
+      beam(m,[x,.439,-.026],[x,-.536,7.126],.084,HONEY,.071);
       beam(m,[x,-.519,-.027],[x,-.139,4.397],.063,OAK);
       m.cyl(x,.413,.021,.412,.109,.098,IRON,M.metal,6);
     }
     for(let j=0;j<7;j++) {
-      const z=.834+j*1.111, y=.439-z*.137;
+      const z=.834+j*.969, y=.439-z*.137;
       m.box(-.652,y-.111,z-.131,.652,y+.132,z+.046,OAK,M.plank,HONEY);
     }
     const y=.439-5.278*.137;
@@ -1551,7 +2020,48 @@
       for(const d of [-1,1])beam(m,[x,.157,low+.543],[x+d*.096,.235,low+.267],.029,tint,.034,M.cloth,4);
     }
   }
+  function stockTank(m,snowy){
+    // 椭圆镀锌饮水槽，细木垫脚承在泥地上。槽内水面有内衬围边，后侧接浮球阀。
+    const left=-.946,right=.949,R=.593,n=28;
+    const at=(j,r,z)=>{
+      const k=(j+n)%n,a=TAU*k/n-Math.PI/2;
+      const x=k<n/2?right:left;
+      return [x+Math.cos(a)*r,Math.sin(a)*r,z];
+    };
+    for(const x of [-.96,0,.96])m.box(x-.12,-.585,-.047,x+.12,.581,.238,NUT,M.plank);
+    const shell=[[.188,.486,'#405553'],[.317,.54,'#829990'],[.88,.571,'#6a867e'],
+      [.973,.589,'#91a398'],[1.093,.579,'#64827a'],[1.592,.607,'#526661'],
+      [1.659,.634,'#b1b6a4'],[1.783,.627,'#d4d0b7'],[1.827,.591,'#90a396'],
+      [1.768,.557,'#3d615b'],[1.261,.539,'#406961']];
+    for(let j=0;j<n;j++){
+      for(let k=0;k<shell.length-1;k++){
+        const [z,r,c]=shell[k],[Z,R]=shell[k+1];
+        m.quad(at(j,r,z),at(j+1,r,z),at(j+1,R,Z),at(j,R,Z),c,M.metal);
+      }
+      m.tri([0,0,1.531],at(j,.551,1.531),at(j+1,.551,1.531),snowy?'#9db4bd':'#468f8d',M.water);
+      if(snowy&&j%4)m.tri(at(j,.609,1.83),at(j+1,.609,1.83),at(j,.427,1.654),'#e6f0f6',M.snow);
+    }
+    for(const x of [-1.013,1.013]){
+      for(const s of [-1,1]){
+        m.box(x-.054,s*.595-.039,.371,x+.054,s*.595+.039,1.64,'#62726c',M.metal);
+        for(const z of [.498,1.426])m.disc(x,s*.636,z,.033,'v',CREAM,M.metal,6);
+      }
+    }
+    for(const [z,r,H] of [[-.058,.113,2.184],[.13,.156,.35],[1.427,.145,1.848],[2.087,.126,2.258]]){
+      m.cyl(-1.74,0,z,H,r,r,z<0?JADE:COPPER,M.metal,9);
+    }
+    beam(m,[-1.731,0,2.169],[-1.148,0,2.179],.103,JADE,.102,M.metal,9);
+    beam(m,[-1.14,0,2.202],[-1.128,0,1.943],.096,COPPER,.113,M.metal,8);
+    beam(m,[-1.123,0,2.011],[-.552,0,1.624],.026,IRON,.026,M.metal,6);
+    m.ball(-.551,0,1.582,.122,.291,'#dab966',M.metal,5,8);
+    for(let i=0;i<12;i++){
+      const p=[.46*Math.sin(i)+.536,.34*Math.cos(i),1.548];
+      m.tri(p,radial(p,i,.087,.023),radial(p,i+1,.046,.017),i%2?'#8ec7be':'#b9e1cf',M.water);
+    }
+  }
   landscape.pasture = (m,h,o) => {
+    local(m,14.51,23.678,h(14.51,23.678),m=>stockTank(m,o.snowy));
+    if(!o.snowy)wear(m,14.58,23.805,h(14.58,23.805),2.257,1.274,184,true);
     local(m,15.19,29.43,h(15.19,29.43),hayBales);
     local(m,12.88,32.18,h(12.88,32.18),dryingRail);
     // 草棚背后的横绳避开主路和牛群，用来辨认牧场边界。

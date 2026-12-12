@@ -6,7 +6,11 @@
     {name:'山海风光',icon:'peak',ids:['forest','jungle','meadow','savanna','desert','mountain','lake','beach','sea','snow','antarctic']},
     {name:'奇境探索',icon:'star',ids:['academy','cave','undergrove']}
   ];
+  if(PP.BROOK)groups[0].ids.push('brook');
+  if(PP.METRO3D)groups.push({name:'城市漫游',icon:'city',ids:['metro']});
   const stories={
+    metro:['街市 · 生产 · 物流','从海边的街市买一篮食材，追溯原料如何变成手里的东西。沿街走到澄湾公所接份委托，看这座港城怎样度过一天。'],
+    brook:['听瀑 · 户外垂钓','越过林间小径，瀑布在柳梢后分成两道。选好鱼饵，站上木栈桥，等浮漂真正沉下去再收竿。'],
     farm:['割麦 · 磨粉','搭上风的顺风车，去看麦浪。西边三片麦田收了麦，沿石径到风车下，把它磨成面粉。'],
     coffee:['摘果 · 日晒 · 脱壳','在云雾间采下熟透的红果，送上北坡的日晒床。摇下果壳，带生豆回家烘焙。品鉴屋里还有一堂拉花课。'],
     garden:['播种 · 浇水 · 收菜','在六块菜畦种下蔬果。用西侧的压水泵一起浇灌，去堆肥箱翻土，给下一茬养足地力。'],
@@ -28,6 +32,7 @@
     undergrove:['发光菌林 · 段木','在夜光菌和飞萤的微光下寻找倒木，学会在旧树干上培育蘑菇。']
   };
   const icons={
+    city:'M3 21V8L11 3V21M11 10H21V21M1 21H23M6 11H8M6 15H8M14 13H17M14 17H17',
     sprout:'M12 21v-9C6 13 3 10 3 5c6 0 9 3 9 7m0 3c0-7 4-11 10-12 0 6-3 11-10 12M6 21h12',
     peak:'M2 19l8-14 5 9 3-5 5 10ZM7 11l3 2 3-2',
     star:'M10 3q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9m9-2v6m-3-3h6m-3 13v4m-2-2h4',
@@ -41,6 +46,8 @@
   const svg=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`;
   const groupOf=id=>groups.findIndex(g=>g.ids.includes(id));
   function summary(id){
+    if(id==='metro')return '六处商铺与公共设施 · 滨海栈桥';
+    if(id==='brook')return '听瀑栈桥 · 柳荫石 · 枫叶滩';
     const C=PP.COUNTRY, sites=C.sites(id);
     const ready=verb=>sites.filter(s=>C.action(s).verb===verb).length;
     if(id==='coffee')return ready('cpick')+' 株可采 · '+C.action(sites.find(s=>s.kind==='coffeeBed')).text;
@@ -78,7 +85,8 @@
       $('article img').src=card(id);$('article img').alt=name(id)+'实景';
       $('figcaption').textContent=current===id?'正在这里':groups[group].name+'  /  '+String(groups[group].ids.indexOf(id)+1).padStart(2,'0');
       $('article strong').textContent=name(id);$('article p').textContent=stories[id][1];
-      $('article span').innerHTML=svg('sprout')+summary(id);
+      $('article span').innerHTML=svg(groups[group].icon)+summary(id);
+      $('footer [data-cmd=rand]').disabled=!groups[group].ids.some(k=>k!==id&&k!==current);
       $('footer [data-cmd=go]').disabled=current===id;
       $('footer [data-cmd=go]').innerHTML=(current===id?'所在地点':'直接前往 '+svg('arrow'));
       const b=list.querySelector('[aria-pressed=true]');
@@ -91,6 +99,11 @@
       root.querySelectorAll('nav button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===group)));
       list.innerHTML=ids.map(id=>`<button data-dest="${id}" title="${name(id)} · ${stories[id][0]}">
       <img alt="" src="${card(id)}"><span><b>${name(id)}</b><small>${stories[id][0]}</small></span><i>${svg('tick')}</i></button>`).join('');
+      if(ids[0]==='metro'){
+        const intro=['蔬果与鲜奶','面包和点心','种子与花苗','家居与手作','当日到港物资','城市服务与委托'];
+        list.insertAdjacentHTML('beforeend','<div class="rt-stop-title">选一站，步行到门内</div>'+PP.METRO3D.sites.map((p,i)=>
+          `<button class="rt-stop" data-stop="${p.pk}" aria-label="去${p.nm}"><em>0${i+1}</em><span><b>${p.nm}</b><small>${intro[i]}</small></span>${svg('arrow')}</button>`).join(''));
+      }
       list.scrollTop=0;
       mark(ids.includes(pick)?pick:ids[0],focus);
     }
@@ -99,8 +112,10 @@
       const b=e.target.closest('button');if(!b||b.disabled)return;
       if(b.dataset.group!=null){paint(+b.dataset.group);return;}
       if(b.dataset.dest){mark(b.dataset.dest);return;}
+      if(b.dataset.stop){finish(()=>go('metro',{address:Number(b.dataset.stop)}));return;}
       switch(b.dataset.cmd){
         case 'rand':{const choices=groups[group].ids.filter(k=>k!==pick&&k!==current);
+          if(!choices.length)return;
           mark(choices[Math.floor(Math.random()*choices.length)],true);break;}
         case 'go':finish(()=>go(pick));break;
         case 'home':finish(()=>go(null));break;
@@ -119,6 +134,7 @@
         e.preventDefault();buttons[(i+(e.shiftKey?buttons.length-1:1))%buttons.length].focus();return;
       }
       if((e.key==='Enter'&&(e.target===root||e.target.closest('[data-dest]')))||e.code==='KeyE'){
+        if(e.target.closest('[data-stop]')){if(e.code==='KeyE'&&!e.repeat)e.target.closest('[data-stop]').click();return;}
         e.preventDefault();if(!e.repeat)$('footer [data-cmd=go]').click();
       }
     });

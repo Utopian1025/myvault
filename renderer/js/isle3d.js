@@ -320,17 +320,19 @@
         float len=length(d);
         float fall=1.-smoothstep(.24,radius,len);
         float face=.32+.68*max(dot(n,d/max(len,.001)),0.);
-        vec3 rgb=lamp.w<0.?vec3(.18,.95,1.):vec3(1.,.638,.295);
+        // 负值依次为水下冷光、月白、桃花。每段低两单位仍表示光强。
+        vec3 rgb=lamp.w< -4.?vec3(1.,.435,.504):lamp.w< -2.?vec3(.536,.773,1.):lamp.w<0.?vec3(.18,.95,1.):vec3(1.,.638,.295);
+        float flux=lamp.w< -4.?-lamp.w-4.:lamp.w< -2.?-lamp.w-2.:abs(lamp.w);
         // 门灯和路灯只能沿无遮挡的方向照射。靠近灯罩的采样留出余量，
         // 避免把自己的灯框当实墙。手部也从场景灯取得近处反光。
         float wall=0.;
-        if(uVoxOn>.5 && len>.92 && fall>.0 && abs(lamp.w)>.23){
+        if(uVoxOn>.5 && len>.92 && fall>.0 && flux>.23){
           vec3 bias=.128*vec3(n.xy,n.z*2.45);
           vec3 origin=vW+bias, dp=lamp.xyz-origin;
           float a=vd(origin+dp*.225),b=vd(origin+dp*.477),c=vd(origin+dp*.711);
           wall=smoothstep(1.14,2.35,len)*smoothstep(.34,.92,max(a,max(b,c)));
         }
-        float energy=abs(lamp.w)*(1.-.91*wall);
+        float energy=flux*(1.-.91*wall);
         // 展开的室外灯罩向地面和周围工作台散射，最靠近灯芯仍保留颜色。
         float spread=wide?1.05+.57*uLit:1.;
         float diminish=wide?.119:.425;
@@ -825,7 +827,9 @@
     try {
       cv = document.createElement('canvas'); gl = cv.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
       if (!gl) throw new Error('no webgl2');
-      prog = mk(VS, FS); progS = mk(VSS, FSS);
+      // 21 盏手作灯与遗城、城堡灯可同时存在。最低限度的显卡保留既有 48 个槽位。
+      lampCapacity=gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)>=256?72:48;
+      prog = mk(VS, FS.replace('uLamp[48]', 'uLamp['+lampCapacity+']').replace('j<88;', 'j<'+(40+lampCapacity)+';')); progS = mk(VSS, FSS);
       shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SH, SH, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -995,9 +999,10 @@
   }
   // 只在灯位或房间布局变化时生成空间索引，开关和昼夜变化只更新灯光强度。
   let cellsTex=null,cellsLayout='';
-  const packedLamps=new Float32Array(48*4);
+  let lampCapacity=48;
+  const packedLamps=new Float32Array(72*4);
   function bindLightCells(u,o){
-    const rooms=(o.rlights||[]).slice(0,40),bulbs=(o.bulbs||[]).slice(0,48);
+    const rooms=(o.rlights||[]).slice(0,40),bulbs=(o.bulbs||[]).slice(0,lampCapacity);
     const layout=rooms.map(b=>b.a.join(',')+','+b.b.join(',')).join('|')+'#'+(o.wideLights?'wide':'local')+bulbs.map(b=>b[0]+','+b[1]+','+b[2]).join('|');
     gl.activeTexture(gl.TEXTURE2);
     if(!cellsTex){
@@ -1032,7 +1037,7 @@
     gl.uniform1i(u.uWideLight,o.wideLights?1:0);
     if(bulbs.length){
       bulbs.forEach((l,i)=>packedLamps.set(l,i*4));
-      gl.uniform4fv(u['uLamp[0]'],packedLamps);
+      gl.uniform4fv(u['uLamp[0]'],packedLamps,0,bulbs.length*4);
     }
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -1138,6 +1143,9 @@
       gl.uniform1f(u.uGP, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       for (const s of scenes) { if (!s || !s.transparent) continue; gl.bindVertexArray(s.vao); gl.drawElements(gl.TRIANGLES, s.transparent, gl.UNSIGNED_INT, 0); }
       gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(u.uGP, 0); }
+    if(o.fp&&!o.mode&&!o.pickAt&&!o.scissor&&!o.occ&&!o.cutPass&&(o.rain||o.flakes)){
+      PP.WEATHER3D?.draw(gl,scenes,o,mk,prog,ms||null,W,H,MU,MZ);
+    }
     /* 第一人称的手（0.33）：真正的 3D 模型，和场景同一套光照阴影；先清掉深度再画，贴着墙也不会戳进墙里 */
     if (o.vm && !o.pickAt && !o.mode) { gl.uniform1i(u.uHands,1); gl.clear(gl.DEPTH_BUFFER_BIT); if (u.uVoxOn) gl.uniform1f(u.uVoxOn, 0); gl.bindVertexArray(o.vm.vao); gl.drawArrays(gl.TRIANGLES, 0, o.vm.count); }
     gl.bindVertexArray(null);

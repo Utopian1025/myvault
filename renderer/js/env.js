@@ -251,6 +251,9 @@
     skyisle: { season: (s) => s, allow: ['clear', 'clear', 'partly', 'cloudy', 'drizzle', 'snow', 'windy', 'fog'], temp: (t) => t - 3 },
     undergrove: { season: (s) => s, allow: ['clear'], temp: () => 16 },
   };
+  CLIMATE.coffee=CLIMATE.jungle;
+  CLIMATE.antarctic=CLIMATE.snow;
+  CLIMATE.cave={...CLIMATE.undergrove,temp:()=>14};
   const atCache = {};
   function at(scene) {
     const e = get(), c = CLIMATE[scene];

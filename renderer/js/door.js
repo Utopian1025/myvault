@@ -19,9 +19,14 @@
     // 小岛上：不用电脑小门，直接从小屋里推门出来
     if (G.isle && PP.isle && PP.isle.doorX) { p.interrupt(true); p.held = false; p.airborne = false; p.inDoor = false; p.x = PP.isle.doorX(); p.y = G.ground; p.run('isleOut', PP.ACTIONS.isleOut); return; }
     p.interrupt(true); p.held = false; p.airborne = false;
+    const arrival=Symbol('door');
+    p.desktopArrival=arrival;
     p.x = U.clamp(x != null ? x : U.rand(G.W * 0.25, G.W * 0.75), 40, G.W - 40); p.y = G.ground;
     p.inDoor = true;
-    const go = () => p.run('emerge', PP.ACTIONS.emerge);
+    const go=()=>{
+      if(arrival!==p.desktopArrival||G.isle||!p.inDoor)return;
+      p.desktopArrival=null;p.run('emerge',PP.ACTIONS.emerge);
+    };
     if (delay) setTimeout(go, delay); else go();
   };
   // 宠物走回门里
@@ -144,6 +149,7 @@
 
   // 门洞（门后面的“电脑内部”）——画在宠物下面
   function renderBack(ctx) {
+    if(G.isle)return;
     for (const d of doors) {
       const g = geom(d), S = g.S, o = openness(d);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, G.W, G.ground); ctx.clip();
@@ -172,6 +178,7 @@
 
   // 门框 + 门板 —— 画在宠物上面（宠物站在门洞里时像是从里面走出来）
   function renderFront(ctx) {
+    if(G.isle)return;
     for (const d of doors) {
       const g = geom(d), S = g.S, o = openness(d);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, G.W, G.ground); ctx.clip();

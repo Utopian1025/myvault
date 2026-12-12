@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const context = vm.createContext({window:{}, console, performance});
-for (const name of ['isle3d', 'coffeeGarden3d', 'country3d', 'cottages', 'wildlands3d', 'dest3d']) vm.runInContext(fs.readFileSync(path.join(root, 'renderer/js/'+name+'.js'), 'utf8'), context);
+require('./load-landscapes.cjs')(context);
 const D = context.window.PP.DEST;
 const report = [];
 const ground = new Map();

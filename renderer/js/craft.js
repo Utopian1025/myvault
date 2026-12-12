@@ -18,12 +18,12 @@
     bait_corn: { kind: 'bait', name: '蜜玉米粒', icon: 'corn', pic: 1, desc: '鱼饵：玉米粒泡自己岛上的蜂蜜；鲤鱼、锦鲤闻着就来', bait: 'sweetcorn' },
     bait_leaf: { kind: 'bait', name: '菜叶团', icon: 'leaf', pic: 1, desc: '鱼饵：卷心菜叶揉团；草鱼吃', bait: 'leaf' },
     bait_lure: { kind: 'bait', name: '木头小拟饵', icon: 'fish', pic: 1, desc: '鱼饵：用柴刻、用草莓汁涂色的小木鱼；追小鱼的鳜鱼、虹鳟会扑；一个能用 8 次', bait: 'lure' },
-    jam: { kind: 'snack', name: '草莓果酱', icon: 'berry', xp: 70, aff: 3, hunger: 30, desc: '自己熬的果酱，+70 经验，好感涨' },
-    seeds: { kind: 'snack', name: '炒瓜子', icon: 'seed', xp: 18, aff: 1, hunger: 10, desc: '向日葵籽炒的，嗑着玩，+18 经验' },
-    dryflower: { kind: 'crop', name: '干花束', icon: 'flower', xp: 30, aff: 4, desc: '郁金香晾的干花，送给它好感大涨' },
-    starstone: { kind: 'crop', name: '陨石碎片', icon: 'star', sell: 60, aff: 2, xp: 10, desc: '流星雨那天落在岛上的小陨石，摸着还有点温，发着淡淡的光' },
-    treefruit: { kind: 'snack', name: '神树的果子', icon: 'apple', xp: 200, aff: 6, hunger: 40, thirst: 20, desc: '好几年才结一次的金色果子，甜得很：+200 经验，好感大涨' },
-    mushroom: { kind: 'snack', name: '蘑菇', icon: 'leaf', xp: 25, hunger: 20, desc: '秋雨后树根边长出来的，+25 经验' },
+    jam: { kind: 'snack', name: '草莓果酱', icon: 'berry', aff: 3, hunger: 30, desc: '自己熬的果酱，酸味里透着甜' },
+    seeds: { kind: 'snack', name: '炒瓜子', icon: 'seed', aff: 1, hunger: 10, desc: '向日葵籽炒的，嗑着玩' },
+    dryflower: { kind: 'crop', name: '干花束', icon: 'flower', aff: 4, desc: '郁金香晾的干花，送给它好感大涨' },
+    starstone: { kind: 'crop', name: '陨石碎片', icon: 'star', sell: 60, aff: 2, desc: '流星雨那天落在岛上的小陨石，摸着还有点温，发着淡淡的光' },
+    treefruit: { kind: 'snack', name: '神树的果子', icon: 'apple', aff: 6, hunger: 40, thirst: 20, desc: '好几年才结一次的金色果子，甜得很' },
+    mushroom: { kind: 'snack', name: '蘑菇', icon: 'leaf', hunger: 20, desc: '从树根或段木上收下的鲜菇' },
   };
   /* 配方：in 用掉什么（背包里的东西；fuel 是石炉的柴），out 得到什么，cd 冷却（分钟，堆肥里的蚯蚓要等它们再钻出来），t 做多久（秒） */
   const RECIPES = [
@@ -90,10 +90,12 @@
   function lack(r) { const e = E(), out = []; if (r.need && !(PP.CIV && PP.CIV.has(r.need))) return ['还不会「' + PP.CIV.KNOW[r.need].name + '」（去' + PP.CIV.KNOW[r.need].where.map(id=>PP.CIV.PLACE[id]||id).join('/') + '学）']; if (r.cond) { const c = r.cond(); if (c) out.push(c); } for (const k in r.in) { const n = r.in[k], have = k === 'fuel' ? fuelNow() : e.bag[k] || 0; if (have < n) out.push(nameOf(k) + (k === 'fuel' ? '' : ' ×' + (n - have))); } const cd = cdLeft(r); if (cd > 0) out.push(cd > 120 ? Math.ceil(cd / 60) + ' 小时后再来' : Math.ceil(cd) + ' 分钟后再来'); return out; }
   function cdLeft(r) { if (!r.cd) return 0; const t = (E().craftT || {})[r.id] || 0; return (t + r.cd * 60000 - Date.now()) / 60000; }
   function make(r) {
-    if ((r.where==='garden' && PP.isle?.dest()!=='garden') || lack(r).length) return false; const e = E(); if (r.act) { e.craftT = e.craftT || {}; if (r.cd) e.craftT[r.id] = Date.now(); const msg = r.act(); PP.save && PP.save.soon && PP.save.soon(); return msg || true; }
+    if ((r.where==='garden' && PP.isle?.dest()!=='garden') || lack(r).length) return false; const e = E(); if (r.act) { e.craftT = e.craftT || {}; if (r.cd) e.craftT[r.id] = Date.now(); const msg = r.act(); if(msg!==false)PP.journal?.note('work',{place:r.where||'castle',id:r.id,verb:'craft'}); PP.save && PP.save.soon && PP.save.soon(); return msg || true; }
     for (const k in r.in) { if (k === 'fuel') { if (e.fort) e.fort.fuel = Math.max(0, e.fort.fuel - r.in[k]); } else PP.econ.give(k, -r.in[k]); }
-    for (const k in r.out) { PP.econ.give(k, r.out[k]); if (k === 'bait_lure') e.lureUses = (e.lureUses || 0) + 8 * r.out[k]; }
+    for (const k in r.out) { PP.econ.give(k, r.out[k]); // 拟饵只在第一枚磨损时记录剩余次数，背包内未拆封的每枚都是八次。
+     }
     if (r.cd) { e.craftT = e.craftT || {}; e.craftT[r.id] = Date.now(); }
+    PP.journal?.note('work',{place:r.where||'castle',id:Object.keys(r.out)[0],verb:'craft'});
     PP.save && PP.save.soon && PP.save.soon(); return true;
   }
   const outText = (r) => r.act ? '' : Object.keys(r.out).map((k) => nameOf(k) + ' ×' + r.out[k]).join('、'), inText = (r) => r.act ? r.how : Object.keys(r.in).length ? Object.keys(r.in).map((k) => nameOf(k) + (k === 'fuel' ? ' ' + r.in[k] : ' ×' + r.in[k])).join(' + ') : '不用材料';

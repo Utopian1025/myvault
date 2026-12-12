@@ -11,7 +11,7 @@ runPlaytest(async page=>{
     E.farm=Array.from({length:6},(_,i)=>i===2?{crop:'tomato',t0:+t-60000,water:2}:null);
     E.fort=Object.assign(PP.isle.fort(),{egg:t.toDateString(),t:+t});
     E.isleDay={d:t.toDateString(),honey:1,fish:5};
-    E.starter={i:1,got:0};E.bag={s_carrot:1,s_berry:1};
+    E.bag={s_carrot:1,s_berry:1};
     PP.CIV.st().soil[2]=.63;PP.CIV.st().last[2]='pumpkin';
     delete E.country;
     PP.save.write();
@@ -114,8 +114,11 @@ runPlaytest(async page=>{
       begin(7110,'sow','s_carrot');
       f.keys.add('b');for(let i=0;i<18;i++)D.tick(1/30);f.keys.clear();
       stop(!f.work&&!e.farm[0]&&bag('s_carrot')===1,'走开后仍然扣了种子');
+      stop(!PP.journal.has('garden'),'仅到访或取消播种就有了生产记录');
       walk(7110);use(7110,'sow','s_carrot');eq(bag('s_carrot'),0,'种子扣量');
-      eq(e.starter.i,2,'新手种植任务');eq(e.farm[0].crop,'carrot','种下的作物');
+      const J=PP.journal,stamp=id=>J.read().atlas[id].stamp;
+      eq(stamp('garden').kind,'plant','播种经历');eq(stamp('garden').id,'s_carrot','种子记录');
+      eq(e.farm[0].crop,'carrot','种下的作物');
       const tank=V.st().water=160;
       for(let i=1;i<=3;i++){use(7110,'water');eq(e.farm[0].water,i,'浇水次数');}
       eq(V.st().water,tank-3*V.waterCost(),'实际用水');wait(7110);
@@ -176,19 +179,17 @@ runPlaytest(async page=>{
       const rest=C.state(q(7100)).left;window.testDate+=rest+100;
       eq(C.state(q(7100)).stage,3,'真实时间复种');
       await travel('orchard');
-      const today=()=>new Date().toDateString();
       const bagApple=bag('apple');
       for(const pk of [7120,7121,7122]){walk(pk);use(pk,'fruit');wait(pk);}
       eq(bag('apple'),bagApple+1,'苹果产量');eq(bag('peach'),2,'夏季桃产量');eq(bag('pear'),1,'梨产量');
       walk(7123);wait(7123);eq(bag('honeyjar'),0,'升级当日蜂蜜不能重复拿');
       window.testDate=+new Date(2026,6,12,5,59,0);eq(C.action(eggs).verb,'wait','次日清晨鸡还未下蛋');
-      e.quest={d:today(),list:[{k:'egg',n:2,got:0},{k:'honey',n:1,got:0},{k:'cook',n:1,got:0}]};
       use(7123,'hive');wait(7123);walk(7124);use(7124,'hive');wait(7124);
-      eq(bag('honeyjar'),2,'每日每箱蜂蜜');eq(PP.quest.list()[1].done,true,'蜂蜜委托');
+      eq(bag('honeyjar'),2,'每日每箱蜂蜜');eq(stamp('orchard').kind,'honey','采蜜记录');
       window.testDate=+new Date(2026,6,12,6,0,0);
       await travel('pasture');
       walk(7130);use(7130,'nest');wait(7130);
-      eq(bag('henegg'),2,'鸡蛋');eq(PP.quest.list()[0].done,true,'双蛋委托');
+      eq(bag('henegg'),2,'鸡蛋');eq(stamp('pasture').kind,'egg','拾蛋记录');
       walk(7131);use(7131,'feed');wait(7131);
       stop(!C.perform('pasture',q(7131),'milk'),'牛还没有吃完');
       window.testDate+=12550;
@@ -197,7 +198,9 @@ runPlaytest(async page=>{
       await travel(null);
       stop(L.cook('milkbread'),'面包烹饪失败');stop(!L.cook('milkbread'),'无料重复烹饪');
       stop(L.cook('fruitcup'),'果盏烹饪失败');eq(bag('d_fruitcup'),1,'果盏入包');eq(bag('d_milkbread'),1,'面包入包');
-      eq(bag('freshmilk')+bag('breadflour')+bag('pear'),0,'烹饪材料消耗');eq(bag('honeyjar'),1,'蜂蜜剩余');eq(PP.quest.todo(),3,'委托未完成');
+      eq(bag('freshmilk')+bag('breadflour')+bag('pear'),0,'烹饪材料消耗');eq(bag('honeyjar'),1,'蜂蜜剩余');
+      eq(J.read().rows.filter(x=>x.kind==='cook').length,2,'成功烹饪才入手记');
+      stop(!e.quest&&!e.starter,'重建了旧委托或新手关卡');
       L.craft(L.CRAFT.findIndex(r=>r.id==='beanie'));eq(bag('combedwool'),0,'编织耗材');stop(e.owned.beanie,'没有做出帽子');
       PP.save.write();
       return {visits,all,frames,now:Date.now(),raw:localStorage.getItem('pixelpets.save.v1')};
@@ -212,7 +215,7 @@ runPlaytest(async page=>{
       for(const s of [...C.sites('pasture'),...C.sites('orchard').filter(s=>s.kind==='hive')]){
         if(C.action(s).verb!=='wait')throw Error('重启后可重复领取 '+s.nm);
       }
-      return {farm:E.farm,country:E.country,quests:PP.quest.todo(),hat:E.owned.beanie,
+      return {farm:E.farm,country:E.country,places:PP.journal.places().sort(),journal:PP.journal.read(),hat:E.owned.beanie,
         recipes:[E.bag.d_fruitcup,E.bag.d_milkbread],bag:E.bag,soil:PP.CIV.st().soil[2]};
     });
     const before=JSON.parse(state.raw).econ;
@@ -222,8 +225,10 @@ runPlaytest(async page=>{
     // 旧档地力 .63，熟化咖啡渣 +.08，翻堆肥 +.35，重开后应保留两次变化。
     assert.equal(restored.soil,.63+.08+.35);
     assert.equal(restored.farm[1].water,3);
-    assert.deepEqual(restored.recipes,[1,1]);assert.equal(restored.hat,1);assert.equal(restored.quests,3);
+    assert.deepEqual(restored.recipes,[1,1]);assert.equal(restored.hat,1);
+    assert.deepEqual(restored.places,['farm','garden','orchard','pasture']);
+    assert.deepEqual(restored.journal,before.journal);
     assert.deepEqual(second.errors,[]);
-    return {reopened:true,visits:state.visits.length,inventoryCrops:state.all,actions:Object.keys(state.frames),quests:restored.quests};
+    return {reopened:true,visits:state.visits.length,inventoryCrops:state.all,actions:Object.keys(state.frames),places:restored.places};
   }finally{await second.p.close();}
 },{viewport,nativeGPU:process.env.DESKTOPIA_GPU==='1'}).catch(e=>{console.error(e);process.exitCode=1;});

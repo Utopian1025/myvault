@@ -53,7 +53,7 @@ async function capture(page){
   for(const id of ids) {
     if(!/^[a-z0-9_-]+$/i.test(id))throw Error('机位名不合法');
     const data=await page.evaluate(async id=>{
-      const [name,amount,extra]=id.split('-'),u=(Number(amount)||55)/100;
+      const [name,amount,extra,tint]=id.split('-'),u=Number.isFinite(Number(amount))?Number(amount)/100:.55;
       const II=PP.isle,dest=PP.DEST.LIST.includes(name)?name:null;
       if(PP.HORIZON&&!(await PP.HORIZON.prepare(dest).ready))throw Error('远景加载失败 '+name);
       if(dest!==II.dest())II.travel(dest);
@@ -66,8 +66,9 @@ async function capture(page){
       }
       Object.assign(fp,{swim:dive,under:dive,atPond:dive,camZ:null,eyeH:null,_cam:null,_camT:null,last:performance.now(),vz:0,air:false,fade:0,auto:null,aimT:-Infinity,glide:false,glideT:0,_hL:null,_hR:null});
       if(name==='glide'){fp.air=true;II.fpDebug.glide();if(!fp.glide)throw Error('无法启动滑翔');fp.glideT=performance.now()-800;}
-      const sp=PP.SPECIES[name]?name:PP.SPECIES[extra]?extra:'cat',coat=PP.SPR.PAL[sp]?.[amount]?amount:PP.SPECIES[sp].coats[0];
-      const q=window.action={ps:{t:name==='palm'?10.96:1.321,tap:name==='tap'?u:1,moving:dive},f:{_hlx:0,_hly:0,_hwk:0,swim:dive},p:PP.Pet.create(sp,coat,'试玩',{shiny:false})};
+      const sp=PP.SPECIES[name]?name:PP.SPECIES[extra]?extra:'cat',color=PP.SPECIES[name]?amount:tint;
+      const coat=PP.SPR.PAL[sp]?.[color]?color:PP.SPECIES[sp].coats[0];
+      const q=window.action={ps:{t:name==='palm'?10.96:1.321,tap:name==='tap'?u:1,moving:dive},f:{_hlx:0,_hly:0,_hwk:0,swim:dive},p:PP.Pet.create(sp,coat,'试玩',{shiny:coat==='shiny'})};
       if(name==='glide')q.ps.t=performance.now()/1000;
       if(name==='walk'||name==='run'){
         const run=name==='run';
@@ -83,7 +84,17 @@ async function capture(page){
         if(name==='pick'&&extra)q.f.work.record={farm:[{crop:extra}]};
         if(name==='rod'||name==='fish')q.f.fish={ph:name==='rod'?'wait':'reel',t0:1000};
       }
-      paint();paint();return {id,...window.lastPaw,png:getShot()};
+      if(name==='carry'||name==='sip'||name==='steam'||name==='art'){
+        const coffee={drink:'latte',roast:'medium',grind:'fine',art:'leaf',ice:false,sips:3};
+        if(name==='carry')q.f.cup=coffee;
+        else {
+          const dur=name==='sip'?1.75:name==='steam'?2.3:2.8;
+          Object.assign(q.ps,{kind:'use',dur,el:u*dur,t:2+u*dur});
+          q.f.work={verb:name,coffee};
+        }
+      }
+      if(name==='eat')q.p.fpFood=PP.econ.edible?.(tint)?tint:'d_milkbread';
+      paint();paint();return {id,coat,...window.lastPaw,png:getShot()};
     },id);
     fs.writeFileSync(path.join(out,id+'.png'),Buffer.from(data.png,'base64'));
     delete data.png;console.log(data);shots.push(data);

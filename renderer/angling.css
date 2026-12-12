@@ -1,0 +1,31 @@
+.orb-pop.seedpick.tidepick{--tide-ink:#143e43;box-sizing:border-box;width:min(393px,92vw);font:14px/1.4 system-ui,"Microsoft YaHei",sans-serif;padding:0;border-radius:20px;background:#fcfaf1;border:1px solid #c0ccc2;overflow:hidden;color:var(--tide-ink);box-shadow:0 12px 48px #092c363d}
+.tidepick .tide-title{position:relative;display:flex;align-items:center;justify-content:space-between;padding:16px 20px 14px;color:#fff9e9;background:radial-gradient(ellipse at 110% 120%,#e1c47a22 35%,transparent 36%),linear-gradient(117deg,#174549,#287875)}
+.tide-title small,.tide-title b{display:block;color:inherit}
+.tide-title small{opacity:.87;font-size:12px}
+.tide-title b{font-size:19px;font-weight:650;letter-spacing:.03em;margin-top:3px}
+.tidepick .tide-title button{font-size:18px;color:#e4f2ee;background:#ffffff24;border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;padding:0}
+.tidepick .tide-title button:hover{background:#ffffff47}
+.orb-pop.tidepick .sp-list{display:grid;grid-template-columns:1fr;max-height:min(52vh,370px);padding:10px;gap:6px;overflow-y:auto;overscroll-behavior:contain}
+.orb-pop .tidepick .sp,.orb-pop.tidepick button.sp{box-sizing:border-box;display:flex;flex-direction:row;align-items:center;gap:11px;justify-content:flex-start;padding:10px 12px;min-height:60px;height:auto;width:100%;color:#284544;text-align:left;background:#fffefb;border:1px solid #e5dfcf;border-radius:13px}
+.orb-pop.tidepick .sp.kfocus,.orb-pop.tidepick .sp:hover,.orb-pop.tidepick .sp:focus-visible{outline:none;background:#e4f3eb;border-color:#45857e;box-shadow:inset 0 0 0 1px #45857e}
+.tidepick .sp img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
+.orb-pop.tidepick .sp b,.orb-pop.tidepick .sp em{display:block;font-style:normal;text-align:left;width:auto;max-width:none;white-space:normal}
+.orb-pop.tidepick .sp b{font-size:14px}
+.orb-pop.tidepick .sp em{font-size:11.5px;color:#536861;margin-top:3px}
+.orb-pop.tidepick .sp small{margin-left:auto;color:#32736a;white-space:nowrap;font-size:12px}
+.orb-pop.tidepick .sp .kn{position:static;margin:0;flex:0 0 auto}
+.tide-note{font-size:12px;color:#496f6b;text-align:center;padding:4px 8px 14px}
+
+.orb-pop.seedpick.creek-box{max-width:calc(100vw - 26px);width:min(426px,94vw);max-height:calc(100dvh - 38px);display:flex;flex-direction:column;gap:0;overflow:auto;overscroll-behavior:contain}
+.creek-box .tide-title,.creek-box .creek-offer,.creek-ways{flex-shrink:0}
+.creek-box .creek-offer{display:flex;align-items:baseline;justify-content:space-between;padding:12px 17px 2px;gap:7px;font-size:12px;color:#48645d}
+.creek-offer strong{font-size:17px;font-family:Georgia,serif;color:#895324}
+.creek-box small i{display:block;text-align:right;color:#5d796b;font-size:11.5px;font-style:normal;margin-top:3px}
+.orb-pop.tidepick.creek-box .sp-list{min-height:116px;max-height:min(52dvh,320px);padding:9px 12px}
+.creek-box .sp[disabled]{opacity:.64;cursor:default}
+.creek-ways{border-top:1px solid #b0c2af70;margin:2px 13px 0;padding:10px 0 12px}
+.creek-ways small{font-size:12px;color:#47645e}
+.creek-ways div{display:flex;gap:6px;margin:8px 0}
+.orb-pop.tidepick .creek-ways button.sp{display:block;flex:1;min-height:32px;padding:7px 3px;text-align:center;color:#fcfae9;background:#22615c;border:1px solid #2b7064;border-radius:10px;font:600 13px/1.4 system-ui,"Microsoft YaHei",sans-serif}
+.orb-pop.tidepick .creek-ways button.sp:is(:hover,:focus-visible,.kfocus){outline:2px solid #529986;background:#174840}
+.creek-ways span.tide-note{display:block;font-size:12px;padding:0;min-height:18px}

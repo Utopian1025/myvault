@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const fs=require('node:fs'),path=require('node:path');
 const ctx={Math,console,Set,Map,Date,Float32Array,Uint16Array,Uint32Array,Uint8Array};
 ctx.window=ctx;vm.createContext(ctx);
-for(const mod of ['core','sprites','data','beasts','isle3d','fishdex','aqua3d','pets3dm','pet']){
+for(const mod of ['core','sprites','data','beasts','isle3d','atelier','../art/meshes/faunaAuricles','fishdex','aqua3d','pets3dm','pet']){
   if(mod==='pet')ctx.PP.G={isle:true,W:1000,ground:700,pets:[]};
   const source=fs.readFileSync(path.join(__dirname,'../renderer/js/'+mod+'.js'),'utf8');
   vm.runInContext(source.replace('PP.PET3DM = { put,','PP.PET3DM = { cache, tpl, poseOf, put,'),ctx,{filename:mod+'.js'});

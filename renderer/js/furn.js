@@ -1623,7 +1623,7 @@
 
 
   // ---------- 家具库：按房间分类，所有能进去的房间都能摆 ----------
-  const PICK0 = 256; // 家具独立使用 256–335，避免与吊篮、遗物、门及电灯重叠。
+  const PICK0 = 256; // 家具独立使用 256–383，避免与吊篮、遗物、门及电灯重叠。
   const CATS = [['living', '起居'], ['bedroom', '卧室'], ['kitchen', '厨房'], ['dining', '餐厅'], ['bath', '浴室'], ['study', '书房'], ['work', '工作间'], ['garden', '花草'], ['attic', '阁楼杂物'], ['common', '通用']];
   const CAT0 = { armchair: 'living', rocker0: 'living', flamp: 'living', cattree: 'living', yarn: 'living', cushions: 'living', rug0: 'common', stool: 'common', bed: 'bedroom', desk: 'study', trunk: 'attic', potplant: 'garden', rug: 'common', lamp: 'common', table: 'living', plant: 'garden', shelf: 'study', piano: 'living', rocker: 'living', sofa: 'common', petbed: 'bedroom', beanbag: 'living', gramophone: 'living' };
   for (const k in CAT0) if (D[k]) D[k].cat = CAT0[k];
@@ -1631,7 +1631,7 @@
   const LEGS = (t, w, d, h, col = DARK, r = 0.18) => t.posts([[-w / 2 + r, -d / 2 + r], [w / 2 - r, -d / 2 + r], [-w / 2 + r, d / 2 - r], [w / 2 - r, d / 2 - r]], 0, h, col, r);
   // 厨房
   nd('cupboard', 'kitchen', { name: '橱柜', w: 5, d: 2.4, use: 'rummage', build(t) { cabinetDoors(t, 5, 2.4, 6.41, JADE); } });
-  nd('coffeeBar','dining',{name:'晨雾咖啡柜',w:4.8,d:2.2,use:'coffee',act:'研磨、冲煮、品饮',build:t=>PP.COFFEE3D.build(t)});
+  nd('coffeeBar','dining',{name:'晨雾咖啡柜',w:4.8,d:2.38,use:'coffee',act:'研磨、冲煮、品饮',build:t=>PP.COFFEE3D.build(t)});
   nd('pantry', 'kitchen', { name: '碗碟柜', w: 4.6, d: 2, use: 'look', act: '数数碗碟', say: ["一、二、三……少了一个碗？", "碟子都擦得亮亮的"], build: dishShelf });
   nd('potrack', 'kitchen', { name: '挂锅架', w: 4, d: 1.4, use: 'look', act: '敲敲锅', say: ["当——当——", "这口锅最适合煮汤"], build: kitchenRack });
   nd('jars', 'kitchen', { name: '腌菜坛子', w: 3.4, d: 2.2, use: 'sniff', build: pantryJars });
@@ -1690,7 +1690,7 @@
 
   // 本来就有的家具 + 买了的家具里能摆进屋的
   const STARTER = ['armchair', 'rocker0', 'flamp', 'cattree', 'yarn', 'cushions', 'rug0', 'stool', 'bed', 'desk', 'trunk', 'potplant'];
-  function owned(e) { return Object.keys(D).filter((k) => !D[k].shop || (e.owned && e.owned[D[k].shop])); }
+  function owned(e) { return Object.keys(D).filter((k) => D[k].souvenir ? !!e.keepsakes?.[D[k].souvenir] && !e.layout?.some(it=>it.f===k) : !D[k].shop || (e.owned && e.owned[D[k].shop])); }
   // 第一次：照着原来固定的摆法摆好（老存档里选过的书桌 / 书架 / 钢琴…也照原样放）
   function defaultLayout(e) {
     const rm = e.room || {}, L = [];
@@ -1723,5 +1723,38 @@
     });
   }
   const setScale = (s) => { SC = s; };
-  PP.FURN = { D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 80 };
+  // 新居已有实测的圆屋布置。进入城堡时不必临时从两层旧屋试排几千个候选坐标。
+  const homePlan=[
+    ["flamp","living",5.058579881656806,27.251748251748253,0],
+    ["yarn","living",8,21,0],
+    ["cushions","living",7,24,0],
+    ["desk","bedroom",24.5,8.5,0],
+    ["potrack","kitchen",37.5,33.5,0],
+    ["rugrun","hall",24,40.5,0],
+    ["screen","hall",23,38.5,0],
+    ["toolwall","workshop",7,24,1],
+    ["vise","workshop",7,27.5,2],
+    ["parts","workshop",8.5,24,1],
+    ["anvil","workshop",5,25,2],
+    ["globe","library",37,33.5,1],
+    ["ladder","library",37,31.5,1],
+    ["easel","attic",37,33.5,0],
+    ["horse","attic",38,31,2],
+    ["crates","store",14.5,10.5,0],
+    ["towel","laundry",33,11.5,0],
+    ["hangplant","laundry",34.5,13,0],
+    ["rugsq","cockpit",13,35,0],
+    ["vase","hall",23,42.5,0],
+    ["vase","kitchen",36,35,0],
+    ["rocker0","living",8,26.5,2]
+  ];
+  function startHome(e){
+    if(e.layoutV||Object.keys(e.room||{}).length||
+      (e.layout&&JSON.stringify(e.layout)!==JSON.stringify(defaultLayout(e))))return false;
+    e.layout=homePlan.map(([f,room,u,v,r])=>({f,room,u,v,r}));
+    e.layoutV=10;
+    e.glassWalk=1;
+    return true;
+  }
+  PP.FURN = { startHome,D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 128 };
 })();

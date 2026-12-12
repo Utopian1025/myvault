@@ -244,13 +244,15 @@
   fx('dining', 143, lp('dining', -2.8, 0), 'dine', '餐桌：吃一份做好的菜', 'cook', [lb('dining', -0.4, 0, 1.3, 2.4)]);
   fx('library', 145, lp('library', 2.2, 0), 'dex', '书架：翻图鉴（植物、特产、钓鱼）', 'use', [lb('library', 3.93, .475, .61, 1.994)]);
   fx('library', 146, lp('library', 0.6, 2.0), 'read', '阅读椅：坐着看书', 'rest', [lb('library', 1.0, 3.2, 0.9, 0.9)]);
-  fx('bath', 144, lp('bath', -0.4, 0), 'bath', '浴缸：洗个泡泡澡（水是树冠里接的雨水）', 'use', [lb('bath', 2.4, 0, 1.6, 2.2)]);
+  fx('bath', 144, lp('bath', -.63, 0), 'bath', '浴缸：洗个泡泡澡（水是树冠里接的雨水）', 'use', [sq(lp('bath',2.33,0),1.93),sq(lp('bath',4.336,0),.16)]);
   fx('workshop', 147, lp('workshop', 2.8, 0), 'craft', '工作台：用材料做东西', 'use', [lb('workshop', 4.5, -0.45, 0.8, 2.15)]);
   fx('store', 148, lp('store', 2.6, 0.4), 'store', '储物柜：看看背包里的东西', 'use', [lb('store', 4.3, 0.4, 0.6, 1.1)]);
   fx('store', 152, lp('store', 2.0, -2.0), 'stoke', '石炉：添柴（全屋的热水和暖气都靠它）', 'use', [lb('store', 3.7, -2.4, 0.9, 1.0)]);
   fx('attic', 149, lp('attic', 1.6, 1.4), 'rummage', '旧木箱：翻一翻（说不定有小鱼干）', 'use', [lb('attic', 3.26, .803, .888, .668)]);
-  fx('cockpit', 151, lp('cockpit', 0.4, 0), 'helm', '舵轮：看看浮岛往哪飘', 'use', [lb('cockpit', 2.2, 0, 0.8, 1.2)]);
-  fx('cockpit', 158, lp('cockpit', 2.0, -2.0), 'tele', '望远镜：看看天上', 'use', [lb('cockpit', 2.367, -1.183, .285, .274)]);
+  const helmShift=.93;
+  fx('cockpit', 150, lp('cockpit',-1.52,1.52), 'chart', '海图桌：摊开旅行地图', 'use', [lb('cockpit',-1.52,2.93,1.16,.72)]);
+  fx('cockpit', 151, lp('cockpit', .253-helmShift, 0), 'helm', '舵轮：看看浮岛往哪飘', 'use', [lb('cockpit', 2.2-helmShift, 0, 0.8, 1.2)]);
+  fx('cockpit', 158, lp('cockpit', 1.81-helmShift, -2.47), 'tele', '望远镜：看看天上', 'use', [lb('cockpit', 2.367-helmShift, -1.641, .285, .274)]);
   fx('shed', 155, lp('shed', 0.5, 0), 'wood', '柴堆：抱一捆柴去地窖的石炉', 'use', [lb('shed', 2.5, 0, 1.2, 2.6)]);
   fx('green', 156, lp('green', 2.4, -2.4), 'drink', '温室的水桶：喝口水', 'water', [lb('green', 3.4, -2.8, 0.5, 0.5)]);
   fx('green', 157, lp('green', -1.38, -2.90), 'tend', '花架：照看花草', 'water', [lb('green', -1.36, -4.13, 1.55, 0.35)]);
@@ -285,6 +287,12 @@
     return {room:hut.id,u,v:cv,r:1};
   })();
   FIX.forEach((f) => { f.lv = roomLv(f.room); const fr = frameOf(f.room); f.F = fr; f.obL = f.ob; if (!fr) return; f.atL = f.at; f.at = toW(fr, ...f.at); f.ob = f.ob.flatMap((b) => rectObs(fr, null, b)); if (f.spot) { const w = toW(fr, f.spot.u, f.spot.v); f.spot = Object.assign({}, f.spot, { u: w[0], v: w[1] }); } });
+  // 旋转后的矩形外包框会封住蒸汽间与两间凸窗。行走使用实物截面，装修保留较宽的防叠放范围。
+  for(const f of FIX){
+    if(f.id===144)f.ob=[['c',...lp('bath',2.33,0),1.93],['c',...lp('bath',4.336,0),.154]];
+    if(f.id===151)f.ob=[-.47,0,.47].flatMap(t=>[-.94,-.52,0,.52,.94].map(y=>['c',...lp('cockpit',2.2+t-helmShift,y),.39]));
+    if(f.id===150)f.ob=[-.84,-.42,0,.42,.84].flatMap(t=>[-.39,0,.39].map(y=>['c',...lp('cockpit',-1.52+t,2.93+y),.44]));
+  }
   // obL 用于布置校验。预留站位和穿过花架的走道，不能把预留区当成实体障碍。
   for(const f of FIX)if(f.room==='green'){
     f.obL=[...f.obL,sq(f.at,.54)];
@@ -2042,7 +2050,9 @@
       leafClasp(m,(y,z,d)=>P(2.332-d,y,z),.8,1.854,.087,.229,0,0,HOME.dark);
       m.pk(0);
     });
-    pod('cockpit',({B,CY,P,pad})=>{
+    pod('cockpit',({CY,P:point,pad:padDesk})=>{
+      const P=(x,y,z)=>point(x-helmShift,y,z);
+      const pad=(...args)=>upholstered(m,P,...args);
       m.pk(151);
       pad(1.462,-1.17,2.937,1.17,.12,.623,HOME.dark,M.plank);
       pad(1.927,-.61,2.621,.61,.624,5.077,HOME.wood,M.plank);
@@ -2067,9 +2077,10 @@
       m.disc(...P(1.578,0,5.11),.166,'u',HOME.copper,M.metal,12);
       m.pk(0);
       // 折起海图的一角，等深线围绕树岛；不在桌面下另插一只悬空三脚架。
-      pad(-1.6,-1.4,.6,1.4,2.49,2.916,HOME.wood,M.plank);
-      for(const f of [-1.4,.4]) for(const y of [-1.2,1.2])CY(f,y,0,2.538,.079,.124,HOME.dark,M.plank,6);
-      const map=(f,s,h=0)=>P(f-.47,s,2.931+h);
+      m.pk(150);
+      padDesk(-2.68,2.21,-.36,3.65,2.49,2.916,HOME.wood,M.plank);
+      for(const f of [-2.51,-.53]) for(const y of [2.37,3.49])CY(f,y,0,2.538,.079,.124,HOME.dark,M.plank,6);
+      const map=(f,s,h=0)=>point(-1.52+s*.92,2.93-.707*f,2.931+h);
       m.quad(map(-.846,-1.067),map(.846,-1.067),map(.846,1.067),map(-.846,1.067),'#c8d6cb',M.cloth);
       const coast=(t,r)=>map(Math.cos(t)*r*(.985+.15*Math.sin(3*t)),Math.sin(t)*r*(1.214+.14*Math.sin(5*t)),.018);
       for(let j=0;j<18;j++){
@@ -2080,11 +2091,12 @@
       for(const s of [-1,1])m.stem(map(-.884,1.074*s,.094),map(.884,1.074*s,.094),.075,.075,HOME.ivory,M.cloth,7);
       m.pk(158);
       // 固定望远镜收在舵台侧面，三脚架让出左边小画室的门道。
-      const mount=P(2.361,-1.187,4.785);
+      const tripod=(x,y,z)=>P(x,y-.458,z);
+      const mount=tripod(2.361,-1.187,4.785);
       for(const [f,y] of [[2.126,-1.216],[2.471,-1.417],[2.531,-.994]]){
-        m.stem(P(f,y,.053),mount,.054,.035,HOME.dark,M.plank,6);
+        m.stem(tripod(f,y,.053),mount,.054,.035,HOME.dark,M.plank,6);
       }
-      const scope=t=>P(2.361+t*.597,-1.187+t*.095,4.955+t*.686);
+      const scope=t=>tripod(2.361+t*.597,-1.187+t*.095,4.955+t*.686);
       m.stem(scope(-.563),scope(.886),.083,.133,HOME.copper,M.metal,9);
       for(const [t,r] of [[-.61,.093],[-.06,.133],[.408,.138],[.845,.156]]){
         m.stem(scope(t),scope(t+.119),r,r,HOME.oxide,M.metal,8);
@@ -3426,10 +3438,10 @@
     const space=aquaSpace(collision);
     const spring = PP.ECO && PP.ECO.seasonOf(new Date().getMonth()) === 'spring', key = (D.pool ? D.pool().map(([f]) => f.id + (PP.ECO ? Math.round(PP.ECO.fishK(f.id) * 5) : '')).join(',') : '') + '|' + CITY.HOMES.length + (spring ? 's' : '');
     if (aquaKey !== key) { aquaKey = key; const live = new Set(D.pool ? D.pool().map(([f]) => f.id) : []), R = []; let k = 0;
-      for (const f of D.FISH) { const sh = f.look[4]; if (sh === 'b' || sh === 'o') continue; if (f.rare >= 3 && !live.has(f.id)) continue; const n = sh === 'c' ? 0 : Math.round(([0, 4, 2, 1, 1][f.rare] + (f.id === 'minnow' || f.id === 'medaka' ? 5 : 0)) * (PP.ECO ? 0.35 + 0.9 * PP.ECO.fishK(f.id) : 1)), /* 水里这种鱼多不多（PP.ECO 的种群） */ len = U.clamp(((f.size[0] + f.size[1]) / 2) / 22, 0.28, 2.4);
+      for (const f of D.FISH) { if(f.waters)continue; const sh = f.look[4]; if (sh === 'b' || sh === 'o') continue; if (f.rare >= 3 && !live.has(f.id)) continue; const n = sh === 'c' ? 0 : Math.round(([0, 4, 2, 1, 1][f.rare] + (f.id === 'minnow' || f.id === 'medaka' ? 5 : 0)) * (PP.ECO ? 0.35 + 0.9 * PP.ECO.fishK(f.id) : 1)), /* 水里这种鱼多不多（PP.ECO 的种群） */ len = U.clamp(((f.size[0] + f.size[1]) / 2) / 22, 0.28, 2.4);
         for (let i = 0; i < n; i++, k++) { const school = f.id === 'minnow' || f.id === 'medaka', a = H(k, 901) * 6.2832, r = 9 + H(k, 902) * 14, hi = len > 1 ? 1 : 0;
           R.push({ id: f.id, len, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: school ? 3 + H(k, 903) * 2 : 2.5 + H(k, 904) * (hi ? 7 : 4), z: hi ? -11 + H(k, 905) * 7 : CITY.FLOOR + 1.5 + H(k, 906) * 9, sp: (0.25 + H(k, 907) * 0.25) * (H(k, 908) < 0.5 ? 1 : -1) / Math.max(1, len * 0.6), ph: H(k, 909) * 6.28, school: school ? 6 : 0, eel: f.look[4] === 'e' }); } }
-      const smalls = D.FISH.filter((f) => f.rare <= 2 && f.size[1] <= 16 && f.look[4] !== 'c' && f.look[4] !== 'b').map((f) => f.id);
+      const smalls = D.FISH.filter((f) => !f.waters && f.rare <= 2 && f.size[1] <= 16 && f.look[4] !== 'c' && f.look[4] !== 'b').map((f) => f.id);
       for (const h of CITY.HOMES) R.push({ home: h, id: h.kind === 'fish' ? smalls[Math.floor(H(h.sd, 3) * smalls.length)] : h.kind === 'loach' ? 'loach' : h.kind, len: h.kind === 'fish' ? 0.5 : h.kind === 'turtle' ? 1.3 : h.kind === 'loach' ? 0.7 : h.kind === 'crab' ? 0.7 : h.kind === 'snail' ? 0.32 : h.kind === 'jelly' ? 0.9 : 0.6 });
       for (let i = 0; i < 10; i++) { const a = H(i, 920) * 6.2832, r = 10 + H(i, 921) * 13, u = CITY.CEN[0] + Math.cos(a) * r, v = CITY.CEN[1] + Math.sin(a) * r; if (!CITY.inBasin(u, v, 2)) continue; R.push({ fixed: [u, v, CITY.groundZ(u, v) + 0.05], id: 'mussel', len: 0.5, yaw: a }); if (i % 2 === 0) R.push({ id: 'bitterling', len: 0.28, cu: u, cv: v, rad: 0.8, z: CITY.groundZ(u, v) + 0.6, sp: 0.9, ph: i, school: 4 }); } // 河蚌和绕着它产卵的鳑鲏
       if (spring) for (let i = 0; i < 5; i++) { const a = H(i, 960) * 6.28, r = 12 + H(i, 961) * 10; R.push({ id: ['crucian', 'carp', 'grass', 'crucian', 'minnow'][i], len: 0.14, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: 1.2, z: CITY.FLOOR + 2 + H(i, 962) * 3, sp: 0.9, ph: i * 2, school: 12 }); } // 春天产卵后的一群群小鱼苗
