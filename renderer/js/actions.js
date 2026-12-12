@@ -814,10 +814,15 @@
     let t = 0;
     while (G.user.typing && t < 120) {
       yield 0.5; t += 0.5;
+      if (G.save.settings.mode === 'mini' && !G.isle) {
+        if (Date.now() - p.lastBeat > 850) break;
+        continue;
+      }
       if (typing && Math.random() < 0.3) PP.fx({ kind: 'text', text: U.pick(['哒', '嗒', '咔']), x: p.x + U.rand(-14, 14), y: p.y - 20 * G.S, vy: -20, life: 0.6, style: { size: 10, shadow: false } });
       if (typing && Math.random() < 0.05) { p.setExpr('closed', 'w', 0.4); }
     }
-    p.anim = 'idle'; p.eyes = 'open';
+    p.anim = 'idle'; p.eyes = 'open'; p.purr = 0;
+    if (G.save.settings.mode === 'mini' && !G.isle) return;
     if (typing && Math.random() < 0.4) p.say(U.pick(['今天也辛苦了', '我也写完了！', '（伸懒腰）']));
   };
   // 偶尔自己踩奶（舒服的时候）

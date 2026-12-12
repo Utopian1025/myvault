@@ -79,7 +79,7 @@
 
 
   // ---------- 家具库：按房间分类，所有能进去的房间都能摆 ----------
-  const PICK0 = 170; // 点选编号：170 起（浮岛里的固定陈设用到 168）
+  const PICK0 = 256; // 家具独立使用 256–335，避免与吊篮、遗物、门及电灯重叠。
   const CATS = [['living', '起居'], ['bedroom', '卧室'], ['kitchen', '厨房'], ['dining', '餐厅'], ['bath', '浴室'], ['study', '书房'], ['work', '工作间'], ['garden', '花草'], ['attic', '阁楼杂物'], ['common', '通用']];
   const CAT0 = { armchair: 'living', rocker0: 'living', flamp: 'living', cattree: 'living', yarn: 'living', cushions: 'living', rug0: 'common', stool: 'common', bed: 'bedroom', desk: 'study', trunk: 'attic', potplant: 'garden', rug: 'common', lamp: 'common', table: 'living', plant: 'garden', shelf: 'study', piano: 'living', rocker: 'living', sofa: 'living', petbed: 'bedroom', beanbag: 'living', gramophone: 'living' };
   for (const k in CAT0) if (D[k]) D[k].cat = CAT0[k];

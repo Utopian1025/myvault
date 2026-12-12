@@ -10,7 +10,7 @@
   const circ = { pet: null, ang: null, total: 0, t: 0 };
   let interactive = null;
   const vel = [];
-  let konami = [];
+  let konami = 0, lastLocalBeat = -Infinity, lastDesktopBeat = -Infinity;
   const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
 
   let barK = null, barSince = 0;
@@ -336,19 +336,33 @@
     window.addEventListener('blur', () => { if (dragPet) { dragPet.drop(0, 0); dragPet = null; } press = null; });
     window.addEventListener('keydown', (e) => {
       markActive();
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.target?.isContentEditable || e.target?.closest?.('input,textarea,select,[role="textbox"]')) return;
       G.user.lastKey = Date.now();
       if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); }
-      if (!api && PP.F) PP.F.onKey();
-      konami.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-      konami = konami.slice(-10);
-      if (konami.join(',') === KONAMI.join(',')) { konami = []; PP.events.konami(); }
+      const letter = e.isTrusted && document.hasFocus() && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey &&
+        !e.shiftKey && /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : '';
+      if (PP.F && (!api || letter)) {
+        lastLocalBeat = performance.now();
+        if (api && lastLocalBeat-lastDesktopBeat < 40) PP.F.labelBeat(letter);
+        else PP.F.onKey(letter);
+      }
+      // 仅追踪彩蛋匹配进度，不保留此前的输入字符。
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (key === KONAMI[konami]) konami++;
+      else konami = key === 'ArrowUp' ? (konami === 2 ? 2 : 1) : 0;
+      if (konami === KONAMI.length) { konami = 0; PP.events.konami(); }
       if (e.key === 'Escape') { PP.ui.closeAll(); PP.exitFull && PP.exitFull(); if (G.editing) PP.scene.edit(false); }
     });
     // 桌面版：主进程转发全局鼠标位置、系统空闲时间（推测是否在打字）
     if (api) {
       api.onCursor((pt) => { if (!press && !dragPet) onMove(pt.x, pt.y); });
-      if (api.onKey) api.onKey(() => { markActive(); G.user.lastKey = Date.now(); if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); } PP.F && PP.F.onKey(); });
+      if (api.onKey) api.onKey(() => {
+        lastDesktopBeat = performance.now();
+        if (lastDesktopBeat-lastLocalBeat < 40) return;
+        markActive(); G.user.lastKey = Date.now();
+        if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); }
+        PP.F && PP.F.onKey();
+      });
       if (api.onWheel) api.onWheel((dy) => { markActive(); PP.F && PP.F.onWheel(dy); });
       api.onIdle((sec) => {
         const now = Date.now();

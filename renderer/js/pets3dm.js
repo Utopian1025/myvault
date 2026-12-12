@@ -7,8 +7,21 @@
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
   const MAT = () => PP.g3.MAT;
-  function T() { return { P: [], N: [], C: [], M: [] }; }
-  function push(t, a, b, c, na, nb, nc, ca, cb, cc, m) { t.P.push(a, b, c); t.N.push(na, nb, nc); t.C.push(ca, cb, cc); t.M.push(m); }
+  function T() { return { P: [], N: [], C: [], M: [], I: [], ids: new Map() }; }
+  // 只复用生成器明确共享的位置；薄翼两面的法线相反，不能合并。
+  function vertex(t, p, n, c) {
+    const i = t.ids.get(p);
+    if (i !== undefined && t.N[i] === n) {
+      const v = t.C[i];
+      if (v === c || (v[0] === c[0] && v[1] === c[1] && v[2] === c[2])) return i;
+    }
+    const id = t.P.length;
+    t.ids.set(p,id); t.P.push(p); t.N.push(n); t.C.push(c);
+    return id;
+  }
+  function push(t, a, b, c, na, nb, nc, ca, cb, cc, m) {
+    t.I.push(vertex(t,a,na,ca),vertex(t,b,nb,cb),vertex(t,c,nc,cc)); t.M.push(m);
+  }
   /* 椭球（可以绕 y 轴转一个角 pitch，可以按方向上色）；rot 可选 */
   function ell(t, c, r, cf, m, la = 8, lo = 14, pitch = 0, yaw = 0) {
     const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw), R = (v) => { const x1 = v[0] * cp - v[2] * sp, z1 = v[0] * sp + v[2] * cp; return [x1 * cy - v[1] * sy, x1 * sy + v[1] * cy, z1]; };
@@ -254,20 +267,20 @@
         ell(t,[.182*Math.cos(a),.182*Math.sin(a),.82],[.036,.036,.029],()=>mix(light,coral,.44),m,5,7);
       }
     }
-    const vertices=new Set(t.P); // 相邻三角形共享顶点，只能变换一次。
+    const vertices=t.ids.keys(); // 同位置的双面顶点也只能变换一次。
     if(f.sleep&&(plan==='round'||plan==='bird')){const k=plan==='bird'?.64:.72;for(const q of vertices)q[2]*=k;for(let i=0;i<t.N.length;i++)t.N[i]=nrm([t.N[i][0],t.N[i][1],t.N[i][2]/k]);}
-    let floor=0;for(const q of vertices)floor=Math.min(floor,q[2]);if(floor<0)for(const q of vertices)q[2]-=floor;
+    let floor=0;for(const q of t.ids.keys())floor=Math.min(floor,q[2]);if(floor<0)for(const q of t.ids.keys())q[2]-=floor;
   };
   function tpl(p) {
     const sp=spec(p.d.species),P=Object.assign({base:'#c49a76',dark:'#6d5144',light:'#eee0cd'},p.pal),po=poseOf(p),kind=p.d.species+'|'+(sp.plan||'quad'),key=kind+'|'+JSON.stringify(P)+'|'+po.key;
     if(sp.aqua)return null;
-    const hit=cache.get(key);if(hit)return hit;
+    const hit=cache.get(key);if(hit){cache.delete(key);cache.set(key,hit);return hit;}
     if(cache.size>=96)cache.delete(cache.keys().next().value);
     const t=T();buildModel(t,sp,P,po.f);
     // 所有动作沿用站立时的尺寸，躺下不会被放大，走路不会一高一矮。
     if(!heights.has(kind)){const neutral=T();buildModel(neutral,sp,Object.assign({},P,{antler:'#ecdcb8',humps:2,mane:'#a8582a'}),{phase:0,tt:0});let zmax=.3;for(const q of neutral.P)zmax=Math.max(zmax,q[2]);heights.set(kind,zmax);}
     // 缓存压成连续数组，避免每个动作帧保留成千上万个小数组。
-    const packed={P:new Float32Array(t.P.length*3),N:new Float32Array(t.N.length*3),C:new Float32Array(t.C.length*3),M:new Uint8Array(t.M)};
+    const packed={P:new Float32Array(t.P.length*3),N:new Float32Array(t.N.length*3),C:new Float32Array(t.C.length*3),M:new Uint8Array(t.M),I:t.P.length<=65536?new Uint16Array(t.I):new Uint32Array(t.I)};
     for(let i=0;i<t.P.length;i++){packed.P.set(t.P[i],i*3);packed.N.set(t.N[i],i*3);packed.C.set(t.C[i],i*3);}
     const result={t:packed,zmax:heights.get(kind)};cache.set(key,result);return result;
   }
@@ -275,8 +288,17 @@
   const ZK = 2.83 / 1.155;
   function put(m, p, u, v, z, yaw, height) {
     const sp = spec(p.d.species); if (sp.aqua) { if (PP.AQUA) PP.AQUA.put(m, sp.aqua, u, v, z, yaw, height * 0.22, { lod: 1, wag: 0.15, phase: (p.t || 0) * 8 }); return; }
-    const T0 = tpl(p); if (!T0) return; const s = (height / ZK) / T0.zmax, cy = Math.cos(yaw), sy = Math.sin(yaw), pk = 32 * (m.pick || 0), t = T0.t, n = t.P.length / 3;
-    for (let i = 0; i < n; i++) { const j=i*3,q=t.P,nn=t.N,c=t.C; m.p.push(u+(q[j]*cy-q[j+1]*sy)*s,v+(q[j]*sy+q[j+1]*cy)*s,z+q[j+2]*s*ZK); m.n.push(nn[j]*cy-nn[j+1]*sy,nn[j]*sy+nn[j+1]*cy,nn[j+2]); m.c.push(c[j],c[j+1],c[j+2]); m.m.push(t.M[(i/3)|0]+pk); m.w.push(-1); }
+    const T0 = tpl(p); if (!T0) return; const s = (height / ZK) / T0.zmax, cy = Math.cos(yaw), sy = Math.sin(yaw), pk = 32 * (m.pick || 0), t = T0.t;
+    const q=t.P,nn=t.N,c=t.C,idx=t.I,base=m.m.length;
+    // 一次预留输出空间，避免五个属性数组各自发生多次扩容和复制。
+    m.p.length=m.n.length=m.c.length=(base+idx.length)*3;
+    m.m.length=m.w.length=base+idx.length;
+    for (let i = 0; i < idx.length; i++) {
+      const j=idx[i]*3,k=(base+i)*3;
+      m.p[k]=u+(q[j]*cy-q[j+1]*sy)*s; m.p[k+1]=v+(q[j]*sy+q[j+1]*cy)*s; m.p[k+2]=z+q[j+2]*s*ZK;
+      m.n[k]=nn[j]*cy-nn[j+1]*sy; m.n[k+1]=nn[j]*sy+nn[j+1]*cy; m.n[k+2]=nn[j+2];
+      m.c[k]=c[j]; m.c[k+1]=c[j+1]; m.c[k+2]=c[j+2]; m.m[base+i]=t.M[(i/3)|0]+pk; m.w[base+i]=-1;
+    }
   }
   PP.PET3DM = { put, SP, has: (sp) => !!SP[sp] };
 })();

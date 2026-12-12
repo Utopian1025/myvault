@@ -196,7 +196,7 @@
   const BAL_L = { u: 24, v: 55.2 }, NEST_L = (([u, v]) => ({ u, v }))(lp('store', -1.6, -3.4));
   const BALLOON = { u: BAL_L.u, v: BAL_L.v }, NEST = { u: NEST_L.u, v: NEST_L.v };
   const GPOTS = [lp('green', 1.8, 2.6), lp('green', -0.6, 2.6), lp('green', 1.8, -0.4), lp('green', -0.6, 0.2)];
-  const PK = { balloon: 6, fish: 8, mail: 3, tap: 4, hive: 12, plot: 20, deco: 30, lamp: 10, nest: 13, lift: 170, relic: 180, shrine: 175, workshop: 190, gate: 200, globe: 203, lever: 204 };
+  const PK = { balloon: 6, fish: 8, mail: 3, tap: 4, hive: 12, plot: 20, deco: 30, lamp: 400, nest: 13, lift: 170, relic: 180, shrine: 175, workshop: 190, gate: 200, globe: 203, lever: 204 };
   /* 吊篮：挂在树干外面（θ72°，楼梯门旁边），一、二、三层回廊上各一站；坐上去直接到别的层（从高处掉下来不用绕一大圈走回去） */
   /* 古城遗物：八件东西散在水下古城的地标前面，发着微光，潜下去才拿得到（像原神的宝箱、塞尔达的呀哈哈）；拿了就记进 E().relics */
   const RELICS = (() => { if (!PP.CITY) return []; const Cc = PP.CITY, L2 = Cc.LM, at = (deg, r) => { const u = TC[0] + Math.cos(deg * D2R) * r, v = TC[1] + Math.sin(deg * D2R) * r; return [u, v, Cc.groundZ(u, v) + 0.4]; };
@@ -206,7 +206,7 @@
       ['boat', '桥下的船铃', '小船早就朽了，只剩一个铃。摇一下，声音在水里传得很远。', 'bridge', '#a0d0c0'], ['shard', '浮石的碎片', '一小块会发光的石头，轻得像羽毛——就是它让整座岛浮在天上。', null, '#7fd8ff']].map(([id, nm, desc, lmK, col], i) => {
       const p = lmK === 'rotunda' ? [Cc.ROTUNDA.u, Cc.ROTUNDA.v, Cc.groundZ(Cc.ROTUNDA.u, Cc.ROTUNDA.v) + 3.2] : lmK ? at(L2[lmK][0], L2[lmK][1] - (lmK === 'obs' ? 9.5 : lmK === 'mkt' ? 0 : 4)) : at(Cc.CRACK.t, Cc.CRACK.r - 2.4); return { i, id, nm, desc, col, u: p[0], v: p[1], z: p[2] }; }); })();
   const GAL_LAMPS = () => { const out = []; for (const lv of [1, 2, 3]) { const R1 = GAL[lv], gaps = ROOMS.filter((q) => q.pod && q.lv === lv && !q.noShell).map((q) => q.deg * D2R).concat(lv === 2 ? [RM.store.deg * D2R] : []).concat([72 * D2R]);
-      for (let i = 4; i < 48; i += 8) { const am = ((i + 0.5) / 48) * 6.2832; if (gaps.some((g) => Math.abs(Math.atan2(Math.sin(am - g), Math.cos(am - g))) < 0.24)) continue; out.push([TC[0] + Math.cos(am) * (R1 - 0.15), TC[1] + Math.sin(am) * (R1 - 0.15), Z[lv] + 4.85]); } } return out; };
+      for (let i = 4; i < 48; i += 8) { const am = ((i + 0.5) / 48) * 6.2832; if (gaps.some((g) => Math.abs(Math.atan2(Math.sin(am - g), Math.cos(am - g))) < 0.24)) continue; out.push([TC[0] + Math.cos(am) * (R1 - 0.15), TC[1] + Math.sin(am) * (R1 - 0.15), Z[lv] + 4.85, 450 + (lv - 1) * 6 + (i - 4) / 8]); } } return out; };
   /* 神龛（0.36）：岛西边草地上一座小小的石台神龛，朝着大树；里面供着一尊小佛像，前面一张供桌、一只铜香炉、一块挂许愿牌的木架。
      平时来这里上香、许愿，愿望实现了回来还愿（互动在 island.js 的 shrinePop） */
   const SHRINE = { u: 4.2, v: 31.4 };
@@ -442,7 +442,7 @@
       const topIn = cutHere && !(allExt && back) ? lowZ : fullZ;
       wallPiece(m, ax, at, a0 - (ax === 'v' ? WT / 2 : 0), a1 + (ax === 'v' ? WT / 2 : 0), z, topIn, -sg, r.in, r.im, holes);
       for (const [s, e] of ext) { const top = cutHere && !back ? lowZ : fullZ; wallPiece(m, ax, at, s - (ax === 'v' ? WT / 2 : 0), e + (ax === 'v' ? WT / 2 : 0), z, top, sg, r.out, r.om, holes); if (top === fullZ) facade(m, r, ax, at, s, e, sg, z, wins, doors, o); }
-      for (const hh of holes) { if (cutHere && z + hh[3] > topIn) continue; frame(m, ax, at, hh, z, hh[2] === 0, r); }
+      for (const hh of holes) { if (cutHere && z + hh[3] > topIn) continue; if (r.hut && hh[2]) m.pk(110 + HUTS.indexOf(r)); frame(m, ax, at, hh, z, hh[2] === 0, r); if (r.hut && hh[2]) m.pk(0); }
       interiorTrim(m, r, ax, at, a0, a1, sg, holes, z, topIn, topIn === fullZ);
       if (!cutHere || back) for (const hh of wins) if (r.shut && (Math.round(hh[0] * 7) % 2)) shutters(m, ax, at + sg * (WT / 2 + 0.02), hh, z, sg, r.shut);
     }
@@ -484,12 +484,48 @@
     if (r.stilts) for (let k = 0; k < 4; k++) { const a = k * 1.5708 + 0.785, p = pi(a, rad - 0.6); m.cyl(p[0], p[1], z - 14.6, z - 1, 0.32, 0.32, C.TIMBER, M.plank, 8); } // 浴室架在地窖屋顶平台上方：四根木柱
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, am = (a + b) / 2, nu = Math.cos(am), nv = Math.sin(am), fc = cutHere && facing(cut, nu, nv);
-      if (ringGap(r, i)) { if (!fc) { const p = pi(am, rad); m.box(p[0] - 0.3, p[1] - 0.3, z + DOOR_H, p[0] + 0.3, p[1] + 0.3, z + h, r.out, r.om); } continue; }
+      // 门楣与墙使用相同的扇区端点。沿圆弧连续封口，杜绝门顶悬挂一排孤立方块。
+      if (ringGap(r, i)) {
+        if (!fc && h > DOOR_H) {
+          const P = (angle, offset, ht) => [...pi(angle, rad + offset), z + ht];
+          const strip = (offset, bottom, upper, color, mat) => m.quad(P(a,offset,bottom), P(b,offset,bottom), P(b,offset,upper), P(a,offset,upper), color, mat);
+          const w = WT / 2;
+          for (const sign of [-1, 1]) {
+            strip(sign*w, DOOR_H, h, '#795039', M.plank);
+            strip(sign*(w+.035), DOOR_H+.055, DOOR_H+.15, '#d8af64', M.metal);
+            strip(sign*(w+.025), h-.16, h, C.TIMBER, M.plank);
+          }
+          for (const ht of [DOOR_H, h]) m.quad(P(a,-w,ht),P(b,-w,ht),P(b,w,ht),P(a,w,ht),C.TIMBER,M.plank);
+        }
+        continue;
+      }
       const top = fc ? z + LOW(cut) : z + h;
       const ri = rad - WT / 2, ro = rad + WT / 2, A0 = pi(a, ri), A1 = pi(b, ri), B0 = pi(a, ro), B1 = pi(b, ro);
       m.quad([A0[0], A0[1], z], [A1[0], A1[1], z], [A1[0], A1[1], top], [A0[0], A0[1], top], r.in, r.im);
       m.quad([B0[0], B0[1], z], [B1[0], B1[1], z], [B1[0], B1[1], top], [B0[0], B0[1], top], i % 3 ? r.out : shade(r.out, 0.88), r.om);
       m.quad([A0[0], A0[1], top], [A1[0], A1[1], top], [B1[0], B1[1], top], [B0[0], B0[1], top], shade(r.out, 0.75), r.om);
+      // 门套完全铺在门边既有墙面上，不往通行轮廓里扩张。
+      for (const edge of [0,1]) {
+        if (!ringGap(r, (i + (edge ? 1 : n-1)) % n)) continue;
+        const angle = edge ? b : a, dir = edge ? -1 : 1;
+        const at = (t, offset, ht) => [...pi(angle+dir*t*(b-a), rad+offset), z+ht];
+        const cap = Math.min(top-z, DOOR_H);
+        m.quad(at(0,-WT/2,0),at(0,WT/2,0),at(0,WT/2,cap),at(0,-WT/2,cap),C.TIMBER,M.plank);
+        for (const sg of [-1,1]) {
+          const edgeBand = (lo, hi, h0, h1, radius, color, mat) => {
+            const d = sg * (WT/2 + radius);
+            m.quad(at(lo,d,h0),at(hi,d,h0),at(hi,d,h1),at(lo,d,h1),color,mat);
+          };
+          edgeBand(0,.28,0,cap,.032,C.TIMBER,M.plank);
+          edgeBand(.045,.23,.22,cap-.15,.056,'#925a36',M.plank);
+          edgeBand(.25,.28,0,cap,.065,'#d3a666',M.metal);
+          if (!fc) {
+            for (const h0 of [.5,cap-1.15,cap-.48]) edgeBand(0,.3,h0,h0+.16,.076,'#d9b57c',M.metal);
+            const d = sg*(WT/2+.085);
+            m.quad(at(.14,d,7.52),at(.22,d,7.83),at(.14,d,8.14),at(.06,d,7.83),'#ddba73',M.metal);
+          }
+        }
+      }
       if (r.pod && !fc && !r.glass) { /* 屋里（0.31）：下半截一圈木护墙板 + 一道木线，每隔几段一根木柱；外面开窗的地方屋里也有一扇亮窗（白天透进天光、夜里是深蓝的夜色），带窗框窗台——屋里不再是一圈光秃秃的白墙 */
         const W0 = pi(a, ri - 0.04), W1 = pi(b, ri - 0.04), wz = Math.min(3.2, top - z - 0.5); m.quad([W0[0], W0[1], z], [W1[0], W1[1], z], [W1[0], W1[1], z + wz], [W0[0], W0[1], z + wz], i % 2 ? shade(pal[2], 1.07) : pal[2], M.plank);
         // 在同一面板上插值，花纹沿墙贴合，门洞自然断开。
@@ -528,6 +564,31 @@
     const [s, e, zb, zt] = h, w0 = at - WT / 2 - 0.08, w1 = at + WT / 2 + 0.08, col = r.om === M.metal ? '#3a3448' : C.TIMBER, mt = r.om === M.metal ? M.metal : M.plank;
     const Bx = (a, b, zz0, zz1, cl, mm) => (ax === 'v' ? m.box(a, w0, z + zz0, b, w1, z + zz1, cl, mm) : m.box(w0, a, z + zz0, w1, b, z + zz1, cl, mm));
     Bx(s - 0.3, s, zb, zt + 0.3, col, mt); Bx(e, e + 0.3, zb, zt + 0.3, col, mt); Bx(s - 0.3, e + 0.3, zt, zt + 0.45, col, mt);
+    if (!isDoor && r.hut) {
+      const sg = at === (ax === 'v' ? r.r[1] : r.r[0]) ? -1 : 1;
+      const p = (u, ht, depth) => ax === 'v' ? [u,at+sg*depth,z+ht] : [at+sg*depth,u,z+ht];
+      const rail = (u0, u1, h0, h1, d, color, mat) => m.quad(p(u0,h0,d),p(u1,h0,d),p(u1,h1,d),p(u0,h1,d),color,mat);
+      const wood='#996039', edge='#d1a469', bronze='#836441', mid=(s+e)*.5;
+      // 外侧窗套分成压边、内金线与过梁，窄菱格只布置在上半扇。
+      for (const x of [s-.3,e]) {
+        rail(x+.045,x+.255,zb,zt+.3,.355,wood,M.plank);
+        rail(x+.07,x+.09,zb,zt+.3,.364,edge,M.metal);
+        for (const ht of [zb+.21,zt-.12]) rail(x+.1,x+.2,ht,ht+.125,.372,edge,M.metal);
+      }
+      rail(s-.34,e+.34,zt+.09,zt+.23,.36,wood,M.plank);
+      rail(s-.34,e+.34,zt+.23,zt+.3,.37,edge,M.metal);
+      rail(s-.37,e+.37,zb-.27,zb-.16,.36,'#a48769',M.stone);
+      for (const x0 of [s,mid]) {
+        const half=(e-s)*.25, y0=zt-.92;
+        const diamond=[[x0,y0],[x0+half,zt],[x0+2*half,y0],[x0+half,zt-1.84]];
+        for(let i=0;i<4;i++) {
+          const [x,y]=diamond[i], [xx,yy]=diamond[(i+1)%4];
+          m.quad(p(x-.015,y,.085),p(x+.015,y,.085),p(xx+.015,yy,.085),p(xx-.015,yy,.085),bronze,M.metal);
+        }
+        const cx=x0+half;
+        m.quad(p(cx-.077,y0,.1),p(cx,y0+.185,.1),p(cx+.077,y0,.1),p(cx,y0-.185,.1),'#68a9a3',M.metal);
+      }
+    }
     if (!isDoor) { Bx(s - 0.4, e + 0.4, zb - 0.4, zb, '#d8ccb4', 0); const g0 = at - 0.04, g1 = at + 0.04; ax === 'v' ? m.box(s, g0, z + zb, e, g1, z + zt, C.GLASS, M.glass) : m.box(g0, s, z + zb, g1, e, z + zt, C.GLASS, M.glass); const mid = (s + e) / 2; Bx(mid - 0.06, mid + 0.06, zb, zt, col, mt); Bx(s, e, (zb + zt) / 2 - 0.08, (zb + zt) / 2 + 0.08, col, mt); }
   }
   function shutters(m, ax, w, h, z, sg, col) { const [s, e, zb, zt] = h, Bx = (a, b) => (ax === 'v' ? m.box(a, Math.min(w, w + sg * 0.12), z + zb - 0.1, b, Math.max(w, w + sg * 0.12), z + zt + 0.1, col, M.plank) : m.box(Math.min(w, w + sg * 0.12), a, z + zb - 0.1, Math.max(w, w + sg * 0.12), b, z + zt + 0.1, col, M.plank)); Bx(s - 0.75, s - 0.3); Bx(e + 0.3, e + 0.75); }
@@ -830,7 +891,7 @@
     if (showLv(cut, 1)) {
       m.pk(PK.tap); m.cyl(TAP.u, TAP.v, 0, 3.6, 0.35, 0.3, C.COP2, M.metal, 8); m.box(TAP.u - 0.15, TAP.v - 0.8, 3.2, TAP.u + 0.15, TAP.v, 3.5, C.COP, M.metal); m.cyl(TAP.u, TAP.v - 1, 0, 1, 0.9, 1, '#8a5a3a', M.plank, 10); m.pk(0);
       m.pk(PK.mail); m.box(MAILB.u - 0.14, MAILB.v - 0.14, 0, MAILB.u + 0.14, MAILB.v + 0.14, 5, C.TIMBER, M.plank); m.box(MAILB.u - 0.9, MAILB.v - 0.55, 5, MAILB.u + 0.9, MAILB.v + 0.55, 6.9, '#e0604a', 0); m.box(MAILB.u + 0.9, MAILB.v - 0.1, 6, MAILB.u + 1, MAILB.v + 0.1, 7.6, C.GOLD, M.metal); m.pk(0);
-      LAMPS.forEach(([u, v], i) => { m.pk(PK.lamp + i); m.cyl(u, v, 0, 5.6, 0.12, 0.1, '#3a3448', M.metal, 5); m.box(u - 0.04, v - 0.04, 5.6, u + 0.04, v + 0.5, 5.7, '#3a3448', M.metal); m.box(u - 0.26, v + 0.24, 4.7, u + 0.26, v + 0.76, 5.5, '#ffe9a8', M.glow); m.cyl(u, v + 0.5, 5.5, 5.9, 0.4, 0.05, '#3a3448', 0, 4); m.pk(0); }); // 小提灯：灯柱顶上挑出一盏，不再是一大块发光的方块
+      LAMPS.forEach(([u, v], i) => { m.pk(PK.lamp + i); m.cyl(u, v, 0, 5.6, 0.12, 0.1, '#3a3448', M.metal, 5); m.box(u - 0.04, v - 0.04, 5.6, u + 0.04, v + 0.5, 5.7, '#3a3448', M.metal); m.cyl(u, v + 0.5, 4.62, 4.73, .14, .28, '#a57543', M.metal, 8); m.cyl(u, v + 0.5, 5.5, 5.9, 0.4, 0.05, '#3a3448', 0, 4); m.pk(0); }); // 小提灯：灯柱顶上挑出一盏，不再是一大块发光的方块
       if (Pt.deco) (o.deco || []).forEach((id, i) => { if (id && SLOTS[i]) Pt.deco(m, id, SLOTS[i][0], SLOTS[i][1], 0, PK.deco + i); });
     }
     // 露天楼梯：一段一段，带扶手和立柱
@@ -1026,11 +1087,11 @@
       for (const v of [b + 0.4, d - 0.4]) m.quad([c - 0.4, v - 0.12, z - 1], [c - 0.4, v + 0.12, z - 1], [a + 0.2, v + 0.12, z - 5.5], [a + 0.2, v - 0.12, z - 5.5], C.TIMBER, M.plank);
       m.box(a, b, z - 1.4, c, d, z - 1, '#7a5636', M.plank);
       const cv = (b + d) / 2, use = r.use;
-      if (hutInterior(m, r, z, a, b, c, d)) return;
+      if (hutInterior(m, r, z, a, b, c, d)) { m.pk(0); return; }
       if (use === 'sit') { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 1.6, '#a8784a', M.plank); m.box(c - 1.2, b + 0.5, z + 1.6, c - 0.4, d - 0.5, z + 2, '#e8a0b0', M.cloth); m.box(c - 1.1, cv - 0.6, z + 2, c - 0.5, cv + 0.6, z + 2.8, '#f6e0a0', M.cloth); }
       else if (use === 'read') { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 6, '#7a5030', M.plank); for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) m.box(c - 1.25, b + 0.6 + j * (d - b - 1.2) / 4, z + 1 + i * 2.6, c - 0.5, b + 0.9 + j * (d - b - 1.2) / 4, z + 2.8 + i * 2.6, ['#c85a4a', '#5a8ad8', '#e8c860', '#7fc8a8'][(i + j) % 4], 0); }
       else if (use === 'drink') { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 4.4, '#c8a878', M.plank); m.cyl(c - 0.8, cv, z + 4.4, z + 5.6, 0.4, 0.35, '#f4f0e8', 0, 8); m.cyl(c - 0.8, cv + 0.9, z + 4.4, z + 5, 0.3, 0.25, '#e8a0b0', 0, 8); }
-      else { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 2.6, '#8a5a3a', M.plank); m.box(c - 1.2, b + 0.6, z + 2.6, c - 0.4, cv, z + 4, '#a8784a', M.plank); m.cyl(c - 0.8, d - 1, z + 2.6, z + 4.2, 0.45, 0.45, '#8a5a3a', M.plank, 8); }
+      else { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 2.6, '#8a5a3a', M.plank); m.box(c - 1.2, b + 0.6, z + 2.6, c - 0.4, cv, z + 4, '#a8784a', M.plank); m.cyl(c - 0.8, d - 1, z + 2.6, z + 4.2, 0.45, 0.45, '#8a5a3a', M.plank, 8); } m.pk(0);
     }); }
   }
   /* 每个小隔间按名字单独布置：东西都靠尽头墙（c 那边）和两侧墙的后半段，门口（a 那边）进来的路空着；外面窗下挂花箱、门边一盏小灯 */
@@ -1038,8 +1099,23 @@
     const cv = (b + d) / 2, W = d - b, nm = r.nm, B = (...x) => m.box(...x), CY = (...x) => m.cyl(...x);
     const WOODc = '#a8784a', DK = '#5a3a24', CL = ['#e86a6a', '#7ab0d8', '#f0c040', '#9ad070', '#c8a0e8', '#f0a060'];
     // 外面：尽头墙外的花箱 + 门边小灯（从屋里看不到，从外面看小屋更精致）
-    B(c + 0.25, cv - 1.1, z + 3.6, c + 0.75, cv + 1.1, z + 4.2, '#8a5a3a', M.plank); for (let i = 0; i < 5; i++) m.flower(c + 0.5, cv - 0.9 + i * 0.45, z + 4.2, 0.7, CL[i % CL.length]);
-    CY(a + 0.6, d + 0.35, z + 6.2, z + 6.9, 0.22, 0.22, '#ffd88a', M.glow, 6); B(a + 0.55, d + 0.3, z + 6.9, a + 0.65, d + 0.4, z + 7.3, DK, M.metal);
+    const k = HUTS.indexOf(r); m.pk(430 + k);
+    B(c + 0.25, cv - 1.1, z + 3.6, c + 0.75, cv + 1.1, z + 4.2, '#8a5a3a', M.plank); m.pk(410 + k);
+    // 青铜提灯，背板和挂臂接到墙面。上下收口压住玻璃，留出窗框的宽度。
+    const lx=a+.59, ly=d+.49, bronze='#574235', brass='#dda85d';
+    B(lx-.12,d+.22,z+6.72,lx+.12,d+.31,z+7.55,bronze,M.metal);
+    B(lx-.045,d+.28,z+7.37,lx+.045,ly+.04,z+7.49,brass,M.metal);
+    CY(lx,ly,z+7.11,z+7.46,.045,.045,bronze,M.metal,6);
+
+    CY(lx,ly,z+6.91,z+7.16,.25,.065,bronze,M.metal,8);
+    CY(lx,ly,z+6.86,z+6.94,.246,.246,brass,M.metal,8);
+    CY(lx,ly,z+6.04,z+6.21,.09,.214,bronze,M.metal,8);
+    CY(lx,ly,z+6.17,z+6.24,.217,.217,brass,M.metal,8);
+    for(let j=0;j<4;j++) {
+      const t=j*Math.PI/2+Math.PI/4, x=lx+.18*Math.cos(t), y=ly+.18*Math.sin(t);
+      CY(x,y,z+6.21,z+6.92,.018,.018,bronze,M.metal,4);
+    }
+    m.pk(110 + k);
     const shelf = (u0, u1, v0, v1, n, fn) => { B(u0, v0, z, u1, v1, z + 0.2, DK, M.plank); for (let k = 0; k < n; k++) { const zz = z + 1.4 + k * 1.6; B(u0, v0, zz, u1, v1, zz + 0.12, WOODc, M.plank); fn && fn(zz + 0.12, k); } for (const uu of [u0, u1 - 0.12]) B(uu, v0, z, uu + 0.12, v1, z + 1.5 + n * 1.6, DK, M.plank); };
     switch (nm) {
       case '起居室的小凸窗间': { B(c - 1.4, b + 0.3, z, c - 0.3, d - 0.3, z + 1.8, '#c8a07a', M.plank); B(c - 1.35, b + 0.35, z + 1.8, c - 0.35, d - 0.35, z + 2.2, '#f2c6d2', M.cloth);
@@ -1290,7 +1366,7 @@
         const [p0, p1, p2, p3] = [P1(a0, R0), P1(a1, R0), P1(a1, R1), P1(a0, R1)];
         m.quad([p0[0], p0[1], z], [p1[0], p1[1], z], [p2[0], p2[1], z], [p3[0], p3[1], z], snow ? '#eef4fa' : i % 2 ? '#b88a5a' : '#a87a4a', snow ? M.snow : M.plank); m.quad([p3[0], p3[1], z - 0.8], [p2[0], p2[1], z - 0.8], [p2[0], p2[1], z], [p3[0], p3[1], z], '#7a5a3e', M.plank); m.quad([p0[0], p0[1], z - 0.8], [p1[0], p1[1], z - 0.8], [p2[0], p2[1], z - 0.8], [p3[0], p3[1], z - 0.8], '#6a4a30', M.plank);
         const gap = gaps.some((g) => Math.abs(Math.atan2(Math.sin(am - g), Math.cos(am - g))) < 0.24);
-        if (!gap && i % 8 === 4 && !cut) { const q = P1(am, R1 - 0.15); m.box(q[0] - 0.07, q[1] - 0.07, z + 3.3, q[0] + 0.07, q[1] + 0.07, z + 5.3, C.TIMBER, M.metal); m.cyl(q[0], q[1], z + 4.5, z + 4.85, 0.16, 0.24, '#f2c070', M.glow, 8, false); m.cyl(q[0], q[1], z + 4.85, z + 5.2, 0.24, 0.16, '#f2c070', M.glow, 8, false); m.cyl(q[0], q[1], z + 5.2, z + 5.32, 0.18, 0.18, C.TIMBER, M.metal, 8); m.cyl(q[0], q[1], z + 4.4, z + 4.5, 0.17, 0.17, C.TIMBER, M.metal, 8); } // 回廊栏杆上隔一段一盏小灯笼
+        if (!gap && i % 8 === 4 && !cut) { m.pk(450 + (lv - 1) * 6 + (i - 4) / 8); const q = P1(am, R1 - 0.15); m.box(q[0] - 0.07, q[1] - 0.07, z + 3.3, q[0] + 0.07, q[1] + 0.07, z + 5.3, C.TIMBER, M.metal); m.cyl(q[0], q[1], z + 5.2, z + 5.32, 0.18, 0.18, C.TIMBER, M.metal, 8); m.cyl(q[0], q[1], z + 4.4, z + 4.5, 0.17, 0.17, C.TIMBER, M.metal, 8); m.pk(0); } // 回廊栏杆上隔一段一盏小灯笼
         if (!gap) { const q0 = P1(a0, R1 - 0.15), q1 = P1(a1, R1 - 0.15); m.quad([q0[0], q0[1], z + 3.0], [q1[0], q1[1], z + 3.0], [q1[0], q1[1], z + 3.3], [q0[0], q0[1], z + 3.3], C.TIMBER, M.plank); if (i % 2 === 0) m.box(q0[0] - 0.1, q0[1] - 0.1, z, q0[0] + 0.1, q0[1] + 0.1, z + 3.1, C.TIMBER, M.plank); }
         if (i % 6 === 0 && lv > 1) { const b0 = P1(am, R1 - 1.6), b1 = P1(am, R0 + 0.2); /* 斜撑从回廊外沿往里收一格多：站在栏杆上不会顶到头 */ m.quad([b0[0] - 0.15, b0[1] - 0.15, z - 0.8], [b0[0] + 0.15, b0[1] + 0.15, z - 0.8], [b1[0] + 0.15, b1[1] + 0.15, z - 4.5], [b1[0] - 0.15, b1[1] - 0.15, z - 4.5], C.TIMBER, M.plank); } } }
     /* 树托着房子（0.34）：每间圆木屋底下，从树干长出一根粗枝，到屋子下面分成三根「手指」，往上捧住屋子的底边，指尖冒出一小撮叶子——
@@ -1820,5 +1896,43 @@
   }
   const FALL = CITY ? (([u, v]) => [u, v])(polarW(-8, 31)) : [50, 38]; // 东边的瀑布
   const DECK = { v1: DK.v1 };
-  PP.FORT = { finishes, aquaReset, aquaState: () => ({ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, plotStand, plotC, hiveStand, mailStand, tapStand, HIVE_Z, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
+  // 静态框架保留碰撞。只在改灯、换花或切换楼层时更新这批小网格。
+  const outdoorFixtures = {};
+  function fixture(id, [u,v], z, lv, name, kind, room) {
+    outdoorFixtures[id] = {id,u,v,z,lv,name,kind,room};
+  }
+  LAMPS.forEach(([u,v], i) => fixture(PK.lamp+i, [u,v+.5], 5.1, 1, '路灯', 'street'));
+  GAL_LAMPS().forEach(([u,v,z,id]) => fixture(id, [u,v], z, 1+Math.floor((id-450)/6), '回廊提灯', 'gallery'));
+  HUTS.forEach((r,i) => {
+    const [a,b,c,d] = r.r, z = Z[r.lv];
+    fixture(410+i, toW(r,a+.59,d+.49), z+6.55, r.lv, r.nm+'壁灯', 'wall', r.id);
+    fixture(430+i, toW(r,c+.5,(b+d)/2), z+4.2, r.lv, r.nm+'花箱', 'flowers', r.id);
+  });
+  const bouquets = [
+    ['#e86a6a','#7ab0d8','#f0c040','#9ad070','#c8a0e8'],
+    ['#b45569','#f58f91','#fff2da','#ec9399','#e06a83'],
+    ['#82a5db','#e5dbff','#9f86dc','#f8fbff','#7f99c8']
+  ];
+  function fixtureMesh(cut, focus, state) {
+    const m = new Mesh();
+    for (const {id,u,v,z,lv,kind,room} of Object.values(outdoorFixtures)) {
+      if (!showLv(cut,lv) || (cut && kind==='gallery') || (focus && !room)) continue;
+      const off = state[id], mat = off ? M.metal : M.glow;
+      m.pk(id);
+      if (kind==='flowers') {
+        const r=RM[room], [,b,c,d]=r.r, colors=bouquets[off] || bouquets[0];
+        inFrame(m,r,()=>colors.forEach((col,i)=>m.flower(c+.5,(b+d)/2-.9+i*.45,z,.7,col)));
+      } else if (kind==='street') {
+        m.cyl(u,v,z-.4,z+.4,.22,.27,off?'#524e47':'#ffe9a8',mat,8);
+      } else if (kind==='wall') {
+        m.cyl(u,v,z-.37,z+.38,.161,.185,off?'#524e47':'#ffd18a',mat,8);
+      } else {
+        const col=off?'#524e47':'#f2c070';
+        m.cyl(u,v,z-.35,z,.16,.24,col,mat,8,false);
+        m.cyl(u,v,z,z+.35,.24,.16,col,mat,8,false);
+      }
+    }
+    return m;
+  }
+  PP.FORT = { outdoorFixtures, fixtureMesh, finishes, aquaReset, aquaState: () => ({ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, plotStand, plotC, hiveStand, mailStand, tapStand, HIVE_Z, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
 })();

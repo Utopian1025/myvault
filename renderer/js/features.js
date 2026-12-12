@@ -4,6 +4,57 @@
   const PP = (window.PP = window.PP || {});
   const U = PP.U, G = PP.G, A = PP.ACTIONS;
 
+  // 动效只保留正在显示的一个字形，桌面全局输入始终只提供节拍。
+  let cap = null, expiry;
+  function clearCap() { cap = null; clearTimeout(expiry); }
+  window.addEventListener('blur', clearCap);
+  document.addEventListener('visibilitychange', clearCap);
+  document.addEventListener('focusin', clearCap);
+  function tap(p, now, letter) {
+    const prev = p.lastBeat;
+    p.keyBeat(now);
+    if (G.isle) return;
+    if (prev === p.lastBeat) return;
+    clearCap();
+    cap = { pet: p, letter, born: performance.now(), dir: p.leftBeat ? -1 : 1 };
+    expiry = setTimeout(clearCap, 440);
+  }
+  function renderKey(ctx, p, S) {
+    if (!cap) return;
+    const t = (performance.now() - cap.born) / 420;
+    if (!p || cap.pet !== p || p.anim !== 'type' || p.inDoor || p.outing || p.inDen || p.isleHide || G.isle || t >= 1) {
+      clearCap(); return;
+    }
+    // 从键盘侧端向外抛物，先弹起、再轻落。键帽固定在脸的外侧。
+    const u = Math.min(1, t * 3.4), spring = 1 + (u-1)**2 * (3*(u-1) + 2);
+    const size = Math.max(14, Math.round(9*S)), r = Math.round(size * (.34 + .16 * spring));
+    let dir = cap.dir;
+    const dist = (12 + 6 * (1-(1-t)**3)) * S + r;
+    if (p.x + dir*dist < r+2 || p.x + dir*dist > G.W-r-2) dir = -dir;
+    const x = Math.round(U.clamp(p.x + dir*dist, r+2, G.W-r-2));
+    const y = Math.round(p.y - 4*S - r - S*13*(2.65*t-1.85*t*t));
+    const dark = '#553d43', shade = cap.dir < 0 ? '#e5a25a' : '#74bfb3';
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (1-t)*3);
+    ctx.translate(x,y);
+    ctx.fillStyle = dark;
+    ctx.fillRect(-r+1,-r,2*r-2,2*r+2); ctx.fillRect(-r,-r+1,2*r,2*r);
+    ctx.fillStyle = shade; ctx.fillRect(-r+1,-r+1,2*r-2,2*r);
+    ctx.fillStyle = '#fff6dc'; ctx.fillRect(-r+1,-r+1,2*r-2,2*r-3);
+    if (cap.letter) {
+      ctx.fillStyle = dark; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.font = 'bold '+Math.floor(1.45*r)+'px monospace';
+      ctx.fillText(cap.letter,0,-.5);
+    } else {
+      ctx.fillStyle = shade;ctx.fillRect(-Math.floor(r/2),0,2*Math.floor(r/2),1);
+    }
+    if (t < .48) {
+      const d = Math.round(r*(1.2+t)), a = Math.max(1,Math.round(S));
+      ctx.fillStyle = shade; ctx.fillRect(dir*d-a,-d,3*a,a); ctx.fillRect(dir*d,-d-a,a,3*a);
+    }
+    ctx.restore();
+  }
+
   const F = (PP.F = {
     keys: [], heat: 0, heatSaid: false,
     roll: { len: 0, last: 0 },
@@ -30,7 +81,11 @@
       return F.keys.filter((t) => now - t < 40000).length >= 12 || (G.user.typing && now - G.user.typingSince > 3000);
     },
     // ---------- 输入 ----------
-    onKey() {
+    labelBeat(letter) {
+      // 同一次按键，匿名节拍先到时仅补字形，不重复计数。
+      if (cap && !cap.letter && performance.now()-cap.born < 40) cap.letter = letter;
+    },
+    onKey(letter = '') {
       const now = Date.now();
       F.keys.push(now);
       if (F.keys.length > 80) F.keys.shift();
@@ -39,17 +94,27 @@
       if (s.mode === 'full' && s.autoQuiet !== false && F.keys.filter((t) => now - t < 4000).length >= 8) {
         PP.setMode('band', true); PP.ui.toast('开始打字了，全屏场景自动收起（Esc 也能退出）');
       }
-      if (F.working() && !s.quiet) return; // 工作中：不搬键盘过来陪打字（工作模式例外：只剩这种跟着你动的动画）
-      // 开始打字：猫过来拍键盘陪你
       const p = F.main();
+      if (!p || p.held || p.sleeping || p.peek || p.doorBusy() || p.petting > 0) return;
+      if (p.action === 'knead' && p.anim === 'type') { tap(p,now,letter); return; }
+      if (s.mode === 'mini' && !G.isle) {
+        // 极简模式只在空闲时响应，不打断喂食、抚摸、进出门等操作。
+        if (p.airborne || p.target != null || (p.action && !['idle','cornerWalk'].includes(p.action))) return;
+        p.run('knead', A.knead);
+        if (p.anim === 'type') tap(p,now,letter);
+        return;
+      }
+      if (F.working() && !s.quiet) return;
       if (p && !p.sleeping && !p.peek && p.action !== 'knead' && !F.busy(p) && !(p.cooldown.type > 0)) {
         const recent = F.keys.filter((t) => now - t < 1500).length;
-        if (recent >= 4) { p.cooldown.type = 20; p.run('knead', A.knead); }
+        if (recent >= 4) { p.cooldown.type = 20; p.run('knead', A.knead); if (p.anim === 'type') tap(p,now,letter); }
       }
     },
     onWheel(dy) {
       const p = F.main();
       if (!p || p.sleeping || p.peek) return;
+      if (!G.isle && F.S().mode === 'mini' && (G.hoverPet === p || p.petting > 0 || p.doorBusy() ||
+          (p.action && !['idle','cornerWalk','rollPaper','knead'].includes(p.action)))) return;
       F.roll.len = Math.min(F.roll.max(), F.roll.len + Math.min(10, Math.abs(dy) * 0.06 + 2));
       F.roll.last = Date.now();
       if (p.action !== 'rollPaper' && !F.busy(p)) p.run('rollPaper', A.rollPaper);
@@ -132,8 +197,9 @@
     render(ctx) {
       const p = F.main();
       const S = G.S;
+      renderKey(ctx,p,S);
       // 卷纸
-      if (p && F.roll.len > 1) {
+      if (p && p.action === 'rollPaper' && F.roll.len > 1) {
         const dir = p.facing || 1;
         const rx = p.x + dir * 3 * S, ry = p.y - 7 * S;
         const len = F.roll.len;

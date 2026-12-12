@@ -381,6 +381,12 @@
     return b;
   }
   function drawPet(p) {
+    // 笑眼、耳朵和尾巴跟着手势一起变化，不改写行为系统的原始状态。
+    const responding = p.petting > 0 && !p.portrait && !p.back && !/sleep|held|fall/.test(p.anim) && !['dizzy','angry','sad'].includes(p.eyes);
+    if (responding) {
+      p = { ...p, eyes: p.petting > .23 ? 'happy' : 'sleepy', mouth: 'smile', blush: true,
+        ears: p.petting > .38 ? 'relax' : 'up', wag: 7.5 };
+    }
     // 浮岛里：刺猬站起来，像个小人儿（头像、图标还是原来的样子）
     if (HUMAN.has(p.species) && !p.portrait && !p.transform && !p.custom && PP.G && PP.G.isle) return drawHumanHedgehog(p);
     // 四条腿的动物走侧身模型（头像 / 图标仍用正脸）
@@ -563,8 +569,7 @@
         poly(b, [[g.hx - g.hrx + 0.5, g.hy - 0.5], [g.hx - g.hrx - 1.8, g.hy + 3.5], [g.hx - g.hrx + 3, g.hy + 4.5]], C.light);
         poly(b, [[g.hx + g.hrx - 0.5, g.hy - 0.5], [g.hx + g.hrx + 1.8, g.hy + 3.5], [g.hx + g.hrx - 3, g.hy + 4.5]], C.light);
       }
-      // 胡须（画在轮廓之前 → 自带深色描边，像 Comnyang 那样伸出脸外）
-      if (sp === 'cat' || sp === 'fox') drawWhiskers(b, g, '#ffffff');
+      // 胡须放在内描边之后，避免四条细线各自膨胀成粗黑条。
     }
 
     volume(b);
@@ -573,12 +578,34 @@
     // ===== 轮廓内的细节 =====
     if (!custom) {
       drawCoat(b, sp, C, g); if (X && X.coat) X.coat(b, C, g, HP, p);
+      if (!p.back && !g.lie) {
+        const shine=tint(C.base,.44,1),soft=tint(C.base,.24,1);
+        // 顺着头顶曲线的两撮短毛。保留额纹、斑点与角根的颜色。
+        const stripe = (x,y,col) => {x=Math.round(x);y=Math.round(y);if(b.get(x,y)===C.base)b.set(x,y,col);};
+        for (const [x,y] of [[-4,2],[-3,2],[-3,1],[-2,1],[2,2],[3,2]]) stripe(g.hx+x,g.hy-g.hry+y,x<0?shine:soft);
+        const under=Math.round(g.hy+g.hry);
+        for(let dx=-3;dx<=3;dx++) {
+          const x=Math.round(g.hx)+dx,y=under-(Math.abs(dx)===3?1:0);
+          const c=b.get(x,y);
+          if(c===C.base||c===C.light)b.set(x,y,tint(c,.22,0));
+        }
+        if (!g.stand && ['cat','dog','rabbit','fox'].includes(sp)) {
+          const bib=C.light||C.base;
+          for(const dx of [-2,0,2]) {
+            const y=under+1+(dx===0?1:0);
+            b.setOn(g.bx+dx,y,bib); b.setOn(g.bx+dx,y+1,tint(bib,.16,0));
+          }
+        }
+      }
       // 前爪
       if (g.paws && !g.hind) {
         const py = g.pawY;
         const pc = sp === 'fox' ? C.socks : C.paw;
         const xl = Math.round(g.bx - g.pawSpread - 1.5), xr = Math.round(g.bx + g.pawSpread - 1.5);
         rect(b, xl, py - g.pawL, 3, 2, pc); rect(b, xr, py - g.pawR, 3, 2, pc);
+        if(pc)for(const [x,y] of [[xl,py-g.pawL],[xr,py-g.pawR]]) {
+          b.set(x,y,tint(pc,.45,1)); b.set(x+1,y+1,tint(pc,.36,0));
+        }
         // 爪子之间的分隔线
         b.set(xl + 3, py + 1, K); b.set(xr - 1, py + 1, K);
         b.set(xl - 1, py - g.pawL, K); b.set(xl - 1, py + 1 - g.pawL, K); b.set(xr + 3, py - g.pawR, K); b.set(xr + 3, py + 1 - g.pawR, K);
@@ -592,6 +619,7 @@
     if (p.back && !p.portrait) { for (let y = Math.round(g.hy + 1); y <= Math.round(g.hy + g.hry - 1); y++) for (let x = Math.round(g.hx - g.hrx + 2); x <= Math.round(g.hx + g.hrx - 2); x++) { const c = b.get ? b.get(x, y) : null; if (c && c !== K) b.set(x, y, tone(C.base, -0.08)); }
       for (let y = Math.round(g.by - g.bry + 1); y <= Math.round(g.by + g.bry - 1); y++) for (let x = Math.round(g.bx - g.brx + 1); x <= Math.round(g.bx + g.brx - 1); x++) { if (((x - g.bx) / g.brx) ** 2 + ((y - g.by) / g.bry) ** 2 > 0.8) continue; const c = b.get(x, y); if (c && c !== K) b.set(x, y, tone(C.base, -0.04)); } }
     else if (!(X && X.face && X.face(b, p, g, HP))) drawFace(b, p, g, X);
+    if ((sp === 'cat' || sp === 'fox') && !p.back) drawWhiskers(b,g,tint(C.dark || C.base,.48,0));
     const q = p.__geo;
     if (p.hat && !(q && q.curl)) { if (q && q.hatX != null) drawHat(b, p.hat, q.hatX, q.hatY, f); else drawHat(b, p.hat, g.hx, g.hy - g.hry + 6.5, f); }
 
@@ -600,9 +628,14 @@
       const ky = 27;
       rect(b, 7, ky, 18, 1, K); rect(b, 6, ky + 1, 20, 3, '#c9c4d2'); rect(b, 7, ky + 1, 18, 1, '#e9e6ee'); rect(b, 6, ky + 4, 20, 1, K);
       b.set(5, ky + 1, K); b.set(5, ky + 2, K); b.set(5, ky + 3, K); b.set(26, ky + 1, K); b.set(26, ky + 2, K); b.set(26, ky + 3, K);
-      for (let x = 7; x <= 24; x += 2) b.set(x, ky + 2, '#8f889c');
-      const s2 = Math.floor((p.t || 0) * 9) % 4;
-      if (s2 === 1) b.set(11, ky + 2, '#ffcf33'); if (s2 === 3) b.set(20, ky + 2, '#ffcf33');
+      for (let x = 7; x <= 24; x += 2) { b.set(x, ky + 2, '#76627d'); b.set(x, ky + 1, '#fff8ed'); }
+      const s2 = p.keyPhase ?? Math.floor((p.t || 0) * 9) % 4;
+      for(const side of [-1,1]) {
+        const x = side < 0 ? 11 : 20, press = s2 === (side < 0 ? 1 : 3), y = ky + (press ? 1 : -1);
+        ell(b,x+.5,y,2.5,1.9,K); ell(b,x+.5,y-.3,1.8,1.4,C.paw || C.light || C.base);
+        b.set(x,y-1,'#fff1d7');
+        if(press) { rect(b,x-1,ky+2,3,1,'#ffbb49'); b.set(x,ky+2,'#fff8b2'); }
+      }
     }
     // 打字太快：整只变红（过热）
     if (p.heat > 0.05) {
@@ -615,6 +648,12 @@
       }
     }
 
+    if (responding && p.petting > .08) {
+      const x=f>0?4:27, y=Math.round(1+5*p.petting);
+      rect(b,x-2,y,2,1,'#dc426a'); rect(b,x+1,y,2,1,'#dc426a');
+      rect(b,x-2,y+1,5,1,'#ff7890'); rect(b,x-1,y+2,3,1,'#ef547f');
+      b.set(x,y+3,'#bc3658'); b.set(x-1,y+1,'#ffdfcc');
+    }
     // 白色外描边：贴纸感，任何壁纸上都清楚
     sceneRim(b, p);
 
@@ -652,17 +691,23 @@
       const v = src[y * w + x]; if (!v || v[0] !== '#' || v.length !== 7) continue;
       const up = at(x, y - 1), dn = at(x, y + 1), up2 = at(x, y - 2), lf = at(x - 1, y);
       let o = v;
-      if (!up) o = tint(v, 0.22, 1); else if (!up2 || !lf) o = tint(v, 0.08, 1);
-      if (!dn) o = tint(o, 0.18, 0); else if (!at(x, y + 2)) o = tint(o, 0.07, 0);
+      const rt=at(x+1,y);
+      if (!up || (!lf && !up2)) o = tint(v, 0.34, 1);
+      else if (!up2 || !lf) o = tint(v, 0.16, 1);
+      if (!dn || (!rt && !at(x,y+2))) o = tint(o, 0.30, 0);
+      else if (!rt || !at(x, y + 2)) o = tint(o, 0.15, 0);
+      else if (!at(x+2,y+2)) o = tint(o, 0.08, 0);
       b.d[y * w + x] = o;
     }
   }
 
   function drawWhiskers(b, g, col) {
-    const y = Math.round(g.hy + 3.2);
-    const l = Math.round(g.hx - g.hrx), r = Math.round(g.hx + g.hrx);
-    for (let i = -2; i <= 1; i++) { b.set(l + i, y, col); b.set(r - i, y, col); }
-    for (let i = -2; i <= 0; i++) { b.set(l + i, y + 2, col); b.set(r - i, y + 2, col); }
+    const y = Math.round(g.hy + 2.7);
+    for (const s of [-1,1]) {
+      const x=Math.round(g.hx+s*(g.hrx-.7));
+      for(let i=0;i<3;i++)b.set(x+i*s,y,col);
+      b.set(x-s,y+2,col); b.set(x,y+2,col); b.set(x+s,y+3,col);
+    }
   }
 
   function drawCoat(b, sp, C, g) {
@@ -780,8 +825,10 @@
       }
     } else if (sp === 'dog') {
       const tx = bx + side * (brx - 0.5);
-      ell(b, tx + w * 0.4, by - 4.5, 2.8, 2.6, C.base);
-      b.set(tx + w * 0.4, by - 4.5, C.light); b.set(tx + w * 0.4 + side, by - 4.5, C.light);
+      const cx=tx+side*(2.1+w*.6),cy=by-2.8+w*.9;
+      ell(b,tx+side,by,2.7,2.6,C.base); ell(b,cx,cy,3.5,3.6,C.base);
+      ell(b,cx,cy+.15,2.2,2.3,C.light); ell(b,cx+side*.7,cy+.65,1.55,1.4,C.dark);
+      b.set(cx,cy+1,C.base);
     } else if (sp === 'rabbit') {
       ell(b, bx + side * (brx - 0.2), by + bry - 2.4, 2.3, 2.1, C.light);
     } else if (sp === 'pig') {
@@ -790,9 +837,14 @@
     } else if (sp === 'fox') {
       if (tailMode === 'lie') { ell(b, bx + side * 3, by + 2.6, 8.5, 2.4, C.base); ell(b, bx - side * 5.5, by + 2.6, 2, 1.8, C.light); return; }
       if (tailMode === 'hang') { ell(b, bx + side * 2 + w, by + bry + 1, 2.6, 4, C.base); ell(b, bx + side * 2 + w, by + bry + 4, 1.6, 1.4, C.light); return; }
-      const tx = bx + side * (brx + 1.2);
+      const tx = bx + side * (brx + 1.2), tip = tx + w * .8;
       ell(b, tx + w * 0.7, by - 2.4, 3.6, 5.8, C.base);
-      ell(b, tx + w * 1.0, by - 7.2, 2.4, 1.9, C.light);
+      ell(b, tip, by - 7.2, 2.4, 1.9, C.light);
+      for (const s of [-1,1]) {
+        b.setOn(tip+s,by-5.7,C.light);b.setOn(tip+s,by-4.8,C.light);
+      }
+      b.setOn(tip+side*2,by-3,tint(C.base,.38,1));
+      b.setOn(tip+side,by-2,tint(C.base,.25,1));
     } else if (sp === 'dragon') {
       const tx = bx + side * (brx - 1);
       poly(b, [[tx, by - 1], [tx + side * 6, by + 2 + w * 0.6], [tx, by + 3.5]], C.base);
@@ -1168,27 +1220,34 @@
     const py = ly < -0.3 ? 0 : 1;
     switch (kind) {
       case 'open':
+      case 'wide': {
+        // 在 3×3 的眼白内移动瞳孔。亮斑跟着瞳孔走，下眼睑用浅色避免与瞳孔连成一块。
         ring();
-        // 上眼睑投影、深瞳和下缘的琥珀色反光随视线一起移动。
-        rect(b, x0 + 1, y0 + 1, 3, 1, '#ede4e2');
-        rect(b, x0 + 1 + px, y0 + 1 + py, 2, 2, C.pupil || K);
-        b.set(x0 + 2 + px, y0 + 2 + py, C.iris || '#755047');
-        b.set(x0 + 1 + px, y0 + 1 + py, '#fffaf0');
+        rect(b, cx - 1, cy + 2, 3, 1, '#886a68');
+        b.set(cx - 2, cy + 1, '#644f54'); b.set(cx + 2, cy + 1, '#644f54');
+        const pupil = C.pupil || '#12111b';
+        const x = cx - 1 + px, y = cy - 1 + py;
+        rect(b, x, y, 2, 2, pupil);
+        b.set(cx + px * 2 - 1, y, '#98c9ef');
+        if (kind === 'wide') b.set(cx + px * 2 - 1, y + 1, W);
         break;
-      case 'wide':
-        ring(); b.set(x0 + 2, y0 + 2, K);
-        break;
+      }
       case 'sleepy':
         ring(); rect(b, x0 + 1, y0 + 1, 3, 1, furCol); rect(b, x0, y0 + 1, 5, 1, K);
         rect(b, x0 + 1 + px, y0 + 2 + (py ? 1 : 0) * 0, 2, 2, K);
         rect(b, x0 + 1, y0, 3, 1, furCol);
         break;
       case 'closed':
-        b.set(x0, cy, K); b.set(x0 + 1, cy + 1, K); b.set(x0 + 2, cy + 1, K); b.set(x0 + 3, cy + 1, K); b.set(x0 + 4, cy, K);
+      case 'happy': {
+        // 黑猫、黑柴的闭眼线不能与毛色融为一体。
+        const rgb = parseInt((furCol || '#ffffff').slice(1), 16);
+        const lid = 3 * (rgb >> 16) + 6 * ((rgb >> 8) & 255) + (rgb & 255) < 640 ? '#e5cbb4' : K;
+        const happy = kind === 'happy';
+        b.set(cx - 2, cy + (happy ? 1 : 0), lid); b.set(cx + 2, cy + (happy ? 1 : 0), lid);
+        b.set(cx - 1, cy + (happy ? 0 : 1), lid); b.set(cx + 1, cy + (happy ? 0 : 1), lid);
+        b.set(cx, cy + (happy ? -1 : 1), lid);
         break;
-      case 'happy':
-        b.set(x0, cy + 1, K); b.set(x0 + 1, cy, K); b.set(x0 + 2, cy - 1, K); b.set(x0 + 3, cy, K); b.set(x0 + 4, cy + 1, K);
-        break;
+      }
       case 'heart': {
         const R = '#ff3d6e';
         b.set(x0 + 1, y0, R); b.set(x0 + 3, y0, R);
@@ -1229,6 +1288,11 @@
       ell(b, 16 + f * 0.4, q.bodyY + 1.6, q.bodyRX - 3.4, q.bodyRY - 2.6, C.light, true);
       ell(b, q.hx + f * 0.6, q.hy + 3, 5, 2.8, C.light, true);
       rect(b, Math.round(q.hx) - 1, Math.round(q.hy - 6.2), 2, 3, C.dark, true);
+      if(!q.lie && p.anim !== 'knead')for(const s of [-1,1]) {
+        const x=q.hx+s*3.5,y=q.bodyY-.7+(p.petting>0?-1:0);
+        ell(b,x,y,2,1.9,C.dark,true);ell(b,x,y-.5,1.65,1.45,tint(C.paw||C.inner,.35,1),true);
+        b.setOn(x-.5,y-1,'#fff4da');
+      }
       hx = q.hx; hy = q.hy - 0.6; gap = 4;
     }
     if (p.__geo && p.__geo.kind === 'penguin') {
@@ -1251,17 +1315,21 @@
     let eyes = p.eyes || 'open';
     if (sp === 'capybara' && ['open', 'sleepy', 'wide'].includes(eyes)) {
       // 卡皮巴拉：小小的眼睛 + 半耷拉的眼皮，永远一副“都行”的表情
-      const lx2 = Math.round(look[0] * 0.6), ly2 = (look[1] || 0) > 0.4 ? 1 : 0;
       for (const ex of [cx0 - 4, cx0 + 4]) {
-        rect(b, ex - 1 + lx2, ey - 1, 3, 1, C.dark);
-        rect(b, ex - 1 + lx2 + (look[0] > 0.3 ? 1 : 0), ey + ly2, 2, eyes === 'wide' ? 2 : 1, K);
+        drawEye(b, ex + lx, ey - 1, eyes, look, ex < cx0, C, fur);
+        if (eyes === 'open') rect(b, ex + lx - 2, ey - 3, 5, 1, C.dark);
       }
       eyes = 'none';
     }
     const e1 = cx0 - Math.round(gap) + (f < 0 ? 0 : 0), e2 = cx0 + Math.round(gap);
-    drawEye(b, e1 + lx, ey, eyes, look, true, C, fur);
-    drawEye(b, e2 + lx, ey, eyes, look, false, C, fur);
+    const eyeY = sp === 'pig' ? ey - 1 : ey;
+    drawEye(b, e1 + lx, eyeY, eyes, look, true, C, fur);
+    drawEye(b, e2 + lx, eyeY, eyes, look, false, C, fur);
 
+    if (!p.blush && !p.back && eyes==='open' && ['cat','fox','dog','rabbit','hamster','penguin'].includes(sp)) {
+      const rose=tint(C.inner||'#ff9495',.22,1);
+      b.setOn(e1-2+lx,ey+3,rose);b.setOn(e2+1+lx,ey+3,rose);
+    }
     if (p.blush) {
       const BL = '#ff8fa8';
       b.setOn(e1 - 2 + lx, ey + 3, BL); b.setOn(e1 - 1 + lx, ey + 3, BL);
@@ -1294,7 +1362,7 @@
       else if (p.mouth !== 'none') { b.set(mx, my + 1, K); b.set(mx + 1, my + 1, K); }
       return;
     }
-    if (sp === 'dog' || sp === 'fox') { b.set(mx - 1, my - 1, nose); b.set(mx, my - 1, nose); b.set(mx + 1, my - 1, nose); b.set(mx, my, nose); }
+    if (sp === 'dog' || sp === 'fox') { b.set(mx - 1, my - 1, tint(nose,.33,1)); b.set(mx, my - 1, nose); b.set(mx + 1, my - 1, nose); b.set(mx, my, nose); }
     else if (sp === 'dragon') { b.set(mx - 1, my - 1, C.nose); b.set(mx + 1, my - 1, C.nose); }
     else b.set(mx, my - 1, nose);
     const dy = sp === 'dog' || sp === 'fox' ? 1 : 0;
@@ -1368,7 +1436,12 @@
     duck(b, p, g, q) {
       const C = p.pal, lx = lookX(p), eyes = p.eyes || 'open', look = p.look || [0, 0];
       const f = g.f;
-      ell(b, q.cx - f * 1.4, q.by - 0.6, q.brx - 3.8, q.bry - 2.2, C.dark, true);
+      const wingX=q.cx-f*1.4,wingY=q.by-.6;
+      ell(b, wingX, wingY, q.brx - 3.8, q.bry - 2.2, C.dark, true);
+      for(let i=0;i<3;i++){
+        const x=wingX-f*(i*1.9-1),y=wingY+.8-i*.5;
+        b.setOn(x,y,C.base);b.setOn(x-f,y-1,tint(C.base,.35,1));
+      }
       if (C.ring) for (let i = -3; i <= 3; i++) b.setOn(Math.round(q.hx) + i, Math.round(q.hy) + 6, C.ring);
       const ey = Math.round(q.hy - 0.8), mx = Math.round(q.hx) + lx;
       const fur = C.head || C.base;

@@ -172,11 +172,14 @@
     for (const p of G.all) p._3d = false; if (!PP.PET3D || S().pet3d === false) return;
     for (const p of G.pets) { if (p.held || (!inFp && p.isleHide) || p.inDoor || p.outing || p.inDen || (skip && skip(p))) continue;
       const me = fp && p === fp.p, sp = p.isleSpot, q = me ? fp.q : sp ? { u: sp.u, v: sp.v, z: sp.z != null ? sp.z : (p.ip ? p.ip.z : 0) } : ipOf(p); if (!q) continue;
-      const z = q.z != null ? q.z : Z[q.lv || 1]; let buf; const bv = p._backView; p._backView = !!me; try { buf = p.frameBuf(); } catch (e) { p._backView = bv; continue; } p._backView = bv;
+      const z = q.z != null ? q.z : Z[q.lv || 1];
       const human = PP.SPR.HUMAN && PP.SPR.HUMAN.has(p.d.species);
       if (PP.PET3DM) { /* 0.42 真正的 3D 模型：面朝它走的方向（停下来就保持最后的朝向；刚开始按它在画面上朝左还是朝右） */ const pv = p._3dPrev, du = pv ? q.u - pv[0] : 0, dv = pv ? q.v - pv[1] : 0; if (Math.hypot(du, dv) > 0.01) p._3dYaw = Math.atan2(dv, du); else if (p._3dYaw == null) p._3dYaw = Math.atan2(right[1], right[0]) + (p.facing < 0 ? Math.PI : 0); p._3dPrev = [q.u, q.v];
         const SPc = PP.PET3DM.SP[p.d.species] || {}, plan = human ? 'upright' : SPc.plan || 'quad', hgt = PH * (plan === 'upright' ? 0.95 : plan === 'round' ? 0.5 : plan === 'bird' ? 0.6 : plan === 'octo' ? 0.6 : 0.78) * (p.scale3d || 1); try { PP.PET3DM.put(dm, p, q.u, q.v, z, p._3dYaw, hgt); p._3d = true; } catch (e) { console.error(e); } continue; }
-      const k = (PH / (human ? 37 : 28)) / ZK3 * (p.scale3d || 1); try { PP.PET3D.put(dm, buf, [q.u, q.v, z], right, toward, k); p._3d = true; } catch (e) {} } }
+      // 仅旧的像素浮雕需要逐帧绘制精灵，原生模型直接读取角色状态。
+      const k = (PH / (human ? 37 : 28)) / ZK3 * (p.scale3d || 1), bv = p._backView;
+      try { p._backView = !!me; PP.PET3D.put(dm, p.frameBuf(), [q.u, q.v, z], right, toward, k); p._3d = true; }
+      catch (e) { console.error(e); } finally { p._backView = bv; } } }
   function uvOf(p) { if (p.isleSpot) return [p.isleSpot.u, p.isleSpot.v]; const q = ipOf(p); return [q.u, q.v]; }
   const seenLv = (lv) => cut == null ? lv >= 1 : lv <= cut;
   function cellList() {
@@ -390,10 +393,10 @@
     return Object.assign({ w: Wv, h: Math.ceil(L.vh / q), ox, oy: org()[1] - dy / L.u, k: kk, mirror: mir(), yaw: k.yaw, pitch: [k.A, k.B], camC: CEN, posterize: pixOn() ? 26 : 0, cel: pixOn(), msaa: !pixOn(), clip: clipOf(), snow: destId() ? !!PP.DEST.B[destId()].snowy : snowy(), lake: destId() ? PP.DEST.waterBounds(destId()) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !destId() && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !destId() && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }, lastLO); } // lake：湖水半透明、湖底光斑
   function render3d() {
     const s = scene(), t = performance.now() / 1000;
-    const dm = destId() ? PP.DEST.dyn(destId(), { t, open: destOpen(performance.now()) }) : F.dyn({ gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    const dm = destId() ? PP.DEST.dyn(destId(), { t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     if (!destId()) try { const X0 = L.x0 + L.w / 2, Y0 = L.y0 + L.h / 2, a = toUV(X0, Y0, 0), b = toUV(X0 + 10, Y0, 0), c = toUV(X0, Y0 + 10, 0), nr = (d) => { const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }; pets3d(dm, nr([b[0] - a[0], b[1] - a[1]]), nr([c[0] - a[0], c[1] - a[1]])); } catch (e) {}
     dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
-    lastScenes = [s.gpu, dynMesh]; lastLO = lightOpts();
+    lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lightOpts();
     rips = rips.filter((r) => t - r[2] < 4);
     const vo = viewOpts(), cv = g3.draw(lastScenes, Object.assign({}, vo, { pets: [], rips: rips.slice(-4) }));
     if (!cv || !pixOn()) return cv;
@@ -598,13 +601,13 @@
       CHIMS.forEach(([a, b, c], i) => { if (Math.random() < (i === 0 ? 0.04 + pw * 0.1 : cooking && i === 1 ? 0.12 : 0.02)) smoke.push({ x: cx(a, b), y: cy(a, b, c), t: 0 }); });
       if (Math.random() < 0.5) smoke.push({ x: cx(F.FALL[0] + U.rand(-0.8, 0.8), F.FALL[1]), y: cy(F.FALL[0], F.FALL[1], Z[0] - 8), t: 0, mist: true }); // 瀑布落下去散成雾
       for (const [a, b] of F.WING_ROOTS) if (Math.random() < pw * 0.06) smoke.push({ x: cx(a, b), y: cy(a, b, Z[2] + 13), t: 0 });
-      if (nt || phase() === 'dusk') { for (const [a, b] of LAMPS) glow(ctx, scrU(a, b), scrV(a, b, 10.6), 16 * u, 'rgba(255,214,140,', 0.34); (E().isleDeco || []).forEach((id, i) => { if (id === 'lampPost' || id === 'lantern') glow(ctx, scrU(SLOTS[i][0], SLOTS[i][1]), scrV(SLOTS[i][0], SLOTS[i][1], id === 'lampPost' ? 11 : 2), 18 * u); }); }
+      if (nt || phase() === 'dusk') { for (const [i,[a,b]] of LAMPS.entries()) if (!E().fixtures?.[PK.lamp+i]) glow(ctx, scrU(a, b+.5), scrV(a, b+.5, 5.1), 16 * u, 'rgba(255,214,140,', 0.34); (E().isleDeco || []).forEach((id, i) => { if (id === 'lampPost' || id === 'lantern') glow(ctx, scrU(SLOTS[i][0], SLOTS[i][1]), scrV(SLOTS[i][0], SLOTS[i][1], id === 'lampPost' ? 11 : 2), 18 * u); }); }
       if (nt && season() === 'summer' && !fx.rain) { ctx.fillStyle = '#fff6a0'; for (let i = 0; i < 9; i++) { const t = now / 1000 + i * 3.1; if (Math.sin(t * 2.3 + i) > 0) { const pu = 18 + ((i * 13 + Math.sin(t) * 4) % 30), pv = 24 + ((i * 7 + Math.cos(t * 0.8) * 4) % 22); ctx.beginPath(); ctx.arc(scrU(pu, pv), scrV(pu, pv, 4 + Math.sin(t * 2) * 3), u * 0.6, 0, 6.3); ctx.fill(); } } }
     } else {
       if (cut === 0) glow(ctx, scrU(12, 13), scrV(12, 13, Z[0] + 3), (18 + fort().fuel / 6) * u, 'rgba(255,150,70,', 0.32 + Math.sin(now / 150) * 0.04);
       if (cut === 1 && cooking) glow(ctx, scrU(23, 10.6), scrV(23, 10.6, 7), 26 * u, 'rgba(255,170,90,', 0.36);
       if (nt || phase() === 'dusk') for (const it of FURN.layout(E())) { const d = FURN.D[it.f]; if (d.light && F.roomLv(it.room || 'living') === cut) glow(ctx, scrU(it.u, it.v), scrV(it.u, it.v, Z[cut] + d.light[2] * F.FS), 22 * u); }
-      if (cut >= 1 && !focus && (nt || phase() === 'dusk')) for (const [a, b] of LAMPS) glow(ctx, scrU(a, b), scrV(a, b, 10.6), 14 * u, 'rgba(255,214,140,', 0.28);
+      if (cut >= 1 && !focus && (nt || phase() === 'dusk')) for (const [i,[a,b]] of LAMPS.entries()) if (!E().fixtures?.[PK.lamp+i]) glow(ctx, scrU(a, b+.5), scrV(a, b+.5, 5.1), 14 * u, 'rgba(255,214,140,', 0.28);
     }
     if (mark && now - mark.t < 700) { const k = (now - mark.t) / 700, x = scrU(mark.u, mark.v), y = scrV(mark.u, mark.v, mark.z); ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = u; ctx.beginPath(); ctx.ellipse(x, y, (2 + k * 5) * u, (1 + k * 2.5) * u, 0, 0, Math.PI * 2); ctx.stroke(); }
     smoke = smoke.filter((m) => (m.t += 1 / 60) < (m.mist ? 1.6 : 3));
@@ -1114,7 +1117,8 @@
       const u = gu(i), v = gu(j), D = PP.DEST;
       if (!D.inside(u, v, 0.4, id)) return;
       const floor = D.surfZ(id, u, v), w = waterAt(u, v), sf = surf(u, v, floor + STEP);
-      if (!isFinite(sf.z) || sf.z < floor - 0.5 || sf.z > floor + STEP || (w && sf.z < w.z - 0.55)) return;
+      // 步行导航保持在干地上，防止沿斜线穿越浅滩时误切游泳并中止路线。
+      if (!isFinite(sf.z) || sf.z < floor - 0.5 || sf.z > floor + STEP || (w && sf.z < w.z)) return;
       h[lv][j * GN + i] = sf.z; g[lv][j * GN + i] = blocked(u, v, sf.z, BODYH) ? 2 : 1;
       return;
     }
@@ -1134,6 +1138,7 @@
       const u = p[0] + (q[0] - p[0]) * k / n, v = p[1] + (q[1] - p[1]) * k / n, i = gi(u), j = gi(v);
       if (k > 0 && k < n && (i < 0 || j < 0 || i >= GN || j >= GN || grid[j * GN + i] !== 1)) return false;
       const st = stepAt(u, v), base = z == null ? (destId() ? PP.DEST.surfZ(destId(), u, v) : Z[lv]) : z, g = surf(u, v, base + st);
+      if (destId() && k > 0 && waterAt(u,v)?.z > g.z) return false;
       if (!isFinite(g.z) || (z != null && (z - g.z > STEP + 0.01 || g.z - z > st + 0.01))) return false;
       // 与实际迈步一致：原高度和落脚高度都得容得下身体，不能先抬高再假定能穿过台沿。
       if (z != null && Math.abs(z - g.z) > 0.001 && blocked(u, v, z, BODYH)) return false;
@@ -1176,6 +1181,22 @@
   // ---- 开始 / 结束 ----
   /* 3D 手：进第一人称时在后台把 9 种握拳程度的手先算好（每种第一次要算 0.3 秒），之后只查表，不卡 */
   function handWarm() { const HS = PP.HANDS; if (!HS || !fp) return; const C = fp.p.pal || {}, pal = [C.base || '#d9a066', C.light || '#f4dcb8', C.dark || '#8a5a3a']; let i = 0; const step = () => { if (!fp || i > 8) return; try { HS.hand(i / 8, pal); } catch (e) {} i++; setTimeout(step, 350); }; setTimeout(step, 600); }
+  // 旧存档、换家具和城堡扩建后，平面寻路点可能落在新栏杆或门框里。
+  function clearStandingSpot(q) {
+    const base=Number.isFinite(q.z)?q.z:Z[q.lv];
+    for(let ring=0;ring<=20;ring++){
+      const count=Math.max(1,ring*6);
+      for(let j=0;j<count;j++){
+        const angle=j*Math.PI*2/count;
+        const u=q.u+ring*.25*Math.cos(angle),v=q.v+ring*.25*Math.sin(angle);
+        const floor=surf(u,v,base+STEP);
+        if(!Number.isFinite(floor.z)||Math.abs(floor.z-base)>STEP||blocked(u,v,floor.z,BODYH))continue;
+        if(ring && (!area().inF(q.lv,u,v)||waterAt(u,v)?.z>floor.z+.25))continue;
+        return {u,v,lv:q.lv,z:floor.z};
+      }
+    }
+    return null;
+  }
   function fpStart() { setTimeout(handWarm, 0);
     if (!G.isle) { PP.setView && PP.setView('isle'); setTimeout(fpStart, 300); return; }
     const p = mainP(); if (!p) { PP.ui.toast('主角现在不在浮岛里'); return; }
@@ -1193,6 +1214,11 @@
     const same = mOK && m.lv === lv && Math.hypot(m.u - at[0], m.v - at[1]) < 4;
     fp = { p, q: { u: at[0], v: at[1], lv, z: isFinite(g.z) ? g.z : Z[lv] }, yaw: same && isFinite(m.yaw) ? m.yaw : Math.atan2(CEN[1] - at[1], CEN[0] - at[0]), pitch: same && isFinite(m.pitch) ? U.clamp(m.pitch, -1.3, 1.3) : -0.12,
       keys: new Set(), last: performance.now(), t0: performance.now(), vz: 0, air: false, bob: 0, aim: null, aimT: 0, saveT: 0, safe: null, auto: null, camD: fpDist(), fallZ: 0 };
+    if(blocked(fp.q.u,fp.q.v,fp.q.z,BODYH)){
+      const spot=clearStandingSpot(fp.q);
+      if(spot)Object.assign(fp.q,spot);
+    }
+    if(!blocked(fp.q.u,fp.q.v,fp.q.z,BODYH))fp.safe={...fp.q};
     fpSync(); p.run('fp', A.fpCtl);
     PP.fpOn = true; fpMenu = false; bigMap = null; fpHintT = performance.now();
     try { window.petAPI && window.petAPI.focusWin && window.petAPI.focusWin(); } catch (e) {}
@@ -1557,10 +1583,82 @@
   function ceilAt(u, v, lv) { const r = F.roomAt(u, v, lv); let c = r ? Z[lv] + F.roomH(r) : 1e9; for (let L = lv + 1; L < Z.length; L++) if (area().inF(L, u, v)) { c = Math.min(c, Z[L]); break; } return c; }
   function fpOpts(extra) { const k = fpK(), pix = fpQ() === 'pixel'; return Object.assign({}, viewOpts(), { msaa: !pix, w: Math.ceil(L.vw / k), h: Math.ceil(L.vh / k), posterize: pix ? 26 : 0, cel: pix, fp: fpCam(), cut: null, clip: null, mirror: false, pets: [], rips: rips.filter((r) => performance.now() / 1000 - r[2] < 4).slice(-4) }, extra || {}); }
   // 准星 / 点到的地方是什么
+  function lampMask() { return E().trailLights?.[destId()] || 0; }
+  function trailTarget(pk) {
+    const id=destId(), D=PP.DEST;
+    if(!id || pk<D.PK.tree)return null;
+    const lamp=pk>=D.PK.lamp, i=pk-(lamp?D.PK.lamp:D.PK.tree);
+    const at=lamp?D.LAMPS[i]:D.trees(id)[i];
+    if(!at)return null;
+    const label=lamp ? ((lampMask() & (1<<i))?'点亮路灯':'熄灭路灯') :
+      at[2]==='cactus'?'仙人掌旁捡干枝':'树下捡柴';
+    return {k:'trail',id,lamp,i,at,label,cur:'use',isle:true};
+  }
+  function useTrail(h) {
+    if(h.id!==destId())return;
+    const [u,v]=h.at, q=fp?.q || mainP()?.ip;
+    if(!q || Math.hypot(q.u-u,q.v-v)>REACH || Math.abs(q.z-PP.DEST.surfZ(h.id,u,v))>8){
+      PP.ui.toast('走近些再试',1.4);return;
+    }
+    const e=E();
+    if(h.lamp){
+      e.trailLights ||= {};
+      e.trailLights[h.id]=lampMask()^(1<<h.i);
+      PP.ui.toast(lampMask()&(1<<h.i)?'路灯已熄灭':'路灯已点亮',1.2);
+    } else {
+      const f=fort(), key=h.id+'.'+h.i, now=Date.now();
+      e.branchTimes ||= {};
+      if(now-(e.branchTimes[key] || 0)<1800000){PP.ui.toast('这里的干枝已经捡过了，稍后再来');return;}
+      if(f.fuel>=100){PP.ui.toast('柴已经装满了');return;}
+      const n=Math.min(4,100-f.fuel);
+      f.fuel+=n;e.branchTimes[key]=now;
+      PP.ui.toast('捡到干枝，柴火储备 '+Math.round(f.fuel)+'%');
+    }
+    PP.save.soon();
+  }
+  let fixtureGpu, fixtureKey;
+  function castleScenes(base, dynamic) {
+    const scenes=[base,dynamic];
+    if (destId() || PP.CITY_ONLY) return scenes;
+    const slice=cutO(), room=slice && focus, state=E().fixtures || {};
+    const key=JSON.stringify([slice && slice.lv, room, state]);
+    if (fixtureKey!==key) {
+      const mesh=F.fixtureMesh(slice,room,state);
+      if (!mesh.p.length) return scenes;
+      fixtureGpu=Object.assign(g3.upload(mesh,fixtureGpu),{noShadow:true});
+      fixtureKey=key;
+    }
+    scenes.push(fixtureGpu);
+    return scenes;
+  }
+  function fixtureHot(id) {
+    const f=F.outdoorFixtures[id], status=E().fixtures?.[id];
+    return {k:'fixture',id:f.id,cur:'use',label:f.name+'：'+(f.kind==='flowers'?'更换花色':status?'点亮':'熄灭')};
+  }
+  function useFixture(id) {
+    const f=F.outdoorFixtures[id];
+    if (!f) return;
+    if (fp && (Math.hypot(fp.q.u-f.u,fp.q.v-f.v)>REACH || Math.abs(fp.q.z+EYE-f.z)>7)) {
+      PP.ui.toast('走近'+f.name+'再试试',1.4);
+      return;
+    }
+    const state=E().fixtures || (E().fixtures={});
+    if (f.kind==='flowers') {
+      state[id]=((state[id] || 0)+1)%3;
+      PP.ui.toast(f.name+' · '+['缤纷花园','蔷薇晨曦','月下鸢尾'][state[id]],1.5);
+    } else {
+      state[id]=!state[id];
+      glowKey='';
+      PP.ui.toast(f.name+(state[id]?'已熄灭':'已点亮'),1.4);
+    }
+    PP.save.soon();
+  }
   function hotFromId(id) {
+    if(destId() && id>=PP.DEST.PK.tree)return trailTarget(id);
     if (id == null || id < 0) return null;
     if (F.RELICS && id >= PK.relic && id < PK.relic + F.RELICS.length) { const r = F.RELICS[id - PK.relic]; return (E().relics || {})[r.id] ? null : { k: 'relic', r, label: `古城遗物：${r.nm}（游过去点一下捡起来）` }; }
     if (destId()) { if (id === PP.DEST.PK.gate) return { k: 'dgate', label: '门：推开，回浮岛', cur: 'use' }; if (id === PP.DEST.PK.lmk) { const K = PP.CIV && PP.CIV.KNOW[PP.DEST.B[destId()].know]; return { k: 'lmk', label: K ? (PP.CIV.has(PP.DEST.B[destId()].know) ? `${PP.DEST.N(destId())}的人：「${K.name}」你已经会了` : `走近看看当地人怎么做：能学会「${K.name}」`) : '当地人的地方', cur: 'use' }; } return null; }
+    if (F.outdoorFixtures[id]) return fixtureHot(id);
     if (FIXK[id]) { const h0 = Object.assign({}, FIXK[id]); if (h0.k === 'gate') h0.label = `门：推开，去「${PP.DEST.N(gSel())}」`; if (h0.k === 'globe') h0.label = `地球转盘：点一下转到下一个地方（现在指着「${PP.DEST.N(gSel())}」）`; return h0; }
     if (id >= F.SW_PK && id < F.SW_PK + F.ROOMS.length) { const i = id - F.SW_PK, r = F.ROOMS[i]; return { k: 'switch', i, label: (lightOn(i) ? '电灯开关：关灯' : '电灯开关：开灯') + '（' + r.nm + '）' }; }
     if (id >= PK.plot && id < PK.plot + 6) { const i = id - PK.plot, inf = PP.econ.plotInfo(i); return { k: 'plot', i, label: !inf ? '菜地：播种' : inf.stage === 3 ? '菜地：收获' : '菜地：浇水' }; }
@@ -1656,25 +1754,31 @@
   /* 光晕和逆光（0.31）：会发光的东西（码头灯笼、楼梯门灯笼、古城遗物、开着的屋里灯、地窖石炉）在画面上叠一圈柔和的光（看得见才画，用体素视线判断），夜里更亮；
      对着太阳看、太阳没被挡住时，画面上有一团耀光、几道光芒和一串淡淡的镜头光斑（像原神里抬头看太阳） */
   let glowPts = null, glowKey = '';
-  function fpGlow(ctx, x0, y0, w, h, now, cam, cyw, syw, cp, sp, f) {
+  function fpGlow(ctx, x0, y0, w, h, now, cam, cyw, syw, cp, sp, f, lo) {
     const V = voxels(), ph = phase(), nightK = ph === 'night' ? 1 : ph === 'dusk' || ph === 'dawn' ? 0.6 : 0.18;
     const P = (u, v, z) => { const mx = (u - cam.eye[0]) * 2.83, my = (v - cam.eye[1]) * 2.83, mz = (z - cam.eye[2]) * 1.155, rx = -mx * syw + my * cyw, fw = mx * cyw + my * syw, u2 = mz * cp - fw * sp, f2 = mz * sp + fw * cp; return f2 < 1 ? null : [x0 + w / 2 + (rx * f / (w / h)) / f2 * (w / 2), y0 + h / 2 - (u2 * f) / f2 * (h / 2), f2]; };
     const seen = (u, v, z) => { if (!V) return true; const du = u - cam.eye[0], dv = v - cam.eye[1], dz = z - cam.eye[2], d = Math.hypot(du, dv, dz / 2.45), n = Math.ceil(d / 0.3); for (let i = 2; i < n - 2; i++) { const k = i / n; if (vAt(V, cam.eye[0] + du * k, cam.eye[1] + dv * k, cam.eye[2] + dz * k)) return false; } return true; };
-    const K = lightK, got = E().relics || {}, key = K.map((k) => (k > 0.5 ? 1 : 0)).join('') + Object.keys(got).join(',');
+    const id = destId(), K = lightK, got = E().relics || {}, key = id ? id+lampMask() : K.map((k) => (k > 0.5 ? 1 : 0)).join('') + Object.keys(got).join(',');
     if (!glowPts || glowKey !== key) { glowKey = key; glowPts = [];
-      for (const [u, v] of F.LAMPS) glowPts.push([u, v + 0.5, 5.1, [255, 214, 140], 1]);
-      if (F.GAL_LAMPS) for (const [u, v, z] of F.GAL_LAMPS()) glowPts.push([u, v, z, [255, 210, 140], 0.7]);
+      if (id) {
+        for (const [i,[u,v]] of PP.DEST.LAMPS.entries()) {
+          if (lampMask() & (1<<i)) continue;
+          glowPts.push([u,v,PP.DEST.surfZ(id,u,v)+3.7,[255,196,102],.86]);
+        }
+      } else {
+      for (const f of Object.values(F.outdoorFixtures)) if (f.kind!=='flowers' && !E().fixtures?.[f.id]) glowPts.push([f.u, f.v, f.z, [255, 214, 140], f.kind==='street'?1:.7]);
+
       for (const [lv, deg] of [[1, 90], [2, 180], [3, 270]]) for (const sg of [-1, 1]) { const a = deg * Math.PI / 180 + sg * 0.3; glowPts.push([24 + Math.cos(a) * 8.7, 24 + Math.sin(a) * 8.7, Z[lv] + 7, [255, 206, 130], 0.8]); }
       for (const r of F.RELICS || []) if (!got[r.id]) { const n2 = parseInt(r.col.slice(1), 16); glowPts.push([r.u, r.v, r.z + 1.6, [(n2 >> 16) & 255, (n2 >> 8) & 255, n2 & 255], 1.3, true]); }
       F.lightBoxes().forEach((b, i) => { if (K[i] > 0.5) { const c2 = b.a; glowPts.push([c2[0], c2[1], b.b[3] - 2.6, [255, 220, 160], 1.1]); } });
-      const st = F.RM.store; if (st && st.c) { const a = st.deg * Math.PI / 180, fu = st.c[0] + Math.cos(a) * 3.2, fv = st.c[1] + Math.sin(a) * 3.2; glowPts.push([fu, fv, Z[1] + 1.5, [255, 150, 70], 1.2]); } }
+      const st = F.RM.store; if (st && st.c) { const a = st.deg * Math.PI / 180, fu = st.c[0] + Math.cos(a) * 3.2, fv = st.c[1] + Math.sin(a) * 3.2; glowPts.push([fu, fv, Z[1] + 1.5, [255, 150, 70], 1.2]); } } }
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; const S0 = Math.min(w, h);
     for (const [u, v, z, col, pw, under] of glowPts) { const q = P(u, v, z); if (!q || q[2] > 260) continue; if (q[0] < x0 - 80 || q[0] > x0 + w + 80 || q[1] < y0 - 80 || q[1] > y0 + h + 80) continue; if (!seen(u, v, z)) continue;
       const dist = q[2] / 2.83, R2 = U.clamp(S0 * 0.9 / (dist + 4), 6, S0 * 0.22) * pw, al = (under ? 0.55 : 0.18 + 0.5 * nightK) * pw; const gr = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], R2);
       gr.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${Math.min(0.9, al)})`); gr.addColorStop(0.25, `rgba(${col[0]},${col[1]},${col[2]},${al * 0.35})`); gr.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`); ctx.fillStyle = gr; ctx.fillRect(q[0] - R2, q[1] - R2, R2 * 2, R2 * 2); }
-    // 逆光：太阳的方向和天上画的太阳一致（方位 0.9、仰角 0.42）
-    if (nightK < 0.5 && !fp.under) { const az = 0.9, el = 0.42, dx = Math.cos(az) * Math.cos(el), dy = Math.sin(az) * Math.cos(el), dz = Math.sin(el) / 1.155 * 2.83, q = P(cam.eye[0] + dx * 4000, cam.eye[1] + dy * 4000, cam.eye[2] + dz * 4000);
-      if (q && q[0] > x0 - w * 0.3 && q[0] < x0 + w * 1.3 && q[1] > y0 - h * 0.3 && q[1] < y0 + h * 1.3) { let clear = true; if (V) for (let d = 1.5; d < 60; d += 0.5) if (vAt(V, cam.eye[0] + dx * d, cam.eye[1] + dy * d, cam.eye[2] + dz * d * 0.41)) { clear = false; break; }
+    // 逆光、天空与阴影使用相同太阳方向；遮挡检测按世界坐标步进。
+    if (nightK < 0.5 && !fp.under && !lo.rain && !wfx().storm && !wfx().snow) { const az = Math.atan2(lo.sun[1],lo.sun[0]), el = Math.atan2(lo.sun[2],Math.hypot(lo.sun[0],lo.sun[1])), dx = Math.cos(az) * Math.cos(el), dy = Math.sin(az) * Math.cos(el), dz = Math.sin(el) / 1.155 * 2.83, q = P(cam.eye[0] + dx * 4000, cam.eye[1] + dy * 4000, cam.eye[2] + dz * 4000);
+      if (q && q[0] > x0 - w * 0.3 && q[0] < x0 + w * 1.3 && q[1] > y0 - h * 0.3 && q[1] < y0 + h * 1.3) { let clear = true; if (V) for (let d = 1.5; d < 60; d += 0.5) if (vAt(V, cam.eye[0] + dx * d, cam.eye[1] + dy * d, cam.eye[2] + dz * d)) { clear = false; break; }
         fp._sunK = (fp._sunK || 0) + ((clear ? 1 : 0) - (fp._sunK || 0)) * 0.15; const k = fp._sunK * (1 - Math.min(1, Math.hypot(q[0] - (x0 + w / 2), q[1] - (y0 + h / 2)) / (w * 0.75)));
         if (k > 0.02) { const R3 = S0 * 0.5, g2 = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], R3); g2.addColorStop(0, `rgba(255,250,230,${0.85 * k})`); g2.addColorStop(0.12, `rgba(255,236,190,${0.4 * k})`); g2.addColorStop(1, 'rgba(255,230,180,0)'); ctx.fillStyle = g2; ctx.fillRect(q[0] - R3, q[1] - R3, R3 * 2, R3 * 2);
           for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2, L2 = S0 * (0.2 + (i % 2) * 0.14); ctx.strokeStyle = `rgba(255,244,214,${0.18 * k})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0] + Math.cos(a) * L2, q[1] + Math.sin(a) * L2); ctx.stroke(); }
@@ -1881,6 +1985,7 @@
     if (!h) { if (!at) PP.ui.toast(fp.swim ? (destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸') : '准星对着能用的东西（床、椅子、菜地、鱼塘……）再按 E', 2); return; }
     if (h.k === 'relic') { const r = h.r; if (Math.hypot(r.u - fp.q.u, r.v - fp.q.v) > REACH + 2.5 || Math.abs(r.z - fp.q.z) > 9) { PP.ui.toast('游近一点再捡', 1.4); return; } relicGet(r); return; }
     if (h.k === 'gate') { doorPush(false); return; } if (h.k === 'globe') { globeNext(); return; } if (h.k === 'lever') { leverPull(); return; }
+    if (h.k === 'trail') return useTrail(h);
     if (h.k === 'dgate') { doorPush(true); return; }
     if (h.k === 'lmk') { lmkUse(); return; }
     if (h.k === 'workshop') { const WS = F.WORKSHOP; if (WS && Math.hypot(WS.bench[0] - fp.q.u, WS.bench[1] - fp.q.v) > REACH + 3.5) { PP.ui.toast('走到工作台跟前再做', 1.4); return; } workshopPop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; }
@@ -1893,11 +1998,13 @@
     fp.auto = null; fpSync(); h.isle = true; PP.fpAllow = true; try { click(h, at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); } finally { PP.fpAllow = false; }
   }
   // ---- 地图：右上角小地图（点一下打开大地图）；大地图上点哪儿，主角自己走过去 ----
-  let mapC = null, destMapC = null;
+  let mapC = null;
+  // 15 张固定地形图共约 3.75 MiB。回访时复用底图，动态路线和方位仍逐帧绘制。
+  const terrainAtlas = new Map();
   function mapData() {
     const id = destId();
     if (id) {
-      if (destMapC && destMapC.id === id) return destMapC;
+      if (terrainAtlas.has(id)) return terrainAtlas.get(id);
       const b = PP.DEST.B[id], size = 256, box = [-4, -4, 52, 52], c = document.createElement('canvas'); c.width = c.height = size;
       const g = c.getContext('2d'), pixels = g.createImageData(size, size), terrain = new Float32Array(size * size);
       const base = b.snowy ? [225, 234, 231] : ['desert', 'beach', 'sea', 'savanna'].includes(id) ? [217, 205, 164] : b.dark ? [148, 160, 140] : [179, 195, 158];
@@ -1908,17 +2015,24 @@
         terrain[at] = z;
         const col = wet ? b.ice ? [196, 218, 222] : [143, 183, 185] : shore ? [225, 217, 188] : base;
         const shade = wet ? Math.max(-15, (z - b.wl) * 2) : Math.min(12, z * 1.5);
-        pixels.data.set([col[0] + shade, col[1] + shade, col[2] + shade, 255], at * 4);
+        const off=at*4;
+        pixels.data[off]=col[0]+shade; pixels.data[off+1]=col[1]+shade;
+        pixels.data[off+2]=col[2]+shade; pixels.data[off+3]=255;
       }
       // 等高线与真正的高度一致，水线独立描边，不把绘画网格当成地图。
       for (let j = 1; j < size - 1; j++) for (let i = 1; i < size - 1; i++) {
         const at = j * size + i, z = terrain[at]; if (!Number.isFinite(z)) continue;
-        const next = [terrain[at + 1], terrain[at + size]], coast = next.some(q => !Number.isFinite(q) || b.wl != null && (q < b.wl) !== (z < b.wl));
-        const contour = next.some(q => Number.isFinite(q) && Math.floor(q / 2) !== Math.floor(z / 2));
-        if (coast || contour) for (let k = 0; k < 3; k++) pixels.data[at * 4 + k] *= coast ? .8 : .93;
+        const east=terrain[at+1], south=terrain[at+size], west=terrain[at-1], north=terrain[at-size];
+        const coast=!Number.isFinite(east+south+west+north) || (b.wl!=null && ((east<b.wl)!==(z<b.wl) || (south<b.wl)!==(z<b.wl)));
+        const level=Math.floor(z/2), contour=Math.floor(east/2)!==level || Math.floor(south/2)!==level;
+        // 西北侧入光，以坡面明暗显示山脊和谷底。与实际地图共享高程。
+        const relief=coast ? .75 : (contour ? .91 : 1) + U.clamp((east-west+south-north)*.16,-.15,.13);
+        for (let k=0;k<3;k++) pixels.data[at*4+k]*=relief;
       }
       g.putImageData(pixels, 0, 0);
-      return (destMapC = {id, imgs:[c,c,c,c], box, imgBox:box, labels:[{u:PP.DEST.LMK.u,v:PP.DEST.LMK.v,t:'当地工坊',kind:'landmark'},{u:PP.DEST.GATE.u,v:PP.DEST.GATE.v,t:'返回浮岛',kind:'gate'}]});
+      const entry = {id, imgs:[c,c,c,c], box, imgBox:box, labels:[{u:PP.DEST.LMK.u,v:PP.DEST.LMK.v,t:'当地工坊',kind:'landmark'},{u:PP.DEST.GATE.u,v:PP.DEST.GATE.v,t:'返回浮岛',kind:'gate'}]};
+      terrainAtlas.set(id,entry);
+      return entry;
     }
     const n = navReady(); if (!n) return null; if (mapC && mapC.n === n) return mapC;
     const N = GN, lvl = Z.map(() => new Uint8Array(N * N)); let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
@@ -1937,6 +2051,53 @@
   };
   function mapRound(ctx, x, y, w, h, r = 10) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
   const mapFont = (size, weight = 500) => `${weight} ${Math.round(size)}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+  const atlasNames={cabin:'林间木屋',jars:'陶罐棚',strips:'晾晒架',cistern:'蓄水池',pots:'陶器摊',barn:'谷仓',hatch:'孵化场',saltpan:'盐田',drying:'晒场',mill:'水磨坊',kiln:'窑炉',icehouse:'冰屋',tower:'高塔',logs:'木料场'};
+  function atlasScene(ctx,id,X,Y,sc,big,lv) {
+    ctx.save();
+    ctx.lineJoin='round';ctx.lineCap='round';
+    const dot=(x,y,r,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()};
+    const path=(points,col,width)=>{ctx.beginPath();for(const [i,p] of points.entries())i?ctx.lineTo(...p):ctx.moveTo(...p);if(width){ctx.strokeStyle=col;ctx.lineWidth=width;ctx.stroke()}else{ctx.closePath();ctx.fillStyle=col;ctx.fill()}};
+    if(id){
+      const b=PP.DEST.B[id];
+      for(const [u,v,sp] of PP.DEST.trees(id)){
+        const x=X(u),y=Y(v),r=sc*(.78+.24*Math.sin(7*u));
+        dot(x+r*.25,y+r*.36,r,'rgba(61,73,43,.18)');
+        if(!big){dot(x,y,r,'#73946b');continue;}
+        path([[x,y],[x,y+r]],'#795e45',Math.max(1,r*.31));
+        if(sp==='cactus'){
+          path([[x-r*.6,y-r*.4],[x-r*.6,y],[x,y],[x+r*.5,y-r*.35],[x+r*.5,y-r*.8]],'#547b60',r*.35);
+          path([[x,y-r*1.3],[x,y+r*.5]],'#598c75',r*.48);
+        } else if(sp==='pine'||b.snowy){
+          for(let j=0;j<2;j++){const yy=y-j*r*.6;path([[x-r,yy+r*.5],[x,yy-r],[x+r,yy+r*.5]],j?(b.snowy?'#eff6f4':'#648767'):'#406d60')}
+        }else{
+          dot(x,y,r,'#416e57');dot(x-r*.32,y-r*.27,r*.78,sp==='birch'?'#aac378':'#78a165');dot(x+r*.34,y-r*.42,r*.54,'#94b679');
+        }
+      }
+      for(const [i,[u,v]] of PP.DEST.LAMPS.entries()){
+        dot(X(u),Y(v),big?3.7:1.6,'#765a38');dot(X(u),Y(v),big?2.4:1,lampMask()&(1<<i)?'#807970':'#ffe898');
+      }
+      for(const a of PP.DEST.wildPositions(id)){
+        const x=X(a.u),y=Y(a.v),r=big?8:3;
+        dot(x,y,r+1.5,'#fffbea');dot(x,y,r,'#ae6445');
+        if(big){dot(x,y+1.6,2.9,'#fff6de');for(let i=-1;i<2;i++)dot(x+i*3.5,y-3+Math.abs(i),1.25,'#fff6de')}
+      }
+    }else if(lv>0){
+      const cx=X(24),cy=Y(24);
+      for(const [radius,width,col] of [[9.6,3.1,'#977859'],[9.6,2.65,'#ddbf8e'],[9.6,.16,'#a7895a']]){
+        ctx.beginPath();ctx.arc(cx,cy,radius*sc,0,Math.PI*2);ctx.lineWidth=width*sc;ctx.strokeStyle=col;ctx.stroke();
+      }
+      for(let i=0;i<48;i++){
+        const a=i*Math.PI/24,at=r=>[cx+Math.cos(a)*r*sc,cy+Math.sin(a)*r*sc];
+        path([at(8.3),at(10.85)],'#b5976d',.65);
+      }
+      dot(cx,cy,8*sc,'#7b9065');dot(cx,cy,6.6*sc,'#9eb478');
+      for(const room of ROOMS.filter(r=>r.c&&r.lv===lv&&r.pod)){
+        const x=X(room.c[0]),y=Y(room.c[1]),a=room.deg*Math.PI/180;
+        path([[cx+9.6*sc*Math.cos(a),cy+9.6*sc*Math.sin(a)],[x,y]],'#efd3a6',2.8*sc);
+      }
+    }
+    ctx.restore();
+  }
   function drawMap(ctx, x, y, w, h, lv, big) {
     const destination = destId();
     const md = mapData();
@@ -1964,12 +2125,21 @@
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     if(!destination&&lv>0){ctx.globalAlpha=.18;drawLayer(lv-1);ctx.globalAlpha=1;}
     drawLayer(lv);
+    atlasScene(ctx,destination,X,Y,sc,big,lv);
     // 房间轮廓按真实圆舱和旋转平面绘制，家具保留为轻淡的障碍纹理。
     if(!destination)for(const room of ROOMS){
       if(room.lv!==lv)continue;ctx.beginPath();
       if(room.c)ctx.arc(X(room.c[0]),Y(room.c[1]),room.c[2]*sc,0,Math.PI*2);
       else{const q=room.r,points=[[q[0],q[1]],[q[2],q[1]],[q[2],q[3]],[q[0],q[3]]].map(p=>F.toW(F.frameOf(room.id),...p));points.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.closePath();}
-      ctx.fillStyle=room.id==='green'?'rgba(186,209,169,.25)':'rgba(250,243,222,.95)';ctx.fill();ctx.strokeStyle='#b4a989';ctx.lineWidth=big?1.5:.9;ctx.stroke();
+      const tint=F.finishes[E().finishes?.[room.id]];
+      ctx.fillStyle=tint?.[1] || ({green:'#c5dbae',kitchen:'#f4d9b5',dining:'#f3c5a4',laundry:'#c7dddb',bedroom:'#e8ccda',store:'#dec6a6',work:'#eac796'}[room.id]||'#fff0cd');
+      ctx.fill();ctx.strokeStyle='#937b59';ctx.lineWidth=big?2:1;ctx.stroke();
+      if(room.c&&room.pod&&big){
+        const [u,v,r]=room.c,a=room.deg*Math.PI/180;
+        ctx.beginPath();ctx.arc(X(u),Y(v),r*sc-3>0?r*sc-3:1,0,Math.PI*2);
+        ctx.strokeStyle='rgba(255,255,245,.72)';ctx.lineWidth=1;ctx.stroke();
+        ctx.beginPath();ctx.arc(X(u),Y(v),r*sc,a+Math.PI-.23,a+Math.PI+.23);ctx.lineWidth=4;ctx.strokeStyle='#f9e1ad';ctx.stroke();
+      }
     }
     if(destination){
       const route=[[24,46],[24,41],[22.5,37],[24,34.5],[30,34],[30,30]];
@@ -1977,19 +2147,39 @@
       ctx.strokeStyle='#b7a47e';ctx.lineWidth=1;ctx.setLineDash([2,4]);ctx.stroke();ctx.setLineDash([]);
     }
     // 楼梯
-    if(!destination)for (const r of area().ramps) if (r.a === lv || r.b === lv) { ctx.fillStyle = '#c9b98e'; ctx.fillRect(X(r.u0), Y(r.v0), Math.max(2,(r.u1-r.u0)*sc),Math.max(2,(r.v1-r.v0)*sc)); }
+    if(!destination && lv>0){
+      ctx.save();ctx.translate(X(24),Y(24));ctx.scale(sc,sc);
+      ctx.fillStyle='#b39667';ctx.beginPath();ctx.arc(0,0,6.3,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<24;i++){
+        ctx.rotate(Math.PI/12);ctx.fillStyle='hsl(38,48%,'+(61+i*.98)+'%)';
+        ctx.beginPath();ctx.arc(0,0,6.1,0,.245);ctx.arc(0,0,2.5,.245,0,true);ctx.closePath();ctx.fill();
+      }
+      ctx.restore();
+    }
     // 水城入口按实际池口绘制，不能被地表底图吞掉。
     if(!destination && lv===1 && PP.CITY){const p=PP.CITY.POND;ctx.fillStyle='#91b9ba';ctx.strokeStyle='#e9dfc3';ctx.lineWidth=2.5;mapRound(ctx,X(p.u0),Y(p.v0),(p.u1-p.u0)*sc,(p.v1-p.v0)*sc,2);ctx.fill();ctx.stroke();ctx.strokeStyle='rgba(243,250,241,.6)';ctx.lineWidth=1;for(let i=1;i<4;i++){const yy=Y(p.v0+(p.v1-p.v0)*i/4);ctx.beginPath();ctx.moveTo(X(p.u0)+sc,yy);ctx.lineTo(X(p.u1)-sc,yy);ctx.stroke();}}
     // 菜地
     if (!destination&&lv === 1) for (let i = 0; i < 6; i++) { const s = F.plotStand(i); ctx.fillStyle = '#8fa77c'; ctx.fillRect(X(s[0]) - sc * 1.2, Y(s[1]) - sc * 2.6, sc * 2.4, sc * 1.6); }
-    const labels=destination?md.labels:mapLabels(lv),occupied=[];
+    const labels=destination?md.labels.map(l=>({...l,t:l.kind==='landmark'?atlasNames[PP.DEST.B[destination].lmk]||l.t:l.t})):mapLabels(lv),occupied=[];
     if(big)for(const l of labels){
-      const fs=U.clamp(sc*1.5,10,13),px=X(l.u),py=Y(l.v);ctx.font=mapFont(fs,l.soft?400:600);const tw=ctx.measureText(l.t).width,rect=[px-tw/2-5,py-fs/2-4,tw+10,fs+8];
+      const fs=U.clamp(sc*1.5,10,13),px=X(l.u)+(destination&&l.kind==='gate'?46:0),py=Y(l.v)-(destination&&l.kind==='landmark'?25:0);ctx.font=mapFont(fs,l.soft?400:600);const tw=ctx.measureText(l.t).width,rect=[px-tw/2-5,py-fs/2-4,tw+10,fs+8];
       if(rect[0]<x+5||rect[0]+rect[2]>x+w-5||rect[1]<y+6||rect[1]+rect[3]>y+h-8||occupied.some(a=>rect[0]<a[0]+a[2]+4&&rect[0]+rect[2]>a[0]-4&&rect[1]<a[1]+a[3]+3&&rect[1]+rect[3]>a[1]-3))continue;
       occupied.push(rect);mapRound(ctx,...rect,6);ctx.fillStyle='rgba(251,249,240,.88)';ctx.fill();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=l.soft?'#849078':'#626f55';ctx.fillText(l.t,px,py);
     }
     const pins=destination?[{u:PP.DEST.GATE.u,v:PP.DEST.GATE.v,k:'gate'},{u:PP.DEST.LMK.u,v:PP.DEST.LMK.v,k:'landmark'}]:lv===1&&F.GATEI?[{u:F.GATEI.door[0],v:F.GATEI.door[1],k:'gate'}]:[];
-    for(const pin of pins){const px=X(pin.u),py=Y(pin.v),r=big?5:3.5;ctx.fillStyle=pin.k==='gate'?'#a38a57':'#7a9270';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();ctx.stroke();}
+    for(const pin of pins){const px=X(pin.u),py=Y(pin.v),r=big?5:3.5;
+      if(big){
+        ctx.save();ctx.translate(px,py);ctx.fillStyle='#fffbec';ctx.strokeStyle='#835d3e';ctx.lineWidth=1.5;
+        ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.stroke();
+        if(pin.k==='gate'){
+          ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-6,7);ctx.lineTo(-6,-1);ctx.arc(0,-1,6,Math.PI,Math.PI*2);ctx.lineTo(6,7);ctx.stroke();
+          ctx.fillStyle='#71a69f';ctx.fillRect(-2,-2,4,9);
+        }else{
+          ctx.fillStyle='#c48a51';ctx.fillRect(-7,-2,14,9);
+          ctx.fillStyle='#783c29';ctx.beginPath();ctx.moveTo(-10,-1);ctx.lineTo(0,-9);ctx.lineTo(10,-1);ctx.fill();ctx.fillRect(-2,2,4,5);
+        }
+        ctx.restore();continue;
+      }ctx.fillStyle=pin.k==='gate'?'#a38a57':'#7a9270';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();ctx.stroke();}
     // 别的动物
     if(!destination)for (const o of G.pets) { if (o === fp.p || o.held) continue; const qq = o.isleSpot ? { u: o.isleSpot.u, v: o.isleSpot.v } : o.ip; if (!qq || (o.isleLv != null ? o.isleLv : qq.lv) !== lv) continue; ctx.fillStyle = '#b89588';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(X(qq.u),Y(qq.v),Math.max(2.5,Math.min(4,sc*.7)),0,6.3);ctx.fill();ctx.stroke(); }
     // 自动走的路线
@@ -2021,8 +2211,33 @@
     for(const floor of floors){const label=id?'岛屿全貌':F.NAME[floor],tw=bw<420?52:70,r=[tx,by+65,tw,26];mapRound(ctx,...r,13);ctx.fillStyle=floor===m.lv?'#7d9169':'#e9eddd';ctx.fill();ctx.fillStyle=floor===m.lv?'#fffdf4':'#829073';ctx.font=mapFont(bw<420?10:11,500);ctx.textAlign='center';ctx.fillText(label,tx+tw/2,by+78);if(!id&&floor===fp.q.lv){ctx.fillStyle=floor===m.lv?'#e6d5a4':'#b3a375';ctx.beginPath();ctx.arc(tx+tw-8,by+72,2,0,Math.PI*2);ctx.fill();}m.tabs.push([...r,floor]);tx+=tw+6;}
     ctx.font=mapFont(10);ctx.fillStyle='#96a087';ctx.textAlign='right';ctx.fillText(Math.round((m.z||1)*100)+'%',bx+bw-22,by+78);
     m.r=drawMap(ctx,bx+16,by+103,bw-32,bh-146,m.lv,true);
+    m.links=[];
+    const r=m.r;
+    if(r && r.w-r.h>=254 && r.h>=190 && m.z===1){
+      const D=PP.DEST, px=r.x+12, py=r.y+16;
+      const stops=id?[
+        {...D.LMK,t:atlasNames[D.B[id].lmk]||'工坊'},
+        {...D.GATE,t:'回程传送门'},
+        ...D.LAMPS.map(([u,v],i)=>({u,v,t:['南径灯','岔路灯','东径灯'][i],off:!!(lampMask()&(1<<i))}))
+      ]:mapLabels(m.lv).filter(p=>p.t&&!p.soft);
+      const rows=stops.slice(0,Math.floor((r.h-98)/32));
+      if(rows.length){
+        ctx.save();ctx.textAlign='left';ctx.textBaseline='middle';
+        mapRound(ctx,px,py,112,40+rows.length*32,14);ctx.fillStyle='#fbfaf1ef';ctx.fill();ctx.strokeStyle='#d4d8c1';ctx.stroke();
+        ctx.fillStyle='#738466';ctx.font=mapFont(12,600);ctx.fillText('步行前往',px+12,py+19);
+        rows.forEach((p,i)=>{
+          const y=py+34+i*32;
+          mapRound(ctx,px+6,y,100,28,8);ctx.fillStyle=i%2?'#f6f3e8':'#eff1e1';ctx.fill();
+          ctx.fillStyle=p.off===undefined?'#80936b':p.off?'#a6aaa1':'#d39546';
+          ctx.beginPath();ctx.arc(px+17,y+14,3,0,Math.PI*2);ctx.fill();
+          ctx.font=mapFont(11,500);ctx.fillStyle='#485c43';ctx.fillText(p.t,px+26,y+14,68);
+          ctx.fillText('›',px+96,y+13);m.links.push({x:px+6,y,p});
+        });
+        ctx.restore();
+      }
+    }
     const yy=by+bh-22;ctx.font=mapFont(10);ctx.textAlign='left';ctx.fillStyle='#7d8871';
-    for(const [i,label,col]of [[0,'我','#657f53'],[1,'伙伴','#b89588'],[2,'传送门','#a38a57']]){if(id&&i===1)continue;const xx=bx+22+i*62;ctx.fillStyle=col;ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7d8871';ctx.fillText(label,xx+9,yy);}
+    for(const [i,label,col]of [[0,'我','#657f53'],[1,'伙伴','#b89588'],[2,'传送门','#a38a57']]){const xx=bx+22+i*62;ctx.fillStyle=col;ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7d8871';ctx.fillText(id&&i===1?'野生动物':label,xx+9,yy);}
     if(bw>500){ctx.textAlign='right';ctx.fillStyle='#969e89';ctx.fillText('点选前往  ·  滚轮缩放  ·  Tab 收起',bx+bw-22,yy);}
   }
   const miniHit = (x, y) => !!(miniR && x >= miniR[0] && x <= miniR[0] + miniR[2] && y >= miniR[1] && y <= miniR[1] + miniR[3]);
@@ -2033,8 +2248,16 @@
     if (m.close && x >= m.close[0] && x <= m.close[0] + m.close[2] && y >= m.close[1] && y <= m.close[1] + m.close[3]) { toggleMap(); return; }
     for(const c of m.controls||[])if(x>=c[0]&&x<=c[0]+c[2]&&y>=c[1]&&y<=c[1]+c[3]){m.z=c[4]==='home'?1:U.clamp((m.z||1)*(c[4]==='in'?1.25:.8),1,4);return;}
     if(!m.r)return;
+    const link=m.links?.find(b=>x>=b.x&&x<=b.x+100&&y>=b.y&&y<=b.y+28);
+    if(link){x=m.r.X(link.p.u);y=m.r.Y(link.p.v);}
     const r = m.r; if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) { toggleMap(); return; }
-    const u = r.cu + (x - r.x - r.w / 2) / r.sc, v = r.cv + (y - r.y - r.h / 2) / r.sc, a = area();
+    let u = r.cu + (x - r.x - r.w / 2) / r.sc, v = r.cv + (y - r.y - r.h / 2) / r.sc;
+    const a=area();
+    if(destId()){
+      const {LMK,GATE}=PP.DEST;
+      if(Math.hypot(x-r.X(LMK.u),y-r.Y(LMK.v))<14){u=LMK.u;v=LMK.v+6;}
+      if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14){u=GATE.u;v=GATE.v-2.5;}
+    }
     if (!a.inF(m.lv, u, v)) { PP.ui.toast('那儿没有地面，点有颜色的地方', 1.4); return; }
     const pts = fpPlan(fp.q, u, v, m.lv);
     if (!pts || !pts.length) { PP.ui.toast('那儿走不过去（被东西挡住了），换个地方试试', 1.6); return; }
@@ -2305,9 +2528,9 @@
     try { drawBelow(ctx, x0, y0, w, h, now, lo); } catch (e) {}
     try { const E0 = PP.ECO && PP.ECO.st(); if (E0 && E0.rainbow > Date.now()) { /* 雨后的彩虹：挂在东边的天上，走着转身才看得到 */ const cm = fpCam(), d = Math.atan2(Math.sin(0.4 - cm.yaw), Math.cos(0.4 - cm.yaw)), cxr = x0 + w / 2 + d / (cm.fov * 0.9) * w, hy = y0 + h * 0.5 + cm.pitch * h * 0.9, R = h * 0.75, k = Math.min(1, (E0.rainbow - Date.now()) / 300000);
       if (Math.abs(d) < 2.2) { ctx.save(); ctx.globalAlpha = 0.28 * k; ctx.lineWidth = R * 0.028; ['#ff5050', '#ffa040', '#ffe060', '#60d060', '#50a0ff', '#6060e0', '#a060d0'].forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(cxr, hy, R - i * ctx.lineWidth, Math.PI, 0); ctx.stroke(); }); ctx.restore(); } } } catch (e) {}
-    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { t, open: destOpen(now) }) : F.dyn({ gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: (fishTick(now), bobNow(now)), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { t, lampsOff: lampMask(), open: destOpen(now), player: fp.q }) : F.dyn({ gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: (fishTick(now), bobNow(now)), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     try { const cm = fpCam(), cy0 = Math.cos(cm.yaw), sy0 = Math.sin(cm.yaw); pets3d(dm, [-sy0, cy0], [-cy0, -sy0], (o) => (o === fp.p && cm.third < 0.6) || (destId() && o !== fp.p), true); } catch (e) {}
-    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = [s.gpu, dynMesh]; lastLO = lo;
+    dynMesh = dm.p.length ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lo;
     const pix = fpQ() === 'pixel'; let vmM = null; try { const hm = S().fpHands !== false && fpCam().third < 0.6 ? buildVM() : null; vmM = hm && hm.p.length ? (vmGpu = g3.upload(hm, vmGpu, true)) : null; } catch (e) { vmM = null; fp._herr = String(e && e.stack || e); }
     let cv = g3.draw(lastScenes, fpOpts(vmM ? { vm: vmM } : null)); if (cv && pix && pixOn()) cv = outline(cv);
     if (cv) { ctx.imageSmoothingEnabled = !pix; const k = fpK(); ctx.drawImage(cv, x0, y0, cv.width * k, cv.height * k); ctx.imageSmoothingEnabled = false; }
@@ -2322,7 +2545,7 @@
       vis.push({ o, me, d: f2, sx: x0 + w / 2 + (rx * f / (w / h)) / f2 * (w / 2), sy: y0 + h / 2 - (u2 * f) / f2 * (h / 2), px: (PH * 1.155 * f / f2) * (h / 2) }); }
     vis.sort((a, b) => b.d - a.d); fp.vis = vis; // 留给「准星对着哪个伙伴」用
     for (const v of vis) { const o = v.o, keep = [o.x, o.y, o.scaleMul, o.isleHide, o.hopY]; o.x = v.sx; o.y = v.sy; o.hopY = 0; o._backView = v.me; /* 第三人称：主角背对着镜头 */ o.scaleMul = U.clamp(v.px / ((PP.SPR.HUMAN && PP.SPR.HUMAN.has(o.d.species) ? 37 : 28) * G.S), 0.15, 10); o.isleHide = false; try { if (!o._3d) o.render(ctx); if (!v.me && v.d < 60 && (o.bubble || o.d.note)) { o._fpDraw = true; o.renderOverlay(ctx); } } catch (e) {} o._fpDraw = false; o._backView = false; [o.x, o.y, o.scaleMul, o.isleHide, o.hopY] = keep; }
-    try { fpGlow(ctx, x0, y0, w, h, now, cam, cyw, syw, cp, sp, f); } catch (e) {}
+    try { fpGlow(ctx, x0, y0, w, h, now, cam, cyw, syw, cp, sp, f, lo); } catch (e) {}
     if (fp.under) try { /* 水下：整个画面泛蓝绿、越往下越暗；头顶斜斜的几道光；小气泡往上冒 */
       const LK = waterAt(fp.q.u, fp.q.v) || F.LAKE, dep = U.clamp((LK.z - (fp.q.z + (fp.swim ? SWE : EYE))) / 18, 0, 1), gr = ctx.createLinearGradient(0, y0, 0, y0 + h);
       gr.addColorStop(0, `rgba(54,126,135,${0.045 + dep * 0.035})`); gr.addColorStop(1, `rgba(13,48,58,${0.08 + dep * 0.10})`); /* 距离雾由 3D 材质处理，这层只保留轻微水色，不能把近处遗迹压成黑蓝。 */ ctx.fillStyle = gr; ctx.fillRect(x0, y0, w, h);
@@ -2333,15 +2556,20 @@
       ctx.strokeStyle = 'rgba(214,239,237,.28)'; ctx.lineWidth = 0.7; for (const b of B) { b.y -= b.s * bt; b.x += Math.sin(now / 1100 + b.r * 3) * bt * 0.009; if (b.y < -0.05) { b.y = 1.05; b.x = Math.random(); } ctx.beginPath(); ctx.arc(x0 + b.x * w, y0 + b.y * h, b.r * (h / 650), 0, Math.PI * 2); ctx.stroke(); }
     } catch (e) {}
     try { /* 空中飘的东西：白天是花瓣（风吹着斜斜地飘），晚上是一闪一闪的萤火虫；转头时跟着画面挪，像真的在空气里 */
-      const lo2 = lightOpts(), ngt = (lo2.lit || 0) > 0.6, P2 = fp.air2 = fp.air2 || Array.from({ length: 46 }, (_, i) => ({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7, ph: Math.random() * 6.28 }));
-      const dyaw = (fp._lastYaw == null ? 0 : fp.yaw - fp._lastYaw), dpit = (fp._lastPit == null ? 0 : fp.pitch - fp._lastPit); fp._lastYaw = fp.yaw; fp._lastPit = fp.pitch; const indoor = !!F.roomAt(fp.q.u, fp.q.v, fp.q.lv);
-      for (const a of (fp.under ? [] : P2)) { /* 水下不飘花瓣 */ a.x -= dyaw * 0.35 * a.z; a.y += dpit * 0.35 * a.z; if (ngt) { a.x += Math.sin(now / 1300 + a.ph) * 0.0006; a.y += Math.cos(now / 1700 + a.ph) * 0.0005; } else { a.x += 0.0009 * a.z; a.y += 0.0011 * a.z; }
+      const id = destId(), biome = id && PP.DEST.B[id], autumn = season() === 'autumn';
+      const frost = biome ? biome.snowy || (snowy() && !biome.dry && !['sea','beach','desert','jungle','savanna','cave'].includes(id)) : snowy();
+      const dry = biome?.dry || ['desert','savanna','beach'].includes(id);
+      const ngt = !frost && !dry && (lo.lit || 0) > 0.6, P2 = fp.air2 = fp.air2 || Array.from({ length: 46 }, (_, i) => ({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7, ph: Math.random() * 6.28 }));
+      const dyaw = (fp._lastYaw == null ? 0 : fp.yaw - fp._lastYaw), dpit = (fp._lastPit == null ? 0 : fp.pitch - fp._lastPit); fp._lastYaw = fp.yaw; fp._lastPit = fp.pitch; const indoor = id ? id === 'cave' : !!F.roomAt(fp.q.u, fp.q.v, fp.q.lv);
+      const elapsed = Math.min(.1, Math.max(0, (now - (fp._airTime ?? now)) / 1000));
+      fp._airTime = now;
+      for (const a of (fp.under ? [] : P2)) { /* 水下不飘花瓣 */ a.x -= dyaw * 0.35 * a.z; a.y += dpit * 0.35 * a.z; if (ngt) { a.x += Math.sin(now / 1300 + a.ph) * .018 * elapsed; a.y += Math.cos(now / 1700 + a.ph) * .015 * elapsed; } else { a.x += (.023 + lo.wind*.06) * a.z * elapsed; a.y += (dry ? .004 : .034) * a.z * elapsed; }
         a.x = ((a.x % 1) + 1) % 1; a.y = ((a.y % 1) + 1) % 1; }
-      const nShow = fp.under ? 0 : indoor ? (ngt ? 6 : 28) : P2.length; /* 水下不飘花瓣 */ // 屋里白天：空气里漂着一点点被阳光照亮的灰尘
+      const nShow = fp.under ? 0 : indoor ? 9 : lo.rain ? 0 : dry ? 12 : frost ? (wfx().snow ? 24 : 0) : ngt ? 18 : autumn ? 22 : season()==='spring' ? 30 : 10; /* 水下不飘花瓣 */ // 屋里白天：空气里漂着一点点被阳光照亮的灰尘
       for (let i = 0; i < nShow; i++) { const a = P2[i], px = x0 + a.x * w, py = y0 + a.y * h, sz = (0.7 + a.z * 1.5) * Math.min(w, h) / 500;
-        if (ngt) { const tw = 0.5 + 0.5 * Math.sin(now / 300 + a.ph * 3); if (tw < 0.15) continue; const g = ctx.createRadialGradient(px, py, 0, px, py, sz * 3); g.addColorStop(0, `rgba(230,255,150,${0.45 * tw})`); g.addColorStop(1, 'rgba(230,255,150,0)'); ctx.fillStyle = g; ctx.fillRect(px - sz * 3, py - sz * 3, sz * 6, sz * 6); }
-        else if (indoor) { const tw = 0.4 + 0.6 * Math.abs(Math.sin(now / 900 + a.ph * 2)), r2 = sz * 0.35; ctx.fillStyle = `rgba(255,236,190,${0.55 * tw})`; ctx.beginPath(); ctx.arc(px + Math.sin(now / 2200 + a.ph) * 6, py + Math.cos(now / 2600 + a.ph) * 5, r2, 0, 6.283); ctx.fill(); }
-        else { ctx.save(); ctx.translate(px, py); ctx.rotate(now / 600 + a.ph); ctx.scale(1, 0.55 + 0.45 * Math.sin(now / 300 + a.ph)); ctx.fillStyle = i % 3 ? 'rgba(255,196,214,.85)' : 'rgba(255,240,246,.9)'; ctx.beginPath(); ctx.ellipse(0, 0, sz, sz * 0.6, 0, 0, 6.283); ctx.fill(); ctx.restore(); } } } catch (e) {}
+        if (ngt && !indoor) { const tw = 0.5 + 0.5 * Math.sin(now / 300 + a.ph * 3); if (tw < 0.15) continue; const g = ctx.createRadialGradient(px, py, 0, px, py, sz * 3); g.addColorStop(0, `rgba(230,255,150,${0.45 * tw})`); g.addColorStop(1, 'rgba(230,255,150,0)'); ctx.fillStyle = g; ctx.fillRect(px - sz * 3, py - sz * 3, sz * 6, sz * 6); }
+        else if (indoor || dry || frost || (!autumn && season() !== "spring")) { const tw = 0.4 + 0.6 * Math.abs(Math.sin(now / 900 + a.ph * 2)), r2 = sz * 0.35; ctx.fillStyle = `rgba(255,236,190,${0.55 * tw})`; ctx.beginPath(); ctx.arc(px + Math.sin(now / 2200 + a.ph) * 6, py + Math.cos(now / 2600 + a.ph) * 5, r2, 0, 6.283); ctx.fill(); }
+        else { ctx.save(); ctx.translate(px, py); ctx.rotate(now / 600 + a.ph); ctx.scale(1, 0.55 + 0.45 * Math.sin(now / 300 + a.ph)); ctx.fillStyle = autumn ? (i%2 ? '#d78942' : '#eec65a') : i % 3 ? 'rgba(255,196,214,.85)' : 'rgba(255,240,246,.9)'; ctx.beginPath(); ctx.ellipse(0, 0, sz, sz * 0.6, 0, 0, 6.283); ctx.fill(); ctx.restore(); } } } catch (e) {}
     if (fp.fade) { const k = (now - fp.fade) / 700; if (k < 1) { ctx.fillStyle = `rgba(16,12,24,${(1 - k) * (1 - k)})`; ctx.fillRect(x0, y0, w, h); } else fp.fade = 0; } // 坐吊篮：画面黑一下再亮起来
     if (cam.third < 0.6) { try { drawHands(ctx, x0, y0, w, h, now); } catch (e) { fp._herr = String(e && e.stack || e); } }
     try { /* 鱼线：从右下角手里的鱼竿尖拉到浮漂；咬钩时浮漂那儿一圈圈水花 */ const bb = bobNow(now); if (bb) { const mx = (bb.u - cam.eye[0]) * 2.83, my = (bb.v - cam.eye[1]) * 2.83, mz = (POOL.z + 0.3 - bb.dip - cam.eye[2]) * 1.155, rx = -mx * syw + my * cyw, fw = mx * cyw + my * syw, u2 = mz * cp - fw * sp, f2 = mz * sp + fw * cp;
@@ -2521,10 +2749,12 @@
     if (!h) {
       const id = pickAt(x, y);
       if (id < 0) return null;
-      if (FIXK[id]) h = Object.assign({}, FIXK[id]);
+      if (destId() && id >= PP.DEST.PK.tree) return (hover=trailTarget(id));
+      if (F.outdoorFixtures[id]) h = fixtureHot(id);
+      else if (FIXK[id]) h = Object.assign({}, FIXK[id]);
       else if (id >= PK.plot && id < PK.plot + 6) { const i = id - PK.plot, inf = PP.econ.plotInfo(i); h = { k: 'plot', i, cur: !inf ? 'sow' : inf.stage === 3 ? 'harvest' : 'water' }; }
       else if (id >= PK.deco && id < PK.deco + 6) { const i = id - PK.deco, d = (E().isleDeco || [])[i]; if (['bench', 'swing', 'hay'].includes(d)) h = { k: 'deco', i, id: d, label: { bench: '长椅：坐一会儿', swing: '秋千：荡一荡', hay: '干草垛：趴一会儿' }[d], cur: 'rest' }; }
-      else { const pr = props().find((q) => q.id === id); if (pr && seenLv(pr.at[2]) && (cut != null || pr.room === 'garden')) h = { k: 'prop', pr, label: propLabel(pr), cur: pr.cur }; }
+      else { const pr = props().find((q) => q.id === id); if (pr && seenLv(pr.at[2]) && (cut != null || pr.room === 'garden' || F.RM[pr.room]?.hut)) h = { k: 'prop', pr, label: propLabel(pr), cur: pr.cur }; }
       if (!h && cut == null) { // 外部视角：指到门 → 进去
         for (const lv of [3, 2, 1]) { for (const dz of [5, 3, 7]) { const [gu, gv] = toUV(x, y, Z[lv] + dz), d = doorFor(gu, gv, lv); if (d) { h = { k: 'door', d, label: `进${doorName(d)}（${F.NAME[lv]}）`, cur: 'enter' }; break; } } if (h) break; }
       }
@@ -2561,7 +2791,9 @@
     const m = r.c ? [r.c[0], r.c[1] + 1] : r.rot ? F.toW(r, (r.r[0] + r.r[2]) / 2, (r.r[1] + r.r[3]) / 2) : [(r.r[0] + r.r[2]) / 2, (r.r[1] + r.r[3]) / 2 + 1]; const c = nearFree(area(), m[0], m[1], r.lv); return { u: c[0], v: c[1], lv: r.lv }; };
   function click(h, x, y) {
     if (!h) return;
+    if (h.k === 'trail') return useTrail(h);
     if (destId() && !['dgate', 'lmk'].includes(h.k)) { PP.ui.toast(`在${PP.DEST.N(destId())}：按 F 用第一人称走走看；脚下那扇门推开就回浮岛`, 2.6); return; }
+    if (h.k === 'fixture') return useFixture(h.id);
     const p = mainP(), go = (name, fn, ...args) => { if (p) { p.interrupt(true); p.inDoor = false; p.fishing = null; p.tool = null; p.run(name, fn, ...args); p._byYou = true; p._stayUntil = performance.now() + 25000; } };
     /* 它正在干你让它干的活（种菜、浇水、收菜、钓鱼……）：点到地面不打断它，免得一不小心就跑走了 */
     const WORK = ['isleSow', 'isleWater', 'isleHarvest', 'isleFish', 'isleHive', 'isleUse', 'isleDrink', 'isleMail'];
@@ -2912,7 +3144,7 @@
     rebuild: () => { vox = null; voxB = null; navC = null; navB = null; const t0 = performance.now(); voxels(); const t1 = performance.now(); return [Math.round(t1 - t0)]; },
     col: (u, v, z0, z1) => { const V = voxels(), o = []; for (let z = z0; z <= z1; z += VZ) if (vAt(V, u, v, z + 0.01)) o.push(+z.toFixed(2)); return o; },
     // 画一帧，数一数“什么都没画到”（透出去）的像素占多少
-    holes: () => { if (!fp) return -1; fp._cam = null; fp.last = performance.now(); const s0 = scene(); lastScenes = [s0.gpu, dynMesh]; lastLO = lightOpts(); const cv = g3.draw(lastScenes, fpOpts()); if (!cv) return -1; const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.drawImage(cv, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] < 10) n++; return n / (d.length / 16); },
+    holes: () => { if (!fp) return -1; fp._cam = null; fp.last = performance.now(); const s0 = scene(); lastScenes = castleScenes(s0.gpu, dynMesh); lastLO = lightOpts(); const cv = g3.draw(lastScenes, fpOpts()); if (!cv) return -1; const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.drawImage(cv, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] < 10) n++; return n / (d.length / 16); },
     nav: () => nav(), navFree, go: (u, v, lv) => { if (!fp) return false; const pts = fpPlan(fp.q, u, v, lv); if (!pts || !pts.length) return false; fp.auto = { pts, i: 0 }; return true; } };
   /* 委托里的「带我去」：进浮岛，主角自己走过去做 */
   function questGo(k) {

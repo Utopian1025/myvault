@@ -39,6 +39,12 @@
       const { hx, hy, hrx, hry, t } = g, sw = Math.sin(t * 1.3) * 0.3;
       for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, r = hrx + 2.6 + (k % 2) * 1.2; h.ell(b, hx + Math.cos(a) * r * 0.92 + sw, hy + 1 + Math.sin(a) * (hry + 2.4 + (k % 2)), 2.4, 2.4, k % 3 ? C.mane : C.mane2); }
       h.ell(b, hx, hy + 1, hrx + 2.6, hry + 2.8, C.mane);
+      // 鬃毛分成错开的两层，内缘留暗部，外层挑亮。
+      for (let i=0;i<11;i++) {
+        const a=i*Math.PI*2/11, x=hx+Math.cos(a)*(hrx+1.5), y=hy+1+Math.sin(a)*(hry+1.55);
+        h.ell(b,x,y,1.65,1.6,C.mane2||C.base,true);
+        b.setOn(x-Math.sin(a),y+Math.cos(a),C.dark);
+      }
     },
     tail(b, C, g, h) { thinTail(b, C, g, h, C.dark); },
     coat(b, C, g, h) { bellyLight(b, C, g, h); muzzle(b, C, g, h, 3.6, 2.4, 3.2); },
@@ -73,6 +79,10 @@
       if (g.tailMode === 'lie') { h.ell(b, g.bx + side * 3.6, g.by + 2.8, 8, 2.2, C.base); return; }
       h.ell(b, g.bx + side * (g.brx + 1.5) + w * 0.4, g.by - 1.4, 2.4, 6, C.base);
       h.ell(b, g.bx + side * (g.brx + 1.8) + w * 0.6, g.by - 6.6, 2.2, 2, C.base);
+      for(const k of [-6,-3,0]){
+        const x=g.bx+side*(g.brx+1.5)+w*.4;
+        h.rect(b,x-1,g.by+k,3,1,C.dark,true); b.setOn(x+side,g.by+k+1,C.dark);
+      }
     },
     coat(b, C, g, h) {
       const { hx, hy, bx, by, brx, bry } = g, d = C.dark;
@@ -237,7 +247,7 @@
       const ex = Math.round(q.hx + f * 0.6), ey = Math.round(q.hy - 0.6);
       const closed = ['closed', 'sleepy', 'happy'].includes(eyes);
       if (closed) { b.set(ex - 1, ey, h.K); b.set(ex, ey + (eyes === 'happy' ? -1 : 0), h.K); b.set(ex + 1, ey, h.K); }
-      else { h.rect(b, ex - 1, ey - 1, 2, 3, h.K); b.set(ex - (f > 0 ? 1 : 0), ey - 1, '#ffffff'); h.rect(b, ex - 1, ey - 2, 3, 1, C.dark); }
+      else h.drawEye(b, ex, ey, eyes, p.look || [0, 0], f > 0, C, C.base);
       // 长睫毛
       b.set(ex + f * 2, ey - 2, h.K);
       const mx = Math.round(q.hx + f * 5.2), my = Math.round(q.hy + 1.4);
@@ -288,7 +298,11 @@
       const ey = Math.round(g.hy), mx = Math.round(g.hx) + lx;
       h.drawEye(b, mx - 3, ey, eyes, look, true, C, C.base); h.drawEye(b, mx + 3, ey, eyes, look, false, C, C.base);
       b.set(mx, ey + 2, C.nose); b.set(mx - 1, ey + 2, C.nose); b.set(mx, ey + 3, h.K);
-      for (const s of [-1, 1]) for (const dy of [2, 3]) { b.setOn(mx + s * 2, ey + dy, '#ffffff'); b.setOn(mx + s * 3, ey + dy + (dy === 3 ? 0 : -0), '#ffffff'); }
+      for (const s of [-1, 1]) {
+        h.ell(b,mx+s*2,ey+3.6,1.6,1.15,'#fff9eb',true);
+        for(let i=0;i<3;i++)b.setOn(mx+s*(3+i),ey+3+(i===2?1:0),C.dark);
+        b.setOn(mx+s*5,ey+1,C.light);b.setOn(mx+s*6,ey,C.light);
+      }
       return true;
     },
   };
@@ -343,7 +357,7 @@
     face(b, p, g, h) {
       const q = p.__geo, f = q.f || 1, ex = Math.round(q.hx + f * 0.6), ey = Math.round(q.hy - 0.6), closed = ['closed', 'sleepy', 'happy'].includes(p.eyes) || g.anim === 'sleep';
       if (closed) { b.set(ex - 1, ey, h.K); b.set(ex, ey + 0.4, h.K); b.set(ex + 1, ey, h.K); }
-      else { h.rect(b, ex - 1, ey - 1, 3, 3, '#ffffff'); h.rect(b, ex - (f > 0 ? 0 : 1), ey - 1, 2, 2, h.K); b.set(ex + (f > 0 ? 1 : -1), ey - 1, '#ffffff'); }
+      else h.drawEye(b, ex, ey, p.eyes || 'open', p.look || [0, 0], f > 0, p.pal, p.pal.base);
       const mx = Math.round(q.hx + f * 3.4), my = Math.round(q.hy + 1.2);
       b.set(mx, my, p.mouth === 'open' || p.mouth === 'chew' ? '#6e2434' : h.K); b.set(mx - f, my, h.K);
       return true;

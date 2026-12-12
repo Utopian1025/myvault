@@ -248,7 +248,7 @@
         if (this.target != null) this._resume = this.target;
         this.target = null; this.hopP = 0; this.hopY = 0; this.y = this.floor;
         if (['walk', 'run', 'jump', 'land', 'fall'].includes(this.anim)) this.anim = 'idle';
-        if (!this.sleeping) this.facing = Math.sign(G.mouse.x - this.x) || this.facing;
+        if (!this.sleeping && Math.abs(G.mouse.x - this.x) > G.S * 3) this.facing = Math.sign(G.mouse.x - this.x);
         this.updateLook(dt);
         return;
       }
@@ -410,12 +410,29 @@
       this.run(choice, A);
     }
 
+    // 只接收按键节拍。连续快打合并为可读的左右拍，停下时两爪离开键盘。
+    keyBeat(now) {
+      if (now - this.lastBeat < 84) return;
+      this.lastBeat = now;
+      this.leftBeat = !this.leftBeat;
+      this.jolt(-.85, this.leftBeat ? -1.2 : 1.2);
+    }
+    get keyPhase() {
+      if (this.anim !== 'type' || this.lastBeat == null) return undefined;
+      return (this.leftBeat ? 0 : 2) + (Date.now() - this.lastBeat < 90 ? 1 : 0);
+    }
     updateLook(dt) {
       // 目标：鼠标 > 伙伴 > 蝴蝶 > 自己随便看看（扫视）
       const S = G.S;
       let tx = null, ty = null;
       const [hx, hy] = this.headPos;
-      if (this.partner) { tx = this.partner.x; ty = this.partner.headPos[1]; }
+      const mini = !G.isle && G.save?.settings.mode === 'mini';
+      const now = Date.now();
+      const attending = mini && !this.sleeping && !this.petting && G.mouse.onScreen && now - G.mouse.lastMove < 4200;
+      if (this.anim === 'type' && now - this.lastBeat < 320) {
+        tx = hx + (this.leftBeat ? -8 : 8) * S; ty = hy + 28 * S;
+      } else if (attending) { tx = G.mouse.x; ty = G.mouse.y; }
+      else if (this.partner) { tx = this.partner.x; ty = this.partner.headPos[1]; }
       else if (G.ambient.bug && Math.abs(G.ambient.bug.x - this.x) < 300 && this.tr.curious > 0.4) { tx = G.ambient.bug.x; ty = G.ambient.bug.y; }
       else if (G.mouse.onScreen && Date.now() - G.mouse.lastMove < 8000) {
         if (Math.hypot(G.mouse.x - hx, G.mouse.y - hy) < 900) { tx = G.mouse.x; ty = G.mouse.y; }
@@ -426,10 +443,28 @@
         // 离得越远眼珠越靠边；很近时几乎居中（像在盯着你看）
         const k = Math.min(1, d / (60 * S / 2));
         E.gx = (dx / d) * k * 1.15; E.gy = (dy / d) * k * 1.15;
-        if (!this.target && Math.abs(dx) > 60 * S && this.anim !== 'sleep' && Math.random() < dt * 0.5) this.facing = Math.sign(dx);
+        if (mini) {
+          // 先看、停半拍、再转身。掠过鼻尖或短暂折返不反复翻转。
+          if (attending && this.target == null && Math.abs(dx) > 13*S &&
+              this.facing !== Math.sign(dx) && ['sit','idle','lie'].includes(this.anim)) {
+            E.turn = (E.turn || 0) + dt;
+            if (E.turn >= .19) {
+              this.facing = Math.sign(dx);
+              this.jolt(-1.35, this.facing * 3);
+              E.turn = 0;
+            }
+          } else E.turn = 0;
+        } else if (!this.target && Math.abs(dx) > 60 * S && this.anim !== 'sleep' && Math.random() < dt * 0.5) this.facing = Math.sign(dx);
       } else {
         // 没东西可看：隔一会儿扫一眼别处
+        E.turn = 0;
         E.next -= dt;
+        if (mini && E.next <= 0 && !this.sleeping && this.anim === 'idle') {
+          // 待机短扫视后回正，与尾巴和眨眼错开。
+          if (E.glance) { E.gx = E.gy = 0; E.next = U.rand(1.6, 3.4); }
+          else { E.gx = Math.random() < .5 ? -1 : 1; E.gy = -.55; E.next = U.rand(.42, .85); this.tvs += E.gx * 4; }
+          E.glance = !E.glance;
+        }
         if (E.next <= 0) { E.next = U.rand(0.8, 3.5); const a = Math.random() * Math.PI * 2, r = Math.random() < 0.4 ? 0 : U.rand(0.5, 1.1); E.gx = Math.cos(a) * r; E.gy = Math.sin(a) * r * 0.7; }
       }
       // 眼球弹簧：快速但有一点点过冲，转动看起来是“滑”过去的
@@ -535,7 +570,7 @@
       const hat = this.hat || this.d.outfit || (hol && hol.hat) || null;
       const buf = PP.SPR.drawPet({
         species: this.d.species, pal: this.pal, coatKey: this.d.shiny ? 'shiny' : this.d.coat, facing: this.facing, anim: this.anim, t: this.t,
-        eyes, mouth, look: this.look, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
+        eyes, mouth, look: this.look, keyPhase: this.keyPhase, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
         hat, cheeks: this.cheeks, squash: this.squash, stretch: this.stretch, struggle: this.struggle,
         transform: this.transform, lop: this.d.lop,
         jelly: { sy: 1 + this.jy, sx: 1 - this.jy * 0.55, skew: this.jsk + (this.purr > 0 ? Math.sin(this.t * 55) * 0.25 : 0), sway: this.tsw },
@@ -558,7 +593,7 @@
       const hat = this.hat || this.d.outfit || (hol && hol.hat) || null;
       const buf = PP.SPR.drawPet({
         species: this.d.species, pal: this.pal, coatKey: this.d.shiny ? 'shiny' : this.d.coat, facing: this.facing, anim: this.anim, t: this.t,
-        eyes, mouth, look: this.look, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
+        eyes, mouth, look: this.look, keyPhase: this.keyPhase, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
         hat, cheeks: this.cheeks, squash: this.squash, stretch: this.stretch, struggle: this.struggle,
         transform: this.transform, lop: this.d.lop,
         jelly: { sy: 1 + this.jy, sx: 1 - this.jy * 0.55, skew: this.jsk + (this.purr > 0 ? Math.sin(this.t * 55) * 0.25 : 0), sway: this.tsw },

@@ -18,14 +18,38 @@
     for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) { let s = 0, n = 0, any = 0; for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) { const xx = x + dx, yy = y + dy; n++; if (op(xx, yy)) { s += th(yy * w + xx); any = 1; } } HV[y * W1 + x] = any ? s / n : 0; }
     const hv = (x, y) => HV[Math.max(0, Math.min(h, y)) * W1 + Math.max(0, Math.min(w, x))];
     const nrmAt = (x, y, sg) => { const gx = (hv(x + 1, y) - hv(x - 1, y)) / 2, gy = (hv(x, y + 1) - hv(x, y - 1)) / 2; let nx = -gx * sg, ny = -gy * sg, nd = sg; const l = Math.hypot(nx, ny, nd); return [nx / l, ny / l, nd / l]; };
-    const P = [], N = [], C = [];
-    const vtx = (x, y, sg, col) => { P.push((x - (buf.tx || 0)) / res, (y - (buf.ty || 0)) / res, (hv(x, y) * sg) / res); const n = nrmAt(x, y, sg); N.push(n[0], n[1], n[2]); C.push(col[0], col[1], col[2]); };
+    // 每个实心像素两面各两个三角形，直接写入最终缓冲，不分配三份临时数组。
+    let count = 0;
+    for (let i = 0; i < w * h; i++) if (d[i] != null) count += 12;
+    const P = new Float32Array(count * 3), N = new Float32Array(count * 3), C = new Float32Array(count * 3);
+    let cursor = 0;
+    const vtx = (x, y, sg, col) => {
+      P[cursor] = (x - (buf.tx || 0)) / res; P[cursor + 1] = (y - (buf.ty || 0)) / res; P[cursor + 2] = hv(x, y) * sg / res;
+      N.set(nrmAt(x, y, sg), cursor); C.set(col, cursor); cursor += 3;
+    };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = d[y * w + x]; if (c == null) continue; const col = rgb(c), back = [col[0] * 0.9, col[1] * 0.9, col[2] * 0.9];
       vtx(x, y, 1, col); vtx(x + 1, y + 1, 1, col); vtx(x + 1, y, 1, col); vtx(x, y, 1, col); vtx(x, y + 1, 1, col); vtx(x + 1, y + 1, 1, col);
       vtx(x, y, -1, back); vtx(x + 1, y, -1, back); vtx(x + 1, y + 1, -1, back); vtx(x, y, -1, back); vtx(x + 1, y + 1, -1, back); vtx(x, y + 1, -1, back); }
-    return { P: new Float32Array(P), N: new Float32Array(N), C: new Float32Array(C), n: P.length / 3 };
+    return { P, N, C, n: count };
   }
-  function tplOf(buf) { const key = buf.w + 'x' + buf.h + ':' + (buf.tx || 0) + ',' + (buf.ty || 0) + ',' + (buf.res || 1) + ':' + buf.d.join(','); let t = cache.get(key); if (!t) { if (cache.size > 400) cache.clear(); t = build(buf); cache.set(key, t); } return t; }
+  // 限制缓冲总字节，避免高分辨率角色用满 400 帧后整批清空和重建。
+  const limit = 24 * 1024 * 1024;
+  let used = 0;
+  function tplOf(buf) {
+    const key = buf.w + 'x' + buf.h + ':' + (buf.tx || 0) + ',' + (buf.ty || 0) + ',' + (buf.res || 1) + ':' + buf.d.join(',');
+    let t = cache.get(key);
+    if (t) { cache.delete(key); cache.set(key, t); return t; }
+    t = build(buf);
+    const bytes = t.P.byteLength * 3;
+    if (bytes > limit) return t;
+    while (cache.size >= 400 || used + bytes > limit) {
+      const first = cache.keys().next().value;
+      used -= cache.get(first).P.byteLength * 3;
+      cache.delete(first);
+    }
+    cache.set(key, t); used += bytes;
+    return t;
+  }
   /* 放进当帧的网格：脚在 base（u,v,z），right 是精灵往右的方向（场景平面上的单位向量），toward 是朝镜头的方向；k 是 1 个精灵像素在场景里多宽（水平格） */
   const ZK = 2.83 / 1.155;
   function put(m, buf, base, right, toward, k, o = {}) {
