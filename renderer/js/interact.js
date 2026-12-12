@@ -161,7 +161,10 @@
     if (head && PP.F) PP.F.purr(p);
     if (!p.sleeping && !p.dizzy) p.touchPose = { head, dir: rub.dir, start: p.t };
     p.jolt(-0.9, rub.dir * 2.2); // 被摸的方向，身体跟着软软地歪一下
-    if (!wasPetting && !['petted', 'landing', 'greet', 'handNap'].includes(p.action)) { p.run('petted', PP.ACTIONS.petted); if (PP.quest && !p.d.wild) PP.quest.on('pat',{pet:p}); }
+    if (!wasPetting && !['petted', 'landing', 'greet', 'handNap'].includes(p.action)) {
+      if (G.isle || !p.sleeping) p.run('petted', PP.ACTIONS.petted);
+      if (PP.quest && !p.d.wild) PP.quest.on('pat',{pet:p});
+    }
     if (Math.random() < 0.35) { const [hx, hy] = p.headPos; PP.hearts(hx, hy - 6 * G.S, 1); }
     if (p.d.stats.pets % 100 === 0) { p.log(`主人已经摸了我 ${p.d.stats.pets} 次了。`, 'love'); }
     if (Math.random() < 0.04) p.line('happy');
@@ -183,7 +186,8 @@
     let da = ang - circ.ang;
     if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
     circ.total += da; circ.ang = ang; circ.t = now;
-    near.facing = x > hx ? 1 : -1; // 视线跟着转
+    // 极简模式统一在 updateLook 里先看再转，掠过鼻尖时不会被这里立即翻面。
+    if (G.isle || G.save.settings.mode !== 'mini') near.facing = x > hx ? 1 : -1;
     if (Math.abs(circ.total) > Math.PI * 2 * 3) {
       circ.total = 0;
       near.dizzy = 4; near.say(U.pick(PP.LINES.dizzy));
@@ -246,7 +250,15 @@
       if (lastClick.pet === pr.pet && now - lastClick.t < 320) {
         lastClick.pet = null;
         pr.pet.pokeTimes.pop(); // 双击不算两次戳
-        if (!pr.pet.sleeping && pr.pet.sulk <= 0) pr.pet.run('trick', PP.ACTIONS.trick);
+        if (!pr.pet.sleeping && pr.pet.sulk <= 0) {
+          const p=pr.pet;
+          // 第一点击的小跳仍在途中时，先落回脚边。否则下一帧的下落会盖掉双击表演。
+          if (!G.isle && p.action==='poked' && !p.thrown) {
+            if (p.airborne) { p.airborne=false; p.y=p.floor; p.vx=p.vy=0; }
+            p.expr=null; p.anim='idle'; p.eyes='open'; p.mouth='w';
+          }
+          p.run('trick',PP.ACTIONS.trick);
+        }
         return;
       }
       lastClick = { pet: pr.pet, t: now };

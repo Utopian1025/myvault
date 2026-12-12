@@ -282,7 +282,7 @@
 
   // ---------- 动态层 ----------
   const fxs = []; // 天气粒子（雨、雪、烟花、落叶…）
-  let flash = 0, nextBolt = 6, fade = 0, fadeTo = null, hover = null;
+  let flash = 0, nextBolt = 6, fadeTo = null, hover = null;
   let bats = [], nextRocket = 2, birds = [], nextBirds = 20, fish = null, ripples = [], lampsOff = {}, shoot = null;
   let fogCv = null;
   // 画面精修：天光从上面打下来——所有东西朝天的那一圈亮边（树冠、屋顶、山头），地面越往前越深一点，有景深
@@ -405,11 +405,10 @@
       ctx.save();ctx.globalCompositeOperation='destination-over';
       ctx.drawImage(cv,g.x0,y0,g.W,g.H);ctx.restore();
     }
-    // 雾在天色之后盖上，雷光和切场明暗只在场景里生效。
+    // 雾在天色之后盖上，雷光只在场景里生效。
     if (out && F.fog) drawFog(ctx, g, F, t);
     ctx.save(); ctx.globalCompositeOperation = 'source-atop';
     if (flash > 0 && out) { ctx.globalAlpha = Math.min(0.55, flash); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, G.H); }
-    if (fade > 0) { ctx.globalAlpha = Math.min(1, fade); ctx.fillStyle = '#0a0a14'; ctx.fillRect(0, 0, W, G.H); }
     ctx.restore();
 
     // 灯：天暗了亮起来（画在调色之后，所以是亮的）
@@ -585,6 +584,50 @@
     }
     for (const b of bats) { const f = Math.floor(G.t * 8 + b.ph) % 2; ctx.fillStyle = '#1a1424'; ctx.fillRect(b.x - g.u, b.y, g.u * 3, g.u); ctx.fillRect(b.x - g.u * 2, b.y - (f ? g.u : -g.u), g.u, g.u); ctx.fillRect(b.x + g.u * 2, b.y - (f ? g.u : -g.u), g.u, g.u); }
     ctx.restore();
+    if(crossing)curtain(ctx,g);
+  }
+
+  // 把场景自己画出的最后一帧留在右侧，沿像素云边交给新风景。只暂存游戏的小场景，
+  // 不读桌面、不存盘；切换尺寸或进入极简模式便丢弃。整个过程不铺黑色遮罩。
+  let crossing=null;
+  function takeView(reverse=false){
+    crossing=null;
+    if(!L||G.isle||hidden()||!active()||G.save?.settings?.reduceMotion||
+       window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;
+    const stage=typeof document==='object'&&document.getElementById?.('stage');
+    const b=geo();
+    if(!stage?.width||!stage.height||!b||b.W<16||b.H<16||!G.W||!G.H)return;
+    const cv=document.createElement('canvas');
+    cv.width=b.W;cv.height=b.H;
+    const c=cv.getContext('2d'),sx=stage.width/G.W,sy=stage.height/G.H;
+    c.imageSmoothingEnabled=false;
+    c.drawImage(stage,b.x0*sx,b.y0*sy,b.W*sx,b.H*sy,0,0,b.W,b.H);
+    crossing={b,cv,age:0,reverse};
+  }
+  function curtain(ctx,g){
+    if(!crossing)return;
+    const {b,age,cv,reverse}=crossing;
+    if(b.x0!==g.x0||b.y0!==g.y0||b.W!==g.W||b.H!==g.H){crossing=null;return;}
+    const p=Math.min(1,age/.39),k=p*p*(3-2*p),u=g.u,w=g.W,h=g.H;
+    const width=w/u,rim=width*.109,lead=k*(width+2.6*rim)-rim*1.3;
+    ctx.save();ctx.translate(g.x0,g.y0);
+    ctx.beginPath();
+    // 宽十来个像素的过渡带交错交给下一景，保留像素的硬边，也不会在夜里闪白。
+    const order=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+    const band=Math.max(3,Math.min(12,Math.round(rim*.53)));
+    for(let i=0;i<h/u;i+=2){
+      const y=i*u,dy=y/h;
+      const curve=.42*Math.sin(dy*9+p*1.75)+.33*Math.cos(dy*19-p*.87)+.115*Math.cos(dy*41.6);
+      const front=Math.round(lead+curve*rim);
+      const x=U.clamp((front+band)*u,0,w),hh=Math.min(u*2,h-y);
+      ctx.rect(reverse?0:x,y,w-x,hh);
+      for(let j=Math.max(0,front-band);j<front+band&&j<w/u;j++){
+        if((j-front+band)*8<order[4*((i>>1)&3)+(j&3)])continue;
+        ctx.rect(reverse?w-u*(j+1):u*j,y,u,hh);
+      }
+    }
+    ctx.clip();ctx.clearRect(0,0,w,h);ctx.drawImage(cv,0,0);
+    ctx.restore();
   }
 
   // 指着家就弹出“叫出来 / 进去看看”，不用再点
@@ -614,8 +657,8 @@
       homeHover(dt);
     }
     deskWasVisible=desktop;
-    if (fadeTo) { fade += dt * 3.2; if (fade >= 1) { const to = fadeTo; fadeTo = null; arrive(to); } }
-    else if (fade > 0) fade = Math.max(0, fade - dt * 2.4);
+    if(fadeTo)arrive(fadeTo);
+    if(crossing&&(!desktop||(crossing.age+=dt)>=.39))crossing=null;
     const g = geo(); if (!g || !L) return;
     const scene=view(),e=PP.env.at(scene),out=SCENES[scene].out&&!inside&&!L.under&&!hidden();
     const F=scene==='snow'||scene==='antarctic'?{...e.fx,snow:Math.max(e.fx.snow||0,e.fx.rain||0),rain:0}:e.fx;
@@ -901,9 +944,8 @@
     if (!SCENES[to]) return;
     const s = settings();
     if (s.mode === 'mini') PP.setMode('band', true);
-    if (s.scene === to) return;
-    dropFocus();
-    fadeTo = to; fade = Math.max(fade, 0.01);
+    if(s.scene===to&&!inside){if(fadeTo){fadeTo=null;crossing=null;}return;}
+    takeView();dropFocus();fadeTo=to;
   }
   function arrive(to) {
     dropFocus();fadeTo=null;
@@ -911,7 +953,7 @@
     s.scene = to; key = ''; inside = null; fxs.length = 0; ripples = []; fish = null;
     PP.eco && PP.eco.onView(to);
     const here = PP.eco ? PP.eco.countAt(to) : 0;
-    PP.ui.toast(`来到了${SCENES[to].name}${here ? `（${here} 只在这儿）` : ''}`);
+    PP.ui.toast(`${SCENES[to].name}${here ? `　·　${here} 只在这里` : ''}`,'arrival');
     PP.save.soon(); PP.syncTray && PP.syncTray(true);
   }
   function fav(p) { return (PP.HOME_SCENE && PP.HOME_SCENE[p.d.species]) || 'forest'; }
@@ -929,16 +971,16 @@
     const home = PP.HAB && PP.HAB[sp] ? PP.HAB[sp].home : s.scene;
     if (home !== s.scene) { s.scene = home; }
     dropFocus();
-    inside = sp; key = ''; fade = Math.max(fade, 0.6); ripples = []; fish = null;
+    fadeTo=null;takeView();inside=sp;key=''; ripples = []; fish = null;
     PP.eco && PP.eco.onView(view());
     const n = PP.eco ? PP.eco.residentsOf(sp).length : 0;
-    PP.ui.toast(n ? `悄悄走进了${PP.HOME_NAME[sp]}` : `${PP.HOME_NAME[sp]}里现在没人`);
+    PP.ui.toast(n ? `悄悄走进了${PP.HOME_NAME[sp]}` : `${PP.HOME_NAME[sp]}里现在没人`,'arrival');
     PP.save.soon();
   }
   function leave() {
     if (!inside) return;
     dropFocus();
-    inside = null; key = ''; fade = Math.max(fade, 0.6);
+    fadeTo=null;takeView(true);inside=null;key='';
     PP.eco && PP.eco.onView(view());
   }
   // 点家：弹个小菜单
