@@ -8,7 +8,13 @@ if(!fs.existsSync(saveFile))fs.writeFileSync(saveFile,JSON.stringify({v:1,savedA
 const existing=JSON.parse(fs.readFileSync(saveFile,'utf8'));existing.settings.isle=false;existing.settings.mode='band';fs.writeFileSync(saveFile,JSON.stringify(existing));
 (async()=>{let baseline;const report=[];for(let pass=0;pass<2;pass++){
  const app=await _electron.launch({executablePath:process.env.DESKTOPIA_TEST_EXE || path.join(root,'dist/win-unpacked/PixelNest.exe'),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],env:{...process.env,DESKTOPIA_QA_DIR:out},timeout:120000});
- try{const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.waitForFunction(()=>window.PP&&PP.started,{},{timeout:120000});
+ try{const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const deadline=Date.now()+120000;
+ await page.waitForLoadState('domcontentloaded');
+ while(!await page.evaluate(()=>Boolean(window.PP?.started))){
+   if(Date.now()>deadline)throw Error('应用启动超时 '+errors.join(' / '));
+   await new Promise(resolve=>setTimeout(resolve,100));
+ }
  const runtime=await app.evaluate(({app,BrowserWindow})=>({packaged:app.isPackaged,data:app.getPath('userData'),visible:BrowserWindow.getAllWindows()[0].isVisible()}));assert(runtime.packaged);assert.equal(path.resolve(runtime.data),path.join(out,'PixelNest'));assert(!runtime.visible);
  const state=await page.evaluate(async()=>{window.requestAnimationFrame=()=>0;if(!PP.g3.init())throw Error('原生 WebGL2 不可用');PP.setView('isle');PP.isle.fpStart();const e=PP.econ.E();PP.G.save.flags.nativeQA='persisted';PP.G.save.settings.isle=false;PP.save.write();const disk=JSON.parse(await petAPI.load());return{version:await petAPI.appVersion(),layoutV:e.layoutV,owned:e.owned,layout:e.layout,marker:disk.flags.nativeQA,pets:disk.pets.map(p=>p.id),diskOwned:disk.econ.owned};});
  assert.equal(state.marker,'persisted');assert(state.pets.includes('qa-cat'));assert.equal(state.layoutV,10);assert.deepEqual(state.owned,state.diskOwned);
