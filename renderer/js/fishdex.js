@@ -166,10 +166,15 @@
       rec.waters=rec.waters||{};
       rec.waters[origin.kind]=(rec.waters[origin.kind]||0)+1;
     }
+    const record = !isNew && size2 > rec.best;
     rec.n++; if (size2 > rec.best) rec.best = size2; d[f.id] = rec; if (PP.ECO && !f.release && f.eff!=='puff') PP.ECO.caught(f.id); f._var = vr; f._size = size2;
     apply(f, p, size2);
-    if(foodCatch(f)&&PP.econ.give('fish_fresh',1))PP.CIV?.tally('made',1);
-    card(f, size2, isNew, size2 >= rec.best && rec.n > 1, vr);
+    const fresh = foodCatch(f) && PP.econ.give('fish_fresh',1);
+    if(fresh)PP.CIV?.tally('made',1);
+    if(origin?.firstPerson){
+      origin.receipt={id:f.id,name:f.name,size:size2,isNew,record,vr,rare:RARE[f.rare],
+        water:WATERS[origin.kind]||'岸边',reward:fmtEff[f.eff](f)+(fresh?' · 鲜鱼 × 1':'')};
+    }else card(f,size2,isNew,record,vr);
     PP.save && PP.save.soon && PP.save.soon();
     if (PP.quest) PP.quest.on('fish',{...f,place:origin?.scene==='home'?'castle':origin?.scene||'castle',pet:p,desktop:!!origin?.desktop});
     return f;

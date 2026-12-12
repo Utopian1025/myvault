@@ -125,7 +125,7 @@
   }
   function bite(f,now,pulse){
     f.ph='bite';f.biteEnd=now+f.win;pulse?.(f);
-    tip(f.desktop?'浮漂沉了，点水面收竿！':'咬钩了！按 E 或单击收竿',1.2);
+    if(!f.firstPerson)tip(f.desktop?'浮漂沉了，点水面收竿！':'咬钩了！按 E 或单击收竿',1.2);
   }
   function tick(f,now,pulse) {
     if(!f||f.closed||!Number.isFinite(now)||now<f.t0)return;

@@ -3273,13 +3273,13 @@
   }
   function aimChip(ctx,x0,y0,w,h,fs){
     if(bigMap||fpMenu||fp._vmPose?.wk||(fp.work&&performance.now()-fp.work.t0<fp.work.dur))return;
-    if(fp.p?.bubble?.text||fp.p?.bubble?.label)return;
+    if(!fp.fish&&(fp.p?.bubble?.text||fp.p?.bubble?.label))return;
     const shore=fp.swim&&fp.atPond&&!destId();
     const cup=fp.cup,cj=cup&&PP.COFFEE?.drinks[cup.drink];
-    const label=shore?'从池口上岸':fp.aim||(cj?cj.name+' · '+PP.COFFEE.serveTime(cup)+' · 还剩 '+cup.sips+' 口':null);
+    const label=fp.fish?PP.ANGLING.phrase(fp.fish):shore?'从池口上岸':fp.aim||(cj?cj.name+' · '+PP.COFFEE.serveTime(cup)+' · 还剩 '+cup.sips+' 口':null);
     if(!label)return;
-    const sip=!fp.aim&&!!cj,mouse=fp.aimAt && !shore&&!sip;
-    const sz=Math.max(11,Math.min(16,fs*.92)),key=sip?'J':mouse?'单击':'E';
+    const sip=!fp.fish&&!fp.aim&&!!cj,mouse=fp.aimAt && !shore&&!sip&&!fp.fish;
+    const sz=Math.max(11,Math.min(16,fs*.92)),key=fp.fish&&['nibble','fly','come','flee','wait'].includes(fp.fish.ph)?'·':sip?'J':mouse?'单击':'E';
     ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=mapFont(sz,500);
     const kh=Math.ceil(sz*1.52),kw=Math.max(kh,ctx.measureText(key).width+12);
     const avail=Math.max(25,w-kw-52);
@@ -3297,7 +3297,7 @@
     const by=Math.round(y0+U.clamp(fp.cup?h*(h<490?.319:.277)-bh/2:mouse?fp.aimAt[1]+20:h*(S().fpKeysHide!==false?.737:.589),6,h-bh-8));
     const mid=by+bh/2;
     ctx.shadowColor='rgba(17,24,35,.26)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;
-    mapRound(ctx,bx,by,bw,bh,Math.min(15,bh*.42));ctx.fillStyle='rgba(24,43,44,.9)';ctx.fill();
+    mapRound(ctx,bx,by,bw,bh,Math.min(15,bh*.42));ctx.fillStyle=fp.fish?.ph==='bite'?'#8c3a22':'rgba(24,43,44,.9)';ctx.fill();
     ctx.shadowColor='transparent';ctx.lineWidth=1;ctx.strokeStyle='#ffdfab99';ctx.stroke();
     mapRound(ctx,bx+7,mid-kh/2,kw,kh,Math.floor(kh*.36));ctx.fillStyle='#f7e7bd';ctx.fill();
     ctx.fillStyle='#344634';ctx.font=mapFont(mouse?sz*.86:sz,700);ctx.fillText(key,bx+7+kw/2,mid+.5);
@@ -3395,6 +3395,69 @@
     }
     f.from=point;f.school=f.sp;
   }
+  // 收竿后只展示一张标本签。记录本次尺寸和品相，避免图鉴下一次结算改写它。
+  function catchCard(ctx,x0,y0,w,h,now) {
+    const c=fp.catchShow;
+    if(!c)return false;
+    const age=now-c.t;
+    if(age>=3000){fp.catchShow=null;return false;}
+    if(bigMap||fpMenu||fp.swim||fp.fish||fp.work?.site)return false;
+    const enter=1-Math.pow(1-U.clamp(age/260,0,1),3),exit=U.clamp((age-2670)/330,0,1);
+    const scale=Math.min(1.26,Math.max(.81,h/717),(w-18)/370,(h-15)/118);
+    if(scale<=0)return false;
+    const width=370,height=118;
+    const x=x0+(w-width*scale)/2;
+    const y=y0+U.clamp(h*.544-height*scale*.5,5,Math.max(5,h-height*scale-5))+(1-enter)*18-exit*6;
+    ctx.save();
+    try{
+      ctx.translate(x,y);ctx.scale(scale,scale);ctx.globalAlpha*=enter*(1-exit);
+      ctx.shadowColor='#1322256e';ctx.shadowBlur=16;ctx.shadowOffsetY=5;
+      const g=ctx.createLinearGradient(0,0,250,height);
+      g.addColorStop(0,'#39645e');g.addColorStop(.46,'#1a4644');g.addColorStop(1,'#132f33');
+      mapRound(ctx,0,0,width,height,21);ctx.fillStyle=g;ctx.fill();ctx.shadowColor='transparent';
+      ctx.strokeStyle='#e0bd79';ctx.lineWidth=1.25;ctx.stroke();
+      mapRound(ctx,4,4,width-8,height-8,17);ctx.strokeStyle='#f2dda338';ctx.lineWidth=.78;ctx.stroke();
+      ctx.save();
+      mapRound(ctx,5,5,138,108,16);ctx.clip();
+      const sea=ctx.createLinearGradient(0,0,0,height);
+      sea.addColorStop(0,'#aee0cb');sea.addColorStop(.48,'#70c6be');sea.addColorStop(1,'#499995');
+      ctx.fillStyle=sea;ctx.fillRect(0,0,144,height);
+      for(let i=0;i<6;i++){
+        ctx.strokeStyle=i%2?'#fbf1bf45':'#fff7d347';ctx.lineWidth=1;
+        ctx.beginPath();ctx.moveTo(0,80+6*i);
+        ctx.bezierCurveTo(38,55+9*i,83,113-3*i,145,76+5*i);ctx.stroke();
+      }
+      for(let i=0;i<8;i++){
+        ctx.strokeStyle='#ffffe9ac';ctx.lineWidth=.88;ctx.beginPath();
+        ctx.arc(12+(i*29)%121,116-(i*39+age*.016)%128,1.2+(i*7%5)*.67,0,Math.PI*2);ctx.stroke();
+      }
+      const im=c.image||(c.image=PP.AQUA?.paint(c.id,324,182,{yaw:.29,pitch:.12})||PP.FISHDEX.sprite(c.id));
+      ctx.translate(74,58+Math.sin(age*.006)*2);ctx.rotate(-.112+Math.sin(age*.004)*.038);
+      if(c.vr==='gold')ctx.filter='sepia(1) saturate(3) hue-rotate(-12deg) brightness(1.15)';
+      if(c.vr==='albino')ctx.filter='grayscale(1) brightness(1.45) sepia(.25) hue-rotate(-30deg)';
+      ctx.imageSmoothingEnabled=true;ctx.drawImage(im,-75,-75*im.height/im.width,150,150*im.height/im.width);ctx.restore();
+      ctx.textBaseline='middle';ctx.textAlign='left';
+      const tag=({gold:'金色个体',albino:'白化个体',giant:'巨型个体'})[c.vr]||(c.isNew?'首次发现':c.record?'新纪录':'');
+      ctx.font=mapFont(12,600);ctx.fillStyle='#addcca';
+      ctx.fillText(c.water+'  ·  '+c.rare,159,23,tag?120:195);
+      if(tag){
+        ctx.textAlign='right';ctx.fillStyle='#ffdb89';
+        ctx.fillText(tag,350,23,68);ctx.textAlign='left';
+      }
+      ctx.font=mapFont(21,700);ctx.fillStyle='#fff5d4';ctx.fillText(c.name,158,49,115);
+      ctx.textAlign='right';ctx.font=mapFont(15,500);ctx.fillStyle='#e7f3dd';
+      ctx.fillText(c.size+' 厘米',349,50,76);ctx.textAlign='left';
+      ctx.strokeStyle='#f5dcae62';ctx.beginPath();ctx.moveTo(160,65);ctx.lineTo(348,65);ctx.stroke();
+      ctx.font=mapFont(12.5,500);ctx.fillStyle='#d4e8db';
+      const lines=[''];
+      for(const ch of c.reward){
+        if(ctx.measureText(lines[0]+ch).width>189&&lines.length===1)lines.push('');
+        lines[lines.length-1]+=ch;
+      }
+      lines.forEach((line,i)=>ctx.fillText(line.trim(),159,lines.length===1?87:80+i*17,193));
+    } finally {ctx.restore();}
+    return true;
+  }
   function withdrawRod(){
     if(!fp?.fish)return;
     fp.fish.closed=true;fp.fish=null;
@@ -3407,10 +3470,11 @@
       const got=A.reel(f,p,now);
       if(got){
         const d=day();if(!['junk','letter'].includes(got.eff)&&d.fish<14)d.fish++;
-        fp.catchShow={id:got.id,name:got.name,t:now};gain(p,'钓到了 '+got.name+'！');
+        fp.catchShow=f.receipt?{...f.receipt,t:now}:null;
       }
       ripple(f.u,f.v);withdrawRod();return;
     }
+    fp.catchShow=null;
     const site=spot||castAt(null,null,true);
     if(!site){PP.ui.toast(fp.swim?'先游到岸上，再朝水面抛竿':'走到水边，对准开阔的水面或冰面按 L',1.8);return;}
     const current=fp;
@@ -3418,7 +3482,7 @@
       if(fp!==current||fp.fish||fp.swim||fp.air||(destId()||'home')!==site.scene)return;
       if(!validCast(site.scene,site.u,site.v,site.z,site.ice)){PP.ui.toast('落点被挡住了，重新瞄准吧');return;}
       const now=performance.now(),line=A.start(site,bait,now);if(!line)return;
-      fp.auto=null;fp.pose=null;fp.catchShow=null;fp.fish=line;shoal(line);fp.p.tool={k:'rod',t0:now};
+      fp.auto=null;fp.pose=null;fp.catchShow=null;line.firstPerson=true;fp.fish=line;shoal(line);fp.p.tool={k:'rod',t0:now};
     });
     popCheck();
   }
@@ -3862,6 +3926,7 @@
   }
   function fpUse(at) {
     if(fp.work?.cafeJob||bigMap||fpMenu)return;
+    if(fp.catchShow){const active=performance.now()-fp.catchShow.t<3000;fp.catchShow=null;fp.aimT=-Infinity;if(active)return;}
     fp.useT = performance.now();
     const x = at ? at[0] - L.vx0 : L.vw / 2, y = at ? at[1] - L.vy0 : L.vh / 2;
     if (fp.fish) { fpFish(); return; } // 正在钓鱼：点哪儿都是收竿（随时都能收）
@@ -4893,15 +4958,16 @@
     try { /* 鱼线：从右下角手里的鱼竿尖拉到浮漂；咬钩时浮漂那儿一圈圈水花 */ const bb = bobNow(now); if (bb) { const mx = (bb.u - cam.eye[0]) * 2.83, my = (bb.v - cam.eye[1]) * 2.83, mz = (bb.z + 0.3 - bb.dip - cam.eye[2]) * 1.155, rx = -mx * syw + my * cyw, fw = mx * cyw + my * syw, u2 = mz * cp - fw * sp, f2 = mz * sp + fw * cp;
         if (f2 > 1) { const bx = x0 + w / 2 + (rx * f / (w / h)) / f2 * (w / 2), by = y0 + h / 2 - (u2 * f) / f2 * (h / 2); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.2; ctx.beginPath(); const tp = fp._tip || [x0 + w * 0.7, y0 + h * 0.46]; ctx.moveTo(tp[0], tp[1]); ctx.quadraticCurveTo((tp[0] + bx) / 2, Math.max(tp[1], by) + h * 0.06, bx, by); ctx.stroke();
           if (fp.fish && fp.fish.ph === 'bite') { const k = (now % 500) / 500; ctx.strokeStyle = `rgba(255,255,255,${0.8 * (1 - k)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(bx, by + 4, 8 + k * 26, (8 + k * 26) * 0.35, 0, 0, 6.283); ctx.stroke(); } } }
-      /* 钓上来了：那条鱼拿在手里给你看两秒半（图鉴里那张像素画），旁边写着名字 */
-      const cs = fp.catchShow; if (cs && now - cs.t < 2600 && PP.FISHDEX && cs.id) { const im = PP.AQUA ? PP.AQUA.paint(cs.id, 480, 270, { yaw: 0.35 }) : PP.FISHDEX.sprite(cs.id), k = Math.min(1, (now - cs.t) / 250), sw = Math.min(w, h) * 0.5 * k, sh = sw * im.height / im.width, cx = x0 + w * 0.6, cy = y0 + h * 0.6 + Math.sin(now / 90) * 3; ctx.save(); ctx.imageSmoothingEnabled = true; /* 0.38：钓上来的鱼是立体的、有鳞有鳍的样子，在手里扑腾 */ ctx.translate(cx, cy); ctx.rotate(-0.25 + Math.sin(now / 120) * 0.06); ctx.drawImage(im, -sw / 2, -sh / 2, sw, sh); ctx.restore(); ctx.font = PP.FONT(Math.min(w, h) / 22); ctx.textAlign = 'center'; ctx.fillStyle = '#fff6d8'; ctx.strokeStyle = 'rgba(30,24,40,.8)'; ctx.lineWidth = 4; ctx.strokeText(cs.name, cx, cy + sh / 2 + 8); ctx.fillText(cs.name, cx, cy + sh / 2 + 8); } } catch (e) {}
+    } catch (e) { fp._lineError=String(e); }
+    const showingCatch=catchCard(ctx,x0,y0,w,h,now);
     // 准星 + 准星指着的东西
     const cur = !lookOn() && fp.mx != null && !fp.overUI && fp.mx >= x0 && fp.mx <= x0 + w && fp.my >= y0 && fp.my <= y0 + h ? [fp.mx - x0, fp.my - y0] : null;
-    aimUpdate(now,cur,x0,y0,w,h);
+    if(showingCatch){fp.aim=null;fp.aimT=-Infinity;fp.aimAt=null;}
+    else aimUpdate(now,cur,x0,y0,w,h);
     workHUD(ctx,x0,y0,w,h,now);
     const cx0 = x0+w/2,cy0=y0+h/2;
     const occupied=fp._vmPose?.wk||(fp.work && now-fp.work.t0<fp.work.dur);
-    if(!bigMap&&!fpMenu&&(lookOn()||!cur)){
+    if(!showingCatch&&!bigMap&&!fpMenu&&(lookOn()||!cur)){
       // 准星始终留有空心。手在工作时收成一颗微小的点，给器具留出空间。
       const s=U.clamp(Math.min(w,h)/615,.76,1.39);
       ctx.save();ctx.translate(cx0,cy0);ctx.lineCap='round';
@@ -4919,9 +4985,9 @@
       ctx.restore();
     }
     const fs = U.clamp(Math.min(w, h) / 34, 11, 18); ctx.font = PP.FONT(fs); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    aimChip(ctx,x0,y0,w,h,fs);
+    if(!showingCatch)aimChip(ctx,x0,y0,w,h,fs);
     // 默认给左爪和地面留空间，H 可以展开，已设置的偏好继续沿用。
-    if (!bigMap) { const KS = fp.swim ? [['WASD / 方向键', '前后左右游'], ['空格（按住）', '往上浮'], ['C / Ctrl（按住）', '往下沉'], ['Shift（按住）', '游动 / 上下加速'], ['E / 单击', '捡东西 · 看鱼'], [destId() ? '游向浅岸' : 'E（浮在池口）', '上岸'], ['头灯', '天黑或深处自动亮'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Q', '退出第一人称'], ['H', '隐藏说明']] : [['WASD', '移动'], ['空格', '跳 · 空中再按：滑翔伞'], ['Shift', '跑'], ['Ctrl / C', '蹲下'], ['E / F / 单击', '互动'], ['滚轮', '镜头远近'], ['B', '自己吃点东西'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Z', '坐下 / 躺下'], ['按住 Alt', '放出鼠标'], ['R', '回到地面'], ['Q', '退出第一人称'], ['Esc', '老板键'], ['H', '隐藏说明']];
+    if (!bigMap&&!showingCatch) { const KS = fp.swim ? [['WASD / 方向键', '前后左右游'], ['空格（按住）', '往上浮'], ['C / Ctrl（按住）', '往下沉'], ['Shift（按住）', '游动 / 上下加速'], ['E / 单击', '捡东西 · 看鱼'], [destId() ? '游向浅岸' : 'E（浮在池口）', '上岸'], ['头灯', '天黑或深处自动亮'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Q', '退出第一人称'], ['H', '隐藏说明']] : [['WASD', '移动'], ['空格', '跳 · 空中再按：滑翔伞'], ['Shift', '跑'], ['Ctrl / C', '蹲下'], ['E / F / 单击', '互动'], ['滚轮', '镜头远近'], ['B', '自己吃点东西'], ['M / Tab', '地图'], ['P', '设置'], ['V', '切换视角'], ['Z', '坐下 / 躺下'], ['按住 Alt', '放出鼠标'], ['R', '回到地面'], ['Q', '退出第一人称'], ['Esc', '老板键'], ['H', '隐藏说明']];
       if (!lookOn() && !fpMenu && lastPT !== 'touch') {
         KS.splice(KS.length - 1, 0, lookPref() && !fp.freeMouse ? ['单击', '锁定视角'] : ['移到边缘', '转动视角']);
       }
@@ -4935,7 +5001,7 @@
       if(!fp.swim)KS.splice(KS.findIndex(k=>k[1]==='地图')+1,0,['G','传送门'],fp.cup?['J','喝一口']:['K','咖啡角']);
       const f3 = fs * 0.72; ctx.save(); ctx.font = PP.FONT(f3); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       if(S().fpKeysHide!==false){
-        if(!fp.work?.site&&!fp._vmPose?.wk&&!fp.glide&&!fp.aim&&!fp.cup&&!fp.swim&&!fpMenu&&w>375){
+        if(!showingCatch&&!fp.work?.site&&!fp._vmPose?.wk&&!fp.glide&&!fp.aim&&!fp.cup&&!fp.swim&&!fpMenu&&w>375){
           const compact=w<650||h<400,buttons=compact?[['G','传送门'],['H','操作']]:[['G','传送门'],['H','按键说明']];
           const size=U.clamp(f3,10.5,12),bh=size+16,cy=y0+h-bh*.5-9;
           ctx.font=mapFont(size,500);

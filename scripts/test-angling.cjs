@@ -128,6 +128,22 @@ async function play(page){
         },before);
         const success=!!i||before.phase==='bite';
         if(!after.ended||after.n!==before.count+Number(success)||i&&after.uses!==(before.uses===1?8:before.uses-1)||!i&&after.worm!==before.worm-Number(success))throw Error(JSON.stringify({before,after}));
+        if(success){
+          const receipt=await page.evaluate(async ({id,i})=>{
+            const {f,paint,photo}=ang,c=f.catchShow;
+            if(!c?.size||!c.name||!c.reward||!c.water||!c.rare)throw Error('未生成鱼获签');
+            c.t=performance.now()-490;paint();
+            if(!c.image||f.aim||document.querySelector('.fishcard')||
+              f.pops?.some(x=>x.tx?.includes('钓到了'))||document.body.textContent.includes('咬钩了！按 E'))throw Error('鱼获反馈重叠');
+            if(i)await photo(id+'-catch');
+            const {image,...r}=c;
+            c.t=performance.now()-3170;paint();
+            if(f.catchShow)throw Error('鱼获签没有收起');
+            return r;
+          },{id,i});
+          if(receipt.id!==before.species)throw Error('鱼获种类错误');
+          after.receipt=receipt;
+        }
         rows.push({id,site,before,after});
       }
       console.log(id+' 实测钓位 '+sites.length);
