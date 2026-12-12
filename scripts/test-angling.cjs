@@ -21,7 +21,7 @@ async function play(page){
     Object.assign(P.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpDist:0,isleBg:true,fpQ:'fine',islePix:false});
     const env=P.env.get();P.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
     P.setView('isle');I.sync();I.fpStart();
-    const f=I.fpState(),c=document.createElement('canvas'), A=PP.ANGLING;
+    const f=I.fpState(),c=document.querySelector('#stage'), A=PP.ANGLING;
     c.width=P.G.W;c.height=P.G.H;const ctx=c.getContext('2d'),gl=P.g3.canvas().getContext('webgl2');
     function paint(){
       f.last=performance.now();f._cam=null;f.camZ=null;f.eyeH=null;
@@ -80,6 +80,10 @@ async function play(page){
         paint();return sites;
       },id);
       if(sites.length<2)throw Error('通过的钓位少于两处');
+      if(id==='home'){
+        if(sites.length!==3||sites.some(r=>Math.abs(r.at.v-4)<1.17))throw Error('桥下或靠岸不能抛竿 '+JSON.stringify(sites));
+        console.log('古池 '+JSON.stringify(sites.map(s=>[s.q.u,s.q.v,s.at.u,s.at.v])));
+      }
       for(let i=0;i<2;i++){
         const site=sites[i];
         await page.evaluate(s=>{const {set,paint}=ang;set(s.q,s.yaw,s.pitch);paint();},site);
@@ -90,11 +94,22 @@ async function play(page){
           const diag=await page.evaluate(()=>({hot:ang.D.hot()?.k,at:ang.D.castAt(null,null,true),q:ang.f.q,ui:document.querySelector('.orb-pop')?.className}));
           throw Error('按 '+key+' 没有选饵 '+JSON.stringify(diag));
         }
+        const clipped=await page.locator('.tidepick .sp-list').evaluate(list=>{
+          const bounds=list.getBoundingClientRect();
+          return [...list.querySelectorAll('button')].filter(el=>el.getBoundingClientRect().bottom>bounds.bottom+.5||el.getBoundingClientRect().top<bounds.top-.5).map(el=>el.textContent);
+        });
+        if(clipped.length)throw Error('饵料栏遮挡 '+JSON.stringify(clipped));
         if(id===groups[0]&&i===0)await page.screenshot({path:path.join(out,'bait.png')});
-        await page.locator(sel).click({force:true,timeout:3000});
+        const pt=await page.locator(sel).evaluate(el=>{
+          el.scrollIntoView({block:'nearest'});
+          const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          if(!r.width||!r.height||el.disabled||!el.contains(document.elementFromPoint(x,y)))throw Error('饵料按钮被挡住 '+el.dataset.b);
+          return {x,y};
+        });
+        await page.mouse.click(pt.x,pt.y);
         const before=await page.evaluate(async ({id,i,bait})=>{
           const {D,f,paint,photo}=ang,fish=f.fish;
-          if(!fish||fish.bait!==bait||f.p.tool?.k!=='rod')throw Error('未抛竿');
+          if(!fish||fish.bait!==bait||f.p.tool?.k!=='rod')throw Error('未抛竿 '+JSON.stringify({id,i,bait,q:f.q,at:D.castAt(null,null,true),fish:fish?.bait,actual:f.p.tool?.k}));
           const n=performance.now(),e=PP.econ.E();
           fish.t0=n-710;paint();fish.come=n-100;paint();fish.arrive=n-100;paint();
           if(i===0)await photo(id);

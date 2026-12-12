@@ -8,7 +8,7 @@
     cave:'cave',undergrove:'cave',metro:'sea',sea:'sea',beach:'sea'})[scene];
   // 岸名、脚下位置和希望浮漂落下的水面。只用来指路，手动抛竿仍按真实视线和水深。
   const shores={
-    home:[['古池钓台',22,11,25.35,4.29]],
+    home:[['古池钓台',22,11,23.253,5.838]],
     jungle:[['竹溪回水湾',28,32.5,29.86,27.33],['藤荫浅滩',15,27,13.58,22.73]],
     desert:[['绿洲南坡',16.5,23.5,15.05,18.19],['沙丘西岸',6,16.5,11.43,17.4]],
     lake:[['南岸芦汀',25.5,29.5,23.17,24.52],['西湾钓石',14,26,18.12,22.35]],
@@ -47,7 +47,7 @@
       '<div class="sp-list">'+baits.map(k=>{
         const name=D.BAIT[k].name,art=P.CRAFT?.iconURL(D.BAIT[k].item),list=like(k);
         return '<button class="sp" data-b="'+k+'">'+(art?'<img src="'+art+'" alt="">':'')+'<span><b>'+name+'</b><em>'+(list.length?list.slice(0,3).map(f=>f.name).join('、'):'喜欢这种饵的鱼较少')+'</em></span><small>余 '+uses(k)+(k==='lure'?' 次':' 个')+'</small></button>';
-      }).join('')+'<button class="sp" data-b=""><span><b>空钩试试</b><em>不用鱼饵，鱼儿会慢一些</em></span></button></div>'+
+      }).join('')+'<button class="sp" data-b=""><svg class="hook-art" viewBox="0 0 32 32" aria-hidden="true"><path fill="#b9d9df" d="M5 23h22v2H5zm4 4h12v1H9z"/><path stroke="#3b6573" fill="none" stroke-width="2" d="M17 4v12a5 5 0 0 1-10 0v-3l3 3"/><path d="M17 7h2v5h-2zm5 7h2v4h-2zm-1 4h4v5h-4z" fill="#d78240"/><circle cx="17" cy="5" r="2.2" fill="#faf7ef" stroke="#446a78" stroke-width="1.6"/></svg><span><b>空钩试试</b><em>不用鱼饵，鱼儿会慢一些</em></span></button></div>'+
       '<div class="tide-note">'+(!baits.length?'溪湾钓场的饵箱和澄湾市渔港都有鱼饵。':'浮漂轻点时别急，等它沉下去再收竿。')+'</div>';
     let done=false;
     el.addEventListener('click',ev=>{

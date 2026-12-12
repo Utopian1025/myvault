@@ -410,6 +410,25 @@
     float soft=1.-smoothstep(.023,radius+size,d);
     return (band*(.45-.26*clamp(a.y/radius,-1.,1.))+.39*soft)*(1.-smoothstep(.031,.19,size));
   }
+  // 铜荷灯与实际户外开关使用相同位置、色温和强度。拱桥遮挡另一侧的水。
+  float quayGlints(vec3 eyeRay){
+    if(uPond.z<=uPond.x||uLampN<2||vW.y<=mix(uPond.y,uPond.w,.58))return 0.;
+    vec2 p=vW.xy;
+    float phase=ns(vec2(p.x*4.56-uTime*.36,p.y*8.31+uTime*.48));
+    float ripple=sin(23.1*p.y+uTime*1.36+phase*3.8);
+    vec3 face=normalize(vec3((phase-.5)*.158+.021*sin(p.x*6.31+uTime),.047*ripple+(phase-.5)*.102,1.));
+    vec3 ray=reflect(eyeRay,face);
+    float shine=0.;
+    for(int j=0;j<2;j++){
+      vec4 lamp=uLamp[j];
+      vec3 light=(lamp.xyz-vW)*vec3(1.,1.,${MZ}/${MU});
+      float a=clamp(dot(ray,normalize(light)),0.,1.);
+      float mask=smoothstep(.025,.78,lamp.w)*smoothstep(.42,1.28,light.z);
+      float streak=pow(a,138.)*(.73+.27*ripple);
+      shine+=mask*(streak+.28*pow(a,18.))*smoothstep(0.,.38,p.y-mix(uPond.y,uPond.w,.58));
+    }
+    return min(.95,shine);
+  }
   // 与相机共用透视比例，波法线与岸边的观察角一起决定看见的水上范围。
   // 折射只读取当前帧未画水的颜色与深度，避免把前面的鱼、石头或岸边的手扭进水里。
   vec4 liquid(){
@@ -465,6 +484,11 @@
     float fres=.073+.824*pow(1.-c,3.2);
     vec3 col=mix(pool,reflected,fres);
     float lace=(1.-smoothstep(.41,1.78,thickness))*smoothstep(.41,.73,e+.23*crest);
+    if(uPond.z>uPond.x){
+      float foam=ns(P*vec2(5.72,6.04)+turn*.42+t*.047);
+      lace*=.15+.26*smoothstep(.394,.758,foam);
+      col=mix(col,vec3(1.02,.71,.31),.744*quayGlints(ray));
+    }
     col+=vec3(.37,.53,.51)*lace*(.16+.52*uDay);
     return vec4(col+vec3(.043,.088,.092)*smoothstep(.755,.914,crest),1.);
   }
@@ -1011,7 +1035,20 @@
       vec3 deepC=mix(vec3(0.035,0.09,0.15), vec3(.046,.274,.348), uDay); float k=under? smoothstep(9.0,43.0,length((vW-eyeW)*vec3(1.,1.,.73))) : smoothstep(3.0,30.0,uLake.w-vW.z)*0.68; lit*=mix(1.0,0.82,smoothstep(2.0,24.0,uLake.w-vW.z));
       lit=mix(lit, deepC, k*(1.0-clamp(emis,0.0,1.0)*0.5));
       float peakUW=max(lit.r,max(lit.g,lit.b)); if(peakUW>0.78) lit*=(0.78+0.2*(1.0-exp(-(peakUW-0.78)/0.2)))/peakUW; }
-    if(lakeW){ vec3 Vw=uFP.w>0.0? normalize(uFP.xyz/vec3(${MU},${MU},${MZ})-vW) : normalize(uVd); float fr=pow(1.0-abs(Vw.z),2.0); vec3 eyeW2=uFP.xyz/vec3(${MU},${MU},${MZ}); bool und=uFP.w>0.0 && eyeW2.z<uLake.w; o=vec4(lit, uPick>0.5?1.0:(und?0.3:clamp(0.32+0.5*fr,0.32,0.85))); return; } /* 池水清：正着往下看几乎透明，看得见底下的城 */ // 水是深的：从上面看大半看不透；潜到水下往上看才透亮 // 俯视时更透，看得见水下的古城 // 正着往下看最透，斜着看反光多
+    if(lakeW){
+      // 像素模式、俯瞰和关闭接触阴影时走普通混合通道。
+      vec3 eye=uFP.xyz/vec3(${MU},${MU},${MZ});
+      vec3 viewW=uFP.w>0.?normalize(eye-vW):normalize(uVd);
+      float fr=pow(1.-clamp(abs(viewW.z),0.,1.),2.);
+      bool und=uFP.w>0.&&eye.z<uLake.w;
+      float alpha=und?.3:clamp(.32+.5*fr,.32,.85);
+      if(!und){
+        float shine=quayGlints(-V);
+        lit=mix(lit,vec3(1.04,.72,.33),shine);
+        alpha=min(.87,alpha+shine*.497);
+      }
+      o=vec4(lit,uPick>.5?1.:alpha);return;
+    }
     o=vec4(lit,1.0);
   }`;
   const FSS = `#version 300 es

@@ -29,3 +29,34 @@
 .orb-pop.tidepick .creek-ways button.sp{display:block;flex:1;min-height:32px;padding:7px 3px;text-align:center;color:#fcfae9;background:#22615c;border:1px solid #2b7064;border-radius:10px;font:600 13px/1.4 system-ui,"Microsoft YaHei",sans-serif}
 .orb-pop.tidepick .creek-ways button.sp:is(:hover,:focus-visible,.kfocus){outline:2px solid #529986;background:#174840}
 .creek-ways span.tide-note{display:block;font-size:12px;padding:0;min-height:18px}
+
+/* 矮窗口里优先让出鱼饵卡片的空间，最后一项仍有完整的点击区。 */
+.orb-pop.seedpick.baitpick.tidepick{
+  max-height:calc(100dvh - 48px);
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  gap:0;
+}
+.orb-pop.baitpick.tidepick .sp-list{max-height:386px;grid-auto-rows:max-content;scroll-padding:8px}
+.tidepick.baitpick .tide-title{
+  background:
+    radial-gradient(circle at 74% 50%,#ffdea9 0 9px,transparent 10px),
+    radial-gradient(ellipse 66px 31px at 78% 101%,#397e72 68%,transparent 70%),
+    radial-gradient(ellipse 68px 37px at 92% 107%,#72ac94 68%,transparent 70%),
+    linear-gradient(114deg,#153f46,#236967 66%,#46928b);
+}
+.tidepick.baitpick .tide-title button{color:#fff;background:#123e49a1}
+.tidepick.baitpick .tide-title button:hover{background:#123e49}
+.orb-pop.tidepick.baitpick .tide-note{padding:5px 12px 14px}
+.orb-pop.tidepick.baitpick .hook-art{flex:0 0 32px;width:32px;height:32px}
+@media(max-height:578px){
+  .tidepick.baitpick .tide-title{padding:9px 15px}
+  .tidepick.baitpick .tide-title b{font-size:17px}
+  .orb-pop.baitpick.tidepick .sp-list{gap:4px;padding:7px}
+  .orb-pop.tidepick.baitpick button.sp{min-height:47px;padding:5px 9px}
+  .orb-pop.tidepick.baitpick .tide-note{padding:2px 7px 9px}
+}
+@media(max-width:380px){
+  .tidepick.baitpick .tide-title{background:linear-gradient(114deg,#153f46,#236967 66%,#46928b)}
+  .orb-pop.tidepick.baitpick button.sp{gap:6px}
+}

@@ -14,7 +14,7 @@ async function runCastleWalk(page, seed0=775655){
     };
     const countHuts=I.props().filter(q=>q.id>=110&&q.id<130).length;
     const mesh=F.fixtureMesh(null,null,{}),present=ids(mesh);
-    check(fix.length===40&&fix.every(f=>present.has(f.id)),'门灯、花箱等 40 个动态网格不完整');
+    check(fix.length===42&&fix.filter(f=>f.kind==='quay').length===2&&fix.every(f=>present.has(f.id)),'门灯、花箱与铜荷灯等 42 个动态网格不完整');
     check(countHuts===12,'凸窗互动缺失');
     const use=id=>I.click({k:'fixture',id},0,0);
     for(const f of fix)use(f.id);
@@ -22,7 +22,7 @@ async function runCastleWalk(page, seed0=775655){
     const next=F.fixtureMesh(null,null,E.fixtures),diff=next.c.filter((x,i)=>mesh.c[i]!==x).length;
     for(const f of fix){use(f.id);if(f.kind==='flowers')use(f.id)}
     const restored=fix.filter(f=>!E.fixtures[f.id]).length;
-    check(toggled===40&&restored===40&&diff>0,'灯或花箱未改变/复原');
+    check(toggled===fix.length&&restored===fix.length&&diff>0,'灯或花箱未改变/复原');
     I.fpStart();
     const f=I.fpState(),D=I.fpDebug,idx=ids(D.cpu());
     check(fix.every(q=>idx.has(q.id)),'缺少可点选的底座');

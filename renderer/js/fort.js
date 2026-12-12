@@ -3989,7 +3989,7 @@
       CITY.BUSY.push([24,47.051,4.314]);
     }
     const cut = o.cut || null;
-    if (CITY) CITY.build(m, o, { pkFish: PK.fish, pkRelic: PK.relic });
+    if (CITY) CITY.build(m, o, { pkFish: PK.fish, pkRelic: PK.relic, quayLamps: true });
     else deckAndHull(m, cut, o);
     if (o.cityOnly || PP.CITY_ONLY) return m;
     treeHome(m, cut, o);
@@ -4443,6 +4443,7 @@
   function fixture(id, [u,v], z, lv, name, kind, room) {
     outdoorFixtures[id] = {id,u,v,z,lv,name,kind,room};
   }
+  for(const l of CITY?.QUAY_LAMPS||[])fixture(l.pk,[l.u,l.v],l.z,1,'池桥铜荷灯','quay');
   LAMPS.forEach(([u,v], i) => fixture(PK.lamp+i, [u,v+.5], 5.1, 1, '路灯', 'street'));
   GAL_LAMPS().forEach(([u,v,z,id]) => fixture(id, [u,v], z, 1+Math.floor((id-450)/6), '回廊提灯', 'gallery'));
   HUTS.forEach((r,i) => {
@@ -4493,6 +4494,8 @@
       if (kind==='flowers') {
         const r=RM[room], [,b,c,d]=r.r, colors=bouquets[off] || bouquets[0];
         inFrame(m,r,()=>windowGarden(m,c+.5,(b+d)/2,z,colors,id));
+      } else if(kind==='quay'){
+        CITY.quayGlass(m,u,v,z,off);
       } else if (kind==='street') {
         m.cyl(u,v,z-.4,z+.4,.224,.266,off?'#524e47':HOME.lamp,mat,6);
       } else if (kind==='wall') {

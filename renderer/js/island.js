@@ -533,14 +533,16 @@
       PP.DEST.lamps(id).forEach(([u,v],i)=>out.push([u,v,PP.DEST.surfZ(id,u,v)+3.7,(off&(1<<i))?0:power]));
       return out;
     }
+    const switches=E().fixtures||{};
+    // 池灯使用固定的前两项给水面做倒影。潜入后改留给古城的灯。
+    if(!fp?.under)for(const {u,v,z,pk} of PP.CITY?.QUAY_LAMPS||[])out.push([u,v,z,switches[pk]?0:power*1.57]);
     // 同一盏灯在实际房间局部坐标变换后参与光照，泳池下不调度室内光源。
     if(!fp?.under)for(const l of PP.SOUVENIR?.bulbs()||[]){
       if(cut!=null&&l.lv>cut)continue;
       out.push([l.x,l.y,l.z,l.pink?-5.12:l.blue?-3.02:1.14]);
     }
-    const switches=E().fixtures||{};
     for(const a of Object.values(F.outdoorFixtures)){
-      if(a.kind==='flowers'||(cut!=null&&a.lv>cut))continue;
+      if(a.kind==='quay'||a.kind==='flowers'||(cut!=null&&a.lv>cut))continue;
       out.push([a.u,a.v,a.z,switches[a.id]?0:power*(a.kind==='street'?1.65:1.)]);
     }
     // 水下遗物只在尚未取走时反光。
@@ -3331,6 +3333,8 @@
     if(scene==='home') {
       const p=F.POOL_L, [a,b]=F.toL(F.pondFrame(),u,v);
       if(a<p.u0+pad||a>p.u1-pad||b<p.v0+pad||b>p.v1-pad)return false;
+      // 拱腹下方有通水的净空，游泳可过，浮标和抛竿线不能夹在桥面之下。
+      if(PP.CITY&&Math.abs(b-4)<.851+pad)return false;
     }else{
       const D=PP.DEST,B=D.B[scene];if(!B||B.wl==null||!D.inside(u,v,pad+.16,scene))return false;
       if(B.wet && (!B.wet(u,v)||(!B.special&&!B.wet(Math.floor(u)+.5,Math.floor(v)+.5))))return false;
@@ -3342,6 +3346,10 @@
     }
     return true;
   }
+  // 选饵前后必须是同一个落点规则。否则紧挨台阶处可以打开选单，选完却拒绝抛竿。
+  function validCast(scene,u,v,z,ice){
+    return openWater(scene,u,v,z,ice,ice?.49:.32)&&clearCast(u,v,z,ice);
+  }
   function castAt(x,y,assist=false) {
     if(!fp||fp.swim||fp.air||fp.glide||fp.wood||fp.work&&performance.now()<fp.work.t0+fp.work.dur)return null;
     const id=destId(),scene=id||'home',kind=PP.ANGLING.kindOf(scene);
@@ -3351,7 +3359,7 @@
     const dx=(x==null?0:(2*x-L.vw)/L.vh)*f,dy=(y==null?0:1-2*y/L.vh)*f;
     const up=sp+dy*cp,front=cp-dy*sp;
     const test=(u,v)=>{
-      if(!openWater(scene,u,v,z,ice,ice?.49:.28)||!clearCast(u,v,z,ice))return null;
+      if(!validCast(scene,u,v,z,ice))return null;
       return {scene,kind,u,v,z,ice};
     };
     if(up<-.017 && cam.eye[2]>z){
@@ -3411,7 +3419,7 @@
     const current=fp;
     A.choose(site,bait=>{
       if(fp!==current||fp.fish||fp.swim||fp.air||(destId()||'home')!==site.scene)return;
-      if(!openWater(site.scene,site.u,site.v,site.z,site.ice)||!clearCast(site.u,site.v,site.z,site.ice)){PP.ui.toast('落点被挡住了，重新瞄准吧');return;}
+      if(!validCast(site.scene,site.u,site.v,site.z,site.ice)){PP.ui.toast('落点被挡住了，重新瞄准吧');return;}
       const now=performance.now(),line=A.start(site,bait,now);if(!line)return;
       fp.auto=null;fp.pose=null;fp.catchShow=null;fp.fish=line;shoal(line);fp.p.tool={k:'rod',t0:now};
     });

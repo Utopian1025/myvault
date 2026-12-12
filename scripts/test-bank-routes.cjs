@@ -30,7 +30,8 @@ for(const season of (process.argv[2]||'summer,winter').split(',')){
       const q=T.fp.q={u:t[0],v:t[1],z:T.navH(1,...t),lv:1};
       assert.ok(T.navFree(1,...t)&&Math.hypot(end[0]-t[0],end[1]-t[1])<.52,s+'/'+name+' path '+JSON.stringify({t,end,q}));
       assert.ok(!T.blocked(t[0],t[1],q.z,7.8),name+' standing height');
-      const cast=(x,y)=>T.openWater(s,x,y,z,ice,ice?.49:.28)&&T.clearCast(x,y,z,ice);
+      const cast=(x,y)=>T.openWater(s,x,y,z,ice,ice?.49:.32)&&T.clearCast(x,y,z,ice);
+      if(isHome)assert.ok(!cast(25.35,4.29),'池桥底下不能当作钓位');
       if(a.aim){
         const [x,y]=a.aim;
         assert.ok(cast(x,y),s+'/'+name+' aim blocked');

@@ -121,7 +121,8 @@ for(const q of lamps){
   report.ceilingLamps++;
 }
 // 隔开古城和生态，测量城堡本体。全岛完整路径另用 test-navigation.cjs 实跑。
-P.CITY.build=()=>{};
+// 池上的铜荷灯属于户外开关，孤立城堡时仍要保留灯罩。
+P.CITY.build=(m,o,opt)=>P.CITY.quayFixtures(m,o,opt.quayLamps);
 const levels=[1,2,3].flatMap(lv=>[[1,1],[-1,1],[-1,-1],[1,-1]].map(([vu,vv])=>({lv,vu,vv,low:2.2})));
 for(const cut of [...levels,null]){
   const lv=cut?.lv??null;
