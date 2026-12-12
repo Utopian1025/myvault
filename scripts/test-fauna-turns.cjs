@@ -2,14 +2,14 @@
 // node scripts/test-fauna-turns.cjs ../Desktopia-evidence/试模 [分组/物种,物种.花色] [idle|walk|sit|sleep] [时间] [宽度] [角度,...]
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {image}=require('./test-aqua-cards.cjs');
-function models(){
+function models(transform=(name,src)=>src){
   const win={Math,console,performance,Set,Map,Date,Float32Array,Uint8Array,Uint16Array,Uint32Array};
   win.window=win;
   vm.createContext(win);
   for(const name of ['core','sprites','data','beasts','isle3d','atelier','../art/meshes/faunaAuricles','fishdex','aqua3d','pets3dm','pet','homePets']){
     if(name==='pet')win.PP.G={isle:true,W:1000,pets:[],ground:700};
     const src=fs.readFileSync(path.join(__dirname,'../renderer/js/'+name+'.js'),'utf8');
-    vm.runInContext(src.replace('PP.PET3DM = { put,','PP.PET3DM = { cache, tpl, poseOf, put,'),win,{filename:name+'.js'});
+    vm.runInContext(transform(name,src).replace('PP.PET3DM = { put,','PP.PET3DM = { cache, tpl, poseOf, put,'),win,{filename:name+'.js'});
   }
   return win.PP;
 }

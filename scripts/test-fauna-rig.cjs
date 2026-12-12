@@ -9,7 +9,7 @@ for(const mod of ['core','sprites','data','beasts','isle3d','atelier','../art/me
   const source=fs.readFileSync(path.join(__dirname,'../renderer/js/'+mod+'.js'),'utf8');
   vm.runInContext(source.replace('PP.PET3DM = { put,','PP.PET3DM = { cache, tpl, poseOf, put,'),ctx,{filename:mod+'.js'});
 }
-const {Pet,SPECIES,g3,PET3DM}=ctx.PP,summary={species:0,coats:0,models:0,keyframes:0,worldSteps:0,homeSizes:0,peak:0};
+const {Pet,SPECIES,g3,PET3DM}=ctx.PP,summary={species:0,coats:0,models:0,keyframes:0,blinkFrames:0,worldSteps:0,homeSizes:0,peak:0};
 assert.equal(PET3DM.homeScale('unknown'),1);
 assert.equal(PET3DM.homeScale('constructor'),1);
 const draw=(p,anim,time,yaw=0)=>{
@@ -69,7 +69,8 @@ for(const [id,sp] of Object.entries(PET3DM.SP)){
   // 刺猬在城堡会直立。取与游戏相同的形态再检查相邻姿态的索引。
   const shape=id==='hedgehog'?{...sp,plan:'upright',quills:1}:sp;
   const spans=[];
-  for(const anim of id==='albatross'?['idle','walk','fly']:['idle','walk']){
+  const air=['albatross','seagull','duck','parrot','bat'].includes(id);
+  for(const anim of air?['idle','walk','fly']:['idle','walk']){
     PET3DM.cache.clear();
     const initial=draw(p,anim,0).p;
     if(id==='albatross'){
@@ -88,6 +89,22 @@ for(const [id,sp] of Object.entries(PET3DM.SP)){
     assert.deepEqual(draw(p,anim,0).p,initial,id+' 插值污染初始姿势');
     const next=draw(p,anim,.017).p;
     assert.notDeepEqual(next,initial,id+' 两个相邻时刻应有动作');
+    // 闭眼的网格与睁眼不同，仍须在四帧间连续插值，尤其是最后一帧回到第一帧的接缝。
+    p.blinking=.063;
+    const tested=new Set();
+    for(let j=1;j<=128&&tested.size<4;j++){
+      p.t=j*.0817;
+      const po=PET3DM.poseOf(p,shape);
+      assert(po.next&&po.f.closed&&po.next.f.closed,id+' '+anim+' 闭眼时动作被截断');
+      if(tested.has(po.key))continue;
+      const a=PET3DM.tpl(p,shape,po).t,b=PET3DM.tpl(p,shape,po.next).t;
+      assert.deepEqual(a.I,b.I,id+' '+anim+' 闭眼时相邻关键姿势错位');
+      assert.equal(a.P.length,b.P.length);
+      tested.add(po.key);summary.blinkFrames++;
+    }
+    assert.equal(tested.size,4,id+' '+anim+' 闭眼模板未全覆盖');
+    assert.equal(PET3DM.cache.size,8,id+' '+anim+' 常规和闭眼模板数');
+    p.blinking=0;
   }
   if(id==='albatross'){
     const [idle,walk,fly]=spans;
