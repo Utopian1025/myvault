@@ -21,7 +21,7 @@ for (const id of D.LIST) {
   const cells = new Map();
   for(let i=0;i<m.p.length;i+=9) {
     const x=m.p[i],y=m.p[i+1];
-    if(!Number.isInteger(x)||!Number.isInteger(y)||x<15||x>30||y<28||y>40)continue;
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=48||y<0||y>=48)continue;
     const p=m.p.slice(i,i+9);
     if(p[3]===x+1 && p[4]===y && p[6]===x+1 && p[7]===y+1 && !cells.has(x+':'+y))
       cells.set(x+':'+y,m.p.slice(i,i+18));
@@ -54,9 +54,19 @@ let fishCount=0;
 let wildlifeCount=0;
 for (const id of D.LIST) {
   let last=[], visits=[],near=false;
+  // 从菜单到达的默认相机。4:3 窄窗口、78° 垂直视角，同时取每幅造型的胸腹中心。
+  // 直接步行过门的朝向由玩家控制，交给 test-portals 另测。
+  const at=D.spawn(id),cs=Math.cos(at.yaw),sn=Math.sin(at.yaw),half=Math.tan(39*Math.PI/180);
+  const eye=D.surfZ(id,at.u,at.v)+7.2;
+  let margin=1;
   context.window.PP.PET3DM={put(m,p,x,y,z,yaw,height){
-    const index=visits.length, distance=D.SPAWN.v-y;
-    assert(distance>0 && Math.abs(x-D.SPAWN.u)<distance*.8,id+'：动物在入岛视野');
+    const index=visits.length;
+    if(!near){
+      const dx=x-at.u,dy=y-at.v,d=dx*cs+dy*sn;
+      const rx=(dy*cs-dx*sn)/(d*half*4/3),ry=(z+.53*height-eye)*1.155/(d*2.83*half);
+      margin=Math.min(margin,1-Math.max(Math.abs(rx),Math.abs(ry)));
+      assert(d>0&&margin>=.03,id+'：入岛视野 '+JSON.stringify({species:p.d.species,rx,ry,x,y}));
+    }
     const u=Math.floor(x),v=Math.floor(y),cell=ground.get(id).get(u+':'+v);
     assert(cell,id+'：动物站在实绘网格上');
     const j=x-u>y-v?0:9;
@@ -80,6 +90,7 @@ for (const id of D.LIST) {
     assert.equal(visits.length,id==='pasture'?3:2,id+'：当地动物数量');
     last=visits;
   }
+  report.find(row=>row.id===id).edge=+margin.toFixed(3);
   near=true;
   let t=22;
   for(let i=0;i<last.length;i++){
