@@ -96,7 +96,7 @@
   // 小场景里能走的横向范围（屏幕像素）和“最前排”的地面高度
   function vzone() { const g = geo(); if (!g || !L || G.isle) return null; if (L.room) return [(L.room.x0 + 10) * g.u, (L.room.x1 - 10) * g.u]; if (!L.v) return null; return [L.v.walk[0] * g.u, L.v.walk[1] * g.u]; }
   function vground() { const g = geo(); if (!g || !L || !L.v) return null; return g.y0 + (L.v.T3 - 2) * g.u; }
-  function vdepth() { const g = geo(); if (!g || !L || !L.v || inside) return 0; return Math.max(1, (L.v.T3 - 2 - (L.base + 1)) * g.u); }
+  function vdepth() { const g = geo(); if (!g || !L || !L.v) return 0; return Math.max(1, (L.v.T3 - 2 - (L.base + 1)) * g.u); }
   function vrectPx() { const g = geo(); return g ? { x0: g.x0, x1: g.x0 + g.W, y0: g.y0, y1: g.y0 + g.H } : null; }
 
   // 固定种子的伪随机
@@ -104,6 +104,7 @@
 
   // ---------- 静态层：画在一张和宠物同样像素大小的画布上（季节/节日/布置变了才重画） ----------
   let cache = null, key = '', L = null, inside = null; // inside: 正在看谁的家（物种） // L: 布局信息（地面行、热点、灯、装饰框、家…）
+  let outside=null; // 只保留本次进屋前的街景，防止每出一次门都重新上传地形。
   function build(scene, g, env) {
     const A = PP.ART, u = g.u, H = g.H;
     const cols = Math.ceil(G.W / u), rows = Math.ceil(H / u);
@@ -161,7 +162,14 @@
     }
     const {homes,hots,spots}=region;
     const decor = [];
-    (settings().decor[scene] || []).forEach((d, i) => { if (d.k === 'lily') return; const it = decorItem(d, dl, R); if (it) decor.push({ s: it.s, fx: d.x, fv: d.v || 0, di: i, light: it.light }); });
+    (settings().decor[scene] || []).forEach((d, i) => {
+      if(d.k==='lily'){
+        if(canPlant(scene,season))decor.push({s:A.lily(season),fx:d.x,fv:d.v,di:i,pond:true});
+        return;
+      }
+      const it=decorItem(d,dl,R);
+      if(it)decor.push({s:it.s,fx:d.x,fv:d.v??0,di:i,light:it.light});
+    });
     return PP.VSCENE.build(scene, { u: g.u, H: g.H, ox: g.ox, cols: g.cols }, env, { homes, hots, spots, dims: { cols, rows, base }, decor });
   }
   // 地面上的零碎：前后错落，越靠前越大一点，避开小路、水和房子门口
@@ -309,7 +317,17 @@
     const s = settings(), scene = SCENES[s.scene] ? s.scene : 'forest', e = PP.env.at(scene);
     if (inside && !PP.DHOMES && !(PP.INTERIOR && PP.INTERIOR[inside])) inside = null;
     const k = [scene, inside || '', g.m, G.W, g.H, g.u, g.ox, g.cols, PP.KT && PP.KT.ready ? 'kt' : '', e.season, e.holiday ? e.holiday.id : '', JSON.stringify(s.decor[scene] || 0), s.ownerName, PP.ownSpecies ? PP.ownSpecies(scene).join(',') : ''].join('|');
-    if (k !== key) { dropFocus(); const r = inside ? buildInside(inside, scene, g, e) : vbuild(scene, g, e); cache = r.cv; L = r.lay; key = k; lampsOff = {}; PP.VSCENE.reset(); if (L.chimneyIn) L.chimney = L.chimneyIn; }
+    if(k!==key){
+      dropFocus();
+      let r;
+      if(inside)r=buildInside(inside,scene,g,e);
+      else if(outside?.key===k)r=outside;
+      else r=vbuild(scene,g,e);
+      cache=r.cv;L=r.lay;key=k;lampsOff={};
+      if(!inside)outside=null;
+      PP.VSCENE.reset();
+      if(L.chimneyIn)L.chimney=L.chimneyIn;
+    }
     return { g, e, scene };
   }
 
@@ -491,7 +509,8 @@
     };
     if(L.inside) {
       const owners=[...new Set(G.all.filter(p=>p.d.species===L.inside&&!p.d.hidden).map(p=>p.name))];
-      const title=(owners.length?owners.slice(0,2).join('、')+'的':'')+(PP.HOME_NAME[L.inside]||'小窝');
+      const room=PP.HOME_NAME[L.inside]||'小窝';
+      const title=owners.length?owners.slice(0,2).join('、')+' · '+room:room;
       const top=L.v?(L.v.cam.oy-30)*L.v.cam.k*L.v.p:g.H*.1;
       plaque(g.x0+g.W*.5,y0+Math.max(14,top-24),title);
     } else if(settings().sceneInfo){
@@ -510,6 +529,22 @@
         ink(x-s,y-3*s,2,1,dark);ink(x-s,y,2,2,lit?'#fff79d':'#533946');
       }
     };
+    // 物件在鼠标靠近时闪一次小星光，门牌和漂在水面上的钩线始终优先。
+    if(L.v?.parts&&G.mouse&&!settings().quiet&&!PP.ANGLING?.active?.()&&!popEl){
+      let near=null,best=Infinity;
+      for(const part of L.v.parts){
+        if(!part.action||!part.n)continue;
+        const dx=(part.x0+part.x1)*u*.5-G.mouse.x,dy=y0+(part.y0+part.y1)*u*.5-G.mouse.y;
+        const d=dx*dx+dy*dy;
+        if(d<best&&d<Math.max(52,g.W*.16)**2){best=d;near=part;}
+      }
+      if(near){
+        const x=Math.round(near.x1*u)-4*s,y=Math.round(y0+near.y0*u)+s;
+        const a=Math.sin(G.t*4)>0?1:0;
+        ink(x-2*s,y,5,1,'#6c4c46');ink(x,y-2*s,1,5,'#6c4c46');
+        ink(x-(1+a)*s,y,3+2*a,1,'#ffe27d');ink(x,y-(1+a)*s,1,3+2*a,'#ffe27d');ink(x,y,1,1,'#fffbeb');
+      }
+    }
     for(const h of L.homes){
       const lit=PP.eco?.residentsOf(h.species).length>0;
       const within=G.mouse&&G.mouse.x>=g.x0&&G.mouse.x<g.x0+g.W&&G.mouse.y>=y0&&G.mouse.y<y0+g.H;
@@ -642,13 +677,24 @@
   // ---------- 热点：门、路牌；全屏模式下还能点树、湖、灯、天空…… ----------
   let tagRects = [];
   // 入参和返回值均为桌面 CSS 像素，u/v/z 只用于标识水面；绝不复用前一幕的深度缓存。
-  function waterAt(x,y) {
+  // 在起步那一刻避开已经站在那里的伙伴。其后的定点检查仍用静态岸线，旁人走动不会使鱼线乱跳。
+  function crowded(x,y,p,step){
+    const dx=Math.min(36*G.S,step*21),dy=Math.min(25*G.S,step*15);
+    let penalty=0;
+    for(const other of G.pets){
+      if(other===p||other.held||other.airborne||other.inDoor)continue;
+      const d2=((x-other.x)/dx)**2+((y-other.y)/dy)**2;
+      if(d2<1.84)penalty+=dx*dx*(1.84-d2)*4;
+    }
+    return penalty;
+  }
+  function waterAt(x,y,pet) {
     if(!G.save||!active()||G.editing||G.isle||inside||hidden()||fadeTo||!Number.isFinite(x)||!Number.isFinite(y))return null;
     const V=L?.v;
     if(!V?.waterAt||L.scene!==view())return null;
     const g=geo(), xx=(x-V.cx0)/V.p,yy=(y-g.y0)/V.p;
     if(xx<0||yy<0||xx>=V.cw||yy>=V.ch||V.cx0!==g.x0||V.cw*V.p!==g.W)return null;
-    const hit=V.waterAt(Math.floor(xx),Math.floor(yy));if(!hit)return null;
+    const hit=V.waterAt(Math.floor(xx),Math.floor(yy),pet?(a,b)=>crowded(V.cx0+a*V.p,g.y0+b*V.p,pet,g.u)/(V.p*V.p):null);if(!hit)return null;
     const c=x/g.u,r=(y-g.y0)/g.u;
     if(L.boxes.some(b=>c>=b.x0&&c<=b.x1&&r>=b.y0&&r<=b.y1)||
       L.hots.some(h=>c>=h.x0&&c<=h.x1&&r>=h.y0&&r<=h.y1)||
@@ -668,9 +714,19 @@
     const lx = x / g.u, ly = (y - g.y0) / g.u;
     hover = L.hots.find((h) => lx >= h.x0 && lx <= h.x1 && ly >= h.y0 && ly <= h.y1) || null;
     if (hover) return hover;
+    const rotor=L.v?.rotor;
+    if(rotor){
+      const x0=(x-L.v.cx0)/L.v.p-rotor.mx,y0=(ly*g.u/L.v.p-rotor.my)/.93;
+      for(let j=0;j<4;j++){
+        const a=rotor.a+j*Math.PI/2,along=Math.cos(a)*x0+Math.sin(a)*y0,width=Math.cos(a)*y0-Math.sin(a)*x0;
+        if(along<0||along>rotor.r+1||width< -1||width>(along<rotor.r*.24?1:rotor.w+1))continue;
+        const mill=L.v.parts?.find(h=>h.action==='mill');
+        if(mill)return hover=mill;
+      }
+    }
     const water=waterAt(x,y);
     if(water){
-      const f=PP.ANGLING?.active?.(),tip=f?PP.ANGLING.phrase(f):water.ice?'凿冰垂钓':'点水面垂钓';
+      const f=PP.ANGLING?.active?.(),tip=f?.ph==='walk'?'正在赶往岸边 · 再点取消':f?PP.ANGLING.phrase(f):water.ice?'凿冰垂钓':'点水面垂钓';
       return hover={water,tip,x0:lx,x1:lx,y0:ly,y1:ly};
     }
     // 门牌优先；多个屋檐投影相交时，选择门口更近的那一家。
@@ -722,23 +778,45 @@
     p.interrupt(true);
     p.run('goHere', function* () { const me = this; yield me.goto(x, far, lane); me.anim = 'idle'; yield U.rand(2, 4); });
   }
-  // 这几种短声只在主动点击时合成，静音、专注和睡眠时不启动音频。
-  let deskAudio=null,visitPet=null;
+  // 仅在主动点击时合成。画面上的动作和声音使用同一物件，静音和休息时不创建音频设备。
+  let deskAudio=null,visitPet=null,tideNoise=null;
   function touchSound(part){
-    if(!settings().sound||settings().quiet||PP.sleepTime?.())return;
+    const s=settings(),vol=U.clamp(s.ambientVol??.5,0,1);
+    if(!s.sound||s.ambient===false||!vol||s.quiet||PP.sleepTime?.())return;
+    const cue=part.action==='treasure'?inside:part.action;
     const notes={well:[405,550,335],ice:[240,460,390],echo:[629,608,586],macaw:[975,1340,1090],
-      crystal:[930,1175,1397],wish:[559,749,834],light:[495,743]}[part.action]||
+      crystal:[930,1175,1397],light:[495,743],log:[238,171],camel:[332,451,317],otter:[523,412],
+      hippo:[168,149],duck:[743,970,1303],cow:[330,511,323],zebra:[218,147,232]}[cue]||
       (part.pattern==='music'?[659,830,990]:null);
-    if(!notes||!window.AudioContext)return;
-    try {
-      const a=deskAudio||(deskAudio=new AudioContext());
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC||(!notes&&cue!=='crab'))return;
+    try{
+      const a=deskAudio||(deskAudio=new AC());
       if(a.state==='suspended')a.resume().catch(()=>{});
+      if(cue==='crab'){
+        // 贴耳的海螺。过滤同一小段噪声，潮起、回落，最后留下短尾音。
+        if(!tideNoise){
+          tideNoise=a.createBuffer(1,Math.ceil(a.sampleRate*1.17),a.sampleRate);
+          const data=tideNoise.getChannelData(0),R=rng(108);
+          for(let i=0;i<data.length;i++)data[i]=2*R()-1;
+        }
+        const src=a.createBufferSource(),wave=a.createBiquadFilter(),gain=a.createGain(),t=a.currentTime;
+        src.buffer=tideNoise;wave.type='bandpass';wave.Q.value=1.1;
+        wave.frequency.setValueAtTime(338,t);wave.frequency.exponentialRampToValueAtTime(788,t+.31);
+        wave.frequency.exponentialRampToValueAtTime(263,t+1.12);
+        gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(.15*vol,t+.27);
+        gain.gain.exponentialRampToValueAtTime(.0001,t+1.15);
+        src.connect(wave).connect(gain).connect(a.destination);src.start(t);src.stop(t+1.16);
+        return;
+      }
+      const drop=part.pattern==='drops',beat=cue==='log'||cue==='zebra';
       notes.forEach((f,i)=>{
-        const osc=a.createOscillator(),gain=a.createGain(),t=a.currentTime+i*.115;
-        osc.type=part.action==='macaw'?'triangle':'sine'; osc.frequency.setValueAtTime(f,t);
-        osc.frequency.exponentialRampToValueAtTime(f*(part.action==='macaw'?1.32:1.011),t+.08);
-        gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.035/(i+1),t+.013);
-        gain.gain.exponentialRampToValueAtTime(.0001,t+.37);
+        const osc=a.createOscillator(),gain=a.createGain(),t=a.currentTime+i*(drop?.131:.115);
+        osc.type=cue==='macaw'?'triangle':'sine';osc.frequency.setValueAtTime(f,t);
+        osc.frequency.exponentialRampToValueAtTime(f*(drop?1.78:beat?.51:cue==='macaw'?1.32:1.011),t+(drop?.067:.08));
+        gain.gain.setValueAtTime(.0001,t);
+        gain.gain.exponentialRampToValueAtTime(.07*vol/(i+1),t+.013);
+        gain.gain.exponentialRampToValueAtTime(.0001,t+(drop?.14:beat?.18:.37));
         osc.connect(gain).connect(a.destination);osc.start(t);osc.stop(t+.4);
       });
     }catch{} // 无音频设备时照常保留动效
@@ -746,6 +824,25 @@
   function stopVisit(){
     const p=visitPet;visitPet=null;
     if(p&&p.action==='deskVisit')p.interrupt(true);
+  }
+  function standingAt(h,g,p){
+    const V=L.v,u=g.u,[lo,hi]=vzone(),depth=Math.max(1,V.T3-L.base-3);
+    const near=inside?L.spots[h.action]:null;
+    const cx=(h.x0+h.x1)*u*.5,feet=(near?.r??h.y1)*u;
+    // 躺下时希望在软垫上。其余动作选物件左右的空地，并给屋主和竖立的物件留出轮廓。
+    if(h.action==='bed'&&near)return {px:U.clamp(near.c*u,lo,hi),lane:U.clamp((near.r-L.base-1)/depth,.015,.98)};
+    const margin=Math.min(15*u,g.W*.057),half=Math.min((h.x1-h.x0)*u*.5,g.W*.093);
+    const behind=h.y1<L.base-2,reach=behind?margin*.8:half+margin+2;
+    let best=Infinity,px=U.clamp(cx,lo,hi),py=feet;
+    for(const [x,y,occlusion] of V.banks){
+      const tx=V.cx0+x*V.p,ty=y*V.p;
+      const dx=Math.abs(tx-cx),dy=ty-feet,overlap=!behind&&ty>(h.y0-1)*u&&ty-23*u<h.y1*u;
+      if(L.boxes.some(b=>tx>=(b.x0-5)*u&&tx<=(b.x1+5)*u&&ty>=b.y0*u&&ty<=(b.y1+1)*u))continue;
+      const score=(dx-reach)**2+dy*dy*1.24+occlusion*margin*margin+
+        (overlap?Math.max(0,reach-dx)**2*15:0)+Math.abs(tx-p.x)*.23+crowded(tx,g.y0+ty,p,u);
+      if(score<best){best=score;px=tx;py=ty;}
+    }
+    return {px:U.clamp(px,lo,hi),lane:U.clamp((py/u-L.base-1)/depth,.015,.98)};
   }
   function visit(h){
     const V=L?.v,g=geo();
@@ -761,9 +858,7 @@
       [PP.mainPet?.(),PP.F?.main?.(),...G.pets].find(p=>p&&!p.d.wild&&G.pets.includes(p));
     // 主人不在家或正在休息，物件本身仍可看；不强制唤回、喂食或更改生活状态。
     if(!p||p.sleeping||p.peek||p.held||p.airborne||p.doorBusy?.()||PP.F?.busy?.(p)||p.carry)return;
-    const [lo,hi]=vzone(),near=inside?L.spots[h.action]:null;
-    const px=U.clamp(near?near.c*g.u:x,lo,hi);
-    const lane=U.clamp(((near?.r||h.y1)+2-L.base-1)/Math.max(1,V.T3-L.base-3),.02,.94);
+    const {px,lane}=standingAt(h,g,p);
     const bed=h.action==='bed',look=h.action==='eat';
     p.interrupt(true);visitPet=p;
     p.run('deskVisit',function*(){
@@ -784,6 +879,7 @@
   function click(h) {
     if (!h) return;
     if(h.water){
+      stopVisit();
       const hit=waterAt(h.water.x,h.water.y);
       if(hit&&hit.scene===h.water.scene){
         if(popEl){popEl.remove();popEl=null;}
@@ -829,8 +925,10 @@
   function enter(sp) {
     const s = settings();
     if (s.mode === 'mini') PP.setMode('band', true);
+    if(!inside&&L?.v&&key&&cache)outside={key,cv:cache,lay:L};
     const home = PP.HAB && PP.HAB[sp] ? PP.HAB[sp].home : s.scene;
     if (home !== s.scene) { s.scene = home; }
+    dropFocus();
     inside = sp; key = ''; fade = Math.max(fade, 0.6); ripples = []; fish = null;
     PP.eco && PP.eco.onView(view());
     const n = PP.eco ? PP.eco.residentsOf(sp).length : 0;
@@ -871,7 +969,7 @@
     if (!on) { PP.refreshInteractive(); PP.save.soon(); return; }
     if (!active()) PP.setMode('band');
     if (!s.decor[scene]) s.decor[scene] = defaultDecor(scene);
-    const kinds = Object.entries(DECOR);
+    const kinds=Object.entries(DECOR).filter(([k])=>k!=='lily'||canPlant(scene,PP.env.at(scene).season));
     editEl = document.createElement('div'); editEl.className = 'editbar';
     editEl.innerHTML = `<b>布置${SCENES[scene].name}</b><div class="kinds">${kinds.map(([k, v]) => `<button class="small" data-k="${k}">${v[0]}</button>`).join('')}</div>
       <div class="hint">先点上面的东西，再点场景里放下 · 拖动可以挪位置 · 右键删掉</div>
@@ -898,12 +996,34 @@
     if (y < g.y0 - 20) return;
     const hitB = decorAt(x, y);
     if (btn === 2) { if (hitB) list.splice(hitB.i, 1); return; }
-    if (pick) { list.push({ k: pick, x: fracX(x), v: Math.round(Math.random() * 10) / 10 }); return; }
-    if (hitB) dragD = { i: hitB.i, dx: fracX(x) - list[hitB.i].x };
+    if(pick){
+      const pond=pick==='lily';
+      if(pond&&!canPlant(view(),PP.env.at(view()).season))return;
+      list.push({k:pick,x:fracX(x,pond),v:pond?U.clamp((y-g.y0)/g.H,0,1):Math.round(Math.random()*10)/10});
+      return;
+    }
+    if(hitB){
+      const d=list[hitB.i],pond=d.k==='lily';
+      dragD={i:hitB.i,pond,dx:fracX(x,pond)-d.x,dy:pond?(y-g.y0)/g.H-(d.v??.5):0};
+    }
   }
   // 屏幕横坐标 → 装饰在场景里的横向位置（0~1）
-  function fracX(x) { const g = geo(); if (!g || !L || !L.v) return U.clamp(x / G.W, 0, 1); const [a, b] = L.v.walk; return U.clamp((x / g.u - a) / Math.max(1, b - a), 0, 1); }
-  function editMove(x) { ghostX = x; if (!dragD) return; const s = settings(), list = s.decor[s.scene || 'forest']; if (list[dragD.i]) list[dragD.i].x = U.clamp(fracX(x) - dragD.dx, 0, 1); }
+  function canPlant(scene,season){
+    return season!=='winter'&&['river','lake'].includes(PP.ANGLING?.kindOf(scene));
+  }
+  function fracX(x,pond){
+    const g=geo();
+    if(!g||!L?.v)return U.clamp(x/G.W,0,1);
+    if(pond)return U.clamp((x-g.x0)/g.W,0,1);
+    const [a,b]=L.v.walk;
+    return U.clamp((x/g.u-a)/Math.max(1,b-a),0,1);
+  }
+  function editMove(x,y){
+    ghostX=x;if(!dragD)return;
+    const d=settings().decor[view()]?.[dragD.i],g=geo();if(!d||!g)return;
+    d.x=U.clamp(fracX(x,dragD.pond)-dragD.dx,0,1);
+    if(dragD.pond&&Number.isFinite(y))d.v=U.clamp((y-g.y0)/g.H-dragD.dy,0,1);
+  }
   function editUp() { dragD = null; }
   function drawEditOverlay(ctx, g) {
     ctx.save(); ctx.strokeStyle = 'rgba(17,17,17,.6)'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
@@ -929,6 +1049,6 @@
     thumbs[sc] = { k, cv };
     return cv;
   }
-  PP.scene = { invalidate() { key = ''; }, waterAt, vzone, vground, vdepth, vrect: vrectPx, thumb, hidden, render, renderFront, update, hot, click, go, active, height, bandHeight, geo, fav, exitX, view, layout, edit, editDown, editMove, editUp, get hover() { return hover; }, defaultDecor, splash(x, y) { ripples.push({ x, y, t: 0, max: 0.7 }); }, fishAt(x) { jumpFish(x); }, enter, leave, inside: () => inside };
+  PP.scene = { invalidate() { key='';outside=null; }, waterAt, vzone, vground, vdepth, vrect: vrectPx, thumb, hidden, render, renderFront, update, hot, click, go, active, height, bandHeight, geo, fav, exitX, view, layout, edit, editDown, editMove, editUp, get hover() { return hover; }, defaultDecor, splash(x, y) { ripples.push({ x, y, t: 0, max: 0.7 }); }, fishAt(x) { jumpFish(x); }, enter, leave, inside: () => inside };
 
 })();

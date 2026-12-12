@@ -78,7 +78,7 @@ runPlaytest(async page=>{
       };
       const sites=PP.COUNTRY.sites(id);
       for(const p of sites)walk({...p,t:p.nm});
-      walk({...dest.LMK,t:'工坊'},6);
+      if(!dest.local(id))walk({...dest.landmark(id),t:'工坊'},6);
       for(const [i,at] of dest.lamps(id).entries()){
         walk({u:at[0],v:at[1],t:'路灯 '+i});
         const click=()=>PP.isle.click({k:'trail',id,lamp:true,i,at});
@@ -95,7 +95,7 @@ runPlaytest(async page=>{
         for(let j=0;j<2;j++)PP.isle.click({k:'trail',id,lamp:false,i:0,at});
         if(e.fort.fuel!==54)throw Error(id+' 捡柴或冷却异常');
       }
-      return {id,walks:5+sites.length,wood:!!at};
+      return {id,walks:1+Number(!dest.local(id))+dest.lamps(id).length+sites.length,wood:!!at};
     },id));
   }
   return report;

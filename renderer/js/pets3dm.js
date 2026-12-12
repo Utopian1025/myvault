@@ -1,6 +1,5 @@
-// 3D 场景里的宠物（0.43）：每只宠物有两套形象——极简模式（任务栏）还是原来的 2D 像素画，浮岛、传送门那头这些 3D 场景里是真正的 3D 模型。
-// 每个物种按它真实的身体结构搭（四条腿的兽、鸟、圆滚滚的小东西、直立的小人……），耳朵、尾巴、嘴、角、鬃毛按物种来，
-// 颜色和花纹（虎斑、狸花、奶牛猫、暹罗的重点色、斑点、条纹）用这只宠物自己的配色；会走路（四条腿交替迈）、坐下、趴下睡觉、喘气。
+// 浮岛与野外的动物。局部坐标 +X 朝鼻、Z 朝上，模板按实际品种、毛色和姿势生成。
+// 颅骨、肋弓和腿根放样后加上肌肉、卷毛和色带。走路直接驱动共边顶点，斜坡按足底取样。
 (function () {
   const PP = (window.PP = window.PP || {});
   const palette = new Map();
@@ -126,39 +125,66 @@
       }
       for(const v of points){
         v.n=nrm(v.n);
+        if(v.outward)v.n=nrm(mix(v.n,v.outward,.618));
         if(v.part&&t.rig)t.rig.tags.set(v.p,v.part);
       }
       const emit=(a,b,c)=>push(t,a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,MAT().flat);
+      const fleece=ink?.fleece?new Set(points.filter(v=>v.uv&&v.links.length)):null;
       // 只在跨越花纹的边上补一次采样。两侧复用同一个位置和法线，边界不能留缝。
-      const middle=(a,b)=>{
+      const middle=(a,b,depth)=>{
         if(!a.uv||!b.uv)return;
         if(a.extra?.has(b))return a.extra.get(b);
         const contrast=Math.abs(a.c[0]-b.c[0])+Math.abs(a.c[1]-b.c[1])+Math.abs(a.c[2]-b.c[2]);
-        if(contrast<.241&&!a.fine&&!b.fine)return;
-        const uv=mix(a.uv,b.uv,.5),col=ink(...uv);
-        if(contrast<.241&&Math.abs(col[0]-.5*(a.c[0]+b.c[0]))<.103)return;
-        // 插值点向墨线边缘靠近，使大黑斑的边缘不会沿稀疏三角形逐级跳变。
-        const t0=sat((Math.abs(a.c[0]-col[0])+Math.abs(a.c[1]-col[1])+Math.abs(a.c[2]-col[2]))/Math.max(.001,contrast));
-        const d=contrast>1.093?t0<.5?1-.25/(1-t0):.25/t0:.5;
-        const v={p:mix(a.p,b.p,d),n:nrm(mix(a.n,b.n,d)),c:d===.5?col:mix(a.c,b.c,.5)};
+        // 只有花纹边界加密。第二层沿色差最大的方向逼近轮廓，两侧三角形始终共享补点。
+        if(fleece?depth:contrast<(depth?.78:.241)&&(!a.fine&&!b.fine||depth))return;
+        const uv=mix(a.uv,b.uv,.5),col=fleece?mix(a.c,b.c,.5):ink(...uv);
+        const err=Math.abs(col[0]-.5*(a.c[0]+b.c[0]));
+        if(!fleece&&contrast<(depth?1.034:.421)&&err<(depth?.152:.063))return;
+        const v={p:mix(a.p,b.p,.5),n:nrm(mix(a.n,b.n,.5)),c:col,uv,part:a.part||b.part};
+        if(fleece)fleece.add(v);
+        if(a.part?.kind==='spine'&&b.part?.kind==='spine'&&a.part!==b.part){
+          v.part=t.rig.stations.get(uv[0]);
+          if(!v.part)t.rig.stations.set(uv[0],v.part={kind:'spine',x:uv[0]});
+        }
         (a.extra||(a.extra=new Map())).set(b,v);
         (b.extra||(b.extra=new Map())).set(a,v);
-        if(t.rig)t.rig.tags.set(v.p,d<=.5?a.part:b.part);
+        if(t.rig)t.rig.tags.set(v.p,v.part);
         return v;
       };
-      const tri=ink?(a,b,c)=>{
+      const again=(a,b,c)=>tri(a,b,c,1);
+      const tri=ink?(a,b,c,depth=0)=>{
         if(!a.uv&&!b.uv&&!c.uv){emit(a,b,c);return;}
-        const e=middle(a,b),f=middle(b,c),h=middle(c,a);
-        if(e&&f&&h){emit(a,e,h);emit(b,f,e);emit(c,h,f);emit(e,f,h);return;}
-        if(e&&f){emit(e,b,f);emit(a,e,c);emit(e,f,c);return;}
-        if(f&&h){emit(f,c,h);emit(b,f,a);emit(f,h,a);return;}
-        if(h&&e){emit(h,a,e);emit(c,h,b);emit(h,e,b);return;}
-        if(e){emit(a,e,c);emit(e,b,c);return;}
-        if(f){emit(b,f,a);emit(f,c,a);return;}
-        if(h){emit(c,h,b);emit(h,a,b);return;}
+        const e=middle(a,b,depth),f=middle(b,c,depth),h=middle(c,a,depth);
+        const put=depth?emit:again;
+        if(e&&f&&h){put(a,e,h);put(b,f,e);put(c,h,f);put(e,f,h);return;}
+        if(e&&f){put(e,b,f);put(a,e,c);put(e,f,c);return;}
+        if(f&&h){put(f,c,h);put(b,f,a);put(f,h,a);return;}
+        if(h&&e){put(h,a,e);put(c,h,b);put(h,e,b);return;}
+        if(e){put(a,e,c);put(e,b,c);return;}
+        if(f){put(b,f,a);put(f,c,a);return;}
+        if(h){put(c,h,b);put(h,a,b);return;}
         emit(a,b,c);
       }:emit;
+      const start=t.I.length;
       for(const f of faces){tri(f[0],f[1],f[2]);if(f[3])tri(f[0],f[2],f[3]);}
+      if(fleece){
+        // 绒面和身体共用顶点，卷曲后重新计算面积加权法线。腿根、尾根和脖子的接缝仍然闭合。
+        const ids=new Set(),averages=new Map();
+        for(const v of fleece){
+          const i=t.ids.get(v.p);if(i==null)continue;
+          ink.fleece(v);ids.add(i);averages.set(i,[0,0,0]);
+        }
+        for(let i=start;i<t.I.length;i+=3){
+          const ia=t.I[i],ib=t.I[i+1],ic=t.I[i+2];
+          if(!ids.has(ia)&&!ids.has(ib)&&!ids.has(ic))continue;
+          const a=t.P[ia],n=cross(sub(t.P[ib],a),sub(t.P[ic],a));
+          for(const index of [ia,ib,ic]){
+            const sum=averages.get(index);if(!sum)continue;
+            sum[0]+=n[0];sum[1]+=n[1];sum[2]+=n[2];
+          }
+        }
+        for(const [index,sum] of averages)t.N[index]=nrm(mix(nrm(sum),t.N[index],.197));
+      }
     }
     return {point,ring,face,triangle,link,bake};
   }
@@ -188,31 +214,31 @@
   // 半身长、腰围半径、胸深、腿长、头前伸、头抬高、臀/肩增量、腰窝、掌宽、跗关节折角。
   // 独立截面和骨点取代按统一胖瘦倍率缩放。
   const anatomy=new Map([
-    [SP.cat,        [.508,.219,.215,.296,.101,.305,.161,.213,.104,.088,.053]],
-    [SP.dog,        [.579,.253,.269,.31,.13,.325,.13,.227,.127,.107,.083]],
-    [SP.fox,        [.563,.195,.212,.309,.163,.239,.13,.25,.158,.069,.095]],
-    [SP.arcticfox,  [.444,.277,.275,.168,.128,.245,.22,.21,.018,.094,.035]],
-    [SP.fennec,     [.406,.187,.194,.224,.106,.232,.20,.17,.103,.068,.073]],
-    [SP.rabbit,     [.362,.279,.272,.158,.097,.267,.242,.021,-.061,.097,.042]],
-    [SP.arctichare, [.448,.217,.237,.243,.144,.295,.294,.071,.076,.088,.077]],
-    [SP.pig,        [.565,.322,.306,.166,.077,.166,.18,.10,-.14,.082,.026]],
-    [SP.capybara,   [.61,.287,.302,.203,.138,.211,.19,.14,-.08,.086,.042]],
-    [SP.otter,      [.581,.217,.184,.138,.095,.186,.07,.13,.025,.075,.033]],
-    [SP.dragon,     [.531,.242,.278,.244,.184,.343,.19,.25,.133,.097,.103]],
-    [SP.lion,       [.599,.284,.298,.347,.154,.304,.08,.34,.14,.115,.086]],
-    [SP.tiger,      [.647,.289,.27,.316,.179,.217,.23,.30,.065,.119,.084]],
-    [SP.snowleopard,[.598,.267,.256,.259,.141,.219,.35,.17,.135,.124,.124]],
-    [SP.polarbear,  [.664,.299,.322,.267,.206,.192,.19,.18,-.048,.136,.041]],
-    [SP.brownbear,  [.573,.345,.354,.243,.139,.253,.20,.32,-.049,.144,.027]],
-    [SP.zebra,      [.661,.246,.279,.493,.258,.263,.225,.254,.047,.071,.079]],
-    [SP.antelope,   [.573,.169,.21,.631,.263,.214,.148,.278,.222,.049,.101]],
-    [SP.deer,       [.495,.185,.238,.448,.112,.216,.326,.17,.094,.058,.118]],
-    [SP.hippo,      [.659,.39,.362,.196,.131,.142,.09,.14,-.121,.137,.017]],
-    [SP.cow,        [.714,.311,.326,.383,.191,.196,.145,.212,-.054,.085,.069]],
-    [SP.yak,        [.693,.366,.338,.298,.235,.117,.117,.29,-.046,.103,.052]],
-    [SP.alpaca,     [.526,.272,.265,.378,.058,.174,.17,.08,-.023,.071,.064]],
-    [SP.sheep,      [.537,.305,.318,.261,.141,.228,.17,.127,-.038,.071,.054]],
-    [SP.camel,      [.767,.264,.293,.603,.308,.117,.125,.134,.021,.087,.089]]
+    [SP.cat,        [.503,.207,.201,.322,.097,.313,.202,.216,.129,.081,.067]],
+    [SP.dog,        [.544,.249,.253,.358,.113,.356,.143,.243,.138,.097,.096]],
+    [SP.fox,        [.546,.187,.207,.377,.142,.278,.144,.253,.204,.063,.108]],
+    [SP.arcticfox,  [.456,.266,.256,.216,.093,.238,.235,.218,.052,.097,.051]],
+    [SP.fennec,     [.419,.171,.187,.278,.128,.239,.192,.154,.146,.059,.086]],
+    [SP.rabbit,     [.375,.264,.254,.149,.093,.238,.332,.033,-.032,.087,.046]],
+    [SP.arctichare, [.489,.214,.229,.249,.145,.265,.351,.083,.115,.083,.095]],
+    [SP.pig,        [.511,.306,.305,.228,.076,.192,.189,.135,-.081,.079,.047]],
+    [SP.capybara,   [.584,.281,.281,.276,.107,.191,.232,.126,-.033,.081,.057]],
+    [SP.otter,      [.542,.227,.195,.151,.081,.169,.088,.119,.039,.081,.038]],
+    [SP.dragon,     [.482,.267,.284,.278,.134,.382,.235,.223,.087,.104,.108]],
+    [SP.lion,       [.627,.268,.302,.412,.168,.321,.106,.327,.184,.117,.111]],
+    [SP.tiger,      [.683,.288,.291,.373,.124,.245,.195,.384,.111,.121,.099]],
+    [SP.snowleopard,[.615,.252,.242,.315,.137,.216,.391,.221,.163,.127,.142]],
+    [SP.polarbear,  [.652,.308,.304,.342,.176,.159,.201,.146,-.046,.132,.052]],
+    [SP.brownbear,  [.584,.334,.326,.309,.138,.217,.193,.334,-.036,.141,.043]],
+    [SP.zebra,      [.659,.247,.273,.584,.198,.265,.252,.234,.081,.073,.091]],
+    [SP.antelope,   [.634,.179,.216,.634,.195,.238,.227,.265,.229,.052,.115]],
+    [SP.deer,       [.538,.192,.237,.514,.097,.222,.292,.196,.143,.056,.129]],
+    [SP.hippo,      [.617,.401,.375,.244,.128,.154,.129,.164,-.097,.139,.032]],
+    [SP.cow,        [.682,.333,.348,.481,.098,.253,.186,.192,-.031,.091,.088]],
+    [SP.yak,        [.677,.369,.343,.359,.193,.139,.148,.313,-.026,.103,.066]],
+    [SP.alpaca,     [.538,.267,.266,.436,.063,.183,.184,.086,.037,.066,.089]],
+    [SP.sheep,      [.538,.317,.313,.314,.136,.261,.194,.137,-.045,.068,.072]],
+    [SP.camel,      [.792,.296,.313,.669,.236,.146,.129,.152,.075,.093,.103]]
   ]);
   const ramp=(x,a,b)=>{const u=sat((x-a)/(b-a));return u*u*(3-2*u);};
   const smoothPath=(src,n)=>{
@@ -222,6 +248,40 @@
       a.push(b.map((v,k)=>v+.5*u*((c[k]-p[k])+u*(2*p[k]-5*v+4*c[k]-d[k]+u*(-p[k]+3*v-3*c[k]+d[k])))));
     }
     a.push(src[src.length-1]);return a;
+  };
+  // 从臀峰、荐骨、腰窝、肋弓、肩峰、鬐甲到颈根的起伏（相对于胸深）。
+  // 上、下轮廓分别取样，腹线不必和脊柱呈镜像。曲率随品种和步态再变。
+  const silhouettes=new Map([
+    [SP.cat,        [[.02,.089,.045,-.038,.024,.062,.136],[.015,.1,.126,.028,-.065,-.021,.06]]],
+    [SP.dog,        [[.1,.141,.061,.006,.061,.125,.105],[.017,.134,.154,.009,-.06,-.025,.07]]],
+    [SP.fox,        [[.072,.138,.076,.024,.052,.148,.13],[.1,.189,.215,.114,-.081,.052,.12]]],
+    [SP.arcticfox,  [[.069,.164,.121,.199,.176,.185,.131],[-.021,-.02,-.087,-.102,-.083,-.038,.031]]],
+    [SP.fennec,     [[.088,.116,.017,-.05,.078,.164,.109],[.112,.234,.199,.061,-.014,.005,.098]]],
+    [SP.rabbit,     [[.099,.311,.289,.1,-.028,.023,.081],[-.022,.127,.129,.051,.016,-.031,.05]]],
+    [SP.arctichare, [[.136,.248,.172,-.042,-.084,.134,.101],[.019,.214,.179,.035,-.02,.047,.121]]],
+    [SP.pig,        [[.071,.124,.172,.161,.138,.081,.039],[-.016,-.133,-.206,-.158,-.092,.039,.091]]],
+    [SP.capybara,   [[.11,.205,.219,.172,.147,.13,.183],[.041,-.063,-.141,-.088,-.017,.015,.056]]],
+    [SP.otter,      [[-.09,.023,.063,.106,.059,.026,.117],[.094,.081,-.045,-.077,-.03,.023,.044]]],
+    [SP.dragon,     [[.069,.146,.074,.012,.089,.182,.168],[.067,.169,.134,-.074,-.137,-.098,-.046]]],
+    [SP.lion,       [[.113,.131,-.03,-.08,.103,.217,.311],[.064,.237,.191,.061,-.124,-.012,.06]]],
+    [SP.tiger,      [[.042,.138,.096,.008,.088,.226,.16],[.062,.157,.104,-.097,-.11,-.101,.098]]],
+    [SP.snowleopard,[[.039,.227,.187,-.021,-.09,.061,.018],[.029,.226,.244,.059,-.106,-.056,.059]]],
+    [SP.polarbear,  [[.1,.186,.173,.098,.113,.075,.041],[.056,-.121,-.104,-.111,-.089,-.006,.014]]],
+    [SP.brownbear,  [[.024,.104,.094,.123,.32,.472,.196],[.007,.038,-.091,-.104,-.011,.046,.069]]],
+    [SP.cow,        [[.067,.114,.081,.061,.068,.149,.105],[.026,-.137,-.231,-.19,-.107,-.022,.012]]],
+    [SP.yak,        [[.046,.061,.055,.134,.381,.486,.327],[-.114,-.284,-.234,-.25,-.187,-.128,-.076]]],
+    [SP.zebra,      [[.101,.188,.091,.016,.121,.214,.233],[.094,.091,.013,-.134,-.118,.057,.089]]],
+    [SP.deer,       [[.061,.164,.126,.011,.066,.105,.118],[.081,.186,.127,.011,-.088,.011,.123]]],
+    [SP.antelope,   [[.113,.108,.062,-.024,.061,.117,.142],[.154,.243,.217,.071,-.147,-.039,.086]]],
+    [SP.camel,      [[-.033,.095,.123,.12,.156,.164,.086],[.059,.179,.094,-.126,-.125,.025,.048]]],
+    [SP.alpaca,     [[.064,.114,.082,.092,.143,.111,.079],[.013,-.083,-.112,-.138,-.103,.036,.063]]],
+    [SP.sheep,      [[.05,.206,.22,.187,.223,.195,.186],[-.031,-.104,-.183,-.141,-.136,-.094,.014]]],
+    [SP.hippo,      [[.03,.161,.158,.167,.118,.075,.021],[.041,-.131,-.198,-.184,-.137,-.046,.023]]]
+  ]);
+  const trace=(arr,u)=>{
+    const t=sat((u+.865)/1.685)*6,i=Math.min(5,Math.floor(t)),x=t-i;
+    const a=arr[Math.max(0,i-1)],b=arr[i],c=arr[i+1],d=arr[Math.min(6,i+2)];
+    return b+.5*x*((c-a)+x*((2*a-5*b+4*c-d)+x*(3*b-a-3*c+d)));
   };
   // 背线、腹线、身体横径分别放样。颈部和尾根都复用躯干的边，不叠加封闭体。
   function sculpt(t,sp,P,f){
@@ -233,25 +293,51 @@
     const ungulate=hoof&&!sp.disc,deer=sp===SP.deer,gazelle=sp===SP.antelope;
     const rest=f.sleep,sit=f.sit&&!rest;
     const small=sp.plan==='upright';
-    const [length,bw,bh,leg,reach,rise,hip,chest,tuck,palm,hock]=anatomy.get(sp)||
+    const cow=sp===SP.cow,jersey=cow&&P.breed==='jersey',ox=cow&&P.breed==='brown';
+    const tibet=gazelle&&P.breed==='tibet',siam=cat&&P.pattern==='point',pygmy=sp===SP.hippo&&P.breed==='pygmy';
+    const silhouette=silhouettes.get(sp);
+    const [length,bw,bh,leg,reach,rise,hip,chest,tuck,palm,hock]=
+      jersey?[.619,.284,.321,.472,.109,.275,.189,.151,.032,.076,.094]:
+      ox?[.697,.352,.367,.421,.126,.206,.172,.231,.024,.097,.062]:
+      tibet?[.607,.228,.241,.477,.128,.173,.23,.317,.121,.064,.106]:
+      siam?[.553,.189,.188,.369,.106,.357,.146,.214,.173,.073,.084]:
+      pygmy?[.544,.306,.309,.296,.101,.177,.183,.172,-.016,.108,.051]:
+      sp.hump&&P.humps===2?[.827,.314,.339,.623,.213,.112,.128,.173,.014,.104,.076]:
+      deer&&!P.antler?[.497,.173,.215,.491,.091,.218,.264,.127,.088,.049,.114]:
+      anatomy.get(sp)||
       (sp===SP.meerkat?[.427,.165,.151,.153,.09,.17,.127,.114,.083,.064,.044]:
       [.384,.262,.218,.157,.066,.196,.186,.132,.022,.087,.051]);
     const kneeling=sit&&ungulate;
     const L=length*(kneeling?.967:sit?.814:rest?.954:1),bz=rest?bh*.971:kneeling?bh+.054:sit?bh+.112:leg+bh*.782;
-    const R=small?(sp===SP.meerkat?.229:sp===SP.monkey?.325:.284):sp.head*(cat?1.09:dog?1.06:large?1.018:1.04);
-    const nk=rest?0:(sp.neck||0)*(deer?.524:gazelle?.756:sp===SP.alpaca?.406:sp.hump?.536:.59);
+    const R=small?(sp===SP.meerkat?.229:sp===SP.monkey?.325:.284):sp.head*(
+      siam?.996:cat?1.112:dog?1.031:large?1.002:cow?jersey?.926:ox?1.001:.968:sp.shag?.948:
+      sp.stripes?.91:sp.hump?.976:deer?P.antler?.956:1.064:gazelle?.936:bear?.901:sp.disc?.992:
+      sp===SP.hippo?pygmy?.786:.924:sp===SP.capybara?.934:hare?1.036:1.018);
+    const nk=rest?0:(sp.neck||0)*(deer?(P.antler?.436:.348):gazelle?tibet?.442:.552:sp===SP.alpaca?.364:sp.hump?.469:.527);
     const hx=L*(kneeling?.909:sit&&bear?.911:sit?.679:rest?.896:.84)+reach*(sit?.812:1)+nk*.15;
     const hz=rest?R*(large?1.078:dog?.988:.949)+.046:bz+(kneeling?rise+.052:sit?.344:rise)+nk;
     const head={kind:'head',w:1};
-    t.rig={tags:new Map(),head,hx,hz,L,bh,bz,leg,sp,sit,rest};
+    t.rig={tags:new Map(),stations:new Map(),head,hx,hz,L,bh,bz,leg,sp,sit,rest};
     const base=hex(P.base),dark=hex(P.dark),light=hex(P.light),pat=P.pattern||sp.pattern;
     const g=skin(t);
     const a={t,g,sp,P,cat,dog,fox,white,desert,lion,tiger,snow,large,canine,feline,bear,otter,hare,
-      rest,sit,L,bw,bh,bz,leg,palm,hock,R,hx,hz,head,base,dark,light,pat,f,hoof,ungulate,deer,gazelle};
+      rest,sit,L,bw,bh,bz,leg,palm,hock,R,hx,hz,head,base,dark,light,pat,f,hoof,ungulate,deer,gazelle,
+      cow,jersey,ox,tibet,siam,pygmy};
     const center=x=>bz+(kneeling?.023*x:sit?.145*x:hare?.034*bell((x+.51)/.6):snow?-.046*x:
       sp===SP.polarbear?-.055*x:otter?.022*Math.sin(x*4):.012*Math.cos(x*4));
     const body=[],holes=[];
-    const paintDetail=tiger||snow||sp.stripes||P.patch||P.spots||pat==='spots';
+    const paintDetail=tiger||snow||sp.stripes||P.patch||P.spots||pat==='spots'||pat==='dutch'||pat==='mackerel'||gazelle||sp.wool||sp.shag;
+    const wool=sp.wool&&hex(P.wool||P.base),woolShade=sp.wool&&hex(P.woolShade||P.dark);
+    // 从各自的一侧手绘到肩胛。负值在毛斑内，描边保留稍暖的底绒。
+    const patches=cow&&P.patch?[
+      [[-.695,.431,.274,.598,.491],[-.539,.106,.197,.432,-.372],[.057,.314,.254,.498,.38],[.282,.563,.291,.316,-.18],[.356,-.211,.186,.316,.143],[.751,.522,.229,.658,-.022]],
+      [[-.732,.388,.213,.521,-.212],[-.314,.149,.221,.559,-.241],[-.221,.609,.269,.512,.071],[.289,.127,.176,.619,.258],[.559,.648,.294,.411,.117],[.777,-.091,.093,.218,.671]]
+    ]:null;
+    const stripeKeys=tiger?[
+      [-.828,.034,-.318,-.106,.012],[-.661,.058,-.691,-.116,-.038],[-.496,.047,-.331,-.071,.041],
+      [-.317,.062,-.517,-.032,-.017],[-.107,.035,.009,-.111,.072],[.028,.061,-.392,.066,-.067],
+      [.237,.054,-.528,.011,.061],[.441,.042,-.434,.173,.018],[.714,.069,-.281,.032,-.053]
+    ]:null;
     for(const rear of [true,false])for(const side of [-1,1]){
       const h={rear,side,x:rear?4:18,y:side<0?13:19,w:6,h:4};
       holes.push(h);
@@ -261,18 +347,19 @@
     const bodyColor=(x,y,z)=>{
       let coat=base;
       if(sp.stripes){
-        const rump=ramp(-x,.218,.943),flare=1.211*z+2.06*bell((z+.12)/.47);
-        const angle=17.168*x-1.554*z*z+.449*Math.sin(7*x-z)+rump*flare;
-        return mix(base,dark,ramp(Math.cos(angle),-.417,.516)*ramp(-x,1,.827));
+        const rump=ramp(-x,.169,.916),flare=4.517*z+2.219*bell((z+.16)/.47);
+        const angle=22.134*x-1.172*z*z+.549*Math.sin(7*x-z)+rump*flare;
+        const band=ramp(Math.cos(angle)+.301*Math.sin(13*x+4*z),-.171,.215);
+        return mix(base,dark,band*ramp(-x,1,.861)*ramp(z,-.862,-.503));
       }
       if(sp.wool){
-        const fleece=hex(P.wool||P.base),root=hex(P.woolShade||P.dark);
-        const curl=.5+.256*Math.sin(19*x+3*z)*Math.sin(11*z+2*x)+.244*Math.cos(21*x+5*y);
-        return mix(fleece,root,curl*(P.wool?.72:.34)+.152*ramp(-z,.15,.77));
+        const curl=.5+.256*Math.sin(19*x+3*z)*Math.sin(11*z+2*x)+.244*Math.cos(20*x+5*y);
+        return mix(wool,woolShade,curl*(P.wool?.81:.36)+.132*ramp(-z,.15,.77));
       }
       if(sp.shag){
-        const flow=.5+.5*Math.cos(x*26+2.1*z+.64*Math.sin(12*x+z));
-        return mix(mix(base,light,flow*flow*.327),dark,(1-flow)*.36+.46*ramp(-z,.22,.828));
+        const shoulder=bell((x-.164)/.596);
+        const copper=mix(base,light,.222*shoulder+.149*ramp(z,.121,.851));
+        return mix(copper,dark,.433*ramp(-z,.139,.881));
       }
       if(sp.hump){
         const ridge=bell((x+.19)/.669)*ramp(z,.41,.94),flank=bell((z+.06)/.614);
@@ -280,38 +367,74 @@
         return mix(mix(base,dark,.553*ridge*grain+.134*flank*grain),light,ramp(-z,.218,.955)*.735);
       }
       if(gazelle){
-        const band=bell((z+.281-.079*Math.sin(3*x))/.167);
-        return mix(mix(base,light,ramp(-z,.323,.497)),dark,band*.937);
+        const band=bell((z+.281-.079*Math.sin(3*x))/.131);
+        const back=ramp(-x+.076*z,.664,.819)*ramp(-z,-.28,.291);
+        return mix(mix(base,light,Math.max(back,ramp(-z,.318,.417))),dark,band*(tibet?.138:.966));
       }
-      if(pat==='tabby'||pat==='mackerel'||tiger){
-        const angle=x*(tiger?19:14.8)+z*(1.4+1.23*Math.sin(5*x))-.58*z*z+.36*Math.sin(11*x);
-        const tip=tiger?.406*Math.sin(13*x+3*y)+.223*Math.cos(8*z+3*x):.112*Math.sin(22*x-z);
-        const fork=tiger?bell((x+.069-.108*z)/.038)*ramp(z,-.237,.36):0;
-        const bar=Math.max(ramp(Math.cos(angle)+tip,-.18,.88),fork);
-        const spine=ramp(z,.779,.994);
-        const edge=ramp(x,-.974,-.733)*ramp(x,.808,.13);
-        coat=mix(coat,dark,Math.max(bar*(tiger?.94:pat==='mackerel'?.88:.884)*ramp(z,-.69+tip*.258,-.15+tip*.382)*edge,spine*(tiger?.492:.366)));
+      if(tiger){
+        let ink=ramp(z,.936,.989)*.648;
+        for(const [u,w,v,hook,flow] of stripeKeys){
+          if(z<v||Math.abs(u-x)>.311)continue;
+          const k=sat((z-v)/(1-v)),curl=(1-k)*(1-k);
+          const d=x-u-hook*curl-flow*Math.sin(k*4.918)*(.991-k*.711)-.018*Math.sin(11*z+u*28+y*4);
+          const radius=w*Math.sqrt(k)*(.931+.338*Math.sin(k*3.94+.83*u));
+          const fork=(u===-.317||u===.237||u===.028)?ramp(Math.abs(d+.131*(k-.378)),radius*.712+.024,.004)*ramp(k,.328,.678):0;
+          ink=Math.max(ink,ramp(Math.abs(d)-radius,.018,-.011)*ramp(k,0,.217),fork);
+        }
+        coat=mix(mix(base,light,ramp(-z,.316,.728)),dark,ink*.973);
+      }
+      if(pat==='tabby'||pat==='mackerel'){
+        const angle=x*(pat==='mackerel'?23.7:15.8)+z*(1.4+1.23*Math.sin(5*x))-.58*z*z+.36*Math.sin(11*x);
+        const tip=.112*Math.sin(22*x-z);
+        const bar=ramp(Math.cos(angle)+tip,.071,.728);
+        const spine=ramp(z,.832,.994);
+        const edge=ramp(x,-.974,-.711)*ramp(x,.813,.357);
+        coat=mix(coat,dark,Math.max(bar*(pat==='mackerel'?.89:.771)*ramp(z,-.69+tip*.258,-.15+tip*.382)*edge,spine*.451));
       }
       if(snow){
         // 错开的不完整玫瑰斑。沿背线收小，到腹侧逐渐淡出。
-        const row=(z+.071*Math.sin(6*x))*1.947,col=(x+.026*Math.cos(z*8))*3.864;
+        const row=(z+.061*Math.sin(6*x))*1.647,col=(x+.027*Math.cos(z*8)+.036*y)*3.556;
         const v=row-Math.round(row),q=col+.483*Math.round(row),u=q-Math.round(q);
-        const dist=Math.hypot(u*1.062,v*.946);
-        const mark=ramp(dist,.419,.274)*ramp(dist,.046,.184);
-        const edge=.834+.163*Math.cos(x*13+z*27);
-        coat=mix(base,dark,mark*edge*ramp(z,-.849,-.27));
+        const dist=Math.hypot(u*1.128,v*.964);
+        const mark=ramp(dist,.42,.336)*ramp(dist,.136,.216);
+        const edge=.842+.152*Math.cos(x*13+z*27)-.526*bell((u-v-.251)/.098);
+        coat=mix(mix(base,light,ramp(-z,.264,.823)),dark,mark*edge*ramp(z,-.849,-.27));
       }
-      if(P.patch){
-        const blot=Math.cos(6.33*x+.751*z)+Math.sin(4.379*z+1.217*y+2*x)+.162*Math.sin(13*x-7*z);
-        coat=mix(coat,hex(P.patch),ramp(blot,-.034,.652));
+      if(patches){
+        let blot=2;
+        for(const [x0,z0,rx,rz,slant] of patches[y>0?1:0]){
+          const dx=(x-x0+slant*.23*(z-z0))/rx,dz=(z-z0)/rz;
+          blot=Math.min(blot,dx*dx+dz*dz);
+        }
+        const edge=blot+.164*Math.sin(21*x+7*z)+.116*Math.sin(12*z-13*x);
+        const overlap=ramp(z,.732,.985),saddle=ramp(Math.cos(x*7+.573),-.58,-.091);
+        coat=mix(coat,hex(P.patch),ramp(x,-.989,-.907)*mixScalar(ramp(edge,1.13,.844),saddle,overlap));
+      }else if(cow){
+        const saddle=bell((x+.21)/.783)*ramp(z,.067,.835);
+        coat=mix(mix(base,dark,(jersey?.283:.194)*saddle),light,ramp(-z,.24,.889)*(jersey?.721:.546));
       }
-      if(P.spots&&z>-.329){
-        const u=x+.063*Math.sin(4*z),v=z+.127*Math.sin(3*x);
-        const dot=Math.cos(19*u+1.63*v)*Math.cos(8.96*v);
-        coat=mix(coat,light,ramp(dot,.33,.815)*ramp(z,-.267,.06));
+      if(deer){
+        const back=bell((z-.969)/.05),tail=ramp(-x,.713,.959)*ramp(z,.47,-.386);
+        coat=mix(mix(base,dark,.633*back),light,.986*tail);
+        if(P.spots&&z>-.322){
+          const h=(z+.135*x+.06*Math.sin(4*x))*2.307,row=Math.round(h);
+          const u=x*4.39-.476*row+.155*Math.sin(18*x-4*z)+y*.082;
+          const r=(u-Math.round(u))**2+(h-row)**2*1.151;
+          const dot=ramp(r,.149,.041)*ramp(z,-.235,.015)*ramp(z,.9,.781)*ramp(x,.791,.34);
+          coat=mix(coat,light,dot);
+        }
       }
-      if(pat==='spots')coat=mix(coat,dark,ramp(Math.sin(x*12+y*4)*Math.cos(z*6-x*3),.28,.58));
-      if(sp===SP.dragon)coat=mix(coat,dark,ramp(z,.613,1.12)*.42);
+      if(pat==='dutch')coat=mix(base,light,ramp(x+.098*z+.033*y,-.203,-.085));
+      if(pat==='spots')coat=mix(coat,dark,ramp(Math.sin(x*10+y*3)*Math.cos(z*5-x*3),.314,.492));
+      if(sp===SP.dragon){
+        const scale=bell((Math.cos(19*x+y*6)+Math.sin(9*z-5*x))/.377);
+        coat=mix(mix(coat,dark,ramp(z,.657,1.12)*.524),light,scale*.183*ramp(z,-.13,.93));
+      }
+      if(sp===SP.capybara||sp.disc||sp===SP.hippo){
+        const skin=bell((x+.153)/.858),hair=.5+.5*Math.sin(26*x+3*y+8*z);
+        const flank=bell((z+.089+.168*x)/.511);
+        coat=mix(mix(coat,dark,(.159+.073*hair)*skin*ramp(z,.049,.793)),light,flank*(sp.disc?.31:.243));
+      }
       if(fox||desert||white||dog||bear||otter){
         const saddle=bell((x+.191)/.756)*ramp(z,-.098,.911);
         const ripple=.717+.179*Math.cos(15*x+4*y+z)+.104*Math.sin(8*x-9*z);
@@ -320,8 +443,40 @@
       }
       const bib=Math.max(ramp(-z,.41,.894)*ramp(x,-.738,-.372),
         ramp(x,.43,.969)*ramp(z,.862,-.08))*ramp(Math.abs(y),.947,.482);
-      coat=mix(coat,light,bib*(pat==='solid'?.38:pat==='point'?.24:.94));
-      return mix(coat,dark,.093*ramp(z,.58,1.18));
+      coat=mix(coat,light,bib*(pat==='solid'?.38:pat==='point'?.24:cow&&P.patch?.17:.94));
+      const fold=bell((x-.18-.096*z)/.107)*bell((z+.072)/.532)+bell((x+.387+.147*z)/.16)*bell((z+.32)/.56);
+      return mix(coat,dark,.082*ramp(z,.58,1.18)+(cow?.034:.113)*fold);
+    };
+    if(sp.shag)bodyColor.fleece=v=>{
+      const [x,y,z]=v.uv,k=ramp(x,-.981,-.67)*ramp(x,.919,.66);
+      const wave=.5+.286*Math.sin(34*x-8*z+1.48*y+.934*Math.sin(5*z))+ .214*Math.sin(19*x-8*z+7*y);
+      const felt=bell((z+.10)/.766);
+      const amp=k*(.053*(wave-.499)*felt+.036*ramp(z,.216,-.771));
+      for(let j=0;j<3;j++)v.p[j]+=amp*v.n[j];
+      t.C[t.ids.get(v.p)]=mix(v.c,light,k*felt*wave*wave*.4);
+    };
+    if(sp.wool)bodyColor.fleece=v=>{
+      const [x,y,z]=v.uv,angle=Math.atan2(z,y);
+      const k=ramp(x,-.991,-.741)*ramp(x,.864,.551);
+      // 不规则小卷的弧向沿身体绕一周。邻近毛束共享阴影且方向互相错开。
+      const a=3.263*x+.188*Math.sin(angle*3+4*x)+.062*Math.sin(7*angle-2*x);
+      const b=angle*10/TAU+.189*Math.sin(5.84*x+2*angle)+.172*x;
+      let best=0;
+      for(let j=Math.floor(b);j<=Math.ceil(b);j++){
+        const u=a-.5*j;
+        for(let i=Math.floor(u);i<=Math.ceil(u);i++){
+          const s=i+.5*j,q=j*TAU/10;
+          const m=.117*Math.cos(17*s+3*q),n=.096*Math.sin(9*s-4*q);
+          const dx=u-i+m,dy=b-j+n;
+          const dist=dx*dx+dy*dy*(sp===SP.alpaca?.861:1.071);
+          const swell=(1+.161*Math.sin(3*s+3*q))*ramp(dist,.535,0);
+          best=Math.max(best,swell);
+        }
+      }
+      const amount=(best-.271)*k*(sp===SP.alpaca?.042:.056);
+      const col=mix(v.c,woolShade,(1-sat(best))*(P.wool?.338:.147)*k);
+      for(let j=0;j<3;j++)v.p[j]+=amount*v.n[j];
+      t.C[t.ids.get(v.p)]=col;
     };
     for(const [i,x] of stations.entries()){
       const shoulder=bell((x-.547)/.328),haunch=bell((x+.627)/.317),waist=bell((x+.19)/.348);
@@ -334,30 +489,40 @@
         const wr=mixScalar(root,bw*(.944+hip*haunch+chest*shoulder-tuck*waist)*rear*front,butt);
         const rib=.968+hip*(hare?bell((x+.411)/.498):haunch)*.48+chest*shoulder*.81-tuck*waist*(1-z)*.77;
         const dr=mixScalar(root,bh*rib*rear*mixScalar(front,1.026,ramp(z,-.235,.746)*ramp(x,.48,.899)),butt);
-        const shoulderCap=z>0?z*z*shoulder*(dog?.14:lion?.16:.058):0;
-        let hill=shoulderCap+waist*(z<0?.054:.045);
-        if(hare)hill+=.122*bell((x+.427)/.686)*sat(z);
-        if(sp===SP.brownbear||sp.shag)hill+=(sit?.211:.331)*bell((x-.154)/.467)*sat(z);
+        let hill=0;
+        if(silhouette){
+          const line=trace(silhouette[z<0?1:0],x);
+          hill+=line*z*z*butt*(rest?.46:sit?.743:1);
+        }
+        if(sp===SP.dragon)hill+=sat(z)**3*.128;
+        if(sp===SP.brownbear)hill+=.108*bell((x-.029)/.302)*sat(z);
+        if(sp.shag)hill+=.124*bell((x-.08)/.36)*sat(z);
         if(sp.hump&&z>0){
           const twin=.931*bell((x+.507)/.221)+1.096*bell((x-.034)/.219);
           const single=1.233*bell((x+.211)/.356);
           hill+=z**3.23*(P.humps===2?twin:single)*(1+.032*Math.cos(36*x));
         }
-        if(sp.shag)hill-=sat(-z)*(.158+.054*Math.sin(26*x+1.3*z));
-        if(sp===SP.capybara||sp.disc||sp===SP.hippo)hill+=.124*sat(z)*bell((x+.226)/.699);
-        if(sp===SP.cow)hill-=sat(-z)*.093*bell((x+.157)/.51);
+        if(sp.shag)hill-=sat(-z)*.054*Math.sin(26*x+1.3*z);
+        if(ox)hill+=.187*bell((x-.171)/.341)*sat(z);
         const turn=Math.max(0,x-.23)*(.213*ramp(z,-.741,.028)+.672*sat(z)**1.61);
         const xx=(x-turn)*L;
         const hh=Math.max(.017,center(x)+dr*z*(rest?.899:1)+bh*hill+bh*(otter?.108:.192)*(1-butt));
-        const p=[xx,wr*y,hh];
+        // 髂骨突起与股二头肌从腰后上方绕至膝窝，肩胛曲线从胸廓上方往肘部收。
+        const iliac=bell((x+.645+.145*z)/.195)*bell((z-.171)/.516);
+        const cleft=bell((x+.398+.19*z)/.13)*bell((z-.028)/.481);
+        const blade=bell((x-.422+.135*z)/.203)*bell((z-.129)/.598);
+        const ribbed=bell((x+.053)/.486)*ramp(-z,.034,.891);
+        const mass=(large||bear?.147:sp.disc||sp.wool||cow?.061:.104);
+        const expand=1+mass*(iliac+blade-.439*cleft)+(cow||sp.disc?.129:.053)*ribbed;
+        const p=[xx,wr*y*expand,hh];
         if(sp.wool||sp.shag){
-          const wool=sp.shag?.069*Math.cos(x*27+z*2.146):.091*Math.sin(21*x+2.6*z)*Math.cos(angle*8+x*2)+.024*Math.cos(angle*5-x*17);
-          p[1]*=1+wool;p[2]+=wool*bh*z;
+          const nap=sp.shag?.021*bell((x-.311)/.441):.036*(.601*Math.cos(angle*7+3*x)+.399*Math.sin(angle*3-11*x));
+          p[1]*=1+nap;p[2]+=nap*bh*z;
         }
         if(sp.hump)p[1]*=1+.066*sat(z)*Math.cos(28*x+2*z);
         const v=g.point(p,bodyColor(x,y,z),part,i<3?.56:1);
         if(paintDetail){
-          v.uv=[x,y,z];v.fine=(snow||P.spots)&&z>-.39;
+          v.uv=[x,y,z];v.fine=(tiger||snow||P.spots||sp.stripes)&&z>-.611;
         }
         return v;
       });
@@ -382,13 +547,29 @@
       for(let j=15;j<=21;j++){
         const v=body[i][j],yt=Math.abs(j-18),taper=ramp(yt,2.9,.61);
         if(yt===1&&i>=18&&i<=24)continue;
-        const minZ=bz-bh*(1.032+(sp===SP.cow?.151:sp.shag?.186:sp.hump?.104:.051)*Math.sin(Math.PI*k)-.182*f*f);
+        const minZ=bz-bh*(.929+(cow?.048:sp.shag?.148:sp.hump?.083:sp.wool?.143:.071)*Math.sin(Math.PI*k)-.177*f*f);
         v.p[2]+=taper*Math.max(0,minZ-v.p[2]);
+      }
+    }
+    if(!sit&&!rest){
+      // 两侧大腿根向腹股沟斜收，避免直上直下的挤压线把腹部圈成一个球。
+      const low=cow||sp.disc||sp===SP.hippo||sp.wool||sp.shag||bear;
+      for(let i=5;i<=24;i++){
+        const k=(i-5)/19,x=stations[i];
+        const v=low?.884:hare?.791:.759,hang=low?.098:hare?.033:.124;
+        const belly=bz-bh*(v+hang*bell((k-(low?.48:.65))/.336)-.126*bell((k-.037)/.22));
+        for(let j=15;j<=21;j++){
+          const inner=ramp(Math.abs(j-18),3.74,.242);
+          const p=body[i][j].p;
+          const edge=bell((x+.397)/.127)+bell((x-.246)/.126);
+          const lift=bh*(.026*(j-18)**2+.047*edge);
+          p[2]=mixScalar(p[2],belly+lift,inner*(low?.891:.728));
+        }
       }
     }
     sweptTail(a,body[0],center(-1)+bh*(otter?.108:.192));
     portrait(a,body);
-    if(sp.shag)mantle(a,body);
+    coatLayers(a,body);
     if(sp.quills){
       const from=t.P.length,part={kind:'spine',x:-.286};
       quills(t,sp,P,[-.114,0,bz],L*.794,bw,bh);
@@ -408,21 +589,92 @@
       if(v.part?.kind!=='spine')return;
       const {p}=v,x=v.part.x,y=p[1]/bw,z=(p[2]-center(x))/bh;
       const angle=Math.atan2(z,y),fade=ramp(x,-.976,-.692)*ramp(x,.871,.514);
-      const wave=.54*Math.sin(18*x+2*z)*Math.cos(8*angle+2*x)+.46*Math.sin(23*x-7*angle);
-      const value=fade*wave*(sp.hump?.028*ramp(z,.381,1.611):sp.wool?.094:.036);
+      const wave=.57*Math.sin(13*x+5*angle-1.41*z)+.43*Math.sin(16*x-4*angle+3*y);
+      const value=fade*wave*(sp.hump?.024*ramp(z,.381,1.611):sp.wool?.043:.009);
       p[1]*=1+value;p[2]+=value*bh*z;
     }:null,paintDetail?bodyColor:null);
   }
-  // 从躯干中层引出牦牛长毛，只有最下方几缕落到腿侧。
-  function mantle(a,body){
-    const {base,dark,light,bw,rest,sit}=a;
+  // 一缕毛有朝光的脊、两侧冷色细边和一道藏进下层的暗根。卷毛向内扣，长绒顺重力散开。
+  const shortCurl=[[0,.64,0],[.241,.949,.777],[.518,1.045,1.026],[.77,.861,.889],[.931,.523,.554]];
+  const longLock=[[0,.34,0],[.264,.954,.566],[.562,1.016,.928],[.793,.671,.713],[.932,.236,.319]];
+  function tuft(a,root,end,out,width,depth,bow,part,c0,c1,curly=false,twist=0){
+    const axis=nrm(sub(end,root)),crosswise=nrm(cross(out,axis)),normal=cross(axis,crosswise);
+    if(Math.abs(normal[0])+Math.abs(normal[1])+Math.abs(normal[2])<.3)return;
+    const g=a.g,n=curly?8:7;
+    let row;
+    for(const [u,w,h] of (curly?shortCurl:longLock)){
+      const p=mix(root,end,u);
+      const sh=twist*Math.sin(u*Math.PI);
+      row=g.ring(n,theta=>{
+        const c=Math.cos(theta),s=Math.sin(theta);
+        const span=c*w*width+sh,raise=depth*s*w+h*bow;
+        const v=[p[0]+span*crosswise[0]+raise*normal[0],p[1]+span*crosswise[1]+raise*normal[1],
+          Math.max(.016,p[2]+span*crosswise[2]+raise*normal[2])];
+        const wind=sat(.079+.194*u+.738*sat(s)+.107*c);
+        const pt=g.point(v,mix(c0,c1,wind),part,.351);
+        pt.outward=normal;return pt;
+      },row);
+    }
+    const tip=g.point(end,mix(c0,c1,curly?.462:.678),part,0);
+    for(let j=0;j<n;j++)g.triangle(row[j],row[(j+1)%n],tip);
+  }
+  function coatLayers(a,body){
+    const {sp,P,base,dark,light,bw,bh,bz,L,R,rest,sit,cow,cat,dog,large,fox,white,desert,bear,otter,hare}=a;
+    if(rest)return;
     for(const s of [-1,1]){
-      for(const i of [5,7,9,12,14,16,18,21,23,25]){
-        const {p,part}=body[i][s<0?12:0],w=Math.sin(i*16+s*4);
-        const end=Math.max(rest||sit?.042:.075,p[2]-.339-.088*w);
-        const b=[p[0]+.018,p[1]*.624,p[2]+.089+.052*w];
-        const out=[p[0]-.063+w*.034,s*(bw*.785+.046*w),end];
-        lock(a,b,out,[0,s,0],.384+.059*w,.193,mix(base,light,.137),mix(base,dark,.622),.144,part);
+      if(sp.shag){
+        const warm=mix(base,light,.224),shadow=mix(base,dark,.537);
+        for(let layer=0;layer<2;layer++){
+          const j=s>0?[23,0][layer]:[13,12][layer];
+          for(let i=5+layer;i<=25;i+=2){
+            const {p,part}=body[i][j],w=Math.sin(i*14.761+layer*3.7+s*4);
+            const drop=layer===0?.392:.391;
+            const z=Math.max(sit?.066:.141,p[2]-drop-.066*w);
+            const start=[p[0]+.042,p[1]*(layer===0?.536:.612),p[2]+.119+.061*w];
+            const end=[p[0]-.063+w*.044,p[1]*(layer===0?.769:.981)+s*.018*w,z];
+            const col=mix(layer===0?base:warm,light,.066*(1+w));
+            tuft(a,start,end,[0,s,.073],.093+.021*w,.039,.071,part,shadow,col,false,.037*w);
+          }
+        }
+      }
+      if(cat||dog||large||fox||white||desert||bear||otter||hare){
+        const thick=bear||white||a.snow,weight=thick?1.22:large?1.11:fox||desert?1.04:.912;
+        const count=thick?5:hare?2:3;
+        const cream=mix(light,base,P.pattern==='solid'||bear?.531:otter?.24:.112);
+        const tint=mix(base,dark,large?.131:.087);
+        if(!(a.lion&&P.mane)){
+          for(let k=0;k<count;k++){
+            const h=k/(count-1),angle=.271+h*.611;
+            const v=body[24-k][s<0?13:23];
+            const root=[L*(.632-.164*h),bw*s*(.546+.291*h),bz+bh*(.36-.294*h)];
+            const end=[L*(.752-.404*h),bw*s*(.267+.552*h),bz-bh*(.904-.188*h)];
+            const out=[1-angle,s*angle,-.041];
+            tuft(a,root,end,out,.059*weight,.025*weight,.038*weight,v.part,tint,mix(cream,base,h*.648),false,.012*s);
+          }
+        }
+        for(let k=0;k<(thick?5:3);k++){
+          const i=11+k+(thick?0:k);
+          const {p,part}=body[i][s<0?16:20];
+          const z=Math.max(.056,p[2]-bh*(thick?.226:.166)+.009*Math.cos(k*3.716));
+          tuft(a,[p[0]+.065,p[1]*.411,p[2]+.078],[p[0]-.064,p[1]*.741,z],[0,s,-.716],.044*weight,.018,.029,part,
+            mix(base,light,.21),cream,false,.007);
+        }
+        if(bear||white){
+          for(const i of [6,9,20,22]){
+            const {p,part}=body[i][s<0?10:2];
+            const w=Math.sin(i*13.5);
+            tuft(a,[p[0]+.064,p[1]*.61,p[2]+.033],[p[0]-.114,p[1]*.971,p[2]-.117+.01*w],[0,s,.255],
+              .067,.032,.048,part,tint,mix(base,light,bear?.222:.139),false,.021*w);
+          }
+        }
+      }
+      if(sp.hump){
+        const twin=P.humps===2,shade=mix(base,dark,.664),fleck=mix(base,light,.21);
+        for(const i of twin?[6,8,10,14,16,18]:[9,11,13,15]){
+          const {p,part}=body[i][6+s];
+          tuft(a,[p[0]+.028,p[1]*.741,p[2]-.016],[p[0]-.067,p[1]+s*.074,p[2]-.133],[0,s,.385],.079,.029,.058,part,
+            shade,fleck,false,.022*s);
+        }
       }
     }
   }
@@ -436,28 +688,31 @@
     for(let i=0;i<w;i++)row.push(body[x+w-i][y+h]);
     for(let i=0;i<h;i++)row.push(body[x][y+h-i]);
     row=[row[0],...row.slice(1).reverse()];
-    const xf=rear?-.622:.512;
-    const x0=L*xf,y0=side*bw*(bear?.61:.642);
+    const bull=a.cow||sp.shag,hippo=sp===SP.hippo,capy=sp===SP.capybara;
+    const field=sp.stripes||a.deer||a.gazelle;
+    const feline=a.feline,large=a.large;
+    const xf=rear?(bull?-.688:hare?-.664:capy||hippo?-.702:-.613):(field?.563:bull?.626:hare?.585:.538);
+    const x0=L*xf,y0=side*bw*(bear?.662:bull?.704:hare&&!rear?.51:hippo?.676:.648);
     const fold=sit&&(rear||a.ungulate),softPaw=rear&&!hoof&&!hare&&!bear;
     const foot=palm*(softPaw?.914:rear?.976:1.017),ankle=foot*(sp.hump?.956:hoof?1.19:softPaw?1.141:.941);
     const z0=Math.max(ankle+.039,center(xf)-bh*(rest||fold?.384:hare&&rear?.318:.469));
-    const dx=rest||fold&&a.ungulate?(rear?.119:.271):fold?.138:sit?.082:rear?(hoof?-.059:-.038):.024;
+    const dx=rest||fold&&a.ungulate?(rear?.119:.271):fold?.138:sit?.082:rear?(hoof?-.042:hare?.069:-.046):bull?.007:.033;
     // 伏卧和坐姿的膝部要折到身体两侧。先把髋部开口沿大腿提起，避免膝盖反向凸成一圈。
     for(const v of row){
       const outside=ramp(Math.abs(v.p[1])/bw,.23,.822);
       const rise=z0+foot*(outside*(fold||rest?1.17:.874)-.452);
-      v.p[2]=Math.max(v.p[2],rise);
+      v.p[2]=mixScalar(v.p[2],Math.max(v.p[2],rise),rest||fold?1:.181+.819*outside);
     }
     const paw=hex(P.paw||P.light),sock=hex(P.socks||P.paw||P.base);
     // 权重、骨点相对偏移、前后径、侧径、高度。跗关节向后偏，腕关节向前落。
     const bands=[
-      [.06,.002,rear?(hare?2.09:1.61):1.35,1.12,z0],
-      [.2,rear?hock*.583:-hock*.21,rear?(hare?1.87:1.39):1.076,1.06,mixScalar(z0,ankle,.22)],
-      [.39,rear?hock*.625:-hock*.421,rear?1.114:.916,.913,mixScalar(z0,ankle,.423)],
-      [.57,rear?-hock*.103:-hock*.367,.865,.836,mixScalar(z0,ankle,.592)],
-      [.73,rear?-hock*.471:-hock*.16,.754,.761,mixScalar(z0,ankle,.734)],
-      [.88,rear?-hock*.304:0,.723,.741,mixScalar(z0,ankle,.873)],
-      [.98,-.004,.764,.779,ankle],
+      [.06,rear?hock*.291:-hock*.207,rear?(hare?2.53:field?2.07:1.817):bull?1.593:1.527,1.195,z0],
+      [.2,rear?hock*.896:-hock*.548,rear?(hare?2.08:field?1.619:1.437):bull?1.172:1.093,1.069,mixScalar(z0,ankle,.187)],
+      [.39,rear?hock*.665:-hock*.432,rear?(hare?1.576:1.227):.929,.906,mixScalar(z0,ankle,.389)],
+      [.57,rear?-hock*.239:hock*.018,rear?.907:.988,.882,mixScalar(z0,ankle,.598)],
+      [.73,rear?-hock*.574:hock*.033,.771,.697,mixScalar(z0,ankle,.736)],
+      [.88,rear?-hock*.432:-hock*.095,.669,.706,mixScalar(z0,ankle,.878)],
+      [.98,-.014,.768,.769,ankle],
       [1,foot*.214,.963,.956,foot*.757],
       [1,foot*.387,1.187,1.036,foot*.472],
       [1,foot*.406,1.243,1.013,foot*.27],
@@ -470,8 +725,11 @@
       const legCol=tiger?mix(base,dark,.413*bell((k-.225)/.108)):base;
       let shade=mix(legCol,sock,ramp(k,sockHeight,.986));
       if(hoof){
-        if(sp.stripes&&i<7)shade=mix(base,dark,i%2?.124:.943);
+        if(sp.stripes&&i<7)shade=mix(base,dark,i%2?.079:.987);
         if(P.wool&&i<4)shade=mix(hex(P.wool),base,i*.32);
+        if(sp.shag&&i<4)shade=mix(base,dark,.477*bell((i-1)/1.76));
+        if(a.deer||a.gazelle)shade=mix(shade,a.tibet?dark:light,.421*bell((k-.557)/.181));
+        if((a.cow||sp.stripes||sp.wool||sp.shag)&&i>=7)shade=mix(sock,hex('#30242a'),.116+.073*(i-7));
         if(sp.hump){
           const joint=bell((k-(rear?.604:.547))/.082);
           shade=mix(shade,dark,.477*joint+.217*bell((k-.87)/.073));
@@ -480,20 +738,33 @@
       }
       row=g.ring(20,angle=>{
         const c=Math.cos(-angle-TAU*.4),s=Math.sin(-angle-TAU*.4);
-        const sep=(i>=7&&c>.23)?(hoof?(sp.stripes?0:bell(s/.214)):sat(Math.cos(s*10.25-3.142)))*ramp(c,.23,.73)*ramp(i,6,8):0;
+        const sep=(i>=7&&c>.23)?(hoof?(sp.stripes?0:bell(s/.181)):sat(Math.cos(s*10.25-3.142)))*ramp(c,.23,.73)*ramp(i,6,8):0;
         const spread=(fold||rest?1+.263*Math.sin(k*2):1)-(rear?.056:.095)*k;
         const heel=hare&&rear&&i>5?(c+1)*.075:0;
         const kneel=fold||rest,elbow=kneel&&i<6?(a.ungulate?.067:.027)*Math.sin(k*Math.PI)*(rear?1:-1):0;
         const shin=hoof&&i>=3&&i<=6;
         const heelX=shin?(rear?-hock*.178:0)+foot*(i===5?-.17:0):0;
         const step=softPaw&&i>=7?ramp(i,6,9):0;
-        const hockShift=rear&&!hoof&&i<7?Math.min(1,.073/hock):1;
+        const hockShift=rear&&!hoof&&i<7?Math.min(1,.073/hock):a.deer?.769:1;
         const pad=sp.hump&&i>6,split=hoof&&!sp.stripes&&i>6;
-        const joint=shin&&i===4?1.196:1;
-        const xx=x0+dx*k+(kneel?offset*.52:offset*hockShift)+elbow+foot*(c*rx*(shin?.751*joint:pad?1.195:1)-sep*(split?.331:.226)+step*.094)*(kneel&&i<3?.922:1)+heel+heelX;
-        const yy=y0*spread+s*foot*ry*(shin?.75*joint:pad?1.124:1)*(1-.119*step);
-        const zz=z*(hoof&&i>6?(pad?.891:1.262):1)+(kneel?.019*c*Math.sin(k*Math.PI):0);
-        let color=mix(shade,split?hex('#31262b'):dark,(split?.688:.39)*sep+(i>9?.094:0)+.125*sat(-side*s)*sat(1-k));
+        const joint=shin?(i===3?1.145:i===4?.886:i===6?1.213:1):1;
+        const angleShift=!kneel&&i<=2?foot*(i===0?.894:i===1?.387:.092)*sat(-side*s):0;
+        const toe=i>6&&c>0,claws=toe&&(capy||hippo||bear||a.otter);
+        const web=claws?sat(Math.cos(s*(hippo?10.03:bear?13.638:11.272))):0;
+        const knuckle=toe?sat(Math.cos(s*10.25))*bell((i-8.28)/.869):0;
+        const padScale=shin?(bull?.79:.732)*joint:pad?1.195:split?.923:1;
+        const xx=x0+dx*k+(kneel?offset*.52:offset*hockShift)+elbow+foot*(c*rx*padScale-sep*(split?.529:.228)+step*.094+web*.169)*(kneel&&i<3?.922:1)+heel+heelX;
+        const yy=y0*spread+s*foot*ry*(shin?.748*joint:pad?1.124:split?.967:1)*(1-.119*step);
+        const zz=z*(hoof&&i>6?(pad?.891:1.293):1)+(kneel?.019*c*Math.sin(k*Math.PI):0)-angleShift
+          +foot*knuckle*(feline||bear?.168:.091);
+        let color=mix(shade,split?hex('#21191d'):dark,(split?.921:.39)*sep+(i>9?.094:0)+.125*sat(-side*s)*sat(1-k));
+        if(claws)color=mix(color,mix(light,dark,.337),web*.94*ramp(i,8,9.67));
+        if(a.cow&&P.patch&&i<5){
+          const edge=rear?side===1?.617:.144:side===-1?.377:.061;
+          color=mix(color,hex(P.patch),ramp(k-.077*c-.093*side*s,edge+.104,edge-.036));
+        }
+        if(P.pattern==='dutch'&&i<6&&!rear)color=mix(light,color,ramp(i,1.941,5));
+        if((a.deer||a.gazelle)&&i<6)color=mix(color,dark,.72*ramp(c,.218,.906)*ramp(i,.4,2.57));
         if(tiger&&i<5){
           const stripe=bell((k-.201-.092*c)/.096)+.811*bell((k-.484+.047*c)/.066);
           color=mix(color,dark,.836*stripe*ramp(s*side,-.122,.614));
@@ -506,7 +777,9 @@
           const toe=bell((i-8.7)/1.17)*ramp(c,.148,.974)*(1-sep);
           color=mix(color,light,(bear?.201:.313)*toe);
         }
-        return g.point([xx,yy,zz],color,part,i>6?.226:.966);
+        const rootLength=rear?(hare?.34:large?.267:.138):.134;
+        const tendon=i<3?rootLength*sat(side*s)*ramp(i,3,.5):0;
+        return g.point([xx,yy+side*foot*tendon,zz],color,part,i>6?.132:shin?.663:.882);
       },row);
     }
     const mid=g.point([row.reduce((v,u)=>v+u.p[0],0)/20,row.reduce((v,u)=>v+u.p[1],0)/20,0],paw,{kind:'foot',side,rear,w:1},0);
@@ -601,30 +874,36 @@
   function portrait(a,body){
     const shoulder=body[body.length-1];
     const {t,g,sp,P,hx,hz,R,head,cat,dog,fox,white,desert,lion,tiger,snow,feline,large,canine,bear,otter,hare,base,dark,light,rest,sit,pat}=a;
-    const {deer,gazelle,ungulate}=a;
+    const {deer,gazelle,ungulate,cow,ox,jersey,tibet,siam}=a;
     const horse=!!sp.stripes,cattle=sp===SP.cow||sp===SP.yak,hippo=sp===SP.hippo,capy=sp===SP.capybara;
     const [depth,width,crown,jaw,cheek,bridge,pads,eyeY,eyeZ,eyeW,eyeH,tilt]=
-      cat?[.823,1.051,.878,.707,.088,.111,.165,.463,.045,.211,.237,.108]:
+      siam?[.899,.928,.849,.788,.111,.194,.137,.461,.077,.196,.198,.189]:
+      cat?[.793,1.042,.886,.715,.094,.096,.179,.456,.061,.224,.237,.101]:
       dog?[.913,1.024,.987,.856,.139,.431,.083,.497,.152,.167,.148,.167]:
       fox?[.877,.913,.829,.703,.177,.654,.079,.527,.132,.173,.138,.319]:
       white?[.871,1.073,.94,.828,.153,.354,.087,.483,.097,.155,.16,.108]:
       desert?[.795,.932,.889,.656,.152,.368,.059,.491,.072,.211,.248,.241]:
-      lion?[.948,1.012,.934,1.024,.105,.416,.211,.482,.155,.169,.145,.131]:
-      tiger?[.943,1.027,.926,.975,.174,.318,.217,.483,.124,.186,.132,.296]:
-      snow?[.844,1.021,.903,.823,.087,.229,.153,.495,.093,.199,.183,.124]:
+      lion?[.965,1.044,.944,1.079,.129,.384,.245,.466,.141,.176,.153,.118]:
+      tiger?[.911,1.076,.947,1.019,.138,.254,.234,.499,.114,.193,.151,.212]:
+      snow?[.836,1.053,.881,.917,.105,.163,.169,.486,.093,.194,.187,.108]:
       sp===SP.polarbear?[1.087,.918,.82,.894,.053,.519,.071,.531,.174,.116,.101,.11]:
       bear?[.941,1.029,.948,.974,.056,.432,.078,.509,.17,.118,.109,.132]:
       otter?[.899,1.033,.767,.682,.071,.243,.127,.511,.113,.132,.129,.018]:
-      deer?[.978,.849,.96,.827,.027,.623,.037,.658,.134,.157,.183,.164]:
-      gazelle?[1.064,.712,.886,.762,.044,.672,.026,.729,.224,.125,.137,.307]:
+      deer?P.antler?[.977,.847,.923,.942,.064,.522,.051,.634,.167,.172,.184,.161]:
+        [.906,.924,.976,.906,.069,.38,.053,.593,.133,.196,.213,.142]:
+      gazelle?tibet?[.977,.836,.906,.878,.062,.476,.049,.704,.212,.151,.164,.228]:
+        [1.043,.755,.891,.847,.047,.563,.034,.714,.214,.145,.158,.259]:
       horse?[1.052,.817,.914,1.083,.096,.772,.016,.739,.284,.121,.149,.056]:
-      sp===SP.alpaca?[.915,.941,.947,.847,.064,.374,.042,.583,.117,.153,.13,.131]:
-      sp===SP.sheep?[.921,.833,.956,1.033,.083,.314,.039,.653,.179,.155,.139,.151]:
-      sp.hump?[1.048,.788,.701,.788,.052,.684,.077,.658,.162,.18,.134,.116]:
-      cattle?[.991,sp.shag?1.09:.976,.992,1.109,.071,sp.shag?.443:.414,.056,.682,.266,.148,.143,.134]:
-      sp.disc?[.956,1.023,.901,.911,.134,.327,.047,.561,.183,.139,.146,.1]:
-      hippo?[.922,.968,.767,.865,.163,.532,.066,.542,.459,.115,.12,.028]:
-      capy?[1.051,.917,.863,.896,.075,.411,.077,.707,.257,.138,.098,.061]:
+      sp===SP.alpaca?[.865,.944,.887,.839,.123,.398,.053,.572,.086,.164,.146,.139]:
+      sp===SP.sheep?[.947,.864,.893,1.048,.094,.368,.046,.639,.172,.162,.163,.125]:
+      sp.hump?[1.026,.784,.729,.874,.073,.649,.086,.663,.194,.179,.146,.101]:
+      sp.shag?[1.037,1.121,.974,1.098,.117,.364,.069,.644,.175,.158,.158,.126]:
+      jersey?[.944,.987,.898,1.108,.087,.303,.078,.642,.219,.182,.177,.108]:
+      ox?[.957,1.09,.853,1.141,.094,.318,.067,.664,.213,.152,.161,.099]:
+      cow?[.911,1.039,.908,1.117,.105,.286,.077,.616,.212,.177,.19,.061]:
+      sp.disc?[.939,1.033,.909,.944,.123,.324,.056,.527,.133,.162,.169,.063]:
+      hippo?[.976,.993,.743,.948,.163,.426,.066,.558,.477,.115,.133,.028]:
+      capy?[1.056,.849,.847,.933,.075,.395,.077,.673,.216,.131,.107,.048]:
       sp===SP.dragon?[.913,.962,.95,.835,.131,.421,.129,.542,.118,.209,.224,.213]:
       sp===SP.arctichare?[1.071,.824,.959,.863,.096,.207,.101,.708,.127,.138,.166,.141]:
       [.955,.951,.939,.81,.112,.13,.121,.664,.131,.199,.229,.087];
@@ -636,21 +915,34 @@
       const socket=bell((u-eyeY)/(eyeW*1.01))*bell((z-eyeZ-tilt*(u-eyeY))/(eyeH*1.08));
       const lobe=bell((u-(large?.211:.184))/(large?.232:.182))*bell((z+(large?.356:.342))/.223);
       const chin=bell((z+.625)/.22)*bell(u/(large?.452:.345));
+      if(cattle){
+        // 牛的上唇与鼻镜几乎竖直，槽形鼻翼向两侧伸，额骨宽平。牦牛鼻吻更低、骨脊更重。
+        const yak=!!sp.shag,h=yak?.421:jersey?.318:.361;
+        const snub=Math.exp(-(((z+h)/(yak?.414:.376))**4+(u/(yak?.772:jersey?.647:.682))**4))*front;
+        const shield=bell((z-.546)/.316),browRidge=.061*shield*bell(u/.57);
+        const jowl=bell((z+.209)/.397)*bell((u-.741)/.174);
+        const nostril=bell((z+.289)/.141)*bell((u-.292)/.181);
+        const lift=ramp(x,.081,.772)*ramp(-z,-.724,.046);
+        const X=depth*x+snub*(bridge+.742*(1-x)+.044*nostril)+front*(.089*brow-.049*socket+browRidge+.041*jowl);
+        const Y=y*(width+cheek*temple+snub*(yak?.237:jersey?.333:.394)+.044*shield+.046*jowl);
+        const Z=z*(z>0?crown:jaw)-lift*(yak?.31:jersey?.273:ox?.195:.218)+.031*brow;
+        return at(X,Y,Z);
+      }
       if(ungulate){
-        const longFace=horse||cattle||sp.hump;
+        const longFace=horse||sp.hump;
         const sheep=sp===SP.sheep;
-        const broad=horse?.568:cattle?.673:sp.hump?.539:deer?.375:gazelle?.346:sheep?.423:.469;
+        const broad=horse?.572:sp.hump?.536:deer?.417:gazelle?.372:sheep?.506:.526;
         const stop=Math.exp(-((u/broad)**4+((z+(sp.hump?.291:.361))/(longFace?.51:.439))**4));
-        const lip=(sp.hump?.287:cattle?.32:horse?.232:.083)*stop*front;
-        const slope=horse?.721:cattle?.384:deer?.304:gazelle?.361:sp.hump?.118:sheep?.324:.172;
+        const lip=(sp.hump?.304:horse?.243:sp.wool?.196:.143)*stop*front;
+        const slope=horse?.749:deer?.348:gazelle?.363:sp.hump?.238:sheep?.369:.197;
         // 鼻镜上缘圆，下唇略后缩。加深驼科分唇沟，保留上唇两侧可独立辨认的隆起。
         const split=(sp.hump||sp.wool)?bell(u/.062)*bell((z+.332)/.193):0;
-        const round=longFace?stop*sat(1-x)*(cattle?.452:.494):0;
-        const chinPad=longFace?bell((z+.554)/.22)*bell(u/.46)*(sp.hump?.133:.085):0;
-        const browPad=sp.hump?.085:cattle?.063:.041;
+        const round=longFace?stop*sat(1-x)*.491:0;
+        const chinPad=bell((z+.545)/.22)*bell(u/.46)*(sp.hump?.153:sp.wool?.089:deer?.123:.099);
+        const browPad=sp.hump?.085:.053;
         const drop=longFace?ramp(x,.11,.828)*(.36+.64*ramp(-z,-.562,.158)):sat(x)**1.703;
         return at(depth*x+front*(bridge*stop+pads*lobe+browPad*brow-.037*socket+round+chinPad-.077*split),
-          y*(width+cheek*temple+lip-under*(deer||gazelle?.228:sp.wool?.179:.051)),
+          y*(width+cheek*temple+lip-under*(deer||gazelle?.179:sp.wool?.157:.051)),
           z*(z>0?crown:jaw)-slope*drop+.041*brow+front*(sp.hump?.056*stop-.06*chinPad:0));
       }
       if(hippo||capy){
@@ -709,11 +1001,17 @@
           return mix(c,hex(P.nose||P.dark),ramp(-z,.587,.708)*front*.396);
         }
         if(cattle){
-          if(P.patch)c=mix(c,hex(P.patch),ramp(u+.237*z+.132*y+.071*Math.sin(7*z+3*y),.419,.562));
-          const patch=ramp(-z-.194*u+.061*Math.cos(5*y),.011,.168)*ramp(x,.214,.691);
-          c=mix(c,light,orbit*.32);
+          if(P.patch){
+            const blaze=u-.127*z+.092*Math.sin(7*z+4*y)+.041*Math.sin(14*y-4*z);
+            c=mix(c,hex(P.patch),ramp(blaze,.276,.384));
+          }
+          const field=Math.hypot(u/(jersey?.589:.664),(z+(sp.shag?.396:.334))/(sp.shag?.368:.319));
+          const patch=ramp(field,1.112,.883)*ramp(x,.247,.581);
+          const ring=bell((field-1.1)/.286)*front;
+          c=mix(c,light,Math.min(.736,orbit*(jersey?.621:.217)+ring*(sp.shag?.227:.472)));
           const nose=hex(P.muzzle||P.nose||P.dark);
-          return mix(c,mix(nose,light,.137*bell((z+.207)/.167)),patch);
+          const velvet=mix(mix(nose,light,.211*bell((z+.189)/.103)),dark,.296*ramp(-z,.367,.667));
+          return mix(c,velvet,patch);
         }
         if(hippo||capy){
           const shadow=front*bell((z-(hippo?.12:-.113))/(hippo?.194:.343))*bell((u-.308)/.374);
@@ -848,6 +1146,31 @@
         }
       }
     }
+    // 胸骨以圆弧回到下颌，前腿开口上方保留一段完整胸廓。长颈禽兽用第二段进喉。
+    if(!rest){
+      for(let j=13;j<=23;j++){
+        const th=j*TAU/24,c=Math.cos(th),s=-Math.sin(th);
+        const last=neck?Math.min(17,upper.length-1):upper.length-1;
+        const inv=1/(last-8),start=upper[8][j].p,end=upper[last][j].p;
+        const weight=ramp(s,.215,.794);
+        const roundness=cattle?.15:bear||hippo?.17:sp.wool?.21:sp.hump?.136:deer||gazelle?.093:.107;
+        const jut=Math.max(start[0]+a.L*roundness,end[0]);
+        const h=Math.max(0,end[2]-start[2]);
+        const throat=neck?.011:cow?.031:.076;
+        for(let i=9;i<last;i++){
+          const v=upper[i][j],k=(i-8)*inv,b=1-k;
+          const p1x=start[0]+a.L*(.147+.077*s),p2x=jut-R*throat;
+          const p1z=start[2]+h*.119,p2z=end[2]-h*(neck?.579:.063);
+          const x=b*b*b*start[0]+3*b*b*k*p1x+3*b*k*k*p2x+k*k*k*end[0];
+          const z=b*b*b*start[2]+3*b*b*k*p1z+3*b*k*k*p2z+k*k*k*end[2];
+          const bulk=Math.sin(k*Math.PI)*(cattle?.103:bear?.128:canine?.076:.073);
+          v.p[0]=mixScalar(v.p[0],x,weight);
+          v.p[1]=mixScalar(v.p[1],mixScalar(start[1],end[1],k)+c*bulk,weight);
+          v.p[2]=mixScalar(v.p[2],z,weight);
+          if(cow||sp.shag)v.c=mix(v.c,dark,.236*bell((k-.77)/.149)*weight);
+        }
+      }
+    }
     for(const d of [-.516,-.356,-.174,0,.17,.309,.426,.535,.633,.717,.778,.829,.869,.903,.93,.953,.971,.984,.993,.998]){
       row=g.ring(48,th=>{
         const [x,y,z]=radial(d,Math.cos(th),Math.sin(th)),q=coord(y,z,x);
@@ -893,6 +1216,17 @@
     if(sp===SP.monkey)primateMuzzle(face);
     else if(ungulate||sp.blunt||sp.disc||sp===SP.dragon)herbivoreMuzzle(face);
     else muzzle(face);
+    if(cow){
+      // 向一侧梳起的额毛压在两角之间。黄牛短而粗，娟姗牛更薄。
+      const cream=jersey?mix(base,light,.344):P.patch?mix(base,light,.55):base;
+      for(let i=-2;i<=2;i++){
+        const y=.123*i;
+        const root=at(-.09,y,.683-.05*i*i);
+        const peak=at(.674-.035*i*i,y+.181-.036*i,.667+.071*Math.cos(i*2.61)-.055*i*i);
+        lock(a,root,peak,[.446,0,1],jersey?.148:.192,ox?.186:.142,
+          mix(cream,dark,.159),cream,jersey?.142:.214);
+      }
+    }
     if(sp.shag){
       for(const s of [-1,1]){
         for(const [y,ty,tx,tz] of [[.09,.127,1.044,.266],[.36,.424,.994,.361],[.53,.796,.694,.373],[.69,1.103,.289,.031]]){
@@ -919,7 +1253,12 @@
       tube(t,[pt(-.146,.58,.55),pt(-.138,1.278,.766),pt(.194,1.626,1.061),pt(.461,1.498,1.528)],.073,.005,k=>mix(col,dark,k**3),m,12);
     }else if(sp===SP.dragon){
       tube(t,[pt(-.122,.479,.58),pt(-.265,.623,1.061),pt(-.653,.673,1.313)],.071,.005,light,m,11);
-    }else tube(t,[pt(-.167,.446,.685),pt(-.208,.816,1.015),pt(-.088,1.124,1.177)],.054,.007,col,m,9);
+    }else if(sp===SP.cow){
+      const lift=a.ox?1.183:a.jersey?1.097:1.026,spread=a.ox?1.216:a.jersey?.991:1.081;
+      const keys=[pt(-.13,.571,.522),pt(-.14,.783,.731),pt(-.219,spread*.951,.854),pt(-.24,spread,lift)];
+      tube(t,keys,a.ox?.071:.054,.004,k=>mix(col,dark,.241*(1-k)+.594*k**5),m,11,
+        [0,0,1],k=>(a.ox?.073:.057)*(1-k**1.66)*(1+.031*Math.cos(k*38))+.0027);
+    }
   }
   function herbivoreMuzzle(a){
     const {g,t,sp,P,coord,R,dark,head,base}=a,m=MAT().flat;
@@ -950,7 +1289,7 @@
     }else if(wide){
       // 鼻翼随吻部曲面扭转，鼻孔与鼻唇沟共享面部参数，侧看也能分辨边缘。
       const [uy,vz,rx,ry,slant]=sp.hump?[.313,-.138,.108,.043,.573]:
-        sp.stripes?[.356,-.286,.091,.135,-.381]:cattle?[.284,-.247,.114,.077,.394]:
+        sp.stripes?[.356,-.286,.091,.135,-.381]:cattle?[.324,-.278,.124,.089,.306]:
         hippo?[.451,.144,.112,.086,.287]:capy?[.248,.012,.081,.048,-.614]:[.29,-.146,.067,.093,.093];
       const skin=hex(P.muzzle||P.nose||P.dark),pit=mix(hex('#201820'),nose,.213);
       const rim=mix(skin,a.light,sp.hump?.318:.217);
@@ -971,8 +1310,8 @@
         }
       }
     }
-    const radius=sp.hump?.392:hippo?.594:cattle?.513:capy?.301:wide?.417:.244;
-    const h=sp.disc?-.531:hippo?-.397:capy?-.388:sp.hump?-.474:cattle?-.493:-.455;
+    const radius=sp.hump?.392:hippo?.614:cattle?.488:capy?.291:wide?.417:.244;
+    const h=sp.disc?-.531:hippo?-.423:capy?-.388:sp.hump?-.474:cattle?-.521:-.455;
     const shade=mix(ink,dark,.216);
     const line=[-1,-.816,-.64,-.36,-.16,0,.16,.36,.64,.816,1].map(k=>{
       const y=h+(sp.hump?.047:hippo?.043:capy?.024:cattle?.037:.086)*k*k;
@@ -1058,6 +1397,20 @@
       const charcoal=mix(dark,base,.093);
       brush([[.896,.126,.021],[.788,.026,.042],[.61,-.108,.021],[.519,-.189,.002]],charcoal,.017);
       brush([[.752,.432,.003],[.646,.499,.026],[.521,.583,.014],[.47,.637,.002]],charcoal,.015);
+    }
+    if(a.cow||a.sp.shag){
+      const silk=mix(base,light,.469),muzzle=hex(P.muzzle||P.nose||P.dark);
+      brush([[.097,-.122,.004],[.161,-.108,.021],[.291,-.136,.015],[.415,-.163,.001]],mix(muzzle,light,.381),.018);
+      brush([[.466,-.348,.004],[.539,-.293,.023],[.592,-.234,.001]],mix(muzzle,dark,.17),.023);
+      if(a.jersey||a.ox)brush([[.229,.397,.004],[.447,.486,.043],[.611,.484,.026],[.793,.386,.001]],silk);
+      for(const [u,v,r] of [[.158,-.349,.017],[.233,-.419,.019],[.386,-.407,.012],[.437,-.368,.013]]){
+        brush([[u-r,v,.002],[u,v+r*.23,r*.766],[u+r,v,.002]],mix(muzzle,dark,.249),.015);
+      }
+    }
+    if(a.deer||a.gazelle){
+      brush([[.338,.302,.004],[.479,.401,.034],[.637,.432,.027],[.797,.362,.001]],mix(base,light,.849),.014);
+      brush([[.611,-.047,.001],[.744,-.014,.021],[.829,.049,.001]],mix(base,light,.737),.014);
+      if(a.gazelle||P.antler)brush([[.573,.147,.01],[.449,.073,.018],[.374,-.026,.002]],mix(dark,hex('#39261f'),.392),.015);
     }
     if(a.sp.hump){
       brush([[.441,.242,.012],[.58,.336,.047],[.702,.318,.026],[.794,.239,.001]],mix(dark,base,.23),.014);
@@ -1164,20 +1517,24 @@
     if(!PP.ATELIER?.has(name)||P.lop||!t.rig)return false;
     const {v,f,palette}=PP.ATELIER.model(name),n=v.length/6;
     const inner=hex(P.inner||'#de9b94'),fur=pat==='point'?dark:base;
-    const tip=sp===SP.fox||sp.stripes?mix(dark,hex('#241b29'),.59):dark;
+    const tip=sp===SP.fox||sp.stripes||a.tiger||a.snow?mix(dark,hex('#241b29'),.59):dark;
     const soft=pat==='point'?mix(dark,light,.159):light;
     const shade=sp===SP.deer||sp===SP.antelope;
-    const colors={fur,tip,halo:mix(fur,soft,shade?.74:.372),shadow:mix(fur,dark,.64),
-      bowl:mix(inner,soft,.175),well:mix(inner,tip,.319),ridge:mix(inner,light,.46),
+    const horizontal=shade||sp===SP.cow||sp.shag||sp===SP.sheep||sp.disc||sp===SP.dragon;
+    const colors={fur,tip,halo:mix(fur,soft,shade?.74:.372),shadow:a.cow&&P.patch?hex(P.patch):mix(fur,dark,.64),
+      bowl:mix(inner,soft,.175),well:mix(inner,tip,sp.disc||sp===SP.cow?.117:.319),ridge:mix(inner,light,.46),
       down:mix(soft,fur,.145),tuft:mix(fur,soft,sp===SP.fox?.55:.273),root:mix(fur,dark,.207),cheek:mix(fur,soft,.577)};
     const col=palette.map(p=>colors[p.name]||base),tips=new Array(19);
     const points=new Array(n),normals=new Array(n);
-    const high=({cat:1.31,dog:1.41,fox:1.58,arcticfox:1.23,fennec:2.04,rabbit:2.39,arctichare:2.35,zebra:1.43,alpaca:1.83})[species];
+    const high=({cat:1.31,dog:1.41,fox:1.58,arcticfox:1.23,fennec:2.04,rabbit:2.39,arctichare:2.35,
+      zebra:1.43,alpaca:1.83,camel:.887,hippo:1.021,capybara:.964,otter:.476,lion:1.178,tiger:1.026,
+      snowleopard:1.041,brownbear:1.143,polarbear:.978})[species]||1;
+    const span=({deer:1.613,antelope:1.176,cow:1.684,yak:1.553,pig:1.24,sheep:1.396,dragon:1.534})[species]||1;
     for(let i=0,j=0;i<n;i++,j+=6){
       const x=v[j],y=v[j+1],z=v[j+2];
       const q=points[i]=at(x,y*side,z);
       normals[i]=[v[j+3],v[j+4]*side,v[j+5]];
-      const w=shade?(y-.522)/(sp===SP.deer?1.091:.654):(z-.356)/(high-.356);
+      const w=horizontal?(y-.579)/(span-.579):(z-.356)/(high-.356);
       const k=Math.round(sat(w)*18);
       t.rig.tags.set(q,k?(tips[k]||=( {kind:'ear',w:k/18,side} )):head);
     }
@@ -1209,7 +1566,8 @@
       sp.disc?[-.233,.547,.603,.312,1.066,.237,.463,.146]:
       sp===SP.sheep?[-.125,.517,.492,.256,1.424,-.039,.275,.156]:
       sp===SP.alpaca?[-.273,.489,.66,-.218,.977,1.756,.274,.169]:
-      sp.ear==='side'?[-.236,.493,.444,.177,1.471,.452,.353,.214]:
+      sp.shag?[-.261,.613,.388,-.241,1.521,.138,.321,.226]:
+      sp===SP.cow?[-.117,.624,.462,.247,1.731,.316,.357,.203]:
       sp===SP.dragon?[-.03,.664,.423,-.436,1.447,.468,.322,.113]:
       sp===SP.monkey?[-.066,.793,-.226,-.139,1.296,.453,.404,.176]:
       sp===SP.hamster?[-.133,.603,.456,-.11,.882,1.119,.37,.19]:
@@ -1303,38 +1661,104 @@
   }
   const sculpted=new Set(anatomy.keys());
   function wings(t,P,z,f,dragon=false){
-    const dark=hex(P.wing||P.dark),rib=hex(P.base);
+    // 从前臂、腕骨和指骨之间张开两层有弧度的翼膜。外侧翼指较长，拇指向前弯出小钩。
+    const base=hex(P.base),dark=hex(P.wing||P.dark),light=hex(P.light),m=MAT().flat;
+    const fruit=P.breed==='fruit',membrane=dragon?mix(dark,light,.23):mix(dark,hex(P.inner),fruit?.276:.184);
+    const bone=dragon?mix(base,light,.197):mix(base,dark,.196);
     for(const side of [-1,1]){
-      const g=skin(t);let row;
-      for(let i=0;i<=32;i++){
-        const k=i/32,arch=Math.sin(k*Math.PI);
-        const flap=Math.sin(f.phase)*.11,scallop=Math.abs(Math.sin((dragon?3:4)*Math.PI*k));
-        const upper=z+.156+(dragon?.237:.184)*arch+k*flap-(dragon?.092:.156)*k*k;
-        const lower=z-.154+.114*scallop+(dragon?.08:.009)*k+k*flap;
-        const width=(upper-lower)*.5*(1-k**8)+.002;
-        row=g.ring(16,a=>{
-          const c=Math.cos(a),s=-Math.sin(a)*side;
-          const h=upper-width+width*s;
-          const x=(dragon?-.246:-.109)*k+.064*s+.048*arch+c*(.014+.02*k)+.022*scallop;
-          return g.point([x,side*(.095+k*(f.sleep?.38:.652)),h],
-            mix(dark,rib,.067+.542*sat(s)**4+.345*(1-scallop)**3));
-        },row);
+      const g=skin(t),span=f.sleep?.551:dragon?.92:fruit?.924:1;
+      const flap=dragon?0:(f.walk?.202:.074)*Math.sin(f.phase);
+      const at=(x,y,h)=>[x,side*(.112+(y-.112)*span),z+h+flap*(y-.129)];
+      const root=at(.046,.098,.061),elbow=at(-.038,.277,.139);
+      const wrist=dragon?at(.044,.408,.347):at(.081,.373,.249);
+      const tips=dragon?[at(-.161,.859,.143),at(-.208,.721,-.006),at(-.281,.559,-.094),
+        at(-.268,.361,-.143),at(-.172,.121,-.173)]:
+        [at(-.152,.883,.031),at(-.103,.755,-.108),at(-.146,.602,-.159),at(-.149,.444,-.178),
+        at(-.118,.294,-.171),at(-.081,.123,-.146)];
+      // 翼骨和膜面用同一组起伏，折扇最外一指向天空拱起。
+      const finger=(i,u)=>{
+        const p=mix(wrist,tips[i],u),rise=Math.sin(u*Math.PI);
+        p[0]+=(i===0?.044:.022)*rise;
+        p[1]+=side*(i===0?.073:.017)*rise;
+        p[2]+=(i===0?.119:i===1?.071:.011)*rise;
+        return p;
+      };
+      const arch=(a,b,u)=>{const p=mix(a,b,u);p[2]+=.026*Math.sin(Math.PI*u);return p;};
+      for(const k of [1,-1]){
+        let last;
+        for(let j=0;j<=6;j++){
+          const u=.012+.988*j/6,row=[];
+          for(let i=0;i<=tips.length-2;i++)for(let b=0;b<=(i===tips.length-2?5:4);b++){
+            const v=b/5,r=Math.sin(v*Math.PI),q=mix(finger(i,u),finger(i+1,u),v);
+            const thickness=.004+.011*Math.sin(u*Math.PI);
+            q[0]+=thickness*k-r*(.019+.013*u)*Math.sin(Math.PI*u);
+            q[2]+=r*u**2*(i===0?.031:dragon?.072:.052);
+            const tone=mix(membrane,dark,.642*(1-r)+.197*(1-u));
+            row.push(g.point(q,mix(tone,light,.139*r*u**3),null,.098));
+          }
+          // 翼根到最后一指。
+          const lastDigit=finger(tips.length-1,u);
+          const arm=u<.49?arch(wrist,elbow,u/.49):arch(elbow,root,(u-.49)/.51);
+          for(let i=1;i<=5;i++){
+            const v=i/5,p=mix(lastDigit,arm,v);
+            p[0]+=k*.008;
+            row.push(g.point(p,mix(dark,membrane,.812*Math.sin(v*Math.PI)),null,.169));
+          }
+          if(last)for(let i=0;i<row.length-1;i++){
+            if(side*k>0)g.face(last[i],last[i+1],row[i+1],row[i]);
+            else g.face(last[i+1],last[i],row[i],row[i+1]);
+          }
+          last=row;
+        }
       }
-      g.bake();
+      g.bake(1);
+      tube(t,[root,elbow,wrist],dragon?.052:.042,.029,k=>mix(bone,base,k),m,8);
+      for(let i=0;i<tips.length;i++){
+        const point=Array.from({length:5},(_,j)=>finger(i,j/4));
+        tube(t,point,i===0?.034:.018,i===0?.006:.003,k=>mix(bone,dark,k*.721),m,i===0?8:6);
+      }
+      const claw=[wrist,[wrist[0]+.013,wrist[1]+side*.014,wrist[2]+.056],
+        [wrist[0]+.037,wrist[1]+side*.017,wrist[2]+.071],[wrist[0]+.056,wrist[1]+side*.017,wrist[2]+.051]];
+      tube(t,claw,.022,.001,k=>mix(bone,light,k),m,7);
     }
   }
   function quills(t,sp,P,center,rx,ry,rz){
-    const spine=hex(P.spine||P.dark),tip=hex(P.tip||'#f7e7bc');
-    for(let i=0;i<85;i++){
-      const a=i*2.39996,z=i/85*1.35-.37,r=Math.sqrt(1-z*z);
+    const spine=hex(P.spine||P.dark),tip=hex(P.tip||'#f7e7bc'),dark=hex(P.dark);
+    const porcupine=sp===SP.porcupine;
+    // 从头颈到尾部交错排列，肩上短毛朝后倾，豪猪背刺呈两段不等宽黑白环带。
+    const n=porcupine?109:147,m=5;
+    for(let i=0;i<n;i++){
+      const a=i*2.399963,z=i/n*1.478-.486,r=Math.sqrt(1-z*z);
       const x=-Math.abs(Math.cos(a))*r,y=Math.sin(a)*r;
-      const b=[center[0]+x*rx*.81,center[1]+y*ry*.85,center[2]+z*rz*.87];
-      if(sp===SP.porcupine){
-        const len=.236+.047*Math.sin(55*a)+.097*(1-z*z);
-        const v=[(x-.61)*len,y*.63*len,(z+.39)*len];
-        tube(t,[b,b.map((q,k)=>q+.57*v[k]+(k===2?.026:0)),b.map((q,k)=>q+v[k])],
-          .037,.002,k=>mix(spine,tip,k>.86?.9:k>.47&&k<.71?.76:.09),MAT().flat,5);
-      }else tube(t,[b,[b[0]+(x-.36)*.166,b[1]+y*.166,b[2]+z*.166]],.043,.002,k=>mix(spine,tip,k*.79),MAT().flat,6);
+      const offset=Math.sin(i*33.713);
+      const b=[center[0]+x*rx*.831,center[1]+y*ry*.833,center[2]+z*rz*.881];
+      const reach=porcupine?.212+.071*offset+.151*(1-z*z):.116+.026*offset+.031*z;
+      const v=porcupine?[(x-.568)*reach,y*.592*reach,(z+.401)*reach]:
+        [(x-.267)*reach,y*.919*reach,(z+.206)*reach];
+      const dir=nrm(v),A=nrm(cross(dir,[0,0,1])),B=cross(dir,A);
+      const rad=porcupine?.019+.008*(1-offset):.032+.005*offset;
+      const root=mix(dark,spine,.664+.311*offset);
+      const keys=porcupine?[[0,1,root],[.332,.864,spine],[.422,.767,tip],[.581,.631,tip],[.667,.474,spine],[.827,.278,spine],[.889,.198,tip]]:
+        [[0,1,root],[.527,.873,mix(spine,tip,.334)],[.808,.414,mix(spine,tip,.821)]];
+      let last;
+      const at=u=>[b[0]+u*v[0],b[1]+u*v[1],Math.max(.036,b[2]+u*v[2]+.017*Math.sin(u*Math.PI))];
+      for(const [u,w,color] of keys){
+        const pos=at(u),row=[];
+        for(let j=0;j<m;j++){
+          const a=TAU*j/m,c=Math.cos(a),s=Math.sin(a);
+          const D=A.map((x,k)=>x*c+B[k]*s),p=pos.map((x,k)=>x+w*rad*D[k]);
+          const normal=nrm(mix(D,dir,.246));
+          row.push({p,n:normal,c:color});
+        }
+        const tri=(a,b,c)=>push(t,a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,MAT().flat);
+        if(last)for(let j=0;j<m;j++){const k=(j+1)%m;tri(last[j],last[k],row[k]);tri(last[j],row[k],row[j]);}
+        last=row;
+      }
+      const end=at(1);
+      for(let j=0;j<m;j++){
+        const p=last[j],q=last[(j+1)%m];
+        push(t,p.p,q.p,end,p.n,q.n,dir,p.c,q.c,tip,MAT().flat);
+      }
     }
   }
   function primateMuzzle({t,coord,R,dark}){
@@ -1367,14 +1791,18 @@
     const g=skin(t),base=hex(P.base),dark=hex(P.dark),light=hex(P.light);
     const monkey=sp===SP.monkey,sentinel=sp===SP.meerkat,bat=sp===SP.bat;
     const hamster=sp===SP.hamster,marmot=sp===SP.marmot,prickly=!!sp.quills,quill=sp===SP.porcupine;
+    const fruit=bat&&P.breed==='fruit',golden=monkey&&P.breed==='golden';
+    const spine=hex(P.spine||P.dark),tip=hex(P.tip||P.light);
     const [width,depth,top,under,cheek,nose,eyeY,eyeZ,eyeW,eyeH]=
-      monkey?[.987,.886,.984,.868,.132,.216,.461,.104,.177,.178]:
-      sentinel?[.902,1.013,.921,.787,.069,.367,.556,.137,.151,.157]:
-      marmot?[1.049,.937,.874,.779,.165,.197,.619,.12,.139,.149]:
-      quill?[.873,1.07,.826,.791,.074,.326,.654,.159,.126,.139]:
-      prickly?[.993,.942,.824,.762,.089,.431,.525,.083,.156,.177]:
-      bat?[1.026,.849,.887,.783,.098,.161,.494,.047,.207,.234]:
-      [1.097,.926,.907,.726,.251,.113,.564,.045,.174,.188];
+      golden?[1.086,.844,1.071,.911,.151,.18,.467,.126,.194,.183]:
+      monkey?[1.026,.912,.991,.899,.119,.243,.452,.104,.194,.206]:
+      sentinel?[.874,1.019,.838,.751,.102,.368,.543,.111,.169,.174]:
+      marmot?[1.091,1.039,.906,.818,.163,.231,.613,.137,.151,.147]:
+      quill?[.873,1.083,.823,.824,.073,.369,.632,.169,.137,.15]:
+      prickly?[.977,.941,.854,.766,.112,.476,.537,.064,.171,.188]:
+      fruit?[.951,.889,.872,.81,.111,.451,.521,.119,.197,.191]:
+      bat?[1.037,.801,.857,.761,.11,.172,.463,.051,.219,.246]:
+      [1.056,.899,.929,.784,.199,.144,.526,.066,.196,.206];
     const at=(x,y,z)=>[hx+x*R,y*R,hz+z*R];
     const low=body.filter(row=>row[0]<hz-R*.721).at(-1);
     const coord=(y,z,x=Math.sqrt(Math.max(0,1-y*y-z*z)))=>{
@@ -1390,12 +1818,21 @@
         // 背侧多保留些躯干体积，面颊顺着腹线变宽，让颈根自然藏到绒毛里。
         const r=Math.sqrt(Math.max(.00001,1-z*z)),c=x/r,s=y/r;
         const k=sat((p[2]-low[0])/(hz+R*top-low[0]));
-        const back=mixScalar(low[1]-low[2],hx,k**(quill?3.83:prickly?2.36:1.69));
-        const mid=mixScalar(low[1],hx,k);
+        const power=quill?4.561:prickly?2.347:hamster?1.734:marmot?1.467:1.101;
+        const back=mixScalar(low[1]-low[2],hx,1-Math.sqrt(Math.max(0,1-k**power)));
+        const mid=mixScalar(low[1],hx,k*(2-k));
         const flank=mid+(mid-back)*c;
-        const front=mixScalar(low[1]+low[2]*c,p[0],ramp(z,-1,-.31));
-        p[0]=mixScalar(flank,front,ramp(c,-.72,.33));
-        p[1]=mixScalar(low[3]*s*Math.sqrt(1-k*k),p[1],ramp(z,-.971,.161));
+        const front=mixScalar(low[1]+low[2]*c,p[0],ramp(z,-1.056,-.177));
+        p[0]=mixScalar(flank,front,ramp(c,-.328,.843));
+        const bulk=hamster?.043:marmot?.025:quill?.012:.007;
+        const swell=(low[3]+bulk*bell((k-.421)/.271))*s*Math.sqrt(Math.max(0,1-k*k));
+        const turn=ramp(z,-.723,.314)*ramp(c,-.772,.463);
+        p[1]=mixScalar(swell,p[1],.983*turn+.017);
+        if(hamster||marmot){
+          const pocket=bell((z+.213)/.243)*bell((d-.665)/.248)*sat(x);
+          p[1]*=1+(hamster?.134:.076)*pocket;
+          p[0]+=R*pocket*(hamster?.087:.043);
+        }
       }
       return p;
     };
@@ -1409,10 +1846,28 @@
         coat=mix(coat,dark,.267*front*bell((u-eyeY)/.257)*bell((z-eyeZ)/.242));
         coat=mix(coat,hex('#ed926d'),.291*front*bell((u-.587)/.184)*bell((z+.168)/.151));
       }
-      if(sentinel)coat=mix(coat,dark,bell((u-eyeY)/.256)*bell((z-eyeZ)/.281)*front);
-      if(hamster||marmot)coat=mix(coat,hex('#f69882'),.572*bell((u-eyeY-.098)/.193)*bell((z+.237)/.118)*front);
-      if(prickly)coat=mix(coat,dark,ramp(-x,-.184,.697)*(quill?.627:.519));
-      if(bat)coat=mix(coat,dark,.417*front*bell((u-eyeY)/.282)*bell((z-eyeZ)/.294));
+      if(sentinel){
+        const socket=bell((u-eyeY-.119*z)/.297)*bell((z-eyeZ-.114*(u-eyeY))/.241);
+        const cream=bell((u-.471)/.356)*bell((z-.427)/.117);
+        coat=mix(mix(coat,light,cream*.941),mix(dark,hex('#302127'),.624),ramp(socket,.091,.401)*ramp(x,-.16,.68));
+      }
+      if(hamster||marmot){
+        const bib=ramp(-z+.193*u-.164*bell((u-.482)/.184),.112,.239)*ramp(x,-.48,.291);
+        const streak=bell((u-.724+.151*z)/.113)*bell((z-.269)/.422);
+        coat=mix(mix(coat,light,bib),dark,streak*(hamster?.477:.269));
+        coat=mix(coat,hex('#ff9b81'),.594*bell((u-eyeY-.117)/.186)*bell((z+.157)/.097)*front);
+        if(marmot)coat=mix(coat,dark,.625*front*bell((u-eyeY)/.226)*bell((z-eyeZ)/.213)+.213*ramp(-x,-.11,.43));
+      }
+      if(prickly){
+        const hood=ramp(.259-x+.461*z-.281*u,.014,.18);
+        const brow=bell((u-.563)/.229)*bell((z-.364)/.171);
+        coat=mix(mix(coat,tip,brow*.441),spine,hood*.924);
+        coat=mix(coat,dark,(quill?.193:.421)*bell((u-eyeY)/.312)*bell((z-eyeZ)/.271)*front);
+      }
+      if(bat){
+        const hood=ramp(z+.061-.423*u,.468,.232)*ramp(x,-.17,.314);
+        coat=mix(mix(coat,light,hood*(fruit?.611:.286)),dark,.679*front*bell((u-eyeY)/.282)*bell((z-eyeZ)/.294));
+      }
       return coat;
     };
     let row;
@@ -1420,15 +1875,25 @@
       if(h>hz-R*.721)break;
       row=g.ring(32,th=>{
         const c=Math.cos(th),s=Math.sin(th);
-        const coat=sentinel&&c<-.34?mix(base,dark,.49*sat(-c)*((i+1)%2)):mix(base,light,ramp(c,.078,.799));
+        let coat=mix(base,light,ramp(c,.134,.774));
+        if(sentinel&&c<-.17)coat=mix(coat,dark,.672*sat(-c)*((i+1)%2));
+        if(prickly)coat=mix(coat,spine,ramp(c,.13,-.436));
+        if(hamster)coat=mix(coat,dark,.479*bell((c+1)/.156));
+        if(marmot)coat=mix(coat,dark,.296*ramp(-c,-.184,.763));
+        if(monkey)coat=mix(coat,dark,.201*bell((h-.41)/.172)*sat(-c));
         return g.point([x+rx*c,ry*s,h],coat);
       },row);
     }
     for(let i=0;i<21;i++){
       const phi=-1.018+i*.124,z=Math.sin(phi),r=Math.cos(phi);
       row=g.ring(32,th=>{
-        const x=Math.cos(th)*r,y=Math.sin(th)*r,p=coord(y,z,x);
-        return g.point(p,paint(x,y,z),null,i<4?.846:.167);
+        const c=Math.cos(th),x=c*r,y=Math.sin(th)*r,p=coord(y,z,x);
+        let coat=paint(x,y,z);
+        if(i<=5){
+          const t=ramp(i,-1,5),surface=row[Math.round(th*32/TAU)%32];
+          coat=mix(surface.c,coat,t);
+        }
+        return g.point(p,coat,null,i<4?1.082:.167);
       },row);
     }
     const apex=g.point(at(0,0,top),base,null,0);
@@ -1438,13 +1903,57 @@
       livingEye(a,side);
       pinna(a,side);
     }
-    if(monkey){
-      primateMuzzle(a);
-      for(const side of [-1,1]){
-        lock(a,at(.084,side*.21,.657),at(-.431,side*.163,.938+(side>0?.049:.004)),[0,0,1],.249,.142,mix(base,dark,.321),base,.123);
+    if(monkey)primateMuzzle(a);else muzzle(a);
+    const fur=mix(base,dark,.267),m=MAT().flat;
+    for(const s of [-1,1]){
+      if(monkey){
+        const cap=golden?mix(base,hex('#f6ce88'),.384):mix(base,light,.188);
+        for(let j=0;j<3;j++){
+          const y=.061+.162*j;
+          tuft(a,at(.383,s*y,.733),at(-.469+.071*j,s*(y+.031)+.081,.994-.071*j+.031*s),
+            [.236,0,1],.069,.036,.049,null,fur,cap,false,.022*s);
+        }
+        for(let j=0;j<3;j++){
+          const root=at(.332,s*.661,.11-j*.19),end=at(-.145,s*(1.073-.063*j),-.191-.226*j);
+          tuft(a,root,end,[.47,s,0],.069,.033,.046,null,fur,cap,false,.017*s);
+        }
       }
-    }else muzzle(a);
-    g.bake(1);
+      if(prickly){
+        // 短锥沿实际枕骨的经纬线插入背毛，耳后到脊背不露一条秃带。
+        for(let i=0;i<8;i++){
+          const h=-.139+.156*i,r=Math.sqrt(1-h*h),n=Math.max(4,Math.floor((quill?11:15)*r));
+          for(let j=0;j<n;j++){
+            const seed=Math.sin(i*69.754+j*49.327+s*.8);
+            const angle=Math.PI-(j+.228*(i%2)+.17+seed*.069)/n*(1.348+.636*h);
+            const d=Math.cos(angle)*r,y=s*Math.sin(angle)*r;
+            const root=coord(y,h,d);
+            root[0]+=.029;root[1]*=.901;root[2]-=.022;
+            const k=quill?.139:.097;
+            const reach=k*(1+.183*seed);
+            const q=[root[0]-reach*(.687-.541*d),root[1]+reach*.886*y,root[2]+reach*(.611+.58*h)];
+            const color=mix(spine,tip,(quill?.621:.129)+.109*seed);
+            tube(t,[root,q],quill?.018:.028,.0013,w=>mix(color,tip,w*.849),m,5);
+          }
+        }
+      }
+      if(hamster||marmot||sentinel){
+        for(let j=0;j<3;j++){
+          const start=coord(s*(.23+j*.061),-.282-.031*j),tip=[start[0]+R*(.131-.131*j),s*R*(1.212-j*.063),start[2]+R*(.091-.143*j)];
+          const mid=mix(start,tip,.52);mid[0]+=.021;mid[2]+=.008;
+          tube(t,[start,mid,tip],R*.009,.0004,mix(fur,light,.437),m,4);
+        }
+      }
+      if(marmot){
+        const q=coord(s*.068,-.477);q[0]+=.005;
+        ell(t,q,[.012,.018,.024],d=>mix(hex('#fff0ca'),base,.39*sat(-d[2])),m,5,7,.088,s*.142);
+      }
+      if(bat&&!fruit){
+        const q=coord(s*.148,-.424),end=coord(s*.162,-.565);
+        q[0]+=.002;end[0]+=.014;
+        tube(t,[q,end],R*.052,.001,mix(light,hex('#fff4da'),.842),m,7);
+      }
+    }
+    g.bake(hamster||marmot||prickly?3:1);
     const look=f.walk?.036:sentinel?.241:monkey?.167:marmot?.087:.044;
     incline(t,from,hx,hz,R,Math.sin(f.phase)*look,Math.cos(f.phase)*(monkey?.068:prickly?.023:.043));
   }
@@ -1463,21 +1972,32 @@
       }
       return;
     }
-    const wide=bat?.74:1,hh=sp.quills?.244:.274;
-    smallPortrait(t,sp,P,f,bat?.087:sp.quills?.17:.125,z+(bat?.29:.179),hh,[
-      [.028,0,.002,.002],[.032,-.01,.21,.176*wide],[.097,-.01,.293,.26*wide],
-      [z-.097,-.019,.333,.306*wide],[z-.046,-.013,.33,.321*wide],[z+.074,-.02,.298,.279*wide]]);
+    const wide=bat?.657:1,hh=sp.quills?.244:bat?.267:P.breed==='silver'?.292:.274;
+    smallPortrait(t,sp,P,f,bat?.083:sp.quills?.17:.113,z+(bat?.266:.169),hh,[
+      [.026,0,.002,.002],[.045,-.014,.196,.169*wide],[.112,-.015,.269,.237*wide],
+      [z-.106,-.01,.314,.292*wide],[z-.048,-.003,.327,.321*wide],[z+.074,-.02,.298,.279*wide]]);
     if(sp.quills)quills(t,sp,P,[-.03,0,z],.348,.31,.306);
     if(bat)wings(t,P,z+.045,f);
     for(const side of [-1,1])for(const dir of [-1,1]){
       if(sp===SP.hamster&&dir>0&&!f.walk&&!f.sleep){
-        loft(t,[[.136,.307,.005,.006],[.153,.342,.054,.044],[.201,.324,.062,.062],[.252,.275,.081,.074],[.303,.186,.068,.062]],
-          (p,c,s,i)=>mix(paw,base,sat((i-1)*.49)),14,(p,c,s,i)=>{p[1]+=side*(.061+i*.032);});
+        loft(t,[[.148,.324,.005,.006],[.171,.348,.054,.044],[.206,.319,.067,.059],[.27,.281,.088,.074],[.306,.184,.078,.069]],
+          (p,c,s,i)=>mix(paw,base,sat((i-1)*.41)),14,(p,c,s,i)=>{p[1]+=side*(.048+i*.028);});
+        for(let j=-1;j<=1;j++){
+          const x=.36+.017*j;
+          tube(t,[[x,side*(.078+j*.017),.187],[x+.011,side*(.047+j*.011),.141+.007*j*j]],
+            .018,.011,k=>mix(paw,light,.396*k),MAT().flat,6);
+        }
         continue;
       }
-      const x=(sp===SP.hamster&&dir<0&&!f.walk&&!f.sleep?.075:dir*.181)+(f.walk?.052*dir*side*Math.sin(f.phase):0);
+      if(bat&&dir>0)continue;
+      const x=(bat?.018:sp===SP.hamster&&dir<0&&!f.walk&&!f.sleep?.075:dir*.181)+(f.walk?.052*dir*side*Math.sin(f.phase):0);
       loft(t,[[0,x,.008,.003],[.007,x,.108,.074],[.051,x,.108,.068],[.122,x-.025,.071,.064],[.19,x-.047,.074,.057]],
         (p,c,s,i)=>mix(paw,base,sat((i-1)*.45)),14,(p,c,s)=>{p[1]+=side*.136*wide;p[0]+=.01*sat(c)*Math.cos(s*10);});
+      if(bat||sp===SP.hamster)for(let j=-1;j<=1;j++){
+        const y=side*.136*wide+j*.026;
+        tube(t,[[x+.045,y,.036],[x+.112-.011*j*j,y+.013*j,.018]],.022,.012,
+          k=>mix(paw,light,k*(bat?.627:.288)),MAT().flat,6);
+      }
     }
   }
   function upright(t,sp,P,f){
@@ -1506,6 +2026,12 @@
         p[2]+=z*sat((i-3)/3)+lift*sat(1-i/5);
         if(i<=2&&monkey)p[0]+=.018*sat(c)*Math.cos(10*s);
       });
+      if(monkey||marmot||sentinel||sp.quills)for(let j=-1;j<=1;j++){
+        const X=(monkey?.129:.176)+(marmot?.134:0)+sw,Y=y+j*.036;
+        const color=mix(paw,hex(P.dark),.261);
+        tube(t,[[X-.042,Y,.042+lift],[X+.047-.008*j*j,Y+.006*j,.018+lift],
+          [X+.076-.018*j*j,Y+.011*j,.014+lift]],.023,.009,k=>mix(color,paw,k),m,6);
+      }
       // 每圈依次为高度、前后位置、横向距中线、粗细。
       const arm=monkey?
         [[.164,.122,.312,.008],[.176,.138,.313,.054],[.202,.148,.319,.069],[.249,.122,.324,.071],[.303,.087,.327,.049],[.426,.022,.335,.074],[.516,-.009,.324,.063],[.634,.029,.267,.097],[.711,.048,.195,.091],[.738,.052,.163,.014]]:
@@ -1514,7 +2040,7 @@
         marmot?
         [[.333,.353,.054,.013],[.363,.351,.068,.071],[.411,.344,.092,.077],[.46,.297,.179,.082],[.472,.171,.224,.093],[.543,.104,.228,.096],[.618,.055,.181,.058],[.639,.041,.164,.008]]:
         [[.261,.229,.178,.007],[.287,.229,.179,.068],[.347,.211,.206,.071],[.418,.148,.266,.066],[.526,.096,.246,.074],[.619,.05,.19,.077],[.644,.041,.158,.012]];
-      loft(t,arm.map(([h,x,y,r])=>[h,x,r,r]),(p,c,s,i)=>mix(paw,base,sat((i-1)*.37)),14,(p,c,s,i)=>{
+      const wrist=(p,c,s,i)=>{
         p[0]-=sw*sat(1-i/(monkey?6:5))*(monkey?1.191:.56);
         p[1]+=side*arm[i][2];p[2]+=z;
         if(monkey){
@@ -1523,7 +2049,23 @@
           p[2]+=.061*curl*sat(side*Math.cos(f.phase));
           p[1]-=side*.058*curl;
         }
-      });
+        return p;
+      };
+      loft(t,arm.map(([h,x,y,r])=>[h,x,r,r]),(p,c,s,i)=>mix(paw,base,sat((i-1)*.37)),16,wrist);
+      const [height,x]=arm[1],ink=mix(paw,hex(P.dark),monkey?.063:.535);
+      const fingers=monkey?4:3;
+      for(let j=0;j<fingers;j++){
+        const d=j-(fingers-1)*.5;
+        const start=wrist([x+.021,d*.024,height+.024],0,0,1);
+        const mid=[start[0]+.037,start[1]+.007*d,start[2]-(monkey?.066:.047)];
+        const end=[mid[0]+(monkey?-.031:.009),mid[1]-.016*side,mid[2]-(monkey?.033:.014)+d*d*.009];
+        tube(t,[start,mid,end],monkey?.019:.016,monkey?.012:.004,k=>mix(paw,ink,k),m,6);
+      }
+      if(monkey){
+        const start=wrist([x+.047,-side*.037,height+.076],0,0,1);
+        tube(t,[start,[start[0]+.029,start[1]-.025*side,start[2]-.051],
+          [start[0]+.017,start[1]-.037*side,start[2]-.077]],.022,.013,paw,m,6);
+      }
     }
     if(monkey){
       const curl=Math.sin(f.phase)*.054,lean=Math.cos(f.phase)*.078;
@@ -1798,7 +2340,7 @@
   }
   // 按解剖部位记录共边顶点。循环动作只改一次唯一顶点，随后按索引提交游戏网格。
   function packRig(t){
-    const {tags,head,...rig}=t.rig;
+    const {tags,head,stations,...rig}=t.rig;
     const parts=new Map();
     for(let i=0;i<t.P.length;i++){
       const part=tags.get(t.P[i])||head;
@@ -1836,6 +2378,13 @@
       rest?.008*breath:sp===SP.cow?.021*breath-.038*sat(Math.sin(time*1.057))**6:sp.hump?.024*breath-.014:.019*breath;
     const look=rest?-.083+breath*.009:walk?.017*Math.sin(angle):(deer?.137:sp===SP.alpaca?.156:fox?.12:.077)*Math.sin(time*1.078)*Math.sin(time*.379);
     const earFlick=rest?0:Math.max(0,Math.sin(time*1.487))**16*Math.sin(time*14.273);
+    // 停步闻气味、反刍与侧耳。野外食草兽从肩部低头，猫科转头时抬一侧肩胛。
+    const grazing=sp===SP.cow||sp.shag||sp.wool||sp.stripes||sp.hump||deer||gazelle;
+    const noseDown=walk||rest||sit?0:sat(Math.sin(time*(grazing?.731:fox?1.72:1.243)-1.477))**5;
+    const dip=noseDown*(grazing?(p.wild?.369:.161):low||fox||dog?.114:cat?.072:.048);
+    const swivel=walk||rest?0:Math.sin(time*2.107)*Math.max(0,Math.sin(time*.613))**4;
+    const neckBase=hx-(sp.neck?.211:dog||fox?.193:.167);
+    const neckHeight=bz+(sp.neck?.191:.086);
     const steps=[];
     if(walk)for(let i=0;i<4;i++){
       const rear=i<2,right=(i&1)===1;
@@ -1853,13 +2402,18 @@
       let x=0,y=sway,z=bounce,tilt=0,turn=0,cx=0,cz=bz,stretch=1,inflate=1,slide=0,shoulder=0;
       if(kind==='head'||kind==='ear'){
         const k=kind==='ear'?1:w;
-        tilt=nod*k;turn=look*k;cx=hx;cz=hz;
+        tilt=(nod-dip)*k;turn=(look+swivel*(deer||fox?.123:cat?.164:.069))*k;cx=hx;cz=hz;
+        const d=dip*k;
+        x+=(Math.cos(d)-1)*(hx-neckBase)+Math.sin(d)*(hz-neckHeight);
+        z+=(Math.cos(d)-1)*(hz-neckHeight)-Math.sin(d)*(hx-neckBase);
         z+=k*(walk?.005*Math.cos(angle):breath*(rest?.004:.008));
         if(kind==='ear'){
           const flick=earFlick*w*w;
           x-=flick*(b.side>0?.034:.009);
           y+=flick*(b.side>0?.025:-.008);
-          z+=w*(walk?.01*Math.sin(angle*2-1.36):-.008*flick);
+          const fan=deer||sp===SP.cow||sp.shag?1:hare?.893:fox?.754:.348;
+          x+=fan*w*w*(b.side>0?.073:-.041)*swivel;
+          z+=w*(walk?.01*Math.sin(angle*2-1.36):-.008*flick+.016*swivel*b.side*fan);
         }
       }else if(kind==='spine'){
         const k=bell((b.x-.313)/.613);
@@ -1948,7 +2502,9 @@
   function tpl(p,sp,po) {
     const P=Object.assign({base:'#c49a76',dark:'#6d5144',light:'#eee0cd'},p.pal);
     if(sp===SP.rabbit&&p.d.lop)P.lop=true;
-    const kind=p.d.species+'|'+(sp.plan||'quad')+(P.lop?'|lop':''),key=kind+'|'+JSON.stringify(P)+'|'+po.key;
+    // 以品种确定骨点，改肤色不应改变轮廓。无存档的野生居民也带有同一字段。
+    P.breed=p.d.shiny?'shiny':p.d.coat;
+    const kind=p.d.species+'|'+(sp.plan||'quad')+(P.lop?'|lop':'')+'|'+(P.breed||''),key=kind+'|'+JSON.stringify(P)+'|'+po.key;
     if(sp.aqua)return null;
     const hit=cache.get(key);if(hit){cache.delete(key);cache.set(key,hit);return hit;}
     if(cache.size>=96)cache.delete(cache.keys().next().value);
@@ -1964,7 +2520,47 @@
     // 缓存压成连续数组，避免每个动作帧保留成千上万个小数组。
     const packed={P:new Float32Array(t.P.length*3),N:new Float32Array(t.N.length*3),C:new Float32Array(t.C.length*3),M:new Uint8Array(t.M),I:t.P.length<=65536?new Uint16Array(t.I):new Uint32Array(t.I)};
     for(let i=0;i<t.P.length;i++){packed.P.set(t.P[i],i*3);packed.N.set(t.N[i],i*3);packed.C.set(t.C[i],i*3);}
-    const result={t:packed,zmax:heights.get(kind),rig:t.rig?packRig(t):null};cache.set(key,result);return result;
+    const result={t:packed,zmax:heights.get(kind),rig:t.rig?packRig(t):null};
+    cache.set(key,result);return result;
+  }
+  // 野外坡面和岛上实际三角面共用一条对角线。只在首次遇到低位顶点时取所在格的高度，
+  // 同一帧的四脚、足尖、尾尖共用邻角，前掌承重时即使身子移动脚下的高度也不变。
+  const terrainSamples=new Float64Array(144);
+  function fitGround(model,p,u,v,z,height){
+    if(!p.groundAt||p.airborne||p.held||p.inBed||!height)return;
+    if(!model.soles){
+      const ids=[],weights=[],P=model.t.P;
+      for(let j=0;j<P.length;j+=3){
+        const low=P[j+2]/model.zmax;
+        if(low>=.523)continue;
+        ids.push(j);weights.push(1-ramp(low,.061,.523));
+      }
+      model.soles={ids:new Uint32Array(ids),weights:new Float32Array(weights)};
+    }
+    const {ids,weights}=model.soles,ox=Math.floor(u)-6,oy=Math.floor(v)-6;
+    const temp=terrainSamples.fill(NaN),limit=height*.264;
+    const sample=(x,y)=>{
+      const i=(x-ox)+(y-oy)*12;
+      if(x<ox||x>=ox+12||y<oy||y>=oy+12)return p.groundAt(x,y);
+      if(!Number.isFinite(temp[i]))temp[i]=p.groundAt(x,y);
+      return temp[i];
+    };
+    let X=NaN,Y=NaN,lo,hi,right,back;
+    for(let i=0;i<ids.length;i++){
+      const j=ids[i],x=posedP[j],y=posedP[j+1],fx=Math.floor(x),fy=Math.floor(y);
+      if(X!==fx||Y!==fy){
+        X=fx;Y=fy;
+        lo=sample(X,Y);hi=sample(X+1,Y+1);right=sample(X+1,Y);back=sample(X,Y+1);
+      }
+      const a=x-X,b=y-Y,A=a>b?right-lo:hi-back,B=a>b?hi-right:back-lo;
+      const offset=lo+A*a+B*b-z;
+      if(!Number.isFinite(offset))continue;
+      const w=weights[i];
+      posedP[j+2]+=Math.max(-limit,Math.min(limit,offset))*w;
+      const nz=posedN[j+2],nx=posedN[j]-A*nz*w/ZK,ny=posedN[j+1]-B*nz*w/ZK;
+      const len=1/Math.sqrt(nx*nx+ny*ny+nz*nz);
+      posedN[j]=nx*len;posedN[j+1]=ny*len;posedN[j+2]=nz*len;
+    }
   }
   /* 放进当帧的网格：脚在 (u,v,z)，面朝 yaw；height 是它在场景里有多高（竖直格数） */
   const ZK = 2.83 / 1.155;
@@ -2008,14 +2604,17 @@
       posedP[j]=u+(x*cy-y*sy)*s;posedP[j+1]=v+(x*sy+y*cy)*s;posedP[j+2]=z+q[j+2]*s*ZK;
       posedN[j]=nx*cy-ny*sy;posedN[j+1]=nx*sy+ny*cy;posedN[j+2]=nn[j+2];
     }
-    // 一次预留输出空间，避免五个属性数组各自发生多次扩容和复制。
-    m.p.length=m.n.length=m.c.length=(base+idx.length)*3;
-    m.m.length=m.w.length=base+idx.length;
-    for (let i = 0; i < idx.length; i++) {
-      const j=idx[i]*3,k=(base+i)*3;
-      m.p[k]=posedP[j]; m.p[k+1]=posedP[j+1]; m.p[k+2]=posedP[j+2];
-      m.n[k]=posedN[j]; m.n[k+1]=posedN[j+1]; m.n[k+2]=posedN[j+2];
-      m.c[k]=c[j]; m.c[k+1]=c[j+1]; m.c[k+2]=c[j+2]; m.m[base+i]=t.M[(i/3)|0]+pk; m.w[base+i]=-1;
+    fitGround(T0,p,u,v,z,height);
+    if(!m.capturePet?.(t,posedP,posedN,pk)){
+      // 一次预留输出空间，避免五个属性数组各自发生多次扩容和复制。
+      m.p.length=m.n.length=m.c.length=(base+idx.length)*3;
+      m.m.length=m.w.length=base+idx.length;
+      for (let i = 0; i < idx.length; i++) {
+        const j=idx[i]*3,k=(base+i)*3;
+        m.p[k]=posedP[j]; m.p[k+1]=posedP[j+1]; m.p[k+2]=posedP[j+2];
+        m.n[k]=posedN[j]; m.n[k+1]=posedN[j+1]; m.n[k+2]=posedN[j+2];
+        m.c[k]=c[j]; m.c[k+1]=c[j+1]; m.c[k+2]=c[j+2]; m.m[base+i]=t.M[(i/3)|0]+pk; m.w[base+i]=-1;
+      }
     }
     // 只登记真正画出的落地角色。床铺和跳跃不能把接触阴影投到下层地板。
     if(!p.held&&!p.airborne&&!p.inBed&&!p.isleSpot&&!(p._sleepAt&&po.f.sleep)&&

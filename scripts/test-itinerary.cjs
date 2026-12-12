@@ -27,7 +27,9 @@ runPlaytest(async page=>{
     for(const k of ids)if(!PP.DEST.N(k)||!PP.CIV.KNOW[PP.DEST.B[k].know])throw Error('missing '+k);
   });
   await open();const rows=[];
-  for(let i=0;i<3;i++){
+  const groupCount=await page.evaluate(()=>PP.ROUTES.groups.length);
+  assert.equal(groupCount,4);
+  for(let i=0;i<groupCount;i++){
     await click('data-group="'+i+'"');rows.push(await imageCheck());await shot('panel-'+i);
   }
   assert(rows.every(q=>q.fits&&q.valid),JSON.stringify(rows));

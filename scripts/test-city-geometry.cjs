@@ -1,9 +1,9 @@
 // 独立加载正式网格构建器，检查两季岛壳、八件遗物、花盆各阶段和运动中的水滴。
 // 浏览器里整程的通行、准星和回档检查见 test-city-relics 与 test-city-greenhouse。
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
-const env=vm.createContext({console,performance,setInterval(){},PP:{econ:{ITEMS:{},CROPS:{}},ACTIONS:{}}});
+const env=vm.createContext({console,performance,setInterval(){},PP:{G:{},ACTIONS:{}}});
 env.window=env;
-for(const id of ['isle3d','isle_models','life','fort_city']){
+for(const id of ['isle3d','isle_models','econ','life','aqua3d','fort_city']){
   const file=path.resolve(__dirname,'../renderer/js',id+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),env,{filename:file});
 }
@@ -84,4 +84,40 @@ for(const id of LIFE.RARE_IDS){
   }
   plants[id]=stages;
 }
-console.log(JSON.stringify({passed:true,summer,winter,relics,plants},null,2));
+// 核对青蛙最低的趾端落到实际叶片上。按面片重心坐标求高度，也覆盖曲边和叶脉。
+function support(mesh,x,y){
+  let h=-Infinity;
+  for(let k=0;k<mesh.p.length;k+=9){
+    const [a,b,z,c,d,s,e,f,t]=mesh.p.slice(k,k+9),u=c-a,v=d-b,p=e-a,q=f-b;
+    const det=u*q-v*p;
+    if(Math.abs(det)<1e-10)continue;
+    const i=((x-a)*q-(y-b)*p)/det,j=((y-b)*u-(x-a)*v)/det;
+    if(Math.min(i,j,1-i-j)>=-1e-7)h=Math.max(h,z+i*(s-z)+j*(t-z));
+  }
+  return h;
+}
+const frogPads={samples:0,minClearance:Infinity,maxClearance:-Infinity,low:Infinity,high:-Infinity};
+assert.equal(C.FROG_PADS.length,3);
+for(const [x,y] of C.FROG_PADS)for(const lod of [0,1])for(let k=0;k<12;k++){
+  const t=.416*k,yaw=.79*k+x+y,pad=new Mesh(),frog=new Mesh(),pose={lod,pitch:0};
+  const z=C.drawFrogPad(pad,x,y,C.WL,t,yaw);
+  if(k===0)inspect(pad,'蛙栖睡莲');
+  env.PP.AQUA.swim('frog',pose,.7,t,k*4);
+  env.PP.AQUA.put(frog,'frog',x,y,z,yaw,.7,pose);
+  let base=Infinity,gap=Infinity;
+  for(let i=2;i<frog.p.length;i+=3)base=Math.min(base,frog.p[i]);
+  for(let i=0;i<frog.p.length;i+=3){
+    if(frog.p[i+2]>base+.026)continue;
+    const h=support(pad,frog.p[i],frog.p[i+1]);
+    assert.ok(h>C.WL,'趾端离开卷边 '+JSON.stringify({lod,x,y,k,h}));
+    gap=Math.min(gap,frog.p[i+2]-h);
+  }
+  assert.ok(gap>=-.01&&gap<=.004,'蛙和莲叶分离 '+JSON.stringify({lod,k,gap}));
+  frogPads.samples++;
+  frogPads.low=Math.min(frogPads.low,z);
+  frogPads.high=Math.max(frogPads.high,z);
+  frogPads.minClearance=Math.min(frogPads.minClearance,gap);
+  frogPads.maxClearance=Math.max(frogPads.maxClearance,gap);
+}
+assert.ok(frogPads.high-frogPads.low>.042,'莲叶应轻微浮动');
+console.log(JSON.stringify({passed:true,summer,winter,relics,plants,frogPads},null,2));

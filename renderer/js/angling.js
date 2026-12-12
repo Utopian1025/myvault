@@ -157,7 +157,7 @@
     if(!p||f.owner!==P.mainPet?.()||G.isle||!G.save||G.editing||!G.pets?.includes(p)||p.d.wild||p.held||p.airborne||p.inDoor||p.d.trip)return false;
     if(f.ph&&p.action!=='fishDesk')return false;
     const w=P.scene?.waterAt?.(f.x,f.y);
-    return w&&w.scene===f.scene&&w.kind===f.kind&&w.shoreX===f.shoreX&&w.shoreY===f.shoreY;
+    return w&&w.scene===f.scene&&w.kind===f.kind&&w.shoreX===(f.bankX??f.shoreX)&&w.shoreY===(f.bankY??f.shoreY);
   }
   function desktop(hit,pet){
     if(!hit||!D.WATERS[hit.kind])return false;
@@ -184,6 +184,10 @@
     choose(site,bait=>{
       if(!valid(site)||desk)return;
       const S=P.scene, g=S.geo(), depth=S.vdepth(),front=S.vground();
+      const landing=S.waterAt(site.x,site.y,pet);
+      if(!landing)return;
+      site.bankX=site.shoreX;site.bankY=site.shoreY;
+      site.shoreX=landing.shoreX;site.shoreY=landing.shoreY;
       const lane=depth?Math.max(0,Math.min(1,1+(site.shoreY-front)/depth)):.5;
       const walk={...site,ph:'walk',bait};
       pet.interrupt(true);pet.surf=null;pet.wade=0;pet._resume=null;
@@ -225,7 +229,11 @@
       if(pet.action!=='fishDesk')desk=null;
     });
     const popup=document.querySelector('.tidepick');
-    if(popup){popup.dataset.desk=hit.scene;popup.dataset.owner=site.owner?.d.id||'';}
+    if(popup){
+      popup.dataset.desk=hit.scene;popup.dataset.owner=site.owner?.d.id||'';
+      // 连续换景、咬钩的提示位于第 70 层。小窗选择鱼饵时，标题和按钮都要露在提示前面。
+      popup.style.zIndex='71';
+    }
     return true;
   }
   function drawDesktop(ctx,t){
@@ -283,7 +291,15 @@
     ctx.fillStyle='#ec5732';ctx.fillRect(bx-1.5*s,by-5*s,3*s,2*s);
     const label=ready?'点水面收竿':phrase(f);ctx.font='bold 12px "Microsoft YaHei", sans-serif';
     const bounds=P.scene.vrect(),w=ctx.measureText(label).width+18;
-    const px=Math.min(bounds.x1-w-3,Math.max(bounds.x0+3,x-w*.5)),py=Math.max(bounds.y0+3,y-11*s-22);
+    const px=Math.min(bounds.x1-w-3,Math.max(bounds.x0+3,x-w*.5));
+    let py=Math.max(bounds.y0+3,y-11*s-22);
+    // 伙伴的聊天气泡在前景之后绘制。先让出它所在的一行，窄窗口也能读到收竿提示。
+    for(const p of G.pets){
+      if(!p.bubble||p.inDoor||p.x<px-117||p.x>px+w+117)continue;
+      const top=p.y-34*G.S*(p.scaleMul||1)-(p.d.note?30:0);
+      const h=p.bubble.icon?Math.max(38,18*G.S):12+Math.min(3,p.bubble.lines?.length||Math.ceil((p.bubble.text?.length||1)/14))*17;
+      if(py<top+7&&py+20>top-h-5)py=Math.max(bounds.y0+3,top-h-27);
+    }
     ctx.textAlign='left';
     ctx.fillStyle=ready?'#a5482c':'#183f41e6';ctx.beginPath();ctx.roundRect(px,py,w,20,8);ctx.fill();
     ctx.fillStyle='#fff8da';ctx.textBaseline='middle';ctx.fillText(label,px+9,py+11);ctx.restore();

@@ -15,6 +15,7 @@
   let fp = null; // 第一人称
   let focus = null; // 详细视图：只看一个房间（房间 id），镜头推近、别的都不画
   let L = null, cut = null, hover = null, dirtyK = 0, smoke = [], cooking = false, mark = null, drops = [], flash = 0, press = null, rips = [];
+  const cast3d=g3?.actorBatch?.();
   let meshes = {}, dynMesh = null, glOK = true, lastScenes = null, lastLO = null;
   const mir = () => !!(G.save && S().isleMirror), org = () => (bnd() || { org: [0, 0] }).org;
   // 俯仰角：可以转到底下看浮岛的底部；水平附近（看不出前后）跳过
@@ -388,7 +389,7 @@
     if (e.clientX < L.vx0 || e.clientX > L.vx1 || e.clientY < L.vy0 || e.clientY > L.vy1) return;
     e.preventDefault(); e.stopPropagation();
     camDrag = { x: e.clientX, y: e.clientY, yaw: +shot().isleYaw || 0, pitch: +shot().islePitch || 45, moved: false }; G.uiDrag = true; PP.refreshInteractive();
-    const mv = (ev) => { if (!camDrag) return; const dx = ev.clientX - camDrag.x, dy = ev.clientY - camDrag.y; if (Math.hypot(dx, dy) > 4) camDrag.moved = true; if (!camDrag.moved) return; shot().isleYaw = camDrag.yaw + dx * 0.012; shot().islePitch = pitchOK(camDrag.pitch - dy * 0.25); camChanged(); document.body.style.cursor = 'grabbing'; };
+    const mv = (ev) => { if (!camDrag) return; const dx = ev.clientX - camDrag.x, dy = ev.clientY - camDrag.y; if (Math.hypot(dx, dy) > 4) camDrag.moved = true; if (!camDrag.moved) return; if(fedit)fview.manual=true; shot().isleYaw = camDrag.yaw + dx * 0.012; shot().islePitch = pitchOK(camDrag.pitch - dy * 0.25); camChanged(); document.body.style.cursor = 'grabbing'; };
     const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); if (camDrag && camDrag.moved) { PP.save.soon(); window.__noCtx = performance.now(); } camDrag = null; G.uiDrag = false; document.body.style.cursor = 'default'; PP.refreshInteractive(); };
     const upC = (ev) => { window.removeEventListener('mouseup', upC, true); ev.stopPropagation(); ev.preventDefault(); up(); window.__noClick = performance.now(); };
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', upC, true);
@@ -476,7 +477,7 @@
   function portalPrepare(id, immediate = false) {
     id = id || null;
     PP.HORIZON?.prepare(id);
-    if(id)PP.CHART.plate(id);
+    PP.ATLAS?.warm(id,1);
     const key = sceneKey(id, true);
     if (!portalOther || portalOther.id !== id || portalOther.key !== key) {
       portalOther?.stop?.();
@@ -610,9 +611,10 @@
     return Object.assign({ w: Wv, h: Math.ceil(L.vh / q), ox, oy: org()[1] - dy / L.u, k: kk, mirror: mir(), yaw: k.yaw, pitch: [k.A, k.B], camC: CEN, posterize: pixOn() ? 26 : 0, cel: pixOn(), msaa: !pixOn(), clip: clipOf(), snow: destId() ? !!PP.DEST.B[destId()].snowy : snowy(), lake: destId() ? PP.DEST.waterBounds(destId()) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !destId() && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !destId() && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }, lastLO); } // lake：湖水半透明、湖底光斑
   function render3d() {
     const s = scene(), t = performance.now() / 1000;
-    const dm = destId() ? PP.DEST.dyn(destId(), { t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ schoolGPU:true, gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    const dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ schoolGPU:true, gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    if(!destId())dm.capturePet=cast3d?.begin();
     if (!destId()) try { const X0 = L.x0 + L.w / 2, Y0 = L.y0 + L.h / 2, a = toUV(X0, Y0, 0), b = toUV(X0 + 10, Y0, 0), c = toUV(X0, Y0 + 10, 0), nr = (d) => { const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }; pets3d(dm, nr([b[0] - a[0], b[1] - a[1]]), nr([c[0] - a[0], c[1] - a[1]])); } catch (e) {}
-    dynMesh = (dm.p.length||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
+    dynMesh = (dm.p.length||dm.actorBatch||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
     lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lightOpts();
     rips = rips.filter((r) => t - r[2] < 4);
     const vo = viewOpts(), cv = g3.draw(lastScenes, Object.assign({}, vo, { pets: [], rips: rips.slice(-4) }));
@@ -1346,13 +1348,15 @@
       fBar();return;
     }
     if(a==='cw'||a==='ccw'||a==='fit'){
-      if(a==='fit')Object.assign(fview,{isleYaw:0,islePitch:45,zoom:1});
-      else fview.isleYaw+=(a==='cw'?1:-1)*Math.PI/4;
+      if(a==='fit')Object.assign(fview,{isleYaw:decorAngle(focus),islePitch:45,zoom:1,manual:false});
+      else{fview.isleYaw+=(a==='cw'?1:-1)*Math.PI/4;fview.manual=true;}
       camChanged();return;
     }
     if(a==='larger'||a==='smaller'){zoomDecor(fview.zoom*(a==='larger'?1.12:1/1.12));return;}
     fAct(a,key);
   }
+  // 靠墙高书架、橱柜和屋檐可能挡住陈设，仅在玩家尚未手动旋转时选取装修视角。
+  const decorAngle = room => room==='library'||room==='kitchen'?Math.PI:room==='attic'?Math.PI*.75:0;
   function furnEdit(on) {
     if(on&&(!G.isle||fp))return;
     if(on&&(cut==null||cut<1))setCut(2,true);
@@ -1364,6 +1368,7 @@
       const rs=roomsHere();
       if(!focus)setFocus(rs.includes(froom)?froom:rs.includes('living')?'living':rs[0],true);
       if(focus)froom=focus;
+      if(!fedit)fview.isleYaw=decorAngle(froom);
     }
     edits.past.length=edits.future.length=0;
     fedit=!!on;fsel=-1;fdrag=null;hover=null;cells={};
@@ -1422,6 +1427,7 @@
     if (fp) return;
     const r = id && RM[id]; if (!r) { setCut(cut, true); return; }
     if (focus === id) return;
+    if(fedit&&!fview.manual)fview.isleYaw=decorAngle(id);
     focus = id; fbC = null; bndC = null; cells = {}; hover = null;
     if (cut !== r.lv) setCut(r.lv, true, true); else { for (const p of G.pets) if (!p.held) p.isleHide = hidden(p); }
     layout(); camFix(); cBar();
@@ -1795,6 +1801,7 @@
       fp.safe={...fp.q};
       fp.okUV=[fp.q.u,fp.q.v,fp.q.z];
     }
+    PP.ATLAS?.warm(destId(),chartLevel());
     fpSync(); p.run('fp', A.fpCtl);
     PP.fpOn = true; fpMenu = false; bigMap = null; fpHintT = performance.now();
     try { window.petAPI && window.petAPI.focusWin && window.petAPI.focusWin(); } catch (e) {}
@@ -2009,7 +2016,7 @@
   window.addEventListener('wheel', (e) => {
     if (!fp || (e.target && e.target.closest && e.target.closest('.panel,.menu,.fpmenu'))) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (bigMap) { bigMap.z = U.clamp((bigMap.z || 1) * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1, 4); return; }
+    if (bigMap) { mapZoom(bigMap,bigMap.z*(e.deltaY<0?1.15:1/1.15),e.clientX,e.clientY); return; }
     // 滚轮拉近 / 拉远镜头（像原神）：拉到最近就是第一人称
     { const s2 = S(), d0 = fpDist(), d1 = U.clamp(d0 + (e.deltaY > 0 ? 1.5 : -1.5), 0, 14); s2.fpDist = d1 < 2 ? 0 : Math.max(4, d1); if ((d0 < 0.5) !== (s2.fpDist < 0.5)) fpBar(); PP.save.soon(); }
   }, { capture: true, passive: false });
@@ -2109,7 +2116,7 @@
     if (t === 'mousedown' && e.button === 2) fpUse(null); // 右键也是用（像我的世界）
   }, true);
   function fpDown(x, y) {
-    if (bigMap) { mapClick(x, y); return; }
+    if (bigMap) { mapDown(x, y); return; }
     if (fpMenu) { fpMenu = false; fpBar(); return; }
     if (miniHit(x, y)) { toggleMap(); return; }
     if (lookPref() && !fp.freeMouse && !lookOn() && lastPT !== 'touch') { lookGrab(); return; } // 锁定模式下鼠标被放开了（切窗口回来）：点一下画面重新锁上
@@ -3468,7 +3475,6 @@
   }
   // ---- 地图：右上角小地图（点一下打开大地图）；大地图上点哪儿，主角自己走过去 ----
   // 底图直接读取城堡布局，与逐步构建的可行走体素网格独立。四层共用固定坐标系。
-  const homeAtlas={box:[-16,-22,64,61]}, cityAtlas={box:[-6,-6,54,54]};
   const cityNames={cath:'大教堂',hall:'市政厅',keep:'领主楼',mkt:'集市',clock:'钟塔',obs:'天文台',bridge:'石桥',gate:'城门'};
   // 海图坐标来自建模数据。标记只指示水平位置，不代替立体空间里的游泳操作。
   let seaSites;
@@ -3516,28 +3522,38 @@
     ctx.restore();return hits;
   }
   const chartLevel=()=>!destId() && fp.under ? 0 : fp.q.lv;
-  function mapData(){
-    return destId()?PP.CHART.plate(destId()):homeAtlas;
-  }
   const mapLabels = (lv) => {
     const out = [];
-    for (const r of ROOMS) { if (r.lv !== lv || r.hut) continue; const c = r.c ? [r.c[0], r.c[1]] : r.rot ? F.toW(r, (r.r[0] + r.r[2]) / 2, (r.r[1] + r.r[3]) / 2) : [(r.r[0] + r.r[2]) / 2, (r.r[1] + r.r[3]) / 2]; out.push({ u: c[0], v: c[1], t: r.nm || r.name || '' }); }
-    if (lv >= 1) { out.push({ u: 24, v: 24, t: '树心楼梯' }); if (F.LIFT) out.push({ u: F.LIFT.u, v: F.LIFT.v, t: '吊篮' }); } // 楼梯和吊篮在大地图上标出来
-    for (const q of F.MODS) { if (q.lv !== lv || !q.name || q.kind === 'court' || out.some((o) => o.t === q.name)) continue; const [a, b, c, d] = q.r, w = F.toW ? (q.fr ? F.toW(F.frameOf(q.fr), (a + c) / 2, (b + d) / 2) : [(a + c) / 2, (b + d) / 2]) : [(a + c) / 2, (b + d) / 2]; out.push({ u: w[0], v: w[1], t: q.name, soft: 1 }); }
+    for (const r of ROOMS) { if (r.lv !== lv) continue; const c = r.c ? [r.c[0], r.c[1]] : r.rot ? F.toW(r, (r.r[0] + r.r[2]) / 2, (r.r[1] + r.r[3]) / 2) : [(r.r[0] + r.r[2]) / 2, (r.r[1] + r.r[3]) / 2]; out.push({ u: c[0], v: c[1], t: r.nm || r.name || '',room:r.id,hut:r.hut }); }
+    if(lv>=1){
+      const ramp=F.RAMPS.find(q=>q.spiral&&(q.a===lv||q.b===lv));
+      if(ramp){
+        const [u,v]=ramp.a===lv?ramp.doorA:ramp.doorB;
+        out.push({u,v,t:'树心楼梯',kind:'stair',labelU:ramp.cu,labelV:ramp.cv});
+      }
+      if(F.LIFT)out.push({u:F.LIFT.u,v:F.LIFT.v,t:'吊篮',kind:'lift'});
+      if(lv===2&&F.RM.store?.c){const [u,v]=F.RM.store.c;out.push({u,v,t:'地窖露台'});}
+    }
+    for(const q of F.MODS){
+      if(q.lv!==lv||!q.name||q.kind==='court'||out.some(p=>p.t===q.name))continue;
+      const [l,t,r,b]=q.r,site=F.FIX.find(f=>f.room===q.id&&f.lv===lv);
+      const [u,v]=site?.at||(q.id==='dock'?[24,49.52]:[(l+r)/2,(t+b)/2]);
+      out.push({u,v,t:q.name,soft:1,outdoor:true});
+    }
     return out;
   };
   function mapRound(ctx, x, y, w, h, r = 10) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
   const mapFont = (size, weight = 500) => `${weight} ${Math.round(size)}px "Segoe UI", "Microsoft YaHei", sans-serif`;
   const atlasNames={cabin:'林间木屋',jars:'陶罐棚',strips:'晾晒架',cistern:'蓄水池',pots:'陶器摊',barn:'谷仓',hatch:'孵化场',saltpan:'盐田',drying:'晒场',mill:'水磨坊',kiln:'窑炉',icehouse:'冰屋',tower:'高塔',logs:'木料场'};
   const landmarkName=id=>({metro:'澄湾公所',brook:'听瀑亭',farm:'风车磨坊',garden:'拱顶育苗房',orchard:'蜂蜜亭',pasture:'牧草谷仓',coffee:'山间品鉴屋'})[id] || (id==='snow'?'雪地茶屋':id==='antarctic'?'南极观测站':atlasNames[PP.DEST.B[id].lmk]);
-  function atlasScene(ctx,id,X,Y,sc,big,lv) {
+  function atlasScene(ctx,id,X,Y,sc,big,lv,baked) {
     ctx.save();
     ctx.lineJoin='round';ctx.lineCap='round';
     const dot=(x,y,r,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()};
     const path=(points,col,width)=>{ctx.beginPath();for(const [i,p] of points.entries())i?ctx.lineTo(...p):ctx.moveTo(...p);if(width){ctx.strokeStyle=col;ctx.lineWidth=width;ctx.stroke()}else{ctx.closePath();ctx.fillStyle=col;ctx.fill()}};
     if(id){
-      PP.CHART.scene(ctx,id,X,Y,sc,big,lampMask());
-    }else if(lv>0){
+      PP.CHART.scene(ctx,id,X,Y,sc,big,lampMask(),baked);
+    }else if(lv>0&&!baked){
       const cx=X(24),cy=Y(24);
       for(const [radius,width,col] of [[9.6,3.1,'#977859'],[9.6,2.65,'#ddbf8e'],[9.6,.16,'#a7895a']]){
         ctx.beginPath();ctx.arc(cx,cy,radius*sc,0,Math.PI*2);ctx.lineWidth=width*sc;ctx.strokeStyle=col;ctx.stroke();
@@ -3557,16 +3573,34 @@
   function drawMap(ctx, x, y, w, h, lv, big) {
     const destination = destId();
     const city=!destination&&lv===0&&PP.CITY;
-    const md = city ? cityAtlas : mapData();
-    const [u0, v0, u1, v1] = md.box, sc = Math.min(w / (u1 - u0), h / (v1 - v0)) * (big && bigMap ? bigMap.z || 1 : 1);
-    let cu = (u0 + u1) / 2, cv = (v0 + v1) / 2; if (big && bigMap && (bigMap.z || 1) > 1) { cu = fp.q.u; cv = fp.q.v; }
-    const X = (u) => x + w / 2 + (u - cu) * sc, Y = (v) => y + h / 2 + (v - cv) * sc;
-    ctx.save(); mapRound(ctx,x,y,w,h,big?12:18);ctx.clip();
-    const paper=ctx.createLinearGradient(x,y,x+w,y+h);paper.addColorStop(0,city?'#163c50':destination?'#dcefe7':'#f8f6ec');paper.addColorStop(1,city?'#0c263b':destination?'#bbd8ce':'#e9eddd');ctx.fillStyle=paper;ctx.fillRect(x,y,w,h);
-    ctx.strokeStyle='rgba(149,159,126,.11)';ctx.lineWidth=1;
-    for(let u=Math.floor(u0/10)*10;u<u1;u+=10){ctx.beginPath();ctx.moveTo(X(u),y);ctx.lineTo(X(u),y+h);ctx.stroke();}
-    for(let v=Math.floor(v0/10)*10;v<v1;v+=10){ctx.beginPath();ctx.moveTo(x,Y(v));ctx.lineTo(x+w,Y(v));ctx.stroke();}
-    const ib=md.imgBox,drawLayer=L2=>{
+    const A=PP.ATLAS, art=A.warm(destination,lv);
+    const md=destination&&art?.failed?PP.CHART.plate(destination):null;
+    const [u0,v0,u1,v1]=A.area(destination,lv);
+    const fit=Math.min(w/(u1-u0),h/(v1-v0));
+    const sc=big?fit*(bigMap?.z||1):Math.min(w,h)/41.5;
+    let cu=(u0+u1)/2,cv=(v0+v1)/2;
+    if(big&&bigMap?.z>1){
+      if(bigMap.anchor){
+        const a=bigMap.anchor;
+        bigMap.cu=a.u-(a.x-x-w/2)/sc;bigMap.cv=a.v-(a.y-y-h/2)/sc;bigMap.anchor=null;
+      }
+      // 展开阅读区后，仍让指针下的地物停在原来的屏幕位置。边界至少保留四分之一视野。
+      const rad=(a,b,d)=>-Math.min((b-a)*.29,d*.25/sc);
+      const u=rad(u0,u1,w),v=rad(v0,v1,h);
+      cu=U.clamp(bigMap.cu??fp.q.u,u0+u,u1-u);
+      cv=U.clamp(bigMap.cv??fp.q.v,v0+v,v1-v);
+    }else if(!big){
+      const d=Math.hypot(fp.q.u-cu,fp.q.v-cv)||1,k=Math.min(.36,8.4/d);
+      cu=fp.q.u+(cu-fp.q.u)*k;
+      cv=fp.q.v+(cv-fp.q.v)*k;
+    }
+    const X=u=>x+w/2+(u-cu)*sc,Y=v=>y+h/2+(v-cv)*sc;
+    const view={X,Y,sc,cu,cv,x,y,w,h,s:sc,id:destination,full:big,sea:!!city,labels:[],fov:fpFov(),baked:!!art?.loaded};
+    ctx.save();
+    if(big)mapRound(ctx,x,y,w,h,13);
+    else{ctx.beginPath();ctx.arc(x+w/2,y+h/2,w/2,0,Math.PI*2);}
+    ctx.clip();A.base(ctx,x,y,w,h,!!city,big,cu,cv,sc);
+    const ib=md?.imgBox,drawLayer=L2=>{
       if (!destination && L2 === 1 && PP.CITY) {
         const city=PP.CITY, center=city.CEN;
         ctx.beginPath();
@@ -3620,10 +3654,20 @@
       }
       ctx.drawImage(big?md.imgs[L2]:md.mini,X(ib[0]),Y(ib[1]),(ib[2]-ib[0])*sc,(ib[3]-ib[1])*sc);
     };
-    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    if(!destination&&lv>1){ctx.globalAlpha=.18;drawLayer(lv-1);ctx.globalAlpha=1;}
-    drawLayer(lv);
-    if(!destination&&lv===1)for(const q of F.MODS){
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=big?'high':'medium';
+    A.edge(ctx,view,big);
+    view.plate=A.paint(ctx,art,X(u0),Y(v0),(u1-u0)*sc,(v1-v0)*sc);
+    view.baked=!!view.plate;
+    if(!view.baked&&(!destination||md)){
+      drawLayer(lv);
+    }else if(!view.baked){
+      // 加载本地插图的最初一帧已经能看海岸、路线、建筑与动物，避免同步栅格化阻塞门户。
+      ctx.save();ctx.translate(X(0),Y(0));ctx.scale(sc,sc);
+      ctx.fillStyle='#b2c489';ctx.fill(PP.CHART.coast(destination));
+      ctx.beginPath();for(const [u,v]of PP.DEST.roads(destination))ctx.lineTo(u,v);
+      ctx.strokeStyle='#f6e3b3';ctx.lineWidth=1.3;ctx.stroke();ctx.restore();
+    }
+    if(!view.baked&&!destination&&lv===1)for(const q of F.MODS){
       if(q.poly){
         ctx.save();ctx.beginPath();
         q.poly.forEach(([u,v],i)=>{if(!i)ctx.moveTo(X(u),Y(v));else ctx.lineTo(X(u),Y(v));});
@@ -3638,15 +3682,16 @@
       for(let i=-w/2;i<w/2;i+=sc){ctx.moveTo(i,-h/2);ctx.lineTo(i,h/2);}
       ctx.stroke();ctx.restore();
     }
-    atlasScene(ctx,destination,X,Y,sc,big,lv);
+    atlasScene(ctx,destination,X,Y,sc,big,lv,view.baked);
     // 房间轮廓按真实圆舱和旋转平面绘制，家具保留为轻淡的障碍纹理。
     if(!destination)for(const room of ROOMS){
-      if(room.lv!==lv)continue;ctx.beginPath();
+      if(room.lv!==lv||(view.baked&&!E().finishes?.[room.id]))continue;ctx.beginPath();
       if(room.c)ctx.arc(X(room.c[0]),Y(room.c[1]),room.c[2]*sc,0,Math.PI*2);
       else{const q=room.r,points=[[q[0],q[1]],[q[2],q[1]],[q[2],q[3]],[q[0],q[3]]].map(p=>F.toW(F.frameOf(room.id),...p));points.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.closePath();}
       const tint=F.finishes[E().finishes?.[room.id]];
+      ctx.save();if(view.baked)ctx.globalAlpha=.36;
       ctx.fillStyle=tint?.[1] || ({green:'#c5dbae',kitchen:'#f4d9b5',dining:'#f3c5a4',laundry:'#c7dddb',bedroom:'#e8ccda',store:'#dec6a6',work:'#eac796'}[room.id]||'#fff0cd');
-      ctx.fill();ctx.strokeStyle='#937b59';ctx.lineWidth=big?2:1;ctx.stroke();
+      ctx.fill();ctx.strokeStyle='#937b59';ctx.lineWidth=big?2:1;ctx.stroke();ctx.restore();
       if(room.c&&room.pod&&big){
         const [u,v,r]=room.c,a=room.deg*Math.PI/180;
         ctx.beginPath();ctx.arc(X(u),Y(v),r*sc-3>0?r*sc-3:1,0,Math.PI*2);
@@ -3663,16 +3708,7 @@
       }
       ctx.closePath();ctx.fillStyle='rgba(102,76,54,.24)';ctx.fill();
     }
-    // 楼梯
-    if(!destination && lv>0){
-      ctx.save();ctx.translate(X(24),Y(24));ctx.scale(sc,sc);
-      ctx.fillStyle='#b39667';ctx.beginPath();ctx.arc(0,0,6.3,0,Math.PI*2);ctx.fill();
-      for(let i=0;i<24;i++){
-        ctx.rotate(Math.PI/12);ctx.fillStyle='hsl(38,48%,'+(61+i*.98)+'%)';
-        ctx.beginPath();ctx.arc(0,0,6.1,0,.245);ctx.arc(0,0,2.5,.245,0,true);ctx.closePath();ctx.fill();
-      }
-      ctx.restore();
-    }
+    if(!destination&&lv>0)PP.ATLAS.spiral(ctx,view,lv);
     // 水城入口按实际池口绘制，不能被地表底图吞掉。
     if(!destination && lv===1 && PP.CITY){const p=PP.CITY.POND;ctx.fillStyle='#91b9ba';ctx.strokeStyle='#e9dfc3';ctx.lineWidth=2.5;mapRound(ctx,X(p.u0),Y(p.v0),(p.u1-p.u0)*sc,(p.v1-p.v0)*sc,2);ctx.fill();ctx.stroke();ctx.strokeStyle='rgba(243,250,241,.6)';ctx.lineWidth=1;for(let i=1;i<4;i++){const yy=Y(p.v0+(p.v1-p.v0)*i/4);ctx.beginPath();ctx.moveTo(X(p.u0)+sc,yy);ctx.lineTo(X(p.u1)-sc,yy);ctx.stroke();}}
 
@@ -3712,35 +3748,69 @@
         ctx.restore();
       }
     }
-    const labels=city?[]:destination?md.labels.map(l=>({...l,t:l.kind==='landmark'?landmarkName(destination)||l.t:l.t})):mapLabels(lv),occupied=[];
+    const labels=city?[]:destination?[
+      ...(!PP.DEST.local(destination)?[{...PP.DEST.landmark(destination),t:landmarkName(destination)||'当地工坊',kind:'landmark'}]:[]),
+      {...PP.DEST.GATE,t:'回程传送门',kind:'gate'},
+      ...(PP.DEST.local(destination)?.sites||[]).map(address=>({...address,t:address.nm,address})),
+      ...(PP.DEST.local(destination)?.extras||[]).map(address=>({...address,t:address.nm,address,soft:1})),
+      ...(PP.DEST.local(destination)?.spots||[]).map(address=>({...address,t:address.name,address,kind:'fish'}))
+    ]:mapLabels(lv);
     if(!destination&&lv===1&&PP.CITY&&F.GATEI){
-      labels.unshift({u:F.GATEI.door[0]+7,v:F.GATEI.door[1],t:'传送门'},{u:PP.CITY.ROTUNDA.u,v:4,t:'古城入口'});
+      labels.unshift({u:F.GATEI.door[0],v:F.GATEI.door[1],t:'传送门',kind:'gate'},{u:PP.CITY.ROTUNDA.u,v:4,t:'古城入口',kind:'water'});
     }
-    if(big)for(const l of labels){
-      const fs=U.clamp(sc*1.5,10,13),px=X(l.u)+(destination&&l.kind==='gate'?46:0),py=Y(l.v)-(destination&&l.kind==='landmark'?PP.DEST.B[destination].country?Math.min(56,Math.max(32,sc*4.93)):25:0);ctx.font=mapFont(fs,l.soft?400:600);const tw=ctx.measureText(l.t).width,rect=[px-tw/2-5,py-fs/2-4,tw+10,fs+8];
-      if(rect[0]<x+5||rect[0]+rect[2]>x+w-5||rect[1]<y+6||rect[1]+rect[3]>y+h-8||occupied.some(a=>rect[0]<a[0]+a[2]+4&&rect[0]+rect[2]>a[0]-4&&rect[1]<a[1]+a[3]+3&&rect[1]+rect[3]>a[1]-3))continue;
-      occupied.push(rect);mapRound(ctx,...rect,6);ctx.fillStyle='rgba(251,249,240,.88)';ctx.fill();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=l.soft?'#849078':'#626f55';ctx.fillText(l.t,px,py);
+    A.route(ctx,view,fp,lv);
+    const occupied=[];
+    const reserve=(px,py,r)=>occupied.push([px-r,py-r,2*r,2*r]);
+    if(chartLevel()===lv||destination)reserve(X(fp.q.u),Y(fp.q.v),12);
+    if(destination&&big){
+      for(const a of PP.DEST.wildPositions(destination))reserve(X(a.u),Y(a.v),10);
+      for(const s of PP.COUNTRY.sites(destination))reserve(X(s.u),Y(s.v),9);
+      for(const [u,v]of PP.DEST.lamps(destination))reserve(X(u),Y(v),7);
     }
-    const pins=destination?[{u:PP.DEST.GATE.u,v:PP.DEST.GATE.v,k:'gate'},...(!PP.DEST.local(destination)?[{...PP.DEST.landmark(destination),k:'landmark'}]:[])]:lv===1&&F.GATEI?[{u:F.GATEI.door[0],v:F.GATEI.door[1],k:'gate'}]:[];
-    for(const pin of pins){
-      if(pin.k==='landmark'&&(PP.DEST.B[destination]?.country||PP.DEST.local(destination)))continue;
-      const px=X(pin.u),py=Y(pin.v),r=big?5:3.5;
-      if(big){
-        ctx.save();ctx.translate(px,py);ctx.fillStyle='#fffbec';ctx.strokeStyle='#835d3e';ctx.lineWidth=1.5;
-        ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.stroke();
-        if(pin.k==='gate'){
-          ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-6,7);ctx.lineTo(-6,-1);ctx.arc(0,-1,6,Math.PI,Math.PI*2);ctx.lineTo(6,7);ctx.stroke();
-          ctx.fillStyle='#71a69f';ctx.fillRect(-2,-2,4,9);
-        }else{
-          ctx.fillStyle='#c48a51';ctx.fillRect(-7,-2,14,9);
-          ctx.fillStyle='#783c29';ctx.beginPath();ctx.moveTo(-10,-1);ctx.lineTo(0,-9);ctx.lineTo(10,-1);ctx.fill();ctx.fillRect(-2,2,4,5);
+    const marker=p=>p.kind==='gate'?'gate':p.kind==='landmark'?'home':p.kind==='water'?'water':
+      p.address?p.kind==='fish'?'fish':p.soft?'ruin':'shop':null;
+    for(const pin of labels){
+      const k=marker(pin);
+      if(!k)continue;
+      const px=X(pin.u),py=Y(pin.v),rad=big?k==='gate'?12:k==='home'?11:9:k==='gate'?6.75:5.17;
+      reserve(px,py,rad+1);
+      if(!big&&k==='gate'){
+        const dx=px-x-w/2,dy=py-y-h/2,d=Math.hypot(dx,dy),len=Math.min(w,h)/2-rad-6;
+        if(d>len){A.medallion(ctx,k,x+w/2+dx/d*len,y+h/2+dy/d*len,rad);continue;}
+      }
+      A.medallion(ctx,k,px,py,rad);
+    }
+    if(!destination&&lv!==0)for(const o of G.pets){
+      if(o===fp.p||o.held)continue;
+      const qq=o.isleSpot||o.ip;
+      if(!qq||(o.isleLv??qq.lv)!==lv)continue;
+      const px=X(qq.u),py=Y(qq.v),r=big?10:4.9;
+      A.medallion(ctx,'animal',px,py,r,big?PP.CHART.portrait(o.d):null);
+      reserve(px,py,r);
+    }
+    if(big){
+      occupied.push([x+w-53,y,53,68],[x,y+h-36,Math.min(145,w*.5),36]);
+      for(const l of labels){
+        if(!l.t)continue;
+        const fs=U.clamp(sc*1.66,10.8,13.5),px=X(l.labelU??l.u),py=Y(l.labelV??l.v),hasPin=!!marker(l);
+        ctx.font=mapFont(fs,l.soft?500:600);
+        const tw=ctx.measureText(l.t).width+13,th=fs+8;
+        if(px<x||py<y||px>x+w||py>y+h)continue;
+        const step=hasPin?Math.max(26,th/2+16):th+2;
+        const offsets=[...(hasPin?[]:[[0,0]]),[0,step],[0,-step],[tw/2+17,0],[-tw/2-17,0]];
+        if(l.hut&&sc<9)continue;
+        for(const [a,b]of offsets){
+          const sx=px+a,sy=py+b,rect=[sx-tw/2,sy-th/2,tw,th];
+          if(rect[0]<x+6||rect[0]+tw>x+w-6||rect[1]<y+6||rect[1]+th>y+h-6||
+              occupied.some(o=>rect[0]<o[0]+o[2]+2&&rect[0]+tw>o[0]-2&&rect[1]<o[1]+o[3]+2&&rect[1]+th>o[1]-2))continue;
+          occupied.push(rect);mapRound(ctx,...rect,6);ctx.fillStyle=l.soft?'#fffae4bf':'#fff9e8f0';ctx.fill();
+          ctx.strokeStyle='#88774a80';ctx.lineWidth=.81;ctx.stroke();
+          ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=l.soft?'#556f60':'#193f3d';
+          ctx.fillText(l.t,sx,sy+.5);
+          view.labels.push({x:rect[0],y:rect[1],w:tw,h:th,p:l});break;
         }
-        ctx.restore();continue;
-      }ctx.fillStyle=pin.k==='gate'?'#a38a57':'#7a9270';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();ctx.stroke();}
-    // 别的动物
-    if(!destination&&lv!==0)for (const o of G.pets) { if (o === fp.p || o.held) continue; const qq = o.isleSpot ? { u: o.isleSpot.u, v: o.isleSpot.v } : o.ip; if (!qq || (o.isleLv != null ? o.isleLv : qq.lv) !== lv) continue; ctx.fillStyle = '#b89588';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(X(qq.u),Y(qq.v),Math.max(2.5,Math.min(4,sc*.7)),0,6.3);ctx.fill();ctx.stroke(); }
-    // 自动走的路线
-    if (fp.auto) { ctx.strokeStyle = '#789268'; ctx.lineWidth = 2.3; ctx.setLineDash([5,4]);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(X(fp.q.u),Y(fp.q.v));for(let i=fp.auto.i;i<fp.auto.pts.length;i++){const t=fp.auto.pts[i];if(t.lv===lv)ctx.lineTo(X(t.u),Y(t.v));}ctx.stroke();ctx.setLineDash([]); }
+      }
+    }
     if(city&&fp.under&&fp.beacon){
       const ax=X(fp.q.u),ay=Y(fp.q.v),dx=X(fp.beacon.u)-ax,dy=Y(fp.beacon.v)-ay,d=Math.hypot(dx,dy);
       if(d>18){
@@ -3748,113 +3818,100 @@
         ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(d-(big?17:6),0);ctx.stroke();ctx.restore();
       }
     }
-    // 我：箭头（朝向 = 镜头的朝向）
-    if (chartLevel() === lv||destination) { const px = X(fp.q.u), py = Y(fp.q.v), r = big ? 7 : 5, c = Math.cos(fp.yaw), s = Math.sin(fp.yaw);ctx.fillStyle='rgba(119,145,99,.18)';ctx.beginPath();ctx.arc(px,py,r*2.3,0,Math.PI*2);ctx.fill();ctx.fillStyle = '#657f53'; ctx.strokeStyle = '#fffdf3'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + c * r * 1.4, py + s * r * 1.4); ctx.lineTo(px - c * r * 0.8 - s * r * 0.9, py - s * r * 0.8 + c * r * 0.9); ctx.lineTo(px - c * r * 0.3, py - s * r * 0.3); ctx.lineTo(px - c * r * 0.8 + s * r * 0.9, py - s * r * 0.8 - c * r * 0.9); ctx.closePath(); ctx.stroke(); ctx.fill(); }
-    if (!big && chartLevel() === lv) { const px = X(fp.q.u), py = Y(fp.q.v), R0 = w * 0.42, hf = fpFov() / 2, g = ctx.createRadialGradient(px, py, 0, px, py, R0); g.addColorStop(0, 'rgba(255,246,200,.32)'); g.addColorStop(1, 'rgba(255,246,200,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, R0, fp.yaw - hf, fp.yaw + hf); ctx.closePath(); ctx.fill(); } // 看着的方向：一片淡淡的扇形
+    if(chartLevel()===lv||destination)A.pilot(ctx,view,fp);
     ctx.restore();
-    mapRound(ctx,x+.5,y+.5,w-1,h-1,big?12:18);ctx.strokeStyle='#c8cfb5';ctx.lineWidth=1;ctx.stroke();
-    PP.CHART.compass(ctx,x+w-(big?27:15),y+(big?39:25),big,!!city);
-    ctx.fillStyle=city?'#b4e7dd':'#486956';
-    if(big){const unit=10,len=unit*sc;ctx.strokeStyle='#9aa38d';ctx.beginPath();ctx.moveTo(x+16,y+h-15);ctx.lineTo(x+16+len,y+h-15);ctx.stroke();ctx.font=mapFont(9);ctx.textAlign='left';ctx.fillText('10 格',x+16,y+h-24);}
-    return { X, Y, sc, cu, cv, x, y, w, h, sites };
+    A.border(ctx,view);
+    view.sites=sites;return view;
   }
   let miniR = null;
   function drawMapPanel(ctx, x0, y0, w, h) {
-    const m=bigMap,id=destId(),bw=Math.max(230,Math.min(w-32,1000)),bh=Math.max(190,Math.min(h-56,720)),bx=x0+(w-bw)/2,by=y0+(h-bh)/2;
-    ctx.fillStyle='rgba(52,64,49,.24)';ctx.fillRect(x0,y0,w,h);
-    ctx.save();ctx.shadowColor='rgba(47,58,39,.22)';ctx.shadowBlur=32;ctx.shadowOffsetY=12;mapRound(ctx,bx,by,bw,bh,20);ctx.fillStyle='#faf9f0';ctx.fill();ctx.restore();
-    mapRound(ctx,bx+.5,by+.5,bw-1,bh-1,20);ctx.strokeStyle='#ccd1b9';ctx.lineWidth=1;ctx.stroke();
-    ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=mapFont(17,600);ctx.fillStyle='#58694c';ctx.fillText(id?PP.DEST.N(id):m.lv===0?'水下古城':'浮岛地图',bx+20,by+28);
-    ctx.font=mapFont(10);ctx.fillStyle='#929b83';ctx.fillText(m.lv===0?(fp.beacon?'已标记 · '+fp.beacon.t:'从圆殿上浮返回城堡'):id==='metro'?'选择商铺，沿街步行到柜台前按 E':id==='brook'?'选一处岸边，面向水面抛竿':id?(PP.DEST.B[id].country?'点田园标记，走到手边再按 E 互动':'沿着小径，去发现这个地方'):'熟悉的小屋，也有值得探索的角落',bx+20,by+49);
-    m.controls=[];m.tabs=[];
-    const controls=[['−','out'],['+','in'],['⌖','home']];
-    for(let i=0;i<controls.length;i++){
-      const [label,action]=controls[i],r=[bx+bw-148+i*32,by+15,28,28];mapRound(ctx,...r,8);ctx.fillStyle='#edf0e2';ctx.fill();ctx.fillStyle='#6c7b5c';ctx.font=mapFont(17,500);ctx.textAlign='center';ctx.fillText(label,r[0]+14,r[1]+14);m.controls.push([...r,action]);
+    const m=bigMap,id=destId(),D=PP.DEST,local=D.local(id);
+    const guests=id?D.wildPositions(id):[];
+    const gate={...D.GATE,t:'回程传送门',kind:'gate'};
+    const house=id?{...D.landmark(id),t:landmarkName(id)||'当地工坊',kind:'landmark'}:null;
+    const water=m.lv===0&&!id;
+    const animals=guests.map(a=>({...a,t:PP.SPECIES[a.species]?.name||'小动物',animal:a.pk,picture:PP.CHART.portrait(a)}));
+    const lamps=id?D.lamps(id).map(([u,v],i)=>({u,v,t:D.lampNames?.(id)?.[i]||['南径灯','岔路灯','东径灯','日晒床灯','脱壳机灯'][i]||'路灯 '+(i+1),lamp:i,off:!!(lampMask()&(1<<i))})):[];
+    const stops=water?chartSites():local?[
+      ...(local.sites||[]).map(address=>({...address,t:address.nm,address})),
+      ...local.spots.map(address=>({...address,t:address.name,address,kind:'fish'})),
+      ...(local.extras||[]).map(address=>({...address,t:address.nm,address})),
+      ...animals,gate,...lamps
+    ]:id?[
+      house,gate,...animals,
+      ...PP.COUNTRY.sites(id).map(site=>({...site,t:site.kind==='plot'?(site.i+1)+' · '+(PP.econ.ITEMS[PP.econ.CROPS[PP.COUNTRY.state(site)?.crop]?.item]?.name||'待播种'):site.nm,site,off:PP.COUNTRY.action(site).verb==='wait'})),
+      ...lamps
+    ]:mapLabels(m.lv).filter(p=>p.t&&(!p.soft||p.outdoor));
+    if(!id&&m.lv===1&&F.GATEI&&PP.CITY){
+      stops.splice(1,0,{u:F.GATEI.door[0],v:F.GATEI.door[1],t:'传送门',kind:'gate'},{u:PP.CITY.ROTUNDA.u,v:4,t:'古城入口',kind:'water'});
     }
-    m.close=[bx+bw-40,by+15,26,28];mapRound(ctx,...m.close,8);ctx.fillStyle='#f0eee2';ctx.fill();ctx.font=mapFont(17);ctx.fillStyle='#8a927d';ctx.fillText('×',m.close[0]+13,m.close[1]+14);
-    let tx=bx+20;const floors=id?[]:[1,2,3,0];
-    if(id){
-      const n=PP.COUNTRY.sites(id).filter(s=>PP.COUNTRY.action(s).verb!=='wait').length;
-      const place=PP.ROUTES.groups.find(q=>q.ids.includes(id))?.name||'旅行';
-      const summary=id==='metro'?'六处设施 · 滨海步道':id==='brook'?'三处岸钓位':PP.DEST.B[id].country?n+' 处可打理':PP.DEST.wildPositions(id).length+' 只动物';
-      mapRound(ctx,tx,by+65,76,26,13);ctx.fillStyle='#4a735f';ctx.fill();ctx.fillStyle='#fffcee';ctx.font=mapFont(12,600);ctx.textAlign='center';ctx.fillText(place,tx+38,by+78);
-      ctx.textAlign='left';ctx.fillStyle='#5b785f';ctx.font=mapFont(12,500);ctx.fillText(summary,tx+90,by+78);
-    }
-    for(const floor of floors){const label=id?'岛屿全貌':floor===0?'水下古城':F.NAME[floor],tw=bw<420?52:70,r=[tx,by+65,tw,26];mapRound(ctx,...r,13);ctx.fillStyle=floor===m.lv?'#7d9169':'#e9eddd';ctx.fill();ctx.fillStyle=floor===m.lv?'#fffdf4':'#829073';ctx.font=mapFont(bw<420?10:11,500);ctx.textAlign='center';ctx.fillText(label,tx+tw/2,by+78);if(!id&&floor===chartLevel()){ctx.fillStyle=floor===m.lv?'#e6d5a4':'#b3a375';ctx.beginPath();ctx.arc(tx+tw-8,by+72,2,0,Math.PI*2);ctx.fill();}m.tabs.push([...r,floor]);tx+=tw+6;}
-    ctx.font=mapFont(10);ctx.fillStyle='#96a087';ctx.textAlign='right';ctx.fillText(Math.round((m.z||1)*100)+'%',bx+bw-22,by+78);
-    m.r=drawMap(ctx,bx+16,by+103,bw-32,bh-146,m.lv,true);
-    m.links=[];
+    m.stops=stops;
+    const title=id?D.N(id):water?'水下古城':'浮岛城堡';
+    const group=id?PP.ROUTES.groups.find(q=>q.ids.includes(id))?.name||'旅行':water?'水下遗迹':'我的家园';
+    const kicker=group+'   /   '+(id?'漫游地图':'楼层图鉴');
+    const n=id?PP.COUNTRY.sites(id).filter(s=>PP.COUNTRY.action(s).verb!=='wait').length:0;
+    const tip=water?(fp.beacon?'已标记 · '+fp.beacon.t:'游向圆殿，在池口上浮返回城堡'):
+      id==='metro'?'六间店铺沿街分布，走到柜台前按 E 交易':
+      id==='brook'?'三处临水钓位，走到岸边按 L 抛竿':
+      id?(D.B[id].country?'现在有 '+n+' 处可打理，走近按 E 互动':
+      guests.length+' 只动物栖息在这里，点头像走近观察'):
+      '你在'+(chartLevel()===0?'水下古城':F.NAME[chartLevel()])+'   ·   点选楼层可查看房间和通道';
+    PP.ATLAS.panel(ctx,m,x0,y0,w,h,{id,fp,stops,title,kicker,drawMap,here:chartLevel(),tip});
+  }
+  function mapZoom(m,z,x,y){
     const r=m.r;
-    if(r && r.w-r.h>=254 && r.h>=190 && m.z===1){
-      const D=PP.DEST, px=r.x+12, py=r.y+16;
-      const stops=m.lv===0?chartSites():D.local(id)?[
-        ...(D.local(id).sites||[]).map(address=>({...address,t:address.nm,address})),
-        ...D.local(id).spots.map(address=>({...address,t:address.name,address})),
-        ...(D.local(id).extras||[]).map(address=>({...address,t:address.nm,address})),
-        {...D.GATE,t:'回程传送门'}
-      ]:id && D.B[id].country?[
-        ...PP.COUNTRY.sites(id).map(site=>({...site,t:site.kind==='plot'?(site.i+1)+' · '+(PP.econ.ITEMS[PP.COUNTRY.state(site)?.crop]?.name||'待播种'):site.nm,site,off:PP.COUNTRY.action(site).verb==='wait'})),
-        {...D.landmark(id),t:landmarkName(id)},{...D.GATE,t:'回程传送门'}
-      ]:id?[
-        {...D.landmark(id),t:landmarkName(id)||'工坊'},
-        {...D.GATE,t:'回程传送门'},
-        ...D.lamps(id).map(([u,v],i)=>({u,v,t:D.lampNames?.(id)?.[i]||['南径灯','岔路灯','东径灯','日晒床灯','脱壳机灯'][i]||'路灯 '+(i+1),off:!!(lampMask()&(1<<i))}))
-      ]:mapLabels(m.lv).filter(p=>p.t&&!p.soft);
-      if(!id&&m.lv===1&&F.GATEI&&PP.CITY){
-        stops.splice(1,0,{u:F.GATEI.door[0],v:F.GATEI.door[1],t:'传送门'},{u:PP.CITY.ROTUNDA.u,v:4,t:'古城入口'});
-      }
-      const rows=stops.slice(0,Math.floor((r.h-98)/32));
-      if(rows.length){
-        ctx.save();ctx.textAlign='left';ctx.textBaseline='middle';
-        mapRound(ctx,px,py,112,40+rows.length*32,14);ctx.fillStyle='#fbfaf1ef';ctx.fill();ctx.strokeStyle='#d4d8c1';ctx.stroke();
-        ctx.fillStyle='#738466';ctx.font=mapFont(12,600);ctx.fillText(m.lv===0?'标记方位':'步行前往',px+12,py+19);
-        rows.forEach((p,i)=>{
-          const y=py+34+i*32;
-          const hover=fp.mx!=null && fp.mx>=px+6&&fp.mx<=px+106&&fp.my>=y&&fp.my<=y+28;
-          mapRound(ctx,px+6,y,100,28,8);ctx.fillStyle=hover?'#d3e6d0':i%2?'#f6f3e8':'#eff1e1';ctx.fill();
-          ctx.fillStyle=p===fp.beacon?'#df8643':p.off===undefined?'#80936b':p.off?'#a6aaa1':'#d39546';
-          if(p.site&&p.site.kind!=='plot')PP.CHART.icon(ctx,p.site.kind,px+17,y+14,14,p.off?'#849380':'#a96536');
-          else{ctx.beginPath();ctx.arc(px+17,y+14,3.31,0,Math.PI*2);ctx.fill();}
-          ctx.font=mapFont(12,500);ctx.fillStyle='#485c43';ctx.fillText(p.t,px+26,y+14,68);
-          ctx.fillText('›',px+96,y+13);m.links.push({x:px+6,y,p});
-        });
-        ctx.restore();
-      }
-    }
-    if(id&&r)PP.CHART.residents(ctx,m,id,fp);
-    if(r&&fp.mx!=null){
-      const found=m.links.find(h=>fp.mx>=h.x&&fp.mx<=h.x+(h.w||100)&&fp.my>=h.y&&fp.my<=h.y+(h.h||28));
-      const target=found?.p, x=target&&r.X(target.u), y=target&&r.Y(target.v);
-      if(target){
-        ctx.save();ctx.beginPath();ctx.arc(x,y,15,0,Math.PI*2);ctx.lineWidth=2.1;ctx.strokeStyle='#fffad3';ctx.stroke();
-        ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.strokeStyle='#397568';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
-      }
-      if(id&&PP.DEST.B[id].country){
-        const near=target?.site || (!target&&PP.COUNTRY.sites(id).find(k=>Math.hypot(r.X(k.u)-fp.mx,r.Y(k.v)-fp.my)<11));
-        if(near){
-          const action=PP.COUNTRY.action(near),label=near.nm+' · '+action.text;
-          ctx.save();ctx.font=mapFont(12,500);ctx.textAlign='center';ctx.textBaseline='middle';
-          const tw=Math.min(r.w-14,ctx.measureText(label).width+22),mh=28;
-          const X=U.clamp(r.X(near.u),r.x+tw/2+7,r.x+r.w-tw/2-7),Y=r.Y(near.v)-44<r.y?r.Y(near.v)+17:r.Y(near.v)-44;
-          mapRound(ctx,X-tw/2,Y,tw,mh,10);ctx.fillStyle='#24493ee8';ctx.fill();ctx.fillStyle='#fff8dc';ctx.fillText(label,X,Y+mh*.51,tw-12);ctx.restore();
-        }
-      }
-    }
-    const yy=by+bh-22;ctx.font=mapFont(11);ctx.textAlign='left';ctx.fillStyle='#7d8871';
-    for(const [i,label,col]of m.lv===0?[[0,'我','#657f53'],[1,'建筑','#d4ad62']]:[[0,'我','#657f53'],[1,'伙伴',id?'#567b74':'#b89588'],[2,'传送门','#a38a57']]){const xx=bx+22+i*62;ctx.fillStyle=col;ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7d8871';ctx.fillText(id&&i===1?'野生动物':label,xx+9,yy);}
-    if(bw>500){ctx.textAlign='right';ctx.fillStyle='#969e89';ctx.fillText(m.lv===0?'点建筑标记方位，再点取消  ·  Tab 收起':'点选前往  ·  滚轮缩放  ·  Tab 收起',bx+bw-22,yy);}
+    m.z=U.clamp(z,1,4);m.open=false;
+    if(m.z<=1){m.cu=m.cv=m.anchor=null;return;}
+    if(r&&x!=null&&x>r.x&&x<r.x+r.w&&y>r.y&&y<r.y+r.h){
+      m.anchor={x,y,u:r.cu+(x-r.x-r.w/2)/r.sc,v:r.cv+(y-r.y-r.h/2)/r.sc};
+    }else if(r&&m.cu==null){m.cu=fp.q.u;m.cv=fp.q.v;}
+  }
+  function mapDown(x,y){
+    const m=bigMap,r=m?.r;
+    if(!m||m.z<=1||!r||x<r.x||x>r.x+r.w||y<r.y||y>r.y+r.h)return mapClick(x,y);
+    let moved=false;G.uiDrag=true;
+    const move=ev=>{
+      if(bigMap!==m||m.z<=1)return done();
+      const dx=ev.clientX-x,dy=ev.clientY-y;
+      if(!moved&&Math.hypot(dx,dy)<4)return;
+      moved=true;m.anchor=null;m.cu=r.cu-dx/r.sc;m.cv=r.cv-dy/r.sc;
+      document.body.style.cursor='grabbing';
+    };
+    const done=ev=>{
+      window.removeEventListener('mousemove',move);window.removeEventListener('mouseup',done);window.removeEventListener('blur',done);
+      G.uiDrag=false;document.body.style.cursor='default';
+      if(!moved&&bigMap===m&&ev?.type==='mouseup')mapClick(x,y);
+      PP.refreshInteractive();
+    };
+    window.addEventListener('mousemove',move);window.addEventListener('mouseup',done);window.addEventListener('blur',done);
   }
   const miniHit = (x, y) => !!(miniR && x >= miniR[0] && x <= miniR[0] + miniR[2] && y >= miniR[1] && y <= miniR[1] + miniR[3]);
   function toggleMap() { if (!fp) return; bigMap = bigMap ? null : { lv: chartLevel(), z: 1 }; fpMenu = false; if (bigMap) {fp.mapGoal=null;lookFree();} fpBar(); }
   function mapClick(x, y) {
     const m = bigMap; if (!m) return;
-    for (const t of m.tabs || []) if (x >= t[0] && x <= t[0] + t[2] && y >= t[1] && y <= t[1] + t[3]) { m.lv = t[4]; return; }
-    if (m.close && x >= m.close[0] && x <= m.close[0] + m.close[2] && y >= m.close[1] && y <= m.close[1] + m.close[3]) { toggleMap(); return; }
-    for(const c of m.controls||[])if(x>=c[0]&&x<=c[0]+c[2]&&y>=c[1]&&y<=c[1]+c[3]){m.z=c[4]==='home'?1:U.clamp((m.z||1)*(c[4]==='in'?1.25:.8),1,4);return;}
+    const A=PP.ATLAS,pt={mx:x,my:y};
+    for(const t of m.tabs||[])if(A.inside(pt,t)){
+      if(m.lv!==t[4]){m.lv=t[4];m.page=0;mapZoom(m,1);}
+      return;
+    }
+    if(m.close&&A.inside(pt,m.close)){toggleMap();return;}
+    for(const c of m.controls||[])if(A.inside(pt,c)){
+      const k=c[4];
+      if(k==='next'||k==='prev'){m.page=((m.page||0)+(k==='next'?1:-1)+m.pages)%m.pages;return;}
+      if(k==='list'){const open=!m.open;mapZoom(m,1);m.open=open;return;}
+      mapZoom(m,k==='home'?1:m.z*(k==='in'?1.32:1/1.32));return;
+    }
     if(!m.r)return;
-    const link=m.links?.find(b=>x>=b.x&&x<=b.x+(b.w||100)&&y>=b.y&&y<=b.y+(b.h||28));
-    if(link){x=m.r.X(link.p.u);y=m.r.Y(link.p.v);}
-    const r=m.r; if(!link&&(x<r.x||x>r.x+r.w||y<r.y||y>r.y+r.h)) { toggleMap(); return; }
+    const r=m.r,side=m.z===1&&m.links?.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
+    if(!side&&m.overlay){if(!A.inside(pt,m.overlay))m.open=false;return;}
+    if(!side&&(x<r.x||x>r.x+r.w||y<r.y||y>r.y+r.h)){
+      if(!m.frame||!A.inside(pt,m.frame))toggleMap();
+      return;
+    }
+    const tag=A.labelAt(r,x,y);
+    const nearest=!tag&&destId()&&!side?A.nearest(r,m.stops,x,y):null;
+    const link=side||tag&&{p:tag}||nearest&&{p:nearest};
+    if(link){x=r.X(link.p.u);y=r.Y(link.p.v);}
     let u = r.cu + (x - r.x - r.w / 2) / r.sc, v = r.cv + (y - r.y - r.h / 2) / r.sc;
     const a=area();
     if(destId()){
@@ -3873,7 +3930,7 @@
         bigMap=null;fpBar();return;
       }
       const {GATE}=PP.DEST,at=PP.DEST.landmark(destId());
-      const lamp=PP.DEST.lamps(destId()).find(([u,v])=>Math.hypot(x-r.X(u),y-r.Y(v))<(link?.p?.u!=null?.01:6.5));
+      const lamp=PP.DEST.lamps(destId()).find(([u,v])=>Math.hypot(x-r.X(u),y-r.Y(v))<(link ? .01 : 6.5));
       if(lamp)[u,v]=lamp;
       else if(!local&&Math.hypot(x-r.X(at.u),y-r.Y(at.v))<14){u=at.u;v=at.v+6;}
       else if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14){u=GATE.u;v=GATE.v-2.5;}
@@ -3895,6 +3952,10 @@
       }else if(u>=P.u0&&u<=P.u1&&v>=P.v0&&v<=P.v1){
         u=(P.u0+P.u1)/2;v=P.v1+1.6;entry=true;
       }
+    }
+    if(!destId()&&m.lv>0&&Math.hypot(u-24,v-24)<6.45){
+      const s=m.stops.find(p=>p.kind==='stair');
+      if(s){u=s.u;v=s.v;}
     }
     if (destId() ? !PP.DEST.inside(u,v,.4,destId()) : !entry&&!a.inF(m.lv, u, v)) { PP.ui.toast('那儿没有地面，点有颜色的地方', 1.4); return; }
     const goal={u,v,lv:m.lv,id:destId()};
@@ -4250,9 +4311,10 @@
       if (Math.abs(d) < 2.2) { ctx.save(); ctx.globalAlpha = 0.28 * k; ctx.lineWidth = R * 0.028; ['#ff5050', '#ffa040', '#ffe060', '#60d060', '#50a0ff', '#6060e0', '#a060d0'].forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(cxr, hy, R - i * ctx.lineWidth, Math.PI, 0); ctx.stroke(); }); ctx.restore(); } } } catch (e) {}
     }
     fishTick(now);
-    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { t, bob:bobNow(now), bite:nativeBite(now), lampsOff: lampMask(), open: destOpen(now), player: fp.q, work: fp.work, progress: fp.work ? U.clamp((now-fp.work.t0)/fp.work.dur,0,1) : 0 }) : F.dyn({ schoolGPU:true, gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: bobNow(now), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, bob:bobNow(now), bite:nativeBite(now), lampsOff: lampMask(), open: destOpen(now), player: fp.q, work: fp.work, progress: fp.work ? U.clamp((now-fp.work.t0)/fp.work.dur,0,1) : 0 }) : F.dyn({ schoolGPU:true, gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: bobNow(now), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    if(!destId())dm.capturePet=cast3d?.begin();
     try { const cm = fpCam(), cy0 = Math.cos(cm.yaw), sy0 = Math.sin(cm.yaw); pets3d(dm, [-sy0, cy0], [-cy0, -sy0], (o) => (o === fp.p && cm.third < 0.6) || (destId() && o !== fp.p), true); } catch (e) {}
-    dynMesh = (dm.p.length||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lo;
+    dynMesh = (dm.p.length||dm.actorBatch||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lo;
     if(fpCam().third<.6) {
       try{advanceHands(x0,y0,w,h,now);}
       catch(e){fp._vmPose=null;fp._herr=String(e.stack||e);}
@@ -4392,7 +4454,14 @@
     if (fp.under && !destId() && F.RELICS) { const got = E().relics || {}, n = F.RELICS.filter((q) => got[q.id]).length; ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = PP.FONT(fs * 0.8); const tx = `◆ 古城遗物 ${n} / ${F.RELICS.length}`, tw = ctx.measureText(tx).width + 24, bx = x0 + w - tw - 18, by = y0 + h - fs * 0.8 - 28; ctx.fillStyle = 'rgba(22,49,54,.75)'; ctx.beginPath(); ctx.roundRect(bx, by, tw, fs * 0.8 + 14, 8); ctx.fill(); ctx.fillStyle = '#d1e3d5'; ctx.fillText(tx, bx + tw / 2, by + 7); ctx.restore(); } // 遗物计数避开顶部伙伴卡，目的地不显示主岛的收集进度。
     // 小地图（右上角）+ 在哪儿
     const rm = !destId() && !fp.under && F.roomAt(fp.q.u, fp.q.v, fp.q.lv), under = PP.SCENES && PP.SCENES[underScene()] ? PP.SCENES[underScene()].name : '', where = destId() ? `${PP.DEST.N(destId())} · 传送门那头（南边那扇门推开就回浮岛）` : `${fp.under ? '古城之池' : F.NAME[fp.q.lv]} · ${fp.under ? '水下古城' : rm ? rm.nm : '外面'}${under ? ' · 飘在' + under + '上空' : ''}`;
-    if (S().fpMap !== false && !bigMap) { const ms=Math.round(U.clamp(Math.min(w,h)*.23,112,184)),mx=x0+16,my=y0+16;drawMap(ctx,mx,my,ms,ms,chartLevel(),false);miniR=[mx,my,ms,ms];const beacon=!destId()&&fp.under&&fp.beacon;const label=beacon?beacon.t:destId()?PP.DEST.N(destId()):fp.under?'水下古城':rm?rm.nm:F.NAME[fp.q.lv];mapRound(ctx,mx,my+ms+6,ms,29,10);ctx.fillStyle='rgba(250,249,240,.94)';ctx.fill();ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=mapFont(11,500);ctx.fillStyle='#6c7b5d';ctx.fillText(label,mx+11,my+ms+20);ctx.textAlign='right';ctx.font=mapFont(9);ctx.fillStyle='#a1a78e';ctx.fillText(beacon?Math.round(Math.hypot(beacon.u-fp.q.u,beacon.v-fp.q.v))+' 格':'Tab 地图',mx+ms-9,my+ms+20); }
+    if(S().fpMap!==false&&!bigMap){
+      const ms=Math.round(U.clamp(Math.min(w,h)*.23,112,184)),mx=x0+16,my=y0+16;
+      drawMap(ctx,mx,my,ms,ms,chartLevel(),false);
+      const beacon=!destId()&&fp.under&&fp.beacon;
+      const label=beacon?beacon.t:destId()?PP.DEST.N(destId()):fp.under?'水下古城':rm?rm.nm:F.NAME[fp.q.lv];
+      const hint=beacon?Math.round(Math.hypot(beacon.u-fp.q.u,beacon.v-fp.q.v))+' 格':'Tab';
+      miniR=[mx,my,ms,PP.ATLAS.badge(ctx,mx,my,ms,label,hint,!!beacon)];
+    }
     else if (!bigMap) { miniR = null; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = PP.FONT(fs * 0.85); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(where, x0 + 12, y0 + 12); }
     // 大地图
     if(bigMap){miniR=null;drawMapPanel(ctx,x0,y0,w,h);}

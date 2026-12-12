@@ -1,0 +1,152 @@
+// 不启动浏览器。用隔离新档和正式家具表检查单间、整层、开关与镜头裁切。
+// node scripts/test-castle-sections.cjs [角度数量，默认 24]
+'use strict';
+const assert=require('node:assert/strict');
+const {P,load,econ}=require('./isolated-castle.cjs')();
+load('js/coffee3d');
+const F=P.FORT,stepCount=Number(process.argv[2]||24);
+assert(Number.isInteger(stepCount)&&stepCount>0);
+const state={season:'summer',snow:false,furn:econ.layout};
+const picks=m=>{
+  const map=new Map();
+  for(let i=0;i<m.m.length;i+=3){
+    const k=m.m[i]>>5;
+    if(k)map.set(k,(map.get(k)||0)+1);
+  }
+  return map;
+};
+function finite(m){
+  for(const name of ['p','m','n','w','c'])assert(m[name].every(Number.isFinite),name+' 存在非数值');
+  assert.equal(m.p.length,m.n.length);
+  assert.equal(m.p.length,m.c.length);
+  assert.equal(m.m.length,m.w.length);
+  assert.equal(m.m.length*3,m.p.length);
+}
+const report={angles:stepCount,rooms:[],switchViews:0,cases:0,triangles:0,levels:[],levelSupports:0};
+const objects=new Map();
+const makeView=(r,k)=>{
+  const a=k*Math.PI*2/stepCount,c=Math.cos(a),s=Math.sin(a),snap=v=>Math.abs(v)<1e-7?0:v;
+  return {focus:r.id,lv:r.lv,vu:snap(c+s),vv:snap(c-s),low:.3};
+};
+// 从开关几何的中心横切实体。房内最近的墙应在半格以内，一段被截低的墙不会通过。
+function plateSupport(m,dm,pk){
+  let x=0,y=0,z=0,n=0;
+  for(let i=0;i<dm.m.length;i++)if((dm.m[i]>>5)===pk){
+    x+=dm.p[i*3];y+=dm.p[i*3+1];z+=dm.p[i*3+2];n++;
+  }
+  x/=n;y/=n;z/=n;
+  const P=m.p;
+  for(let i=0;i<P.length;i+=9){
+    let first;
+    for(let j=0;j<3;j++){
+      const a=i+j*3,b=i+((j+1)%3)*3;
+      if((P[a+2]>z)===(P[b+2]>z))continue;
+      const f=(z-P[a+2])/(P[b+2]-P[a+2]);
+      const u=P[a]+f*(P[b]-P[a]),v=P[a+1]+f*(P[b+1]-P[a+1]);
+      if(!first){first=[u,v];continue;}
+      const dx=first[0]-u,dy=first[1]-v;
+      const t=Math.min(1,Math.max(0,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy||1)));
+      if(Math.hypot(u+t*dx-x,v+t*dy-y)<.462)return true;
+    }
+  }
+  return false;
+}
+for(const [index,r] of F.ROOMS.entries()){
+  const record={id:r.id,min:Infinity,max:0,switch:0,invalid:0};
+  const pks=new Set(F.FIX.filter(q=>q.room===r.id).map(q=>q.id));
+  if(r.hut)pks.add(110+Number(r.id.slice(3)));
+  const furnishings=econ.layout.map((item,i)=>item.room===r.id?256+i:0).filter(Boolean);
+  for(const k of furnishings)pks.add(k);
+  const z=F.Z[r.lv],start=performance.now();
+  for(let k=0;k<stepCount;k++){
+    const cut=makeView(r,k);
+    const opts={...state,focus:r.id,cut,finishes:{[r.id]:Object.keys(F.finishes)[k%5]}};
+    const m=F.build(opts),id=r.id+' '+k;
+    const dm=F.dyn({cut,t:k,cooking:true,lights:F.ROOMS.map(()=>k%2)});
+    const outside=F.fixtureMesh(cut,r.id,{});
+    assert.equal(outside.p.length,0,id+' 外墙灯、花冠留在室内');
+    const dynamic=picks(dm);
+    if(dynamic.has(F.SW_PK+index)){
+      assert(plateSupport(m,dm,F.SW_PK+index),id+' 开关悬空');
+      record.switch++;
+    }
+    for(const pk of dynamic.keys())assert.equal(pk,F.SW_PK+index,id+' 其它房间开关');
+    for(const geo of [m,dm]){
+      finite(geo);
+      for(let j=0;j<geo.p.length;j+=3){
+        const x=geo.p[j],y=geo.p[j+1],h=geo.p[j+2];
+        if(h<z-1.00001 || h>z+F.roomH(r)+.45 || !F.inRoom(r,x,y,-.62)){
+          throw Error(id+' 单间边界外 '+[x,y,h]+' 编号 '+(geo.m[j/3]>>5));
+        }
+        if(j%9===0&&Math.hypot(geo.n[j],geo.n[j+1],geo.n[j+2])<.2)record.invalid++;
+      }
+    }
+    const owned=picks(m);
+    for(const pk of owned.keys())assert(pks.has(pk),id+' 其它物件 '+pk);
+    for(const pk of pks)assert(owned.has(pk),id+' 物件缺失 '+pk);
+    for(const [pk,n] of owned)if(pk>=140&&pk<=167){
+      if(!objects.has(pk))objects.set(pk,n);
+      assert.equal(n,objects.get(pk),id+' 固定物件被截 '+pk);
+    }
+    if(k===0&&furnishings.length){
+      const skip=furnishings[0]-256,skipScene=F.build({...opts,skip});
+      assert.equal(owned.get(furnishings[0]),(m.p.length-skipScene.p.length)/9,id+' 拖动后应只移除当前物件');
+      assert(!picks(skipScene).has(furnishings[0]),id+' 拖动时原位有残影');
+    }
+    const n=m.p.length/9;
+    record.min=Math.min(record.min,n);record.max=Math.max(record.max,n);
+    report.triangles+=n;report.cases++;
+  }
+  record.ms=Math.round(performance.now()-start);
+  assert.equal(record.invalid,0,r.nm+' 退化三角面');
+  // 正好沿墙望去的两个切线角都会保留侧墙。
+  if(stepCount===24)assert(record.switch===12||record.switch===13,r.nm+' 开关应随所在墙面显隐');
+  report.switchViews+=record.switch;
+  report.rooms.push(record);
+}
+// 灯光中心必须落在开关控制的灯罩里。玻璃温室没有吊灯，留给实际天光。
+const lamps=F.lightBoxes(),glow=P.g3.MAT.glow;
+const lampSkin=(mesh,q)=>mesh.m.some((material,i)=>{
+  if((material&31)!==glow)return false;
+  const j=i*3;
+  return Math.abs(mesh.p[j+2]-q.lampZ)<.47 && Math.hypot(mesh.p[j]-q.a[0],mesh.p[j+1]-q.a[1])<.9;
+});
+const lit=F.dyn({t:1,under:true,lights:lamps.map(()=>1)}),unlit=F.dyn({t:1,under:true,lights:lamps.map(()=>0)});
+report.ceilingLamps=0;
+for(const q of lamps){
+  const r=F.RM[q.id];
+  if(r.glass){assert.equal(q.lampZ,undefined);continue;}
+  assert(q.lampZ>F.Z[r.lv]+7.8 && q.lampZ<F.Z[r.lv]+F.roomH(r),r.nm+' 灯光高度');
+  assert(lampSkin(lit,q)&&!lampSkin(unlit,q),r.nm+' 灯罩发光与开关状态不一致');
+  report.ceilingLamps++;
+}
+// 隔开古城和生态，测量城堡本体。全岛完整路径另用 test-navigation.cjs 实跑。
+P.CITY.build=()=>{};
+const levels=[1,2,3].flatMap(lv=>[[1,1],[-1,1],[-1,-1],[1,-1]].map(([vu,vv])=>({lv,vu,vv,low:2.2})));
+for(const cut of [...levels,null]){
+  const lv=cut?.lv??null;
+  const t=performance.now(),m=F.build({...state,cut}),staticIds=picks(m);
+  const ms=Math.round(performance.now()-t);
+  finite(m);
+  const fixtures=picks(F.fixtureMesh(cut,null,{}));
+  for(const [pk,n] of objects)if(!cut || F.FIX.find(q=>q.id===pk).lv<=lv){
+    assert.equal(staticIds.get(pk),n,'整装清门洞时切掉了固有物件 '+[lv,pk]);
+  }
+  for(const q of Object.values(F.outdoorFixtures)){
+    assert.equal(fixtures.has(q.id),staticIds.has(q.id),'灯罩与灯芯、花箱与花冠应同时可见 '+[lv,q.id]);
+    if(!cut)assert(staticIds.has(q.id),'缺乏室外互动 '+q.id);
+  }
+  const dm=F.dyn({cut,t:1,under:true,lights:lamps.map(()=>1)}),dyn=picks(dm);
+  finite(dm);
+  for(const [i,r] of F.ROOMS.entries()){
+    const pk=F.SW_PK+i;
+    if(!cut||r.lv<lv)assert(dyn.has(pk),r.nm+' 下层开关缺失');
+    if(cut&&r.lv>lv)assert(!dyn.has(pk),r.nm+' 高层开关未剖去');
+    if(!dyn.has(pk)||r.noShell)continue; // 此处的整装统计不包含古城提供的温室外壳
+    assert(plateSupport(m,dm,pk),'整层开关缺少依托 '+[lv,r.id,cut?.vu,cut?.vv]);
+    report.levelSupports++;
+  }
+  report.levels.push({lv,vu:cut?.vu,vv:cut?.vv,triangles:m.p.length/9,fixtures:fixtures.size,ms});
+}
+report.objects=Object.fromEntries(objects);
+console.log(JSON.stringify({passed:true,...report},null,2));

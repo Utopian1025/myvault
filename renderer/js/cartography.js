@@ -11,14 +11,17 @@
   const oval=(g,x,y,w,h,c,rot=0)=>{g.beginPath();g.ellipse(x,y,w,h,rot,0,tau);g.fillStyle=c;g.fill();};
   const rect=(g,x,y,w,h,c,r=0)=>{g.fillStyle=c;if(r){g.beginPath();g.roundRect(x,y,w,h,r);g.fill();}else g.fillRect(x,y,w,h);};
   const paper=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+  const coasts=new Map();
   function coast(id,pad=0) {
+    const key=id+'@'+pad;
+    if(coasts.has(key))return coasts.get(key);
     const p=new Path2D();
     for(let i=0;i<256;i++){
       const a=i*tau/256, r=D.coastRadius(a,id)+pad;
       const x=24+Math.cos(a)*r,y=24+Math.sin(a)*r;
       i?p.lineTo(x,y):p.moveTo(x,y);
     }
-    p.closePath();return p;
+    p.closePath();coasts.set(key,p);return p;
   }
   // 按每一格真实的对角线，找到等高线和三角面的交点，避免方格轮廓。
   function section(path,t,x,y,a,b,c,second){
@@ -127,7 +130,7 @@
     // 路径随实际路面中心线，不把未验证的直线画成可走的小径。
     if(id==='metro')quays(g,D.local(id));
     if(id==='brook')creek(g,D.local(id));
-    const route=D.local(id)?D.roads(id):[...D.roads(id),[30,30]];
+    const end=D.landmark(id),route=D.local(id)?D.roads(id):[...D.roads(id),[end.u,end.v+2]];
     if(id!=='metro')for(const [w,col] of [[1.65,'#a7835480'],[1.41,'#f2dbac'],[.93,'#f5e8c4']])line(g,route,col,w);
     if(!D.local(id)){g.setLineDash([.234,.503]);line(g,route,'#be9552',.102);g.setLineDash([]);}
     g.strokeStyle='#fff8d485';g.lineWidth=.724;g.stroke(land);
@@ -402,66 +405,25 @@
       dot(g,x+r*.769,y-r*.676,r*.376,'#fff2cb');dot(g,x+r*.769,y-r*.676,r*.278,'#ffb12c');
     }
   }
-  function scene(g,id,X,Y,s,big,mask){
-    const b=D.B[id];
+  function scene(g,id,X,Y,s,big,mask,baked=false){
     const local=D.local(id);
-    if(local){
-      if(id==='metro'){
-        for(const [i,p]of local.sites.entries()){
-          const x=X(p.u),y=Y(p.v),w=big?Math.max(21,Math.min(47,6*s)):5.44;
-          if(big){
-            const px=Math.max(9,Math.min(12,s*1.57));
-            g.save();g.font='600 '+px+'px "Microsoft YaHei", sans-serif';g.textAlign='center';g.textBaseline='middle';
-            const ww=Math.max(w,g.measureText(p.nm).width+10);
-            rect(g,x-ww/2,y-px*.85,ww,px*1.7,'#fff9e8',4);
-            rect(g,x-ww/2+1,y-px*.85+1,ww-2,px*1.7-2,district[i],3);
-            g.fillStyle='#fffcea';g.fillText(p.nm,x,y+.8);
-            g.restore();
-          }else{dot(g,x,y,3.71,'#fff9db');dot(g,x,y,2.86,district[i]);}
-        }
-        if(big)for(const p of local.people()){
-          const x=X(p.u),y=Y(p.v);
-          dot(g,x,y,4.6,'#fdf2da');dot(g,x,y,3.53,'#a96332');
-        }
-      }
-      for(const p of local.spots){
-        const x=X(p.u),y=Y(p.v);
-        dot(g,x,y,big?8.9:3.85,'#fff8de');dot(g,x,y,big?7.76:2.87,'#2f7583');
-        if(big){oval(g,x-.8,y,3.88,2.3,'#f7e9c7');fill(g,[[x+2,y],[x+5,y-2.88],[x+5,y+2.88]],'#f7e9c7');dot(g,x-2.74,y-.48,.71,'#246171');}
-      }
+    if(big&&id==='metro')for(const p of local.people()){
+      const x=X(p.u),y=Y(p.v);
+      dot(g,x,y,4.6,'#fdf2da');dot(g,x,y,3.53,'#a96332');
     }
-    for(const [x,y,sp] of D.trees(id))tree(g,X(x),Y(y),sp,s,id,big,x+.87*y);
-    for(const [i,[x,y]] of D.lamps(id).entries()){
-      const px=X(x),py=Y(y),r=big?3.34:1.248;
-      dot(g,px,py,r+.65,'#6f5a38');dot(g,px,py,r-.26,mask&(1<<i)?'#9e947d':'#ffdc77');
-      if(big)dot(g,px-.3,py-.5,1.67,mask&(1<<i)?'#756c54':'#fffae5');
+    if(!baked)for(const [x,y,sp]of D.trees(id))tree(g,X(x),Y(y),sp,s,id,big,x+.87*y);
+    for(const [i,[x,y]]of D.lamps(id).entries()){
+      const px=X(x),py=Y(y),off=!!(mask&(1<<i));
+      if(big)PP.ATLAS.medallion(g,'lamp',px,py,7.5,null,off);
+      else{dot(g,px,py,2.1,'#6f5a38');dot(g,px,py,1.53,off?'#9e947d':'#ffef8a');}
     }
-    if(b.country){
-      landmark(g,id,X(D.landmark(id).u),Y(D.landmark(id).v),s,big);
+    if(D.B[id].country){
+      if(!baked)landmark(g,id,X(D.landmark(id).u),Y(D.landmark(id).v),s,big);
       for(const site of PP.COUNTRY.sites(id))station(g,site,X(site.u),Y(site.v),s,big);
     }
     for(const a of D.wildPositions(id)){
-      const x=X(a.u),y=Y(a.v),r=big?7.8:2.71;
-      dot(g,x+.45,y+.78,r+1.66,'#6255394a');dot(g,x,y,r+1.36,'#fff9db');dot(g,x,y,r,'#567b74');
-      if(big){
-        oval(g,x,y+1.89,3.33,2.79,'#fff4d4');
-        for(let i=-1;i<=1;i++)oval(g,x+i*3.62,y-3.53+Math.abs(i)*1.31,1.36,1.74,'#fff4d4',i*.414);
-      }
+      PP.ATLAS.medallion(g,'animal',X(a.u),Y(a.v),big?11.4:5.33,big?portrait(a):null);
     }
-  }
-  function compass(g,x,y,full,night){
-    const fg=night?'#b5ebdc':'#366d66',accent=night?'#ffc879':'#c07542';
-    g.save();g.translate(x,y);g.scale(full?1:.68,full?1:.68);
-    if(full){
-      g.beginPath();g.arc(0,0,14,0,tau);g.lineWidth=.858;g.strokeStyle=fg+'92';g.stroke();
-      for(let i=0;i<8;i++){
-        const a=i*tau/8;
-        line(g,[[11.7*Math.sin(a),11.7*Math.cos(a)],[15.9*Math.sin(a),15.9*Math.cos(a)]],fg,.818);
-      }
-    }
-    fill(g,[[0,-13],[-4.7,0],[0,2]],accent);fill(g,[[0,-13],[4.7,0],[0,2]],'#ecb466');
-    fill(g,[[0,13],[-4.7,0],[0,2]],fg);fill(g,[[0,13],[4.7,0],[0,2]],'#77a097');
-    dot(g,0,1.12,1.764,'#fff5cb');label(g,0,-22.4,'N',12,fg);g.restore();
   }
   const portraits=new Map();
   function portrait(a){
@@ -480,34 +442,5 @@
     S.blit(c.getContext('2d'),buf,(buf.tx||0)-l,(buf.ty||0)-top,buf.res||1);
     portraits.set(key,c);return c;
   }
-  // 在大地图右侧留白处放本地动物小图志。缩放和窄屏时保留地图爪印点击。
-  function residents(g,m,id,fp){
-    const r=m.r, guests=D.wildPositions(id);
-    if(!guests.length || r.w-r.h<300||r.h<guests.length*49+122||m.z!==1)return;
-    const px=r.x+r.w-145,py=r.y+65,h=guests.length*49+58;
-    g.save();g.textAlign='left';g.textBaseline='middle';
-    rect(g,px,py+2,132,h,'#264e5227',15);rect(g,px,py,132,h,'#fffcedef',15);
-    g.fillStyle='#456854';g.font='600 12px "Microsoft YaHei",sans-serif';
-    g.fillText(id==='pasture'?'牧场伙伴':'岛上动物',px+13,py+19);
-    for(const [j,a] of guests.entries()){
-      const x=px+7,y=py+35+j*49,img=portrait(a);
-      const t=PP.SPECIES[a.species]?.name||'小动物',hover=fp.mx!=null&&fp.my!=null&&fp.mx>x&&fp.mx<x+118&&fp.my>y&&fp.my<y+45;
-      const distance=Math.round(Math.hypot(a.u-fp.q.u,a.v-fp.q.v));
-      rect(g,x,y,118,45,hover?'#d1e7d8':'#eaf1e2',9);
-      if(img){
-        const ratio=Math.min(35/img.width,34/img.height);
-        g.imageSmoothingEnabled=false;
-        g.drawImage(img,Math.round(x+23-img.width*ratio/2),Math.round(y+23-img.height*ratio/2),Math.round(img.width*ratio),Math.round(img.height*ratio));
-      }
-      g.textAlign='left';g.fillStyle='#375f50';g.font='600 12px "Microsoft YaHei",sans-serif';
-      g.fillText(t,x+46,y+15,65);g.font='11px "Microsoft YaHei",sans-serif';g.fillStyle='#607b67';
-      g.fillText(hover?'走近看看':distance+' 格',x+46,y+31,59);
-      g.fillText('›',x+107,y+28);
-      m.links.push({x,y,w:118,h:45,p:{t,animal:a.pk,u:a.u,v:a.v}});
-    }
-    g.textAlign='center';g.font='10px "Microsoft YaHei",sans-serif';g.fillStyle='#77875e';
-    g.fillText('点选后走到附近',px+66,py+h-13);
-    g.restore();
-  }
-  PP.CHART={plate,scene,compass,icon,tree,landmark,coast,residents,portrait};
+  PP.CHART={plate,scene,icon,tree,landmark,coast,portrait};
 })();

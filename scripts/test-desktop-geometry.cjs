@@ -23,7 +23,7 @@ function run() {
   const { PP, G, env, getWorld } = models();
   const result = [], interiors = [], errors = [], keepsakes=new Set();
   const oldError = console.error;
-  console.error = (...parts) => errors.push(parts.join(' '));
+  console.error = (...parts) => { errors.push(parts.join(' '));oldError(...parts); };
   const checkWorld = (W, id, L) => {
     assert.equal(W.scene, id);
     const mesh = W.mesh;

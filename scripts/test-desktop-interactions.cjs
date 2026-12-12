@@ -1,6 +1,6 @@
 // 使用真实鼠标经过 interact.js，验证桌面风景中的门、垂钓与离场。
 // 仅冻结主循环，测试自行推进 update/render 与等待时钟。模拟档不读玩家数据。
-// node scripts/test-desktop-interactions.cjs ../Desktopia-evidence/B8desk-actions [--homes] [--water] [--stress] [--touch] [--resident]
+// node scripts/test-desktop-interactions.cjs ../Desktopia-evidence/B8desk-actions [--homes] [--water] [--stress] [--touch] [--resident] [--edge] [--allParts] [--plant]
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {runPlaytest}=require('./playtest-browser.cjs');
 const args=process.argv.slice(2),flags=args.filter(v=>v.startsWith('--'));
@@ -118,7 +118,7 @@ async function play(page){
     };
     return P.WORLD.map(([id])=>id);
   });
-  const report={waters:[],homes:[],stress:[],doors:[],touches:[]};
+  const report={waters:[],homes:[],stress:[],edge:[],doors:[],touches:[]};
   const status=()=>evaluate(()=>qDesk.status());
   const draw=()=>evaluate(()=>PP.debug.render());
   const tick=(n=1)=>evaluate(n=>qDesk.tick(n),n);
@@ -156,7 +156,7 @@ async function play(page){
     assert(sp?parts.length===4:parts.length>0,id+' '+sp+' 没有可互动摆件');
     const seen=new Set();
     for(const h of parts){
-      if(seen.has(h.action))continue;seen.add(h.action);
+      if(!only('allParts')&&seen.has(h.action))continue;seen.add(h.action);
       if(one&&h.action!=='treasure')continue;
       console.error('实点摆件',id,sp,h.action,h.tip);
       const before=await status();
@@ -184,7 +184,7 @@ async function play(page){
           return {x,y:p.y,track};
         },h.action);
         await page.mouse.move(17,17);await tick(4);
-        await photo('touch-'+(sp||id)+'-'+h.action);
+        await photo('touch-'+(sp||id)+'-'+h.action+(!sp&&only('allParts')?'-'+h.i:''));
       }
       report.touches.push(record);
     }
@@ -317,6 +317,71 @@ async function play(page){
         assert(await evaluate(sp=>PP.G.pets.find(p=>p.d.id==='qa-home-'+sp)?.sleeping,sp),'睡眠被意外打断 '+sp);
         await click('leave');await page.mouse.move(22,22);await tick(21);
         assert(!await evaluate(()=>PP.G.pets.some(p=>p.action==='deskVisit')),'离开后仍在屋里走动');
+      }
+    }
+    if(flags.includes('--plant')){
+      for(const id of ['forest','lake','savanna','jungle','desert','mountain']){
+        console.error('试放荷叶',id);
+        await place(id);
+        const pt=await evaluate(()=>qDesk.aim('water'));
+        await evaluate(()=>PP.scene.edit(true));
+        await button('.editbar [data-a="clear"]');await tick(1);
+        await button('.editbar [data-k="lily"]');
+        await page.mouse.click(...pt);await tick(1);
+        await button('.editbar [data-k="lily"]');
+        const locate=()=>evaluate(()=>{
+          const {g,L}=PP.scene.layout(),b=L.boxes[0],V=L.v;
+          if(!b||L.boxes.length!==1)throw Error('未显示荷叶');
+          const x=(b.x0+b.x1)*g.u*.5,y=g.y0+(b.y0+b.y1-1)*g.u*.5;
+          const px=Math.floor((x-V.cx0)/V.p),py=Math.floor((y-g.y0)/V.p);
+          if(!V.waterAt(px,py))throw Error('荷叶没有落在水面上');
+          return [x,y,PP.G.save.settings.decor[PP.scene.view()][0].x];
+        });
+        const a=await locate();
+        await page.mouse.move(...a.slice(0,2));await page.mouse.down();
+        await page.mouse.move(a[0]+(a[2]>.5?-86:86),a[1]+12,{steps:4});await page.mouse.up();await tick(1);
+        const b=await locate();assert.notEqual(a[2],b[2],'荷叶没有随拖动更新');
+        await button('.editbar [data-a="done"]');await tick(1);
+        assert(!await evaluate(([x,y])=>!!PP.scene.waterAt(x,y),b),'荷叶上误触垂钓');
+        await photo('plant-'+id);
+        report.plants??=[];report.plants.push({id,pt,a,b});
+        await evaluate(()=>PP.scene.edit(true));
+        await page.mouse.click(b[0],b[1],{button:'right'});await tick(1);
+        assert.equal(await evaluate(()=>PP.scene.layout().L.boxes.length),0,'未移除荷叶');
+        await button('.editbar [data-a="done"]');
+      }
+    }
+    if(only('edge')){
+      for(const [id,season,w,h,z] of [
+        ['forest','winter',1200,800,1.35],['lake','winter',1200,800,.74],['beach','winter',1200,800,1.66],
+        ['sea','summer',376,460,2.2],['mountain','winter',376,460,2.2],['snow','winter',376,460,.78],
+        ['savanna','spring',620,640,1.74],['jungle','autumn',1080,690,.72]
+      ]){
+        console.error('小画面与结冰点',id,season,w,h,z);
+        await page.setViewportSize({width:w,height:h});
+        await evaluate(({id,season,z})=>{
+          const {G,env,scene}=PP;
+          G.save.settings.seasonFix=season;G.save.settings.sceneZ=z;
+          env.get();scene.invalidate();qDesk.place(id);qDesk.tick(5);
+        },{id,season,z});
+        await page.mouse.move(26,22);
+        const a=await status(),pt=await click('water');
+        assert((await status()).pick,id+' 找不到选饵框');
+        assert(await evaluate(()=>{const p=document.querySelector('.tidepick[data-desk]');return [...document.querySelectorAll('.toast')].every(t=>Number(getComputedStyle(t).zIndex)<Number(getComputedStyle(p).zIndex));}),'小画面选饵框被提示挡住');
+        await photo('edge-'+id+'-pick',true);
+        await choose();
+        const walk=await evaluate(()=>qDesk.walk());
+        const bite=await evaluate(()=>qDesk.fish());
+        await photo('edge-'+id+'-bite',true);
+        await click('water');await tick(2);
+        const b=await status();
+        assert(!b.ph&&!b.pick&&b.bait===a.bait-1&&b.dex===a.dex+1,id+' 小画面收竿异常 '+JSON.stringify({a,b}));
+        const area=await evaluate(()=>{
+          const card=document.querySelector('.fishcard[data-desk]'),r=card?.getBoundingClientRect();
+          if(!r||r.top<0||r.left<0||r.right>PP.G.W||r.bottom>PP.G.H||getComputedStyle(card).pointerEvents!=='none')throw Error('窄屏渔获卡越界或挡住鼠标');
+          return {left:r.left,top:r.top,width:r.width,height:r.height};
+        });
+        report.edge.push({id,season,w,h,z,pt,area,walk,stages:bite.stages});
       }
     }
     if(!ids&&only('water'))assert.equal(report.waters.length,12);

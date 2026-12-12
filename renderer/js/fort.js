@@ -440,7 +440,7 @@
         for (let k = 0; k <= n; k++) { const c = s1 + k * wd; B(Math.max(s1, c - 0.07), Math.min(e1, c + 0.07), z + 0.55, z + 3.05, 0.07, stile, 0); }
         for (let k = 0; k < n; k++) { const a = s1 + k * wd + 0.32, b = s1 + (k + 1) * wd - 0.32; if (b - a < 0.3) continue; B(a, b, z + 0.95, z + 1.02, 0.06, stile, 0); B(a, b, z + 2.58, z + 2.65, 0.06, stile, 0); B(a, a + 0.07, z + 0.95, z + 2.65, 0.06, stile, 0); B(b - 0.07, b, z + 0.95, z + 2.65, 0.06, stile, 0); } } }
     if (full) for (const [s0, e0] of minus(lo, hi, holes.filter((hh) => hh[3] > top - z - 0.5).map((hh) => [hh[0] - 0.1, hh[1] + 0.1]))) B(s0, e0, top - 0.42, top, 0.22, shade(r.in, 0.9), 0); // 顶角线遇到比墙还高的门（小隔间的门）就断开，不横穿门洞
-    if (top > z + 9.5) for (const hh of holes) if (hh[2] > 1) { const col = CURT[r.id] || '#8a7a6a', zb = z + hh[2] - 0.7, zt = z + hh[3] + 0.3;
+    if (!r.hut && top > z + 9.5) for (const hh of holes) if (hh[2] > 1) { const col = CURT[r.id] || '#8a7a6a', zb = z + hh[2] - 0.7, zt = z + hh[3] + 0.3;
       B(hh[0] - 0.95, hh[0] - 0.35, zb, zt, 0.16, col, M.cloth); B(hh[1] + 0.35, hh[1] + 0.95, zb, zt, 0.16, col, M.cloth); B(hh[0] - 1.1, hh[1] + 1.1, zt + 0.05, zt + 0.2, 0.22, '#5a4030', M.metal); }
     if (ART_ROOMS.has(r.id) && top > z + 8.2) { const free = minus(lo + 0.5, hi - 0.5, holes.map((hh) => [hh[0] - 1.2, hh[1] + 1.2])).sort((p0, q0) => (q0[1] - q0[0]) - (p0[1] - p0[0]))[0];
       if (free && free[1] - free[0] > 2.8) { const c = (free[0] + free[1]) / 2, w = Math.min(1.5, (free[1] - free[0]) / 2 - 0.4), A = ARTS[Math.abs(Math.round(at * 7 + c * 3)) % ARTS.length];
@@ -482,19 +482,57 @@
   function rectRoom(m, r, cut, o) {
     const fr = r.rot ? r : null, fac = (nu, nv) => facing(cut, ...rotN(fr, nu, nv));
     const z = Z[r.lv], [u0, v0, u1, v1] = r.r, cutHere = cut && cut.lv === r.lv, h = roomH(r);
+    const detail=o.focus===r.id,pal=roomPalette(r,o);
+    const interior=pal[1]||r.in,panel=pal[1]?pal[2]:roomColor(r);
     m.pk(0);
     // 凸窗地板与主屋在门内相接，压低板面消除两个水平面的深度争用。
-    m.box(u0 - WT / 2, v0 - WT / 2, z - 1, u1 + WT / 2, v1 + WT / 2, z - (r.hut ? .015 : 0), r.fl, r.fm, r.fl, r.fm);
+    const x0=u0-WT/2,x1=u1+WT/2,y0=v0-WT/2,y1=v1+WT/2;
+    const outline=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]],base=z-(detail?0:.015);
+    layFloor(m,r,base,outline,pal);
+    if(detail)cutRim(m,r,z,pal);
+    else{
+      m.quad(...outline.map(p=>[...p,z-1]),HOME.dark,M.plank);
+      for(let i=0;i<4;i++){
+        const a=outline[i],b=outline[(i+1)%4];
+        m.quad([...a,z-1],[...b,z-1],[...b,base],[...a,base],HOME.wood,M.plank);
+      }
+    }
     for (const [ax, at, a0, a1, nu, nv] of [['v', v0, u0, u1, 0, -1], ['v', v1, u0, u1, 0, 1], ['u', u0, v0, v1, -1, 0], ['u', u1, v0, v1, 1, 0]]) {
       const sg = ax === 'v' ? nv : nu, ext = r.hut && ax === 'u' && at === u0 ? [] /* 小隔间正面那堵墙在大房间里：不是外墙，不画外墙装饰 */ : exteriorParts(r, ax, at, a0, a1), doors = sideHoles(r.lv, ax, at, a0, a1, fr).map(([s, e]) => [s, e, 0, DOOR_H]);
       const wins = r.glass ? [] : ext.flatMap(([s, e]) => windowsOn(r, ax, at, s, e, doors)), holes = doors.concat(wins);
       const back = !fac(nu, nv), lowZ = z + LOW(cut), fullZ = z + h;
+      if(detail&&!back)continue;
       if (r.glass) { glassWall(m, ax, at, a0, a1, z, cutHere && !back ? lowZ : z + h, doors); continue; }
-      const allExt = ext.length === 1 && ext[0][0] <= a0 + 0.01 && ext[0][1] >= a1 - 0.01;
-      const topIn = cutHere && !(allExt && back) ? lowZ : fullZ;
-      wallPiece(m, ax, at, a0 - (ax === 'v' ? WT / 2 : 0), a1 + (ax === 'v' ? WT / 2 : 0), z, topIn, -sg, r.in, r.im, holes);
-      for (const [s, e] of ext) { const top = cutHere && !back ? lowZ : fullZ; wallPiece(m, ax, at, s - (ax === 'v' ? WT / 2 : 0), e + (ax === 'v' ? WT / 2 : 0), z, top, sg, r.out, r.om, holes); if (top === fullZ) facade(m, r, ax, at, s, e, sg, z, wins, doors, o); }
-      for (const hh of holes) { if (cutHere && z + hh[3] > topIn) continue; if (r.hut && hh[2]) m.pk(110 + HUTS.indexOf(r)); frame(m, ax, at, hh, z, hh[2] === 0, r); if (r.hut && hh[2]) m.pk(0); }
+      const topIn = cutHere && !back ? lowZ : fullZ;
+      wallPiece(m, ax, at, a0 - (ax === 'v' ? WT / 2 : 0), a1 + (ax === 'v' ? WT / 2 : 0), z, topIn, -sg, interior, r.im, holes);
+      for (const [s, e] of ext) {
+        wallPiece(m, ax, at, s - (ax === 'v' ? WT / 2 : 0), e + (ax === 'v' ? WT / 2 : 0), z, topIn, sg, r.out, r.om, holes);
+        if (!detail && topIn===fullZ) facade(m, r, ax, at, s, e, sg, z, wins, doors, o);
+      }
+      const pt=(t,h,d)=>ax==='v'?[t,at+sg*d,z+h]:[at+sg*d,t,z+h];
+      if(cutHere){
+        const Y=topIn-z;
+        m.quad(pt(a0,Y+.018,-.268),pt(a1,Y+.018,-.268),pt(a1,Y+.018,.266),pt(a0,Y+.018,.266),HOME.honey,M.flat);
+        if(back) for(const t of [a0,a1]){
+          const x=t===a0?t+.125:t-.125;
+          m.quad(pt(t,0,-.292),pt(x,0,-.292),pt(x,h,-.292),pt(t,h,-.292),HOME.wood,M.plank);
+        }
+      }
+      for (const hh of holes) {
+        if (cutHere && z + hh[3] > topIn) continue;
+        const [s,e,zb,zt]=hh,mid=(s+e)/2,half=(e-s)/2;
+        if (r.hut && zb) m.pk(110 + HUTS.indexOf(r));
+        frame(m,ax,at,hh,z,zb===0,r);
+        if(detail && !zb)insetDoor(m,(x,h,d)=>pt(mid+x*half,h,-d),e-s,pal,panel);
+        if(r.hut && zb) {
+          for(const side of [-1,1]){
+            const p=(t,h,d)=>pt(mid+side*(half+.414)*t,h,d);
+            if(detail)windowView(m,(t,h,d)=>pt(mid+side*half*t,h,d),1,zb,zt,Math.floor(mid));
+            linenTie(m,p,zb,zt+.223,panel);
+          }
+          m.pk(0);
+        }
+      }
       interiorTrim(m, r, ax, at, a0, a1, sg, holes, z, topIn, topIn === fullZ);
       if (!cutHere || back) for (const hh of wins) if (r.shut && (Math.round(hh[0] * 7) % 2)) shutters(m, ax, at + sg * (WT / 2 + 0.02), hh, z, sg, r.shut);
     }
@@ -503,7 +541,9 @@
       for (let k = 1; k <= n; k++) { const c = (alongU ? v0 : u0) + (L * k) / (n + 1); if (alongU) m.box(u0 + WT / 2, c - 0.22, z + h - 0.75, u1 - WT / 2, c + 0.22, z + h - 0.03, bw, M.plank); else m.box(c - 0.22, v0 + WT / 2, z + h - 0.75, c + 0.22, v1 - WT / 2, z + h - 0.03, bw, M.plank); } }
     if (!cutHere && COZY[r.id]) cozy(m, r, z, h, o);
     if (r.hut) for (const v of [v0, v1]) {
-      const top=z+(cutHere ? LOW(cut) : h);
+      const tall=!cutHere || !fac(1,0) || !fac(0,v===v0?-1:1);
+      if(detail&&!tall)continue;
+      const top=z+(tall ? h : LOW(cut));
       m.box(u1-.29,v-.31,z,u1+.31,v+.31,top,'#75482f',M.plank);
       for (const t of [z+.24,top-.34]) {
         m.box(u1-.33,v-.34,t,u1+.34,v+.34,t+.22,'#523a32',M.metal);
@@ -525,6 +565,104 @@
   // 栗木的深浅两侧、磨亮的铜与铜绿。叶扣从门楣一路用到灯座、楼梯和拉手。
   const HOME = { dark:'#55372d', wood:'#906049', honey:'#bb8453', copper:'#ca9552',
     edge:'#edc27e', green:'#4f8178', oxide:'#375f60', clay:'#ba6955', ivory:'#f0dfbe', lamp:'#ffdfa2' };
+  const roomColors={
+    hall:'#567c74',living:'#63877a',library:'#53717c',bedroom:'#a35d5a',
+    kitchen:'#477776',dining:'#628274',attic:'#65798b',laundry:'#50888b',
+    workshop:'#47747a',store:'#996346',shed:'#9b603b',cockpit:'#3b6b78',
+    bath:'#4c8184',green:'#568573'
+  };
+  const roomColor=r=>roomColors[r.parent||r.id]||HOME.green;
+  const roomPalette=(r,o)=>finishes[o.finishes?.[r.id]] || finishes.original;
+  // 在已有地面多边形上分板。不同圆屋保持共弦，凸窗沿自己的轴线铺，不叠第二个实心地板。
+  function cropFloor(poly,distance) {
+    const out=[];
+    for(let j=0;j<poly.length;j++){
+      const a=poly[j],b=poly[(j+1)%poly.length],h=distance(a),k=distance(b);
+      if(h<=0)out.push(a);
+      if(h*k<0){
+        const t=h/(h-k);
+        out.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+      }
+    }
+    return out;
+  }
+  function layFloor(m,r,z,outline,pal) {
+    const [cx,cy]=r.c||ctr(r),wood=r.fm===M.plank,stone=r.fm===M.stone;
+    const angle=(r.deg||0)*D2R+(wood?0:Math.PI/4);
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const floor=outline.map(([x,y])=>[(x-cx)*c+(y-cy)*s,(y-cy)*c-(x-cx)*s]);
+    const P=([x,y])=>[cx+c*x-s*y,cy+s*x+c*y,z];
+    const range=(path,axis)=>path.reduce(([a,b],p)=>[Math.min(a,p[axis]),Math.max(b,p[axis])],[Infinity,-Infinity]);
+    const cut=(p,i,a,b)=>cropFloor(cropFloor(p,v=>a-v[i]),v=>v[i]-b);
+    const paint=(patch,color,k=1,mt=M.flat)=>{
+      if(patch.length<3)return;
+      const [a,...others]=patch.map(P),up=[0,0,1];
+      for(let j=1;j<others.length;j++){
+        const b=others[j-1],d=others[j];
+        if(Math.abs((b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]))<1e-9)continue;
+        if(k===1)m.tri(a,b,d,color,mt);
+        else m.triN(a,b,d,up,up,up,shade(color,k),color,color,mt);
+      }
+    };
+    const color=pal[3]||r.fl, seam=shade(color,wood?.719:.756);
+    const w=r.hut ? .478 : wood ? .594 : stone ? 1.175 : .803,len=wood ? 3.278 : w;
+    const [low,high]=range(floor,1),grout=wood?.017:.023;
+    for(let j=Math.floor(low/w);j*w<high;j++){
+      const y=j*w,row=cut(floor,1,y+grout,y+w);
+      paint(cut(floor,1,y,y+grout),seam);
+      if(row.length<3)continue;
+      const [left,right]=range(row,0), shift=wood?len*(.25*(j%4)+.06*H(j,37)):0;
+      for(let i=Math.floor((left-shift)/len);i*len+shift<right;i++){
+        const x=i*len+shift, cell=cut(row,0,x+grout,x+len);
+        paint(cut(row,0,x,x+grout),seam);
+        const k=H(i+23,j+47), tint=shade(color,wood?.922+k*.148:.953+k*.07);
+        if(wood){
+          // 沿板长留一道磨亮的薄边和两层木色过渡。远看仍读得出每块板的方向。
+          const y0=y+grout+.029;
+          paint(cut(cell,1,y,y0),shade(tint,1.08));
+          paint(cut(cell,1,y0,y+w),tint,.925);
+        }else{
+          paint(cell,tint,.934);
+          if(!stone && (i-j)%3===0 && cell.length===4 && cell.every(p=>p[0]>x+.001)){
+            const a=x+.5*w,b=y+.5*w,sz=.096;
+            if(cell.some(p=>Math.abs(p[0]-a)<sz||Math.abs(p[1]-b)<sz))continue;
+            // 瓷砖细节压在砖心，留出所有拼缝和浴缸脚边。
+            const pt=(dx,dy)=>{const q=P([a+dx,b+dy]);q[2]+=.005;return q;};
+            const inside=cell.every((p,j)=>{
+              const q=cell[(j+1)%4],dx=q[0]-p[0],dy=q[1]-p[1];
+              return dx*(b-p[1])-dy*(a-p[0])>sz*Math.hypot(dx,dy);
+            });
+            if(inside)m.quad(pt(-sz,0),pt(0,-sz),pt(sz,0),pt(0,sz),pal[1]?pal[2]:roomColor(r),M.flat);
+          }
+        }
+      }
+    }
+  }
+  function cutRim(m,r,z,pal) {
+    const accent=pal[1]?pal[2]:roomColor(r),edge=pal[4];
+    // 完整的截面从阴影底托起笔，木框、铜线、内侧地脚线沿同一外轮廓转角。
+    const section=[[-.193,-1,HOME.dark],[-.068,-.933,HOME.wood],[.036,-.709,accent],
+      [.036,-.589,HOME.copper],[.026,-.516,accent],[.026,-.239,HOME.wood],
+      [.054,-.139,HOME.honey],[.054,.093,HOME.dark],[-.057,.161,HOME.honey],
+      [-.452,.161,HOME.dark],[-.53,.069,edge],[-.63,.069,HOME.honey],[-.667,0,HOME.wood]];
+    const n=r.c?RSEG(r):4;
+    for(let i=0;i<n;i++){
+      const p=(k,[offset,h])=>{
+        if(r.c){
+          const a=k*2*Math.PI/n,R=r.c[2]+WT/2+offset;
+          return [r.c[0]+R*Math.cos(a),r.c[1]+R*Math.sin(a),z+h];
+        }
+        const [a,b,c,d]=r.r,g=WT/2+offset* (offset<-.4?.54:1);
+        return [k%4===0||k%4===3?a-g:c+g,k%4<2?b-g:d+g,z+h];
+      };
+      for(let j=0;j<section.length-1;j++){
+        const A=section[j],B=section[j+1];
+        m.quad(p(i,A),p(i+1,A),p(i+1,B),p(i,B),A[2],A[2]===HOME.copper||A[2]===edge?M.metal:M.flat);
+      }
+      const mid=r.c?r.c.slice(0,2):ctr(r);
+      m.tri([...mid,z-1],p(i+1,section[0]),p(i,section[0]),HOME.dark,M.plank);
+    }
+  }
   // 依据平面方向切出实心梁。纵向和水平单位不同，宽度与高度分开取。
   function beam(m, a, b, w, h, col, mat = M.plank) {
     const dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy);
@@ -559,6 +697,106 @@
     }
     return grid;
   }
+  // 一整扇窗、一道门同时开合剖面。第 0 片可能是跨越正东的门洞的后半段。
+  // 按原墙格计算朝向，开关、窗帘、门楣和两侧套线也查这份表。
+  const profiles=new Map();
+  function wallProfile(r) {
+    if(profiles.has(r.id))return profiles.get(r.id);
+    const n=RSEG(r), step=2*Math.PI/n, bays=windowBays(r), doors=[], groups=[];
+    for(let i=0;i<n;i++){
+      if(ringGap(r,i)){
+        if(ringGap(r,(i+n-1)%n))continue;
+        let count=1;
+        while(count<n && ringGap(r,(i+count)%n))count++;
+        const door={first:i,count,door:true};
+        doors.push(door); groups.push(door);
+      }else if(bays[i]!==1)groups.push({first:i,count:bays[i]?2:1});
+    }
+    const cells=[];
+    for(const g of groups){
+      const a=(g.first+g.count*.5)*step;
+      g.x=Math.cos(a);g.y=Math.sin(a);
+      for(let k=0;k<g.count;k++)cells[(g.first+k)%n]=g;
+    }
+    const data={n,step,bays,cells,doors};
+    profiles.set(r.id,data);
+    return data;
+  }
+  function fullPanel(cut,r,index){
+    if(cut?.lv!==r.lv)return true;
+    const {n,cells}=wallProfile(r),g=cells[(index+n)%n];
+    return !facing(cut,g.x,g.y);
+  }
+  function attached(cut,r,x,y) {
+    if(cut?.lv!==r.lv)return true;
+    if(!r.c)return !facing(cut,...rotN(r,x,y));
+    return fullPanel(cut,r,Math.floor(Math.atan2(y,x)/wallProfile(r).step));
+  }
+  function fixtureVisible(cut,r,kind) {
+    if(cut?.focus)return false; // 外墙花箱和壁灯不属于单间
+    return !r || (kind==='flowers'?attached(cut,r,1,0):attached(cut,r,0,1));
+  }
+  // 只在单间模型背墙放门扇。回廊和第一人称继续使用真实的通路。
+  // p 的两个端点与两侧墙格对齐，d 朝屋内。门扇走弦，弧墙与上槛之间另封一圈门楣。
+  function insetDoor(m,p,width,pal,tone) {
+    const side=width>3.17?2:1, mid=width*.5;
+    const wood=pal[1]?pal[2]:tone,edge=pal[4],shadeWood=shade(wood,.72);
+    const face=(l,r,a,b,d,col,mat=M.flat)=>m.quad(p(l,a,d),p(r,a,d),p(r,b,d),p(l,b,d),col,mat);
+    const spring=7.684,rise=1.952;
+    face(-1,1,0,10,.018,HOME.dark,M.plank);
+    for(const s of [-1,1]){
+      face(s*.882,s,0,10,.09,HOME.wood,M.plank);
+      face(s*.901,s*.927,.29,9.93,.112,edge,M.metal);
+      for(const h of [.21,7.42])face(s*.844,s,h,h+.274,.134,HOME.honey);
+      m.quad(p(s,0,-.231),p(s,0,.1),p(s,10,.1),p(s,10,-.231),HOME.dark,M.plank);
+    }
+    // 有透光扇窗的上楣。上方铜片按扇形辐射，玻璃内外都有实体框。
+    const arc=(j,f,d)=>p(.885*f*Math.sin(j*Math.PI/12),spring+rise*f*Math.cos(j*Math.PI/12),d);
+    for(let j=-6;j<6;j++){
+      const band=(f,g,d,col,mt)=>m.quad(arc(j,f,d),arc(j+1,f,d),arc(j+1,g,d),arc(j,g,d),col,mt);
+      m.tri(p(0,spring,.062),arc(j,.857,.062),arc(j+1,.857,.062),Math.abs(j+.5)<2?'#ffe1a0':'#e9ab65',M.glow);
+      band(.847,1.052,.087,HOME.wood,M.plank);
+      band(.87,.913,.101,edge,M.metal);
+      if(j%2===0 && j!==-6){
+        m.quad(arc(j-.126,.179,.107),arc(j+.126,.179,.107),arc(j+.066,.867,.107),arc(j-.066,.867,.107),HOME.dark,M.metal);
+      }
+    }
+    face(-.885,.885,spring-.312,spring+.045,.129,HOME.honey,M.plank);
+    face(-.88,.88,spring-.308,spring-.253,.147,edge,M.metal);
+    leafClasp(m,p,0,spring+.211,.115,.398,.142,0,HOME.green);
+    for(let i=0;i<side;i++) {
+      const a=-.87+1.74*i/side,b=a+1.74/side, u=t=>a+(b-a)*t;
+      face(a,b-.008,.121,spring-.334,.065,wood);
+      for(const [lo,hi] of [[.524,3.161],[3.683,6.973]]){
+        face(u(.124),u(.876),lo,hi,.084,shadeWood);
+        face(u(.153),u(.846),lo+.094,hi-.123,.102,shade(wood,1.11));
+        for(let j=1;j<=2;j++)face(u(.151+j*.232),u(.163+j*.232),lo+.102,hi-.129,.115,shade(wood,.93));
+        face(u(.107),u(.892),lo-.023,lo+.078,.124,shade(wood,1.28));
+      }
+      const swing=i===0?1:-1,hinge=u(swing>0?.065:.935),handle=u(swing>0?.844:.156);
+      for(const h of [1.084,6.456]){
+        face(hinge-.048/mid,hinge+.048/mid,h,h+.53,.129,HOME.oxide,M.metal);
+        face(hinge,hinge+swing*.263/mid,h+.18,h+.36,.14,HOME.oxide,M.metal);
+        leafClasp(m,p,hinge+swing*.208/mid,h+.271,.038/mid,.085,.149,0,edge);
+      }
+      leafClasp(m,p,handle,3.557,.126/mid,.482,.151,0,HOME.dark);
+      m.ball(...p(handle,3.673,.214),.094,.216,edge,M.metal,3,6);
+    }
+    face(-1,1,0,.171,.184,HOME.honey,M.plank);
+    m.quad(p(-1,.172,.182),p(1,.172,.182),p(1,.172,.303),p(-1,.172,.303),edge,M.metal);
+  }
+  function podDoor(m,r,door,z,step,pal) {
+    const [x,y,R]=r.c,{x:c,y:s,count}=door;
+    const half=step*count/2, depth=R*Math.cos(half), span=R*Math.sin(half);
+    const p=(t,h,d)=>[x+c*(depth-d)-s*t*span,y+s*(depth-d)+c*t*span,z+h];
+    insetDoor(m,p,span*2,pal,roomColor(r));
+    for(let j=0;j<count;j++){
+      const a=-half+step*j,b=a+step;
+      const edge=t=>p(Math.sin(t)/Math.sin(half),10,depth-R*Math.cos(t));
+      const top=t=>p(t,10,.111);
+      m.quad(edge(a),edge(b),top(Math.sin(b)/Math.sin(half)),top(Math.sin(a)/Math.sin(half)),HOME.dark,M.plank);
+    }
+  }
   // 起居室西壁的一幅山色小画。横框贴着两根立柱之间的弦，玻璃和门洞留空。
   function mountainPanel(m,r,z){
     const [x,y,rad]=r.c,a=168*D2R,c=Math.cos(a),s=Math.sin(a);
@@ -586,7 +824,72 @@
       }
     }
   }
-  function bayHalf(m, r, a, b, z, h, side, pal) {
+  // 单间窗外仍保留透光的天空，低处铺两层远山和树线，近景的玻璃仍然独立混合。
+  // 位于封闭房间的实景中时，玻璃外就是树冠和回廊，不画远景片。
+  function windowView(m,p,span,bottom,top,seed) {
+    const side=p(0,bottom,0),h=top-bottom;
+    const color=seed%2?['#a1bfbc','#668b85','#446f62']:['#a7c2c7','#749493','#547c70'];
+    const edge=(i,j)=>{
+      const x=span*i/6,t=.32+.054*Math.sin(seed*.91+side[0]*.15+x*4);
+      const height=[t+.21*H(i,seed),t-.08+.119*H(i,seed+3),.082+.086*H(i,seed+9)][j];
+      return p(x,bottom+h*height,.126-.018*j);
+    };
+    for(let j=0;j<3;j++)for(let i=0;i<6;i++){
+      const a=edge(i,j),b=edge(i+1,j);
+      m.quad(p(span*i/6,bottom,.126-.018*j),p(span*(i+1)/6,bottom,.126-.018*j),b,a,color[j],M.flat);
+    }
+    for(const i of [1,3,4,7]) {
+      const x=(i+.7)*span*.116,H0=.274+.097*H(seed,i);
+      for(let k=0;k<2;k++){
+        const w=span*(.06+.023*k),b=bottom+h*(H0-.184-.061*k);
+        m.tri(p(x-w,b,.065),p(x+w,b,.065),p(x,b+h*.184,.065),color[2],M.flat);
+      }
+    }
+  }
+  // 温室在单间不建古城。圆屋的原门向和玻璃拱架在同一扇区收口。
+  function glassPanel(m,r,i,step,z,h,pal) {
+    const [x,y,R]=r.c;
+    const p=(u,s,d=0)=>{
+      const a=i*step,b=a+step,rad=R+d;
+      return [x+rad*(Math.cos(a)*(1-u)+Math.cos(b)*u),y+rad*(Math.sin(a)*(1-u)+Math.sin(b)*u),z+s];
+    };
+    const span=(a,b,c,d,o,color,mat)=>m.quad(p(a,c,o),p(b,c,o),p(b,d,o),p(a,d,o),color,mat);
+    span(0,1,.071,1.231,-.1,HOME.wood,M.plank);
+    span(0,1,1.212,h-.41,0,'#b9ded9',M.glass);
+    windowView(m,p,1,1.203,6.95,i+2);
+    for(const y of [1.178,3.431,7.724,h-.379]){
+      span(0,1,y,y+(y>9?.378:.139),-.089,HOME.oxide,M.metal);
+      span(0,1,y,y+.045,-.101,pal[4],M.metal);
+    }
+    for(const u of [0,1]){
+      const d=i%2===0?.06:.043;
+      span(u-d,u+d,.045,h,-.107,HOME.green,M.metal);
+      span(u-d,u-d*.45,.058,h,-.111,HOME.honey,M.metal);
+      m.quad(p(u,.05,-.115),p(u,h,-.115),p(u,h,.089),p(u,.05,.089),HOME.oxide,M.metal);
+      m.stem(p(u,7.761,-.068),p(.5,h-.392,-.071),.033,.037,HOME.copper,M.metal,4);
+    }
+    m.quad(p(0,h,-.124),p(1,h,-.124),p(1,h,.121),p(0,h,.121),HOME.copper,M.metal);
+  }
+  function linenTie(m,p,from,to,col) {
+    // 下摆略长于窗台，两片包着窗框收束。褶子的明暗由折面承担。
+    const rows=[[from-.31,.663,.995],[from+.481,.727,.998],[from+1.389,.818,.998],[to-.091,.626,.998],[to,.64,.988]];
+    const pleat=(i,t)=>{
+      const [h,a,b]=rows[i],k=Math.sin(t*5*Math.PI);
+      return p(a+t*(b-a),h+(i===0?.096*k:0),-.345-.044*k-(i===2?0:.037));
+    };
+    for(let j=0;j<8;j++){
+      const a=j/8,b=(j+1)/8;
+      for(let i=0;i<4;i++){
+        m.quad(pleat(i,a),pleat(i,b),pleat(i+1,b),pleat(i+1,a),shade(col,j%3===0?1.12:.957),M.cloth);
+      }
+    }
+    const band=(a,b,y,h,d,c)=>m.quad(p(a,y,d),p(b,y,d),p(b,y+h,d),p(a,y+h,d),c,M.metal);
+    band(.797,1,from+1.236,.212,-.421,HOME.honey);
+    band(.787,1,from+1.299,.101,-.436,HOME.edge);
+    band(.581,1,to-.058,.159,-.431,HOME.wood);
+    leafClasp(m,p,.652,to,.093,.252,-.481,0,HOME.edge);
+  }
+  function bayHalf(m, r, a, b, z, h, side, pal, detail) {
     const [cu,cv,rad]=r.c;
     const point=(x,y,d)=>{
       const t=side===1?x:1-x,R=rad+d;
@@ -608,6 +911,7 @@
       band(0,.97,bottom-.29,bottom-.225,d+s*.145,HOME.honey,M.plank);
     }
     band(0,span,bottom,spring,0,'#c8e0de',M.glass);
+    if(detail)windowView(m,point,span,bottom,spring,Math.round(a*11));
     const reveal=(x0,y0,x1,y1,d,col)=>m.quad(point(x0,y0,-d),point(x1,y1,-d),point(x1,y1,d),point(x0,y0,d),col,M.plank);
     reveal(0,bottom,.97,bottom,.393,HOME.honey);reveal(span,bottom,span,spring,.292,HOME.wood);
     reveal(.045,bottom,.045,spring,.273,HOME.wood);
@@ -627,6 +931,10 @@
     const to=point(.51,spring+rise*.77,.062);
     m.stem(point(0,spring,.062),to,.031,.024,HOME.copper,M.metal,5);
     leafClasp(m,point,.15,spring+.53,.105,.38,.083,.085,pal[4]);
+    if(['living','bedroom','dining','library','attic','hall'].includes(r.id)){
+      const fabric=pal[1]?pal[2]:roomColor(r);
+      linenTie(m,point,bottom,spring+rise*.82,fabric);
+    }
   }
   // 门厅南门单独收口。门侧沿真实圆墙半径，双层弧面、拱腹和梁腋构成有厚度的拱。
   function frontPortal(m,cut) {
@@ -679,10 +987,91 @@
     m.box(u-1.29,45.75,.012,u+1.29,46.365,.095,'#bfa788',M.stone);
     m.box(u-1.28,46.255,.091,u+1.28,46.312,.1,HOME.copper,M.metal);
   }
+  // 一块弦墙上的装饰均从内表面量起。画幅和瓷砖都留在墙厚里，不伸到玩家摆家具的区域。
+  function panelArt(m,r,i,step,z,h,pal){
+    const [x,y,R]=r.c,rad=R-WT/2;
+    const a=i*step,b=a+step;
+    const p=(t,H,d)=>[x+(rad-d)*(Math.cos(a)*(1-t)+Math.cos(b)*t),
+      y+(rad-d)*(Math.sin(a)*(1-t)+Math.sin(b)*t),z+H];
+    const face=(a,b,y,Y,d,col,mt=M.flat)=>m.quad(p(a,y,d),p(b,y,d),p(b,Y,d),p(a,Y,d),col,mt);
+    if(r.id==='bath'||r.id==='laundry'){
+      const glaze=pal[1]?pal[2]:roomColor(r);
+      face(0,1,3.467,3.944,.033,glaze);
+      face(0,1,3.83,3.914,.055,pal[4],M.metal);
+      for(let k=0;k<3;k++){
+        const y=4+k*2.039;
+        face(.014,.987,y,y+1.968,.029,shade(pal[1]||r.in,.941+.071*H(i,k)));
+        if(k===0 && !(i%2)){
+          const pt=(u,v)=>p(.5+.217*u,4.931+.589*v,.041);
+          m.quad(pt(-1,0),pt(0,1),pt(1,0),pt(0,-1),glaze,M.flat);
+          leafClasp(m,p,.5,4.94,.081,.261,.049,0,HOME.ivory);
+        }
+      }
+      return;
+    }
+    if(r.id==='shed'){
+      // 柴棚挂一卷捆扎绳和一件旧围裙。每样都固定在一块原墙板上，随板一起剖去。
+      if(![12,14,16].includes(i))return;
+      face(.041,.962,7.729,8.276,.045,HOME.wood,M.plank);
+      for(const t of [.16,.837])m.stem(p(t,7.984,.011),p(t,7.984,.106),.042,.044,HOME.oxide,M.metal,6);
+      m.stem(p(.5,8.001,.032),p(.5,8.151,.286),.061,.055,HOME.copper,M.metal,6);
+      if(i===14){
+        const q=(x,y,k=0)=>p(.5+x,y,.112+k);
+        for(const s of [-1,1]){
+          m.stem(q(0,8.137),q(s*.149,7.50),.034,.031,HOME.honey,M.cloth,5);
+          m.quad(q(0,7.515),q(.172*s,7.515),q(.274*s,6.132),q(0,6.132),HOME.green,M.cloth);
+          m.quad(q(0,6.132),q(.274*s,6.132),q(.368*s,4.205),q(0,4.281),HOME.green,M.cloth);
+          for(const y of [4.517,4.682])m.quad(q(0,y,.018),q(.327*s,y-.069,.018),
+            q(.324*s,y+.014,.018),q(0,y+.083,.018),HOME.ivory,M.cloth);
+        }
+        face(.254,.757,5.013,5.816,.127,HOME.oxide,M.cloth);
+        face(.254,.757,5.728,5.835,.135,HOME.honey,M.cloth);
+        leafClasp(m,p,.499,5.357,.085,.271,.148,.021,HOME.edge);
+      }else if(i===12){
+        for(let k=0;k<3;k++){
+          const rope=j=>p(.491+(.314-.047*k)*Math.sin(j*Math.PI/8),
+            6.523+(1.628-.027*k)*Math.cos(j*Math.PI/8),.103+.048*k);
+          for(let j=0;j<16;j++)m.stem(rope(j),rope(j+1),.048,.048,k%2?HOME.honey:'#d6b276',M.cloth,4);
+        }
+        face(.361,.657,7.824,8.207,.251,HOME.oxide,M.cloth);
+      }else{
+        for(const s of [-1,1])m.stem(p(.5,8.073,.122),p(.5+s*.309,7.33,.076),.022,.023,HOME.dark,M.plank,4);
+        face(.112,.889,4.998,7.464,.073,HOME.dark,M.plank);
+        face(.149,.855,5.127,7.349,.079,HOME.oxide,M.flat);
+        for(let j=0;j<4;j++){
+          const x=.233+j*.156;
+          for(let k=0;k<(j===3?2:4);k++){
+            const u=x+k*.026;
+            m.quad(p(u,5.825,.102),p(u+.013,5.839,.102),p(u+.001,6.863,.102),p(u-.012,6.849,.102),HOME.ivory,M.flat);
+          }
+          if(j<3)m.quad(p(x-.023,6.594,.113),p(x-.023,6.689,.113),p(x+.113,6.063,.113),p(x+.113,5.967,.113),HOME.ivory,M.flat);
+        }
+      }
+      return;
+    }
+    if(!['bedroom','dining','attic','library','hall'].includes(r.id))return;
+    const {cells,n}=wallProfile(r);
+    if([i-1,i+1].some(k=>cells[(k+n)%n].door)||i%3!==1)return;
+    const top=Math.min(8.764,h-1.82),base=top-3.737;
+    const paper=pal[1]?'#f3dfc2':'#f2e1bc',accent=pal[1]?pal[2]:roomColor(r);
+    face(.136,.866,base,top,.024,HOME.dark,M.plank);
+    face(.157,.849,base+.066,top-.063,.035,HOME.honey,M.flat);
+    face(.186,.819,base+.156,top-.16,.046,paper,M.cloth);
+    const branch=(t,w)=>p(.413+.131*t+.026*Math.sin(4.6*t)+w,base+.611+2.276*t,.056);
+    for(let k=0;k<5;k++){
+      const t=k/5,T=t+.2,sign=k%2?1:-1;
+      m.quad(branch(t,-.008),branch(t,.008),branch(T,.01),branch(T,-.01),accent,M.flat);
+      const q=(u,v)=>p(.419+.13*t+sign*u,base+.613+t*2.276+v,.061);
+      m.quad(branch(t,0),q(.056,.358),q(.193,.462),q(.134,.075),shade(accent,sign<0?1.161:.903),M.flat);
+    }
+    leafClasp(m,p,.529,top-.79,.091,.373,.062,.034,HOME.clay);
+  }
   function roundRoom(m, r, cut, o) {
-    const pal = finishes[o.finishes?.[r.id]] || finishes.original;
-    if (pal[1]) r = { ...r, in: pal[1], fl: pal[3] };
-    const z = Z[r.lv], [cu, cv, rad] = r.c, cutHere = cut && cut.lv === r.lv, h = roomH(r), n = RSEG(r);
+    const pal = roomPalette(r,o),detail=o.focus===r.id;
+    if (pal[1] || r.im===M.tile) r = { ...r, in: pal[1]||r.in, fl: pal[3]||r.fl,im:r.im===M.tile?M.plaster:r.im };
+    const z = Z[r.lv], [cu, cv, rad] = r.c, cutHere = cut && cut.lv === r.lv;
+    const {n,bays,step,cells,doors}=wallProfile(r);
+    const h = r.noShell && detail ? 10.684 : roomH(r);
     m.pk(0);
     const fl = (a, rr) => [cu + Math.cos(a) * rr, cv + Math.sin(a) * rr];
     // 塔里的楼梯井：楼梯正上方的楼板是真的开洞（原来是画一块深色冒充，人走楼梯会顶到楼板）
@@ -700,27 +1089,17 @@
       const cut=(d2+R*R-S*S)*.5;
       seams.push(p=>(p[0]-cu)*x+(p[1]-cv)*y-cut);
     }
-    for(let i=0;i<n;i++){
-      const a=i/n*6.2832,b=(i+1)/n*6.2832,p0=fl(a,rad+WT/2),p1=fl(b,rad+WT/2);
-      if(!hole){
-        let floor=[[cu,cv],[...p0],[...p1]];
-        for(const side of seams){
-          const clipped=[];
-          for(let j=0;j<floor.length;j++){
-            const u=floor[j],v=floor[(j+1)%floor.length],d=side(u),e=side(v);
-            if(d<=0)clipped.push(u);
-            if(d*e<0){
-              const t=d/(d-e);
-              clipped.push([u[0]+t*(v[0]-u[0]),u[1]+t*(v[1]-u[1])]);
-            }
-          }
-          floor=clipped;
-        }
-        for(let k=1;k+1<floor.length;k++)m.tri([...floor[0],z],[...floor[k],z],[...floor[k+1],z],r.fl,r.fm);
-      }
+    if(!hole){
+      let floor=Array.from({length:n},(_,i)=>fl(i*step,rad+WT/2));
+      for(const side of seams)floor=cropFloor(floor,side);
+      layFloor(m,r,z,floor,pal);
+    }
+    if(detail)cutRim(m,r,z,pal);
+    else for(let i=0;i<n;i++){
+      const p0=fl(i*step,rad+WT/2),p1=fl((i+1)*step,rad+WT/2);
       m.quad([...p0,z-1],[...p1,z-1],[...p1,z],[...p0,z],shade(r.out,.8),M.metal);
     }
-    if (r.lv>1 && !hole) {
+    if (r.lv>1 && !hole && !detail) {
       for(let i=0;i<n;i++){
         const a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n;
         const p=(t,d)=>[...fl(t,d),z-1];
@@ -728,11 +1107,10 @@
         if(i%4===0)beam(m,[cu,cv,z-.999],p(a,rad+.18),.107,.184,HOME.dark);
       }
     }
-    const bays = windowBays(r);
-    if(r.id==='living' && !cutHere && [13,14,15].every(i=>!bays[i]&&!ringGap(r,i)))mountainPanel(m,r,z);
+    if(r.id==='living' && [13,14,15].every(i=>fullPanel(cut,r,i)&&!bays[i]&&!cells[i].door))mountainPanel(m,r,z);
     const pi = (t, rr) => [cu + Math.cos(t) * rr, cv + Math.sin(t) * rr];
-    if (r.noShell) return; // 温室：墙和穹顶是古城天文台的玻璃罩（fort_city.js 画）
-    if (r.stilts) for(let k=0;k<4;k++){
+    if (r.noShell && !detail) return; // 实景里温室的墙和穹顶由 fort_city.js 画
+    if (r.stilts && !detail) for(let k=0;k<4;k++){
       const [x,y]=pi(Math.PI*(.25+k*.5),rad-.6), base=Z[r.lv-1];
       m.cyl(x,y,base,z-1,.252,.226,HOME.dark,M.plank,8);
       for(const h of [base+.083,z-2.098]){
@@ -741,10 +1119,24 @@
       }
       m.cyl(x,y,z-1.612,z-.752,.254,.484,HOME.wood,M.plank,8);
     }
+    if(detail)for(const door of doors)if(fullPanel(cut,r,door.first))podDoor(m,r,door,z,step,pal);
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, am = (a + b) / 2, nu = Math.cos(am), nv = Math.sin(am), fc = cutHere && facing(cut, nu, nv);
+      const a = i*step, b = (i+1)*step, am = (a + b) / 2, fc = !fullPanel(cut,r,i);
+      if(fc && detail)continue;
+      // 两个剖切端面用实心木包边，不让外皮和护墙板在斜视时露出缝隙。
+      if(cutHere && !fc){
+        for(const sign of [-1,1]){
+          if(fullPanel(cut,r,i+sign))continue;
+          const edge=sign<0?a:b;
+          const P=(R,y)=>[...pi(edge,rad+R),z+y];
+          const band=(r0,r1,y0,y1,c,mt)=>m.quad(P(r0,y0),P(r1,y0),P(r1,y1),P(r0,y1),c,mt);
+          band(-.357,.316,0,h,HOME.wood,M.plank);
+          for(const y of [.388,h-.44])band(-.357,.316,y,y+.129,pal[4],M.metal);
+          for(const r0 of [-.354,.272])band(r0,r0+.04,.181,h-.108,HOME.dark,M.plank);
+        }
+      }
       // 门楣与墙使用相同的扇区端点。沿圆弧连续封口，杜绝门顶悬挂一排孤立方块。
-      if (ringGap(r, i)) {
+      if (cells[i].door) {
         if (!fc && h > DOOR_H) {
           const P = (angle, offset, ht) => [...pi(angle, rad + offset), z + ht];
           const strip = (offset, bottom, upper, color, mat) => m.quad(P(a,offset,bottom), P(b,offset,bottom), P(b,offset,upper), P(a,offset,upper), color, mat);
@@ -760,21 +1152,26 @@
       }
       const top = fc ? z + LOW(cut) : z + h;
       const ri = rad - WT / 2, ro = rad + WT / 2, A0 = pi(a, ri), A1 = pi(b, ri), B0 = pi(a, ro), B1 = pi(b, ro);
+      if(detail && r.noShell){
+        glassPanel(m,r,i,step,z,h,pal);
+        continue;
+      }
       const hasBay=!fc && bays[i];
-      if (hasBay) bayHalf(m,r,a,b,z,h,bays[i],pal);
+      if (hasBay) bayHalf(m,r,a,b,z,h,bays[i],pal,detail);
       else {
         m.quad([...A0,z],[...A1,z],[...A1,top],[...A0,top],r.in,r.im);
         m.quad([...B0,z],[...B1,z],[...B1,top],[...B0,top],r.out,r.om);
+        if(!fc)panelArt(m,r,i,step,z,h,pal);
       }
-      m.quad([A0[0], A0[1], top], [A1[0], A1[1], top], [B1[0], B1[1], top], [B0[0], B0[1], top], shade(r.out, 0.75), r.om);
+      m.quad([A0[0], A0[1], top], [A1[0], A1[1], top], [B1[0], B1[1], top], [B0[0], B0[1], top], cutHere?HOME.honey:shade(r.out, 0.75), cutHere?M.flat:r.om);
       // 门套完全铺在门边既有墙面上，不往通行轮廓里扩张。
       for (const edge of [0,1]) {
-        if (!ringGap(r, (i + (edge ? 1 : n-1)) % n)) continue;
+        if (!cells[(i + (edge ? 1 : n-1)) % n].door) continue;
         const angle = edge ? b : a, dir = edge ? -1 : 1;
         const at = (t, offset, ht) => [...pi(angle+dir*t*(b-a), rad+offset), z+ht];
         const cap = Math.min(top-z, DOOR_H);
         m.quad(at(0,-WT/2,0),at(0,WT/2,0),at(0,WT/2,cap),at(0,-WT/2,cap),C.TIMBER,M.plank);
-        if (r.id==='hall' && Math.sin(angle)>.95) continue;
+        if (!detail && r.id==='hall' && Math.sin(angle)>.95) continue;
         for (const sg of [-1,1]) {
           const edgeBand = (lo, hi, h0, h1, radius, color, mat) => {
             const d = sg * (WT/2 + radius);
@@ -813,7 +1210,7 @@
         ledge(h-.57,h,ri-.043,HOME.dark,M.plank);
         ledge(h-.61,h-.515,ri-.063,pal[4],M.metal);
       }
-      if (r.pod) {
+      if (r.pod && !detail) {
         // 同一面墙有厚度相同的勒脚、压顶，隔几跨立柱。与窗、门共用分段，不穿过窗洞。
         const border=(lo,hi,r0,r1,col,mat)=>m.quad([...pi(a,r0),z+lo],[...pi(b,r0),z+lo],[...pi(b,r1),z+hi],[...pi(a,r1),z+hi],col,mat);
         border(0,1.18,ro+.052,ro+.052,'#aa9076',M.stone);
@@ -838,7 +1235,7 @@
         }
       }
     }
-    if (r.id==='hall' && !cutHere) {
+    if (r.id==='hall') {
       // 八角铜叶拼花贴在门厅石板上，周边留空给玩家的地毯和立柜。
       for(let i=0;i<32;i++){
         const p=(j,r)=>[...pi(j*Math.PI/16,r),z+.009];
@@ -990,7 +1387,8 @@
         return [u,y,z+Zt*h+lift];
       };
       const front=(t,l=0)=>point(e-Math.max(0,t-.5)*2*hip,t,l);
-      const pitch=t=>point(back,t);
+      // 凸窗起点埋在圆屋墙内半格。后坡沿弧墙缩进，山墙和脊帽均须止于墙芯。
+      const pitch=(t,l=0)=>point(back+.45*t*(2-t),t,l);
       const tip=front(0);
       beam(m,[back,tip[1],z-.028],tip,.079,.132,HOME.oxide,M.metal);
       beam(m,[back,tip[1],z-.143],[e,tip[1],z-.143],.075,.037,HOME.copper,M.metal);
@@ -998,10 +1396,10 @@
         const t=j/6,T=(j+1)/6;
         const p0=pitch(t),p1=front(t),p2=front(T),p3=pitch(T);
         m.quad(p0,p1,p2,p3,shade(skin,.937+.079*H(j,r.rot)),tile);
-        m.quad(p0,p1,front(t,-.108),point(back,t,-.108),HOME.oxide,M.metal);
+        m.quad(p0,p1,front(t,-.108),pitch(t,-.108),HOME.oxide,M.metal);
         for(const u of [-1,1]){
-          const x=u===1?c+.241:back;
-          const pt=(k)=>u===1?front(k,-.061):point(x,k,-.061);
+          const x=u===1?c+.241:back+.45;
+          const pt=(k)=>u===1?front(k,-.061):pitch(k,-.061);
           const corner=[x,mid,z-.11];
           m.tri(corner,pt(t),pt(T),r.out,M.plaster);
           if(j===0&&u===1)m.tri(corner,[x,p1[1],z-.085],pt(0),r.out,M.plaster);
@@ -1016,7 +1414,7 @@
         beam(m,p0,p1,.096,.083,HOME.wood);
       }
     }
-    beam(m,[back-.06,mid,z+h],[e-hip+.127,mid,z+h],.115,.19,HOME.oxide,M.metal);
+    beam(m,[back+.38,mid,z+h],[e-hip+.127,mid,z+h],.115,.19,HOME.oxide,M.metal);
     if(hip===0){
       const face=(x,y,k)=>[e+.012+k,mid+x,z+y];
       m.box(e-.156,mid-.1,z-.5,e+.013,mid+.1,z+h-.065,HOME.wood,M.plank);
@@ -1073,12 +1471,51 @@
     const profile=spire?[[0,1],[.061,.77],[.21,.545],[.54,.28],[.82,.093],[1,0]]:
       vent?[[0,1],[.07,.77],[.24,.53],[.55,.33],[.87,.12],[1,0]]:
       [[0,1],[.086,.77],[.36,.52],[.66,.23],[.885,.081],[1,0]];
-    const P=(i,rad,h)=>[x+Math.cos(i*Math.PI*2/n)*rad,y+Math.sin(i*Math.PI*2/n)*rad,z+h];
+    // 双塔交界处，同高屋面在天花上方合拢，较矮一侧的铜檐止于邻塔的墙芯。
+    // 用同一条径向边界约束瓦片和托木，避免餐厅的绿檐穿入厨房。
+    const near=ROOMS.filter(q=>q.c&&q.lv===r.lv&&q.id!==r.id&&!q.noShell&&
+      Math.hypot(x-q.c[0],y-q.c[1])<eave+q.c[2]+.37);
+    const rays=new Map();
+    const ray=i=>{
+      if(rays.has(i))return rays.get(i);
+      const c=Math.cos(i*Math.PI*2/n),s=Math.sin(i*Math.PI*2/n);
+      let end=eave+.12,flush=false;
+      for(const q of near){
+        const dx=q.c[0]-x,dy=q.c[1]-y,along=dx*c+dy*s,side=dx*s-dy*c;
+        const reach=q.c[2]*q.c[2]-side*side;
+        if(along<=0||reach<0)continue;
+        const dist=along-Math.sqrt(reach);
+        if(roomH(q)>roomH(r)+.1)end=Math.min(end,dist+.037);
+        else if(Math.abs(roomH(q)-roomH(r))<.1&&dist<eave+.55)flush=true;
+      }
+      const result={c,s,end,flush};
+      rays.set(i,result);
+      return result;
+    };
+    const P=(i,rad,h)=>{
+      const {c,s,end,flush}=ray(i);
+      const t=Math.max(0,(rad-(R-1.128))/(eave+.12-(R-1.128)));
+      const d=rad-(eave+.12-end)*t;
+      return [x+c*d,y+s*d,z+(flush&&h<.183?.139+h*.115:h)];
+    };
     const frieze=(r0,z0,r1,z1,c,mt)=>{for(let i=0;i<n;i++)m.quad(P(i,r0,z0),P(i+1,r0,z0),P(i+1,r1,z1),P(i,r1,z1),c,mt);};
     frieze(R-.2,-.32,eave,-.07,HOME.dark,M.plank);
     frieze(eave,-.07,eave,.27,HOME.wood,M.plank);
     frieze(eave+.015,.17,eave+.015,.27,HOME.copper,M.metal);
     frieze(eave,.27,eave+.064,.42,HOME.oxide,M.metal);
+    // 木檐下的榫头、灰蓝铜瓦的垂边和清水滴槽共用檐线。雪景也保留露在雪下的金属。
+    for(let i=0;i<n;i++){
+      const A=P(i,eave+.009,.016),B=P(i+1,eave+.009,.016);
+      const lower=(t,d)=>P(i+t,eave+.015,-.164-d);
+      const c=i%2?HOME.oxide:'#4c7770';
+      m.quad(A,B,lower(.835,.027),lower(.165,.027),c,M.metal);
+      m.tri(lower(.165,.027),lower(.835,.027),lower(.5,.213),c,M.metal);
+      if(i%4===0 && !ray(i).flush && ray(i).end>R+.623){
+        const low=P(i,R+.181,-.781),tip=P(i,eave-.081,-.184);
+        beam(m,low,tip,.076,.115,HOME.dark);
+        beam(m,P(i,eave-.297,-.401),tip,.086,.048,HOME.copper,M.metal);
+      }
+    }
     // 退台沿圆周收小，瓦片下端探出一层阴影线，雨雪天仍看得见铜檐与屋脊。
     for(let k=0;k<profile.length-1;k++) {
       const [t0,s0]=profile[k],[t1,s1]=profile[k+1];
@@ -1654,9 +2091,26 @@
   const lampSpec={hall:[.85,HOME.green],living:[.61,'#7a9687'],library:[.65,'#566d78'],
     bedroom:[.58,'#ab7664'],bath:[.53,'#769b93'],kitchen:[.52,'#805436'],dining:[.76,HOME.green]};
   const lampBase=r=>Z[r.lv]+roomH(r)-(r.id==='living' ? 1.18 : roomH(r)>12 ? 3.79 : 2.37);
-  const lampSource=r=>lampSpec[r.id] ? lampBase(r)+(r.id==='living' ? .193 : .338) : undefined;
+  const lampSource=r=>lampSpec[r.id] ? lampBase(r)+(r.id==='living' ? .193 : .338) :
+    r.glass?undefined:Z[r.lv]+roomH(r)-(r.hut?.574:.813);
+  // 低矮的凸窗间用梁托吸顶灯。其余工作间沿用现有椽座，留足站立与转身的净高。
+  function ceilingDisc(m,r,lit){
+    if(r.glass)return;
+    const [x,y]=r.c||ctr(r),height=lampSource(r),radius=r.hut?.337:.407;
+    if(lit==null){
+      if(r.hut)inFrame(m,r,()=>{
+        const top=Z[r.lv]+roomH(r);
+        m.box(x-.124,r.r[1]+.181,top-.179,x+.124,r.r[3]-.181,top-.021,HOME.dark,M.plank);
+      });
+      m.cyl(x,y,height+.089,height+(r.hut?.46:.261),radius*.74,radius*.559,HOME.oxide,M.metal,7);
+      m.cyl(x,y,height+.062,height+.179,radius,radius*.895,HOME.copper,M.metal,7,false);
+      return;
+    }
+    const point=i=>[x+Math.cos(i*Math.PI/4)*radius,y+Math.sin(i*Math.PI/4)*radius,height+.064];
+    for(let i=0;i<8;i++)m.tri([x,y,height-.117],point(i),point(i+1),lit?HOME.lamp:'#d4b692',lit?M.glow:M.flat);
+  }
   function homeLamp(m,r,lit) {
-    if(!lampSpec[r.id]) return;
+    if(!lampSpec[r.id])return ceilingDisc(m,r,lit);
     // 起居室中间可以迈上坐垫，缩短吊杆和罩面，把净高留给站在软垫上的人。
     const flush=r.id==='living',scale=flush ? .574 : 1;
     const [R,cap]=lampSpec[r.id],[x,y]=r.c, top=Z[r.lv]+roomH(r);
@@ -1783,7 +2237,7 @@
     m.cyl(x,y,22.871,23.16,.361,.271,HOME.copper,M.metal,8);
     m.pk(0);
   }
-  function coatStand(m,B,CY,P,pad) {
+  function coatStand(m,B,CY,P,pad,mounted) {
     m.pk(140);
     for(const x of [-1.766,.536])for(const y of [-4.69,-3.93]){
       CY(x,y,0,1.36,.075,.118,HOME.dark,M.plank,7);
@@ -1801,7 +2255,12 @@
     B(-1.944,-4.764,.739,-4.617,3.1,3.32,HOME.honey,M.plank);
     m.pk(0);
     // 挂衣钩和弧形短斗篷。领口挂在铜钩上，底摆沿凳背留缝。
+    if(mounted(-1.82,-4.87) && mounted(.71,-4.87)){
     B(-1.841,-4.98,.723,-4.78,5.81,6.18,HOME.wood,M.plank);
+    for(const x of [-1.739,.576]){
+      B(x-.054,-4.842,x+.054,-4.698,3.132,6.182,HOME.dark,M.plank);
+      B(x-.068,-4.85,x+.068,-4.682,5.609,5.816,HOME.copper,M.metal);
+    }
     for(let i=0;i<3;i++) {
       const x=(i-1)*.855-.536,color=[HOME.clay,'#5b797e','#ac9056'][i];
       m.stem(P(x,-4.92,5.933),P(x,-4.526,6.152),.057,.047,HOME.copper,M.metal,6);
@@ -1816,6 +2275,7 @@
         m.quad(point(s,.39,3.447,.068),point(t,.39,3.447,.068),point(t,.388,3.596,.067),point(s,.388,3.596,.067),shade(color,1.24),M.cloth);
       }
       leafClasp(m,(u,z,d)=>P(x+u,-4.562+d,z),0,5.325,.068,.193,.046,0,HOME.edge);
+    }
     }
     // 鞋格后板、左右立框、分隔与抽面。
     B(-1.54,4.712,1.54,4.837,.19,3.062,HOME.dark,M.plank);
@@ -1832,21 +2292,101 @@
     }
     pad(-1.579,3.891,1.579,4.83,3.082,3.287,HOME.honey,M.plank);
   }
+  // 梁下成束的香草从麻绳、束口到叶尖连在一起。不会在剖去吊杆后留下叶片。
+  function driedHerb(m,P,x,y,h,k) {
+    const p=(a,b,z)=>P(x+a,y+b,h-z);
+    const stalk=k%2===0?'#718652':'#b18b51',leaf=k%2===0?'#6f8e56':'#c78a47';
+    m.stem(p(0,0,0),p(0,0,.51),.027,.026,HOME.honey,M.cloth,4);
+    m.stem(p(0,0,.446),p(0,0,.758),.059,.051,HOME.ivory,M.cloth,5);
+    for(let j=0;j<5;j++){
+      const t=j*1.257+k,c=Math.cos(t),s=Math.sin(t),end=1.441+.42*H(j,k);
+      const q=(r,d,h)=>p(r*c-d*s,r*s+d*c,h);
+      const base=q(0,0,.717),tip=q(.188,0,end),mid=q(.157,0,1.146);
+      m.quad(base,q(.079,-.085,1.053),tip,mid,leaf,M.flat);
+      m.quad(base,mid,tip,q(.089,.088,1.106),stalk,M.flat);
+    }
+  }
+  // 器皿剖面按从圈足、外壁、唇口到内底的次序回转。最后一层封在口沿下方。
+  function vessel(m,p,profile,n=12) {
+    const point=(j,i)=>{
+      const [w,h]=profile[j],t=i*Math.PI*2/n;
+      return p(w*Math.cos(t),w*Math.sin(t),h);
+    };
+    for(let j=1;j<profile.length;j++){
+      const [r,,col,mat]=profile[j],mt=mat??M.flat;
+      for(let i=0;i<n;i++){
+        if(!r)m.tri(point(j-1,i),point(j-1,i+1),point(j,0),col,mt);
+        else m.quad(point(j-1,i),point(j-1,i+1),point(j,i+1),point(j,i),col,mt);
+      }
+    }
+  }
+  function teacup(m,p,side=1,s=1){
+    const P=(x,y,h)=>p(x*s,y*s,h*s);
+    vessel(m,P,[[.098,0],[.107,.052,HOME.oxide],[.142,.138,'#c3baa4'],
+      [.16,.353,'#e7dac1'],[.161,.391,HOME.copper,M.metal],[.139,.391,'#fff2d2'],
+      [.128,.333,'#d8c6ac'],[0,.333,'#8e532f']],10);
+    const grip=t=>P(side*(.151+.078*Math.sin(t)),0,.237+.096*Math.cos(t));
+    for(let i=0;i<5;i++)m.stem(grip(i*Math.PI/5),grip((i+1)*Math.PI/5),.021,.021,HOME.ivory,M.flat,4);
+  }
+  function placeSetting(m,P,x,y,side,index){
+    const pt=(u,v,h)=>P(x+side*u,y+v,2.977+h);
+    const glaze=index===1?'#467b7d':'#52756c';
+    vessel(m,pt,[[.205,0],[.218,.033,'#ac967e'],[.337,.112,'#ceb998'],
+      [.348,.146,glaze],[.32,.152,'#f0d6a1'],[.283,.126,'#ffefd5'],
+      [.272,.114,glaze],[.233,.079,'#e3d1b1'],[0,.079,'#f3e6d0']],16);
+    teacup(m,(u,v,h)=>pt(u-.157,v+.519,h),side);
+    // 叶纹餐巾只斜搭半只碟。勺柄、勺腹相连，避免在玩家面前穿过盘沿。
+    const nap=(u,v,h)=>pt(u+.08*v,v-.12*u,h);
+    m.quad(nap(-.14,-.104,.086),nap(.135,-.104,.086),nap(.135,.113,.086),nap(-.14,.113,.086),glaze,M.cloth);
+    m.tri(nap(-.144,-.104,.101),nap(.134,-.109,.101),nap(.12,.117,.101),'#86a599',M.cloth);
+    m.quad(nap(.061,-.116,.111),nap(.103,-.116,.111),nap(.103,.124,.111),nap(.061,.124,.111),HOME.edge,M.cloth);
+    const grip=pt(-.184,-.43,.041);
+    m.stem(grip,pt(.241,-.419,.045),.017,.023,HOME.copper,M.metal,5);
+    const spoon=(i)=>pt(-.205+.098*Math.cos(i*Math.PI/4),-.431+.059*Math.sin(i*Math.PI/4),.087);
+    for(let i=0;i<8;i++)m.tri(spoon(i),spoon(i+1),grip,HOME.edge,M.metal);
+  }
+  function flowerJug(m,P,x,y,z) {
+    const p=(f,t,h)=>P(x+f,y+t,z+h);
+    vessel(m,p,[[.137,0],[.208,.096,HOME.oxide],[.269,.481,HOME.green],
+      [.274,.552,HOME.ivory],[.149,.847,'#79a299'],[.123,1.046,HOME.oxide],
+      [.147,1.139,HOME.copper,M.metal],[.101,1.139,HOME.ivory],[0,1.026,HOME.dark]],12);
+    // 三枝高低错落，切花从瓶口伸出。花瓣分别朝向座位和斜上方。
+    for(let i=0;i<5;i++) {
+      const t=i*2.391,dx=.32*Math.sin(t),dy=.39*Math.cos(t);
+      const x0=i===4?0:dx,y0=i===4?0:dy,h=i===4?2.299:1.722+.333*H(i,4);
+      const bud=p(x0,y0,h);
+      m.stem(p(x0*.113,y0*.136,1.004),bud,.02,.013,'#557549',M.flat,4);
+      for(const side of [-1,1]){
+        const base=p(x0*.433,y0*.433,1.094+(h-1.094)*.38),u=x0*.51-side*dy*.63,v=y0*.51+side*dx*.63;
+        if(i===4)continue;
+        m.quad(base,p(u*.73+.061,v*.76+.03,1.593),p(u,v,1.776),p(u*.834-.052,v*.79-.031,1.55),side<0?'#64875e':'#85a664',M.flat);
+      }
+      const color=[HOME.clay,HOME.ivory,'#b97064','#f3c381','#f5e3c4'][i];
+      for(let k=0;k<6;k++){
+        const a=k*Math.PI/3+i,ca=Math.cos(a),sa=Math.sin(a);
+        const petal=(w,d,H)=>p(x0+ca*w-sa*d,y0+sa*w+ca*d,h+H+.22*(ca*w-sa*d));
+        m.quad(bud,petal(.107,-.079,.091),petal(.181,-.036,.203),petal(.161,.062,.157),color,M.flat);
+      }
+      m.ball(...p(x0,y0,h+.09),.063,.111,'#dc9c39',M.flat,3,6);
+    }
+  }
   function interiors(m, cut, o) {
-    const show = (id) => showLv(cut, roomLv(id)) && RM[id], Pt = P2();
+    const show = id => (!o.focus || id===o.focus) && showLv(cut, roomLv(id)) && RM[id], Pt = P2();
     const pod = (id, fn) => { if (!show(id)) return; const r = RM[id], z = Z[r.lv], [cu, cv] = r.c, W = Pt.warp;
       const B = (f0, s0, f1, s1, z0, z1, col, mat, tc, tm) => m.box(cu + Math.min(f0, f1), cv + Math.min(s0, s1), z + z0, cu + Math.max(f0, f1), cv + Math.max(s0, s1), z + z1, col, mat, tc, tm);
       const CY = (f, s2, z0, z1, r0, r1, col, mat, n, cap) => m.cyl(cu + f, cv + s2, z + z0, z + z1, r0, r1, col, mat, n, cap);
       const P=(f,s,h)=>[cu+f,cv+s,z+h];
       const pad=(...args)=>upholstered(m,P,...args);
-      const go=()=>fn({B,CY,P,pad,z,cu,cv,R:r.c[2],at:(f,s)=>[cu+f,cv+s]});
+      const a=r.deg*D2R,c=Math.cos(a),s=Math.sin(a);
+      const mounted=(f,t)=>attached(cut,r,c*f-s*t,s*f+c*t);
+      const go=()=>fn({B,CY,P,pad,mounted,z,cu,cv,R:r.c[2],at:(f,s)=>[cu+f,cv+s]});
       if(W) W(m,[cu,cv,z],r.deg*D2R,0,0,go);
       else go();
     };
-    pod('hall',({B,CY,P,pad})=>coatStand(m,B,CY,P,pad));
+    pod('hall',({B,CY,P,pad,mounted})=>coatStand(m,B,CY,P,pad,mounted));
     // 可移动地毯的位置和图案由装潢系统决定，固定石板边缘保留铜嵌条。
-    for (const r of ROOMS) if (r.c && show(r.id) && cut?.lv!==r.lv) homeLamp(m,r);
-    pod('kitchen',({B,CY,P,pad})=>{
+    for (const r of ROOMS) if (show(r.id) && cut?.lv!==r.lv) homeLamp(m,r);
+    pod('kitchen',({B,CY,P,pad,mounted})=>{
       m.pk(141);
       pad(2.908,-2.445,4.148,-.311,.104,3.163,'#525255',M.metal);
       B(2.856,-2.322,2.927,-.476,.542,2.212,HOME.dark,M.metal);
@@ -1869,22 +2409,28 @@
       m.stem(P(3.285,2.15,4.809),P(2.960,2.15,4.809),.061,.066,HOME.copper,M.metal,7);
       CY(2.960,2.15,4.563,4.832,.069,.061,HOME.oxide,M.metal,6);
       m.pk(0);
-      // 薄案板收回罐架下方，留空中央给能移动的挂锅架。
-      pad(-1.389,-4.461,1.389,-3.941,3.157,3.467,HOME.honey,M.plank);
-      B(-1.477,-4.502,1.477,-4.041,5.576,5.788,HOME.wood,M.plank);
-      for(const x of [-1.234,1.234]) {
-        beam(m,P(x,-4.399,2.441),P(x,-4.038,3.236),.071,.093,HOME.dark);
-        B(x-.058,-4.461,x+.058,-4.351,2.449,5.728,HOME.dark,M.plank);
+      // 旧罐架左半截横在餐厅门洞里。罐架缩至窗下实墙的半径，挂钩入木。
+      if(mounted(1.116,-4.481)&&mounted(2.553,-3.846)){
+        for(let j=0;j<3;j++){
+          const t=-1.286+j*.137,x=Math.cos(t),y=Math.sin(t);
+          const frame=(u,d,h)=>P(x*d-y*u,y*d+x*u,h);
+          beam(m,frame(-.318,4.482,3.742),frame(.318,4.482,3.742),.279,.088,HOME.wood);
+          beam(m,frame(0,4.774,2.824),frame(0,4.307,3.721),.038,.091,HOME.dark);
+          const jar=(u,v,h)=>frame(u,4.421-v,3.829+h);
+          const col=[HOME.ivory,HOME.clay,HOME.green][j];
+          vessel(m,jar,[[.146,0],[.19,.091,col],[.186,.768,col],[.139,.851,HOME.honey],
+            [.184,.876,HOME.dark],[.18,.98,HOME.wood],[.054,1.03,HOME.wood],[0,1.096,HOME.copper]],9);
+          m.quad(jar(-.108,.178,.261),jar(.108,.178,.261),jar(.108,.178,.611),jar(-.108,.178,.611),HOME.ivory,M.cloth);
+          leafClasp(m,(u,t,d)=>jar(u,.195+d,t),0,.443,.062,.129,.011,.026,j%2?HOME.green:HOME.honey);
+        }
       }
-      for(let k=0;k<6;k++){
-        const x=-1.195+k*.467,h=6.42+H(k,3)*.311;
-        CY(x,-4.249,5.782,h,.19,.183,[HOME.ivory,HOME.clay,HOME.green,HOME.honey][k%4],M.plaster,7);
-        CY(x,-4.249,h,h+.116,.189,.179,HOME.dark,M.plank,7);
-      }
+      if(mounted(-1.46,4.25)&&mounted(1.46,4.25)){
       B(-1.463,4.169,1.443,4.341,8.149,8.341,HOME.wood,M.plank);
+      for(const x of [-1.343,1.343])B(x-.052,4.241,x+.052,4.606,8.093,8.417,HOME.oxide,M.metal);
       for(let k=0;k<5;k++){
         const x=-1.118+k*.556;
-        CY(x,4.25,6.6,8.274,.092,.038,k%2?'#7a9a4a':'#b79a61',M.leaf,5);
+        driedHerb(m,P,x,4.243,8.219,k);
+      }
       }
     });
     pod('dining',({B,CY,P,pad})=>{
@@ -1894,24 +2440,21 @@
       B(-.86,-2.418,.06,2.418,2.95,3.015,'#e3d6bb',M.cloth);
       for(const x of [-.79,-.041])B(x,-2.419,x+.055,2.419,3.014,3.029,HOME.clay,M.cloth);
       for(const side of [-1,1]) {
-        const f=-.4+side*2.1;
+        const runner=(u,h,d=0)=>P(u,side*(2.411+d+.022*Math.sin(22*u)),h);
+        for(let k=0;k<9;k++){
+          const x=-.86+k*.92/9,X=x+.92/9;
+          const edge=k===0||k===8;
+          m.quad(P(x,side*2.409,3.016),P(X,side*2.409,3.016),runner(X,2.389,.041),runner(x,2.389,.041),edge?HOME.clay:HOME.ivory,M.cloth);
+          m.quad(runner(x,2.389,.041),runner(X,2.389,.041),runner(X-.029,2.233,.047),runner(x+.029,2.233,.047),edge?HOME.clay:'#e8c996',M.cloth);
+        }
         for(const y of [-2.174,2.174]){
           const x=-.4+side*1.08;
           CY(x,y,0,2.6,.09,.136,HOME.dark,M.plank,7);
           CY(x,y,.28,.42,.106,.106,HOME.copper,M.metal,7);
         }
-        for(const y of [-1.47,0,1.47]) {
-          const u=-.4+side*.866;
-          CY(u,y,2.98,3.039,.26,.343,HOME.ivory,M.plaster,9);
-          CY(u,y,3.039,3.061,.325,.321,HOME.green,M.metal,9);
-          CY(u,y,3.062,3.093,.31,.303,'#f4eddc',M.plaster,9);
-          CY(u-side*.18,y+.48,2.98,3.329,.114,.16,'#ded3bc',M.plaster,7);
-          CY(u-side*.18,y+.48,3.32,3.34,.131,.13,'#754a2d',M.flat,7);
-        }
+        for(let k=-1;k<=1;k++)placeSetting(m,P,-.4+side*.866,k*1.47,side,k+1);
       }
-      CY(-.4,0,3.02,3.48,.182,.271,HOME.green,M.metal,9);
-      CY(-.4,0,3.48,3.829,.271,.122,HOME.green,M.metal,9);
-      for(let k=0;k<3;k++)m.flower(...P(-.4,.062*(k-1),3.745),.69+k*.188,[HOME.clay,HOME.ivory,HOME.honey][k],k+3);
+      flowerJug(m,P,-.4,0,3.016);
       m.pk(0);
       for(const y of [-1.2,0,1.2])for(const f of [-2.5,1.7]) {
         const side=f<0?-1:1;
@@ -1923,8 +2466,22 @@
         pad(f-.407,y-.41,f+.407,y+.41,1.636,1.824,'#6d8d7c');
         for(const h of [2.68,3.22])B(f+side*.386,y-.404,f+side*.282,y+.404,h,h+.313,HOME.wood,M.plank);
       }
-      B(-1.4,3.9,1.6,4.625,0,3.4,HOME.wood,M.plank);
-      for(let k=0;k<4;k++)CY(-1+k*.8,4.28,3.4,3.9,.22,.25,'#e8e0d0',M.plaster,7);
+      pad(-1.369,3.958,1.569,4.502,.107,3.247,HOME.dark,M.plank);
+      pad(-1.4,3.899,1.6,4.538,3.222,3.398,HOME.honey,M.plank);
+      for(let k=0;k<3;k++){
+        const f=.1+(k-1)*.956;
+        B(f-.459,3.913,f+.459,3.99,.256,3.158,HOME.wood,M.plank);
+        B(f-.346,3.905,f+.346,3.934,.501,2.287,'#719084',M.flat);
+        B(f-.387,3.901,f+.387,3.941,2.531,3.051,HOME.honey,M.plank);
+        m.ball(...P(f,3.881,2.83),.055,.122,HOME.copper,M.metal,3,6);
+        if(k===1){
+          vessel(m,(x,y,h)=>P(f+x,4.201+y,3.399+h),[[.176,0],[.227,.191,HOME.green],
+            [.22,.741,'#779a88'],[.13,.93,HOME.ivory],[.159,1.075,HOME.green],[0,1.075,HOME.oxide]],10);
+        }else for(let j=0;j<2+k;j++){
+          const pt=(x,y,h)=>P(f+x,4.182+y,3.399+.118*j+h);
+          vessel(m,pt,[[.139,0],[.236,.211,'#dfcba7'],[.249,.285,HOME.green],[.211,.286,HOME.ivory],[0,.149,'#e1d6bf']],10);
+        }
+      }
     });
     pod('library',({B,CY,P,pad})=>{
       m.pk(145);
@@ -1969,8 +2526,13 @@
         m.stem(q(.456,3.845),q(.278,4.975),.015,.015,HOME.honey,M.metal,4);
       }
       CY(.5,0,.015,.038,2.4,2.4,'#67765a',M.cloth,16);
+      const mat=(i,r)=>P(.5+Math.cos(i*Math.PI/20)*r,Math.sin(i*Math.PI/20)*r,.046);
+      for(let i=0;i<40;i++){
+        m.quad(mat(i,2.188),mat(i,2.318),mat(i+1,2.318),mat(i+1,2.188),'#ccaa71',M.cloth);
+        if(i%2===0)m.quad(mat(i-.628,1.933),mat(i,2.117),mat(i+.628,1.933),mat(i,1.687),'#dbc195',M.cloth);
+      }
     });
-    pod('bath',({B,CY,P,pad})=>{
+    pod('bath',({B,CY,P,pad,mounted})=>{
       m.pk(144);
       // 水面低于卷边，不能把浴盆的口封成实心白柱。
       basin(m,P,2.33,0,1.926,2.375,'#e6dcc8','#83babb',M.water);
@@ -1983,18 +2545,72 @@
       CY(3.41,0,8.189,8.794,.398,.119,HOME.copper,M.metal,8);
       CY(3.41,0,8.12,8.208,.417,.418,HOME.oxide,M.metal,9);
       m.pk(0);
-      for(const side of [-1,1])B(-1.04,side*4.909-.061,1.04,side*4.909+.061,5.135,5.31,HOME.wood,M.plank);
+      if(mounted(-1.32,-4.82)&&mounted(1.32,-4.82)){
       pad(-1.33,-5.027,1.31,-4.762,2.926,7.511,HOME.wood,M.plank);
       pad(-1.171,-4.79,1.171,-4.701,3.211,7.223,'#acc6c6',M.metal);
+      const reflection=(u,h,d)=>P(u,-4.694+d,h);
+      for(const [a,b,c] of [[-1.084,4.36,.222],[-1.084,3.89,.096],[.089,3.408,.183]]){
+        m.quad(reflection(a,b,.023),reflection(a+c,b,.023),reflection(a+c+.81,b+2.014,.023),
+          reflection(a+.81,b+2.014,.023),'#d3e5df',M.metal);
+      }
+      for(const x of [-1.235,1.235])leafClasp(m,reflection,x,5.164,.069,.312,.017,0,HOME.edge);
+      for(const x of [-.85,.85])B(x-.046,-5.241,x+.046,-4.914,4.21,6.24,HOME.dark,M.metal);
+      }
+      if(mounted(-1.088,4.88)&&mounted(1.088,4.88)){
+      B(-1.04,4.848,1.04,4.978,5.135,5.31,HOME.wood,M.plank);
+      for(const x of [-1.023,1.023])B(x-.051,4.817,x+.051,5.228,5.034,5.389,HOME.copper,M.metal);
       for(let k=0;k<3;k++){
         const f=-.907+.656*k;
         pad(f,4.697,f+.542,4.932,3.02+k*.171,5.396,[HOME.ivory,'#87aea6','#c08376'][k]);
         B(f+.018,4.683,f+.524,4.703,3.243+k*.171,3.359+k*.171,HOME.ivory,M.cloth);
       }
+      }
     });
-    pod('workshop', ({ B, CY }) => { m.pk(147); B(3.7, -2.6, 5.3, 1.7, 2.8, 3.4, C.WOOD, M.plank); for (const s2 of [-2.3, 1.4]) B(4.2, s2 - 0.15, 4.8, s2 + 0.15, 0, 2.8, C.WOOD2, M.plank); m.pk(0);
-      B(5.4, -2.6, 5.6, 1.7, 4.0, 7.6, '#8a6a4a', M.plank); for (let k = 0; k < 7; k++) B(5.3, -2.2 + k * 0.55, 5.4, -1.95 + k * 0.55, 4.6, 6.4 + (k % 2) * 0.6, ['#c0c0c8', '#8a5a3a', '#3a3448'][k % 3], M.metal); // 工具墙
-      CY(4.4, -1.6, 3.4, 4.0, 0.3, 0.3, '#5a5466', M.metal, 8); B(-3.6, -4.4, -0.6, -3.2, 0, 1.0, '#c8935e', M.plank); B(-3.4, -4.3, -0.8, -3.3, 1.0, 1.9, '#b8834e', M.plank); CY(-1.6, 3.6, 0, 1.6, 0.6, 0.65, '#7a5030', M.plank, 10); });
+    pod('workshop',({B,CY,P,pad,mounted})=>{
+      m.pk(147);
+      // 靠门的短边必须保持整块原木，圆角若切进零件仓的通道清理区会被削掉小面。
+      B(3.7,-2.6,5.3,1.7,2.8,3.4,HOME.honey,M.plank);
+      for(const y of [-2.31,1.4]){
+        for(const x of [4.267,4.738]){
+          B(x-.078,y-.15,x+.078,y+.15,0,2.813,HOME.dark,M.plank);
+          B(x-.083,y-.15,x+.083,y+.15,.14,.379,HOME.oxide,M.metal);
+        }
+        B(4.186,y-.143,4.825,y+.143,.514,.786,HOME.wood,M.plank);
+        B(3.687,y-.063,5.304,y+.063,2.894,3.206,HOME.oxide,M.metal);
+      }
+      // 工作台上留着一盏在修的铜灯，旁边是量尺和半摊开的剖面图。
+      CY(4.4,-1.6,3.4,3.606,.295,.295,HOME.oxide,M.metal,7);
+      CY(4.4,-1.6,3.61,3.98,.279,.199,HOME.copper,M.metal,7,false);
+      for(const y of [-.672,.413])m.stem(P(4.073,y,3.462),P(4.879,y,3.462),.076,.073,HOME.ivory,M.cloth,6);
+      B(4.113,-.653,4.859,.394,3.401,3.421,'#a3c0b7',M.flat);
+      const plan=(x,y)=>P(4.474+x,y-.139,3.435);
+      for(const r of [.172,.223])for(let i=0;i<12;i++){
+        const pt=(j,w)=>plan((r+w)*Math.cos(j*Math.PI/6),(r+w)*Math.sin(j*Math.PI/6));
+        m.quad(pt(i,0),pt(i+1,0),pt(i+1,.017),pt(i,.017),HOME.oxide,M.flat);
+      }
+      B(3.909,-.875,3.991,.849,3.405,3.481,HOME.copper,M.metal);
+      for(let j=0;j<12;j++)B(3.926,j*.134-.773,j%3===0?3.989:3.964,j*.134-.746,3.482,3.49,HOME.dark,M.flat);
+      m.pk(0);
+      if(mounted(5.527,-2.493)&&mounted(5.53,1.637)){
+        B(5.399,-2.51,5.571,1.627,4.059,7.591,HOME.wood,M.plank);
+        for(const h of [4.054,7.431])B(5.331,-2.561,5.599,1.666,h,h+.173,HOME.honey,M.plank);
+        for(let k=0;k<7;k++){
+          const y=-2.163+k*.566,h=6.746+H(k,2)*.476;
+          m.stem(P(5.341,y,4.812),P(5.338,y,h),.047,.039,HOME.copper,M.metal,5);
+          m.stem(P(5.341,y,4.669),P(5.338,y,5.622),.087,.071,k%2?HOME.oxide:HOME.dark,M.plank,6);
+          m.disc(...P(5.296,y,h),.094,'u',HOME.copper,M.metal,7);
+          m.disc(...P(5.288,y,h),.051,'u',HOME.wood,M.flat,7);
+          B(5.201,y-.114,5.42,y+.116,5.541,5.692,HOME.oxide,M.metal);
+        }
+      }
+      for(let j=0;j<2;j++){
+        const x=-3.6+j*.2,X=-.6-j*.2,y=-4.4+j*.1,Y=-3.2-j*.1;
+        pad(x,y,X,Y,j,j+1-.1*j,'#ab7750',M.plank);
+        for(const f of [x+.164,X-.164])B(f-.071,y-.011,f+.071,Y+.011,j+.037,j+.961-.1*j,HOME.oxide,M.metal);
+      }
+      CY(-1.6,3.6,0,1.6,.6,.65,HOME.wood,M.plank,10);
+      for(const h of [.21,1.329])CY(-1.6,3.6,h,h+.151,.66,.659,HOME.oxide,M.metal,7,false);
+    });
     pod('store',({B,CY,P,pad})=>{
       m.pk(148);
       B(4.431,-.684,4.623,1.486,.116,8.646,HOME.dark,M.plank);
@@ -2025,9 +2641,10 @@
         CY(x,-4.151,0,2.312,.531,.538,HOME.wood,M.plank,9);
         for(const h of [.231,1.997])CY(x,-4.151,h,h+.146,.563,.563,HOME.oxide,M.metal,9,false);
       }
+      if(cut?.lv===1)return;
       beam(m,P(-2.3,4.134,11.567),P(2.29,4.134,11.567),.075,.123,HOME.wood);
       for(const x of [-2.14,2.14])CY(x,4.134,11.52,14,.047,.047,HOME.dark,M.metal,5);
-      for(let k=0;k<6;k++)CY(-2+k*.8,4.134,9.684,11.58,.157,.066,k%2?'#ded5bc':'#955c43',M.cloth,6);
+      for(let k=0;k<6;k++)driedHerb(m,P,-2+k*.8,4.134,11.58,k+4);
     });
     pod('attic',({B,CY,P,pad})=>{
       // 中央和靠内墙的空地留给画架与摇马。旧箱的尺寸仍落在原互动边界内。
@@ -2270,6 +2887,16 @@
       pad(2.425,-2.267,4.986,1.816,1.166,1.87,HOME.ivory);
       pad(2.397,-2.31,4.021,1.849,1.511,2.247,'#ad6357');
       pad(3.664,-2.313,4.02,1.854,1.972,2.353,'#d49476');
+      // 被面缝补花与滚边只铺在软垫内部，避开床头和躺下时的肩线。
+      for(let j=0;j<7;j++){
+        const y=-1.749+j*.507;
+        const pt=(u,v,lift=0)=>P(3.174+u,y+v,2.254+lift);
+        for(const sign of [-1,1]){
+          const x=sign*.194;
+          m.quad(pt(x-.155,0),pt(x,.166),pt(x+.155,0),pt(x,-.166),j%2?'#d59675':'#e1ac81',M.cloth);
+          m.quad(pt(x-.079,0,.006),pt(x,.081,.006),pt(x+.079,0,.006),pt(x,-.081,.006),HOME.ivory,M.cloth);
+        }
+      }
       for(const s of [-1,1]){
         pad(4.113,.943*s-1.034,4.876,.943*s+.596,1.807,2.551,'#f4e5c9',M.cloth,.275);
         B(2.677,1.921*s-.264,3.669,1.921*s-.178,2.21,2.243,HOME.ivory,M.cloth);
@@ -2304,6 +2931,8 @@
       for(let k=0;k<5;k++)m.ball(...P(2.263+(k%3)*.37,(k-2)*.26,2.01),.188,.231,'#ecf1e9',M.flat,4,7);
       m.pk(0);
       // 晾衣杆在窗边，从两根挂绳落下，中间走道不再横穿整排布。
+      pad(.62,-3.523,1.776,-2.796,.15,3.17,HOME.wood,M.plank);
+      if(cut?.lv===1)return;
       for(const x of [-2.71,2.71])CY(x,-2.437,9.412,10.928,.03,.03,HOME.copper,M.metal,5);
       beam(m,P(-2.865,-2.437,9.461),P(2.865,-2.437,9.461),.064,.107,HOME.wood);
       for(let k=0;k<5;k++){
@@ -2315,12 +2944,23 @@
         }
         for(const a of [.16,.69])B(x+a,-2.612,x+a+.072,-2.329,9.119,9.618,HOME.honey,M.plank);
       }
-      pad(.62,-3.523,1.776,-2.796,.15,3.17,HOME.wood,M.plank);
     });
-    if(showLv(cut,2))watchBirds(m,o);
+    if(!o.focus && showLv(cut,2))watchBirds(m,o);
     // 码头：热气球
-    if(showLv(cut,1))travelBalloon(m,o);
-    if (o.furn && PP.FURN) for (const rid of [...new Set(o.furn.map((it) => it.room || 'living'))]) if (show(rid)) inFrame(m, frameOf(rid), () => PP.FURN.build(m, o.furn.filter((it) => (it.room || 'living') === rid), { S: FS, zOf: (it) => Z[roomLv(it.room || 'living')], pinkBed: o.pinkBed, idx: (it) => o.furn.indexOf(it) }));
+    if(!o.focus && showLv(cut,1))travelBalloon(m,o);
+    // 拖拽物只在动态批次出现一次。按房间分组后仍然使用背包中原始的拾取编号。
+    if (o.furn && PP.FURN) {
+      const groups=new Map();
+      o.furn.forEach((it,i)=>{
+        const id=it.room || 'living';
+        if(i===o.skip || !show(id))return;
+        if(!groups.has(id))groups.set(id,[]);
+        groups.get(id).push(it);
+      });
+      for(const [id,items] of groups)inFrame(m,frameOf(id),()=>PP.FURN.build(m,items,{
+        S:FS,zOf:()=>Z[roomLv(id)],pinkBed:o.pinkBed,idx:it=>o.furn.indexOf(it)
+      }));
+    }
   }
   // ---------- 外面挂着的东西 ----------
   const WING_ROOTS = [[2.4, 8.2, Math.PI * 0.92], [44.4, 10.8, -0.08]]; // 东边那根往外挪一格，不戳进浴室 // 西边那根原来正好挡在工作间去葡萄架的门口
@@ -2441,14 +3081,14 @@
         if (hh < 4.5) { m.stem([u, v, zg], [u + 0.1, v, zg + hh], 0.12 * (hh / 4) + 0.04, 0.03, '#6a4a2e', M.plank, 6); m.foliage(u + 0.1, v, zg + hh * 0.8, 0.4 + hh * 0.18, 0.35 + hh * 0.15, LEAF(o), 14, k, 0.42); if (o.snow) m.ball(u + 0.1, v, zg + hh, 0.35, 0.12, '#eef4fa', M.snow, 4, 8); continue; } // 小树苗
         const GS = o.eco && o.eco.gsp && o.eco.gsp[gi]; tree(m, o, u, v, zg, hh * (GS ? GS[2] : 1), k * 13 + 5, GS ? GS[1] : (H(k, 43) - 0.5) * 0.6, GS ? GS[0] : 'oak');
         for (let j = 0; j < 2; j++) if (H(k, 44 + j) < 0.55) { const x = u + (H(k, 50 + j) - 0.5) * 4, y = v + (H(k, 60 + j) - 0.5) * 4; if (!busyAt(x, y, 0.5)) P2().bush && P2().bush(m, x, y, zg, 0.45 + H(k, j) * 0.4, LEAF(o), k + j, true); } } }
-    for (const r of ROOMS) { if (!r.pod || r.noShell || (cut && cut.lv < r.lv)) continue; const z0 = Z[r.lv]; for (let k = 0; k < 2; k++) { const a = (r.deg + (k ? 50 : -50)) * D2R, cu = r.c[0] + Math.cos(a) * (r.c[2] + 0.15), cv = r.c[1] + Math.sin(a) * (r.c[2] + 0.15); ivyOnWall(m, o, [cu, cv], [-Math.sin(a), Math.cos(a)], [Math.cos(a), Math.sin(a)], z0, (7 + H(k, r.id.length) * 3) * (o.eco ? 0.55 + 0.6 * o.eco.vine : 1), r.id.length * 7 + k); } } // 藤蔓按年头越爬越高
+    for (const r of ROOMS) { if (!r.pod || r.noShell || (cut && cut.lv < r.lv)) continue; const z0 = Z[r.lv]; for (let k = 0; k < 2; k++) { const a = (r.deg + (k ? 50 : -50)) * D2R, cu = r.c[0] + Math.cos(a) * (r.c[2] + 0.15), cv = r.c[1] + Math.sin(a) * (r.c[2] + 0.15); if(!cut||cut.lv!==r.lv||attached(cut,r,Math.cos(a),Math.sin(a)))ivyOnWall(m, o, [cu, cv], [-Math.sin(a), Math.cos(a)], [Math.cos(a), Math.sin(a)], z0, (7 + H(k, r.id.length) * 3) * (o.eco ? 0.55 + 0.6 * o.eco.vine : 1), r.id.length * 7 + k); } } // 藤蔓按年头越爬越高
     if (!o.snow) for (const lv of [2, 3]) { if (cut && cut.lv < lv) continue; for (let k = 0; k < 10; k++) { const a = k * 0.63 + lv, rr = GAL[lv] - 0.2; dangle(m, o, TC[0] + Math.cos(a) * rr, TC[1] + Math.sin(a) * rr, Z[lv] - 0.8, 3 + H(k, lv) * 5, k + lv * 10, true); } }
   }
   // 斜插小屋外面的东西：底下两根斜撑、窗台里的小摆设（屋子本身按普通房间画）
   function hutExtras(m, cut, o) {
-    for (const r of HUTS) { if (!showLv(cut, r.lv)) continue; inFrame(m, r, () => { const [a, b, c, d] = r.r, z = Z[r.lv];
+    for (const r of HUTS) { if (!showLv(cut, r.lv) || o.focus && r.id!==o.focus) continue; inFrame(m, r, () => { const [a, b, c, d] = r.r, z = Z[r.lv];
       // 柱的重量经双肋落回圆屋。上一层的支点贴近楼板，避免刺进楼下房间。
-      if(r.lv>1)for(const v of [b+.31,d-.31]){
+      if(!o.focus && r.lv>1)for(const v of [b+.31,d-.31]){
         const end=[a+.1,v,z-1.15];
         const blocked=ROOMS.some(q=>q.lv===r.lv-1 && inRoom(q,...toW(r,a+.94,v),-.32));
         const ht=blocked?1.79:3.65;
@@ -2457,9 +3097,9 @@
         beam(m,[c+.11,v,z-1.23],end,.167,.235,HOME.wood);
         m.box(c-.47,v-.176,z-1.511,c-.28,v+.176,z-.93,HOME.copper,M.metal);
       }
-      m.box(a,b,z-1.2,c,d,z-1,HOME.dark,M.plank);
+      if(!o.focus)m.box(a,b,z-1.2,c,d,z-1,HOME.dark,M.plank);
       const cv = (b + d) / 2, use = r.use;
-      if (hutInterior(m, r, z, a, b, c, d)) { m.pk(0); return; }
+      if (hutInterior(m, r, z, a, b, c, d, cut)) { m.pk(0); return; }
       if (use === 'sit') { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 1.6, '#a8784a', M.plank); m.box(c - 1.2, b + 0.5, z + 1.6, c - 0.4, d - 0.5, z + 2, '#e8a0b0', M.cloth); m.box(c - 1.1, cv - 0.6, z + 2, c - 0.5, cv + 0.6, z + 2.8, '#f6e0a0', M.cloth); }
       else if (use === 'read') { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 6, '#7a5030', M.plank); for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) m.box(c - 1.25, b + 0.6 + j * (d - b - 1.2) / 4, z + 1 + i * 2.6, c - 0.5, b + 0.9 + j * (d - b - 1.2) / 4, z + 2.8 + i * 2.6, ['#c85a4a', '#5a8ad8', '#e8c860', '#7fc8a8'][(i + j) % 4], 0); }
       else if (use === 'drink') { m.box(c - 1.3, b + 0.4, z, c - 0.35, d - 0.4, z + 4.4, '#c8a878', M.plank); m.cyl(c - 0.8, cv, z + 4.4, z + 5.6, 0.4, 0.35, '#f4f0e8', 0, 8); m.cyl(c - 0.8, cv + 0.9, z + 4.4, z + 5, 0.3, 0.25, '#e8a0b0', 0, 8); }
@@ -2467,11 +3107,13 @@
     }); }
   }
   /* 每个小隔间按名字单独布置：东西都靠尽头墙（c 那边）和两侧墙的后半段，门口（a 那边）进来的路空着；外面窗下挂花箱、门边一盏小灯 */
-  function hutInterior(m, r, z, a, b, c, d) {
+  function hutInterior(m, r, z, a, b, c, d, cut) {
     const cv = (b + d) / 2, W = d - b, nm = r.nm, B = (...x) => m.box(...x), CY = (...x) => m.cyl(...x);
-    const WOODc = '#a8784a', DK = '#5a3a24', CL = ['#e86a6a', '#7ab0d8', '#f0c040', '#9ad070', '#c8a0e8', '#f0a060'];
+    const WOODc = '#a8784a', DK = '#5a3a24', CL = ['#ae6352','#57788c','#c69949','#708978','#816979','#bd8057'];
     // 外面：尽头墙外的花箱 + 门边小灯（从屋里看不到，从外面看小屋更精致）
-    const k = HUTS.indexOf(r); m.pk(430 + k);
+    const k = HUTS.indexOf(r);
+    if (fixtureVisible(cut,r,'flowers')) {
+    m.pk(430 + k);
     B(c+.25,cv-1.1,z+3.6,c+.72,cv+1.1,z+4.16,'#995535',M.plank);
     B(c+.27,cv-1.14,z+4.08,c+.76,cv+1.14,z+4.2,'#ce8e51',M.plank);
     B(c+.37,cv-1.04,z+4.2,c+.69,cv+1.04,z+4.23,'#533526',M.flat);
@@ -2480,6 +3122,8 @@
       m.stem([c+.28,y,z+2.91],[c+.68,y,z+3.57],.047,.047,'#614538',M.metal,5);
       m.stem([c+.74,y,z+3.85],[c+.766,y,z+3.85],.05,.042,'#e6ab55',M.metal,6);
     }
+    }
+    if (fixtureVisible(cut,r,'wall')) {
     m.pk(410 + k);
     // 青铜提灯，背板和挂臂接到墙面。上下收口压住玻璃，留出窗框的宽度。
     const lx=a+.59, ly=d+.49, bronze='#574235', brass='#dda85d';
@@ -2488,47 +3132,273 @@
     CY(lx,ly,z+7.11,z+7.46,.045,.045,bronze,M.metal,6);
 
     lantern(m,lx,ly,z+6.55,.182,.366);
+    }
     m.pk(110 + k);
     const shelf = (u0, u1, v0, v1, n, fn) => { B(u0, v0, z, u1, v1, z + 0.2, DK, M.plank); for (let k = 0; k < n; k++) { const zz = z + 1.4 + k * 1.6; B(u0, v0, zz, u1, v1, zz + 0.12, WOODc, M.plank); fn && fn(zz + 0.12, k); } for (const uu of [u0, u1 - 0.12]) B(uu, v0, z, uu + 0.12, v1, z + 1.5 + n * 1.6, DK, M.plank); };
+    const P=(x,y,h)=>[x,y,z+h],pad=(...args)=>upholstered(m,P,...args);
+    const color=roomColor(r);
+    // 读书角和小书房分用纵、横两个方向的书架。书脊与题签都朝向读者。
+    const volumes=(X,Y,n,across)=>{
+      const panel=(a,b,l,h,v0,v1,col,mt)=>across?
+        B(X+a,Y+v0,z+l,X+b,Y+v1,z+h,col,mt):B(X+v0,Y+a,z+l,X+v1,Y+b,z+h,col,mt);
+      panel(0,n,.012,.358,0,.387,HOME.dark,M.plank);
+      panel(.014,n-.014,.333,6.154,.351,.388,HOME.wood,M.plank);
+      for(const j of [0,n-.093])panel(j,j+.093,.328,6.193,-.024,.395,HOME.dark,M.plank);
+      for(let j=0;j<5;j++){
+        const h=.397+j*1.439;
+        panel(-.017,n+.015,h,h+.147,-.017,.405,HOME.wood,M.plank);
+        if(j===4)break;
+        const dx=(n-.246)/6;
+        for(let i=0;i<6;i++){
+          const x=.124+i*dx,y=-.015+H(i,j)*.074,y1=y+.307;
+          const top=h+1.123+H(j+91,i)*.296;
+          panel(x,x+dx-.008,h+.148,top,y,y1,CL[(i+3*j+Math.floor(i/3))%CL.length],M.cloth);
+          panel(x+.006,x+dx-.019,top-.198,top-.138,y-.016,y+.006,HOME.edge,M.metal);
+          if((i+j)%3===1)panel(x+.027,x+dx-.036,h+.36,h+.6,y-.015,y+.005,HOME.ivory,M.flat);
+        }
+      }
+    };
+    const readingLamp=(u,v,base,top,w)=>{
+      const foot=(x,y,h)=>P(u+x,v+y,base+h);
+      vessel(m,foot,[[w*.548,0],[w*.578,.097,HOME.oxide,M.metal],[w*.48,.158,HOME.copper,M.metal],
+        [.071,.213,color],[.046,top-base-.522,HOME.wood,M.plank],[.105,top-base-.47,HOME.copper,M.metal]],8);
+      const light=(x,y,h)=>P(u+x,v+y,top+h);
+      vessel(m,light,[[w,-.583],[w,-.496,HOME.copper],[w*.551,.289,HOME.lamp,M.cloth],
+        [w*.543,.381,HOME.copper,M.metal],[.081,.452,color],[0,.495,HOME.copper]],10);
+      CY(u,v,z+top-.573,z+top-.463,.205,.182,HOME.lamp,M.glow,9);
+      for(let i=0;i<10;i+=2){
+        const t=i*Math.PI/5,x=w*Math.cos(t),y=w*Math.sin(t);
+        m.stem(light(x,y,-.497),light(x*.554,y*.554,.319),.013,.012,HOME.honey,M.metal,4);
+      }
+    };
     switch (nm) {
-      case '起居室的小凸窗间': { B(c - 1.4, b + 0.3, z, c - 0.3, d - 0.3, z + 1.8, '#c8a07a', M.plank); B(c - 1.35, b + 0.35, z + 1.8, c - 0.35, d - 0.35, z + 2.2, '#f2c6d2', M.cloth);
-        for (const [vv, cc] of [[b + 0.8, '#a8c8e8'], [d - 0.8, '#f6e0a0'], [cv, '#ffffff']]) B(c - 0.95, vv - 0.4, z + 2.2, c - 0.45, vv + 0.4, z + 2.9, cc, M.cloth);
-        m.pot(c - 0.55, b + 0.6, z + 2.2, 0.3, '#c86a5a', '#5aa64e', 2); CY(c - 2.4, d - 0.8, z, z + 2.2, 0.12, 0.12, DK, M.plank, 5); CY(c - 2.4, d - 0.8, z + 2.2, z + 2.35, 0.6, 0.6, WOODc, M.plank, 10); CY(c - 2.3, d - 0.75, z + 2.35, z + 2.7, 0.18, 0.15, '#ffffff', 0, 8); return true; }
-      case '卧室的小书房': { B(c - 1.4, cv - 1.4, z + 2.8, c - 0.3, cv + 1.4, z + 3.1, WOODc, M.plank); for (const [uu, vv] of [[c - 1.3, cv - 1.3], [c - 0.4, cv - 1.3], [c - 1.3, cv + 1.3], [c - 0.4, cv + 1.3]]) B(uu - 0.08, vv - 0.08, z, uu + 0.08, vv + 0.08, z + 2.8, DK, M.plank);
-        CY(c - 0.7, cv + 0.9, z + 3.1, z + 4.6, 0.06, 0.06, '#5a5466', M.metal, 5); CY(c - 0.8, cv + 0.9, z + 4.4, z + 4.9, 0.45, 0.2, '#ffe9a8', M.glow, 8); B(c - 1.1, cv - 0.6, z + 3.1, c - 0.6, cv + 0.1, z + 3.15, '#f8f4ec', 0);
-        for (let i = 0; i < 4; i++) B(c - 1.2, cv - 1.25, z + 3.1 + i * 0.22, c - 0.6, cv - 0.75, z + 3.3 + i * 0.22, CL[i], M.cloth);
-        B(c - 2.6, cv - 0.5, z + 1.8, c - 1.8, cv + 0.5, z + 2.0, '#c86a5a', M.cloth); B(c - 2.6, cv - 0.5, z, c - 2.5, cv + 0.5, z + 1.8, DK, M.plank); B(c - 2.0, cv - 0.5, z, c - 1.9, cv + 0.5, z + 1.8, DK, M.plank);
-        shelf(c - 2.2, c - 0.3, d - 0.6, d - 0.25, 3, (zz, k) => { for (let i = 0; i < 5; i++) B(c - 2.1 + i * 0.35, d - 0.55, zz, c - 1.85 + i * 0.35, d - 0.3, zz + 0.9 + (i % 2) * 0.2, CL[(i + k) % CL.length], M.cloth); }); return true; }
-      case '阁楼的观景窗': case '瞭望小屋': { B(c - 1.2, b + 0.4, z, c - 0.3, d - 0.4, z + 1.7, WOODc, M.plank); B(c - 1.15, b + 0.45, z + 1.7, c - 0.35, d - 0.45, z + 2.0, '#7ab0d8', M.cloth);
-        if (nm === '瞭望小屋') { /* 只有瞭望小屋放望远镜（驾驶室已经有一架看天的）；阁楼的观景窗是窝着数星星的地方 */
-        const tu = c - 2.0, tv = d - 1.0; for (let i = 0; i < 3; i++) { const an = i * 2.1; m.quad([tu, tv, z + 3.6], [tu + 0.1, tv, z + 3.6], [tu + Math.cos(an) * 0.8, tv + Math.sin(an) * 0.8, z], [tu + Math.cos(an) * 0.8 - 0.1, tv + Math.sin(an) * 0.8, z], DK, M.plank); }
-        m.cyl(tu, tv, z + 3.6, z + 3.8, 0.25, 0.25, C.COP, M.metal, 8); m.quad([tu - 0.2, tv - 0.12, z + 3.8], [tu + 0.2, tv - 0.12, z + 3.8], [tu + 1.4, tv - 0.12, z + 5.0], [tu + 1.0, tv - 0.12, z + 5.0], C.COP, M.metal); m.quad([tu - 0.2, tv + 0.12, z + 3.8], [tu + 0.2, tv + 0.12, z + 3.8], [tu + 1.4, tv + 0.12, z + 5.0], [tu + 1.0, tv + 0.12, z + 5.0], C.COP, M.metal); }
-        else { B(c - 1.1, b + 0.5, z + 2.0, c - 0.4, b + 1.9, z + 2.5, '#e8a0a8', M.cloth); B(c - 1.1, d - 1.9, z + 2.0, c - 0.4, d - 0.5, z + 2.3, '#f4ead8', M.cloth); CY(c - 1.9, d - 0.9, z, z + 1.6, 0.45, 0.45, WOODc, M.plank, 8); CY(c - 1.9, d - 0.9, z + 1.6, z + 2.1, 0.16, 0.14, '#e8e0d0', 0, 8); B(c - 2.2, d - 1.3, z + 1.6, c - 1.6, d - 0.5, z + 1.8, '#5a7ab0', 0); }
-        B(c - 2.6, b + 0.2, z + 3.6, c - 1.2, b + 0.3, z + 5.4, nm === '瞭望小屋' ? '#e8d8b0' : '#2a3a5a', 0); if (nm !== '瞭望小屋') for (let i = 0; i < 7; i++) B(c - 2.5 + (i * 0.37) % 1.3, b + 0.31, z + 3.8 + ((i * 0.53) % 1.4), c - 2.45 + (i * 0.37) % 1.3, b + 0.33, z + 3.85 + ((i * 0.53) % 1.4), '#fff6c0', M.glow); else { B(c - 2.3, b + 0.31, z + 4.0, c - 1.9, b + 0.33, z + 4.6, '#7ab060', 0); B(c - 1.8, b + 0.31, z + 4.3, c - 1.5, b + 0.33, z + 4.9, '#7ab0d8', 0); } return true; }
-      case '图书室的读书角': { B(c - 1.6, b + 0.3, z + 0.4, c - 0.3, b + 1.7, z + 1.9, '#5a7a9a', M.cloth); B(c - 0.7, b + 0.3, z + 1.9, c - 0.3, b + 1.7, z + 4.6, '#4a6a8a', M.cloth); B(c - 1.6, b + 0.3, z + 1.9, c - 0.3, b + 0.6, z + 3.0, '#4a6a8a', M.cloth); B(c - 1.6, b + 1.4, z + 1.9, c - 0.3, b + 1.7, z + 3.0, '#4a6a8a', M.cloth);
-        CY(c - 1.0, b + 2.4, z, z + 5.8, 0.08, 0.08, '#5a5466', M.metal, 5); CY(c - 1.0, b + 2.4, z + 5.6, z + 6.6, 0.6, 0.3, '#ffe9a8', M.glow, 8);
-        shelf(c - 0.75, c - 0.3, cv, d - 0.3, 3, (zz, k) => { for (let i = 0; i < 6; i++) B(c - 0.7, cv + 0.1 + i * ((d - cv - 0.5) / 6), zz, c - 0.35, cv + 0.35 + i * ((d - cv - 0.5) / 6), zz + 0.9 + (i % 3) * 0.15, CL[(i + k * 2) % CL.length], M.cloth); }); return true; }
+      case '起居室的小凸窗间': {
+        pad(c-1.4,b+.306,c-.3,d-.306,0,1.826,HOME.wood,M.plank);
+        pad(c-1.351,b+.361,c-.342,d-.365,1.794,2.195,'#c68473');
+        for(const t of [-1,0,1]){
+          const v=cv+.82*t,col=[HOME.ivory,'#719487','#e4b378'][t+1];
+          pad(c-.971,v-.364,c-.448,v+.364,2.173,3.184,col,M.cloth,.17);
+          m.disc(...P(c-.979,v,2.711),.049,'u',HOME.honey,M.cloth,7);
+          B(c-1.424,v-.354,z+.352,c-1.396,v+.354,z+1.344,HOME.honey,M.plank);
+          m.ball(...P(c-1.438,v,.934),.039,.102,HOME.copper,M.metal,3,6);
+        }
+        const u=c-2.4,v=d-.8;
+        CY(u,v,z,z+2.2,.117,.083,HOME.dark,M.plank,7);
+        CY(u,v,z+2.196,z+2.347,.598,.591,HOME.honey,M.plank,11);
+        teacup(m,(x,y,h)=>P(u+x+.167,v+y+.046,2.347+h));
+        B(u-.314,v-.298,z+2.35,u-.078,v+.239,z+2.48,HOME.green,M.cloth);
+        B(u-.297,v-.272,z+2.38,u-.069,v+.238,z+2.447,HOME.ivory,M.flat);
+        return true;
+      }
+      case '卧室的小书房': {
+        pad(c-1.4,cv-1.4,c-.3,cv+1.384,2.8,3.1,HOME.wood,M.plank,.076);
+        for(const x of [c-1.3,c-.411])for(const v of [cv-1.3,cv+1.247]){
+          CY(x,v,z,z+2.812,.084,.102,HOME.dark,M.plank,7);
+          CY(x,v,z+.07,z+.259,.097,.092,HOME.copper,M.metal,7,false);
+        }
+        readingLamp(c-.833,cv+.798,3.094,4.497,.347);
+        B(c-1.287,cv-.543,z+3.112,c-.416,cv+.382,z+3.158,HOME.green,M.cloth);
+        B(c-1.199,cv-.468,z+3.153,c-.558,cv+.127,z+3.218,HOME.ivory,M.flat);
+        for(let i=0;i<5;i++)B(c-.708-.089*i,cv-.382,z+3.218,c-.697-.089*i,cv-.008-.157*H(i,3),z+3.23,'#8c7060',M.flat);
+        m.stem(P(c-1.166,cv+.257,3.192),P(c-.643,cv+.219,3.192),.033,.031,HOME.wood,M.plank,6);
+        for(let i=0;i<3;i++){
+          const x=c-1.173+.037*(i%2),h=z+3.094+i*.224;
+          B(x,cv-1.288,h,x+.533,cv-.764,h+.225,CL[i],M.cloth);
+          B(x-.012,cv-1.262,h+.049,x+.511,cv-.755,h+.179,HOME.ivory,M.flat);
+        }
+        pad(c-2.6,cv-.501,c-1.823,cv+.489,1.758,2.113,HOME.clay);
+        for(const x of [c-2.479,c-1.931])for(const v of [cv-.363,cv+.363])CY(x,v,z,z+1.822,.072,.078,HOME.dark,M.plank,6);
+        volumes(c-2.201,d-.659,1.896,true);
+        return true;
+      }
+      case '阁楼的观景窗': case '瞭望小屋': {
+        const watch=nm==='瞭望小屋';
+        pad(c-1.2,b+.407,c-.302,d-.409,0,1.713,HOME.wood,M.plank);
+        pad(c-1.157,b+.46,c-.353,d-.461,1.687,2.045,color);
+        if(watch){
+          const x=c-2.0,y=d-1.0,head=P(x,y,3.663);
+          for(let i=0;i<3;i++){
+            const t=i*2.094;
+            m.stem(P(x+Math.cos(t)*.768,y+Math.sin(t)*.768,.019),head,.052,.066,HOME.dark,M.plank,5);
+          }
+          const line=t=>P(x+t,y,3.862+t*.921);
+          CY(x,y,z+3.576,z+3.848,.234,.154,HOME.copper,M.metal,7);
+          m.stem(line(-.209),line(1.28),.083,.153,HOME.copper,M.metal,8);
+          for(const t of [-.232,.026,.618,1.233])m.stem(line(t),line(t+.094),.159,.161,HOME.oxide,M.metal,7);
+          m.disc(...line(-.239),.099,'u','#68a4a4',M.metal,8);
+        }else{
+          pad(c-1.124,b+.533,c-.42,b+1.9,2.017,2.523,'#cc8074');
+          pad(c-1.114,d-1.86,c-.419,d-.531,2.017,2.317,HOME.ivory);
+          const u=c-1.9,v=d-.9;
+          CY(u,v,z,z+1.603,.443,.452,HOME.wood,M.plank,8);
+          B(u-.307,v-.352,z+1.606,u+.283,v+.336,z+1.789,color,M.cloth);
+          teacup(m,(x,y,h)=>P(u+x,v+y,1.79+h),1,.86);
+        }
+        if(attached(cut,r,0,-1)){
+          const p=(u,h,d)=>P(c-1.903+u,b+.317+d,h+4.501);
+          const face=(w,h,d,col)=>m.quad(p(-w,-h,d),p(w,-h,d),p(w,h,d),p(-w,h,d),col,M.flat);
+          face(.71,.968,0,HOME.wood);face(.667,.892,.018,'#324860');
+          const stars=[[-.51,.25],[-.32,.516],[-.104,.046],[.171,.264],[.32,-.146],[.517,-.331]];
+          for(const [i,[x,y]] of stars.entries()){
+            if(i){
+              const [X,Y]=stars[i-1];
+              m.quad(p(x-.009,y,.021),p(x+.009,y,.021),p(X+.009,Y,.021),p(X-.009,Y,.021),HOME.honey,M.metal);
+            }
+            m.quad(p(x,y-.106,.036),p(x-.036,y,.036),p(x,y+.106,.036),p(x+.036,y,.036),HOME.edge,M.glow);
+          }
+        }
+        return true;
+      }
+      case '图书室的读书角': {
+        pad(c-1.6,b+.306,c-.307,b+1.702,.37,1.904,'#698087');
+        pad(c-.71,b+.304,c-.307,b+1.699,1.881,4.603,'#54737b');
+        for(const y of [b+.451,b+1.552]){
+          pad(c-1.591,y-.147,c-.31,y+.147,1.852,3.044,'#587584');
+          for(const x of [c-1.436,c-.479])CY(x,y,z,z+.517,.062,.085,HOME.wood,M.plank,6);
+        }
+        readingLamp(c-.983,b+2.154,.008,5.993,.394);
+        volumes(c-.729,cv+.059,d-cv-.373,false);
+        return true;
+      }
       case '餐厅的茶水间': {
         m.pk(PK.coffee);
         PP.COFFEE3D.build(new PP.FURN.TM(m,CAFE.u,CAFE.v,CAFE.r,z,FS),{teaPK:110+k});
         return true;
       }
       case '工作间的零件仓': case '储藏间的腌菜间': { const jar = nm === '储藏间的腌菜间';
-        for (const [v0, v1] of [[b + 0.25, b + 0.8], [d - 0.8, d - 0.25]]) shelf(a + 2.1, c - 0.3, v0, v1, 3, (zz, k) => { for (let i = 0; i < 3; i++) { const uu = a + 2.25 + i * ((c - a - 2.7) / 3); if (jar) CY(uu + 0.3, (v0 + v1) / 2, zz, zz + 0.9, 0.25, 0.22, ['#d8e8a0', '#f0c080', '#e89890', '#c8e0c8'][(i + k) % 4], M.glass, 8); else B(uu, v0 + 0.05, zz, uu + 0.6, v1 - 0.05, zz + 0.6, CL[(i + k * 2) % CL.length], 0); } });
-        if (jar) for (let i = 0; i < 2; i++) CY(c - 0.8, cv - 0.6 + i * 1.2, z, z + 1.6, 0.5, 0.42, '#8a5a3a', 0, 10); else { CY(c - 0.35, cv, z + 4.2, z + 4.4, 0.9, 0.9, '#8a8a96', M.metal, 10); CY(c - 0.35, cv, z + 4.4, z + 4.5, 0.4, 0.4, '#5a5466', M.metal, 8); } return true; }
-      case '驾驶室的小画室': { const eu = c - 1.1, ev = cv - 0.4; for (const dv of [-0.6, 0.6]) m.quad([eu, ev + dv, z], [eu + 0.12, ev + dv, z], [eu + 0.4, ev + dv * 0.3, z + 5.8], [eu + 0.28, ev + dv * 0.3, z + 5.8], DK, M.plank);
-        B(eu + 0.15, ev - 0.9, z + 2.4, eu + 0.25, ev + 0.9, z + 4.8, '#f8f4ec', 0); B(eu + 0.26, ev - 0.7, z + 3.0, eu + 0.3, ev + 0.2, z + 4.4, '#7ab0d8', 0); B(eu + 0.26, ev - 0.2, z + 2.7, eu + 0.31, ev + 0.7, z + 3.6, '#9ad070', 0);
+        for(const [v0,v1] of [[b+.25,b+.8],[d-.8,d-.25]])shelf(a+2.1,c-.3,v0,v1,3,(zz,k)=>{
+          for(let i=0;i<3;i++){
+            const x=a+2.223+i*(c-a-2.528)/3,v=(v0+v1)/2,side=v<cv?1:-1;
+            const col=[HOME.clay,HOME.green,'#b69d5e','#95715d','#647f91'][(i+2*k)%5];
+            if(jar){
+              const u=x+.179;
+              vessel(m,(f,s,h)=>[u+f,v+s,zz+h],[[.139,0],[.176,.107,col],[.181,.623,col],
+                [.135,.746,HOME.ivory],[.173,.78,HOME.dark],[.168,.912,HOME.wood],[0,.92,HOME.honey]],7);
+              B(u-.079,v+side*.16-.014,zz+.314,u+.079,v+side*.16+.014,zz+.521,HOME.ivory,M.cloth);
+            }else{
+              B(x,v0+.061,zz,x+.389,v1-.061,zz+.642,col,M.plank);
+              B(x+.132,v+side*.204-.021,zz+.239,x+.273,v+side*.204+.021,zz+.418,HOME.copper,M.metal);
+            }
+          }
+        });
+        if(jar){
+          for(let i=0;i<2;i++){
+            const v=cv-.616+i*1.232;
+            CY(c-.8,v,z,z+1.6,.491,.418,HOME.wood,M.plank,9);
+            for(const h of [.146,1.203])CY(c-.8,v,z+h,z+h+.157,.489-h*.036,.489-h*.036,HOME.oxide,M.metal,7,false);
+          }
+        }else if(attached(cut,r,1,0)){
+          // 齿轮与托钩都沿木墙竖挂，不穿出玻璃窗。
+          B(c-.328,cv-.77,z+1.165,c-.231,cv+.731,z+3.011,HOME.wood,M.plank);
+          for(const [x,h,rad] of [[-.313,2.093,.35],[.364,2.385,.234]]){
+            const q=(k,d)=>P(c-.351,cv+x+Math.cos(k*Math.PI/10)*d,h+2.45*Math.sin(k*Math.PI/10)*d);
+            for(let j=0;j<20;j++)m.quad(q(j,rad*.38),q(j+1,rad*.38),q(j+1,rad*(j%2?1:.844)),q(j,rad*(j%2?1:.844)),HOME.copper,M.metal);
+            m.stem(P(c-.437,cv+x,h),P(c-.253,cv+x,h),rad*.41,rad*.36,HOME.oxide,M.metal,6);
+          }
+        }
+        return true;
+      }
+      case '驾驶室的小画室': {
+        const eu=c-1.1,ev=cv-.4;
+        for (const dv of [-.6,.6])m.stem(P(eu+.067,ev+dv,.023),P(eu+.341,ev+dv*.3,5.798),.063,.053,HOME.wood,M.plank,5);
+        m.stem(P(c-.452,ev,.031),P(eu+.313,ev,5.487),.07,.074,HOME.wood,M.plank,5);
+        const pt=(u,h,d=0)=>P(eu+.207-d+h*.053,ev+u,h+3.563);
+        B(eu-.041,ev-.948,z+2.225,eu+.276,ev+.948,z+2.401,HOME.wood,M.plank);
+        const frame=(w,h,d,col)=>m.quad(pt(-w,-h,d),pt(w,-h,d),pt(w,h,d),pt(-w,h,d),col,M.cloth);
+        frame(.9,1.198,.031,HOME.ivory);frame(.831,1.042,.044,'#91b2b8');
+        m.disc(...pt(.469,.516,.081),.135,'u','#f4d197',M.flat,12);
+        for(const [n,crest,col] of [[0,[-.1,.52,.204,.561,.069,-.301,.243],'#628b8b'],
+          [1,[-.496,-.361,-.592,-.171,-.521,-.279,-.105],'#386364']]){
+          const q=(k,y)=>pt(-.831+k*.277,y,.064+.021*n);
+          for(let k=0;k<crest.length-1;k++)m.quad(q(k,-1.042),q(k+1,-1.042),q(k+1,crest[k+1]),q(k,crest[k]),col,M.flat);
+        }
         B(c - 0.9, d - 1.4, z + 2.4, c - 0.3, d - 0.3, z + 2.6, WOODc, M.plank); B(c - 0.85, d - 1.35, z, c - 0.35, d - 0.35, z + 2.4, DK, M.plank); for (let i = 0; i < 4; i++) CY(c - 0.6, d - 1.2 + i * 0.25, z + 2.6, z + 3.0, 0.1, 0.1, CL[i], 0, 6);
         CY(c - 1.0, b + 0.7, z, z + 2.4, 0.5, 0.5, WOODc, M.plank, 8); return true; }
       case '海图室': { B(c - 1.9, cv - 1.1, z + 3.0, c - 0.35, cv + 1.1, z + 3.3, DK, M.plank); for (const [uu, vv] of [[c - 1.8, cv - 1.0], [c - 0.45, cv - 1.0], [c - 1.8, cv + 1.0], [c - 0.45, cv + 1.0]]) B(uu - 0.1, vv - 0.1, z, uu + 0.1, vv + 0.1, z + 3, DK, M.plank);
-        B(c - 1.75, cv - 0.95, z + 3.3, c - 0.5, cv + 0.95, z + 3.35, '#e8d8b0', 0); B(c - 1.5, cv - 0.6, z + 3.35, c - 0.9, cv + 0.2, z + 3.37, '#7ab0d8', 0); B(c - 1.3, cv + 0.3, z + 3.35, c - 0.8, cv + 0.75, z + 3.37, '#9ad070', 0); CY(c - 0.9, cv - 0.8, z + 3.35, z + 3.5, 0.3, 0.3, C.COP, M.metal, 10);
+        const page=(x,y,h)=>P(c-1.137+x,cv+y,3.319+h);
+        m.quad(page(-.614,-.906,0),page(.614,-.906,0),page(.614,.906,0),page(-.614,.906,0),'#bbd1cb',M.flat);
+        for(const s of [-1,1])m.stem(page(-.578,s*.894,.074),page(.578,s*.894,.074),.063,.063,HOME.ivory,M.cloth,7);
+        for(const [x,y,r] of [[-.129,.345,.29],[.123,-.132,.174],[-.185,-.414,.098]]){
+          const p=(k,w,h)=>page(x+Math.cos(k*Math.PI/6)*w*r,y+Math.sin(k*Math.PI/6)*w*r*(1.1+.174*Math.sin(k*1.79)),h);
+          for(let i=0;i<12;i++){
+            m.tri(page(x,y,.016),p(i,1,.016),p(i+1,1,.016),'#75966c',M.flat);
+            m.quad(p(i,1.289,.017),p(i+1,1.289,.017),p(i+1,1.357,.017),p(i,1.357,.017),HOME.oxide,M.flat);
+          }
+        }
+        const wind=(j,t)=>page(.347+.137*t*Math.cos(j*Math.PI/4),-.532+.137*t*Math.sin(j*Math.PI/4),.031);
+        for(let j=0;j<8;j++)m.quad(wind(j,.073),wind(j+.41,.367),wind(j+1,j%2?.64:1),wind(j+1.587,.367),j%2?HOME.clay:HOME.green,M.flat);
         CY(c - 0.6, d - 0.45, z, z + 2.4, 0.35, 0.35, '#8a5a3a', M.plank, 8); for (let i = 0; i < 4; i++) CY(c - 0.6 + (i % 2 - 0.5) * 0.25, d - 0.45 + (i > 1 ? 0.15 : -0.15), z + 1.0, z + 3.4, 0.1, 0.1, '#f0e4c8', 0, 6); return true; }
-      case '门厅的雨具间': { CY(c - 0.8, b + 0.8, z, z + 1.8, 0.45, 0.4, '#5a7a9a', M.metal, 10); for (let i = 0; i < 3; i++) { const uu = c - 0.8 + (i - 1) * 0.2; CY(uu, b + 0.8 + (i - 1) * 0.15, z + 0.5, z + 3.4, 0.06, 0.06, DK, 0, 4); CY(uu, b + 0.8 + (i - 1) * 0.15, z + 1.6, z + 3.0, 0.3, 0.12, CL[i], M.cloth, 8); }
-        B(c - 0.35, b + 1.6, z + 5.0, c - 0.25, d - 0.4, z + 5.2, DK, M.plank); for (let i = 0; i < 2; i++) { const vv = b + 2.2 + i * 1.3; B(c - 0.8, vv - 0.45, z + 2.4, c - 0.3, vv + 0.45, z + 5.0, ['#f0c040', '#e86a6a'][i], M.cloth); }
-        for (const uu of [c - 2.2, c - 1.7]) { B(uu - 0.2, d - 0.9, z, uu + 0.2, d - 0.3, z + 0.3, '#3a5a3a', M.cloth); B(uu - 0.2, d - 0.55, z + 0.3, uu + 0.2, d - 0.3, z + 1.2, '#3a5a3a', M.cloth); } B(a + 1.0, cv - 0.8, z, a + 2.0, cv + 0.8, z + 0.08, '#a8784a', M.cloth); return true; }
-      case '浴室的蒸汽间': { for (let k = 0; k < 2; k++) B(c - 1.0 - k * 0.9, b + 0.3, z, c - 0.3 - k * 0.9, d - 0.3, z + 1.6 + (1 - k) * 1.4, '#c8935e', M.plank);
-        CY(c - 2.4, b + 0.6, z, z + 1.0, 0.5, 0.42, '#5a5466', M.stone, 10); for (let i = 0; i < 5; i++) m.ball(c - 2.4 + Math.cos(i * 1.3) * 0.2, b + 0.6 + Math.sin(i * 1.3) * 0.2, z + 1.1, 0.2, 0.15, '#ff9a60', M.glow, 4, 5);
-        CY(c - 2.4, d - 0.55, z, z + 0.9, 0.35, 0.4, '#a8784a', M.plank, 10); CY(c - 2.4, d - 0.55, z + 0.9, z + 1.6, 0.05, 0.05, DK, 0, 4); return true; }
+      case '门厅的雨具间': {
+        const um=(x,y,h)=>P(c-.791+x,b+.834+y,h);
+        vessel(m,um,[[.376,0],[.406,.112,HOME.oxide],[.376,.219,HOME.copper,M.metal],
+          [.419,1.666,'#5c7985'],[.433,1.786,HOME.copper,M.metal],[.35,1.788,HOME.honey],[0,1.728,HOME.dark]],10);
+        for(let i=0;i<3;i++){
+          const s=i-1,t=i===1?.137:-.115;
+          const p=(x,y,h)=>um(x+t*h,y+s*.123*h,h);
+          const h=3.003+i*.167;
+          vessel(m,p,[[.073,1.366],[.188,1.978,CL[i],M.cloth],[.212,h-.48,CL[i],M.cloth],
+            [.189,h-.348,HOME.ivory],[.204,h,CL[i],M.cloth],[.035,h+.031,HOME.dark]],8);
+          const hook=k=>k<0?p(0,0,h-.02):p(0,.113*(1-Math.cos(k*Math.PI/5)),h+.338+.287*Math.sin(k*Math.PI/5));
+          for(let j=-1;j<6;j++)m.stem(hook(j),hook(j+1),.036,.037,HOME.wood,M.plank,5);
+        }
+        if(attached(cut,r,1,0)){
+          B(c-.369,b+1.554,z+3.711,c-.237,d-.391,z+4.037,HOME.wood,M.plank);
+          for(let j=0;j<2;j++){
+            const v=b+2.196+j*1.322,col=j?HOME.clay:'#cb9250';
+            const q=(x,y,h)=>P(c-.647-x,v+y,h);
+            m.stem(q(-.374,0,3.872),q(.012,0,3.834),.055,.043,HOME.copper,M.metal,6);
+            pad(c-.689,v-.393,c-.381,v+.393,.993,3.633,col,M.cloth,.083);
+            pad(c-.741,v-.202,c-.441,v+.202,3.111,3.882,shade(col,.878),M.cloth,.133);
+            for(const side of [-1,1]){
+              const sleeve=(x,h)=>q(.074,x*side,h);
+              m.quad(sleeve(.154,3.47),sleeve(.389,3.391),sleeve(.604,1.651),sleeve(.384,1.573),shade(col,.946),M.cloth);
+              m.quad(q(.132,0,2.651),sleeve(.289,3.234),sleeve(.145,3.518),q(.132,0,3.142),shade(col,1.231),M.cloth);
+            }
+            for(let k=0;k<3;k++)m.ball(...q(.044,0,1.77+k*.394),.033,.081,HOME.edge,M.metal,3,6);
+            for(const h of [1.273,1.408])B(c-.701,v-.364,z+h,c-.687,v+.361,z+h+.046,HOME.ivory,M.cloth);
+          }
+        }
+        for(const u of [c-2.2,c-1.7]){
+          pad(u-.17,d-.94,u+.17,d-.334,.031,.431,HOME.oxide);
+          vessel(m,(x,y,h)=>P(u+x,d-.513+y,h),[[.142,.268],[.157,1.161,HOME.green],
+            [.165,1.276,HOME.copper],[.121,1.279,HOME.edge],[0,1.221,HOME.dark]],8);
+        }
+        B(a+1,cv-.8,z,a+2,cv+.8,z+.073,HOME.green,M.cloth);
+        for(let k=0;k<4;k++){
+          const y=cv-.718+k*.466;
+          B(a+1.021,y,z+.073,a+1.973,y+.062,z+.083,HOME.ivory,M.cloth);
+        }
+        return true;
+      }
+      case '浴室的蒸汽间': {
+        for(let k=0;k<2;k++){
+          const lo=c-1-k*.9,hi=c-.3-k*.807,h=3-k*1.4;
+          B(lo+.048,b+.32,z,hi-.021,d-.32,z+h-.182,HOME.wood,M.plank);
+          for(let j=0;j<4;j++){
+            const x=lo+j*(hi-lo)/4;
+            B(x,b+.3,z+h-.187,x+(hi-lo)/4-.016,d-.3,z+h,shade('#c7945f',j%2?1:.922),M.plank);
+          }
+          for(const y of [b+.45,d-.45])B(lo+.015,y-.053,z+.018,lo+.056,y+.053,z+h-.148,HOME.honey,M.plank);
+        }
+        // 毛巾放在长凳一端，留出原来的坐点。
+        for(let j=0;j<2;j++){
+          const h=3+j*.297;
+          pad(c-.921,d-1.361,c-.371,d-.414,h,h+.309,j?HOME.ivory:HOME.green,M.cloth,.11);
+          for(const v of [d-.613,d-.708])B(c-.927,v,z+h+.066,c-.921,v+.037,z+h+.235,j?HOME.green:HOME.ivory,M.cloth);
+        }
+        const pot=(x,y,h)=>P(c-2.371+x,b+.68+y,h);
+        vessel(m,pot,[[.368,0],[.426,.188,HOME.oxide],[.482,1.06,'#615c64',M.metal],
+          [.476,1.144,HOME.copper,M.metal],[.39,1.144,HOME.dark],[0,1.021,'#db6a45',M.glow]],9);
+        for(let i=0;i<6;i++){
+          const t=i*Math.PI*.4;
+          m.ball(...pot(Math.cos(t)*.241,Math.sin(t)*.241,1.183),.141,.271,i%2?'#9c7a69':'#6c5a54',M.stone,4,6);
+        }
+        const pail=(x,y,h)=>P(c-2.387+x,d-.641+y,h);
+        vessel(m,pail,[[.321,0],[.331,.138,HOME.copper,M.metal],[.381,.829,HOME.wood,M.plank],
+          [.393,.934,HOME.copper,M.metal],[.328,.934,HOME.honey],[.314,.718,HOME.dark],[0,.721,'#95baba']],10);
+        m.stem(pail(.027,.196,.716),pail(-.426,.173,2.121),.046,.041,HOME.wood,M.plank,6);
+        return true;
+      }
     }
     return false;
   }
@@ -2619,9 +3489,10 @@
   function treeHome(m, cut, o) {
     const [cx, cy] = TC, snow = o.snow, bark = '#7d5b3e', bark2 = '#664730', inner = '#c09060', N = 36, top = 46;
     const rOut = (z) => (z < -2 ? 8 + Math.min(1.15, (-2 - z) * .058) : z > 32 ? 8 - (z - 32) * 0.16 : 8); // 古城广场旁树体半径不超过 9.83，32 往上慢慢收
-    const DOORS = [[1, 90], [2, 180], [3, 270]].map(([lv, deg]) => ({ z0: Z[lv], z1: Z[lv] + 10, a: deg * D2R }));
+    const lim=cut?Z[cut.lv]+(cut.lv?4.364:WH):1e9;
+    const DOORS = [[1, 90], [2, 180], [3, 270]].map(([lv, deg]) => ({ z0: Z[lv], z1: Math.min(lim,Z[lv]+10), a: deg * D2R }));
     const isDoor = (a, z) => DOORS.some((d) => z >= d.z0 - 0.01 && z < d.z1 && Math.abs(Math.atan2(Math.sin(a - d.a), Math.cos(a - d.a))) < 0.2);
-    const lim = cut ? Z[cut.lv] + WH : 1e9, MB = M.bark != null ? M.bark : M.plank, MS = M.moss != null ? M.moss : M.grass;
+    const MB = M.bark != null ? M.bark : M.plank, MS = M.moss != null ? M.moss : M.grass;
     const MOSS = ['#5f8a3e', '#6e9846', '#557e38', '#7aa04e'], HANGC = ['#9aae78', '#8aa46a', '#a6b884', '#94aa70'], pk4 = (A, i) => A[((Math.floor(i) % 4) + 4) % 4];
     /* 0.37 树干不再是一根圆柱：一道道板根似的竖棱（大的 7 道、小的 11 道）顺着树干慢慢拧着往上长，树脚往外鼓成板根；门洞那一圈收平 */
     const ang = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -2650,12 +3521,33 @@
     /* 贴在树皮上的一块苔：两三个半埋进树干的扁球挤在一起，只露出鼓鼓的一层 */
     const cushion = (a, z, k, sd) => { const r0 = rr(a, z) - 0.08, out = [Math.cos(a), Math.sin(a), 0.35]; m.moss([cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, z], out, (0.55 + H(sd, 31) * 0.4) * k, (0.3 + H(sd, 32) * 0.18) * k, sd); };
     const zs = CITY ? [-1, 0] : [-26, -22, -18, -14, -10, -7, -4, -2, -1, 0]; for (let z = 1.5; z < top; z += 1.5) zs.push(z); zs.push(top); const N2 = 72;
-    for (let k = 0; k < zs.length - 1; k++) { const z0 = zs[k], z1 = zs[k + 1]; if (z0 >= lim) break;
+    for (let k = 0; k < zs.length - 1; k++) { const z0 = zs[k], z1 = Math.min(lim,zs[k+1]); if (z0 >= lim) break;
       for (let i = 0; i < N2; i++) { const a0 = (i / N2) * 6.2832, a1 = ((i + 1) / N2) * 6.2832, am = (a0 + a1) / 2; if (isDoor(am, z0)) continue;
         const sk=Math.floor(i/3+H(i,3)*.79), cr=H(sk,41);
         const col=cr<.34?bark:cr<.63?'#81634e':cr<.87?'#75543d':'#624735';
         m.quad(pt3(a0, rr(a0, z0), z0), pt3(a1, rr(a1, z0), z0), pt3(a1, rr(a1, z1), z1), pt3(a0, rr(a0, z1), z1), col, MB); }
       if (z0 >= -1 && z1 <= 40) for (let i = 0; i < N; i++) { const a0 = (i / N) * 6.2832, a1 = ((i + 1) / N) * 6.2832, am = (a0 + a1) / 2; if (isDoor(am, z0)) continue; const ri = TRUNK.hole; m.quad([cx + Math.cos(a0) * ri, cy + Math.sin(a0) * ri, z0], [cx + Math.cos(a1) * ri, cy + Math.sin(a1) * ri, z0], [cx + Math.cos(a1) * ri, cy + Math.sin(a1) * ri, z1], [cx + Math.cos(a0) * ri, cy + Math.sin(a0) * ri, z1], i % 2 ? inner : '#a8825a', M.plank); }
+    }
+    // 按层查看时只留下回廊高的树心。年轮沿树皮的真实断面封口，楼梯入口留空。
+    if(cut?.lv){
+      const line=[[0,HOME.wood],[.076,'#d2955b'],[.298,'#ac7043'],[.322,'#cc8852'],
+        [.587,'#a36d48'],[.622,'#d29962'],[.849,'#9c6a45'],[.927,'#694732'],[1,HOME.dark]];
+      const p=(a,w)=>pt3(a,TRUNK.hole+(rr(a,lim)-TRUNK.hole)*w,lim);
+      for(let i=0;i<N2;i++){
+        const a=i*2*Math.PI/N2,b=(i+1)*2*Math.PI/N2;
+        if(isDoor((a+b)*.5,lim-.01))continue;
+        for(let j=1;j<line.length;j++){
+          const [t,col]=line[j-1],T=line[j][0];
+          m.quad(p(a,t),p(a,T),p(b,T),p(b,t),col,M.flat);
+        }
+      }
+      m.cyl(cx,cy,lim-.089,lim+.043,TRUNK.post+.016,TRUNK.post,HOME.copper,M.metal,12);
+      m.cyl(cx,cy,lim+.042,lim+.079,TRUNK.post-.077,TRUNK.post-.077,HOME.green,M.flat,12);
+      const crown=(t,d)=>pt3(t,d,lim+.093);
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4;
+        m.quad(crown(a,.121),crown(a+.351,.571),crown(a,j%2?.884:1.214),crown(a-.351,.571),HOME.edge,M.metal);
+      }
     }
     /* 树皮：28 道弯弯的厚皮棱（三角形断面，一面亮一面暗），贴着有起伏的树干、顺着它拧着往上长；门洞那儿断开 */
     if (!snow) for (let q = 0; q < 28; q++) { const a0 = (q / 28) * 6.2832 + H(q, 71) * 0.15, wob = 0.08 + H(q, 72) * 0.12, dl = 0.05 + H(q, 73) * 0.05, out = 0.18 + H(q, 74) * 0.2;
@@ -2678,9 +3570,14 @@
       for (const lv of [2, 3]) { const R1 = GAL[lv], gaps = ROOMS.filter((r) => r.pod && r.lv === lv).map((r) => r.deg * D2R).concat([LIFT.deg * D2R]); for (let q = 0; q < nk(34); q++) { const a = H(q + lv * 70, 101) * 6.2832; if (gaps.some((g) => ang(a, g) < 0.3)) continue; const r0 = R1 - 0.3 - H(q, 102) * 1.6; hang([cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, Z[lv] - 0.85], 1.2 + H(q, 103) * 2.4, q * 5.3 + lv); } } }
     // 门洞：门槛（树干壁那么厚的一段地板）、门框、门洞两侧的树干厚度
     for (const d of DOORS) { if (d.z0 >= lim) continue; for (let k = 0; k < 4; k++) { const a0 = d.a - 0.22 + k * 0.11, a1 = a0 + 0.11, P1 = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r], [p0, p1, p2, p3] = [P1(a0, 5.4), P1(a1, 5.4), P1(a1, 8.3), P1(a0, 8.3)]; m.quad([p0[0], p0[1], d.z0], [p1[0], p1[1], d.z0], [p2[0], p2[1], d.z0], [p3[0], p3[1], d.z0], '#a07a52', M.plank); m.quad([p0[0], p0[1], d.z0 - 0.6], [p3[0], p3[1], d.z0 - 0.6], [p2[0], p2[1], d.z0 - 0.6], [p1[0], p1[1], d.z0 - 0.6], '#6a4a30', M.plank); } for (const s2 of [-1, 1]) { const a = d.a + s2 * 0.2; for (const rr of [TRUNK.hole, 7.9]) void rr; m.quad([cx + Math.cos(a) * TRUNK.hole, cy + Math.sin(a) * TRUNK.hole, d.z0], [cx + Math.cos(a) * 8, cy + Math.sin(a) * 8, d.z0], [cx + Math.cos(a) * 8, cy + Math.sin(a) * 8, d.z1], [cx + Math.cos(a) * TRUNK.hole, cy + Math.sin(a) * TRUNK.hole, d.z1], inner, M.plank); }
-      for (const rr of [TRUNK.hole, 8]) { const A0 = [cx + Math.cos(d.a - 0.2) * rr, cy + Math.sin(d.a - 0.2) * rr], A1 = [cx + Math.cos(d.a + 0.2) * rr, cy + Math.sin(d.a + 0.2) * rr]; m.quad([A0[0], A0[1], d.z1], [A1[0], A1[1], d.z1], [A1[0], A1[1], d.z1 + 0.6], [A0[0], A0[1], d.z1 + 0.6], C.TIMBER, M.plank); } }
+      if(d.z1<lim)for (const rr of [TRUNK.hole, 8]) { const A0 = [cx + Math.cos(d.a - 0.2) * rr, cy + Math.sin(d.a - 0.2) * rr], A1 = [cx + Math.cos(d.a + 0.2) * rr, cy + Math.sin(d.a + 0.2) * rr]; m.quad([A0[0], A0[1], d.z1], [A1[0], A1[1], d.z1], [A1[0], A1[1], d.z1 + 0.6], [A0[0], A0[1], d.z1 + 0.6], C.TIMBER, M.plank); } }
     // 楼梯门好找：门两边一对暖黄的灯笼，门楣上挂一块木牌（上面刻着往上的箭头）
-    for (const d of DOORS) { if (d.z0 >= lim) continue; const P1 = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+    for (const d of DOORS) { if (d.z1 >= lim) continue; const P1 = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+      for(const s of [-1,1]){
+        const a=d.a+s*.3;
+        beam(m,[...P1(a,7.963),d.z0+8.454],[...P1(a,8.716),d.z0+8.363],.074,.084,HOME.oxide,M.metal);
+        beam(m,[...P1(a,7.977),d.z0+7.383],[...P1(a,8.594),d.z0+8.35],.046,.081,HOME.copper,M.metal);
+      }
       for (const sg of [-1, 1]) { const p = P1(d.a + sg * 0.3, 8.7); m.box(p[0] - 0.05, p[1] - 0.05, d.z0 + 7.45, p[0] + 0.05, p[1] + 0.05, d.z0 + 8.4, C.TIMBER, M.metal); m.cyl(p[0], p[1], d.z0 + 6.7, d.z0 + 7.0, 0.14, 0.22, '#f2c070', M.glow, 8, false); m.cyl(p[0], p[1], d.z0 + 7.0, d.z0 + 7.3, 0.22, 0.14, '#f2c070', M.glow, 8, false); m.box(p[0] - 0.27, p[1] - 0.27, d.z0 + 7.3, p[0] + 0.27, p[1] + 0.27, d.z0 + 7.45, C.TIMBER, M.metal); m.box(p[0] - 0.25, p[1] - 0.25, d.z0 + 6.55, p[0] + 0.25, p[1] + 0.25, d.z0 + 6.7, C.TIMBER, M.metal); }
       const s0 = P1(d.a - 0.17, 8.55), s1 = P1(d.a + 0.17, 8.55); m.quad([s0[0], s0[1], d.z1 + 0.6], [s1[0], s1[1], d.z1 + 0.6], [s1[0], s1[1], d.z1 + 2.0], [s0[0], s0[1], d.z1 + 2.0], '#c89a5a', M.plank);
       const am = P1(d.a, 8.6), up = (zz, w) => { const q0 = P1(d.a - w, 8.6), q1 = P1(d.a + w, 8.6); m.quad([q0[0], q0[1], zz], [q1[0], q1[1], zz], [q1[0], q1[1], zz + 0.22], [q0[0], q0[1], zz + 0.22], '#5a3a22', M.plank); };
@@ -2793,7 +3690,7 @@
     }
     /* 树托着房子（0.34）：每间圆木屋底下，从树干长出一根粗枝，到屋子下面分成三根「手指」，往上捧住屋子的底边，指尖冒出一小撮叶子——
        房子是长在树上的，不是挂在回廊上的 */
-    if (!cut) for (const r of ROOMS) { if (!r.pod || r.noShell || !r.c) continue; if (ROOMS.some((q) => q !== r && q.c && q.lv === r.lv - 1 && Math.hypot(q.c[0] - r.c[0], q.c[1] - r.c[1]) < 1)) continue; // 叠在别的屋子上面的不用托
+    for (const r of ROOMS) { if (!r.pod || r.noShell || !r.c || cut && (r.lv>cut.lv || r.lv===1)) continue; if (ROOMS.some((q) => q !== r && q.c && q.lv === r.lv - 1 && Math.hypot(q.c[0] - r.c[0], q.c[1] - r.c[1]) < 1)) continue; // 叠在别的屋子上面的不用托
       const z0 = Z[r.lv], a = r.deg * D2R, ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux, rc = r.rc, rad = r.c[2], P1 = (rr, z, w = 0) => [cx + ux * rr + nx * w, cy + uy * rr + ny * w, z];
       const hub = P1(rc - rad * 0.15, z0 - 1.9); tubeP([P1(7.4, z0 - 7), P1(9.5, z0 - 5.2), P1(rc - rad * 0.7, z0 - 2.8), hub], 0.95, 0.5, bark, { n: 10, moss: 0.6, flare: 0.8, seed: r.deg });
       if (r.lv > 1) for (let j = 0; j < 4; j++) { const q = P1(9.2 + j * (rc - rad * 0.4 - 9.2) / 3, z0 - 5.2 + j * 1.0 - 0.8, (H(r.deg, j) - 0.5) * 0.6); hang(q, 1.0 + H(r.deg, j + 9) * 1.8, r.deg + j * 7); }
@@ -2802,7 +3699,7 @@
         const mid=P1(rc+Math.cos(ph)*rad*.62,z0-1.25,Math.sin(ph)*rad*.62);
         tubeP([hub,mid,tip],.42,.136,bark,{n:8,moss:.48,seed:r.deg+ph*10});
         const crowded=r.lv===1||passAt(r.lv,tip[0],tip[1],.85)||ROOMS.some(q=>q!==r&&q.lv===r.lv&&inRoom(q,tip[0],tip[1],-1.15));
-        if(!crowded)m.foliage(tip[0]+ux*.43,tip[1]+uy*.43,z0-.21,.81,.61,LEAF(o),14,Math.round(r.deg*7+ph*10),.55);
+        if(!cut&&!crowded)m.foliage(tip[0]+ux*.43,tip[1]+uy*.43,z0-.21,.81,.61,LEAF(o),14,Math.round(r.deg*7+ph*10),.55);
       }
     }
     if (!cut && CITY) { const { u, v } = SHRINE, z0 = CITY.GT, RED = '#a8423a', WD = '#7a4a30';
@@ -3033,12 +3930,8 @@
       const p = gp(side * 3.6, 0, 0.1), a = gp(side * 4.2, 0, 0.1), b = gp(side * 3.4, -0.28, 0.1), c = gp(side * 3.4, 0.28, 0.1);
       m.tri(a, b, p, '#8fa69b', M.stone); m.tri(a, p, c, '#ad9170', M.stone);
     }
-    // 吊桥：从浮岛外沿伸到小岛，木板 + 两边扶手 + 一路的灯笼
-    const r0 = G.R0 - 1.2, r1 = G.R0 + 12 - G.r * 0.95, n = Math.ceil((r1 - r0) / 0.5), nx = -GD[1], ny = GD[0];
-    for (let i = 0; i < n; i++) { const ra = r0 + (r1 - r0) * i / n, rb = r0 + (r1 - r0) * (i + 0.85) / n, sag = Math.sin(Math.PI * i / n) * 0.35, A = [TC[0] + GD[0] * ra, TC[1] + GD[1] * ra], Bq = [TC[0] + GD[0] * rb, TC[1] + GD[1] * rb], zz = z + 0.05 - sag;
-      m.quad([A[0] - nx * 1.1, A[1] - ny * 1.1, zz], [A[0] + nx * 1.1, A[1] + ny * 1.1, zz], [Bq[0] + nx * 1.1, Bq[1] + ny * 1.1, zz], [Bq[0] - nx * 1.1, Bq[1] - ny * 1.1, zz], i % 2 ? W : '#8a6a46', M.plank); m.quad([A[0] - nx * 1.1, A[1] - ny * 1.1, zz - 0.15], [Bq[0] - nx * 1.1, Bq[1] - ny * 1.1, zz - 0.15], [Bq[0] + nx * 1.1, Bq[1] + ny * 1.1, zz - 0.15], [A[0] + nx * 1.1, A[1] + ny * 1.1, zz - 0.15], W2, M.plank);
-      if (i % 3 === 0) for (const sd of [-1, 1]) { const px = A[0] + nx * sd * 1.15, py = A[1] + ny * sd * 1.15; m.box(px - 0.07, py - 0.07, zz, px + 0.07, py + 0.07, zz + 3.4, W2, M.plank); if (i % 6 === 0) { m.cyl(px, py, zz + 3.4, zz + 3.75, 0.16, 0.22, '#f2c070', M.glow, 8); } } }
-    for (const sd of [-1, 1]) { const a = [TC[0] + GD[0] * r0 + nx * sd * 1.15, TC[1] + GD[1] * r0 + ny * sd * 1.15], b = [TC[0] + GD[0] * r1 + nx * sd * 1.15, TC[1] + GD[1] * r1 + ny * sd * 1.15]; m.stem([a[0], a[1], z + 3.2], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z + 2.8], 0.05, 0.05, '#c8b088', M.cloth, 5); m.stem([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z + 2.8], [b[0], b[1], z + 3.2], 0.05, 0.05, '#c8b088', M.cloth, 5); }
+    // 城市模块与岸线共用同一组桥端坐标。
+    CITY.gateBridge(m,o,G);
   }
   /* 随机长出来、落下来的东西（0.40，PP.ECO 的 feat）：野花一小片一小片、蘑菇圈、陨石、神树的果子、野蜂窝、挂在树上的风筝 */
   function ecoFeats(m, o) {
@@ -3067,6 +3960,18 @@
     if (A.has('treehut')) { const a = 25 * D2R, r = 12, x = TC[0] + Math.cos(a) * r, y = TC[1] + Math.sin(a) * r, z = 52; m.box(x - 1.4, y - 1.4, z, x + 1.4, y + 1.4, z + 0.2, WD, M.plank); m.box(x - 1.2, y - 1.2, z + 0.2, x + 1.2, y + 1.2, z + 2.4, '#b8945a', M.plank); m.gable(x - 1.6, y - 1.6, x + 1.6, y + 1.6, z + 2.4, 1.3, 'u', '#8a5a3a', M.plank, 0.2); m.box(x + 1.21, y - 0.3, z + 1.0, x + 1.25, y + 0.3, z + 1.7, '#2a2018', 0); } // 观鸟屋
   }
   function build(o) {
+    const m = new Mesh(), F1 = RM[o.focus || o.cut?.focus];
+    // 单间自成一只剖面模型。门窗收口、壁饰、灯具和摆件都用同一层、同一个房间。
+    // 不让别层屋檐、门外的挂灯、树枝或其它房间的家具参与深度、阴影和拾取。
+    if (F1) {
+      const cut={vu:1,vv:1,low:.3,...o.cut,lv:F1.lv,focus:F1.id};
+      o={...o,cut,focus:F1.id};
+      if(F1.c)roundRoom(m,F1,cut,o);
+      else inFrame(m,F1,()=>rectRoom(m,F1,cut,o));
+      interiors(m,cut,o);
+      if(F1.hut)hutExtras(m,cut,o);
+      return m;
+    }
     if (CITY) CITY.BUSY = ROOMS.filter((r) => r.c && r.lv === 1).map((r) => [r.c[0], r.c[1], r.c[2] + 1.2]).concat([[TC[0], TC[1], 12.2], [SHRINE.u, SHRINE.v, 3.6], [WORKSHOP.u, WORKSHOP.v, 3.6]].concat(GATEI ? [[TC[0] + GD[0] * (GATEI.R0 - 2), TC[1] + GD[1] * (GATEI.R0 - 2), 2.4]] : []));
     if(CITY)CITY.FLAT=MODS.map(({poly})=>{
       const x=poly.map(p=>p[0]), y=poly.map(p=>p[1]);
@@ -3083,11 +3988,14 @@
       }
       CITY.BUSY.push([24,47.051,4.314]);
     }
-    const m = new Mesh(), cut = o.cut || null;
-    // 详细视图：只看一个房间，外面的船体、甲板模块、植物都不用建（反正也被裁掉），转视角时重建得快
-    const F1 = o.focus && RM[o.focus];
-    if (!F1) { if (CITY) CITY.build(m, o, { pkFish: PK.fish }); else deckAndHull(m, cut, o); if (o.cityOnly || PP.CITY_ONLY) return m; treeHome(m, cut, o); if (!cut || cut.lv >= 1) { workshop(m, o); adds(m, o); gateIsle(m, o); } modules(m, cut, o); } // 底层：古树水城的岩体、浮石、水下古城、水面
-    for (const r of ROOMS) if (showLv(cut, r.lv) && (!F1 || r === F1)) { if (isRound(r)) roundRoom(m, r, cut, o); else inFrame(m, r.rot ? r : null, () => leanWrap(m, Z[r.lv], r.lean, () => rectRoom(m, r, cut, o))); }
+    const cut = o.cut || null;
+    if (CITY) CITY.build(m, o, { pkFish: PK.fish });
+    else deckAndHull(m, cut, o);
+    if (o.cityOnly || PP.CITY_ONLY) return m;
+    treeHome(m, cut, o);
+    if (showLv(cut,1)) { workshop(m, o); adds(m, o); gateIsle(m, o); }
+    modules(m, cut, o);
+    for (const r of ROOMS) if (showLv(cut, r.lv)) { if (isRound(r)) roundRoom(m, r, cut, o); else inFrame(m, r.rot ? r : null, () => leanWrap(m, Z[r.lv], r.lean, () => rectRoom(m, r, cut, o))); }
     for (const p of PASS) if (showLv(cut, p.lv)) inFrame(m, p.F, () => passage(m, p, cut, o));
     for (const op of OPEN) { if (!showLv(cut, op[0])) continue; const z = Z[op[0]]; inFrame(m, frameOf(op[6]), () => { m.box(op[1], op[2], z - 1, op[3], op[4], z, '#8a7e70', M.stone, o.snow ? '#eef4fa' : '#9a8a6e', o.snow ? M.snow : M.stone); for (let a = op[1] + 1.2; a < op[3] - 0.6; a += 2.6) for (const b of [op[2] + 1, op[4] - 1]) if (!roomAt(...toW(frameOf(op[6]), a, b), op[0] - 1)) /* 底下就是房间（屋顶花园在餐厅顶上）就不用斜撑 */ m.quad([a, b, z - 1], [a + 0.25, b, z - 1], [a + 0.25 + (a - (op[1] + op[3]) / 2) * 0.12, b, z - 7], [a + (a - (op[1] + op[3]) / 2) * 0.12, b, z - 7], C.TIMBER, M.plank); }); }
     for (const p of PARA) { if (!showLv(cut, p[0])) continue; const [lv, a, b, c, d] = p, z = Z[lv]; inFrame(m, frameOf(p[5]), () => { m.box(a, b, z, c, d, z + 1.4, C.STONE2, M.stone); const L = Math.max(c - a, d - b), n = Math.floor(L / 1.3); for (let i = 0; i < n; i += 2) { const t = i / n, t2 = (i + 1) / n; c - a > d - b ? m.box(a + (c - a) * t, b, z + 1.4, a + (c - a) * t2, d, z + 2.3, C.STONE, M.stone) : m.box(a, b + (d - b) * t, z + 1.4, c, b + (d - b) * t2, z + 2.3, C.STONE, M.stone); } }); }
@@ -3095,9 +4003,10 @@
     roofs(m, cut, o);
     interiors(m, cut, o);
     extras(m, cut, o);
-    if (!F1) { plants(m, cut, o); if (!cut || cut.lv >= 1) ecoFeats(m, o); }
+    plants(m, cut, o);
+    if (showLv(cut,1)) ecoFeats(m, o);
     carveDoors(m);
-    if (!F1 || F1.id==='hall') frontPortal(m,cut);
+    frontPortal(m,cut);
     return m;
   }
   // 门洞一定是通的：完全落在门洞里（离地 0.45 以上、门楣以下）的东西都拿掉——
@@ -3275,9 +4184,9 @@
   function lightBoxes() {
     if (LBOX) return LBOX;
     LBOX = ROOMS.map((r, i) => { const z0 = Z[r.lv], z1 = z0 + roomH(r);
-      if (r.c) return { i, id: r.id, nm: r.nm, a: [r.c[0], r.c[1], 1, 0], b: [-r.c[2], 0, z0, z1] };
+      if (r.c) return { i, id: r.id, nm: r.nm, a: [r.c[0], r.c[1], 1, 0], b: [-r.c[2], 0, z0, z1],lampZ:lampSource(r) };
       const fr = r.rot ? r : null, [u0, v0, u1, v1] = r.r, c = toW(fr, (u0 + u1) / 2, (v0 + v1) / 2), th = r.rot || 0;
-      return { i, id: r.id, nm: r.nm, a: [c[0], c[1], Math.cos(th), Math.sin(th)], b: [(u1 - u0) / 2, (v1 - v0) / 2, z0, z1] }; });
+      return { i, id: r.id, nm: r.nm, a: [c[0], c[1], Math.cos(th), Math.sin(th)], b: [(u1 - u0) / 2, (v1 - v0) / 2, z0, z1],lampZ:lampSource(r) }; });
     return LBOX;
   }
   // 开关装在这间房第一个门的旁边（墙的里面那一面，离地 4 格，伸手就够得着）
@@ -3295,7 +4204,11 @@
     return SWS;
   }
   function drawLights(m, o) {
-    const L = o.lights || [], cut = o.cut; switches().forEach((w, i) => { const r = ROOMS[i]; if (!w || !showLv(cut, r.lv)) return; const on = (L[i] || 0) > 0.5;
+    const L = o.lights || [], cut = o.cut; switches().forEach((w, i) => { const r = ROOMS[i];
+      if (!w || !showLv(cut, r.lv) || cut?.focus && cut.focus!==r.id) return;
+      if(w.round ? !attached(cut,r,w.u-r.c[0],w.v-r.c[1]) :
+          !attached(cut,r,w.ax==='u'?w.sg:0,w.ax==='v'?w.sg:0))return;
+      const on = (L[i] || 0) > 0.5;
       inFrame(m, w.fr, () => { m.pk(SW_PK + i);
         // 开关贴墙，铜叶拨片朝房内。内外两面不再共用一块白色方盒。
         let p;
@@ -3312,9 +4225,9 @@
         leafClasp(m,p,0,on?4.445:4.232,.088,.227,front+.023,0,on?HOME.lamp:HOME.honey);
         m.pk(0); });
       // 灯泡 / 蜡烛火苗：开着才发光
-      if (cut && cut.lv < r.lv) return; const k = L[i] || 0;
+      if (cut?.lv===r.lv) return; const k = L[i] || 0;
       if (hasPendant(r)) inFrame(m, r.rot ? r : null, () => { const [u0, v0, u1, v1] = r.r; m.ball((u0 + u1) / 2, (v0 + v1) / 2, lampLo(r) + 0.2, 0.26, 0.32, k > 0.5 ? '#fff3c4' : '#d8d2c0', k > 0.5 ? M.glow : 0, 4, 8); });
-      if(r.c && cut?.lv!==r.lv)homeLamp(m,r,k>.5);
+      homeLamp(m,r,k>.5);
     });
   }
   /* 水下的一整个生态（0.38）：图鉴里的鱼一种种都在（常见的多、稀有的少，传说中的只在它出没的时候），按各自的习性游——
@@ -3446,7 +4359,7 @@
       for (let i = 0; i < 10; i++) { const a = H(i, 920) * 6.2832, r = 10 + H(i, 921) * 13, u = CITY.CEN[0] + Math.cos(a) * r, v = CITY.CEN[1] + Math.sin(a) * r; if (!CITY.inBasin(u, v, 2)) continue; R.push({ fixed: [u, v, CITY.groundZ(u, v) + 0.05], id: 'mussel', len: 0.5, yaw: a }); if (i % 2 === 0) R.push({ id: 'bitterling', len: 0.28, cu: u, cv: v, rad: 0.8, z: CITY.groundZ(u, v) + 0.6, sp: 0.9, ph: i, school: 4 }); } // 河蚌和绕着它产卵的鳑鲏
       if (spring) for (let i = 0; i < 5; i++) { const a = H(i, 960) * 6.28, r = 12 + H(i, 961) * 10; R.push({ id: ['crucian', 'carp', 'grass', 'crucian', 'minnow'][i], len: 0.14, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: 1.2, z: CITY.FLOOR + 2 + H(i, 962) * 3, sp: 0.9, ph: i * 2, school: 12 }); } // 春天产卵后的一群群小鱼苗
       for (let i = 0; i < 8; i++) R.push({ id: 'tadpole', len: 0.22, cu: pc[0] + (H(i, 930) - 0.5) * 5, cv: pc[1] + (H(i, 931) - 0.5) * 5, rad: 0.5 + H(i, 932), z: WLz - 0.6 - H(i, 933) * 1.5, sp: 0.8 + H(i, 934), ph: i, school: 0 });
-      for (let i = 0; i < 3; i++) { const u = P0.u0 + 1.2 + H(i, 940) * (P0.u1 - P0.u0 - 2.4), v = P0.v0 + 1 + H(i, 941) * (P0.v1 - P0.v0 - 2); R.push({ fixed: [u, v, WLz + 0.06], id: 'frog', len: 0.7, yaw: H(i, 942) * 6.28, frog: 1 }); } // 睡莲叶上的青蛙
+      for (const [i,[u,v]] of CITY.FROG_PADS.entries()) R.push({ fixed: [u, v, WLz + 0.06], id: 'frog', len: 0.7, yaw: H(i, 942) * 6.28, frog: 1 }); // 睡莲叶上的青蛙
       for (let i = 0; i < 6; i++) R.push({ id: 'shrimp', len: 0.35, cu: P0.u0 + 0.4 + H(i, 950) * (P0.u1 - P0.u0 - 0.8), cv: i % 2 ? P0.v0 + 0.4 : P0.v1 - 0.4, rad: 0.3, z: WLz - 1 - H(i, 951) * 2, sp: 0.4, ph: i, school: 0 });
       aquaRoster = R; aquaPaths = null; }
     if(!aquaPaths)aquaPaths=aquaHomes(space);
@@ -3464,7 +4377,7 @@
     for(const category of ['bottom','room','school','fish','shore']){
       const list=groups[category].sort((a,b)=>a.distance-b.distance);
       for(const q of list.slice(0,limits[category])){const c=q.c,lod=q.distance<Math.min(14,4+12*c.len)?1:0;
-        if(c.frog){const r=c.len*.82;m.cyl(q.u,q.v,WLz+.005,WLz+.035,r,r,'#618c65',M.leaf,14);}
+        if(c.frog)q.z=CITY.drawFrogPad(m,q.u,q.v,WLz,t,q.yaw);
         const pose={lod,wag:c.wag,phase:t*(c.eel?6:7)+c.seed*.7+q.i*.22,pitch:c.pitch*Math.cos(t*.4+c.seed*.3+q.i*.4),squash:c.squash*Math.sin(t*2+c.seed)};
         if(A.swim)A.swim(c.id,pose,c.len,t,c.seed*.7+q.i*.97);
         const animal={id:c.id,category,u:q.u,v:q.v,z:q.z,yaw:q.yaw,len:c.len,pose,shape:c.shape};
@@ -3477,10 +4390,23 @@
     if(o.bite){const b=o.bite,shape=aquaBounds(b.id,b.len,b.wag||.2,Math.abs(b.pitch||0));if(space.box(b.u,b.v,b.z,shape.r,shape.down,shape.up))A.put(m,b.id,b.u,b.v,b.z,b.yaw,b.len,A.bitePose?A.bitePose(b,t):{lod:1,wag:b.wag||.2,phase:t*10,pitch:b.pitch||0});}
   }
   function dyn(o) {
-    const m = new Mesh(), t = o.t, cut = o.cut;
-    if (showLv(cut, 1)) { const Zo = Z[1]; for (let i = 0; i < 4; i++) { const h = 0.9 + Math.sin(t * 9 + i * 2.1) * 0.4 + (o.fire || 0.6) * 0.8, [fu, fv] = lp('store', 3.2, -2.9 + i * 0.4); m.cyl(fu, fv, Zo + 0.6, Zo + 0.6 + h, 0.22, 0.02, i % 2 ? '#ffb040' : '#ff7a30', M.glow, 5); } } // 地窖石炉里的火
-    if (showLv(cut, 1)) { const Zk = Z[1]; if (o.cooking) for (let i = 0; i < 6; i++) { const h = 1.4 + Math.sin(t * 9 + i * 2.1) * 0.5, [ku, kv] = lp('kitchen', 3.5, -2.4 + i * 0.3); m.cyl(ku, kv, Zk + 3.0, Zk + 3.0 + h, 0.26, 0.02, i % 2 ? '#ffb040' : '#ff7a30', M.glow, 5); }
+    const m = new Mesh(), t = o.t, cut = o.cut, focus=cut?.focus;
+    if (showLv(cut,1) && (!focus || focus==='store')) {
+      for(let i=0;i<4;i++){
+        const [x,y]=lp('store',2.791,-2.73+i*.259);
+        const h=.59+.189*Math.sin(t*9+i*2.1)+(o.fire??.6)*.58;
+        m.cyl(x,y,.811,.811+h,.073,.008,i%2?'#ffbd52':'#f67c36',M.glow,5);
+      }
     }
+    if (o.cooking && showLv(cut,1) && (!focus || focus==='kitchen')) {
+      for(const y of [-1.919,-.961])for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,[x,v]=lp('kitchen',3.541+.361*Math.cos(a),y+.361*Math.sin(a));
+        m.cyl(x,v,3.282,3.533+Math.sin(t*9+i*2.1)*.081,.057,.009,i%2?'#ffc572':'#f67c36',M.glow,4);
+      }
+    }
+    drawLights(m,o);
+    if (o.drag && PP.FURN && (!focus || focus===(o.drag.room||'living'))) inFrame(m, frameOf(o.drag.room || 'living'), () => PP.FURN.build(m, [o.drag], { S: FS, zOf: (it) => Z[roomLv(it.room || 'living')], pinkBed: o.pinkBed, idx: () => -1 }));
+    if(focus)return m;
     if (o.incense && showLv(cut, 1) && CITY) { const { u, v } = SHRINE, z0 = CITY.GT + 2.05; /* 香炉里三炷香在烧：亮着的香头，一缕缕青烟往上飘、慢慢散开 */
       for (let k = 0; k < 3; k++) { const x = u + 1.3 + (k - 1) * 0.16; m.box(x - 0.025, v - 0.025, z0, x + 0.025, v + 0.025, z0 + 1.1, '#a8523a', M.plank); m.box(x - 0.045, v - 0.045, z0 + 1.1, x + 0.045, v + 0.045, z0 + 1.2, '#ff7a30', M.glow);
         for (let j = 0; j < 6; j++) { const ph = (t * 0.25 + j / 6 + k * 0.33) % 1, zz = z0 + 1.25 + ph * 3.2, dx = Math.sin(t * 0.9 + j + k) * 0.3 * ph, sz = 0.06 + ph * 0.22; m.box(x + dx - sz, v - sz * 0.5, zz, x + dx + sz, v + sz * 0.5, zz + 0.12, ph < 0.5 ? '#d8d8dc' : '#e8e8ec', M.flat); } } }
@@ -3494,7 +4420,6 @@
     if (showLv(cut, 1)) aquaLife(m, o, t);
     if (showLv(cut, 1)) try { ecoDyn(m, o, t); } catch (e) {}
     if (!cut || cut.lv >= 1) try { gateDyn(m, o); } catch (e) { console.error(e); }
-    drawLights(m, o);
     // 壁炉里的火（一直在跳）；炉台正中一座座钟，指着现在的时间
     for (const id in HEARTH) { const r = RM[id], hr = HEARTH[id]; if (!showLv(cut, r.lv) || (cut && cut.lv > r.lv && false)) continue; inFrame(m, r.rot ? r : null, () => { const zz = Z[r.lv], [fu, fv] = hr.fire, along = hr.sp.ax === 'v';
       for (let i = 0; i < 6; i++) { const off = (i - 2.5) * 0.42, hh = 1.0 + Math.sin(t * 8 + i * 1.7) * 0.35 + Math.sin(t * 13 + i) * 0.2, [x, y] = along ? [fu + off, fv] : [fu, fv + off]; m.cyl(x, y, zz + 0.6, zz + 0.6 + hh, 0.32, 0.02, i % 2 ? '#ffb040' : '#ff7a30', M.glow, 5); }
@@ -3506,7 +4431,6 @@
         hand(hh, 0.32, 0.05, '#2a2030'); hand(mm, 0.45, 0.035, '#2a2030'); { const [x, y] = P(hr.c, f0 - 0.43 * sp.sg); m.box(x - 0.05, y - 0.05, cz + 0.95, x + 0.05, y + 0.05, cz + 1.05, C.GOLD, M.metal); } } }); }
 
     if (o.bob && showLv(cut, 1)) { const b = o.bob, z = POOL.z + 0.12 - (b.dip || 0); m.ball(b.u, b.v, z + 0.18, 0.16, 0.16, '#e84a3a', 0, 4, 8); m.ball(b.u, b.v, z - 0.02, 0.17, 0.12, '#f4f0e6', 0, 3, 8); m.box(b.u - 0.025, b.v - 0.025, z + 0.3, b.u + 0.025, b.v + 0.025, z + 0.62, '#2a2030', 0); } // 浮漂：红白两截，咬钩时往下一沉
-    if (o.drag && PP.FURN) inFrame(m, frameOf(o.drag.room || 'living'), () => PP.FURN.build(m, [o.drag], { S: FS, zOf: (it) => Z[roomLv(it.room || 'living')], pinkBed: o.pinkBed, idx: () => -1 }));
     return m;
   }
   const FALL = CITY ? (([u, v]) => [u, v])(polarW(-8, 31)) : [50, 38]; // 东边的瀑布
@@ -3558,8 +4482,9 @@
   }
   function fixtureMesh(cut, focus, state) {
     const m = new Mesh();
+    if(focus || cut?.focus)return m;
     for (const {id,u,v,z,lv,kind,room} of Object.values(outdoorFixtures)) {
-      if (!showLv(cut,lv) || (cut && kind==='gallery') || (focus && !room)) continue;
+      if (!showLv(cut,lv) || (cut && kind==='gallery') || !fixtureVisible(cut,RM[room],kind)) continue;
       const off = state[id], mat = off ? M.metal : M.glow;
       m.pk(id);
       if (kind==='flowers') {

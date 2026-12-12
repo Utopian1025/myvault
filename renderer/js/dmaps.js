@@ -284,6 +284,21 @@
       P.hay(W, 30, 12, { round: true }); P.hay(W, 31, 15); P.hay(W, 46, 12); P.trough(W, 40, 33); P.cart(W, 28, 4);
       P.oak(W, 15, 2, 1.25, { fruit: '#c66252' }); P.oak(W, 2, 6, 1.1, { fruit: '#c66252' }); P.oak(W, 46, 40, 1.0); discover(W,'well','听听井里的回声','drops','#9ae9ec',()=>P.well(W, 24, 14));
       P.crops(W, 36, 40, 46, 46, 'wheat'); P.lamp(W, 29, 33); P.barrel(W, 34, 19, { water: 1 }); P.crate(W, 33, 22); P.crate(W, 34.6, 22.4, 0.8);
+      if(W.snowy){
+        for(let j=0;j<4;j++){
+          const y=19+j*3,z=W.H(2,y);
+          W.mesh.box(1.45,y,z,8.45,y+.44,z+.72,'#a69c8b',0);
+          for(let i=0;i<5;i++){
+            const x=1.68+i*1.52;
+            W.mesh.stem([x,y,z],[x+.28,y+.23,z+1.24+R(i)*1.28],.15,.12,'#927249',0,4);
+          }
+        }
+        for(let j=0;j<11;j++)for(const k of [-1,1]){
+          const x=19.2+j*.71+k*1.56,y=28.74+j*1.39;
+          W.mesh.cyl(x,y,W.H(x,y),W.H(x,y)+.24,.43,.39,'#aec4d9',0,5);
+        }
+        P.hay(W,15,21);P.hay(W,12.4,21,{round:true});
+      }
       dress(W, { kinds: [['flowers', 4], ['tufts', 6], ['bush', 2]], n: 90 });
     },
   };
@@ -386,15 +401,17 @@
       W.paint(['r', 0, 0, D, D], (u, v) => { const w = Math.sin(u * 0.5 + v * 0.2 + PP.DIO.NZ(u / 6, v / 6, 2) * 4); return w > 0.6 ? '#f0d8a0' : w < -0.6 ? '#dab682' : '#e8c890'; }, MT.psand);
       W.raise(['p', [[0, 0], [D, 0], [D, 6], [38, 8], [30, 12], [24, 14], [16, 18], [8, 22], [0, 24]]], CUBE * 2, { side: '#c89e6c', sm: MT.psand, top: '#e0c088', tm: MT.psand });
       for(const [u,v,a,b,h] of [[5,9,6,5,20],[10,4,5,4,24],[17,5,5,5,13],[32,4,7,5,32],[40,4,4,5,14],[45,8,4,4,10]])ridge(W,u,v,a,b,W.H(u,v)-3,h,'mesa',u+v*7);
-      W.paint(['e',9,30,8.3,6.6,.42],'#719f54',MT.pgrass);
-      W.pool(['e',9,30,5.9,4.9,.42],{z:-.8,deep:2,bed:'#698968'});W.wcol='#258e97';
+      W.paint(['e',8.6,29.6,9.64,7.55,.42],'#719f54',MT.pgrass);
+      W.pool(['e',8.6,29.6,7.41,5.73,.42],{z:-.8,deep:2,bed:'#698968'});W.wcol='#258e97';
       W.wspots.push([10, 30, -0.8]); W.spotsW.oasis = [11, 31, 0];
     },
     dress(W) {
       const P = Pp();
 
       P.dune(W, 26, 12, 6, 6); P.dune(W, 44, 20, 5, 5);
-      P.palm(W, 6, 26, 1.1, { lean: [0.6, 1] }); P.palm(W, 14, 28, 1.0, { lean: [1, 0.3] }); P.palm(W, 8, 35, 0.85); P.tallgrass(W, 14, 33, 5); P.reeds(W, 6, 31, 5);
+      P.palm(W,2.3,24,1.06,{lean:[-.55,-.43]});P.palm(W,15.4,24.6,1.1,{lean:[1.13,-.22]});
+      P.palm(W,5.23,36.36,.78,{lean:[-.72,.27]});P.tallgrass(W,14,33,5);P.reeds(W,4,32,5);
+      for(let i=0;i<5;i++)P.rock(W,1.72+i*1.64,24.21-R(i)*1.45,.55+R(i+3)*.41,{col:'#a38665',moss:false});
       ridge(W,22,17,3.4,3.2,W.H(22,17)-1,11,'mesa',33);
       P.boulders(W,28,16,4,1.1,{col:'#d98a5f',moss:false});P.cactus(W,18,20,.84);
       P.pot(W,36,22);P.pot(W,37.6,23.4,'#b46a3a');P.crate(W,42,18);
@@ -447,6 +464,20 @@
       P.ropebridge(W, [10, 12 + 4.5, CUBE * 3 + 17], [30, 8 + 4.5, CUBE * 3 + 17]);
       for (const [u, v] of [[14, 22], [26, 14], [4, 22], [44, 32], [36, 26], [2, 36], [18, 4], [12, 34]]) P.monstera(W, u, v, 0.9 + R(u) * 0.3);
       for (let i = 0; i < 8; i++) P.flowers(W, 4 + R(i) * 40, 4 + R(i + 5) * 40, 5, { cols: ['#c8587a', '#e49a42', '#f8d872', '#a688cc'] });
+      // 凤梨与蝎尾蕉多长在树冠漏下的光斑里，花苞沿着斜向花序交错出现。
+      for(const [u,v,s] of [[4,29,.78],[22,22,.88],[41,33,.91],[35,44,1.1],[18,42,.76],[29,8,.84]]){
+        const m=W.mesh,z=W.H(u,v);
+        if(Number.isFinite(W.water[W.i(u,v)]))continue;
+        for(let i=0;i<8;i++){
+          const a=i*2.4;m.leaf([u+Math.sin(a)*.97,v+Math.cos(a)*.83,z+1.5],a,.85,s*3.17,i%2?'#468842':'#397746',0);
+        }
+        m.stem([u,v,z],[u+.63,v+.12,z+8*s],.17,.11,'#63954c',0,4);
+        for(let i=0;i<5;i++){
+          const k=i%2?1:-1,p=[u+.28+i*.07,v+.12,z+(4.17+i*.89)*s],q=[p[0]+k*(1.4-i*.12),p[1]-.32*k,p[2]+1.46*s];
+          m.stem(p,q,.48,.13,i%2?'#de3f34':'#f38234',0,5);
+          m.ball(...q,.21,.54,'#ffca54',0,3,5);
+        }
+      }
       dress(W, { kinds: [['jungle', 1], ['bush', 3], ['fern', 6], ['tufts', 3], ['flowers', 2]], n: 160 });
       W.fx.push({ k: 'butterfly', n: 3 });
     },
@@ -505,7 +536,7 @@
   MAPS.cave = {
     meta: { dark: true, ground: '#6a6476', groundMat: 28, cliff: '#5a5468', noSeason: true, noSnow: true, amb: [0.36, 0.34, 0.44], sunCol: [0.55, 0.5, 0.58], gnd: [0.22, 0.2, 0.26], slab: ['#4c4858', '#3c3846', '#2e2a38', '#221e2a'] },
     homes: [{ u: 6, v: 20 }, { u: 24, v: 6 }, { u: 7, v: 42 }],
-    homeKind: { bat: 'cave', brownbear: 'cave', porcupine: 'burrow' },
+    homeKind: { bat: 'cave', brownbear: 'cave', porcupine: 'rockden' },
     signAt: [42, 30, 0, 3, 10],
     build(W) {
       const P = Pp(), MT = M();
@@ -558,7 +589,7 @@
   MAPS.antarctic = {
     meta: { snowy: true, noIce: true, ground: '#eef2f8', groundMat: 23, cliff: '#b4cce0', cliffMat: 25, noSeason: true, water: '#215272', waves: true, slab: ['#d8e2ee', '#b4cce0', '#94b4d0', '#6a8aa8'] },
     homes: [{ u: 7, v: 40 }, { u: 20, v: 14 }, { u: 10, v: 6 }],
-    homeKind: { albatross: 'cliffnest' },
+    homeKind: {albatross:'cliffnest',penguin:'pebbleNest'},
     build(W) {
       const P = Pp(), MT = M();
       W.paint(['r', 0, 0, D, D], (u, v) => (PP.DIO.NZ(u / 6, v / 6, 3) > 0.6 ? '#f4f8fc' : '#e6eef6'), MT.psnow);
@@ -573,7 +604,7 @@
       P.iceberg(W, 42, 10, 1.2); P.iceberg(W, 45, 32, 0.8); P.iceberg(W, 38, 3, 0.7);
       P.cabin(W, 20, 26, 27, 31, { wall: '#c66252', wallMat: M().pplank, roof: '#5e5650', trim: '#f4f2f6', h: 10, rh: 5, flowers: false });
       { W.mesh.box(29, 30, 0, 29.3, 30.3, 16, '#3c3846', 0); W.fx.push({ k: 'flag', u: 29.2, v: 30.2, z: 16, col: '#4c68b0' }); }
-      discover(W,'ice','听浮冰的声音','snow','#bdeaff',()=>P.iceblock(W, 14, 30, 1)); P.iceblock(W, 4, 26, 1.2); P.iceblock(W, 30, 40, 0.8); P.boulders(W, 16, 44, 2, 0.8, { col: '#d8e2ee', moss: false });
+      discover(W,'ice','听冰棱的回响','snow','#bdeaff',()=>P.iceblock(W, 14, 30, 1)); P.iceblock(W, 4, 26, 1.2); P.iceblock(W, 30, 40, 0.8); P.boulders(W, 16, 44, 2, 0.8, { col: '#d8e2ee', moss: false });
       W.fx.push({ k: 'sparkle', n: 10 });
     },
   };
@@ -590,7 +621,7 @@
     },
     dress(W) {
       const P = Pp();
-      discover(W,'wish','让泉水跳起来','drops','#b8fff3',()=>P.fountain(W, 22, 18)); discover(W,'mill','让风车快转','wind','#ffe5a6',()=>P.windmill(W, 40, 6, 0.8)); P.telescope(W, 9, 8); P.birdhouse(W, 32, 22);
+      P.fountain(W, 22, 18); P.windmill(W, 40, 6, 0.8); P.telescope(W, 9, 8); P.birdhouse(W, 32, 22);
       P.hedge(W, 14, 26, 14, 34); P.hedge(W, 30, 30, 36, 30); P.crops(W, 30, 12, 38, 18, 'carrot'); P.fence(W, 29, 11.5, 39, 11.5, { h: 4 });
       P.blossom(W, 4, 22, 1.1); P.oak(W, 46, 26, 1.0, { fruit: '#f0bc56' }); P.lamp(W, 18, 30); P.bench(W, 26, 12, 'u');
       for (let i = 0; i < 8; i++) P.flowers(W, 4 + R(i) * 40, 4 + R(i + 3) * 40, 6);

@@ -40,6 +40,22 @@ layout = {
  'antelope': ((-.245,.42,.391),(-.651,1.176,1.104),.105,.026,.262,.131,.039,[.256,.456,.731,1,.958,.771,.411,.141,.034]),
  'zebra': ((-.275,.445,.529),(-.339,.898,1.434),.026,.113,.242,.132,.062,[.48,.718,.878,.987,1,.87,.677,.386,.113]),
  'alpaca': ((-.263,.46,.518),(-.115,.854,1.83),.148,.083,.213,.154,.096,[.424,.601,.831,1,.963,.88,.63,.359,.052]),
+ # 宽阔的牛耳、牦牛的绒耳和绵羊的垂耳都绕软骨长轴翻卷。根部埋进颞骨。
+ 'cow': ((-.167,.624,.484),(.172,1.684,.229),-.177,.247,.317,.189,-.153,[.298,.466,.721,.907,.992,.889,.598,.292,.047]),
+ 'yak': ((-.354,.597,.331),(-.105,1.553,-.056),-.073,.154,.321,.189,-.143,[.449,.602,.842,1,.974,.886,.621,.334,.079]),
+ 'sheep': ((-.083,.536,.504),(.351,1.396,-.227),-.174,.08,.268,.137,.064,[.339,.478,.76,.994,.983,.828,.613,.308,.047]),
+ 'pig': ((-.229,.523,.506),(.456,1.072,.221),-.208,.132,.381,.198,-.037,[.424,.693,.974,.991,.839,.657,.432,.174,.061]),
+ 'camel': ((-.251,.476,.346),(-.568,.926,.887),.131,.062,.241,.163,.094,[.389,.613,.818,.948,.983,.864,.681,.364,.104]),
+ 'hippo': ((-.222,.527,.384),(-.388,.811,1.021),.089,.055,.204,.142,.052,[.391,.414,.674,.936,.986,.937,.789,.428,.129]),
+ 'capybara': ((-.327,.558,.292),(-.455,.764,.964),.067,.031,.253,.121,.096,[.411,.506,.794,.92,.974,.933,.702,.41,.104]),
+ 'otter': ((-.409,.73,.105),(-.207,1.092,.476),-.062,.016,.184,.119,.062,[.462,.683,.894,.983,.976,.884,.622,.364,.103]),
+ # 圆耳先外展，耳根宽。猫科背面的浅色耳斑随耳朵一起转动。
+ 'lion': ((-.282,.531,.448),(-.422,1.046,1.178),.123,.015,.408,.241,.069,[.681,.894,.979,.987,.939,.826,.621,.392,.129]),
+ 'tiger': ((-.411,.657,.412),(-.461,1.012,1.026),.084,.082,.378,.224,.073,[.634,.863,.988,.997,.952,.849,.717,.487,.177]),
+ 'snowleopard': ((-.412,.587,.411),(-.377,.934,1.041),.054,.076,.359,.212,.058,[.691,.857,.961,.98,.956,.874,.73,.387,.128]),
+ 'brownbear': ((-.316,.543,.482),(-.305,.971,1.143),.044,.088,.366,.232,.078,[.581,.836,.966,1,.985,.836,.729,.474,.164]),
+ 'polarbear': ((-.379,.443,.393),(-.224,.784,.978),.076,.043,.237,.185,.086,[.62,.813,.947,.976,.984,.861,.731,.448,.119]),
+ 'dragon': ((-.259,.502,.324),(-.626,1.534,.468),-.184,.183,.387,.154,.163,[.424,.637,.875,.961,.931,.619,.36,.131,.023]),
 }
 F, B, H = 'fur','bowl','halo'
 # 沿耳缘绕行。两道回折让逆光下的绒边和背面的厚度连成同一片外轮廓。
@@ -81,9 +97,23 @@ def shell(name, spec):
         f = (h-axis[r-1])/(axis[r]-axis[r-1])
         radius = widths[r-1]*(1-f)+widths[r]*f
         arc = sin(pi*h)
-        center = a.lerp(b,h) + front*bow*arc + y*(drift*arc + .041*sin(2*pi*h))
+        center = a.lerp(b,h) + front*bow*arc + y*(drift*arc + .034*sin(2*pi*h))
         bowl = (1-.29*exp(-((h-.42)/.247)**2)) if n<0 else 1
-        return center + y*s*width*radius + front*(depth*n*radius*bowl+roll*s*arc)
+        # 立耳双弧向内收。小猪耳尖越过耳根向前卷，角度和绵羊耳的后翻方向相反。
+        if name=='pig':
+            center.z += .319*arc
+            center.x -= .126*sin(2*pi*h)
+            center.y += .096*arc
+        if name in ('cow','yak','sheep'):
+            center.x += .052*sin(2*pi*h)
+            center.z += .037*s*arc
+        if name in ('lion','tiger','snowleopard','brownbear','polarbear','otter','camel','capybara','hippo'):
+            center += y*(.121*arc*(h-.4))
+            center.x -= .043*s*s*arc
+        fold = {'pig': .8, 'cow': .38, 'yak': .44, 'sheep': -.58, 'dragon': .72}.get(name, .093)
+        angle = fold*(h*h-.13)
+        side, rise = s*width*radius, depth*n*radius*bowl+roll*s*arc
+        return center + y*(side*cos(angle)+rise*sin(angle)) + front*(rise*cos(angle)-side*sin(angle))
     v,faces,rows=[],[],[]
     N=len(profile)
     for i,u in enumerate(axis):
@@ -105,6 +135,21 @@ def shell(name, spec):
                     key='ridge' if j in (4,8) else B
                 if name=='zebra' and j>=14 and i in (3,6):
                     key='tip'
+                if name in ('tiger','snowleopard') and (j>=12 or i==8):
+                    key='tip'
+                    if 14<=j<=17 and 3<=i<=6 and not (j in (14,17) and i in (3,6)):
+                        key='down'
+                if name in ('cow','yak','sheep','pig'):
+                    if j in (1,2,10,11) and 2<i<8:
+                        key='halo'
+                    if j in (5,6,7) and 3<=i<=6:
+                        key='bowl' if j!=7 else 'ridge'
+                    if name=='cow' and j>=13:
+                        key='shadow' if i<7 else 'halo'
+                    if name=='yak' and j>=12:
+                        key='tuft' if i in (4,6) and j in (14,17) else 'fur'
+                if name in ('capybara','hippo') and (i>=6 or 4<=j<=6):
+                    key='tip' if i>=6 else 'well'
                 rows.append(key)
     # 建立封闭的耳尖。根部埋进头部，避免转动时出现裂口。
     faces.append(tuple(reversed(range(N))))
@@ -149,6 +194,11 @@ def detailing(name,pt):
         mid=pt(h+length*.51,lean*(1 if k%2 else -1),.39+.063*k)
         end=pt(h+length,lean*(1 if k%2 else -1),.353)
         locks(name+'_lining',start,mid,end,(.034 if rabbit else .059 if deer else .076)*(1-k*.059),'ridge' if rabbit else 'halo','down')
+    if name in ('cow','yak','sheep','camel','brownbear','lion','tiger','snowleopard'):
+        for i,(sgn,h) in enumerate(((-1,.26),(-1,.37),(1,.33),(1,.48))):
+            extent = .037 if name=='cow' else .082 if name in ('sheep','yak') else .051
+            locks(name+'_edge',pt(h,sgn*.702,.02),pt(h+.064,sgn*1.033,.184),
+                  pt(h+.183,sgn*(1.133+extent*(i%2)),.024),extent*(1-.071*i),'root','tuft')
     if name in ('cat','arcticfox','fennec'):
         for i in range(3):
             h=.19+.058*i
@@ -188,4 +238,4 @@ with TemporaryDirectory() as tmp:
     out.parent.mkdir(exist_ok=True,parents=True)
     out.write_text(''.join(sheets),encoding='utf8',newline='\n')
 bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(blends/'耳缘与颊毛.blend'),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(blends/'B8耳缘与颊毛.blend'),compress=True)

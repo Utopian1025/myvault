@@ -56,9 +56,9 @@
     mountain:survey(32.2,22.55,[[26.35,41.31],[30.81,39.6],[34.34,38.09],[35.12,35.62],[34.43,33.11],[32.56,30.79]],
       [[28.6,42.87],[31.56,36.93],[36.69,32.75]],[[21.11,34.47],[24.92,28.77]],.174),
     cave:survey(29.25,27.18,[[24.22,41.04],[26.17,38.92],[28.83,36.61],[29.13,35.38]],
-      [[22.36,39.68],[29.33,39.03],[31.2,34.66]],[[17.84,30.97],[19.84,36.7]],.12),
+      [[23.33,39.68],[29.33,39.03],[31.2,34.66]],[[17.84,30.97],[19.84,36.7]],.12),
     snow:survey(15.96,25.88,[[23.11,41.47],[20.34,40.82],[17.98,39.16],[16.33,36.76],[15.76,34.37]],
-      [[26.42,39.78],[18.21,36.4],[13.7,34.19]],[[26.46,34.71],[31.52,31.57]],-.177),
+      [[26.76,40.28],[18.21,36.4],[13.7,34.19]],[[26.46,34.71],[31.52,31.57]],-.177),
     antarctic:survey(31.94,22.22,[[26.06,40.43],[30.91,33.88],[31.86,31.67]],
       [[24.68,38.57],[31.4,36.65],[29.64,31.37]],[[18.1,31.74],[21.25,35.9]],.113),
     academy:survey(24,20,[[24,39.51],[21.92,37.28],[21.33,34.1],[22.25,31.42],[24,30.29]],
@@ -299,7 +299,8 @@
       a.last=t;
       const anim=a.walking?(a.flee?'run':'walk'):'idle';
       // 模板每步 16 帧。用走过的距离驱动腿部，停下时改为呼吸和眨眼。
-      const pet={d:{species},pal,t:a.walking?a.step*16/(a.flee?18:12):t*.78+i,
+      const pet={d:{species,coat},pal,iw:{d:a.step*a.stride},groundAt:a.floor,wild:true,
+        t:a.walking?a.step*16/(a.flee?18:12):t*.78+i,
         anim,blinking:!a.walking && (t+a.seed*.43)%(3.7+i*.6)<.12};
       m.pk(7200+i);
       PP.PET3DM.put(m,pet,a.u,a.v,a.floor(a.u,a.v),a.yaw,height);
@@ -871,7 +872,7 @@
         floor:(x,y)=>meshFloor(x,y,h),inside,landmark:bench,dens,valid:okAt,dist:(x,y)=>trailAt(x,y,id).d,wl:b.wl,
         seed:LIST.indexOf(id)+1,trees:planted,treePK:PK.tree,way:roads(id),lamps:lamps(id)
       });
-      if(habitat(id))PP.WILDLANDS.dive(m,id,{center:habitat(id),inside,radius:a=>coastRadius(a,id),floor:(x,y)=>meshFloor(x,y,h),wl:b.wl});
+      if(habitat(id))PP.WILDLANDS.dive(m,id,{center:habitat(id),inside,radius:a=>coastRadius(a,id),floor:(x,y)=>meshFloor(x,y,h),wl:b.wl,season:oo.season,snowy:oo.snowy});
     }
     return m;
   }
@@ -918,6 +919,7 @@
   function dyn(id, o = {}) {
     const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
     const b = B[id] || B.forest, m = new Mesh(), t = o.t ?? performance.now() / 1000, A = PP.AQUA, F = b.fauna || [], h = (u, v) => hAt(id, u, v);
+    m.capturePet=o.capturePet;
     const weather=flightWeather(id,o);
     doorLeaves(m,GATE.u,GATE.v,h(GATE.u,GATE.v-1.5),o.open||0,PK.gate);
     if(local(id)){
@@ -1038,9 +1040,17 @@
       }
     }
     if (!A) return m;
+    function shoal(kind,u,v,z,yaw,len,pose){
+      if(!o.schoolGPU||pose.grounded||pose.roll||pose.sway!=null||kind==='gardeneel'){
+        A.put(m,kind,u,v,z,yaw,len,pose);return;
+      }
+      const template=A.tpl(kind,pose.lod??1,pose.coat);
+      (m.school||=[]).push({id:kind,u:u+(m.ox||0),v:v+(m.oy||0),z:z+(m.oz||0),
+        yaw,len,pose,template,pick:m.pick||0});
+    }
     if(o.bite){
       const q=o.bite;
-      A.put(m,q.id,q.u,q.v,q.z,q.yaw,q.len,A.bitePose?A.bitePose(q,t):{lod:1,phase:t*10,wag:q.wag});
+      shoal(q.id,q.u,q.v,q.z,q.yaw,q.len,A.bitePose?A.bitePose(q,t):{lod:1,phase:t*10,wag:q.wag});
     }
     if (F.includes('fish') && b.wl != null) {
       const marine=id!=='lake',center=habitat(id);
@@ -1051,24 +1061,24 @@
         const fish=marine?(school===1?'puffer':'reef'):['minnow','crucian','carp'][school];
         const pose={pitch,wag:.16,phase:t*8+i*.3,lod:0,tint:marine?[[.86,1.04,1.12],[1.12,1.02,.8],[1.07,.92,.94]][school]:null};
         if(A.swim)A.swim(fish,pose,size,t,i*.97);
-        A.put(m,fish,u,v,z,yaw,size,pose);
+        shoal(fish,u,v,z,yaw,size,pose);
       }
       for (let i = 0; i < 5; i++) {
         const a = i * 1.7, u = center[0] + Math.cos(a) * 4.1, v = center[1] + Math.sin(a) * 3.1, z = h(u, v);
         if (!inside(u, v, 1) || b.wl - z < 0.7) continue;
-        A.put(m, i % 2 ? 'mussel' : 'shrimp', u, v, z + 0.16, a, 0.45, { lod: 0, phase: t * 3 + i });
+        shoal(i % 2 ? 'mussel' : 'shrimp', u, v, z + 0.16, a, 0.45, { lod: 0, phase: t * 3 + i });
       }
     }
-    if (F.includes('duck') && b.wl != null) for (let i = 0; i < 3; i++) { const a = t * 0.08 + i * 0.4, u = 22 + Math.cos(a) * 3.2, v = 22 + Math.sin(a) * 2.7; if (h(u, v) < b.wl - 0.3) A.put(m, i ? 'duckF' : 'duckM', u, v, b.wl - 0.05, a + 1.57, i === 2 ? 0.6 : 1.1, { lod: 1 }); }
-    if (F.includes('frog')) for (let i = 0; i < 3; i++) { let u = 17 + i * 5, v = 29, z = h(u, v); for (let j = 0; b.wl != null && z < b.wl && j < 8; j++) { v += 0.6; z = h(u, v); } const hop = Math.pow(Math.max(0, Math.sin(t * 0.8 + i * 2)), 30); if (b.wl == null || z > b.wl - 0.1) A.put(m, 'frog', u, v, z + hop * 0.6, i, 0.7, { lod: 1 }); }
+    if (F.includes('duck') && b.wl != null) for (let i = 0; i < 3; i++) { const a = t * 0.08 + i * 0.4, u = 22 + Math.cos(a) * 3.2, v = 22 + Math.sin(a) * 2.7; if (h(u, v) < b.wl - 0.3) shoal(i ? 'duckF' : 'duckM', u, v, b.wl - 0.05, a + 1.57, i === 2 ? 0.6 : 1.1, { lod: 1 }); }
+    if (F.includes('frog')) for (let i = 0; i < 3; i++) { let u = 17 + i * 5, v = 29, z = h(u, v); for (let j = 0; b.wl != null && z < b.wl && j < 8; j++) { v += 0.6; z = h(u, v); } const hop = Math.pow(Math.max(0, Math.sin(t * 0.8 + i * 2)), 30); if (b.wl == null || z > b.wl - 0.1) shoal('frog', u, v, z + hop * 0.6, i, 0.7, { lod: 1 }); }
     if(F.includes('crab'))for(const c of shoreWalks(id)){
       const phase=t*(.62+c.size*.18)+c.phase,twist=Math.cos(phase),d=Math.sin(phase)*c.span;
       const x=c.u+c.x*d,y=c.v+c.y*d;
-      A.put(m,'crab',x,y,meshFloor(x,y,h)+.025,c.angle+Math.PI+.11*twist,c.size,
+      shoal('crab',x,y,meshFloor(x,y,h)+.025,c.angle+Math.PI+.11*twist,c.size,
         {lod:1,grounded:true,walking:Math.abs(twist)>.16,phase:Math.sin(phase)*8.2});
     }
-    if (F.includes('turtle')) { const a = t * 0.08, u = 10 + Math.cos(a) * 5.5, v = 10 + Math.sin(a) * 5.5, z = h(u, v); if (inside(u, v, 1) && z < b.wl - 1.6) A.put(m, 'turtle', u, v, Math.max(z + 1, b.wl - 1.5), a + 1.57, 1.1, { lod: 1, phase: t * 2 }); }
-    if (id === 'sea') for (let i = 0; i < 2; i++) { const u = 14 + Math.sin(t * 0.12 + i) * 1.4, v = 7 + i * 2, z = h(u, v); if (inside(u, v, 1) && z < b.wl - 2.2) A.put(m, 'jelly', u, v, b.wl - 1.8 + Math.sin(t * 0.7 + i) * 0.3, i, 0.65, { lod: 0, phase: t * 2 + i, squash: Math.sin(t * 2 + i) * 0.08 }); }
+    if (F.includes('turtle')) { const a = t * 0.08, u = 10 + Math.cos(a) * 5.5, v = 10 + Math.sin(a) * 5.5, z = h(u, v); if (inside(u, v, 1) && z < b.wl - 1.6) shoal('turtle', u, v, Math.max(z + 1, b.wl - 1.5), a + 1.57, 1.1, { lod: 1, phase: t * 2 }); }
+    if (id === 'sea') for (let i = 0; i < 2; i++) { const u = 14 + Math.sin(t * 0.12 + i) * 1.4, v = 7 + i * 2, z = h(u, v); if (inside(u, v, 1) && z < b.wl - 2.2) shoal('jelly', u, v, b.wl - 1.8 + Math.sin(t * 0.7 + i) * 0.3, i, 0.65, { lod: 0, phase: t * 2 + i, squash: Math.sin(t * 2 + i) * 0.08 }); }
     return m;
   }
   /* 能站在哪：给第一人称出门时用 */

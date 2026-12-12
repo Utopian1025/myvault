@@ -1,17 +1,24 @@
 // 在独立存档中沿实景道路走进工坊，查看工作台、回身、出门。按键和碰撞使用第一人称接口。
 // node scripts/test-wildlands.cjs [截图目录] [岛名列表或 all] [宽度] [机位列表] [季节] [时段]
 // --shoals [岛名列表] 检查鱼群在水下实绘硬质表面之间的净空。
+// --shoals all coral 附加检查静态姿态的软珊瑚和海扇。摇曳的柔软带草仍允许穿行。
+// --shoals sea long 加密时间采样，--shoals lake coral autumn 可指定水下季节。
 // --sites [岛名列表] 逐三角面裁切树干岩面，验证工坊室内与入口干燥、无侵入。
+// --views [岛名列表] [季节] 从出生镜头对动物站位作静态遮挡筛查。
 // --seasons [岛名列表] 独立检查四季建模。省略目录只做通行与学习检查。
-// 机位有 spawn、approach、door、table、room、return、bark、canopy、bench、side、loft。
+// 机位有 spawn、approach、door、table、room、return、bark、canopy、bench、side、loft。chart 在南极单独检查记录仪。
 // swim 从浅岸往返完整水道，附加 pan 可左右环视，still 仅跑通行不截图。
+// survey 复拍岸格，arch 沿地面穿过岩桥，speed 另测 9 次同步绘制耗时。浏览器检查只允许原生显卡。
+// close 额外定位至可以站立的近树位，分别检查树冠下方与树干底部。
+// spawn 保留未经延时的出生画面，settled 补异步地图准备后的同机位，residents 从原地转向各站位。
 // dive 使用鱼群水道附近单独的下潜起点。lamps 依次在地图选灯，走近后实测开关。
-// 截图时在机位列表加 learn 会同时试学技艺，弹窗可能留到下一张图。不截图时默认检查学习。
+// learn 从室内瞄准工坊并实际使用，北极茶壶和南极记录仪在对应地点额外核查。
 const {runPlaytest}=require('./playtest-browser.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 const [outArg,which='all',size,frames='spawn,door,table',season='summer',phase='day']=process.argv.slice(2);
 const out=outArg&&path.resolve(outArg),width=Number(size)||820,height=Math.round(width*.603)+44;
+const passages={antarctic:[13.19,15.2,.14],desert:[30.31,11.757,.212],cave:[13.4,21.8,.03]};
 const opts={
   viewport:{width,height},nativeGPU:process.env.DESKTOPIA_GPU==='1',
   async setup(page){
@@ -59,13 +66,26 @@ async function test(page){
       const png=frame.toDataURL().split(',')[1];
       return {png,readbackMs:Math.round(performance.now()-t),at:{...f.q},yaw,pitch};
     };
+    window.measureWild=f=>{
+      const samples=[],startYaw=f.yaw;
+      for(let i=0;i<11;i++){
+        Object.assign(f,{_cam:null,camZ:null,eyeH:null,yaw:startYaw-.083+i*.017,last:performance.now(),fade:0});
+        const t=performance.now();
+        render();
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+        if(i>1)samples.push(Math.round((performance.now()-t)*10)/10);
+      }
+      f.yaw=startYaw;
+      const rank=samples.slice().sort((a,b)=>a-b);
+      return {samples,median:rank[4],peak:rank[8]};
+    };
     return {driver:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),locations};
   },{which,phase,season});
   console.log(driver);
   if(/swiftshader|warp|software|llvmpipe|basic render/i.test(driver))throw Error('需要原生显卡进行实机场景核验');
   const rows=[];
   for(const id of locations){
-    const row=await page.evaluate(async ({id,frames})=>{
+    const row=await page.evaluate(async ({id,frames,passages})=>{
       const I=PP.isle,D=I.fpDebug,W=PP.DEST;
       if(PP.HORIZON&&!(await PP.HORIZON.prepare(id).ready))throw Error('未加载远景 '+id);
       I.travel(id);
@@ -79,6 +99,22 @@ async function test(page){
         if(frames.includes(key))shots[key]=await window.shootWild(f,yaw,pitch);
       };
       await shoot('spawn',f.yaw,f.pitch);
+      if(frames.includes('settled')){
+        // 给异步地图资源一次事件循环。原始出生画面仍单独保存。
+        await new Promise(r=>setTimeout(r,80));
+        await shoot('settled',f.yaw,f.pitch);
+      }
+      const paint=frames.includes('speed')?window.measureWild(f):undefined;
+      if(frames.includes('residents')){
+        const yaw=f.yaw,pitch=f.pitch;
+        for(const {species,u,v,height,pk} of W.wildPositions(id)){
+          const dx=u-f.q.u,dy=v-f.q.v,h=W.surfZ(id,u,v)+(height||3.2)*.612-f.q.z-7.2;
+          const angle=Math.atan2(h*.408,Math.hypot(dx,dy));
+          const frame=await window.shootWild(f,Math.atan2(dy,dx),angle);
+          shots['resident-'+pk]={...frame,species};
+        }
+        f.yaw=yaw;f.pitch=pitch;
+      }
       // 近处树干与高处枝叶各取一个方向。从玩家本来的位置转动镜头，保留地面遮挡。
       const lookAtTree=async key=>{
         if(!frames.includes(key))return;
@@ -100,6 +136,53 @@ async function test(page){
       };
       await lookAtTree('bark');await lookAtTree('canopy');
       let failure;
+      // 由房间内的实际准星拾取，再走普通 E 键的 fpUse 分支。先对准本地道具，再观察手艺。
+      const study={};
+      async function workshopUse(){
+        const base=W.landmark(id),floor=W.surfZ(id,base.u,base.v),energy=PP.econ.E();
+        async function sight(name,targets,match){
+          const attempts=[];
+          for(const [x,y,z] of targets){
+            const dx=base.u+x-f.q.u,dy=base.v+y-f.q.v,d=Math.hypot(dx,dy);
+            const a=Math.atan2(dy,dx),b=Math.atan2((z+floor-f.q.z-7.2)*.408,d);
+            f.aim=null;f.waitPick=null;PP.g3.cancelHover();
+            const shot=await window.shootWild(f,a,b),hot=D.hot();
+            attempts.push({kind:hot?.k,pk:hot?.pk});
+            if(hot&&match(hot)){
+              if(frames.length)shots[name]=shot;
+              study[name]={ok:true,aim:[x,y,z],attempts};return true;
+            }
+          }
+          study[name]={ok:false,attempts};
+          return false;
+        }
+        if(id==='snow'){
+          const seen=await sight('tea',[[.8,-2.06,4.36],[.804,-2.06,4.591],[.79,-2.06,4.24]],
+            h=>h.k==='trail'&&h.pk===W.PK.tea);
+          if(seen){
+            f.p.n.energy=70;
+            D.use();const first=f.p.n.energy;
+            D.use();study.tea.gain=first-70;
+            study.tea.ok=first===82&&f.p.n.energy===82&&!!energy.teaAt;
+          }
+        }else if(id==='antarctic'){
+          const seen=await sight('station',[[0,-2.578,7.49],[-.251,-2.589,7.662],[.37,-2.64,7.211]],
+            h=>h.k==='trail'&&h.pk===W.PK.station);
+          if(seen){
+            D.use();study.station.ok=Number.isFinite(energy.stationWind);study.station.wind=energy.stationWind;
+          }
+        }
+        const targets=[[0,-1.98,3.584],[0,-2.11,4.197],[-.463,-1.963,3.71],[1.243,-1.956,3.551],
+          [0,-2.27,6.911],[0,-2.52,3.177],[-1.717,-1.568,2.271],[1.846,-1.117,2.313],
+          [0,-2.381,1.344],[0,-1.53,.173],[1.928,-1.892,6.12],[-2.425,-1.437,3.717]];
+        const lesson=W.B[id].know;
+        const seen=await sight('lesson',targets,h=>h.k==='lmk');
+        if(seen){
+          const first=PP.CIV.has(lesson);
+          D.use();study.lesson.known=first;study.lesson.key=lesson;
+          study.lesson.ok=PP.CIV.has(lesson);
+        }
+      }
       function walk(x,y){
         for(let n=0;n<210;n++){
           const dx=x-f.q.u,dy=y-f.q.v;
@@ -130,15 +213,47 @@ async function test(page){
       }
       if(!failure){
         await shoot('room',-Math.PI/2-.54,-.34);
+        if(id==='antarctic')await shoot('chart',-Math.PI/2,.132);
         await shoot('bench',-Math.PI/2,-.519);
         await shoot('side',-Math.PI/2+.72,-.309);
         await shoot('loft',-Math.PI/2,.718);
         await shoot('return',Math.PI/2,-.23);
-        if(!frames.length||frames.includes('learn')){
-          I.click({k:'lmk'});
-          if(!PP.CIV.has(W.B[id].know))throw Error(id+' 未学到本地技艺');
-        }
+        if(!frames.length||frames.includes('learn'))await workshopUse();
         walk(doorX,doorY);
+      }
+      // 在可站立的树侧补一张近距仰视和一张树根。只用独立机位检查细节，和入室实走分开记账。
+      if(!failure&&frames.includes('close')){
+        const focus={forest:'oak',meadow:'birch',jungle:'jungle',coffee:'jungle',savanna:'acacia',
+          mountain:'pine',snow:'pine',academy:'oak',lake:'oak',desert:'cactus',beach:'palm',sea:'palm',undergrove:'shroom'}[id];
+        const grove=W.trees(id).map(([x,y,form,z],index)=>{
+          const camera=Math.abs(Math.hypot(x-24,y-43.5)-7);
+          const priority=focus&&form!==focus?29:0;
+          return {x,y,z,form,index,score:camera+priority};
+        }).sort((a,b)=>a.score-b.score).slice(0,6);
+        tree:for(const {x,y,z,form,index} of grove){
+          const cpu=D.cpu(),pk=W.PK.tree+index;
+          let high=z;
+          for(let i=0;i<cpu.m.length;i++){
+            if(Math.floor(cpu.m[i]/32)===pk)high=Math.max(high,cpu.p[i*3+2]);
+          }
+          const heading=Math.atan2(spawn.v-y,spawn.u-x);
+          for(let j=0;j<14;j++){
+            const a=heading+2.399*j,r=j<6?2.352:3.73;
+            const u=x+r*Math.cos(a),v=y+r*Math.sin(a);
+            if(!W.inside(u,v,.591,id))continue;
+            const step=D.surf(u,v,W.surfZ(id,u,v)+.267);
+            if(!Number.isFinite(step.z)||step.z<(W.B[id].wl??-100)+.39||D.blocked(u,v,step.z))continue;
+            Object.assign(f.q,{u,v,z:step.z,lv:1});
+            Object.assign(f,{swim:false,under:false,vz:0,air:false,crouch:false,glide:false,auto:null});
+            f.keys.clear();D.tick(1/60);
+            if(f.swim||D.blocked(f.q.u,f.q.v,f.q.z))continue;
+            const yaw=Math.atan2(y-f.q.v,x-f.q.u),aim=z+.809*(high-z);
+            const pitch=height=>Math.min(1.337,Math.max(-1.1,Math.atan2((height-f.q.z-7.2)*.408,r)));
+            shots.close=await window.shootWild(f,yaw,pitch(aim));
+            shots.foot=await window.shootWild(f,yaw,pitch(z+1.41));
+            shots.close.tree={x,y,z,form,index,high};break tree;
+          }
+        }
       }
       // survey 另取钓场、瀑布与石岸机位。真实步行前面已单独核验，机位用来检视形体接缝。
       if(!failure&&frames.includes('survey')){
@@ -154,6 +269,26 @@ async function test(page){
           Object.assign(f,{swim:false,under:false,vz:0,air:false,yaw,pitch});
           f.keys.clear();D.tick(1/60);
           shots[name]=await window.shootWild(f,yaw,pitch);
+        }
+      }
+      const underpass=[];
+      if(!failure&&frames.includes('arch')){
+        const arch=passages[id];
+        if(arch){
+          const [x,y,a]=arch,yaw=a-Math.PI/2;
+          const start=[x-Math.sin(a)*4.8,y+Math.cos(a)*4.8];
+          const surface=D.surf(start[0],start[1],W.surfZ(id,...start)+.26);
+          Object.assign(f.q,{u:start[0],v:start[1],z:surface.z,lv:1});
+          Object.assign(f,{swim:false,under:false,vz:0,air:false,crouch:false,glide:false,auto:null,yaw});
+          f.keys.clear();D.tick(1/60);
+          shots.arch=await window.shootWild(f,yaw,.249);
+          for(const v of [1.8,0,-1.7,-4.1]){
+            walk(x-Math.sin(a)*v,y+Math.cos(a)*v);
+            underpass.push({u:f.q.u,v:f.q.v,z:f.q.z,contact:D.why(f.q.u,f.q.v,f.q.z)});
+            if(failure)break;
+            if(v===0)shots.archRoof=await window.shootWild(f,yaw+.369,1.13);
+          }
+          if(!failure)shots.archReturn=await window.shootWild(f,yaw+Math.PI,.247);
         }
       }
       // 水下检查单独重置到水面起点。真正下潜依靠按键，随后朝水道深处游近。
@@ -280,8 +415,10 @@ async function test(page){
           }
         }
       }
-      return {id,steps,shots,lamps,passage,failure,triangles:D.cpu().p.length/9};
-    },{id,frames:out?frames.split(','):[]});
+      const missed=Object.entries(study).filter(([,hit])=>!hit.ok).map(([k])=>k);
+      if(missed.length&&!failure)failure={id,missed,study};
+      return {id,steps,shots,lamps,paint,underpass,passage,study,failure,triangles:D.cpu().p.length/9};
+    },{id,passages,frames:out?frames.split(','):[]});
     for(const [name,shot] of Object.entries(row.shots)){
       fs.writeFileSync(path.join(out,id+'-'+name+'.png'),Buffer.from(shot.png,'base64'));
       delete shot.png;
@@ -292,25 +429,26 @@ async function test(page){
   const failures=rows.filter(r=>r.failure);
   if(out)fs.writeFileSync(path.join(out,'walk.json'),JSON.stringify({driver,width,height,season,phase,rows},null,2));
   if(failures.length)throw Error('工坊通行检查未通过 '+failures.map(r=>r.id).join('、'));
-  return {driver,islands:rows.length,steps:rows.flatMap(r=>r.steps).reduce((a,b)=>a+b,0),lamps:rows.flatMap(r=>r.lamps).filter(l=>l.ok).length,submerged:rows.reduce((n,r)=>n+(r.passage.at(-1)?.submerged||0),0),shots:rows.reduce((n,r)=>n+Object.keys(r.shots).length,0)};
+  return {driver,islands:rows.length,study:rows.filter(r=>r.study.lesson?.ok).length,steps:rows.flatMap(r=>r.steps).reduce((a,b)=>a+b,0),lamps:rows.flatMap(r=>r.lamps).filter(l=>l.ok).length,submerged:rows.reduce((n,r)=>n+(r.passage.at(-1)?.submerged||0),0),shots:rows.reduce((n,r)=>n+Object.keys(r.shots).length,0)};
 }
 // 从三角面建水下空间索引。逐帧取实际 D.dyn 的位置与朝向，同时检查头、腹、尾三处净空。
 // 鱼体大小采用角色的近似截面，软珊瑚和摇曳的带草允许穿过。
-function diveIndex(m){
+function diveIndex(m,reefMat,wl){
   const buckets=new Map(),get=(x,y,z)=>(x*97+y)*97+z;
   const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const p=m.p,point=i=>[p[i],p[i+1],p[i+2]*.408];
   for(let i=0;i<p.length;i+=9){
-    if(m.w[i/3]>0)continue;
+    if(Math.min(p[i+2],p[i+5],p[i+8])>wl+.04)continue;
+    if(m.w[i/3]>0&&m.m[i/3]%32!==reefMat)continue;
     const vertices=[point(i),point(i+3),point(i+6)];
     const edges=vertices.map((v,k)=>sub(vertices[(k+1)%3],v));
     const normal=cross(edges[0],edges[1]),n2=dot(normal,normal);
     if(n2<1e-13)continue;
     const tri={vertices,edges,normal,n2,offset:i};
-    const lo=[0,1,2].map(k=>Math.floor(Math.min(...vertices.map(v=>v[k]))-.19));
-    const hi=[0,1,2].map(k=>Math.floor(Math.max(...vertices.map(v=>v[k]))+.19));
+    const lo=[0,1,2].map(k=>Math.floor(Math.min(...vertices.map(v=>v[k]))-.231));
+    const hi=[0,1,2].map(k=>Math.floor(Math.max(...vertices.map(v=>v[k]))+.231));
     for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++){
       const key=get(x,y,z);
       if(!buckets.has(key))buckets.set(key,[]);
@@ -343,16 +481,19 @@ function checkDives(env){
   const list=which==='all'?D.LIST.filter(id=>!D.local(id)&&D.habitat(id)):which.split(',');
   const totals=[];
   for(const id of list){
-    const center=D.habitat(id),wl=D.B[id].wl,m=new PP.g3.Mesh();
+    const center=D.habitat(id),wl=D.B[id].wl;
     if(!center)throw Error(id+' 缺少水下起点');
     const h=(x,y)=>D.surfZ(id,x,y),floor=(x,y)=>{
       const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v;
       return (1-Math.max(a,b))*h(u,v)+Math.min(a,b)*h(u+1,v+1)+Math.abs(a-b)*(a>b?h(u+1,v):h(u,v+1));
     };
-    PP.WILDLANDS.dive(m,id,{center,wl,floor,inside:(x,y,pad)=>D.inside(x,y,pad,id),radius:a=>D.coastRadius(a,id)});
-    const probe=diveIndex(m);
+    const waterSeason=['winter','spring','summer','autumn'].includes(frames)?frames:'summer';
+    // 潜水地貌之外也要检查伸入水下的海岸岩柱、河床和潮间带生物。
+    const m=D.build(id,{season:waterSeason,snow:waterSeason==='winter'});
+    const probe=diveIndex(m,['coral','long'].includes(size)?PP.g3.MAT.flat:undefined,wl);
+    const duration=size==='long'?201:63,step=size==='long'?.083:.147;
     let count=0,missing=0,hits=0,pair=10,above=10,under=10,sample,t;
-    const fish=[];
+    const fish=[],aqua=PP.AQUA;
     PP.AQUA={put(m,species,x,y,z,a,size,pose){
       if(!['reef','puffer','carp','crucian','minnow'].includes(species))return;
       under=Math.min(under,wl-z);above=Math.min(above,z-floor(x,y),z-h(x,y));
@@ -368,11 +509,13 @@ function checkDives(env){
       }
       count++;
     }};
-    for(t=0;t<63;t+=.147){
-      fish.length=0;
-      D.dyn(id,{t,phase:'night'});
-      if(fish.length!==18)missing++;
-    }
+    try{
+      for(t=0;t<duration;t+=step){
+        fish.length=0;
+        D.dyn(id,{t,phase:'night'});
+        if(fish.length!==18)missing++;
+      }
+    }finally{PP.AQUA=aqua;}
     if(sample)console.log('首处穿插',sample);
     totals.push({id,count,missing,hits,pair,above,under,triangles:m.p.length/9});
   }
@@ -418,7 +561,7 @@ function checkSites(env){
     for(const id of list){
       if(!D.B[id]||D.local(id)||D.B[id].country)throw Error('须指定自然或奇境岛 '+id);
       range=[];site=null;
-      const mesh=D.build(id,{season:'summer'}),room=D.workroom(id),at=D.landmark(id);
+      const mesh=D.build(id,{season:size||'summer',snow:size==='winter'}),room=D.workroom(id),at=D.landmark(id);
       const [x,y]=room.a,[signed,half,z,roof]=room.b,w=Math.abs(signed),wl=D.B[id].wl;
       if(!site||site.landmark.u!==at.u||site.landmark.v!==at.v||x!==at.u||y!==at.v)
         throw Error(id+' 工坊、灯位与地表定位不一致');
@@ -432,7 +575,7 @@ function checkSites(env){
       let near=0,shore=Infinity,edge=Infinity,wet=0,rock=0,example;
       // 落脚线按 0.26 格取样，体柱从能迈过的小石块上方量到头顶。
       const footprints=new Map(),city=(u,v)=>u*137+v;
-      let route=0,den=0,lamp=0;
+      let route=0,den=0,lamp=0,arch=0;
       function reserve(k,u,v,r,low,high){
         const floor=site.floor(u,v),box=[u-r,u+r,v-r,v+r,floor+low,floor+high];
         for(let x=Math.floor(u-r);x<=Math.floor(u+r);x++)for(let y=Math.floor(v-r);y<=Math.floor(v+r);y++){
@@ -447,6 +590,13 @@ function checkSites(env){
         for(let i=0;i<l;i++)reserve('route',a+(c-a)*i/l,b+(d-b)*i/l,.312,.631,7.42);
       }
       for(const [u,v] of site.dens||[])reserve('den',u,v,1.047,.426,4.12);
+      if(passages[id]){
+        const [u,v,a]=passages[id];
+        for(let i=0;i<=45;i++){
+          const t=4.8-i*(4.8+4.1)/45;
+          reserve('arch',u-t*Math.sin(a),v+t*Math.cos(a),.329,.731,7.724);
+        }
+      }
       for(const [u,v] of site.lamps)reserve('lamp',u,v,.387,.342,6.615);
       const p=mesh.p;
       for(const [first,last] of range){
@@ -463,7 +613,7 @@ function checkSites(env){
               if(x0>=box[1]||x1<=box[0]||y0>=box[3]||y1<=box[2]||z0>=box[5]||z1<=box[4])continue;
               tri ||= X.map((v,j)=>[v,Y[j],Z[j]]);
               if(!intersects(tri,box))continue;
-              if(k==='route')route++;else if(k==='den')den++;else lamp++;
+              if(k==='route')route++;else if(k==='den')den++;else if(k==='arch')arch++;else lamp++;
               if(!example)example={mat,k,u,v,tri:tri.map(pt=>pt.map(v=>Math.round(v*100)/100))};
               break outer;
             }
@@ -489,17 +639,75 @@ function checkSites(env){
           }
         }
       }
-      const row={id,x,y,near,rock,route,den,lamp,edge:+edge.toFixed(3),freeboard:shore===Infinity?null:+shore.toFixed(3),wet};
+      const row={id,x,y,near,rock,route,arch,den,lamp,edge:+edge.toFixed(3),freeboard:shore===Infinity?null:+shore.toFixed(3),wet};
       rows.push(row);
-      if(rock||route||den||lamp||wet||edge<.387)faults.push({row,example});
+      if(rock||route||arch||den||lamp||wet||edge<.387)faults.push({row,example});
     }
   }finally{PP.WILDLANDS=W;}
   console.table(rows);
   if(faults.length){
     console.log(JSON.stringify(faults));
-    throw Error('工坊与实心岩壁、树干或水域存在冲突');
+    throw Error('工坊、步道、灯柱、动物站位或岸线存在冲突');
   }
   console.log('工坊净空与岸线通过，'+rows.length+' 个地点。');
+}
+// 在出生眼高和动物站位之间测 9×3 条视线，横向覆盖身体中心及两侧。
+// 仅作几何遮挡筛查。动物会转头和走动，身体轮廓与实际屏幕边缘仍需实拍判断。
+function visibility(mesh,D,id,subject){
+  const p=mesh.p,{u,v}=D.spawn(id),eye=Math.ceil(D.surfZ(id,u,v)*4)/4+7.2;
+  const dx=subject.u-u,dy=subject.v-v,dist=Math.hypot(dx,dy),ex=dx/dist,ey=dy/dist;
+  const h=subject.height||3.2,z=D.surfZ(id,subject.u,subject.v),width=h*.296;
+  const spots=[];
+  for(const level of [.369,.647,.917])for(let i=-4;i<=4;i++){
+    const across=i*width/4;
+    spots.push({x:dx-ey*across,y:dy+ex*across,z:z+h*level-eye,stop:1});
+  }
+  const left=Math.min(u,subject.u-width)-.027,right=Math.max(u,subject.u+width)+.027;
+  const top=Math.min(v,subject.v-width)-.027,bottom=Math.max(v,subject.v+width)+.027;
+  const minZ=Math.min(eye,z+h*.344),maxZ=Math.max(eye,z+h*.949);
+  for(let i=0;i<p.length;i+=9){
+    if(Math.max(p[i],p[i+3],p[i+6])<left||Math.min(p[i],p[i+3],p[i+6])>right||
+      Math.max(p[i+1],p[i+4],p[i+7])<top||Math.min(p[i+1],p[i+4],p[i+7])>bottom||
+      Math.max(p[i+2],p[i+5],p[i+8])<minZ||Math.min(p[i+2],p[i+5],p[i+8])>maxZ)continue;
+    const tx=u-p[i],ty=v-p[i+1],tz=eye-p[i+2];
+    const ax=p[i+3]-p[i],ay=p[i+4]-p[i+1],az=p[i+5]-p[i+2];
+    const bx=p[i+6]-p[i],by=p[i+7]-p[i+1],bz=p[i+8]-p[i+2];
+    const qx=ty*az-tz*ay,qy=tz*ax-tx*az,qz=tx*ay-ty*ax,depth=bx*qx+by*qy+bz*qz;
+    for(const s of spots){
+      const px=s.y*bz-s.z*by,py=s.z*bx-s.x*bz,pz=s.x*by-s.y*bx;
+      const det=ax*px+ay*py+az*pz;
+      if(Math.abs(det)<1e-9)continue;
+      const U=(tx*px+ty*py+tz*pz)/det;
+      if(U<0||U>1)continue;
+      const V=(s.x*qx+s.y*qy+s.z*qz)/det;
+      if(V<0||U+V>1)continue;
+      const t=depth/det;
+      if(t<.013||t>=s.stop)continue;
+      s.stop=t;
+      s.hit={pk:Math.floor(mesh.m[i/3]/32),mat:mesh.m[i/3]%32};
+    }
+  }
+  const by={},hits=spots.filter(s=>s.hit);
+  for(const s of hits){
+    const key=s.hit.pk+'/'+s.hit.mat;
+    by[key]=(by[key]||0)+1;
+  }
+  return {id,species:subject.species,hits:hits.length,high:spots.slice(18).filter(s=>s.hit).length,
+    center:spots.filter((s,i)=>i%9===4&&s.hit).length,by:JSON.stringify(by)};
+}
+function checkVisibility(env){
+  const D=env.window.PP.DEST;
+  const list=which==='all'?D.LIST.filter(id=>!D.local(id)&&!D.B[id].country):which.split(',');
+  const rows=[];
+  for(const id of list){
+    const mesh=D.build(id,{season:size||'summer',snow:size==='winter'});
+    for(const subject of D.wildPositions(id))rows.push(visibility(mesh,D,id,subject));
+  }
+  console.table(rows);
+  const touched=rows.filter(r=>r.hits);
+  console.log(rows.length+' 个站位，'+touched.length+' 个站位需结合实拍核对局部遮挡');
+  const hidden=rows.filter(r=>r.hits>=18||r.center===3);
+  if(hidden.length)throw Error('出生视线遮住了动物的大部分身体或整条中心线 '+JSON.stringify(hidden));
 }
 // 和建模线程一样不提供 DOM，直接验材质、网格、树根表复制及季节特例。
 function checkModels(){
@@ -508,12 +716,14 @@ function checkModels(){
   require('./load-landscapes.cjs')(env);
   if(outArg==='--shoals')return checkDives(env);
   if(outArg==='--sites')return checkSites(env);
+  if(outArg==='--views')return checkVisibility(env);
   const {DEST:D,g3}=env.window.PP;
   const list=which==='all'?D.LIST.filter(id=>!D.local(id)):which.split(',');
   const rows=[];
   for(const id of list){
     if(!D.B[id])throw Error('岛名不存在 '+id);
     const names=D.lampNames(id);
+    const climates=[];
     assert.equal(new Set(names).size,D.lamps(id).length,id+' 灯名唯一');
     for(const season of ['spring','summer','autumn','winter']){
       const tag=id+' '+season;
@@ -555,11 +765,28 @@ function checkModels(){
       assert(glow>0,tag+' 灯泡光源和模型不匹配');
       assert.equal(m.sway,0,tag+' 摆动状态');
       assert.equal(m.pick,0,tag+' 交互状态');
+      // 热带季节切换不得让雪线或秋叶误入。温带判定以实际网格、颜色和雪材质为准。
+      let trait=0;
+      for(let k=0;k<m.p.length;k+=313){
+        trait=(Math.imul(trait,16777619)^Math.round(m.p[k]*8192)^Math.round(m.c[k]*32768))>>>0;
+      }
+      climates.push({season,snow,signature:triangles+'-'+trait});
       rows.push({id,season,triangles,workshop:pickCounts.get(D.PK.lmk),trees:roots.length,snow});
+    }
+    const [spring,summer,autumn,winter]=climates;
+    if(['coffee','jungle','sea','beach','savanna','desert'].includes(id)){
+      assert(climates.every(row=>row.snow===0),id+' 热带场景不得积雪');
+      assert.equal(new Set(climates.map(r=>r.signature)).size,1,id+' 热带场景不得误用温带落叶');
+    }
+    if(['forest','meadow','lake','academy'].includes(id)){
+      assert(winter.snow>summer.snow,id+' 冬季积雪');
+      assert.notEqual(summer.signature,autumn.signature,id+' 秋叶与夏季树冠相同');
+      assert.notEqual(spring.signature,winter.signature,id+' 冬季与春季网格相同');
     }
   }
   console.table(rows);
   console.log('四季建模通过，'+list.length+' 个地点，'+rows.length+' 套网格。最大三角面数 '+Math.max(...rows.map(r=>r.triangles)));
 }
-if(['--seasons','--shoals','--sites'].includes(outArg))checkModels();
+if(['--seasons','--shoals','--sites','--views'].includes(outArg))checkModels();
+else if(!opts.nativeGPU)throw Error('实机检查需 DESKTOPIA_GPU=1，仅限独立的硬件显卡 Edge。');
 else runPlaytest(test,opts).catch(e=>{console.error(e);process.exitCode=1;});

@@ -71,12 +71,27 @@
       const pale=PP.DIO.mixh(c,'#ffebbd',.46),root=sh(c,.69);
       const grow=(a,angle,len,rad,level)=>{
         const b=[a[0]+Math.cos(angle)*len,a[1]+Math.sin(angle)*len,a[2]+len*(1.6+rng()*1.24)];
-        m.stem(a,b,rad,rad*.57,level===2?root:level?c:pale,0,5);
-        if(!level){m.ball(...b,.26*s,.52*s,pale,0,2,5);return;}
+        m.stem(a,b,rad,rad*.68,level===2?root:level?c:pale,0,5);
+        if(!level){
+          m.ball(...b,.36*s,.62*s,pale,0,3,5);
+          const q=[a[0]+(b[0]-a[0])*.48,a[1]+(b[1]-a[1])*.48,a[2]+(b[2]-a[2])*.47];
+          const bud=[q[0]+Math.cos(angle+1.4)*.51*s,q[1]+Math.sin(angle+1.4)*.53*s,q[2]+.94*s];
+          m.stem(q,bud,.23*s,.16*s,pale,0,4);
+          return;
+        }
+        if(level===1){
+          // 侧芽沿枝轴一前一后错开，不把每一丛画成同样的 Y 字。
+          for(const [t,d] of [[.28,-1],[.7,1]]){
+            const q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+            const tip=[q[0]+Math.cos(angle+d*1.38)*.74*s,q[1]+Math.sin(angle+d*1.38)*.7*s,q[2]+1.72*s];
+            m.stem(q,tip,.31*s,.2*s,c,0,5);
+            m.ball(...tip,.27*s,.44*s,pale,0,3,5);
+          }
+        }
         grow(b,angle+.29+rng()*.73,len*(.58+rng()*.29),rad*.61,level-1);
         grow(b,angle-.29-rng()*.94,len*(.55+rng()*.31),rad*.62,level-1);
       };
-      for(let i=0;i<4;i++)grow([u,v,z-.17],u+1.57*i,(1.38+rng()*1.05)*s,.52*s,2);
+      for(let i=0;i<4;i++)grow([u,v,z-.17],u+1.57*i,(1.38+rng()*1.05)*s,.71*s,2);
       W.claim(u,v,1.45*s);
     },
     // 脑珊瑚蜿蜒的珊瑚杯脊
@@ -170,7 +185,33 @@
     },
     tallgrass(W, u, v, n = 6) { const m = W.mesh, dry = W.scene === 'savanna' || W.scene === 'desert'; for (let i = 0; i < n; i++) { const a = u + (R(u * 3 + i) - 0.5) * 3, b = v + (R(v * 5 + i) - 0.5) * 3; m.tuft(a, b, Z(W, a, b), 4.5 + R(i) * 2.5, 6, dry ? ['#d8b65a', '#c8a050', '#e0c870'][i % 3] : ['#6aa848', '#80b84e', '#579642'][i % 3], u + i); } },
     // ---------- 雨林 ----------
-    giant(W, u, v, s = 1) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 30 * s, 2.2 * s, 1.4 * s, '#5e4a38', M.pplank, 10); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + 0.3; m.quad([u + Math.cos(a) * 1.4 * s, v + Math.sin(a) * 1.4 * s, z + 7 * s], [u + Math.cos(a + 0.3) * 1.4 * s, v + Math.sin(a + 0.3) * 1.4 * s, z + 7 * s], [u + Math.cos(a + 0.15) * 4.5 * s, v + Math.sin(a + 0.15) * 4.5 * s, z], [u + Math.cos(a + 0.15) * 4.2 * s, v + Math.sin(a + 0.15) * 4.2 * s, z], '#4c3a2c', 0); } const cols = ['#22452c', '#2c5632', '#386a37', '#46803c', '#579642']; for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283, r = i === 8 ? 0 : 3.6 * s; m.ball(u + Math.cos(a) * r, v + Math.sin(a) * r, z + 31 * s + (i === 8 ? 5 * s : (i % 2) * 2), 3 * s, 5 * s, cols[i === 8 ? 4 : i % 4], M.pleaf, 4, 9); } m.vine([[u + 1.5 * s, v + 1.2 * s, z + 28 * s], [u + 1.6 * s, v + 1.4 * s, z + 6 * s]], { seed: u, drop: 6, bloom: '#e07a98' }); m.vine([[u - 1.2 * s, v + 1.5 * s, z + 26 * s], [u - 1.4 * s, v + 1.6 * s, z + 10 * s]], { seed: v, drop: 4 }); W.claim(u, v, 3); },
+    giant(W,u,v,s=1){
+      const m=W.mesh,M=T(),z=Z(W,u,v),root=[u-.48*s,v+.27*s,z+29.6*s];
+      const cols=['#235335','#376834','#457f42','#5a9245','#76ab4e'];
+      m.stem([u,v,z-.32],root,2.08*s,1.4*s,'#6d4831',M.bark,8);
+      for(let i=0;i<7;i++){
+        const a=i*.898+.27,dx=Math.cos(a)*s,dy=Math.sin(a)*s;
+        const tip=[u+dx*3.77,v+dy*3.77,z+(30+R(i)*5)*s];
+        const foot=[u+dx*4.6,v+dy*4.6,z+.28];
+        m.stem([u+dx,v+dy,z+12*s],foot,.97*s,.08*s,'#5a4031',M.bark,5);
+        m.tri([u+dx*1.6,v+dy*1.6,z+12*s],foot,[u+dx*1.8,v+dy*1.8,z],'#715238',M.bark);
+        m.stem([u,v,z+20*s],tip,.88*s,.27*s,'#5f4436',M.bark,6);
+        m.blob(...tip,(2.5+R(i+u)*1.1)*s,(5.3+R(i+v))*s,cols[i%4],M.pleaf,u+i,4,7);
+        m.blob(tip[0]-dx*.55,tip[1]-dy*.62,tip[2]+3.66*s,1.91*s,3.55*s,cols[2+i%3],M.pleaf,v+i,4,7);
+        if(i%2===1){
+          let prev=tip;
+          for(let j=1;j<=5;j++){
+            const q=[tip[0]+Math.sin(j+i)*.62,tip[1]+Math.cos(j+i)*.63,tip[2]-j*3.62*s];
+            m.stem(prev,q,.15,.12,'#51743c',0,4);
+            m.leaf(q,j*2.4,.4,1.4*s,cols[1+j%3],0);
+            if(j===3)m.ball(...q,.56,.95,'#f87963',0,3,6);
+            prev=q;
+          }
+        }
+      }
+      m.blob(u,v,root[2]+6.35*s,4.33*s,6.72*s,cols[3],M.pleaf,u+v,4,9);
+      W.claim(u,v,3);
+    },
     monstera(W, u, v, s = 1) { const m = W.mesh, z = Z(W, u, v); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + u, l = 3.4 * s; const c = [u + Math.cos(a) * l, v + Math.sin(a) * l, z + 4 * s + R(i + u) * 3]; m.box(u - 0.08, v - 0.08, z, u + 0.08, v + 0.08, z + 3, '#386a37', 0); m.quad([u, v, z + 3], [u + 0.1, v, z + 3], [c[0] + 0.1, c[1], c[2]], [c[0], c[1], c[2]], '#386a37', 0); m.leaf(c, a, 0.15, 2.2 * s, i % 2 ? '#386a37' : '#46803c'); } W.claim(u, v, 2); },
     temple(W, u, v, s = 1) { const m = W.mesh, M = T(), z = Z(W, u, v); for (let i = 0; i < 4; i++) { const r = (7 - i * 1.5) * s; m.box(u - r, v - r, z + i * 4.5 * s, u + r, v + r, z + (i + 1) * 4.5 * s, i % 2 ? '#8a8a76' : '#9a9a84', M.pstone); } m.box(u - 2 * s, v - 2 * s, z + 18 * s, u + 2 * s, v + 2 * s, z + 24 * s, '#8a8a76', M.pstone); m.box(u - 0.9 * s, v + 1.9 * s, z + 18 * s, u + 0.9 * s, v + 2.1 * s, z + 21.5 * s, '#16141c', 0); for (let i = 0; i < 8; i++) m.box(u - 1.4 * s, v + 7 * s - i * 0.75 * s, z, u + 1.4 * s, v + 7.6 * s - i * 0.75 * s, z + (i + 1) * 2.6 * s, '#a8a890', M.pstone); for (let i = 0; i < 4; i++) m.vine([[u - 6 * s + i * 4 * s, v + 6.5 * s - i * 1.2 * s, z + 4 + i * 4 * s], [u - 6 * s + i * 4 * s + 0.3, v + 6.5 * s - i * 1.2 * s + 0.4, z + i * 2]], { seed: i + u, drop: 3 }); W.claim(u, v, 7 * s); },
     ropebridge(W, a, b) { const m = W.mesh, M = T(), n = 12; for (let i = 0; i < n; i++) { const t = i / n, t2 = (i + 0.8) / n, sag = (x) => -Math.sin(x * Math.PI) * 2.5, p = (x) => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x, a[2] + (b[2] - a[2]) * x + sag(x)]; const P1 = p(t), P2 = p(t2); m.quad([P1[0] - 0.8, P1[1] + 0.8, P1[2]], [P2[0] - 0.8, P2[1] + 0.8, P2[2]], [P2[0] + 0.8, P2[1] - 0.8, P2[2]], [P1[0] + 0.8, P1[1] - 0.8, P1[2]], i % 2 ? '#b4885a' : '#9e744c', M.pplank); } },

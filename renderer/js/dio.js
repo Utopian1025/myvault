@@ -101,7 +101,13 @@
             const cliff=this.sm[i], stone=cliff===MT.prock || (cliff===MT.pstone && !this.scene.startsWith('home:'));
             const tint=sn&&cliff!==MT.pwater?mixh(this.side[i],'#c8d0dc',.25):this.side[i];
             // 天然断层按风化带和苔线分段，避免把山崖画成砌墙的砖。
-            if(stone){
+            if(this.meta.cavity&&z-nz>7){
+              const n=NZ(u/4,v/5,29),r=Math.min(z-lp,Math.max(nz,z-lp-2.3-n*2.6));
+              const b=Math.max(nz,Math.min(r,nz+1.86+NZ(u/3,v/3,14)*3.6));
+              Q(z-lp,r,shade(tint,.98+n*.13),cliff);
+              Q(r,b,shade(tint,.82+n*.27),cliff);
+              Q(b,nz,shade(tint,.69+n*.28),cliff);
+            }else if(stone){
               const n=NZ(u/3,v/3,2), h=Math.max(nz,z-lp-1.8-1.9*n);
               Q(z-lp,h,shade(tint,.86+n*.22),0);
               Q(h,nz,shade(tint,.75+n*.24),0);
@@ -273,6 +279,31 @@
   }
 
   // mode=2 保存的是当前可见的最前面一个面。解投影还原世界格，核验水位。
+  // 同一张景深图同时供散步、观察物件和垂钓寻找落脚处。
+  // 在人物活动带内稀疏取样，脚部三列均须落地，身体不能穿过可互动的物件。
+  function walkSites(W,V,info,cam,u){
+    const sites=V.banks=[];
+    if(!info)return;
+    const {cw,p,pick}=V,{k,oy}=cam,walk=W.walk,mt=W.MAT;
+    const step=Math.max(3,Math.ceil(cw/84)),foot=Math.max(3,Math.ceil(Math.min(7*u/p,cw*.032)));
+    const x0=Math.ceil((V.walk[0]-V.ox)*u/p),x1=(V.walk[1]-V.ox)*u/p;
+    const y0=Math.ceil((walk.Y0+oy+1)*k),y1=(walk.Y1+oy-1)*k;
+    for(let y=y0;y<=y1;y+=step)for(let x=x0;x<=x1;x+=step){
+      let free=true,shade=0;
+      for(const dx of [-foot,0,foot]){
+        for(const dy of [-2,0,2]){
+          const i=(y+dy)*cw+x+dx;
+          const h=(1400*(.5-info.dep[i])-((y+dy+.5)/k-oy))/3;
+          if(!info.has[i]||info.face[i]||Math.abs(h)>(W.meta.inside?.61:.23)||info.mat[i]===mt.pwater||W.meta.frozen&&info.mat[i]===mt.pice)free=false;
+        }
+        if(!free)break;
+        // 着地位置虽空，角色上半身仍可能挡住雪人、花架或家门。
+        if(pick)for(let j=1;j<=3;j++)if(pick[(y-Math.round(j*7*u/p))*cw+x+dx])shade++;
+      }
+      if(free)sites.push([x,y,shade]);
+    }
+  }
+
   // 只有池、河、湖和海的水平面能钓。冰洞入口、槽、垂直断面及水上物件都没有水位。
   function waterMap(W,V,info,cam,u) {
     const {cw,ch,p}=V, n=cw*ch, mt=W.MAT, kind=PP.ANGLING?.kindOf(W.scene);
@@ -312,24 +343,7 @@
     }
     if(!kind)return;
     const scene=W.scene,ice=!!W.meta.frozen,walk=W.walk;
-    // 岸边候选点来自可见陆地，逐点检查脚下和前后两排。杜绝踩到海鸥巢、灌木、椅子。
-    const banks=[];
-    if(!surf){
-      const step=Math.max(3,Math.ceil(cw/72)), foot=Math.max(3,Math.ceil(7*u/p));
-      for(let yy=Math.ceil((walk.Y0+oy+1)*k);yy<=(walk.Y1+oy-1)*k;yy+=step){
-        for(let xx=Math.ceil((V.walk[0]-V.ox)*u/p);xx<=(V.walk[1]-V.ox)*u/p;xx+=step){
-          let free=true;
-          for(const dx of [-foot,0,foot])for(const dy of [-2,0,2]){
-            const i=(yy+dy)*cw+xx+dx;
-            const h=(1400*(.5-info.dep[i])-((yy+dy+.5)/k-oy))/3;
-            if(!info.has[i]||info.face[i]||Math.abs(h)>.23||Number.isFinite(levels[i]))free=false;
-          }
-          if(free)banks.push([xx,yy]);
-        }
-      }
-    }
-    V.banks=banks;
-    V.waterAt=(x,y)=>{
+    V.waterAt=(x,y,occupied)=>{
       const i=(y|0)*cw+(x|0),z=levels[i];
       if(!Number.isFinite(z))return null;
       let a,b,X,Y;
@@ -345,9 +359,10 @@
         X=Math.max((V.walk[0]-V.ox)*u/p,Math.min((V.walk[1]-V.ox)*u/p,x+away*margin));
         Y=Math.max((walk.Y0+oy+1)*k,Math.min((walk.Y1+oy-1)*k,y+4*k));
         let best=Infinity;
+        const banks=V.banks;
         for(let j=0;j<banks.length;j++){
           const xx=banks[j][0],yy=banks[j][1];
-          const score=(x+away*margin-xx)**2+1.6*(y+4*k-yy)**2+8*Math.max(0,margin-Math.abs(xx-x))**2;
+          const score=(occupied?occupied(xx,yy):0)+9*banks[j][2]*margin+(x+away*margin-xx)**2+1.6*(y+4*k-yy)**2+8*Math.max(0,margin-Math.abs(xx-x))**2;
           if(score<best){best=score;X=xx;Y=yy;}
         }
       }
@@ -404,7 +419,6 @@
     lay.v = V; lay.cvN = cvN; lay.dark = !!meta.dark; lay.cave = scene === 'cave'; lay.under = !!meta.under;
     // 动画要用的像素：水面、瀑布
     V.cam=cam; V.opaque=info?.has;
-    waterMap(W,V,info,cam,u);
     V.smokes = W.smokes.map((q) => W.toPx(...q)); V.fires = W.fires.map((q) => W.toPx(...q)); V.fx = W.fx.map((q) => { const o = Object.assign({}, q, { at: q.u != null ? W.toPx(q.u, q.v, q.z || 0) : null }); for (const [a, b, n] of [['fx', 'x', cw], ['fy', 'y', ch], ['fx0', 'x0', cw], ['fx1', 'x1', cw], ['fy0', 'y0', ch], ['fy1', 'y1', ch], ['fh', 'h', ch]]) if (q[a] != null) o[b] = q[a] * n; return o; });
     // 家
     for (const h of W.homes) {
@@ -418,6 +432,8 @@
     // 灯
     for (const l of W.lights) { const [lx, ly] = P(l.u, l.v, l.z); lay.lights.push({ x: lx - (l.w || 2) / 2, y: ly - (l.h || 2) / 2, w: l.w || 2, h: l.h || 2, r: l.r, col: l.col, always: l.always }); }
     visibleParts(W,V,info,cam,u,lay);
+    walkSites(W,V,info,cam,u);
+    waterMap(W,V,info,cam,u);
     // 设施点
     const sp0 = ext.spots || {}, d0 = ext.dims || { cols: 400, base: 58, rows: 85 }, depth = V.T3 - 2 - (lay.base + 1);
     let wi = 0, pi = 0;
@@ -437,12 +453,36 @@
     // 你摆的装饰：贴在能走的那片地上
     const ctx = cv.getContext('2d'), ctxN = cvN && cvN.getContext('2d'); ctx.imageSmoothingEnabled = false; if (ctxN) ctxN.imageSmoothingEnabled = false;
     (ext.decor || []).slice().sort((a, b) => (a.fv || 0) - (b.fv || 0)).forEach((it) => {
-      const c = V.walk[0] + (it.fx || 0.5) * (V.walk[1] - V.walk[0]), r = lay.base + 3 + (it.fv || 0.3) * Math.max(2, depth - 4); let s = it.s; if (s.h > 40) s = s.scaled(40 / s.h);
+      let c=V.walk[0]+(it.fx??.5)*(V.walk[1]-V.walk[0]),r=lay.base+3+(it.fv??.3)*Math.max(2,depth-4),s=it.s;
+      if(s.h>40)s=s.scaled(40/s.h);
+      if(it.pond){
+        // 荷叶跟着水面，不能画在岸坡、树冠、切面上。中心和叶缘尽量同时落水。
+        if(!V.fishPixels.length)return;
+        const tx=it.fx*cw,ty=(it.fv??.5)*ch,rx=Math.ceil(s.w*.39*u/p),ry=Math.max(1,Math.round(1.5*u/p));
+        let best=Infinity;
+        for(const i of V.fishPixels){
+          const a=i%cw,b=(i/cw)|0;
+          let score=(a-tx)**2+(b-ty)**2;
+          if(score>=best)continue;
+          for(const j of [i+rx,i-rx,i+ry*cw,i-ry*cw])if(info.mat[j]!==W.MAT.pwater||info.face[j])score+=cw*cw;
+          if(score<best){
+            best=score;c=V.ox+(a+.5)*p/u;r=(b+.5)*p/u+s.h*.46;
+          }
+        }
+      }
       const sc = u / p, x = (c * u - g.ox * u) / p - (s.w * sc) / 2, y = (r * u) / p - s.h * sc, img = s.canvas();
       ctx.drawImage(img, Math.round(x), Math.round(y), s.w * sc, s.h * sc); if (ctxN) ctxN.drawImage(img, Math.round(x), Math.round(y), s.w * sc, s.h * sc);
       lay.boxes.push({ i: it.di, x0: c - s.w / 2, x1: c + s.w / 2, y0: r - s.h, y1: r + 1 });
       if (it.light) lay.lights.push({ x: c - s.w / 2 + it.light[0], y: r - s.h + it.light[1], w: it.light[2], h: it.light[3], r: 7 });
     });
+    // 玩家摆放的长椅、灯和树也是实物。岸边和伙伴参观共用更新后的空位。
+    if(lay.boxes.length&&V.banks.length){
+      const clear=V.banks.filter(([x,y])=>!lay.boxes.some(b=>{
+        const c=V.ox+x*p/u,r=y*p/u;
+        return c>=b.x0-5&&c<=b.x1+5&&r>=b.y0-1&&r<=b.y1+2;
+      }));
+      if(clear.length)V.banks=clear;
+    }
     return { cv, lay };
   }
   const G = () => PP.G;
@@ -550,6 +590,54 @@
   }
   // 场景特效：每种一个函数，q 是设计里登记的参数
   const FX = {
+    poolRings(q,c){
+      const [x,y]=q.at,s=c.V.cam.k;
+      for(let i=0;i<2;i++){
+        const age=(c.t*.46+i*.5)%1,rx=s*(1.1+age*4.3),ry=rx*.46;
+        c.ctx.globalAlpha=.73*(1-age);
+        for(let j=0;j<24;j++){
+          const a=j*.2618;
+          if(j%7>4)continue;
+          c.px(x+Math.cos(a)*rx,y+Math.sin(a)*ry,'#d2fff3',2);
+        }
+      }
+      c.ctx.globalAlpha=1;
+    },
+    steam(q,c){
+      FX.poolRings(q,c);
+      const [x,y]=q.at,s=c.V.cam.k;
+      for(let j=0;j<3;j++)for(let i=0;i<9;i++){
+        const phase=(c.t*.37+i/9+j*.235)%1;
+        c.ctx.globalAlpha=.27*(1-phase);
+        const bx=x+(j-1)*3.63*s+Math.sin(phase*5.3+c.t+j)*s;
+        c.px(bx,y-phase*16*s,'#effbfd',Math.ceil((.74+phase)*s),Math.ceil(1.76*s));
+      }
+      c.ctx.globalAlpha=1;
+    },
+    // 跑轮和纺车正面处在 v 常量的立面，转动后的辐条仍按同一等距投影绘制。
+    spokes(q,c){
+      const pulse=c.V.pulse,d=pulse?.part.action==='treasure'?Math.min(1,(c.t-pulse.at)/pulse.life):0;
+      const phase=Math.PI*4*(1-(1-d)**3),[x,y]=q.at,s=c.V.cam.k;
+      for(let j=0;j<q.n;j++){
+        const a=phase+j*Math.PI*2/q.n,du=Math.cos(a)*4.42,dz=Math.sin(a)*6.53;
+        const steps=Math.ceil(10*s);
+        for(let i=2;i<steps;i++){
+          const r=i*s/steps;
+          c.px(x+du*r*2,y+(du-dz)*r,q.col,2,2);
+        }
+        c.px(x+du*s*1.92,y+(du-dz)*s*.96,'#ffefa1',2,2);
+      }
+      c.px(x-1,y-1,'#ffdd84',3,3);
+    },
+    disc(q,c){
+      const pulse=c.V.pulse;
+      if(pulse?.part.action!=='treasure')return;
+      const d=Math.min(1,(c.t-pulse.at)/pulse.life),[x,y]=q.at,s=c.V.cam.k;
+      for(let j=0;j<5;j++){
+        const a=12.56*(1-(1-d)**3)+j*1.257;
+        c.px(x+6*s*Math.cos(a),y+3*s*Math.sin(a),'#fff5bc',3,2);
+      }
+    },
     // 一串串往上冒的气泡（海底、温泉、魔药锅）
     bubbles(q, c) { const n = q.n || 6, x0 = q.at ? q.at[0] : q.x, y0 = q.at ? q.at[1] : q.y, hgt = q.h || c.ch * 0.6;
       for (let i = 0; i < n; i++) { const a = (c.t * (q.sp || 0.18) + i / n + (q.ph || 0)) % 1, x = x0 + Math.sin(c.t * 2.2 + i * 1.7) * (1.5 + a * 2.5), y = y0 - a * hgt, r = a > 0.55 ? 2 : 1; c.ctx.globalAlpha = 0.85 * (1 - a * 0.6); if (r > 1) { c.px(x - 1, y, '#c8e8e4', 1, 2); c.px(x + 1, y, '#c8e8e4', 1, 2); c.px(x, y - 1, '#e8f6f2'); c.px(x, y + 2, '#a0d4d6'); } else c.px(x, y, '#e8f6f2'); c.ctx.globalAlpha = 1; } },
@@ -604,6 +692,8 @@
       const d=q0?.part?.action==='mill'?Math.min(1,(c.t-q0.at)/q0.life):0;
       const gust=4*Math.PI*(1-(1-d)**3);
       const [mx,my]=q.at,wind=c.F.wind||0,a0=gust+c.t*(.47+wind*.78),r=Math.round((q.r||15)*c.V.cam.k*1.07);
+      // 转动中的叶片单独存交互角度，点两片叶之间的空隙仍命中下方物件。
+      c.V.rotor={mx,my,r,a:a0,w:Math.max(3,Math.floor(r*.19))};
       for(let k=0;k<4;k++){
         const a=a0+k*Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);
         for(let j=2;j<=r;j++){

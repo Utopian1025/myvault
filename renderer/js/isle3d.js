@@ -233,6 +233,7 @@
   layout(location=6) in vec4 aSpin;
   layout(location=7) in vec4 aDeform;
   layout(location=8) in vec2 aSpecies;
+  layout(location=9) in vec3 aTint;
   uniform bool uSchool;
   uniform float uTime; uniform float uWind; uniform float uMir;
   uniform vec4 uView; uniform mat3 uL; uniform vec3 uLs; uniform vec3 uLo; uniform vec4 uCam; uniform vec2 uPit; uniform vec4 uFP; uniform vec4 uFP2;
@@ -257,7 +258,7 @@
       vec3 scale=vec3(1.-aDeform.w*.3,1.,1.+aDeform.w*(p.z>0.?1.:.3));
       vW=aPlace.xyz+poseRotate(p*scale)*aPlace.w*vec3(1.,1.,${MU/MZ});
       vN=normalize(poseRotate(n/scale));
-      vM+=aSpecies.y;
+      vM+=aSpecies.y;vC*=aTint;
     }
     vec3 m=vec3(vW.xy*${MU}, vW.z*${MZ}); vec3 l=(uL*m-uLo)*uLs; vS=vec3(l.xy,-l.z)*0.5+0.5;
     vec3 P=vW; if(aW>0.0){ float ph=uTime*(1.5+uWind)+aP.x*0.45+aP.y*0.33; float a=aW*(0.07+0.16*uWind); P.x+=sin(ph)*a; P.y+=cos(ph*0.83+1.3)*a*0.8; P.z+=sin(ph*1.31+aP.z*0.5)*a*1.2; }
@@ -738,9 +739,16 @@
     amb*=aoK*skyV;
     bool indoor;
     vec3 lamps=roomLight(n,indoor);
-    /* 苔藓（0.36）：露天的石头、瓦、木头、树根朝上的那面，一片一片长着苔（世界坐标里的低频花纹，不闪）；屋里的地板头顶有顶（skyV 低）就不长 */
-    if(uSnow<0.5 && uPick<0.5 && !lakeW && (m==3||m==16||m==1||m==21||m==2||m==17||m==30) && n.z>0.45 && (uVoxOn>0.5 ? skyV>0.82 : (m==1||m==21))){ float mz=ns(vW.xy*0.32+vec2(vW.z*0.11,0.0))*0.65+ns(vW.xy*1.1)*0.35; float mk=smoothstep(0.63,0.8,mz)*smoothstep(0.45,0.85,n.z)*(m==2||m==17?0.3:0.4);
-      c=mix(c, mix(vec3(0.36,0.52,0.25), vec3(0.47,0.6,0.3), ns(vW.xy*2.3)), mk); }
+    // 玻璃温室和敞窗处同样属于室内。天光的变化只影响室外向阳面的苔色。
+    if(!indoor && uSnow<.5 && uPick<.5 && !lakeW && n.z>.45 &&
+       (m==3||m==16||m==1||m==21||m==2||m==17||m==30)){
+      float exposure=uVoxOn>.5 ? smoothstep(.79,.936,skyV) : (m==1||m==21 ? 1. : 0.);
+      if(exposure>.001){
+        float mz=ns(vW.xy*.32+vec2(vW.z*.11,0.))*.65+ns(vW.xy*1.1)*.35;
+        float mk=smoothstep(.63,.8,mz)*smoothstep(.45,.85,n.z)*(m==2||m==17?.30:.40);
+        c=mix(c,mix(vec3(.36,.52,.25),vec3(.47,.60,.30),ns(vW.xy*2.3)),mk*exposure);
+      }
+    }
     /* 阴暗潮湿的地方也长苔（0.37）：贴着地面的墙脚、水下古城、屋檐和树荫底下、墙角缝里、树干背阴的北面；屋里不长（按每间房的范围判断） */
     if((uSnow<0.5 || inWater) && uPick<0.5 && !lakeW && n.z>-0.35 && (m==3||m==16||m==28||m==2||m==17||m==30||m==1||m==21||m==26||m==9)){
       if(!indoor){ float gz=vW.z+0.15, damp=(1.0-smoothstep(0.0,4.5,gz))*(m==9?0.45:1.0);
@@ -900,7 +908,7 @@
     } catch (e) { console.warn('isle3d', e); ok = false; }
     return ok;
   }
-  function release(mesh) { if (mesh && gl) { gl.deleteVertexArray(mesh.vao); mesh.bufs.forEach((b) => gl.deleteBuffer(b)); } }
+  function release(mesh) { if (mesh && gl) { mesh.actors?.forEach(release); gl.deleteVertexArray(mesh.vao); mesh.bufs.forEach((b) => gl.deleteBuffer(b)); } }
   // 深度图只取决于投影参数和投影物的位置，视角、风、动画时间都不进入 VSS。
   let uploadSerial = 0, shadowKey = null;
   // 不打乱三角面的原始先后顺序，透明面、拾取及重面优先级均保留。小批次按风幅扩边。
@@ -964,9 +972,10 @@
     gpu.instances=gl.createBuffer();
     gpu.bufs.push(gpu.instances);
     gl.bindVertexArray(gpu.vao);gl.bindBuffer(gl.ARRAY_BUFFER,gpu.instances);
-    for(let i=0;i<4;i++){
+    // 朝向、摆尾、体色和拾取号都是实例数据，彩色珊瑚鱼无需单独上传网格。
+    for(let i=0;i<5;i++){
       gl.enableVertexAttribArray(5+i);
-      gl.vertexAttribPointer(5+i,i===3?2:4,gl.FLOAT,false,56,i*16);
+      gl.vertexAttribPointer(5+i,i===3?2:i===4?3:4,gl.FLOAT,false,68,i===4?56:i*16);
       gl.vertexAttribDivisor(5+i,1);
     }
     gl.bindVertexArray(null);schools.set(t,gpu);
@@ -981,16 +990,114 @@
       const p=a.pose, pitch=p.pitch||0;
       groups.get(a.template).push(a.u,a.v,a.z,a.len,Math.cos(a.yaw),Math.sin(a.yaw),
         Math.cos(pitch),Math.sin(pitch),p.wag||0,(p.phase||0)%(Math.PI*2),p.k||7,p.squash||0,
-        a.id==='turtle'?.17*Math.sin(p.phase):0,32*a.pick);
+        a.id==='turtle'?.17*Math.sin(p.phase||0):0,32*a.pick,
+        p.tint?.[0]??1,p.tint?.[1]??1,p.tint?.[2]??1);
     }
     gl.uniform1i(prog.u.uSchool,1);
     for(const [t,poses] of groups){
       const g=schoolMesh(t);
       gl.bindVertexArray(g.vao);gl.bindBuffer(gl.ARRAY_BUFFER,g.instances);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(poses),gl.STREAM_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLES,0,t.n,poses.length/14);
+      gl.drawArraysInstanced(gl.TRIANGLES,0,t.n,poses.length/17);
     }
     gl.uniform1i(prog.u.uSchool,0);
+  }
+  // 姿势已经在世界坐标中。常驻模板只上传一次三角索引、色彩和拾取号；
+  // 逐帧只更新骨骼驱动后的唯一顶点和法线，避免先展开七八万个重复顶点。
+  const actorShapes=new WeakMap();
+  function actorShape(t){
+    if(actorShapes.has(t))return actorShapes.get(t);
+    const count=t.P.length/3,mat=new Int16Array(count).fill(-1);
+    let compatible=true;
+    const glass=[];
+    for(let i=0;i<t.I.length;i+=3){
+      const m=t.M[i/3];
+      for(let j=i;j<i+3;j++){
+        const k=t.I[j];
+        if(mat[k]!==-1&&mat[k]!==m)compatible=false;
+        mat[k]=m;
+      }
+      if(m===MAT.glass||m===MAT.lake)glass.push(t.I[i],t.I[i+1],t.I[i+2]);
+    }
+    // 跨材质共享同一顶点的网格仍按三角面展开，保持接缝两侧的材质和拾取结果。
+    if(!compatible){actorShapes.set(t,null);return null;}
+    let indices=t.I;
+    if(glass.length){
+      indices=new t.I.constructor(t.I.length+glass.length);
+      indices.set(t.I);indices.set(glass,t.I.length);
+    }
+    const info={mat,indices,glass:glass.length,count:t.I.length,color:t.C,w:new Float32Array(count).fill(-1)};
+    actorShapes.set(t,info);return info;
+  }
+  // 每个活动角色一个可重复使用的缓冲区，不在模板上保存场景或显卡对象。
+  function actorBatch(){
+    const staging=[];
+    let n=0;
+    function capture(t,p,q,pk){
+      const shape=actorShape(t);
+      if(!shape)return false;
+      const item=staging[n]||(staging[n]={});
+      n++;this.actorBatch=batch;
+      item.shape=shape;item.pk=pk;
+      const size=t.P.length;
+      if(!item.p||item.p.length<size){
+        // 眨眼、说话等短动作只改变少量顶点，留一点余量。
+        const room=Math.ceil(size/4096)*4096;
+        item.p=new Float32Array(room);item.n=new Float32Array(room);
+      }
+      item.p.set(p.subarray(0,size));item.n.set(q.subarray(0,size));return true;
+    }
+    const batch={
+      begin(){n=0;return capture;},
+      upload(slots){
+        if(!slots)slots=[];
+        for(let i=0;i<n;i++){
+          const {shape,p,n:normal,pk}=staging[i];
+          let slot=slots[i];
+          if(!slot){
+            slot=slots[i]={vao:gl.createVertexArray(),bufs:[]};
+            gl.bindVertexArray(slot.vao);
+            for(let j=0;j<5;j++){
+              const b=slot.bufs[j]=gl.createBuffer();
+              gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(j);
+              gl.vertexAttribPointer(j,j<3?3:1,gl.FLOAT,false,0,0);
+            }
+            slot.bufs[5]=gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,slot.bufs[5]);
+          }else gl.bindVertexArray(slot.vao);
+          if(slot.shape!==shape){
+            gl.bindBuffer(gl.ARRAY_BUFFER,slot.bufs[2]);
+            gl.bufferData(gl.ARRAY_BUFFER,shape.color,gl.STATIC_DRAW);
+            gl.bindBuffer(gl.ARRAY_BUFFER,slot.bufs[4]);gl.bufferData(gl.ARRAY_BUFFER,shape.w,gl.STATIC_DRAW);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,shape.indices,gl.STATIC_DRAW);
+            slot.type=shape.indices.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
+            slot.offset=shape.count*shape.indices.BYTES_PER_ELEMENT;
+          }
+          if(slot.pk!==pk||slot.shape!==shape){
+            const a=new Float32Array(shape.mat.length);
+            for(let j=0;j<a.length;j++)a[j]=shape.mat[j]+pk;
+            gl.bindBuffer(gl.ARRAY_BUFFER,slot.bufs[3]);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);
+          }
+          slot.pk=pk;slot.shape=shape;
+          gl.bindBuffer(gl.ARRAY_BUFFER,slot.bufs[0]);gl.bufferData(gl.ARRAY_BUFFER,p,gl.STREAM_DRAW,0,shape.color.length);
+          gl.bindBuffer(gl.ARRAY_BUFFER,slot.bufs[1]);gl.bufferData(gl.ARRAY_BUFFER,normal,gl.STREAM_DRAW,0,shape.color.length);
+        }
+        gl.bindVertexArray(null);
+        while(slots.length>n)release(slots.pop());
+        if(staging.length>n+4)staging.length=n;
+        return slots;
+      }
+    };
+    return batch;
+  }
+  function actors(s,glass=false){
+    if(!s.actors)return;
+    for(const slot of s.actors){
+      const count=glass?slot.shape.glass:slot.shape.count;
+      if(!count)continue;
+      gl.bindVertexArray(slot.vao);
+      gl.drawElements(gl.TRIANGLES,count,slot.type,glass?slot.offset:0);
+    }
   }
   function upload(mesh, old, stream = false) {
     if (!init()) throw new Error('3D 渲染初始化失败，请检查显卡驱动');
@@ -1026,6 +1133,8 @@
     out.bounds = !stream && out.count>12000 ? sliceBounds(mesh) : null;
     out.school = mesh.school || null;
     out.feet=mesh.feet||null;
+    if(mesh.actorBatch)out.actors=mesh.actorBatch.upload(out.actors);
+    else if(out.actors){out.actors.forEach(release);out.actors=null;}
     out.serial = ++uploadSerial;
     return out;
   }
@@ -1108,7 +1217,7 @@
     if (key !== null && key !== shadowKey) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.viewport(0, 0, SH, SH); gl.disable(gl.SCISSOR_TEST); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(progS); setL(progS); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4);
-      for (const s of scenes) { if (!s || s.noShadow) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count); }
+      for (const s of scenes) { if (!s || s.noShadow) continue; gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, 0, s.count);actors(s); }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       shadowKey = key;
     }
@@ -1117,7 +1226,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER,moveFb);gl.viewport(0,0,MOVE_SH,MOVE_SH);
       gl.disable(gl.SCISSOR_TEST);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(progS);setL(progS);
-      for(const s of scenes)if(s?.feet?.length){gl.bindVertexArray(s.vao);gl.drawArrays(gl.TRIANGLES,0,s.count);}
+      for(const s of scenes)if(s?.feet?.length){gl.bindVertexArray(s.vao);gl.drawArrays(gl.TRIANGLES,0,s.count);actors(s);}
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     }
     let exposure=null;
@@ -1183,7 +1292,7 @@
     for (const s of scenes) {
       if (!s) continue;
       gl.uniform1i(u.uReceive,castMotion&&!s.stream?1:0);
-      submit(s,planes);
+      submit(s,planes);actors(s);
       if(s.school)submitSchool(s.school,planes);
     }
     let haveDepth=false;
@@ -1204,7 +1313,13 @@
         if(near&&PP.ContactShadows.waterColor(gl,ms,W,H))gl.uniform1i(u.uWetFrame,1);
       }
       gl.uniform1f(u.uGP, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      for (const s of scenes) { if (!s || !s.transparent) continue; gl.bindVertexArray(s.vao); gl.drawElements(gl.TRIANGLES, s.transparent, gl.UNSIGNED_INT, 0); }
+      for(const s of scenes){
+        if(!s)continue;
+        if(s.transparent){
+          gl.bindVertexArray(s.vao);gl.drawElements(gl.TRIANGLES,s.transparent,gl.UNSIGNED_INT,0);
+        }
+        actors(s,true);
+      }
       gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(u.uGP, 0); }
     if(o.fp&&!o.mode&&!o.pickAt&&!o.scissor&&!o.occ&&!o.cutPass&&(o.rain||o.flakes)){
       PP.WEATHER3D?.draw(gl,scenes,o,mk,prog,ms||null,W,H,MU,MZ);
@@ -1327,6 +1442,6 @@
     prepareVox(V,vx,vz,null);
     voxT=lightingData.get(V);
   }
-  PP.g3 = { cancelHover, readHover, prepareVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
+  PP.g3 = { actorBatch, cancelHover, readHover, prepareVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
   (PP.geometryModules ||= {}).isle3d = loadIsle3d;
 })();
