@@ -25,7 +25,17 @@
   const IWf = () => (bnd() || { IW: 200 }).IW, IHf = () => (bnd() || { IH: 200 }).IH;
   const cx = (u, v) => { const k = cam(), [ru, rv] = rotUV(u, v, k), x = org()[0] + 2 * (ru - rv); return mir() ? IWf() - x : x; }, cy = (u, v, z = 0) => { const k = cam(), [ru, rv] = rotUV(u, v, k); return org()[1] + ((ru + rv) * k.A - z * k.B); };
   // 剖切：朝镜头的方向（世界坐标）
-  const cutO = () => { if (cut == null || fp) return null; /* 第一人称：永远看完整的浮岛（剖开会把屋顶切掉、碰撞也跟着变） */ const k = cam(); return { lv: cut, vu: k.c + k.s, vv: k.c - k.s, low: focus ? 0.3 : 2.2 }; };
+  const cutO = () => {
+    if(cut==null||fp)return null;
+    // 静态壳体、动态帘子和灯具都用缓存键对应的同一个切面。
+    const k=cam();
+    if(focus){
+      const step=Math.PI/12,a=Math.round(k.yaw/step)*step,c=Math.cos(a),s=Math.sin(a);
+      const axis=v=>Math.abs(v)<1e-6?0:v;
+      return {lv:cut,vu:axis(c+s),vv:axis(c-s),low:.3,focus};
+    }
+    return {lv:cut,vu:k.c+k.s>0?1:-1,vv:k.c-k.s>0?1:-1,low:2.2,focus:null};
+  };
   const quad = () => { const k = cam(); return (k.c + k.s > 0 ? 1 : 0) + (k.c - k.s > 0 ? 2 : 0); };
   // 外面的画框：按整座浮岛（外部）算，进屋剖切时画框不跳
   let bndC = null, extPos = null, extKey = '';
@@ -52,7 +62,14 @@
     return (bndC = { key, IW: Math.ceil(x1 - x0 + 8), IH: Math.ceil(y1 - y0 + 4), org: [-x0 + 4, -y0 + 2] });
   }
   function want() { const s = G.save && S(); return !!(s && s.mode === 'mini' && s.isle && !s.taskbar); }
-  const env = () => PP.env.get(), season = () => (PP.season ? PP.season() : 'summer'), phase = () => env().time.phase, night = () => phase() === 'night', wfx = () => env().fx;
+  const env = () => PP.env.get(), season = () => (PP.season ? PP.season() : 'summer'), phase = () => env().time.phase, night = () => phase() === 'night', wfx = () => {
+    const raw=env().fx,id=destId();
+    if(!id||!PP.WEATHER3D)return raw;
+    const {rain,flakes}=PP.WEATHER3D.climate(id,raw);
+    if(id==='undergrove'||id==='cave')return {rain:0,snow:0,wind:0,cloud:0,storm:false,dark:0};
+    if(id==='desert')return {...raw,rain:0,snow:0,storm:false,dark:0,cloud:Math.min(.35,raw.cloud||0)};
+    return {...raw,rain,snow:flakes,storm:!!raw.storm&&rain>0};
+  };
   const snowy = () => season() === 'winter' || wfx().snow > 0.3, tripping = () => G.all.some((p) => p.d.trip);
   const today = () => new Date().toDateString();
   // 浮岛的“身体”：锅炉的柴（0~100）。柴够，翅膀扇得有劲、有热水、花房暖和；没柴了慢慢扇，洗澡水是凉的
@@ -533,7 +550,7 @@
     return out;
   }
   function lightOpts() {
-    const ph=phase(),fx=wfx(),fall=PP.WEATHER3D.climate(destId(),fx);
+    const ph=phase(),fx=wfx(),fall={rain:fx.rain||0,flakes:fx.snow||0};
     const dim=Math.min(1,(fx.cloud||0)*.5+(fall.rain?.35:0)+(fall.flakes?.25:0)+(fx.dark||0));
     let sun = [1.02, 0.96, 0.86], sky = [0.58, 0.63, 0.74], gnd = [0.5, 0.47, 0.4], lit = 0, dir = [-0.55, 0.42, 0.72], top = [0.38, 0.62, 0.88], bot = [0.8, 0.9, 0.97]; /* 天空之城 / 原神的白天：很蓝很透的天、暖暖的太阳，阴影是带蓝的而不是灰的 */
     if (ph === 'night') { sun = [.35,.43,.61]; sky = [.275,.366,.51]; gnd = [.185,.205,.275]; lit = 1; dir = [0.4, 0.5, 0.7]; top = [0.04, 0.08, 0.24]; bot = [0.12, 0.2, 0.42]; }
@@ -1137,12 +1154,22 @@
       for (const [it] of idx) { const i = L0.indexOf(it); L0.splice(i, 1); if (!reachOK(rid)) { L0.splice(i, 0, it); continue; } (WALL_F.has(it.f) ? placeWall : placeReach)(e, Object.assign({}, it)); break; } }
     e.layoutV = 10; clearGlasshouse(e); dirty(); PP.save.soon();
   }
-  function fChanged() { dirty(); PP.save.soon(); for (const p of G.pets) if (p.ip && !p.held && !p.isleSpot) { const a = area(); if (!free(a, p.ip.u, p.ip.v, p.ip.lv)) { const c = nearFree(a, p.ip.u, p.ip.v, p.ip.lv); setIp(p, c[0], c[1], p.ip.lv); p.y = p.floor; } } }
+  function syncKeepsakes(){
+    const e=E();
+    if(!e.keepsakes)return;
+    for(const item of FURN.layout(e)){
+      const id=FURN.D[item.f]?.souvenir;
+      if(id&&e.keepsakes[id])e.keepsakes[id].room=item.room;
+    }
+    glowKey=null;
+  }
+  function fChanged() { syncKeepsakes();dirty(); PP.save.soon(); for (const p of G.pets) if (p.ip && !p.held && !p.isleSpot) { const a = area(); if (!free(a, p.ip.u, p.ip.v, p.ip.lv)) { const c = nearFree(a, p.ip.u, p.ip.v, p.ip.lv); setIp(p, c[0], c[1], p.ip.lv); p.y = p.floor; } } }
   // 布置只回退本次编辑的房间配色与家具，不回退时间、伙伴需求和玩家物品。
   const edits={past:[],future:[]};
   function recordDecor(){
     const e=E();
-    return {value:JSON.stringify([FURN.layout(e),e.finishes||{}]),room:froom,index:fsel};
+    const lampRooms=Object.entries(e.keepsakes||{}).map(([k,item])=>[k,item.room]);
+    return {value:JSON.stringify([FURN.layout(e),e.finishes||{}]),room:froom,index:fsel,lampRooms};
   }
   function finishDecor(before){
     if(before.value!==recordDecor().value){
@@ -1157,6 +1184,9 @@
     const target=from.pop(),e=E();
     to.push(recordDecor());
     [e.layout,e.finishes]=JSON.parse(target.value);
+    for(const [k,room] of target.lampRooms){
+      if(e.keepsakes?.[k])e.keepsakes[k].room=room;
+    }
     fsel=target.index; froom=target.room;
     if(!focus&&RM[froom]&&F.roomLv(froom)!==cut)setCut(F.roomLv(froom),true);
     if(focus && focus!==froom)setFocus(froom,true);
@@ -1214,13 +1244,13 @@
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   }
   function voyageChange(){
-    glowKey=null;dirty();propKey='';PP.save.soon();
+    glowKey=null;dirty();propKey='';if(fedit)fBar();PP.save.soon();
   }
   function placeVoyage(lamp,room){
     if(!FURN.D[lamp]?.souvenir||!RM[room]||!G.isle||destId())return false;
     const e=E(),list=FURN.layout(e);
     if(!e.keepsakes?.[FURN.D[lamp].souvenir])return false;
-    const i=list.findIndex(o=>o.f===lamp),it=list[i],moved=it?.room!==room;
+    const before=recordDecor(),i=list.findIndex(o=>o.f===lamp),it=list[i],moved=it?.room!==room;
     const ok=it?it.room===room||relocate(it,i,room,false):
       list.length<FURN.MAXN&&placeReach(e,{f:lamp,room,u:0,v:0,r:0});
     if(!ok){
@@ -1229,13 +1259,22 @@
     }
     e.keepsakes[FURN.D[lamp].souvenir].room=room;
     if(moved)PP.journal?.note('place',{place:FURN.D[lamp].souvenir,id:lamp,room});
-    setFocus(room,true);froom=room;furnEdit(true);fcat='travel';
-    fsel=list.findIndex(o=>o.f===lamp);glowKey=null;fChanged();fBar();
-    PP.ui.toast(FURN.D[lamp].name+'放进了'+fname(room)+'，拖动可微调位置。');
+    if(!fedit){before.room=room;before.index=-1;}
+    setFocus(room,true);froom=room;
+    if(!fedit)furnEdit(true);
+    fcat='travel';fsel=list.findIndex(o=>o.f===lamp);
+    finishDecor(before);
+    if(moved)PP.ui.toast(FURN.D[lamp].name+'放进了'+fname(room)+'，拖动可微调位置。');
     return true;
   }
   function fAct(a, arg) {
     const e = E(), L0 = FURN.layout(e), it = L0[fsel], here = froom;
+    if(a==='switchLamp'&&it&&FURN.D[it.f]?.souvenir===arg)return PP.SOUVENIR.toggle(arg);
+    if(a==='locate'){
+      const i=L0.findIndex(v=>v.f===arg);
+      if(i<0||!RM[L0[i].room]||!FURN.D[arg]?.souvenir)return;
+      froom=L0[i].room;fview.zoom=1;fsel=i;setFocus(froom,true);fBar();return;
+    }
     if (a==='souvenir')return PP.SOUVENIR.open(it&&FURN.D[it.f]?.souvenir);
     if (a==='add'&&FURN.D[arg]?.souvenir&&(!e.keepsakes?.[FURN.D[arg].souvenir]||L0.some(v=>v.f===arg)))return;
     if (a==='undo')return restoreDecor(edits.past,edits.future);
@@ -1266,6 +1305,10 @@
     if (a==='reset'){
       e.finishes={};e.layout=FURN.defaultLayout(e);e.layoutV=0;
       migrateFurn();fsel=-1;
+    }
+    if(a==='add'||a==='mv'){
+      const placed=L0[fsel],place=FURN.D[placed?.f]?.souvenir;
+      if(place&&before.value!==recordDecor().value)PP.journal?.note('place',{place,id:placed.f,room:placed.room});
     }
     finishDecor(before);
   }
@@ -2381,7 +2424,7 @@
     if(plants)scenes.push(plants);
     if (destId() || PP.CITY_ONLY) return scenes;
     const slice=cutO(), room=slice && focus, state=E().fixtures || {};
-    const key=JSON.stringify([slice && slice.lv, room, state]);
+    const key=JSON.stringify([slice?.lv,slice?.vu,slice?.vv,room,state]);
     if (fixtureKey!==key) {
       const mesh=F.fixtureMesh(slice,room,state);
       if (!mesh.p.length) return scenes;
@@ -3262,6 +3305,7 @@
   function depart(id,goal) {
     if(id && !PP.DEST.LIST.includes(id))return;
     if(!G.isle){PP.setView('isle');sync();}
+    if(fedit&&!id&&goal?.lamp&&!destId())return placeVoyage(goal.lamp,goal.room);
     if(fedit)furnEdit(false);
     if(!G.isle || !mainP()){PP.ui.toast('等伙伴回到城堡再一起出发',2);return;}
     if(fp){fp.keys.clear();fp.auto=null;fp.mapGoal=null;fp.work=null;PP.coffeeSound.stop();}
@@ -3810,7 +3854,7 @@
     if(!m.r)return;
     const link=m.links?.find(b=>x>=b.x&&x<=b.x+(b.w||100)&&y>=b.y&&y<=b.y+(b.h||28));
     if(link){x=m.r.X(link.p.u);y=m.r.Y(link.p.v);}
-    const r = m.r; if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) { toggleMap(); return; }
+    const r=m.r; if(!link&&(x<r.x||x>r.x+r.w||y<r.y||y>r.y+r.h)) { toggleMap(); return; }
     let u = r.cu + (x - r.x - r.w / 2) / r.sc, v = r.cv + (y - r.y - r.h / 2) / r.sc;
     const a=area();
     if(destId()){
@@ -3828,9 +3872,11 @@
         fp.auto=null;fp.mapGoal={id:destId(),animal:hit,lv:1};
         bigMap=null;fpBar();return;
       }
-      const {LMK,GATE}=PP.DEST;
-      if(!local&&Math.hypot(x-r.X(LMK.u),y-r.Y(LMK.v))<14){u=LMK.u;v=LMK.v+6;}
-      if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14){u=GATE.u;v=GATE.v-2.5;}
+      const {GATE}=PP.DEST,at=PP.DEST.landmark(destId());
+      const lamp=PP.DEST.lamps(destId()).find(([u,v])=>Math.hypot(x-r.X(u),y-r.Y(v))<(link?.p?.u!=null?.01:6.5));
+      if(lamp)[u,v]=lamp;
+      else if(!local&&Math.hypot(x-r.X(at.u),y-r.Y(at.v))<14){u=at.u;v=at.v+6;}
+      else if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14){u=GATE.u;v=GATE.v-2.5;}
     }
     if(!destId() && m.lv===0){
       const hit=link?.p || r.sites.find(({px,py,r,box})=>Math.hypot(x-px,y-py)<=r+2 ||
@@ -4861,7 +4907,7 @@
     }
     return baseDecide.call(this);
   };
-  setInterval(() => { try { if (!G.save || !PP.econ) return; if (wfx().rain > 0.3) (E().farm || []).forEach((pl) => { if (pl && (pl.water || 0) < 3) pl.water = (pl.water || 0) + 1; }); } catch (err) {} }, 10 * 60000);
+  setInterval(() => { try { if (!G.save || !PP.econ) return; if (env().fx.rain > 0.3) (E().farm || []).forEach((pl) => { if (pl && (pl.water || 0) < 3) pl.water = (pl.water || 0) + 1; }); } catch (err) {} }, 10 * 60000);
 
   function dirty() { dirtyK++; propKey = ''; }
   setInterval(() => { if (PP.started && G.save) sync(); if (G.isle) for (const p of G.pets) if (p.action === 'sleep' && !p._bedSleep && !p.held && !p.d.trip) { p.interrupt(true); p.run('sleep', A.sleep); } }, 1500);

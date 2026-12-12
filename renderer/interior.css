@@ -107,4 +107,13 @@ body.isle.arranging .furnbar {
 .furnbar.fd-stack .fd-groups { grid-template-columns:repeat(6,1fr); }
 .furnbar.fd-stack .fd-object { flex:1; min-width:0; }
 .furnbar.fd-stack footer { display:flex; gap:4px; justify-content:space-between; align-items:center; }
+.furnbar .fd-library button :is(span:not(.fd-mini),small) { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.furnbar .fd-library button small { color:#6f624c; font-weight:500; font-size:10px; line-height:1.4; }
+.furnbar .fd-lamp .fd-options { gap:4px; }
+.furnbar .fd-lamp .fd-options button { padding-inline:3px; font-size:11px; gap:3px; min-height:30px; }
+.furnbar .fd-lamp .fd-options button[data-a="mv"] { flex:1.7; }
+.furnbar .fd-lamp .fd-options button[data-a="switchLamp"].on { color:#76491d; background:#fae3ad; border-color:#d8b26b; }
+.furnbar:is(.fd-stack,.fd-thin) .fd-lamp .fd-options button:is([data-a="switchLamp"],[data-a="souvenir"]) { flex:0 0 29px; }
+.furnbar:is(.fd-stack,.fd-thin) .fd-lamp .fd-options button span { display:none; }
+.furnbar.fd-stack .fd-lamp .fd-object .fd-mini { display:none; }
 @media (prefers-reduced-motion:reduce) { .furnbar button { transition:none; } }

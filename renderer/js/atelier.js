@@ -29,21 +29,23 @@
       mat:o.unlit&&p.mat===MAT.glow?MAT.flat:p.mat}));
   }
   function card(asset,W,H,o={}){
-    const {v,f,palette}=model(asset),colors=paletteOf(palette,o);
-    const n=f.length/4*3,k=v.length>>1;
-    const data={P:new Float32Array(k),N:new Float32Array(k),src:new Uint32Array(k/3),
-      index:new Uint32Array(n),C:new Float32Array(n*3),M:new Uint8Array(n/3),n};
-    for(let j=0;j<k;j+=3){
-      data.src[j/3]=j;
-      for(let a=0;a<3;a++){data.P[j+a]=v[2*j+a];data.N[j+a]=v[2*j+3+a];}
-    }
-    for(let j=0,i=0;j<f.length;j+=4,i+=3){
-      const slot=colors[f[j+3]];data.M[i/3]=slot.mat;
-      for(let a=0;a<3;a++){data.index[i+a]=f[j+a]*3;data.C.set(slot.col,(i+a)*3);}
-    }
     const yaw=o.yaw??2.86,pitch=o.pitch??.16;
     const key=['atelier',asset,W,H,yaw,pitch,o.unlit,JSON.stringify(o.palette)].join(':');
-    return PP.previewModel(data,key,W,H,yaw,pitch);
+    return PP.previewModel(()=>{
+      const {v,f,palette}=model(asset),colors=paletteOf(palette,o);
+      const n=f.length/4*3,k=v.length>>1;
+      const data={P:new Float32Array(k),N:new Float32Array(k),src:new Uint32Array(k/3),
+        index:new Uint32Array(n),C:new Float32Array(n*3),M:new Uint8Array(n/3),n};
+      for(let j=0;j<k;j+=3){
+        data.src[j/3]=j;
+        for(let a=0;a<3;a++){data.P[j+a]=v[2*j+a];data.N[j+a]=v[2*j+3+a];}
+      }
+      for(let j=0,i=0;j<f.length;j+=4,i+=3){
+        const slot=colors[f[j+3]];data.M[i/3]=slot.mat;
+        for(let a=0;a<3;a++){data.index[i+a]=f[j+a]*3;data.C.set(slot.col,(i+a)*3);}
+      }
+      return data;
+    },key,W,H,yaw,pitch);
   }
   function draw(m,asset,u,v,z,scale=1,yaw=0,options={}){
     const {v:src,f,palette}=model(asset),c=Math.cos(yaw),s=Math.sin(yaw);

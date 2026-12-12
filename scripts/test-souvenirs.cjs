@@ -61,6 +61,57 @@ async function play(page){
     console.log('PLACED',await page.evaluate(()=>({view:PP.G.isle,dest:PP.isle.dest(),layouts:PP.econ.E().layout.length,msg:document.querySelector('.toast')?.textContent,lamp:PP.SOUVENIR.catalog()[6]})));
     await page.waitForFunction(()=>!!document.querySelector('.furnbar'),null,{polling:120,timeout:15000});
     await snap('placed');
+    const tap=async(a,k)=>{
+      const pt=await page.evaluate(([a,k])=>{
+        const b=document.querySelector('.furnbar [data-a="'+a+'"]'+(k?'[data-f="'+k+'"]':''));
+        if(!b||b.disabled)throw Error('不可用 '+a+'/'+k);
+        b.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+        const p=document.elementFromPoint(x,y);
+        if(p?.closest('button')!==b)throw Error('遮挡 '+a+'/'+k+' '+JSON.stringify([x,y,p?.outerHTML.slice(0,110)]));
+        return [x,y];
+      },[a,k]);
+      await page.mouse.click(...pt);
+    };
+    const checkLamp=async(room,off,glaze=1)=>{
+      const row=await page.evaluate(()=>{
+        const {S,E}=gameSV,l=E.E().keepsakes.lake,layout=E.E().layout;
+        const entries=document.querySelectorAll('.furnbar .fd-library button[data-f="voyage_lake"]');
+        const r=layout.filter(it=>it.f==='voyage_lake');
+        return {count:r.length,room:r[0]?.room||null,stored:l.room,off:l.off,glaze:l.glaze,lights:S.bulbs().length,entries:entries.length,op:entries[0]?.dataset.a};
+      });
+      assert.deepEqual(row,{count:room?1:0,room,stored:room||row.stored,off,glaze,lights:room&&!off?1:0,entries:1,op:room?'locate':'add'});
+    };
+    await checkLamp('living',false);
+    await tap('undo');await checkLamp(null,false);
+    await tap('redo');await checkLamp('living',false);
+    await page.evaluate(()=>PP.debug.render());
+    await art('book-living');
+    await tap('rooms');await tap('room','hall');await tap('mv','hall');await checkLamp('hall',false);
+    await tap('rooms');await tap('room','workshop');await tap('mv','workshop');await checkLamp('workshop',false);
+    await tap('unselect');await tap('rooms');await tap('room','living');
+    await tap('locate','voyage_lake');
+    assert.match(await page.locator('.fd-object small').textContent(),/工坊/);
+    await tap('switchLamp');await checkLamp('workshop',true);
+    await tap('undo');await checkLamp('hall',true);
+    await tap('redo');await checkLamp('workshop',true);
+    await tap('locate','voyage_lake');await tap('souvenir','lake');
+    await click('[data-glaze="2"]');await click('[data-do=apply]');await click('[data-do=exit]');
+    await checkLamp('workshop',true,2);
+    await tap('stash');await checkLamp(null,true,2);
+    await tap('rooms');await tap('room','living');
+    await tap('add','voyage_lake');await checkLamp('living',true,2);
+    await tap('undo');await checkLamp(null,true,2);
+    await tap('redo');await checkLamp('living',true,2);
+    await tap('switchLamp');await tap('souvenir','lake');
+    await click('[data-glaze="1"]');await click('[data-do=apply]');await click('[data-do=exit]');
+    await checkLamp('living',false);
+    for(const [w,h] of [[380,560],[585,390],[812,460],[1180,735],[990,690]]){
+      await page.setViewportSize({width:w,height:h});await page.waitForTimeout(130);
+      await tap('switchLamp');await checkLamp('living',true);
+      await tap('switchLamp');await checkLamp('living',false);
+      await page.evaluate(()=>PP.debug.render());await art('book-'+w);
+    }
     const st=await page.evaluate(()=>{
       const {S,E,check}=gameSV,layout=E.E().layout,lamp=layout.find(it=>it.f==='voyage_lake');
       check(!!lamp&&lamp.room==='living','不能放进起居室');

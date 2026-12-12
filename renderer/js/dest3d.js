@@ -38,7 +38,7 @@
   });
   const surveys={
     forest:survey(15.8,24.4,[[23.6,41],[21.4,38.9],[18.5,37.6],[16.2,35.3],[15.3,32.9]],
-      [[25.52,40.47],[19.12,35.4],[13.28,31.62]],[[24.1,32.55],[12.55,37.2]],-.23),
+      [[26.77,38.64],[19.12,35.4],[13.28,31.62]],[[24.1,32.55],[12.55,37.2]],-.23),
     jungle:survey(33.05,34.56,[[25.3,41.69],[27.57,40.73],[30.32,41.01],[31.62,41.04]],
       [[21.08,40.08],[27.71,38.65],[35.45,39.57]],[[18.85,31.55],[24.36,35.6]],.075),
     meadow:survey(17.9,22.75,[[24.74,40.06],[24.05,37.91],[21.61,36.51],[17.98,35.92],[16.68,33.1],[17.5,30.74]],
@@ -50,7 +50,7 @@
     lake:survey(33.05,23.9,[[25.5,40.6],[28.23,38.75],[31.12,37.32],[33.06,34.47]],
       [[27.66,41.62],[29.1,35.42],[35.05,32.83]],[[18.44,31.4],[22.62,35.85]],.12),
     beach:survey(15.55,25.66,[[22.44,40.82],[19.77,39.32],[16.27,38.33],[14.53,36.37],[14.64,33.57]],
-      [[24.95,40.66],[19.44,37.04],[12.53,35.71]],[[28.52,30.48],[23.64,34.55]],-.15),
+      [[25.78,40.82],[19.44,37.04],[12.53,35.71]],[[28.52,30.48],[23.64,34.55]],-.15),
     sea:survey(28.12,28.45,[[24.19,41.13],[25.16,39.28],[27.11,37.82],[28.02,36.4]],
       [[20.83,36.07],[28.42,38.02],[32.03,34.26]],[[20.11,31.6],[19.3,26.87]],-.045),
     mountain:survey(32.2,22.55,[[26.35,41.31],[30.81,39.6],[34.34,38.09],[35.12,35.62],[34.43,33.11],[32.56,30.79]],
@@ -58,7 +58,7 @@
     cave:survey(29.25,27.18,[[24.22,41.04],[26.17,38.92],[28.83,36.61],[29.13,35.38]],
       [[22.36,39.68],[29.33,39.03],[31.2,34.66]],[[17.84,30.97],[19.84,36.7]],.12),
     snow:survey(15.96,25.88,[[23.11,41.47],[20.34,40.82],[17.98,39.16],[16.33,36.76],[15.76,34.37]],
-      [[24.54,39.69],[18.21,36.4],[13.7,34.19]],[[26.46,34.71],[31.52,31.57]],-.177),
+      [[26.42,39.78],[18.21,36.4],[13.7,34.19]],[[26.46,34.71],[31.52,31.57]],-.177),
     antarctic:survey(31.94,22.22,[[26.06,40.43],[30.91,33.88],[31.86,31.67]],
       [[24.68,38.57],[31.4,36.65],[29.64,31.37]],[[18.1,31.74],[21.25,35.9]],.113),
     academy:survey(24,20,[[24,39.51],[21.92,37.28],[21.33,34.1],[22.25,31.42],[24,30.29]],
@@ -588,58 +588,23 @@
     m.pk(0);
   }
   // 每处取当地材料，按地形分组做灯帽。灯芯和交互范围保持原尺寸。
-  const LANTERN={
-    forest:['eave','#396f65','#855a38'],jungle:['leaf','#348c71','#7e5c39'],
-    meadow:['leaf','#829849','#8f6d48'],savanna:['leaf','#c87834','#805236'],
-    desert:['onion','#329b98','#b66435'],farm:['eave','#ae4537','#855130'],
-    lake:['eave','#467677','#6d5a4a'],beach:['beacon','#ca5a3d','#fff2d2'],
-    sea:['beacon','#296982','#dcd7b7'],mountain:['eave','#41526a','#756d60'],
-    cave:['crown','#825546','#524957'],snow:['beacon','#a74832','#644943'],
-    antarctic:['beacon','#e47935','#2e546e'],academy:['crown','#645286','#915d35'],
-    garden:['leaf','#568960','#9a6743'],orchard:['onion','#92505a','#835340'],
-    pasture:['eave','#46726a','#f7dbaf'],undergrove:['onion','#9a65ac','#475563']
-  };
-  function lamp(m,id,x,y,z){
+  // 岛上的工匠选用当地材料。透镜单独点亮，开关不重建整座塔。
+  function lamp(m,id,x,y,z,i){
     if(id==='coffee')return PP.WILDLANDS.copperLight(m,[x,y,z]);
-    if(B[id].country && PP.COTTAGES)return PP.COTTAGES.marker(m,id,x,y,z);
-    const [kind,roof,post]=LANTERN[id],brass='#d9a75a';
-    const ring=(lo,hi,a,b,c,n=8)=>m.cyl(x,y,z+lo,z+hi,a,b,c,M.metal,n);
-    if(kind==='beacon'){
-      for(let j=0;j<6;j++)ring(.24+j*.47,.24+(j+1)*.47,.19-j*.014,.176-j*.014,j%2?roof:post);
-    }else{
-      m.cyl(x,y,z+.2,z+3.21,.145,.095,post,M.plank,8);
-      if(kind==='crown'||kind==='onion')ring(.33,1.48,.22,.12,roof);
-    }
-    ring(-.08,.4,.29,.18,'#807468');
-    ring(2.98,3.25,.15,.26,post);ring(3.25,3.36,.31,.28,brass);
-    ring(3.36,4.05,.25,.31,'#534c46');
-    ring(4.05,4.16,.37,.39,post);
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4,c=Math.cos(a),s=Math.sin(a);
-      m.stem([x+c*.255,y+s*.255,z+3.35],[x+c*.32,y+s*.32,z+4.06],.023,.026,post,M.metal,5);
-    }
-    let top;
-    if(kind==='eave'){
-      ring(4.15,4.24,.56,.51,brass,4);ring(4.24,4.39,.51,.3,roof,4);
-      ring(4.39,4.78,.3,.06,roof,4);top=4.78;
-    }else if(kind==='crown'){
-      ring(4.16,4.5,.43,.16,roof);ring(4.5,4.69,.16,.22,brass);
-      ring(4.69,5.28,.22,.012,roof);top=5.28;
-    }else if(kind==='onion'){
-      ring(4.16,4.36,.39,.46,roof);ring(4.36,4.62,.46,.31,roof);
-      ring(4.62,4.82,.31,.095,roof);ring(4.82,5.04,.095,.026,brass);top=5.04;
-    }else if(kind==='leaf'){
-      for(let i=0;i<8;i++){
-        const t=i*Math.PI/4,p=(a,r,h)=>[x+Math.cos(a)*r,y+Math.sin(a)*r,z+h];
-        const a=p(t,.45,4.12),b=p(t+.7854,.45,4.12),tip=p(t+.3927,.56,4.02),cap=p(t,0,4.66);
-        m.tri(a,b,cap,i%2?roof:shade(roof,1.13),M.metal);m.tri(a,tip,b,roof,M.metal);
+    if(B[id].country)return PP.COTTAGES.marker(m,id,x,y,z);
+    PP.ATELIER.draw(m,'trail_'+id,x,y,z,1,i*2.648);
+  }
+  function rotor(m,x,y,z,angle){
+    const p=(t,r,d=0)=>[x+Math.cos(t)*r,y+Math.sin(t)*r,z+4.89+d];
+    for(let k=0;k<3;k++){
+      const a=angle+k*Math.PI*2/3;
+      m.stem(p(a,.05),p(a,.287),.014,.014,'#334956',M.metal,4);
+      const pos=(dr,side,dh)=>[x+Math.cos(a)*dr-Math.sin(a)*side,y+Math.sin(a)*dr+Math.cos(a)*side,z+4.89+dh];
+      for(let i=0;i<6;i++){
+        const edge=t=>pos(.293+.071*Math.cos(t),.04,.166*Math.sin(t));
+        m.tri(pos(.293,-.062,0),edge(i*Math.PI/3),edge((i+1)*Math.PI/3),k?'#e4572a':'#fff3cc',M.metal);
       }
-      top=4.66;
-    }else{
-      ring(4.15,4.24,.45,.43,roof);ring(4.24,4.4,.35,.29,post);
-      ring(4.4,4.52,.29,.09,roof);top=4.52;
     }
-    m.ball(x,y,z+top,.072,.12,brass,M.metal,3,6);
   }
   // 为洄游线选取有足够深度的水域，坐标仅供自然生境、鱼群与潜水巡检定位。
   const HABITATS={lake:[22,20],beach:[26,5],sea:[10,10]};
@@ -773,8 +738,11 @@
     const oo = { view:SPAWN, season: temperate ? o.season : 'summer', snow: snowy, leaf, snowy, dry: id === 'savanna' || id === 'desert' };
     const surfaces=new Map();
     const h = (u,v)=>hAt(id,u,v), col = (u, v, z) => {
-      if (snowy || (b.snowAbove && z > b.snowAbove)) return mix('#dde7ed', '#f2f5f4', vn(u * 0.16, v * 0.16, 77));
-      if (b.snowAbove && z > b.snowAbove - 3) return mix('#829075','#c1bfb2',sm((z+3-b.snowAbove)/3));
+      if (snowy || (b.snowAbove && z >= b.snowAbove)) return mix('#dde7ed', '#f2f5f4', vn(u * 0.16, v * 0.16, 77));
+      if (b.snowAbove && z > b.snowAbove - 3) {
+        const frost=mix('#dde7ed','#f2f5f4',vn(u*.16,v*.16,77));
+        return mix('#829075',frost,sm((z+3-b.snowAbove)/3));
+      }
       // 大块渐变的草色和泥土，避免每格一种颜色的棋盘。
       const values=vn(u*.19,v*.19,63)*.66+vn(u*.51,v*.51,77)*.34;
       if(id==='cave')return mix('#5c5660','#aa8c76',sm(values));
@@ -809,12 +777,9 @@
     }
     // 地面：一格一格（四个角的高度各不相同，起伏是连续的），边上一圈往下收成岩石的根
     for (let u = C0[0] - RAD - 4; u < C0[0] + RAD + 4; u += STEP) for (let v = C0[1] - RAD - 4; v < C0[1] + RAD + 4; v += STEP) { const cu = u + STEP / 2, cv = v + STEP / 2; if (!inside(cu, cv, -STEP)) continue;
-      const z00 = h(u, v), z10 = h(u + STEP, v), z11 = h(u + STEP, v + STEP), z01 = h(u, v + STEP), zc = (z00 + z10 + z11 + z01) / 4, slope = Math.max(Math.abs(z00 - z11), Math.abs(z10 - z01));
-      // 陆地沿小径连续着色，不在格子中心切换材质，避免草地突然切成方形。
-      const shore = b.wl != null && zc < b.wl + 0.35;
-
-      const mt = snowy || (b.snowAbove && zc > b.snowAbove) ? M.snow : slope > 2.6 ? ROCK :
-        id==='desert'||id==='beach'||id==='sea'||id==='cave'||shore ? M.soil : M.grass;
+      const z00 = h(u, v), z10 = h(u + STEP, v), z11 = h(u + STEP, v + STEP), z01 = h(u, v + STEP), zc = (z00 + z10 + z11 + z01) / 4;
+      // 使用整个网格一致的基材，顶点涂色、沉积与节理由真实高度、坡度和水线控制。
+      const mt=snowy?M.snow:['desert','beach','sea','cave'].includes(id)?M.soil:M.grass;
       const points = edgeClip([[u, v, z00], [u + STEP, v, z10], [u + STEP, v + STEP, z11], [u, v + STEP, z01]], h, inside);
       for (let j = 1; j + 1 < points.length; j++) {
         const verts=[points[0],points[j],points[j+1]];
@@ -845,7 +810,7 @@
     if(b.country&&id!=='coffee')trailGarden(m,id,oo,h);
     for (const [i,[x, y]] of lamps(id).entries()) {
       m.pk(PK.lamp+i);
-      lamp(m,id,x,y,h(x,y));
+      lamp(m,id,x,y,h(x,y),i);
       m.pk(0);
     }
     // 地标
@@ -960,10 +925,16 @@
       m.at(0,0,0);m.pk(0);
     }
     for(const [i,[x,y]] of lamps(id).entries()){
-      if(o.lampsOff & (1<<i))continue;
       const z=h(x,y);
       m.pk(PK.lamp+i);
-      m.cyl(x,y,z+3.36,z+4.05,.259,.319,'#ffdb91',M.glow,8);
+      if(id==='antarctic'){
+        const wind=Math.max(0,Math.min(1,o.wind??PP.env?.get?.()?.fx?.wind??.23));
+        rotor(m,x,y,z,i*2.648+t*(.29+wind*5.3));
+      }
+      if(!(o.lampsOff & (1<<i))){
+        if(local(id)||b.country)m.cyl(x,y,z+3.36,z+4.05,.259,.319,'#ffdb91',M.glow,8);
+        else PP.ATELIER.draw(m,'lens_'+id,x,y,z,1,i*2.648);
+      }
       m.pk(0);
     }
     if (b.country) {

@@ -284,6 +284,7 @@
   uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxS; uniform float uVoxOn;
   float vd(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,t).r; }
   uniform vec3 uVd; uniform sampler2DShadow uSh; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGndCol;
+  uniform highp sampler2D uCanopy; uniform bool uWetOutside;
   uniform vec4 uRLa[40]; uniform vec4 uRLb[40]; uniform vec2 uRLk[40]; uniform bool uSheltered, uHands, uGlass; uniform int uNRL; uniform float uLit; uniform float uTime; uniform float uCut; uniform float uPick; uniform float uH; uniform vec4 uPet[4]; uniform vec4 uPetZ[4]; uniform vec3 uRip[4]; uniform vec4 uLake; uniform vec3 uSkyTop; uniform vec3 uSkyBot; uniform float uRain; uniform float uInside; uniform float uShadow; uniform float uPost; uniform float uMode; uniform float uCel; uniform float uOcc; uniform float uGP; uniform vec4 uClip; uniform vec4 uClipS; uniform float uClipLo; uniform vec4 uFP;
   // 每个体块只遍历附近房间和灯，保留门槛、窗外的渐弱光。极端重叠格走完整列表。
   uniform highp usampler3D uCells;
@@ -454,6 +455,7 @@
       && (submergedCity || length(vW.xy-uLake.xy)<uLake.z) && vW.z>-27.0;
     // 露在空中的岛底岩壁不属于水域；水下镜头仍能看到自然岩礁的水色。
     if(m==28 && (uFP.w<0.5 || uFP.z/${MZ}>uLake.w) && abs(n.z)<0.65) inWater=false;
+    if(inWater&&(m==4||m==14))m=7;
     if(uCel>0.5){ if(m==1) m=21; else if(m==2) m=17; else if(m==3) m=16; else if(m==4) m=15; else if(m==7) m=18; else if(m==8) m=20; else if(m==14) m=23; }
     if(uMode>0.5){ float d=gl_FragCoord.z*255.0; float face=n.z>0.6?0.0:(abs(n.x)>abs(n.y)?1.0:2.0); if(n.z<-0.6) face=3.0; o=vec4(floor(d)/255.0, fract(d), (float(m)+32.0*face)/255.0, 1.0); return; }
     bool wall=abs(n.z)<0.5; float hc=(abs(n.x)>abs(n.y))?vW.y:vW.x; // 墙面上的水平坐标
@@ -604,11 +606,8 @@
     } else if(m==15){ // 像素草地：一大块一大块深浅绿，零星亮草叶、暗点
       vec2 q=vW.xy; float a=ns(q*0.21+3.0)*0.65+ns(q*0.55)*0.35; c*= a>0.6?1.13:(a>0.42?1.0:0.86);
       if(wall){ c=c*0.9; } else { vec2 g=floor(q*1.4); float f=h1(g); if(f>0.95) c*=1.25; else if(f<0.04) c*=0.78; }
-    } else if(m==28 && uCel<0.5){ // 天然岩壁：风化色块和不规则层理，和人工砌石明确区分
-      float broad=ns(vec2(vW.x+vW.y*0.6,vW.z*0.75)*0.32), grain=ns(vec2(hc*0.7,vW.z*0.45));
-      float strata=sin(vW.z*0.9+ns(vW.xy*0.22)*3.2); c*=0.86+0.17*broad+0.05*grain;
-      c=mix(c,c*vec3(1.04,0.98,0.91),smoothstep(0.35,0.85,strata)*0.22);
-      c*=1.0-0.07*smoothstep(0.83,0.98,strata);
+    } else if(m==28 && uCel<.5){ // 岩壁的纹理在下方按坡度混合
+      c*=.983;
     } else if(m==16||m==28){ // 像素风石墙 / 岩壁
       if(wall){ float rh=m==16?3.2:4.4, row=vW.z/rh; float r=floor(row); float t=hc/(m==16?1.7:2.6)+h1(vec2(r,9.0))*0.7; float id=h1(vec2(floor(t),r)); c*=0.8+0.3*id;
         float e=max(step(0.84,fract(t)), step(0.8,fract(row))); c=mix(c,c*0.58,e); if(fract(row)<0.18 && e<0.5) c*=1.1; if(id>0.88) c=mix(c,vec3(0.38,0.52,0.36),0.45); }
@@ -636,6 +635,33 @@
     // 第一人称：离得远、一个像素盖住好几格花纹时，花纹（草点、木板缝、石缝、墙纸点……）慢慢淡成底色，不在像素间跳来跳去闪
     if(m!=5 && m!=6 && m!=10){ float wpp=max(length(dFdx(vW)),length(dFdy(vW))); c=mix(c, vC*0.98, smoothstep(0.18,0.6,wpp)); }
     // 水下。大面斑驳与细小沉积分别取样；磨蚀和水藻只附着在浸没的建筑硬面上。
+    // 文脉连续的节理。坐标取自世界，浅坡积沙，朝上坡面蓄苔。
+    // 两种纹理按真实坡度混合，低密度地形也不会在整格处变材质。
+    if(uCel<.5 && (m==7||m==4||m==14||m==28)){
+      float rock=m==28?1.:1.-smoothstep(.56,.92,abs(n.z));
+      if(rock>.001){
+        vec2 q=vec2(vW.x*.771+vW.y*.53+.159*vW.z,vW.y*.54-vW.z*.508-vW.x*.264);
+        float body=ns(q*.453),wash=ns(q*1.503+body*1.314);
+        vec2 skew=q+vec2(wash*.139+body*.614,body*.28-wash*.087);
+        float sand=ns(skew*6.121),salt=ns(skew*19.771);
+        float strata=vW.z*2.52+dot(vW.xy,vec2(.82,-.64))+body*4.36+wash*.826;
+        float layer=fract(strata*.161);
+        float slice=1.-smoothstep(.08,.183,abs(layer-.41));
+        float crack=1.-smoothstep(.006,.044,abs(layer-.353));
+        float fine=1.-smoothstep(.27,1.,length(fwidth(q))*8.);
+        float wide=1.-smoothstep(.63,2.34,fwidth(strata));
+        vec3 mineral=mix(vec3(.61,.679,.74),vec3(1.245,1.104,.909),body*.76+wash*.24);
+        float ridges=1.+(slice*.078-crack*.196)*wide+(.144*sand+.063*salt-.109)*fine;
+        if(m==28){
+          c*=mix(vec3(1.),mineral,.66)*ridges;
+        }else{
+          vec3 stone=mix(c,vec3(.436,.418,.41),inWater?.28:.49);
+          c=mix(c,stone*mineral*ridges,rock*.871);
+        }
+        float lichen=smoothstep(.61,.77,body*.24+wash*.46+sand*.18+.12*max(0.,n.z));
+        if(uSnow<.5||inWater)c=mix(c,c*vec3(.69,1.009,.84),lichen*rock);
+      }
+    }
     if(inWater){
       float depth=uLake.w-vW.z;
       if(uPond.z>uPond.x&&!uSchool&&!uHands&&
@@ -757,6 +783,34 @@
         lit+=mix(uSkyBot,c,.52)*(.047+.225*sheen+.11*rim)*aoK;
         lit+=mix(vec3(.33,.46,.69),vec3(1.,.88,.61),max(.24,n.z))*glint*.25*aoK;
         lit+=lamps*sheen*vec3(.31,.29,.26);
+      }
+    }
+    // 屋面、路石和栈道接雨后留下一层薄薄的水。遮挡取自生成雨丝的同一张图。
+    if(uWetOutside && !uHands && !uSchool && !inWater && !lakeW && n.z>.36 &&
+       (m==1||m==2||m==3||m==7||m==28||m==12||m==9)){
+      vec2 coverUV=(vW.xy-vec2(24.))/104.+.5;
+      float roof=176.-256.*texture(uCanopy,coverUV).r;
+      float outdoor=1.-smoothstep(.112,.33,roof-vW.z);
+      if(outdoor>0.){
+        vec2 stone=vW.xy;
+        float grain=ns(stone*3.179)+.42*ns(stone*7.82);
+        float pond=ns(stone*.87+grain*.15);
+        float shine=smoothstep(.41,.69,pond)*smoothstep(.85,.989,n.z);
+        float full=outdoor*uRain;
+        float fres=pow(1.-clamp(dot(n,V),0.,1.),2.);
+        float wet=full*(.26+shine*.69);
+        float ripple=0.;
+        if(shine>.08){
+          vec2 cell=stone*2.75;
+          float mark=h1(floor(cell));
+          float pulse=fract(mark*21.+uTime*(1.27+mark*.56));
+          float disk=length(fract(cell)-vec2(.283+.384*fract(91.*mark),.327+.33*fract(67.*mark)));
+          ripple=(1.-smoothstep(.013,.066,abs(disk-.342*pulse)))*(1.-pulse)*step(mark,.38*uRain);
+        }
+        lit*=1.-full*(.067+.083*shine+.024*grain);
+        vec3 sheen=mix(uSkyBot*.836,lamps+uSkyTop*.61,.32);
+        lit=mix(lit,sheen,wet*(.076+fres*.36));
+        lit+=wet*(vec3(.142,.181,.187)*ripple+.203*lamps*(.625+grain*.324));
       }
     }
     lit*=mix(1.0,aoK,0.35)*contact; // 太阳光也被墙角吃掉一点（接触阴影）
@@ -1066,6 +1120,11 @@
       for(const s of scenes)if(s?.feet?.length){gl.bindVertexArray(s.vao);gl.drawArrays(gl.TRIANGLES,0,s.count);}
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     }
+    let exposure=null;
+    if(o.fp&&!o.mode&&!o.pickAt&&!o.scissor&&!o.occ&&!o.cutPass&&(o.rain||o.flakes)){
+      gl.disable(gl.SCISSOR_TEST);
+      exposure=PP.WEATHER3D?.prepare(gl,scenes,o,mk);
+    }
     if (o.pickAt) { if (!pickFb) { pickFb = gl.createFramebuffer(); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); } gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.viewport(-Math.round(o.pickAt[0]), -Math.round(H - 1 - o.pickAt[1]), W, H); }
     else { gl.viewport(0, 0, W, H); var ms = o.msaa && !o.mode && !o.cutPass && !o.scissor && !o.occ && !o.pickAt ? msaaFb(W, H) : null; /* 0.32：浮岛视图精细画质也开 4 倍抗锯齿 */ if (ms) gl.bindFramebuffer(gl.FRAMEBUFFER, ms); }
     if (o.scissor) { gl.enable(gl.SCISSOR_TEST); const s = o.scissor; gl.scissor(Math.floor(s[0]), Math.floor(H - s[1] - s[3]), Math.ceil(s[2]), Math.ceil(s[3])); } else gl.disable(gl.SCISSOR_TEST);
@@ -1102,6 +1161,10 @@
     }
     gl.uniform1i(u.uThrough,6);gl.uniform1i(u.uWaterDepth,7);gl.uniform1i(u.uWetFrame,0);
     gl.uniform1i(u.uSheltered,o.cave?1:0);
+    gl.uniform1i(u.uCanopy,8);gl.uniform1i(u.uWetOutside,exposure&&o.rain?1:0);
+    if(exposure&&o.rain){
+      gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,exposure.tex);gl.activeTexture(gl.TEXTURE0);
+    }
     gl.uniform1i(u.uGlass,o.lake && !o.mode && !o.cutPass && !o.occ && !o.pickAt ? 1 : 0);
     gl.uniform1i(u.uHands,0);
     bindLightCells(u,o);

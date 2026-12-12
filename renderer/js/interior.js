@@ -12,6 +12,8 @@
     turn:'M4 11a8 8 0 1 1 3 7m-3-13v6h6',
     store:'M4 10h16v10H4ZM3 5h18v5H3Zm7 9h4',
     grid:'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z',
+    bulb:'M9 20h6m-5 2h4M9 17c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9zM12 17v-6m-2-2 2 2 2-2',
+    tint:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12zm-3 12a3 3 0 0 0 3 3',
     all:'M4 6h16M4 12h16M4 18h16',
     reset:'M3 12a9 9 0 1 1 4 7m-4-13v6h6M12 8v5l3 2',
     zoom:'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6',
@@ -57,9 +59,10 @@
     const F=P.FORT,D=P.FURN,rs=F.ROOMS.filter(r=>r.lv>=1),current=F.ROOMS.find(r=>r.id===room);
     const palette=(e.finishes||{})[room]||'original';
     const here=escape(rename(room)),name=escape(F.NAME[current.lv]),own=D.owned(e),list=D.layout(e);
-    const lib=own.filter(k=>(D.D[k].cat||'common')===cat);
+    const lib=cat==='travel'?P.SOUVENIR.catalog().filter(v=>v.owned).map(v=>v.id):
+      own.filter(k=>(D.D[k].cat||'common')===cat);
     const placed=list.map((it,i)=>({...it,i})).filter(it=>(it.room||'living')===room);
-    const it=selected&&D.D[selected.f];
+    const it=selected&&D.D[selected.f],lamp=it?.souvenir&&e.keepsakes?.[it.souvenir];
     const last=el.querySelector('.fd-library'),scroll=last&&last.dataset.key===cat+'-'+room?last.scrollTop:0;
     const sectionScroll=el.querySelector('.fd-body')?.scrollTop||0;
     const header='<header>'+button('rooms','',name+' · '+here+'，更换房间',icon('room')+'<span><small>城堡布置　'+name+'</small><b>'+here+icon('drop')+'</b></span>','aria-expanded="false"')+
@@ -74,20 +77,30 @@
     const groups='<div class="fd-groups">'+cats.map(([k,n])=>button('cat',k,n,k==='placed'?icon('grid')+n:escape(n),pick(k===cat))).join('')+'</div>';
     const entry=(k,i)=>{
       const def=D.D[k],put=i==null,n=escape(def.name),short=n.split('（')[0];
+      if(cat==='travel'){
+        const idx=list.findIndex(item=>item.f===k);
+        const where=idx<0?'已收起':rename(list[idx].room);
+        const extra=idx<0?'放入'+here:'前往'+where;
+        return button(idx<0?'add':'locate',k,extra+' · '+def.name,sample(k)+
+          '<span>'+short+'</span><small>'+escape(where)+'</small>',idx<0?'':pick(idx===index));
+      }
       return button(put?'add':'choose',put?k:String(i),(put?'放入'+here:'选中')+' · '+def.name,sample(k)+'<span>'+short+'</span>',put?'':pick(i===index));
     };
     const library=cat==='placed'?placed.map(v=>entry(v.f,v.i)).join(''):lib.map(k=>entry(k)).join('');
-    const empty=cat==='travel'?'旅途中做好的灯会收在这里。已经摆好的灯可在「室内」找到。':cat==='placed'?'这里还没有可移动的家具。挑一件摆进来吧。':'这一类暂时没有可摆放的家具。';
+    const empty=cat==='travel'?'打开「旅行手作」，把旅途中的回忆做成一盏灯。':cat==='placed'?'这里还没有可移动的家具。挑一件摆进来吧。':'这一类暂时没有可摆放的家具。';
     const count=cat==='placed'?placed.length:lib.length;
     const title='<div class="fd-title"><b>家具册 <em>'+count+'</em></b>'+button('souvenir','','旅行手作',icon('craft')+'旅行手作')+'</div>';
     const body='<div class="fd-body">'+swatches+title+groups+'<div data-key="'+cat+'-'+room+'" class="fd-library">'+(library||'<p>'+empty+'</p>')+'</div></div>';
     const complete=selected&&selected.room&&selected.room!==room;
+    const lampOptions=lamp?
+      button('switchLamp',it.souvenir,lamp.off?'开灯':'熄灯',icon('bulb')+'<span>'+(lamp.off?'开灯':'熄灯')+'</span>',pick(!lamp.off))+
+      button('souvenir',it.souvenir,'改釉色',icon('tint')+'<span>改釉色</span>'):'';
     const picked=it?'<div class="fd-object">'+sample(selected.f)+'<div><small>'+escape(rename(selected.room||'living'))+' · 已选中</small><b>'+escape(it.name)+'</b></div>'+
       button('unselect','','取消选中',icon('close'))+'</div><div class="fd-options">'+
       (complete?button('mv',room,'搬到'+here,icon('carry')+'搬到'+here):button('rot','','原地转向 90°',icon('turn')+'转向'))+
-      button('stash','','收回家具册',icon('store')+'收起')+'</div>':
+      button('stash','','收回家具册',icon('store')+'收起')+lampOptions+'</div>':
       '<div class="fd-help">点图添置家具，拖动它来调整位置。<br>切换房间后可搬入选中的物件。</div>';
-    const footer='<footer>'+picked+'</footer>';
+    const footer='<footer'+(lamp?' class="fd-lamp"':'')+'>'+picked+'</footer>';
     const reset='<section class="fd-confirm" hidden><b>恢复整座城堡的初始布置？</b><p>自制的旅行灯会收回家具册。可在本次布置中撤销。</p><div>'+button('cancel','','取消','取消')+button('reset','','确认恢复初始','恢复初始')+'</div></section>';
     const view='<div class="fd-camera">'+button('ccw','','向左转动房间',icon('flip'))+
       button('cw','','向右转动房间',icon('redo'))+'<i></i>'+

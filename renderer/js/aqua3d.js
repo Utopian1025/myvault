@@ -1428,12 +1428,17 @@
   function paint(id,W=360,H=200,o={}) {
     const yaw=o.yaw??.42, pit=o.pitch??.2, coat=o.coat||'';
     const key=[id,W,H,yaw,pit,coat,+!!o.dark].join(':');
-    if(pcache.has(key))return pcache.get(key);
+    if(pcache.has(key)){
+      const hit=pcache.get(key);pcache.delete(key);pcache.set(key,hit);return hit;
+    }
     return previewModel(tpl(id,1,coat),key,W,H,yaw,pit,o);
   }
   // 同一深度与顶点法线处理供图鉴和手作预览共用，预览与实景直接读同一组面。
   function previewModel(t,key,W,H,yaw,pit,o={}){
-    if(pcache.has(key))return pcache.get(key);
+    if(pcache.has(key)){
+      const hit=pcache.get(key);pcache.delete(key);pcache.set(key,hit);return hit;
+    }
+    if(typeof t==='function')t=t();
     const cv=document.createElement('canvas');
     cv.width=W;cv.height=H;
     const ctx=cv.getContext('2d'),img=ctx.createImageData(W,H);

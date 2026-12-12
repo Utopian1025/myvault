@@ -78,7 +78,7 @@
     uniform sampler2D uImage;
     uniform vec4 uLayout; // 中心，地平线，岩洞，极地
     uniform vec4 uLight; // 夜色，暮色，云量，时间
-    uniform vec4 uWind;  // 风，雨虹，雪，像素
+    uniform vec4 uWind;  // 风，雨虹，降水（雪为负），像素
     uniform vec3 uTop,uHaze,uSolar,uTint;
     in vec3 vRay;
     out vec4 pixel;
@@ -130,6 +130,24 @@
         vec3 moonlit=vec3(.024,.045,.12)+plate*vec3(.12,.22,.36)*(.55+.48*luma);
         col=mix(col,mix(up,moonlit,span),night);
         col=mix(col,up*mix(.62,1.11,luma),cloud*.79);
+        float fall=abs(uWind.z);
+        if(fall>.01){
+          // 同一场降水从地平线向高空过渡。以世界朝向采样，回头不会跳动。
+          float ice=step(uWind.z,0.);
+          float haze=smoothstep(-.118,.27,r.z);
+          vec2 ray=r.xy*vec2(1.57,2.35)/(.268+max(.0,r.z));
+          ray+=vec2(t*(.016+uWind.x*.033),.007*t);
+          float bank=field(ray)*.563+field(ray*2.571+vec2(.66,.42))*.313+field(ray*7.82)*.124;
+          float d=smoothstep(.23,.736,bank);
+          float luminance=.79+.39*d;
+          vec3 dark=mix(vec3(.339,.403,.493),vec3(.487,.576,.666),ice);
+          vec3 light=mix(vec3(.716,.781,.806),vec3(.79,.835,.87),ice);
+          vec3 cloudCol=mix(light,dark,smoothstep(.01,.728,r.z)*.76+.166*(1.-d));
+          cloudCol*=luminance*(1.-.168*twi);
+          cloudCol=mix(cloudCol,vec3(.062,.1,.16)*luminance,night);
+          col=mix(col,cloudCol,fall*(.135+.686*haze)*(.83+.17*luma));
+          cloud=max(cloud,.917*fall);
+        }
         float sun=max(0.,dot(r,uSolar)), disc=length(r-uSolar);
         if(night>0.){
           // 正射到天球上半球，星光随世界转动，越接近远山越弱。
@@ -204,7 +222,7 @@
     gl.uniform4f(u.uView,c.yaw,c.pitch,Math.tan((c.fov||1.15)/2),o.w/o.h);
     gl.uniform4f(u.uLayout,b.m,b.v,b.rock||0,b.polar?1:0);
     gl.uniform4f(u.uLight,h.phase==='night'?1:0,h.phase==='dusk'?.96:h.phase==='dawn'?.61:0,h.overcast,o.time||0);
-    gl.uniform4f(u.uWind,o.wind||0,h.rainbow,Number(o.snow)||0,o.posterize||0);
+    gl.uniform4f(u.uWind,o.wind||0,h.rainbow,o.rain||-(o.flakes||0),o.posterize||0);
     gl.uniform3fv(u.uTop,o.skyTop);
     gl.uniform3fv(u.uHaze,o.skyBot);
     const mag=Math.hypot(...o.sun);

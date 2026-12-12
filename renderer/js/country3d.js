@@ -599,23 +599,26 @@
   }
   function cucurbit(m,x,y,z,pumpkin,seed) {
     const r=.361+.132*rand(seed,11), ht=r*(pumpkin?1.857:2.138);
-    const center=z+ht*.916, twist=seed*2.4, lobes = pumpkin ? 9 : 7, n = 3*lobes;
-    // 南瓜的每一瓣向内收口，西瓜保留浅黄的接地面和错位条纹。
-    const ring = j => Array.from({length:n},(_,i) => {
-      const a=twist+i*TAU/n+(pumpkin?0:.193*Math.sin(j*.982+seed));
-      const b=j*Math.PI/6, lobe=pumpkin && i%3===0;
-      const q=r*Math.sin(b)*(pumpkin?(lobe ? .878 : 1.062):1);
-      const d=j===6 && pumpkin ? .194*ht : 0;
-      return [x+Math.cos(a)*q*(pumpkin?1:1.136), y+Math.sin(a)*q, center-ht*Math.cos(b)-d];
+    const center=z+ht*.916,twist=seed*2.4,lobes=pumpkin?9:7,n=lobes*(pumpkin?4:3),rings=8;
+    // 瓜棱压暗凹沟，肩部与蒂部拉开。西瓜条纹沿经线轻微游移，底部保留浅色接地面。
+    const rib=['#c6601e','#ef9135','#f6a445','#ec8b33'].map(col=>shade(col,.977+.068*rand(seed,6)));
+    const ring=j=>Array.from({length:n},(_,i)=>{
+      const a=twist+i*TAU/n+(pumpkin?0:.124*Math.sin(j*.826+seed));
+      const b=j*Math.PI/rings,sb=Math.sin(b),cb=Math.cos(b),flute=Math.cos(a*lobes-twist*lobes);
+      const ribbing=pumpkin?(1-.079*flute-.033*(i%4===0)):1;
+      const q=r*sb*ribbing,c=Math.cos(a),s=Math.sin(a),d=pumpkin?.213*ht*Math.pow(Math.max(0,-cb),14):0;
+      const tangent=pumpkin?-.63*Math.sin((a-twist)*lobes)*sb:0;
+      const col=pumpkin?rib[i%4]:j<2?'#b8be59':i%3?'#67974a':'#3b6f43';
+      return {p:[x+c*q*(pumpkin?1:1.136),y+s*q,center-ht*cb-d],
+        n:unit(c*sb-s*tangent,s*sb+c*tangent,-cb*r*Z/ht),c:shade(col,1-cb*.084)};
     });
-    let low = ring(0);
-    for (let j=1;j<=6;j++) {
+    let low=ring(0);
+    for(let j=1;j<=rings;j++){
       const high=ring(j);
-      for (let i=0;i<n;i++) {
-        const k=(i+1)%n, col=pumpkin ? (i%3===1 ? '#f09a41' : i%3 ? '#e88432' : '#db7126') :
-          (j===1 ? '#a2b953' : i%3 ? '#67974a' : '#3b6f43');
-        if (j>1) m.tri(low[i],low[k],high[k],col);
-        if (j<6) m.tri(low[i],high[k],high[i],col);
+      for(let i=0;i<n;i++){
+        const k=(i+1)%n;
+        if(j>1)face(m,low[i],low[k],high[k],M.flat);
+        if(j<rings)face(m,low[i],high[k],high[i],M.flat);
       }
       low=high;
     }
@@ -826,7 +829,7 @@
       }
     } else if (plant?.shape === 'root') {
       const top = z + (ready ? .299 : .088);
-      if (ready) m.ball(x, y, z + .071, crop === 'carrot' ? .167 : .234, .435, col, M.flat, 4, 7);
+      if (ready) m.ball(x, y, z + .071, crop === 'carrot' ? .167 : .234, .435, col, M.flat, 6, 11);
       if (crop === 'onion') {
         for (let j = 0; j < 6; j++) beam(m, [x, y, top], [x + .239 * Math.sin(j), y + .245 * Math.cos(j), top + .967 + rand(seed, j)], .036, light, .012, M.leaf, 4);
       } else if(crop==='carrot'){

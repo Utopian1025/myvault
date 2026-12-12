@@ -66,13 +66,13 @@
       vec2 corners[4]=vec2[4](vec2(-1.,-1.),vec2(1.,-1.),vec2(-1.,1.),vec2(1.,1.));
       vec2 corner=corners[gl_VertexID];
       float sy=.00093/uPixel.y;
-      float sz=clamp((.86+e*.72)*16./now.w,.78,2.85)*clamp(sy+.52,.8,1.75);
+      float sz=clamp((1.06+e*.98)*20./now.w,1.04,3.26)*clamp(sy+.66,.94,1.79);
       float halfwidth=mix(clamp(.69+sz*.25,.7,1.48),sz,snow);
       float halflen=mix(clamp(trail*.5,1.45,21.),sz*(1.08+.22*a),snow);
       vec2 ofs=corner.x*norm*halfwidth+dir*(corner.y*halflen+(1.-snow)*halflen);
       gl_Position=now;gl_Position.xy+=ofs*uPixel*now.w;
       vLocal=corner;
-      float opacity=mix(.21+.12*c,.67+.23*b,snow);
+      float opacity=mix(.226+.131*c,.718+.237*b,snow);
       vAlpha=opacity*(.61+.39*uStrength)*nearFade*farFade*smoothstep(.16,mix(.67,.38,snow),clearance);
       vCool=e;
     }`;
@@ -85,9 +85,10 @@
     out vec4 frag;
     void main(){
       float d=dot(vLocal,vLocal);
-      float flake=1.-smoothstep(.11,1.,d);
+      float flake=1.-smoothstep(.18,1.,d);
       float streak=(1.-smoothstep(.02,1.,abs(vLocal.x)))*(1.-smoothstep(.22,1.,abs(vLocal.y)));
       vec3 tint=mix(vec3(.72,.86,.97),vec3(.97,.988,1.),vCool);
+      tint=mix(tint,vec3(.984,.993,1.),uAir.w);
       tint*=mix(vec3(1.),vec3(.68,.776,.97),uAir.z*.88);
       frag=vec4(tint,vAlpha*mix(streak,flake,uAir.w));
     }`;
@@ -103,7 +104,7 @@
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,tex,0);
     gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('天气深度贴图不可用');
-    return {fb,tex,ceiling,drops,vao,key:'',origin:0};
+    return {fb,tex,ceiling,drops,vao,key:null};
   }
   function climate(id,fx={},covered=false){
     if(covered||id==='cave'||id==='undergrove')return {rain:0,flakes:0};
@@ -117,12 +118,12 @@
     if(id==='desert')rain=0;
     return {rain,flakes};
   }
-  function draw(gl,scenes,o,compile,main,frame,w,h,mu,mz){
+  function prepare(gl,scenes,o,compile){
     const {rain=0,flakes=0}=o;
     if(!o.fp||(!rain&&!flakes)||o.cave||o.immersed)return;
     let state=cache.get(gl);
     if(state?.broken)return;
-    gl.activeTexture(gl.TEXTURE7);
+    gl.activeTexture(gl.TEXTURE8); // 6、7 供水面和手持物体的主材质使用
     try {
       if(!state){
         state=create(gl,compile);
@@ -142,13 +143,28 @@
         }
         state.key=key;
       }
-      gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
-      gl.viewport(0,0,w,h);
+      return state;
+    }catch(e){
+      console.error('降水遮挡已停用',String(e));
+      cache.set(gl,{broken:true});
+      return null;
+    }finally{
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
+    }
+  }
+  function draw(gl,scenes,o,compile,main,frame,w,h,mu,mz){
+    const {rain=0,flakes=0}=o;
+    if(!o.fp||(!rain&&!flakes)||o.cave||o.immersed)return;
+    const state=cache.get(gl);
+    if(!state||state.broken)return;
+    gl.activeTexture(gl.TEXTURE8);
+    try{
       const f=o.fp,u=state.drops.u;
       gl.useProgram(state.drops);
       gl.bindVertexArray(state.vao);
       gl.bindTexture(gl.TEXTURE_2D,state.tex);
-      gl.uniform1i(u.uRoof,7);
+      gl.uniform1i(u.uRoof,8);
       gl.uniform2f(u.uScale,mu,mz);
       gl.uniform3fv(u.uEye,f.eye);
       gl.uniform4f(u.uProjection,f.yaw,f.pitch,1/Math.tan((f.fov||1.15)/2),w/h);
@@ -158,9 +174,9 @@
       for(const snow of [0,1]){
         const strength=snow?flakes:rain;
         if(!strength)continue;
-        gl.uniform4f(u.uAir,o.time,o.wind||0,o.lit||0,snow);
+        gl.uniform4f(u.uAir,o.time||0,o.wind||0,o.lit||0,snow);
         gl.uniform1f(u.uStrength,strength);
-        const count=Math.round((snow?3900:5650)*strength*(o.cel?.73:1));
+        const count=Math.round((snow?5830:5820)*strength*(o.cel?.73:1));
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
       }
     }catch(e){
@@ -172,5 +188,5 @@
       gl.depthMask(true);gl.disable(gl.BLEND);gl.useProgram(main);
     }
   }
-  P.WEATHER3D={climate,draw};
+  P.WEATHER3D={climate,prepare,draw};
 })();
