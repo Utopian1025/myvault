@@ -1103,8 +1103,8 @@
   // 算一遍要一秒多：平时在后台分批算（每帧几毫秒），算好之前地图先用上一份；要自动走路时才当场算完
   let navC = null, navB = null;
   function navRow(B) { const a = area(), { lv, j } = B; for (let i = 0; i < GN; i++) navCell(a, B.g, B.h, lv, i, j); }
-  function navAdvance(B, budget) { const t0 = performance.now(); while (B.lv < Z.length) { navRow(B); if (++B.j >= GN) { B.j = 0; B.lv++; } if (budget != null && performance.now() - t0 > budget) break; } if (B.lv >= Z.length) { navC = { V: B.V, g: B.g, h: B.h }; navB = null; mapC = null; } }
-  function navReady() { const V = voxels(); if (navC && navC.V === V) return navC; if (!navB || navB.V !== V) navB = { V, lv: 0, j: 0, g: Z.map(() => new Uint8Array(GN * GN)), h: Z.map(() => new Float32Array(GN * GN)) }; navAdvance(navB, fp ? 8 : 4); return navC && navC.V === V ? navC : null; }
+  function navAdvance(B, budget) { const t0 = performance.now(); while (B.lv < Z.length) { navRow(B); if (++B.j >= GN) { B.j = 0; B.lv++; } if (budget != null && performance.now() - t0 > budget) break; } if (B.lv >= Z.length) { navC = { V: B.V, g: B.g, h: B.h }; navB = null; } }
+  function navReady(budget=4) { const V = voxels(); if (navC && navC.V === V) return navC; if (!navB || navB.V !== V) navB = { V, lv: 0, j: 0, g: Z.map(() => new Uint8Array(GN * GN)), h: Z.map(() => new Float32Array(GN * GN)) }; navAdvance(navB, budget); return navC && navC.V === V ? navC : null; }
   function nav() {
     const V = voxels(); if (navC && navC.V === V) return navC;
     if (!navB || navB.V !== V) navB = { V, lv: 0, j: 0, g: Z.map(() => new Uint8Array(GN * GN)), h: Z.map(() => new Float32Array(GN * GN)) };
@@ -1470,6 +1470,15 @@
     const p = fp.p; if (!G.pets.includes(p) || p.held) { fpStop(true); return; }
     if (lookOn() && uiOpen()) popCheck();
     const K = fp.keys, q = fp.q;
+    // 地图可先选点。导航分帧准备，手动移动立即取消，场景切换不继承旧目标。
+    if(fp.mapGoal && (K.has('f') || K.has('b') || K.has('l') || K.has('r') || fp.swim || fp.mapGoal.id!==destId()))fp.mapGoal=null;
+    if((fp.mapGoal || bigMap || S().fpMap!==false) && (!navC || navC.V!==vox || fp.mapGoal)){
+      const ready=navReady(fp.mapGoal?6:2);
+      if(ready&&fp.mapGoal&&!voxB){
+        const goal=fp.mapGoal;fp.mapGoal=null;
+        startMapWalk(goal);
+      }
+    }
     /* 蹲下：按住 Ctrl 或按 X 切换。身子矮到 2.2，能钻矮门、桌子底下；头顶太低时松开也先不站起来 */
     { const want = !fp.swim && (K.has('crouch') || !!fp.crouchT), hr = headroom(q.u, q.v, q.z); fp.crouch = !fp.swim && (want || (fp.crouch && hr < BODYH + 0.3)); bodyNow = fp.swim ? SWH : fp.crouch ? CROUCH : BODYH; } // 站着是真实身高；矮的地方要自己蹲（不会自动蹲），蹲着的时候头顶太低就先站不起来
     let mv = (K.has('f') ? 1 : 0) - (K.has('b') ? 1 : 0), st = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); const tn = (K.has('tr') ? 1 : 0) - (K.has('tl') ? 1 : 0);
@@ -1932,12 +1941,12 @@
     id = id || null;
     const s = S(), from = destId(); if (id === from) return;
     const oldScene = meshes.main, oldVox = oldScene && vox && vox.m===oldScene.cpu ? vox : null;
-    const previous = oldScene ? {id:from, key:oldScene.key, cpu:oldScene.cpu, gpu:oldScene.gpu, vox:oldVox, ready:!!oldVox, nav:navC, map:mapC} : null;
+    const previous = oldScene ? {id:from, key:oldScene.key, cpu:oldScene.cpu, gpu:oldScene.gpu, vox:oldVox, ready:!!oldVox, nav:navC} : null;
     const next = portalPrepare(id, true), now = performance.now();
     s.dest = id; s.gateSel = id || from; PP.save.soon(); cut = null; focus = null;
     aquaV = null; aquaView = null; if (F.aquaReset) F.aquaReset(); // 不让旧水生态的闭包额外保留已淘汰的整份主岛网格。
     meshes.main = {key:next.key, cpu:next.cpu, gpu:next.gpu}; vox = next.vox; voxB = null; voxSent = null;
-    navC = next.nav && next.nav.V===vox ? next.nav : null; navB = null; mapC = next.map || null;
+    navC = next.nav && next.nav.V===vox ? next.nav : null; navB = null; if(fp)fp.mapGoal=null;
     portalOther = previous; cells = {}; bndC = null;
     gs.opening = !id && !!crossing; gs.dOpening = !!id && !!crossing; gs.openT = gs.dOpenT = now-1000; gs.open = gs.opening ? 1 : 0; gs.crossedAt = now; gs.last = null;
     const nm = id ? PP.DEST.N(id) : '浮岛';
@@ -1998,17 +2007,37 @@
     fp.auto = null; fpSync(); h.isle = true; PP.fpAllow = true; try { click(h, at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); } finally { PP.fpAllow = false; }
   }
   // ---- 地图：右上角小地图（点一下打开大地图）；大地图上点哪儿，主角自己走过去 ----
-  let mapC = null;
+  // 底图直接读取城堡布局，与逐步构建的可行走体素网格独立。四层共用固定坐标系。
+  const homeAtlas={box:[-16,-22,64,61]}, cityAtlas={box:[-6,-6,54,54]};
+  const cityNames={cath:'大教堂',hall:'市政厅',keep:'领主楼',mkt:'集市',clock:'钟塔',obs:'天文台',bridge:'石桥',gate:'城门'};
+  const chartLevel=()=>!destId() && fp.under ? 0 : fp.q.lv;
   // 15 张固定地形图共约 3.75 MiB。回访时复用底图，动态路线和方位仍逐帧绘制。
   const terrainAtlas = new Map();
   function mapData() {
     const id = destId();
     if (id) {
       if (terrainAtlas.has(id)) return terrainAtlas.get(id);
-      const b = PP.DEST.B[id], size = 256, box = [-4, -4, 52, 52], c = document.createElement('canvas'); c.width = c.height = size;
+      // 首帧先按相同高程低采样绘制，高清等高线在帧间分批填充，回访直接复用。
+      const first=terrainTiles(id,64).next().value;
+      terrainAtlas.set(id,first);
+      const work=terrainTiles(id,256);
+      function advance(){
+        const step=work.next();
+        if(step.done)terrainAtlas.set(id,step.value);
+        else setTimeout(advance,16);
+      }
+      setTimeout(advance,16);
+      return first;
+    }
+    return homeAtlas;
+  }
+  function* terrainTiles(id,size) {
+      let deadline=performance.now()+2;
+      const b = PP.DEST.B[id], box = [-4, -4, 52, 52], c = document.createElement('canvas'); c.width = c.height = size;
       const g = c.getContext('2d'), pixels = g.createImageData(size, size), terrain = new Float32Array(size * size);
       const base = b.snowy ? [225, 234, 231] : ['desert', 'beach', 'sea', 'savanna'].includes(id) ? [217, 205, 164] : b.dark ? [148, 160, 140] : [179, 195, 158];
       for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+        if(size>64 && !i && performance.now()>deadline){yield;deadline=performance.now()+2;}
         const u = box[0] + (i + .5) / size * 56, v = box[1] + (j + .5) / size * 56, at = j * size + i;
         if (!PP.DEST.inside(u, v, 0, id)) { terrain[at] = NaN; continue; }
         const z = PP.DEST.surfZ(id, u, v), wet = b.wl != null && z < b.wl && (!b.wet || b.wet(u, v)), shore = b.wl != null && Math.abs(z - b.wl) < .3;
@@ -2021,6 +2050,7 @@
       }
       // 等高线与真正的高度一致，水线独立描边，不把绘画网格当成地图。
       for (let j = 1; j < size - 1; j++) for (let i = 1; i < size - 1; i++) {
+        if(size>64 && i===1 && performance.now()>deadline){yield;deadline=performance.now()+2;}
         const at = j * size + i, z = terrain[at]; if (!Number.isFinite(z)) continue;
         const east=terrain[at+1], south=terrain[at+size], west=terrain[at-1], north=terrain[at-size];
         const coast=!Number.isFinite(east+south+west+north) || (b.wl!=null && ((east<b.wl)!==(z<b.wl) || (south<b.wl)!==(z<b.wl)));
@@ -2031,16 +2061,7 @@
       }
       g.putImageData(pixels, 0, 0);
       const entry = {id, imgs:[c,c,c,c], box, imgBox:box, labels:[{u:PP.DEST.LMK.u,v:PP.DEST.LMK.v,t:'当地工坊',kind:'landmark'},{u:PP.DEST.GATE.u,v:PP.DEST.GATE.v,t:'返回浮岛',kind:'gate'}]};
-      terrainAtlas.set(id,entry);
       return entry;
-    }
-    const n = navReady(); if (!n) return null; if (mapC && mapC.n === n) return mapC;
-    const N = GN, lvl = Z.map(() => new Uint8Array(N * N)); let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
-    // 地图 = 第一人称真实能走的地方：浅色能站，深色有东西挡着（墙、家具、树……），楼梯另外画
-    for (let L = 0; L < Z.length; L++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = n.g[L][j * N + i]; if (!c) continue; const u = gu(i), v = gu(j); lvl[L][j * N + i] = c === 2 ? 3 : F.roomAt(u, v, L) ? 2 : 1; if (L >= 1) { u0 = Math.min(u0, u); v0 = Math.min(v0, v); u1 = Math.max(u1, u); v1 = Math.max(v1, v); } }
-    const imgs = lvl.map((g, L) => { const c = document.createElement('canvas'); c.width = N; c.height = N; const x = c.getContext('2d'), d = x.createImageData(N, N); const col = { 1: [187, 201, 165, 245], 2: [235, 226, 205, 255], 3: [168, 168, 147, 225], 4: [193, 178, 144, 255] };
-      for (let n = 0; n < N * N; n++) { const cc = col[g[n]]; if (!cc) continue; d.data.set(cc, n * 4); } x.putImageData(d, 0, 0); return c; });
-    const pad = 4; return (mapC = { n, imgs, box: [u0 - pad, v0 - pad, u1 + pad, v1 + pad], imgBox:[gu(0)-GS/2,gu(0)-GS/2,gu(0)-GS/2+GN*GS,gu(0)-GS/2+GN*GS] });
   }
   const mapLabels = (lv) => {
     const out = [];
@@ -2100,8 +2121,8 @@
   }
   function drawMap(ctx, x, y, w, h, lv, big) {
     const destination = destId();
-    const md = mapData();
-    if (!md) { ctx.fillStyle = '#f3f1e6'; mapRound(ctx,x,y,w,h,16);ctx.fill();ctx.fillStyle='#7c866f';ctx.font=mapFont(12);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('正在绘制岛屿…',x+w/2,y+h/2);return null; }
+    const city=!destination&&lv===0&&PP.CITY;
+    const md = city ? cityAtlas : mapData();
     const [u0, v0, u1, v1] = md.box, sc = Math.min(w / (u1 - u0), h / (v1 - v0)) * (big && bigMap ? bigMap.z || 1 : 1);
     let cu = (u0 + u1) / 2, cv = (v0 + v1) / 2; if (big && bigMap && (bigMap.z || 1) > 1) { cu = fp.q.u; cv = fp.q.v; }
     const X = (u) => x + w / 2 + (u - cu) * sc, Y = (v) => y + h / 2 + (v - cv) * sc;
@@ -2120,11 +2141,59 @@
         if(gate){const dx=gate.c[0]-center[0],dy=gate.c[1]-center[1],d=Math.hypot(dx,dy),r=city.rimR(Math.atan2(dy,dx));ctx.beginPath();ctx.moveTo(X(center[0]+dx/d*r),Y(center[1]+dy/d*r));ctx.lineTo(X(gate.c[0]),Y(gate.c[1]));ctx.strokeStyle='#b8a887';ctx.lineWidth=2.2*sc;ctx.stroke();ctx.beginPath();ctx.arc(X(gate.c[0]),Y(gate.c[1]),gate.r*sc,0,Math.PI*2);ctx.fillStyle='#d0d9b8';ctx.fill();ctx.strokeStyle='#a3b58b';ctx.lineWidth=1.2;ctx.stroke();}
         return;
       }
+      if(!destination){
+        if(L2===0 && city){
+          const [u,v]=city.CEN, cx=X(u),cy=Y(v);
+          const ocean=ctx.createRadialGradient(cx,cy,0,cx,cy,city.RB*sc);
+          ocean.addColorStop(0,'#81bdbb');ocean.addColorStop(1,'#386a80');
+          ctx.beginPath();
+          for(let i=0;i<=128;i++){
+            const a=i*Math.PI/64,r=city.basR(a)*sc;
+            ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);
+          }
+          ctx.closePath();ctx.fillStyle=ocean;ctx.fill();ctx.strokeStyle='#8abdb6';ctx.lineWidth=2;ctx.stroke();
+          ctx.strokeStyle='#b3d6ca85';ctx.lineWidth=sc*2;ctx.beginPath();ctx.arc(cx,cy,19*sc,0,Math.PI*2);ctx.stroke();
+          for(const a of city.STREETS){
+            ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*25*sc,cy+Math.sin(a)*25*sc);ctx.stroke();
+          }
+          ctx.beginPath();ctx.arc(cx,cy,10*sc,0,Math.PI*2);ctx.fillStyle='#96c9bb';ctx.fill();
+          // 水下住宅取实景坐标，在环道与街区之间保留方向参照。
+          if(big)for(const home of city.HOMES){
+            if(!Number.isFinite(home.u+home.v))continue;
+            ctx.beginPath();ctx.arc(X(home.u),Y(home.v),sc*.27,0,Math.PI*2);ctx.fillStyle='#d4f4df9c';ctx.fill();
+          }
+          for(let i=0;i<3;i++){
+            ctx.beginPath();ctx.arc(cx,cy,sc*(3.6+i*2),0,Math.PI*2);ctx.lineWidth=1;ctx.strokeStyle='#518884';ctx.stroke();
+          }
+          for(let j=0;j<16;j++){
+            const a=j*Math.PI/8;
+            ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*3.6*sc,cy+Math.sin(a)*3.6*sc);ctx.lineTo(cx+Math.cos(a)*7.6*sc,cy+Math.sin(a)*7.6*sc);
+            ctx.strokeStyle='#c2e5d4';ctx.stroke();
+          }
+          for(const [x,y] of [...city.TEMPLES,...Object.keys(cityNames).map(k=>city.lm(k))]){
+            ctx.save();ctx.translate(X(x),Y(y));ctx.rotate(Math.PI/4);ctx.fillStyle='#e5ca8b';ctx.strokeStyle='#645b4d';ctx.lineWidth=1;
+            ctx.fillRect(-sc,-sc,2*sc,2*sc);ctx.strokeRect(-sc,-sc,2*sc,2*sc);ctx.restore();
+          }
+          ctx.beginPath();ctx.arc(X(city.ROTUNDA.u),Y(city.ROTUNDA.v),2.2*sc,0,Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle='#fff6cb';ctx.stroke();
+        }else if(L2===2){
+          const [u,v,r]=F.RM.store.c;
+          ctx.beginPath();ctx.arc(X(u),Y(v),sc*(r+.2),0,Math.PI*2);ctx.fillStyle='#c8d7ae';ctx.fill();
+        }
+        return;
+      }
       ctx.drawImage(md.imgs[L2],X(ib[0]),Y(ib[1]),(ib[2]-ib[0])*sc,(ib[3]-ib[1])*sc);
     };
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    if(!destination&&lv>0){ctx.globalAlpha=.18;drawLayer(lv-1);ctx.globalAlpha=1;}
+    if(!destination&&lv>1){ctx.globalAlpha=.18;drawLayer(lv-1);ctx.globalAlpha=1;}
     drawLayer(lv);
+    if(!destination&&lv===1)for(const q of F.MODS){
+      const [l,t,r,b]=q.r;ctx.save();ctx.translate(X((l+r)/2),Y((t+b)/2));ctx.rotate(q.rot||0);
+      const w=(r-l)*sc,h=(b-t)*sc;
+      ctx.fillStyle=q.kind==='farm'?'#ad946c':'#c8ad84';ctx.fillRect(-w/2,-h/2,w,h);
+      ctx.strokeStyle='#f3e3b9';ctx.lineWidth=.8;ctx.beginPath();
+      for(let i=-w/2;i<w/2;i+=sc){ctx.moveTo(i,-h/2);ctx.lineTo(i,h/2);}
+      ctx.stroke();ctx.restore();
+    }
     atlasScene(ctx,destination,X,Y,sc,big,lv);
     // 房间轮廓按真实圆舱和旋转平面绘制，家具保留为轻淡的障碍纹理。
     if(!destination)for(const room of ROOMS){
@@ -2140,6 +2209,15 @@
         ctx.strokeStyle='rgba(255,255,245,.72)';ctx.lineWidth=1;ctx.stroke();
         ctx.beginPath();ctx.arc(X(u),Y(v),r*sc,a+Math.PI-.23,a+Math.PI+.23);ctx.lineWidth=4;ctx.strokeStyle='#f9e1ad';ctx.stroke();
       }
+    }
+    if(big&&!destination&&lv>0)for(const it of FURN.layout(E())){
+      const room=it.room||'living';
+      if(F.roomLv(room)!==lv||!FURN.D[it.f])continue;
+      const [l,t,r,b]=FURN.rect(it),fr=F.frameOf(room);
+      ctx.beginPath();for(const [x,y] of [[l,t],[r,t],[r,b],[l,b]]){
+        const [u,v]=F.toW(fr,x,y);ctx.lineTo(X(u),Y(v));
+      }
+      ctx.closePath();ctx.fillStyle='rgba(102,76,54,.24)';ctx.fill();
     }
     if(destination){
       const route=[[24,46],[24,41],[22.5,37],[24,34.5],[30,34],[30,30]];
@@ -2160,7 +2238,7 @@
     if(!destination && lv===1 && PP.CITY){const p=PP.CITY.POND;ctx.fillStyle='#91b9ba';ctx.strokeStyle='#e9dfc3';ctx.lineWidth=2.5;mapRound(ctx,X(p.u0),Y(p.v0),(p.u1-p.u0)*sc,(p.v1-p.v0)*sc,2);ctx.fill();ctx.stroke();ctx.strokeStyle='rgba(243,250,241,.6)';ctx.lineWidth=1;for(let i=1;i<4;i++){const yy=Y(p.v0+(p.v1-p.v0)*i/4);ctx.beginPath();ctx.moveTo(X(p.u0)+sc,yy);ctx.lineTo(X(p.u1)-sc,yy);ctx.stroke();}}
     // 菜地
     if (!destination&&lv === 1) for (let i = 0; i < 6; i++) { const s = F.plotStand(i); ctx.fillStyle = '#8fa77c'; ctx.fillRect(X(s[0]) - sc * 1.2, Y(s[1]) - sc * 2.6, sc * 2.4, sc * 1.6); }
-    const labels=destination?md.labels.map(l=>({...l,t:l.kind==='landmark'?atlasNames[PP.DEST.B[destination].lmk]||l.t:l.t})):mapLabels(lv),occupied=[];
+    const labels=city?[{...city.ROTUNDA,t:'圆殿 · 上浮出口'},...Object.entries(cityNames).map(([k,t])=>{const [u,v]=city.lm(k);return {u,v:v+2.4,t};})]:destination?md.labels.map(l=>({...l,t:l.kind==='landmark'?atlasNames[PP.DEST.B[destination].lmk]||l.t:l.t})):mapLabels(lv),occupied=[];
     if(big)for(const l of labels){
       const fs=U.clamp(sc*1.5,10,13),px=X(l.u)+(destination&&l.kind==='gate'?46:0),py=Y(l.v)-(destination&&l.kind==='landmark'?25:0);ctx.font=mapFont(fs,l.soft?400:600);const tw=ctx.measureText(l.t).width,rect=[px-tw/2-5,py-fs/2-4,tw+10,fs+8];
       if(rect[0]<x+5||rect[0]+rect[2]>x+w-5||rect[1]<y+6||rect[1]+rect[3]>y+h-8||occupied.some(a=>rect[0]<a[0]+a[2]+4&&rect[0]+rect[2]>a[0]-4&&rect[1]<a[1]+a[3]+3&&rect[1]+rect[3]>a[1]-3))continue;
@@ -2181,12 +2259,12 @@
         ctx.restore();continue;
       }ctx.fillStyle=pin.k==='gate'?'#a38a57':'#7a9270';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();ctx.stroke();}
     // 别的动物
-    if(!destination)for (const o of G.pets) { if (o === fp.p || o.held) continue; const qq = o.isleSpot ? { u: o.isleSpot.u, v: o.isleSpot.v } : o.ip; if (!qq || (o.isleLv != null ? o.isleLv : qq.lv) !== lv) continue; ctx.fillStyle = '#b89588';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(X(qq.u),Y(qq.v),Math.max(2.5,Math.min(4,sc*.7)),0,6.3);ctx.fill();ctx.stroke(); }
+    if(!destination&&lv!==0)for (const o of G.pets) { if (o === fp.p || o.held) continue; const qq = o.isleSpot ? { u: o.isleSpot.u, v: o.isleSpot.v } : o.ip; if (!qq || (o.isleLv != null ? o.isleLv : qq.lv) !== lv) continue; ctx.fillStyle = '#b89588';ctx.strokeStyle='#fffaf0';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(X(qq.u),Y(qq.v),Math.max(2.5,Math.min(4,sc*.7)),0,6.3);ctx.fill();ctx.stroke(); }
     // 自动走的路线
     if (fp.auto) { ctx.strokeStyle = '#789268'; ctx.lineWidth = 2.3; ctx.setLineDash([5,4]);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(X(fp.q.u),Y(fp.q.v));for(let i=fp.auto.i;i<fp.auto.pts.length;i++){const t=fp.auto.pts[i];if(t.lv===lv)ctx.lineTo(X(t.u),Y(t.v));}ctx.stroke();ctx.setLineDash([]); }
     // 我：箭头（朝向 = 镜头的朝向）
-    if (fp.q.lv === lv||destination) { const px = X(fp.q.u), py = Y(fp.q.v), r = big ? 7 : 5, c = Math.cos(fp.yaw), s = Math.sin(fp.yaw);ctx.fillStyle='rgba(119,145,99,.18)';ctx.beginPath();ctx.arc(px,py,r*2.3,0,Math.PI*2);ctx.fill();ctx.fillStyle = '#657f53'; ctx.strokeStyle = '#fffdf3'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + c * r * 1.4, py + s * r * 1.4); ctx.lineTo(px - c * r * 0.8 - s * r * 0.9, py - s * r * 0.8 + c * r * 0.9); ctx.lineTo(px - c * r * 0.3, py - s * r * 0.3); ctx.lineTo(px - c * r * 0.8 + s * r * 0.9, py - s * r * 0.8 - c * r * 0.9); ctx.closePath(); ctx.stroke(); ctx.fill(); }
-    if (!big && fp.q.lv === lv) { const px = X(fp.q.u), py = Y(fp.q.v), R0 = w * 0.42, hf = fpFov() / 2, g = ctx.createRadialGradient(px, py, 0, px, py, R0); g.addColorStop(0, 'rgba(255,246,200,.32)'); g.addColorStop(1, 'rgba(255,246,200,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, R0, fp.yaw - hf, fp.yaw + hf); ctx.closePath(); ctx.fill(); } // 看着的方向：一片淡淡的扇形
+    if (chartLevel() === lv||destination) { const px = X(fp.q.u), py = Y(fp.q.v), r = big ? 7 : 5, c = Math.cos(fp.yaw), s = Math.sin(fp.yaw);ctx.fillStyle='rgba(119,145,99,.18)';ctx.beginPath();ctx.arc(px,py,r*2.3,0,Math.PI*2);ctx.fill();ctx.fillStyle = '#657f53'; ctx.strokeStyle = '#fffdf3'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + c * r * 1.4, py + s * r * 1.4); ctx.lineTo(px - c * r * 0.8 - s * r * 0.9, py - s * r * 0.8 + c * r * 0.9); ctx.lineTo(px - c * r * 0.3, py - s * r * 0.3); ctx.lineTo(px - c * r * 0.8 + s * r * 0.9, py - s * r * 0.8 - c * r * 0.9); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+    if (!big && chartLevel() === lv) { const px = X(fp.q.u), py = Y(fp.q.v), R0 = w * 0.42, hf = fpFov() / 2, g = ctx.createRadialGradient(px, py, 0, px, py, R0); g.addColorStop(0, 'rgba(255,246,200,.32)'); g.addColorStop(1, 'rgba(255,246,200,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, R0, fp.yaw - hf, fp.yaw + hf); ctx.closePath(); ctx.fill(); } // 看着的方向：一片淡淡的扇形
     ctx.restore();
     mapRound(ctx,x+.5,y+.5,w-1,h-1,big?12:18);ctx.strokeStyle='#c8cfb5';ctx.lineWidth=1;ctx.stroke();
     ctx.font=mapFont(big?11:9,600);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#77816a';ctx.fillText('N',x+w-18,y+18);ctx.strokeStyle='#9aab88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+w-18,y+27);ctx.lineTo(x+w-18,y+38);ctx.stroke();
@@ -2208,12 +2286,12 @@
     }
     m.close=[bx+bw-40,by+15,26,28];mapRound(ctx,...m.close,8);ctx.fillStyle='#f0eee2';ctx.fill();ctx.font=mapFont(17);ctx.fillStyle='#8a927d';ctx.fillText('×',m.close[0]+13,m.close[1]+14);
     let tx=bx+20;const floors=id?[1]:[1,2,3,0];
-    for(const floor of floors){const label=id?'岛屿全貌':F.NAME[floor],tw=bw<420?52:70,r=[tx,by+65,tw,26];mapRound(ctx,...r,13);ctx.fillStyle=floor===m.lv?'#7d9169':'#e9eddd';ctx.fill();ctx.fillStyle=floor===m.lv?'#fffdf4':'#829073';ctx.font=mapFont(bw<420?10:11,500);ctx.textAlign='center';ctx.fillText(label,tx+tw/2,by+78);if(!id&&floor===fp.q.lv){ctx.fillStyle=floor===m.lv?'#e6d5a4':'#b3a375';ctx.beginPath();ctx.arc(tx+tw-8,by+72,2,0,Math.PI*2);ctx.fill();}m.tabs.push([...r,floor]);tx+=tw+6;}
+    for(const floor of floors){const label=id?'岛屿全貌':floor===0?'水下古城':F.NAME[floor],tw=bw<420?52:70,r=[tx,by+65,tw,26];mapRound(ctx,...r,13);ctx.fillStyle=floor===m.lv?'#7d9169':'#e9eddd';ctx.fill();ctx.fillStyle=floor===m.lv?'#fffdf4':'#829073';ctx.font=mapFont(bw<420?10:11,500);ctx.textAlign='center';ctx.fillText(label,tx+tw/2,by+78);if(!id&&floor===chartLevel()){ctx.fillStyle=floor===m.lv?'#e6d5a4':'#b3a375';ctx.beginPath();ctx.arc(tx+tw-8,by+72,2,0,Math.PI*2);ctx.fill();}m.tabs.push([...r,floor]);tx+=tw+6;}
     ctx.font=mapFont(10);ctx.fillStyle='#96a087';ctx.textAlign='right';ctx.fillText(Math.round((m.z||1)*100)+'%',bx+bw-22,by+78);
     m.r=drawMap(ctx,bx+16,by+103,bw-32,bh-146,m.lv,true);
     m.links=[];
     const r=m.r;
-    if(r && r.w-r.h>=254 && r.h>=190 && m.z===1){
+    if(m.lv!==0 && r && r.w-r.h>=254 && r.h>=190 && m.z===1){
       const D=PP.DEST, px=r.x+12, py=r.y+16;
       const stops=id?[
         {...D.LMK,t:atlasNames[D.B[id].lmk]||'工坊'},
@@ -2237,11 +2315,11 @@
       }
     }
     const yy=by+bh-22;ctx.font=mapFont(10);ctx.textAlign='left';ctx.fillStyle='#7d8871';
-    for(const [i,label,col]of [[0,'我','#657f53'],[1,'伙伴','#b89588'],[2,'传送门','#a38a57']]){const xx=bx+22+i*62;ctx.fillStyle=col;ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7d8871';ctx.fillText(id&&i===1?'野生动物':label,xx+9,yy);}
-    if(bw>500){ctx.textAlign='right';ctx.fillStyle='#969e89';ctx.fillText('点选前往  ·  滚轮缩放  ·  Tab 收起',bx+bw-22,yy);}
+    for(const [i,label,col]of m.lv===0?[[0,'我','#657f53'],[1,'建筑','#d4ad62']]:[[0,'我','#657f53'],[1,'伙伴','#b89588'],[2,'传送门','#a38a57']]){const xx=bx+22+i*62;ctx.fillStyle=col;ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7d8871';ctx.fillText(id&&i===1?'野生动物':label,xx+9,yy);}
+    if(bw>500){ctx.textAlign='right';ctx.fillStyle='#969e89';ctx.fillText(m.lv===0?'菱形标记建筑  ·  参照地图游往地标  ·  Tab 收起':'点选前往  ·  滚轮缩放  ·  Tab 收起',bx+bw-22,yy);}
   }
   const miniHit = (x, y) => !!(miniR && x >= miniR[0] && x <= miniR[0] + miniR[2] && y >= miniR[1] && y <= miniR[1] + miniR[3]);
-  function toggleMap() { if (!fp) return; bigMap = bigMap ? null : { lv: fp.q.lv, z: 1 }; fpMenu = false; if (bigMap) lookFree(); fpBar(); }
+  function toggleMap() { if (!fp) return; bigMap = bigMap ? null : { lv: chartLevel(), z: 1 }; fpMenu = false; if (bigMap) {fp.mapGoal=null;lookFree();} fpBar(); }
   function mapClick(x, y) {
     const m = bigMap; if (!m) return;
     for (const t of m.tabs || []) if (x >= t[0] && x <= t[0] + t[2] && y >= t[1] && y <= t[1] + t[3]) { m.lv = t[4]; return; }
@@ -2258,8 +2336,19 @@
       if(Math.hypot(x-r.X(LMK.u),y-r.Y(LMK.v))<14){u=LMK.u;v=LMK.v+6;}
       if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14){u=GATE.u;v=GATE.v-2.5;}
     }
-    if (!a.inF(m.lv, u, v)) { PP.ui.toast('那儿没有地面，点有颜色的地方', 1.4); return; }
-    const pts = fpPlan(fp.q, u, v, m.lv);
+    if(fp.swim || (!destId() && m.lv===0)){PP.ui.toast(destId()?'请先游到岸边':'水下请手动游动，圆殿上方是出口');return;}
+    if (destId() ? !PP.DEST.inside(u,v,.4,destId()) : !a.inF(m.lv, u, v)) { PP.ui.toast('那儿没有地面，点有颜色的地方', 1.4); return; }
+    const goal={u,v,lv:m.lv,id:destId()};
+    fp.mapGoal=null;
+    if(!navC || navC.V!==vox || voxB){
+      fp.auto=null;fp.mapGoal=goal;
+      bigMap=null;fpBar();PP.ui.toast('已选目的地，按方向键可取消',1.2);
+      return;
+    }
+    startMapWalk(goal);
+  }
+  function startMapWalk({u,v,lv}) {
+    const pts = fpPlan(fp.q, u, v, lv);
     if (!pts || !pts.length) { PP.ui.toast('那儿走不过去（被东西挡住了），换个地方试试', 1.6); return; }
     fp.auto = { pts, i: 0 }; if (fp.p.action !== 'fp') { fp.p.interrupt(true); fp.p.iw = null; fp.p.isleSpot = null; fp.p.run('fp', A.fpCtl); }
     bigMap = null; fpBar(); PP.ui.toast('自己走过去啦（按方向键可以停下）', 1.6);
@@ -2624,7 +2713,7 @@
     if (fp.under && !destId() && F.RELICS) { const got = E().relics || {}, n = F.RELICS.filter((q) => got[q.id]).length; ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = PP.FONT(fs * 0.8); const tx = `◆ 古城遗物 ${n} / ${F.RELICS.length}`, tw = ctx.measureText(tx).width + 24, bx = x0 + w - tw - 18, by = y0 + h - fs * 0.8 - 28; ctx.fillStyle = 'rgba(22,49,54,.75)'; ctx.beginPath(); ctx.roundRect(bx, by, tw, fs * 0.8 + 14, 8); ctx.fill(); ctx.fillStyle = '#d1e3d5'; ctx.fillText(tx, bx + tw / 2, by + 7); ctx.restore(); } // 遗物计数避开顶部伙伴卡，目的地不显示主岛的收集进度。
     // 小地图（右上角）+ 在哪儿
     const rm = F.roomAt(fp.q.u, fp.q.v, fp.q.lv), under = PP.SCENES && PP.SCENES[underScene()] ? PP.SCENES[underScene()].name : '', where = destId() ? `${PP.DEST.N(destId())} · 传送门那头（南边那扇门推开就回浮岛）` : `${F.NAME[fp.q.lv]} · ${fp.under ? '古城之池 · 水下古城' : rm ? rm.nm : '外面'}${under ? ' · 飘在' + under + '上空' : ''}`;
-    if (S().fpMap !== false && !bigMap) { const ms=Math.round(U.clamp(Math.min(w,h)*.23,112,184)),mx=x0+16,my=y0+16;drawMap(ctx,mx,my,ms,ms,fp.q.lv,false);miniR=[mx,my,ms,ms];const label=destId()?PP.DEST.N(destId()):fp.under?'水下古城':rm?rm.nm:F.NAME[fp.q.lv];mapRound(ctx,mx,my+ms+6,ms,29,10);ctx.fillStyle='rgba(250,249,240,.94)';ctx.fill();ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=mapFont(11,500);ctx.fillStyle='#6c7b5d';ctx.fillText(label,mx+11,my+ms+20);ctx.textAlign='right';ctx.font=mapFont(9);ctx.fillStyle='#a1a78e';ctx.fillText('Tab 地图',mx+ms-9,my+ms+20); }
+    if (S().fpMap !== false && !bigMap) { const ms=Math.round(U.clamp(Math.min(w,h)*.23,112,184)),mx=x0+16,my=y0+16;drawMap(ctx,mx,my,ms,ms,chartLevel(),false);miniR=[mx,my,ms,ms];const label=destId()?PP.DEST.N(destId()):fp.under?'水下古城':rm?rm.nm:F.NAME[fp.q.lv];mapRound(ctx,mx,my+ms+6,ms,29,10);ctx.fillStyle='rgba(250,249,240,.94)';ctx.fill();ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=mapFont(11,500);ctx.fillStyle='#6c7b5d';ctx.fillText(label,mx+11,my+ms+20);ctx.textAlign='right';ctx.font=mapFont(9);ctx.fillStyle='#a1a78e';ctx.fillText('Tab 地图',mx+ms-9,my+ms+20); }
     else if (!bigMap) { miniR = null; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = PP.FONT(fs * 0.85); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(where, x0 + 12, y0 + 12); }
     // 大地图
     if(bigMap){miniR=null;drawMapPanel(ctx,x0,y0,w,h);}
@@ -3167,6 +3256,6 @@
     if (!G.isle) { PP.setView && PP.setView('isle'); setTimeout(run, 1400); } else run();
   }
   Object.assign(fpDebug, { portalFrame, portalLocal, doorWalk, portalStatus: () => ({id:portalOther&&portalOther.id, ready:!!(portalOther&&portalOther.ready), error:portalOther&&portalOther.error, cached:(meshes.main?1:0)+(portalOther?1:0)}), waterAt, bodyHits, shoreAt, dive: () => pondDive(), out: () => pondOut(), shrine: () => shrinePop(300, 200), liftGo: (lv) => liftGo(lv), glide: () => fpGlideKey(), hot: () => (fp ? hotFromId(fpPick(L.vw / 2, L.vh / 2)) : null), use: () => fpUse(null), relicGet: (i) => relicGet(F.RELICS[i]), props: () => props(), fish: () => fpFish(), doorPush: (h) => doorPush(h), globeNext: () => globeNext(), lever: () => leverPull(), workshop: () => workshopPop(300, 200), fishState: () => fp && fp.fish, fishTick: (t) => fishTick(t) }); // 试玩脚本用
-  Object.assign(fpDebug,{mapState:()=>bigMap,mapToggle:toggleMap,mapClick,mapRender:(ctx,w,h)=>bigMap?drawMapPanel(ctx,0,0,w,h):drawMap(ctx,16,16,184,184,fp.q.lv,false)});
+  Object.assign(fpDebug,{mapState:()=>bigMap,mapToggle:toggleMap,mapClick,mapRender:(ctx,w,h)=>bigMap?drawMapPanel(ctx,0,0,w,h):drawMap(ctx,16,16,184,184,chartLevel(),false)});
   PP.isle = { aquaCollision, gatePop, travel, dest: () => destId(), questGo, fpDebug, fpStart, fpStop, fpOn: () => !!fp, looking: lookOn, fpState: () => fp, camChanged, setFocus, focus: () => focus, neighbours, cookAnim, furnEdit, furnAdd, furnEditing: () => fedit, resetCam, props, doorX, floorY, sync, layout, groundY, zone, renderBack, renderFront, hot, click, down, cmd, dirty, inside: insideV, setInside, setCut, cut: () => cut, rect: () => L, scale: () => (L ? L.u : zoomOf()) * 0.34 * F.FS, zoom: () => (L ? L.u : zoomOf()), setSize, setZoom, resetPos, setMirror, mirror: mir, SIZES, Z0, safeB, SLOT_NAME, seedPicker, pressing: () => !!press, uvOf, walking: (p) => !!p.iw, step, gotoX, cells: cellList, areas: { fort: AREA }, free: (u, v, lv) => free(area(), u, v, lv), fort, power };
 })();

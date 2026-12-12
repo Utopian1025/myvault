@@ -543,5 +543,5 @@
     HOMES.length = 0;
     rock(m, o); ground(m, o); pond(m, o); temples(m); rotunda(m, o); floatStone(m, o); basin(m, o); houses(m); cathedral(m); townHall(m); market(m); keep(m); clockTower(m); observatory(m); greenDoor(m); bridge(m); cityWall(m); lamps(m); cityNature(m, o); outflow(m, o); water(m, o, opt.pkFish);
   }
-  PP.CITY = { HOMES, HABITATS, ROTUNDA, GT, CEIL, POND, inPond, TEMPLES, build, CEN, WL, FLOOR, RB, RI, rimR, basR, inBasin, polar, LM: LM2, lm, UP, groundZ, CRACK, STONE, TRUNK_R, streetAt, rootLine };
+  PP.CITY = { STREETS, HOMES, HABITATS, ROTUNDA, GT, CEIL, POND, inPond, TEMPLES, build, CEN, WL, FLOOR, RB, RI, rimR, basR, inBasin, polar, LM: LM2, lm, UP, groundZ, CRACK, STONE, TRUNK_R, streetAt, rootLine };
 })();

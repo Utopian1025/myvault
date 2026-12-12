@@ -7,15 +7,30 @@ runPlaytest(async page=>{
     PP.G.save.settings.fpLast={u:25.871555957938863,v:49.752586825126464,z:.25,lv:1,t:Date.now()};
     PP.isle.fpStart();
     const D=PP.isle.fpDebug, f=PP.isle.fpState();
-    D.mapToggle();D.mapRender(document.createElement('canvas').getContext('2d'),1000,760);D.mapToggle();
-    D.nav();
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    canvas.width=1000;canvas.height=760;
+    const paint=ctx.fillText.bind(ctx);
+    ctx.fillText=(t,...args)=>{if(/正在绘制/.test(t))throw Error(t);paint(t,...args);};
+    const render=()=>D.mapRender(ctx,1000,760);
+    if(!render()?.sc)throw Error('首帧小地图未就绪');
+    D.mapToggle();
+    for(const lv of [1,2,3,0,1]){
+      D.mapState().lv=lv;render();
+      if(!D.mapState().r?.sc)throw Error('首帧大地图未就绪 '+lv);
+    }
+    const link=D.mapState().links[0];
+    D.mapClick(link.x+12,link.y+12);
+    if(!f.mapGoal&&!f.auto)throw Error('首帧地图选点失败');
+    for(let j=0;j<800&&f.mapGoal;j++)D.tick(1/30);
+    if(!f.auto)throw Error('冷启动路线规划失败');
+    f.auto=null;
     if(D.blocked(f.q.u,f.q.v,f.q.z))throw Error('读档位置卡住');
   });
   const report=[];
   for(const id of await page.evaluate(()=>PP.DEST.LIST)){
     report.push(await page.evaluate(id=>{
       const D=PP.isle.fpDebug, dest=PP.DEST, e=PP.econ.E();
-      PP.isle.travel(id);D.rebuild();D.nav();
+      PP.isle.travel(id);D.rebuild();
       const f=PP.isle.fpState(), c=document.createElement('canvas');
       c.width=1000;c.height=760;
       f.keys.clear();f.freeMouse=false;f.mx=f.my=null;
@@ -23,6 +38,7 @@ runPlaytest(async page=>{
         D.mapToggle();D.mapRender(c.getContext('2d'),c.width,c.height);
         const {x,y,p}=D.mapState().links[i];
         D.mapClick(x+15,y+12);
+        for(let j=0;j<800&&f.mapGoal;j++)D.tick(1/30);
         if(!f.auto)throw Error(id+' 无路线 '+p.t);
         for(let t=0;f.auto&&t<400;t++)D.tick(1/30);
         const v=p.v+(i===0?6:i===1?-2.5:0);
