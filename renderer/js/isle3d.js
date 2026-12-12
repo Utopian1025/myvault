@@ -286,8 +286,18 @@
       float row= wall? vW.z/2.6 : vW.y*0.8; float r=floor(row); float t=(wall?hc:vW.x)*0.72+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r));
       c*=0.90+0.16*id; float e=max(smoothstep(0.45,0.5,abs(fract(t)-0.5)), smoothstep(0.44,0.5,abs(fract(row)-0.5))); c=mix(c,c*0.76,e);
     } else if(m==4){ // 草地用大块柔和色差衬托真正的花草，远处不铺一层亮噪点
-      float a=ns(vW.xy*0.22), b=ns(vW.xy*0.72); c*=0.89+0.15*a+0.06*b;
-      c=mix(c,c*vec3(1.02,0.99,0.90),smoothstep(0.55,0.85,a)*0.22);
+      vec2 q=vW.xy;
+      float tuft=ns(q*0.86), meadow=ns(q*0.19+tuft*0.32);
+      float patch=smoothstep(0.22,0.78,meadow*0.74+tuft*0.26);
+      c*=mix(vec3(.74,.87,.98),vec3(1.17,1.11,.84),patch);
+      // 近景的笔触顺风倾斜，缩小时淡出，避免在远景闪动。
+      vec2 brush=vec2(q.x*4.3-q.y*1.45,q.y*2.7+tuft);
+      float fade=1.0-smoothstep(.22,.92,length(fwidth(brush)));
+      float seed=h1(floor(brush));
+      vec2 tip=fract(brush)-.5;
+      float leaf=1.0-smoothstep(.09,.19,abs(tip.x)+tip.y*tip.y*.95);
+      c*=1.0+fade*leaf*(seed-.46)*.42;
+      c*=1.0-.11*uRain;
     } else if(m==5){ // 玻璃：映着天；夜里透出屋里的灯光；从屋里看就是窗外的天
       float y=clamp(vW.z*0.02+0.3,0.0,1.0); vec3 sky=mix(uSkyBot,uSkyTop,y);
       float cl=smoothstep(0.55,0.75, ns(vec2(hc*0.35+uTime*0.05, vW.z*0.12))); sky=mix(sky, vec3(1.0), cl*0.7*(1.0-uLit*0.8));
@@ -295,9 +305,19 @@
       else { c=mix(c*0.75+sky*0.35, vec3(1.0,0.86,0.5), uLit*0.9); c+=0.25*smoothstep(0.75,1.0,fract((hc+vW.z*0.5)*0.35)); emis=uLit; }
     } else if(m==6){ emis=1.0; c*=0.97+0.03*sin(uTime*1.5+vW.x*3.0); // 灯：很慢很轻地呼吸，不再一闪一闪
     } else if(m==7){ // 土路、湖底和沙地不再共用整齐的瓦楞条纹
-      float a=ns(vW.xy*0.38), b=ns(vW.xy*2.1); c*=0.91+0.12*a+0.045*(b-0.5);
+      vec2 q=vW.xy;
+      float a=ns(q*.38), b=ns(q*2.1);
+      c*=mix(vec3(.86,.81,.78),vec3(1.09,1.08,1.05),a*.7+b*.3);
+      float wave=dot(q,vec2(1.72,6.5))+a*8.0+b*.65;
+      float ridge=smoothstep(.52,.99,sin(wave));
+      float sand=smoothstep(.55,.84,vC.r)*smoothstep(.4,.67,vC.g);
+      c*=1.0+(ridge-.32)*.105*sand*(1.0-smoothstep(.55,2.7,fwidth(wave)));
+      if(!inWater)c*=1.0-uRain*(.09+.13*smoothstep(.4,.75,a));
     } else if(m==8){ // 叶片像手绘色块：低频层次，明亮但不闪成碎玻璃
-      float a=ns(vW.xy*0.48+vW.z*0.16), b=ns(vW.xy*1.3+vW.z*0.3); c*=0.91+0.13*a+0.035*b;
+      float a=ns(vW.xy*0.48+vW.z*0.16), b=ns(vW.xy*1.3+vW.z*0.3);
+      float canopy=smoothstep(.26,.75,a*.64+b*.36);
+      c*=mix(vec3(.78,.85,.99),vec3(1.15,1.09,.88),canopy);
+      c+=vec3(.075,.062,.018)*smoothstep(.65,.88,b)*max(n.z,0.0)*(1.0-uRain);
     } else if(m==9){ c*=0.93+0.1*ns(vec2(hc*1.3,vW.z*0.5)); c*=0.9+0.1*smoothstep(0.0,6.0,mod(vW.z,40.0));
     } else if(m==10){ // 水：两层交错的波纹 + 焦散亮线 + 映着天 + 一圈圈涟漪；竖着的面是往下流的水帘
       vec2 q=vW.xy; float t=uTime;
@@ -320,7 +340,9 @@
       float d=length(fr*vec2(1.0,1.25)), ang=atan(fr.y,fr.x), pet=0.085+0.035*cos(ang*5.0);
       float fl=1.0-smoothstep(pet-0.012,pet+0.012,d); float cen=1.0-smoothstep(0.022,0.034,d);
       c=mix(c, c*vec3(0.84,0.88,0.93), fl*0.55); c=mix(c, c*vec3(1.05,0.92,0.78), cen*0.5);
-    } else if(m==14){ c*=0.93+0.09*ns(vW.xy*1.5);
+    } else if(m==14){
+      float drift=ns(vW.xy*.36+vW.z*.13);
+      c*=mix(vec3(.78,.87,1.02),vec3(1.06,1.035,.99),smoothstep(.15,.9,drift));
     } else if(m==15){ // 像素草地：一大块一大块深浅绿，零星亮草叶、暗点
       vec2 q=vW.xy; float a=ns(q*0.21+3.0)*0.65+ns(q*0.55)*0.35; c*= a>0.6?1.13:(a>0.42?1.0:0.86);
       if(wall){ c=c*0.9; } else { vec2 g=floor(q*1.4); float f=h1(g); if(f>0.95) c*=1.25; else if(f<0.04) c*=0.78; }
