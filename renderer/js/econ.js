@@ -436,9 +436,10 @@
     if(Number.isSafeInteger(e.fish+rew.fish))e.fish+=rew.fish;
     const parts=rew.souv.map(row=>row[1]).concat(rew.extra,rew.fish+' 小鱼干');
     const note='从'+sceneName(t.to)+'带回了'+parts.join('、')+'。';
-    mail(p.name,note,{pet:p.d.id,card:card.id});
+    // 关掉游戏几天后再回来，信、明信片和手记都保留当时抵达的日期。
+    mail(p.name,note,{pet:p.d.id,card:card.id,t:card.t});
     PP.diary?.add(p,note,'love');
-    PP.journal?.note('return',{pet:p,place:t.to,id:rew.souv[0]?.[0],key:t.start});
+    PP.journal?.note('return',{pet:p,place:t.to,id:rew.souv[0]?.[0],key:t.start,at:card.t});
   }
   function tripCheck(){
     const e=E(),now=Date.now();

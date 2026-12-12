@@ -78,6 +78,14 @@
 .metro-book .mb-item-word{display:grid;gap:3px;min-width:0;flex:1}
 .metro-book .mb-item-word b{font-weight:650;text-wrap:balance;white-space:normal}
 .metro-book .mb-item-word small{font-weight:400}
+.metro-book .mb-listed .mb-item-word small{color:#884c1d;font-weight:650}
+.metro-book .mb-checklist{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;
+  background:#fbf0ce;padding:5px 7px;border-radius:9px;margin-bottom:10px;color:#73481e}
+.metro-book .mb-checklist small{color:#73481e}
+#ui .metro-book .mb-checklist button{padding:4px 7px;font-size:.92em;color:#704510;background:#fffdfa;gap:4px;white-space:normal}
+#ui .metro-book .mb-checklist button.mb-review{background:transparent;font-weight:650;padding:4px 2px}
+#ui .metro-book .mb-checklist button:enabled:hover{background:#f0d68d;color:#50320f}
+#ui .metro-book .mb-checklist button:not(.mb-review){margin-left:auto}
 .metro-book .mb-tag{color:#8e5027;font-size:1.04em;gap:3px}
 .metro-book .mb-tag em{display:inline-flex;align-items:center}
 .metro-book .mb-tag .high{color:#bc582b}.metro-book .mb-tag .low{color:var(--sea)}

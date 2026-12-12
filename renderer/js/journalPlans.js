@@ -27,13 +27,18 @@
   const fieldIds=()=>places().filter(id=>P.DEST.B[id]?.country);
   const workshop={garden:'育苗房',farm:'风车磨坊',orchard:'蜂蜜亭',pasture:'牧草谷仓',coffee:'品鉴屋'};
   function lesson(id){
-    const k=P.DEST.B[id]?.know,skill=P.CIV.KNOW[k];
-    if(!skill)return null;
-    return row('travel',(known(k)?'已经学会':'可以学到')+' · '+skill.name,skill.does,
+    const first=P.DEST.B[id]?.know;
+    if(!first)return null;
+    const local=Object.keys(P.CIV.KNOW).filter(key=>P.CIV.KNOW[key].where.includes(id));
+    const k=!known(first)?first:P.isle?.localLesson?.(id)||local.find(key=>!known(key))||first;
+    const skill=P.CIV.KNOW[k],other=local.filter(key=>key!==k&&!known(key));
+    const more=other.length?' 再聊聊还能学'+other.map(key=>P.CIV.KNOW[key].name).join('、')+'。':'';
+    const tip=known(k)?'这里的手艺都学会了。':'走近后按 E。';
+    return row('travel',(known(k)?'已经学会':'可以学到')+' · '+skill.name,tip+skill.does.replace(/。$/,'')+'。'+more,
       go('去'+(workshop[id]||'地标'),id,'learn'),J.water(id)&&topic('看鱼情','fish',id));
   }
   const desk=()=> {
-    const p=activePet(),pet=p || mine()[0],e=econ(), title=p?J.picName(p)+'在身边':pet?'等它回来':'从一声招呼开始';
+    const p=activePet(),pet=p || mine().find(q=>q===main()) || mine()[0],title=p?J.picName(p)+'在身边':pet?'等它回来':'从一声招呼开始';
     const rows=[];
     if(!pet) {
       const wild=G.pets.find(q=>q.d.wild && !q.inDen && !q.inDoor && !q.isleHide);
@@ -43,16 +48,16 @@
       const last=p.d.picnic, fave=last?.favorite, ready=fave&&count(fave);
       const growth=P.econ.growth(p);
       rows.push(row('desk',growth.title,growth.detail,panel('看它的喜好','pet',{pet:p.d.id}),
-        panel('挑一份礼物','bag',{pet:p.d.id})));
+        panel('挑一份礼物','bag',{pet:p.d.id}),panel('做一顶帽子','craft',{pet:p.d.id,make:'straw'})));
       const intro=last ? '还记得'+name(last.place)+'那次野餐。'+(fave?'它喜欢'+item(fave)+'。':'装些不同的口味，再尝尝？') :
         '可以直接用背包里的点心。把它装进篮里，在哪儿停下都能一起吃。';
       rows.push(row('picnic',picnic.basket().length?'篮里还有'+picnic.basket().map(x=>item(x.id)).join('和'):'来一场小野餐',intro,
         ready&&picnic.basket().length<2&&choice('装一份'+item(fave),'pack',fave),topic('打开野餐篮','picnic')));
     }else{
-      const q=mine().find(x=>!x.d.trip);
+      const q=pet.d.trip?mine().find(x=>!x.d.trip):pet;
       if(q)rows.push(row('desk',q.name+'在哪里？',
         G.save.settings.allAway?'大家在电脑里休息，准备好了随时叫它们回来。':
-        q.d.hidden?'它已经回了家，留好点心再叫它出来吧。':'在别处玩耍时，回城堡就能一起漫游。也可以请它来桌面陪你。',
+        q.d.hidden?'它已经回了家，留好点心再叫它出来吧。':q.inDoor?'它正从小门里出来，等它站稳再一起玩。':'在别处玩耍时，回城堡就能一起漫游。也可以请它来桌面陪你。',
         G.save.settings.allAway?menu('叫大家出来','toggleAll'):q.d.hidden?menu('叫伙伴出来','showAll'):go('回到城堡','castle'),
         !q.d.hidden&&!P.isMinimal?.()&&choice('来桌面陪我','view','top')));
     }
@@ -63,8 +68,13 @@
       rows.push(row('travel',q.name+'去了'+name(trip.to),(trip.end>Date.now()?clock(trip.end)+' 回来':'正在回家')+
         (pending.length>1?'，还有 '+(pending.length-1)+' 位伙伴在外面。':'。')+'等它回来再一起玩也行。',
         panel('看看行程','trip'),panel('收信','mail')));
-    }else if(P.econ.unread()){
-      rows.push(row('mail','信箱里有新信','收好明信片，可以从它带回的经历里找家居灵感。',panel('读信','mail'),topic('看看手作','home')));
+    }
+    const unread=econ().mail?.find(m=>!m.read);
+    if(unread){
+      const card=unread.card&&econ().cards?.find(c=>c.id===unread.card);
+      const where=card&&J.placeOK(card.scene)&&card.scene;
+      rows.push(row('mail','来自'+unread.from+'的信',unread.text,panel('读信','mail'),
+        where&&J.has(where)&&topic('看'+name(where)+'的旅行灯','home',where)));
     }
     const mature=plots().filter(x=>x.info?.stage===3);
     if(mature.length) rows.push(row('field',mature[0].label+'可以收了','这次有 '+mature.length+' 块地成熟，留着也好。',topic('看我的地','field','garden')));
@@ -76,8 +86,15 @@
       menu('设提醒','reminders'),menu(G.save.settings.quiet?'结束工作模式':'安静陪我','quiet')));
     rows.push(row('home','回家，或是出发','家里能自由布置。去别处时，经过的故事都会留在手记里。',go('去城堡','castle'),topic('选一处风景','travel')));
     return group(title,near(),p?(p.moodName||'在你身边')+' · '+(p.affName||'伙伴')+'。'+picnic.appetite(p).cue :
-      pet?'趁这会儿看看菜地、做顿饭，或者独自去转转。':'在桌上待一会儿，或者去风车脚下看看。随时能换个打算。',rows,{pet:p});
+      pet?'趁这会儿看看菜地、做顿饭，或者独自去转转。':'在桌上待一会儿，或者去风车脚下看看。随时能换个打算。',rows,{pet:p,companions:companions()});
   };
+  // 全部选择沿用宠物菜单里的主角。远行、隐藏与暂时不便移动的伙伴说明原因。
+  const waitFor=p=>p.d.trip?'远行中':p.d.hidden||G.save.settings.allAway?'休息中':
+    p.held||p.inDoor||p.outing||p.doorBusy?.()?'稍等一会儿':'';
+  function companions(){
+    return mine().map(p=>({id:p.d.id,name:J.picName(p),species:p.sp?.name,
+      active:p===main(),wait:waitFor(p)}));
+  }
   function repeatRow(order){
     if(!order)return null;
     const label='再带一份 · '+(order.card.caption||order.card.food.map(item).join('、'));
@@ -127,7 +144,7 @@
       want?want.cue:'装好一两样食物，挑个喜欢的地方停一停。',rows,{
         select:select('想去哪里',place,['desktop','castle',...places()]),
         idea:!again&&tasteRow(want,pantry,basket),
-        pantry:pantry.map(id=>({id,total:count(id),wanted:wanted(id)})),basket,pet:p
+        pantry:pantry.map(id=>({id,total:count(id),wanted:wanted(id)})),basket,pet:p,companions:companions()
       });
   }
 
@@ -164,8 +181,9 @@
           const empty=fields.find(x=>!x.info);
           if(!empty) return {body:'六块地都有作物，收一茬再种吧。',action:topic('看菜园','field','garden')};
           const stocked=count(crop.seed)>0;
-          return {body:(stocked?'有'+item(crop.seed):'播种时可用 '+P.econ.ITEMS[crop.seed].price+' 小鱼干买种')+'，约 '+P.econ.CROPS[id].min+' 分钟成熟。',
-            action:go('去'+(empty.site.i+1)+'号地','garden',empty.site.pk)};
+          const minutes=Math.ceil(P.econ.CROPS[id].min*(P.cropSpeed?.(id)||1));
+          return {body:(stocked?'有'+item(crop.seed):'播种时可用 '+P.econ.ITEMS[crop.seed].price+' 小鱼干买种')+'，约 '+minutes+' 分钟成熟，浇水会更快。',
+            action:{...go('去'+(empty.site.i+1)+'号地','garden',empty.site.pk),crop:id}};
         }
         if(id.startsWith('p_')&&P.LIFE.PL[id.slice(2)]?.rare){
           const r=P.LIFE.PL[id.slice(2)],pot=econ().gh?.pots?.find(x=>x?.id===id.slice(2));
@@ -197,14 +215,20 @@
     if(!source)return '';
     return ' · '+source.name+(source.available===0?'上次缺货':'约 '+(n*source.price)+' 小鱼干');
   }
+  const mealIds=()=>[...new Set(['milkbread','fruitcup','carrotsoup','tomatoegg','pancake',...Object.keys(P.LIFE.DISH)])]
+    .filter(k=>P.LIFE.DISH[k]);
+  const mealReady=k=>Object.entries(P.LIFE.DISH[k].need).every(([id,n])=>count(id)>=n);
+  function mealChoice(){
+    const saved=pick('meal');
+    if(saved&&Object.hasOwn(P.LIFE.DISH,saved))return saved;
+    // 新档第一顿就能用背包中现成的两根胡萝卜。之后优先展示自己的选择或刚做好的成品。
+    const cooked=read().rows?.find(x=>x.kind==='cook'&&x.id?.startsWith('d_')&&count(x.id))?.id.slice(2);
+    return cooked||mealIds().find(mealReady)||'milkbread';
+  }
   function meal() {
-    const dishes=P.LIFE.DISH;
-    const preferred=['milkbread','fruitcup','carrotsoup','tomatoegg','pancake'];
-    const ids=[...new Set([...preferred,...Object.keys(dishes)])].filter(k=>dishes[k]);
-    const missing=k=>Object.entries(dishes[k].need).filter(([id,n])=>count(id)<n);
-    const current=pick('meal',count('d_milkbread')?'milkbread':count('d_fruitcup')?'fruitcup':'milkbread');
+    const dishes=P.LIFE.DISH,ids=mealIds(),current=mealChoice();
     const d=dishes[current]||dishes[ids[0]],k=d.id,id='d_'+k;
-    const ready=!missing(k).length,have=count(id),rows=[];
+    const ready=mealReady(k),have=count(id),rows=[];
     if(have)rows.push(row('picnic','有 '+have+' 份可以吃','装到篮里和伙伴分享，或者留给出发的伙伴作便当。',
       picnic.basket().length<2 ? choice('装一份','pack',id):topic('看野餐篮','picnic'),panel('准备便当','trip',{bento:id})));
     if(ready)rows.push(row('meal','材料都齐了','到家里的厨房，选「'+d.name+'」。做好的饭菜会进背包。',go('去厨房','castle','cook')));
@@ -219,7 +243,7 @@
     if(!ready && !have)rows.push(row('home','回家再烧火','备齐食材，在厨房选「'+d.name+'」。愿意慢慢等的话，菜地会按现实时钟生长。',panel('看看菜谱','cook',{dish:d.id})));
     const needs=Object.entries(d.need).map(([id,total])=>({id,total,got:count(id)}));
     return group(d.name,k==='fruitcup'?'orchard':k==='milkbread'?'farm':k.includes('fish')?'brook':'garden',d.desc,rows,
-      {needs,select:select('换道菜',k,ids,x=>dishes[x].name+(count('d_'+x)?' · 有成品':!missing(x).length?' · 可做':''))});
+      {needs,select:select('换道菜',k,ids,x=>dishes[x].name+(count('d_'+x)?' · 有成品':mealReady(x)?' · 可做':''))});
   }
 
   function field(){
@@ -281,12 +305,16 @@
       .filter(x=>x.pool.length).sort((a,b)=>Number(b.n>0)-Number(a.n>0)||b.pool.length-a.pool.length);
     const bait=baits[0],rows=[],bite=fish.filter(f=>!econ().dex?.[f.id]);
     const desc=fish.length?'这个时段有 '+fish.length+' 种水生动物。'+(bite.length?'有机会初见'+bite.slice(0,2).map(f=>f.name).join('、')+'。':'这里的种类已经见过了，看看能不能遇到不同花色。'):'这会儿鱼群很少，换个水域试试。';
-    rows.push(row('fish',kind==='polar'?'在冰上等一等':'等浮漂真正沉下去',id==='brook'?'按 Tab 找一处钓位，面朝水面按 L 选饵。漂沉下去再按 E 收竿。':'找到合适的岸边或栈桥，按 L 选饵、E 收竿。空钩也能试一试。',
+    const pier=id==='brook'&&P.BROOK?.spots?.[0];
+    rows.push(row('fish',kind==='polar'?'在冰上等一等':'等浮漂真正沉下去',
+      pier?'走到栈桥，按 L 选饵。等浮漂沉下去再按 E 收竿。想换个地方，按 Tab 看其他钓位。':
+      '按 Tab 找地图上的鱼标记，走到岸边按 L 选饵、E 收竿。空钩也能试一试。',
+      pier?go('去'+pier.name,id,{address:pier.id}):
       id===here() && P.isle.fpOn() ? choice('回到水边','close'):go(id==='castle'?'去古城之池':'动身去'+name(id),id,id==='castle'?'fish':undefined),panel('鱼图鉴','fish')));
     if(bait)rows.push(row('leaf',(bait.n?'带着':'可以试试')+D.BAIT[bait.k].name,
       bait.pool.slice(0,3).map(f=>f.name).join('、')+'喜欢这种饵。'+(bait.n?'背包里有 '+bait.n+' 份。':
         id==='brook'?'听瀑亭有自助饵箱，能买蚯蚓、蟋蟀、面团或拟饵。':'城里有饵，菜园的堆肥箱里还能找蚯蚓。'),
-      !bait.n&&shop(D.BAIT[bait.k].item,'到港口买饵'),!bait.n&&go('去找蚯蚓','garden',where('garden','compost')[0]?.pk)));
+      !bait.n&&(pier?go('去听瀑亭','brook',P.BROOK.box.pk):shop(D.BAIT[bait.k].item,'到港口买饵')),!bait.n&&go('去找蚯蚓','garden',where('garden','compost')[0]?.pk)));
     const fresh=count('fish_fresh');
     if(fresh) {
       const recipe=Object.values(P.LIFE.DISH).find(d=>d.need.fish_fresh);
@@ -304,7 +332,7 @@
     const {place,id,materials,owned,placed}=entry;
     const rows=[],stamp=read().atlas?.[place]?.stamp;
     const choose=choice(placed?'看旅行灯':owned?'去安放':'挑选颜色','build',place);
-    if(owned)rows.push(row('home',placed?'摆在'+room(entry.room):'已经做好了',placed?'回到房间，走近它就能用。也能在布置里换个位置。':'这盏灯已经收入家居目录。',choose,edit));
+    if(owned)rows.push(row('home',placed?'摆在'+room(entry.room):'已经做好了',placed?'回到房间，走近它就能用。也能在布置里换个位置。':'这盏灯已经收入家居目录。',choose));
     else{
       if(!stamp)rows.push(row('travel','给旅行灯留一段回忆','在'+name(place)+'劳动、探访地标、野餐，或等伙伴带回当地见闻。',topic('去看看','travel',place),topic('带上野餐篮','picnic',place)));
       let total=0;
@@ -317,7 +345,6 @@
       }
       if(total>count('fish'))rows.push(row('city','材料费还差约 '+(total-count('fish'))+' 小鱼干','帮街坊送一趟货，或者卖一点多出的收成。',topic('去搭把手','city'),panel('看背包','bag')));
       if(stamp&&!total)rows.push(row('home','材料都带齐了','给灯挑选釉色与灯光，再选一间房。放下以后还可以随时调整。',choose));
-      else rows.push(row('home','先看看家','材料备好再做也行，已有家具随时能摆。',edit));
     }
     if(stamp){
       const kept=read().atlas[place].kept,photos=read().photos?.filter(x=>x.place===place);
@@ -328,16 +355,21 @@
         newer&&choice('换成最近经历','remember',place),
         !photo&&topic('在这里野餐','picnic',place)));
     }
+    rows.push(row('craft','在家里做点小东西','用麦秆给伙伴编顶草帽，也可以做一张木长椅，摆在回廊。',panel('看工作间','craft'),panel('布置回廊','home')));
     const needs=owned?[]:Object.entries(materials).map(([id,total])=>({id,total,got:count(id)}));
     return group(entry.name||item(id),place,entry.desc||'灵感来自'+name(place)+'。',rows,
-      {lamp:place,needs,select:select('旅行灯',place,list.map(x=>x.place),k=>name(k)+' · '+list.find(x=>x.place===k).name)});
+      {lamp:place,needs,edit,select:select('旅行灯',place,list.map(x=>x.place),k=>name(k)+' · '+list.find(x=>x.place===k).name)});
   }
   function city(){
-    const m=econ().metro,rows=[],box=m?.carry,order=m?.request,shopAt=id=>M.source(id)?.pk;
+    const m=econ().metro,rows=[],box=m?.carry,order=m?.request,shopAt=id=>M.source(id)?.pk,shopping=J.shopping();
     const stop=M.site(7404).name;
+    const market=row('city','去澄湾市挑货','生鲜、烘焙、花种、木作和鱼饵都能买。到柜台按 E，也能查原料和做法。',
+      panel('看全市物资','shop',{shop:'all'}),go('去逛街','metro'));
+    if(!box)rows.push(market);
     if(box) {
       const dest=M.source(box.id);
       rows.push(row('city',item(box.id)+'要送到'+dest.name,'箱子在你手里。到柜台按 E，在街坊委托里签收，货物就会补上货架。',go('去签收','metro',dest.pk)));
+      rows.push(market);
     } else {
       const after=(m?.freightAfter||0)*M.STEP;
       rows.push(row('travel',after>Date.now()?'下一批约 '+clock(after)+' 调度':'顺路捎一箱货',
@@ -357,7 +389,22 @@
     rows.push(row('home',can.length?'可以共建'+M.projects[can[0]][0]:'一起改变这座城',
       '现有 '+(m?.merit||0)+' 点贡献。学手艺、交付、回收都能帮上忙。去公所选择光伏、蓄水或渡船。',go('去公所','metro',7405)));
     rows.push(row('city','跟着一种物资走','到店挑一件东西，翻开来历手记，看看它怎样加工、运送到店。也可以亲手试一试。',shop('kit_oak','看蜂蜡木板'),shop('d_milkbread','看面包')));
-    return group('给街坊搭把手','metro','供货随真实时间变化。货架和价格以到店为准，帮忙送的货会一直留在你手里。',rows);
+    if(!shopping)rows.splice(1,0,row('book','想带什么回家？','在菜谱、工作间和旅行灯旁点「记入采购单」。同一家店缺的东西会写在一起。',
+      topic('挑道菜','meal'),topic('挑一盏灯','home'),panel('做点手工','craft')));
+    else for(const q of shopping.missing){
+      const src=produce(q.id);
+      if(!q.pk)q.source=src;
+      else if(src.action.kind==='go'&&P.DEST.B[src.action.value]?.country){
+        const label=({farm:'农场',pasture:'牧场',orchard:'果园',garden:'菜园'})[src.action.value];
+        q.farm={action:src.action,label:label||name(src.action.value),body:src.body};
+      }
+    }
+    const details=!shopping?'身上有 '+count('fish')+' 条小鱼干。营业时间外有自助柜，实际售价和库存到店再看。':
+      !shopping.missing.length?'背包里都备齐了。用掉材料时，手记会帮你再算算还缺什么。':
+      shopping.missing.some(q=>q.farm)?'点材料去柜台，按 E 选购。点绿叶去田园，自己采到的也会从清单里划掉。':
+      shopping.missing.some(q=>q.pk)?'挑一件缺的材料，到了柜台按 E 选购。实际售价和库存到店再看。':
+      '这几样材料得自己准备。点一下看看，在哪里可以采到？';
+    return group('澄湾市','metro',details,rows,{shopping});
   }
   function travel(){
     const ids=places(),fallback=J.placeOK(here())?here():read().rows?.find(x=>J.placeOK(x.place))?.place||'forest';
@@ -406,5 +453,5 @@
   function plan(key=current()){
     return (Object.hasOwn(routes,key)?routes[key]:desk)();
   }
-  Object.assign(J,{clock,current,plan,produce});
+  Object.assign(J,{clock,current,plan,produce,companions,mealChoice});
 })();

@@ -146,6 +146,7 @@
   // 位置：小岛 → 岛的正上方；极简 / 任务栏 → 主角旁边；小场景 / 全屏 → 场景右上角（可以拖动换位置）
   let hud = null, pop = null, popKind = null, nearUntil = 0, lastNear = '';
   const HICON = {
+    journal:['..kkkkkkk.','.kggggggk.','kggkwgggk.','kggkwwwgk.','kggkwwggk.','kggkggggk.','kggkyyggk.','kkkkkkkkk.','kwwwwywwk.','.kkkkkkkk.'],
     view: ['..kkkkkk..', '..kyyyyk..', '..kyyyyk..', '..kygyyk..', '..kgggyk..', '..kggggk..', '..kggyok..', '..kggggk..', '..kggggk..', '.kkkkkkkk.'],
     bag: ['...kkkk...', '..k....k..', '.kkkkkkkk.', 'koooooooOk', 'koooyyooOk', 'kooykkyoOk', 'koooyyooOk', 'koooooooOk', '.kOOOOOOk.', '..kkkkkk..'],
     home: ['....kk....', '...krrk...', '..krrrrk..', '.krrrrrrk.', 'kkkkkkkkkk', '.kwwwwwwk.', '.kwbkkwwk.', '.kwwkykwk.', '.kwwkkkwk.', '.kkkkkkkk.'],
@@ -196,6 +197,7 @@
   PP.summonMain = summonMain;
   function hudClick(k, b) {
     if (k === 'call') { summonMain(); absentSince = 0; setNear(false); return; }
+    if (k === 'journal') { hidePop(); PP.journal.open(); return; }
     if (k === 'view' || k === 'map') { if (popKind === k) { hidePop(); return; } PP.ui.closeMenu(); k === 'view' ? showPop() : showScenePop(); return; }
     hidePop();
     if (k === 'bag') { PP.econ.openPanel('bag'); return; }
@@ -247,6 +249,7 @@
     const s = S(), isle = !!G.isle, inside = isle && PP.isle.inside(), n = PP.econ && PP.econ.unread(), p = PP.mainPet && PP.mainPet();
     return [
       ['mini', mac ? '极简：只留主角，避开程序坞' : '极简：只留主角（任务栏上 / 任务栏中）'],
+      ['journal', '生活手记 · 陪伴、采购、旅行与安家'],
       ['view', '换一种：小屋 / 浮岛'],
       ['bag', n ? `背包 · 商店（${n} 封新信）` : '背包 · 商店 · 探险'],
       ...(isle ? [[inside ? 'out' : 'home', inside ? '回到外面看整座浮岛' : '进屋（起居室）']] : []),
@@ -270,8 +273,11 @@
     }
     if (key !== dockKey) { dockKey = key; dock.innerHTML = btns.map(([k, tip]) => `<button data-h="${k}" title="${esc(tip)}" class="${k === 'mini' ? 'key' : ''} ${k === 'bag' && PP.econ && PP.econ.unread() ? 'new' : ''}"><canvas width="20" height="20"></canvas></button>`).join(''); dock.querySelectorAll('button').forEach((b) => hIcon(b.querySelector('canvas'), b.dataset.h)); }
     // 按钮跟着框一起放大缩小（小岛 / 小场景缩放时）
-    const zs = U.clamp((r.x1 - r.x0) / 420, 0.8, 1.7); dock.style.setProperty('--zs', zs);
-    const M = G.mouse, bw = 26 * zs, H2 = btns.length * 28 * zs, left = r.x0 - bw - 6 < 4 ? r.x1 + 6 : r.x0 - bw - 6, top = U.clamp(r.y1 - H2 - 6, 4, (PP.safeB ? PP.safeB() : G.H) - H2 - 4);
+    // 窗口比风景还窄时，把按钮贴在画面内侧。书签和最下方的进屋键都要能点到。
+    const bottom=PP.safeB ? PP.safeB() : G.H;
+    const zs=Math.min(U.clamp((r.x1-r.x0)/420,.8,1.7),(bottom-10)/(btns.length*28)); dock.style.setProperty('--zs', zs);
+    const M=G.mouse,bw=26*zs,H2=btns.length*28*zs;
+    const left=U.clamp(r.x0-bw-6>=4?r.x0-bw-6:r.x1+6,4,G.W-bw-4),top=U.clamp(r.y1-H2-6,4,bottom-H2-4);
     dock.style.left = Math.round(left) + 'px'; dock.style.top = Math.round(top) + 'px';
     const near = M.onScreen && M.x > Math.min(r.x0, left) - 24 && M.x < Math.max(r.x1, left + bw) + 24 && M.y > Math.min(r.y0, top) - 24 && M.y < r.y1 + 10;
     const now = performance.now(); if (near || pop || dock.matches(':hover')) dockUntil = now + 900;
@@ -325,7 +331,7 @@
     placePop(); hudKey = ''; buildHud(); PP.refreshInteractive();
   }
   function placePop() {
-    if (!pop || pop.matches('.actor-book,.souvenir-book')) return;
+    if (!pop || pop.matches('.actor-book,.souvenir-book,.relic-book')) return;
     { const sb0 = PP.safeB ? PP.safeB() : G.H, zk0 = parseFloat(getComputedStyle(pop).zoom) || 1, lst = pop.querySelector('.sp-list'), r0 = pop.getBoundingClientRect(); if (lst && r0.height > sb0 - 8) { const lr = lst.getBoundingClientRect(); lst.style.maxHeight = Math.max(60, (lr.height - (r0.height - (sb0 - 8))) / zk0) + 'px'; lst.style.overflowY = 'auto'; } } // 窗口比屏幕还高：列表那一块变矮、可以滚动，整个窗口留在屏幕里
     const pr = pop.getBoundingClientRect(), sb = PP.safeB ? PP.safeB() : G.H, zk = parseFloat(getComputedStyle(pop).zoom) || 1; /* 0.38：弹窗跟着场景缩放（zoom）时，left/top 也要按缩放换算，不然会跑到屏幕外面、显示不全 */
     const setXY = (x, y) => { pop.style.left = Math.round(U.clamp(x, 4, Math.max(4, G.W - pr.width - 4)) / zk) + 'px'; pop.style.top = Math.round(U.clamp(y, 4, Math.max(4, sb - pr.height - 4)) / zk) + 'px'; };
@@ -552,8 +558,8 @@
     if (!(PP.mainPet && PP.mainPet() === p) || p.d.wild) return [];
     if (dockOn()) return []; // 小场景 / 小岛：这些按钮在框旁边那一条里
     const s = S(), isle = !!G.isle, inside = isle && PP.isle.inside(), n = PP.econ && PP.econ.unread();
-    // 极简：换场景放最前面（最常用），其余只留背包、视图、退出极简
-    if (miniBar(p)) return [['view', '换到：小屋 / 浮岛'], ['bag', n ? `背包（${n} 封新信）` : '背包 · 商店']];
+    // 桌面没有框旁按钮，把同一枚绿皮书放到外圈中央。
+    if (miniBar(p)) return [['view', '换到：小屋 / 浮岛'], ['journal','生活手记 · 陪伴、采购、旅行与安家'], ['bag', n ? `背包（${n} 封新信）` : '背包 · 商店']];
     return [
       [isPure() ? 'expand' : 'mini', isPure() ? '退出极简（回到刚才的样子）' : '极简：只留主角'],
       ['view', mac ? '视图：桌面边缘 · 小屋 / 浮岛 / 风景' : '视图：任务栏上 / 任务栏中 · 小屋 / 浮岛 / 风景'],
@@ -590,7 +596,9 @@
       groups.forEach((btns, gi) => {
         const n = btns.length;
         // 弧的半径：保证按钮之间不挤在一起；外圈在里圈外面一个按钮远
-        R = Math.max(gi ? R + bs * 1.22 : (mini ? bh * 0.62 + bs * 0.7 : 12 * S + bs * 0.9), ((n - 1) * bs * 1.12) / span); // 极简：按着动物身子大小绕，不压到脸
+        // 趴下时四足动物的脸在侧面。保留脸颊和悬浮放大所需的空间，不跟着每次眨眼挪动按钮。
+        const inside=mini?Math.max(bh*.62,15.6*S)+bs*.7:12*S+bs*.9;
+        R = Math.max(gi ? R + bs * 1.22 : inside, ((n - 1) * bs * 1.12) / span);
         const nearL = cx < R + bs * 1.2, nearR = cx > G.W - R - bs * 1.2;
         if (mini && (nearL || nearR)) {
           // 极简贴着屏幕边：改成朝里的四分之一圈（从侧面绕到头顶），还是围着它
@@ -623,7 +631,7 @@
     hideBar();
     ringPet = p;
     if (miniBar(p)) {
-      // 极简：还是绕着动物一圈。里圈：喂 / 水 / 摸 / 更多；外圈：场景（最常用，高亮）/ 地图 / 背包
+      // 极简。里圈是喂、水、摸和更多，外圈是场景、手记和背包。
       const sys = sysFor(p), care = btnsFor(p);
       ring = $(`<div class="hoverbar petring">${care.slice(0, 4).map(([c, tip]) => `<button data-c="${c}" title="${esc(tip)}"><canvas width="20" height="20"></canvas></button>`).join('')}${sys.map(([c, tip]) => `<button class="sys ${c === 'view' ? 'key' : ''} ${c === 'bag' && PP.econ && PP.econ.unread() ? 'new' : ''}" data-h="${c}" title="${esc(tip)}"><canvas width="20" height="20"></canvas></button>`).join('')}</div>`);
     } else

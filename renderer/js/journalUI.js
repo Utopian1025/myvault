@@ -20,7 +20,7 @@
     b.fade=setTimeout(()=>{b.notice='';b.el.querySelector('.jr-feedback')?.remove();},2800);
   }
   const close=()=>`<button class="jr-close" data-jr="close" aria-label="收起手记" title="收起手记　Esc">${i('close')}</button>`;
-  const navLabels={desk:'陪在身边',picnic:'带上野餐',meal:'做一顿饭',field:'田园生活',fish:'去水边',home:'布置家里',city:'街坊互助',travel:'看山海'};
+  const navLabels={desk:'陪在身边',picnic:'带上野餐',meal:'做一顿饭',field:'田园生活',fish:'去水边',home:'布置家里',city:'城市采购',travel:'看山海'};
   const bookTabs={today:'此刻',album:'影集',history:'足迹'};
   const byKind={adopt:'desk',feed:'desk',gift:'desk',pat:'desk',cook:'meal',trip:'travel',return:'travel',recall:'travel',
     focus:'desk',build:'home',place:'home',use:'home',picnic:'picnic',metro:'city',landmark:'travel',visit:'travel',fish:'fish'};
@@ -56,17 +56,31 @@
       <small>${esc([current.light,current.sky].filter(Boolean).join(' · '))}</small>${close()}</header>`;
   }
   function sidebar(b){
+    const totals={picnic:B.basket().length,city:J.read().projects?.length};
     return `<nav class="jr-tabs" aria-label="我想做的事">
       ${Object.entries(navLabels).map(([key,text])=>`<button data-topic="${key}" ${checked(b.topic===key)} title="${text}">
-        ${i(key)}<span>${text}</span><span class="jr-mini">${J.hints[key]}</span>${key==='picnic'&&B.basket().length?'<em>'+B.basket().length+'</em>':''}</button>`).join('')}
+        ${i(key)}<span>${text}</span><span class="jr-mini">${J.hints[key]}</span>${totals[key]?'<em>'+esc(totals[key])+'</em>':''}</button>`).join('')}
     </nav>`;
   }
   const select=(s)=>!s?'':`<label class="jr-pick">${esc(s.label)}<span><select data-pick aria-label="${esc(s.label)}">
     ${s.values.map(([id,label])=>`<option value="${esc(id)}" ${s.id===id?'selected':''}>${esc(label)}</option>`).join('')}
     </select>${i('down',16)}</span></label>`;
+  function companion(b,p){
+    const list=p.companions;
+    if(!list?.length)return '';
+    const name=q=>esc([q.name,q.species,q.wait].filter(Boolean).join(' · '));
+    const options=list.map(q=>`<option value="${esc(q.id)}" ${q.active?'selected':''} ${q.wait?'disabled':''}>${name(q)}</option>`).join('');
+    const picker=list.length>1?`<label class="jr-pick"><span class="jr-label">主角</span><span>
+      <select data-main aria-label="切换主角">${list.some(q=>q.active)?'':'<option selected disabled>挑一位</option>'}${options}</select>${i('down',16)}</span></label>`:
+      `<small>主角 · ${esc(list[0].species||list[0].name)}</small>`;
+    return `<div class="jr-company">${picker}${action(b,{kind:'adopt'},i('plus',14)+'邀伙伴','jr-link')}</div>`;
+  }
   const hero=(p,b)=>`<section class="jr-hero">
-    <figure>${A.scene(p.picture)}${p.pet?avatar:''}${b.topic==='picnic'?'<span>'+A.basket()+'</span>':''}</figure>
-    <div><h2>${esc(p.title)}</h2><p>${esc(p.body)}</p>${select(p.select)}</div></section>`;
+    <figure>${A.scene(p.picture)}${p.pet?avatar:''}${b.topic==='picnic'?'<span>'+A.basket()+'</span>':''}
+      ${b.topic==='meal'?'<span class="jr-dish">'+A.food('d_'+p.select.id)+'</span>':''}</figure>
+    <div><h2>${esc(p.title)}</h2><p>${esc(p.body)}</p>
+      <div class="jr-picks">${select(p.select)}${companion(b,p)}${p.edit?action(b,p.edit,i('home',15)+'自由布置','jr-decorate'):''}</div>
+    </div></section>`;
   function basket(b,plan){
     if(!plan.basket)return rows(b,plan.rows);
     const full=plan.basket.length>=2;
@@ -87,7 +101,48 @@
       ${plan.idea?rows(b,[plan.idea]):''}
       </div>`;
   }
-  const needs=p=>!p.needs?.length?'':`<ul class="jr-needs">${p.needs.map(x=>`<li class="${x.got>=x.total?'ready':''}">${A.food(x.id)}<span>${esc(J.item(x.id))}</span><b>${x.got} / ${x.total}</b></li>`).join('')}</ul>`;
+  function needs(b,p){
+    if(!p.needs?.length)return '';
+    const value=b.topic,goal=p.select.id;
+    const saved=J.hasProject(value,goal);
+    const add=saved?{kind:'topic',value:'city'}:{kind:'addProject',value,goal};
+    const button=saved||p.needs.some(x=>x.got<x.total)?
+      action(b,add,i('list',15)+(saved?'看采购单':'记入采购单'),'jr-add'): '';
+    return `<div class="jr-materials"><ul class="jr-needs">${p.needs.map(x=>
+      `<li class="${x.got>=x.total?'ready':''}">${A.food(x.id)}<span>${esc(J.item(x.id))}</span><b>${x.got} / ${x.total}</b></li>`).join('')}</ul>${button}</div>`;
+  }
+  function shopping(b,list){
+    if(!list)return '';
+    const {cash,cost,missing,jobs}=list;
+    const outside=missing.filter(q=>!q.pk);
+    const split=outside.length?' · 另找 '+outside.length+' 种':'';
+    const amount=cost?'约 '+cost+' 小鱼干':'';
+    const hint=!missing.length?'材料都齐了，点名字继续做。':
+      (amount||'城外取材')+' · 带着 '+cash+(cost>cash?' · 还差 '+(cost-cash):'')+split;
+    const titles=jobs.map(q=>{
+      const jump=q.kind==='craft'?{kind:'panel',value:'craft',goal:{make:q.id}}:{kind:'topic',value:q.kind,goal:q.id};
+      const remove={kind:'removeProject',value:q.kind,goal:q.id};
+      return `<div class="${q.stocked?'jr-filled':''}">${action(b,jump,i(q.kind,15)+esc(q.title)+(q.stocked?' · 材料齐':'')+i('right',13),'','data-project="'+esc(q.id)+'"')}
+        ${action(b,remove,i('close',14),'jr-cross','aria-label="从采购单划掉'+esc(q.title)+'" title="划掉这一项"')}</div>`;
+    }).join('');
+    const parts=missing.slice().sort((a,z)=>(a.pk||Infinity)-(z.pk||Infinity)).map(q=>{
+      const where=q.shop||q.source?.action.label;
+      const available=q.available!=null&&q.available<q.n?'上次'+(q.available?'余 '+q.available+' 份':'缺货'):'';
+      const price=q.price?'约 '+(q.price*q.n)+' 小鱼干':'';
+      const detail=available||price||'自己准备';
+      const act=q.pk?{kind:'shop',value:q.id}:q.source?.action;
+      const part=action(b,act,`<span>${A.food(q.id)}</span><span><b>${esc(J.item(q.id))} × ${q.n}</b>
+        <small>${esc(where)} · ${detail}</small></span>${i('right',15)}`,'jr-part'+(available?' jr-limited':''),
+        'data-part="'+esc(q.id)+'" title="'+esc(q.source?.body||'前往'+where+'，在柜台按 E 选购')+'"');
+      if(!q.farm)return part;
+      const field=action(b,q.farm.action,i('leaf',16)+esc(q.farm.label),'jr-farm',
+        'data-field="'+esc(q.id)+'" title="'+esc(q.farm.body)+'" aria-label="'+esc('去'+q.farm.label+'准备'+J.item(q.id))+'"');
+      return '<div class="jr-sources">'+part+field+'</div>';
+    }).join('');
+    return `<section class="jr-list" aria-label="采购单">
+      <header>${i('list',18)}采购单<small class="${cost>cash?'jr-short':''}">${hint}</small></header>
+      <div class="jr-projects">${titles}</div>${parts?'<div class="jr-parts">'+parts+'</div>':''}</section>`;
+  }
   function rows(b,list) {
     return list.map(({icon,title,body,acts},n)=>`<article class="jr-offer">
       <span class="jr-stamp">${i(icon,20)}</span><div><b>${esc(title)}</b><p>${esc(body)}</p></div>
@@ -137,6 +192,8 @@
         fallback==='fish'?J.water(r.place)?r.place:undefined:
         local&&['home','field','travel','picnic'].includes(fallback)?r.place:undefined;
       const act=photo?{kind:'openPhoto',value:photo.key}:
+        r.kind==='work'&&P.LIFE.CRAFT.some(c=>c.id===r.id)?{kind:'panel',value:'craft',goal:{make:r.id}}:
+        r.kind==='metro'&&J.econ().owned?.[r.id]?{kind:'panel',value:P.econ.ITEMS[r.id]?.kind==='hat'?'pet':'home'}:
         r.kind==='work'&&r.id?.startsWith('r_')?{kind:'panel',value:'gh'}:
         r.kind==='return'?{kind:'panel',value:'mail'}:{kind:'topic',value:fallback,goal};
       return date+action(b,act,
@@ -260,7 +317,7 @@
     const top=clamp(bottom,rect.height/2+4,screenH-rect.height/2-4);
     b.el.style.left=left+'px';b.el.style.top=top+'px';
   }
-  const planKey=p=>JSON.stringify([p.title,p.body,p.rows,p.pantry,p.basket,p.idea]);
+  const planKey=p=>JSON.stringify([p.title,p.body,p.rows,p.pantry,p.basket,p.idea,p.needs,p.companions,p.shopping,p.select]);
   function paint(b,restore=false){
     if(b.dead)return;
     const oldScroll=restore&&b.el.querySelector('.jr-leaf')?.scrollTop || 0;
@@ -276,7 +333,7 @@
     if(b.camera)b.el.innerHTML=camera();
     else if(b.session)b.el.innerHTML=spread(b);
     else {
-      const content=p?hero(p,b)+needs(p)+basket(b,p):b.page==='history'?history(b):album(b);
+      const content=p?hero(p,b)+needs(b,p)+shopping(b,p.shopping)+basket(b,p):b.page==='history'?history(b):album(b);
       b.el.innerHTML=heading(b)+`<div class="jr-shell ${p?'':'jr-archive'}">${p?sidebar(b):''}
         <main class="jr-leaf" tabindex="-1">${content}</main></div>`+footer();
     }
@@ -305,9 +362,23 @@
     if(!J.choose(k,pick))return;
     b.page='today';b.topic=k||J.current();paint(b);
   }
-  function travel(place,goal){
+  function travel(place,goal,crop){
+    P.METRO.preselect(null);
     if(!P.isle.journalGo(place,goal))return;
+    J.planSeed(goal,crop);
     dismiss();
+  }
+  function switchMain(b,id){
+    const candidate=J.companions().find(q=>q.id===id);
+    if(!candidate||candidate.wait||candidate.active){
+      paint(b,true);
+      if(!candidate?.active)tip(candidate?.wait||'伙伴刚离开了');
+      return;
+    }
+    // 始终经过同一个切换入口，连同漫游中的身体、双手、桌面提醒一起交给新主角。
+    P.menuRun('pet:'+id+':main');
+    paint(b,true);
+    if(J.main()?.d.id!==id)tip('等伙伴站稳再换吧。');
   }
   function openPhoto(b,key){
     if(b.session){B.stop(b.session);b.session=null;}
@@ -318,7 +389,15 @@
     const {kind,value,goal}=a||{};
     switch(kind){
       case 'topic':return change(b,value,goal);
-      case 'go':return travel(value,goal);
+      case 'go':
+        // 默认显示可做的菜时也要把这道菜带进厨房。
+        if(goal==='cook'&&b.topic==='meal')J.choose('meal',b.el.querySelector('[data-pick]').value);
+        return travel(value,goal,a.crop);
+      case 'addProject':
+        if(!J.addProject(value,goal)){paint(b,true);tip('这项计划已经变了，重新看一眼吧');return;}
+        J.choose(value,goal);change(b,'city');return;
+      case 'removeProject':
+        J.removeProject(value,goal);paint(b,true);return;
       case 'shop':{
         const m=P.METRO,s=m.source(value);
         if(!s || !m.preselect(value))return;
@@ -403,6 +482,7 @@
     el.addEventListener('keydown',e=>{
       e.stopPropagation();
       if(e.isComposing)return;
+      if(e.repeat&&['Space','Enter'].includes(e.code)&&!e.target.matches('input,select')){e.preventDefault();return;}
       if(e.target.matches('input') && e.key!=='Tab'){
         if(e.key==='Enter'){e.preventDefault();e.target.blur();b.el.focus({preventScroll:true});}
         return;
@@ -422,6 +502,7 @@
       const btn=ev.target.closest('button');if(!btn||btn.disabled||!el.contains(btn)||book!==b)return;
       if(G.save!==b.owner || b.session && !B.current(b.session)){dismiss();return;}
       const d=btn.dataset;
+      if(ev.detail>1&&['pack','unpack','eat','repeat','addProject','removeProject','focus','favorite'].includes(d.kind))return;
       if(d.jr==='close')return dismiss();
       if(d.jr==='unpin')return change(b,'');
       if(d.jr==='photo')return openPhoto(b,b.session.card.key);
@@ -435,7 +516,9 @@
       if(d.ja!=null)handle(b,b.actions[Number(d.ja)]);
     });
     el.addEventListener('change',ev=>{
-      if(ev.target.matches('[data-pick]') && book===b && b.owner===G.save)change(b,b.topic,ev.target.value);
+      if(book!==b||b.owner!==G.save||!el.contains(ev.target))return;
+      if(ev.target.matches('[data-pick]'))change(b,b.topic,ev.target.value);
+      if(ev.target.matches('[data-main]'))switchMain(b,ev.target.value);
     });
     el.addEventListener('input',ev=>{
       if(ev.target.matches('input[data-caption]') && book===b && b.owner===G.save)
@@ -451,7 +534,7 @@
       if(G.save!==b.owner || b.session&&!B.current(b.session)){dismiss();return;}
       if(b.session || b.page!=='today' || el.querySelector('select:focus') || el.matches(':active'))return;
       // 只在可见时复核伙伴是否到场、作物、奶牛、日晒与配送。没有变化时不重建控件。
-      if(['field','desk','meal','city','picnic'].includes(b.topic)){
+      if(['field','desk','meal','city','picnic','travel'].includes(b.topic)){
         const p=J.plan(b.topic),key=planKey(p);
         if(b.key!==undefined && b.key!==key)paint(b,true);
         b.key=key;

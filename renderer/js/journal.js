@@ -19,9 +19,10 @@
   const atHand = p => p && !p.d.wild && !p.d.hidden && !p.d.trip && !p.held && !p.outing &&
     G.pets.includes(p) && (G.isle ? !PP.isle.fpOn() || PP.isle.fpState()?.p===p : !p.inDoor && !p.inDen && !p.isleHide);
   const main = () => PP.isle?.fpState?.()?.p || PP.mainPet?.() || PP.F?.main?.();
+  // 伙伴钻进门、被拎起时，等它回到身边。不能悄悄把第一口或合影转给旁边那一只。
   const activePet = () => {
     const p = main();
-    return atHand(p) ? p : G.isle ? null : G.pets.find(atHand);
+    return atHand(p) ? p : null;
   };
   const picName = p => p?.name || p?.d?.name || '伙伴';
   const details = (place=here()) => {
@@ -35,7 +36,7 @@
   const places = () => sites().filter(has);
   const hints = {
     desk: '陪伴', picnic: '野餐', meal: '厨房', field: '田园',
-    fish: '垂钓', home: '安家', city: '街坊', travel: '远行'
+    fish: '垂钓', home: '安家', city: '采购', travel: '远行'
   };
   function choose(topic, pick) {
     if (!G.save || !(Object.hasOwn(hints, topic) || topic === '')) return false;
@@ -57,6 +58,89 @@
     if (id === 'castle') return 'pond';
     if (!placeOK(id) || PP.DEST.B[id]?.wl == null) return null;
     return PP.ANGLING?.kindOf(id) || null;
+  }
+
+  // 采购单只记「想做什么」。不同菜谱共用鸡蛋或小麦时先相加，再扣背包。
+  // 自己采到、用掉或送人的材料会立刻反映在清单里。没有预订库存，也没有委托过期时间。
+  function project(kind,id){
+    if(typeof id!=='string')return null;
+    if(kind==='meal' && Object.hasOwn(PP.LIFE.DISH,id)){
+      const dish=PP.LIFE.DISH[id];
+      return {kind,id,title:dish.name,need:dish.need};
+    }
+    if(kind==='home' && placeOK(id) && !econ().keepsakes?.[id]){
+      const need=PP.SOUVENIR.materials(id);
+      if(need)return {kind,id,title:item('voyage_'+id),need};
+    }
+    if(kind==='craft'&&!econ().owned?.[id]){
+      const work=PP.LIFE.CRAFT.find(c=>c.id===id);
+      if(work)return {kind,id,title:item(id),need:work.need};
+    }
+    return null;
+  }
+  const plans=()=>Array.isArray(read().projects)?read().projects:[];
+  const hasProject=(kind,id)=>plans().some(p=>p?.kind===kind&&p.id===id);
+  function addProject(kind,id){
+    if(!G.save || !project(kind,id) || hasProject(kind,id))return false;
+    const p={kind,id};
+    if(kind==='meal')p.cooked=econ().cooked?.[id]||0;
+    edit().projects=[...plans(),p];
+    PP.save.soon();return true;
+  }
+  function removeProject(kind,id){
+    if(!hasProject(kind,id))return false;
+    edit().projects=plans().filter(p=>p?.kind!==kind || p.id!==id);
+    PP.save.soon();return true;
+  }
+  // 澄湾的柜台每一帧都可能读取清单。只在换单时汇总配方，数量每次直接读背包。
+  let compiled;
+  function shoppingList(){
+    const list=read().projects;
+    if(!Array.isArray(list)||!list.length)return null;
+    if(compiled?.list===list)return compiled;
+    const jobs=[],parts=new Map();
+    for(const p of list){
+      const q=p&&project(p.kind,p.id);
+      if(!q || jobs.some(x=>x.kind===q.kind&&x.id===q.id))continue;
+      jobs.push(q);
+      for(const [id,n] of Object.entries(q.need)){
+        const part=parts.get(id)||{id,total:0,pk:PP.METRO.site(PP.METRO.goods[id]?.shop)?.pk};
+        part.total+=n;parts.set(id,part);
+      }
+    }
+    return compiled={list,jobs,parts:[...parts.values()]};
+  }
+  function listForShop(pk){
+    const out=[],list=shoppingList();
+    if(list && Number.isInteger(pk))for(const part of list.parts){
+      if(part.pk!==pk)continue;
+      const n=part.total-count(part.id);
+      if(n>0)out.push({id:part.id,n});
+    }
+    return out;
+  }
+  // 只把这次选中的作物带到对应菜地。不会自动买种、播种，或把目的地写进存档。
+  let planting;
+  function planSeed(pk,crop){
+    const seed=PP.LIFE.PL[crop]?.seed;
+    planting=seed&&Number.isInteger(pk)?{owner:G.save,pk,seed}:null;
+  }
+  function seedAt(pk){
+    const next=planting;
+    planting=null;
+    return next?.owner===G.save && next?.pk===pk ? next.seed : null;
+  }
+  function shopping(){
+    const list=shoppingList();
+    if(!list?.jobs.length)return null;
+    const parts=list.parts.map(({id,total,pk})=>{
+      const got=count(id),n=Math.max(0,total-got),src=PP.METRO.source(id);
+      return {id,total,got,n,pk,shop:src?.name,price:src?.price,available:src?.available};
+    });
+    const missing=parts.filter(x=>x.n>0);
+    const jobs=list.jobs.map(({kind,id,title,need})=>({kind,id,title,
+      stocked:Object.entries(need).every(([key,n])=>count(key)>=n)}));
+    return {jobs,parts,missing,cash:count('fish'),cost:missing.reduce((a,x)=>a+x.n*(x.price||0),0)};
   }
 
   // 旅行灯只留一小段字。制成后继续在同一座城消费，或旧照片离开影集，都不会盖掉灯里的故事。
@@ -106,7 +190,7 @@
     switch(kind) {
       case 'visit': return place==='castle' ? '穿过门，回到了家' : '抵达'+where;
       case 'landmark': {
-        const topic=PP.CIV?.KNOW[PP.DEST.B[place]?.know];
+        const topic=PP.CIV?.KNOW[d.id];
         return topic ? '在'+where+'看了看「'+topic.name+'」的门道' : '在'+where+'的地标旁停了停';
       }
       case 'plant': return '在地里种下了'+(thing||'种子');
@@ -156,9 +240,12 @@
       (kind==='cook'?'castle':here());
     const place=dest==='home'?'castle':dest;
     if (!placeOK(place) && place!=='castle' && place!=='desktop') return false;
+    if(kind==='visit' && place!=='garden')planting=null;
     if (kind==='picnic' && (!spread || !spread.card || d.food!==spread.card.food || !d.food.length))return false;
     if (kind==='fish' && !Object.hasOwn(PP.FISHDEX.BY,d.id))return false;
-    if (kind==='landmark' && (!placeOK(place) || PP.DEST.B[place].know!==d.id || !d.id))return false;
+    const recipe=kind==='cook'&&typeof d.id==='string'&&d.id.replace(/^d_/,'');
+    if (kind==='cook' && (!recipe || !Object.hasOwn(PP.LIFE.DISH,recipe)))return false;
+    if (kind==='landmark' && (!placeOK(place) || !PP.CIV?.KNOW[d.id]?.where?.includes(place)))return false;
     if (kind==='metro') {
       const m=econ().metro, latest=m?.ledger?.[0];
       if (place!=='metro' || !Object.hasOwn(metroNames,d.verb) || !Number.isSafeInteger(d.seq) ||
@@ -168,7 +255,14 @@
     if (kind==='return' && d.key && p && (read().returned?.[p.d.id] || 0)>=d.key) return false;
     const text=describe(kind,d,p,place);
     if (!text) return false;
-    const now=Date.now(), s=edit();
+    const clock=Date.now(),s=edit();
+    const now=kind==='return'&&Number.isSafeInteger(d.at)&&d.at>=d.key&&d.at<=clock?d.at:clock;
+    if(recipe){
+      const job=plans().find(x=>x?.kind==='meal'&&x.id===recipe);
+      if(job && econ().cooked?.[recipe]>job.cooked)removeProject('meal',recipe);
+    }
+    if(kind==='build'&&econ().keepsakes?.[place])removeProject('home',place);
+    if((kind==='work'||kind==='metro'&&d.verb==='buy')&&econ().owned?.[d.id])removeProject('craft',d.id);
     if (kind==='metro') s.metroSeq=d.seq;
     if (kind==='return' && d.key && p) (s.returned ||= {})[p.d.id]=d.key;
     const entry={at:now,place,kind,text};
@@ -184,8 +278,9 @@
         site.build=entry;
         if(!site.kept && site.stamp)site.kept=moment(place);
       }
-      if (['landmark','plant','harvest','water','egg','honey','work','return','metro','picnic'].includes(kind) ||
-          kind==='fish' && d.eff!=='junk') site.stamp=entry;
+      const inspires=['landmark','plant','harvest','water','egg','honey','work','return','metro','picnic'].includes(kind) ||
+        kind==='fish' && d.eff!=='junk';
+      if(inspires&&(!site.stamp||site.stamp.at<=now))site.stamp=entry;
     }
     // 连着浇几畦地、摸伙伴、重复看地标，不挤掉更有纪念意义的事情。
     const rows=s.rows ||= [];
@@ -194,7 +289,10 @@
     else if (['visit','landmark','pat','water'].includes(kind) && prev?.kind===kind &&
         prev.place===place && prev.pet===entry.pet && now-prev.at<60000 &&
         (kind==='water' || prev.text===text)) rows[0]=entry;
-    else rows.unshift(entry);
+    else if(kind==='return'&&prev?.at>now){
+      const index=rows.findIndex(r=>r.at<=now);
+      rows.splice(index<0?rows.length:index,0,entry);
+    }else rows.unshift(entry);
     if(rows.length>40) rows.length=40;
     PP.save.soon();
     return true;
@@ -280,6 +378,7 @@
   // 伙伴偏好随个体、天气和当下需求而变。先尝哪一份，会改变它这餐的反应。
   const flavor = id => {
     if(['freshmilk','honey','honeyjar','d_lavendertea'].includes(id))return 'milk';
+    if(['d_berrycake','d_blueberryjam'].includes(id))return 'bake';
     if(/soup|stew|mash|ratatouille|tomatoegg/.test(id))return 'hot';
     if(/fish|jerky|tuna|henegg|onigiri|seagrapebowl/.test(id))return 'savory';
     if(/melon|grape|peach|berry|apple|pear|fruit|jelly|jam/.test(id))return 'fruit';
@@ -366,6 +465,7 @@
       sky:view.sky,light:view.light,scene:view.scene,food:[]};
     if(p.d.custom)card.custom={...p.d.custom};
     if(p.d.shiny)card.shiny=true;
+    if(PP.econ.ITEMS[p.d.outfit]?.kind==='hat')card.outfit=p.d.outfit;
     if(imageData(shot))card.shot=shot;
     const photos=s.photos ||= [];
     photos.unshift(card);
@@ -452,7 +552,7 @@
     return {ok:true,card,reply,matched,pair,perfect};
   }
   PP.journal = { read,econ,sites,placeOK,here,name,item,room,count,mine,main,activePet,picName,details,has,places,
-    hints,choose,water,note,memory,remember,
+    hints,choose,water,note,memory,remember,hasProject,addProject,removeProject,shopping,listForShop,planSeed,seedAt,
     picnic: { basket,canEat,pack,unpack,replay,repack,cancelReplay,flavor,tastes,appetite,
       ready:picnicReady,start,current,stop,eat,favorite,retake,caption,imageData } };
 })();

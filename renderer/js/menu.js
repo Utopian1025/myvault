@@ -273,9 +273,12 @@
   window.addEventListener('wheel', () => { PP.lastUse = performance.now(); }, { capture: true, passive: true });
   // 手册、选种等有明确取消动作的弹窗先收起，避免把整座岛切回桌面。
   const dismissPrompt=()=>{
+    if(PP.onboard?.active() && !PP.ui.modalOpen()){PP.onboard.hide();return true;}
     if(document.querySelector('.ecopanel')){PP.ui.closePanel();return true;}
+    const archive=document.querySelector('.relic-book');
+    if(archive?.dismiss){archive.dismiss();return true;}
     if(document.querySelector('.journal-book')&&PP.journal?.dismiss){PP.journal.dismiss();return true;}
-    if(!document.querySelector('.routebook,.seedpick,.coffee-book,.actor-book,.metro-book,.souvenir-book,.journal-book'))return !!PP.isle?.dismissRoamPanel?.();
+    if(!document.querySelector('.routebook,.seedpick,.coffee-book,.actor-book,.metro-book,.souvenir-book,.journal-book,.relic-book'))return !!PP.isle?.dismissRoamPanel?.();
     PP.hud.close();return true;
   };
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if(dismissPrompt()){e.preventDefault();e.stopImmediatePropagation();escT=0;return;} if (PP.panic()) e.preventDefault(); escT = 0; } }, true);

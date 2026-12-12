@@ -251,5 +251,10 @@
     if(!M.goods[id])return icon('box',24);
     return samples[id] ||= v(E(42,73,24,3.2,'#2247541f','none')+(M.goods[id].plant?seedPack(id):other(id)));
   }
-  PP.METRO_ART={item,portrait,bay,icon};
+  // 只卖种子的作物也能在菜谱里看见成品。图样与种子袋正面的原株一致。
+  function crop(id){
+    const art=plant(id);
+    return art?v(E(42,73,24,3.2,'#2247541f','none')+art):'';
+  }
+  PP.METRO_ART={item,crop,portrait,bay,icon};
 })();

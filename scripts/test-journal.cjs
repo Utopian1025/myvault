@@ -23,7 +23,7 @@ function load(name){
   const file=path.resolve(__dirname,'../renderer/js',name+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
 }
-for(const mod of ['econ','fishdex','angling','craft','civ','quest','life','coffee','country','metroGoods','metro',
+for(const mod of ['econ','fishdex','angling','craft','civ','quest','life','coffee','country','metroGoods','metro','metroArt',
   'furn','fort_city','fort','country3d','wildlands3d','metro3d','brook3d','dest3d','routes','souvenir','journal','journalPlans','journalArt'])load(mod);
 const J=P.journal, B=J.picnic, M=P.METRO, E=P.econ.E, C=P.econ, L=P.LIFE, H=P.SOUVENIR;
 const json=x=>JSON.stringify(x),copy=x=>JSON.parse(json(x));
@@ -56,7 +56,9 @@ function verifyPlan(topic){
     assert(!/undefined|null|NaN/.test(a.label),a.label);
     if(a.kind==='go'){
       assert(a.value==='castle'||J.placeOK(a.value),a.value);
-      if(typeof a.goal==='number')assert(a.value==='metro'?M.site(a.goal):P.COUNTRY.byPk(a.value,a.goal),a.value+' '+a.goal);
+      if(typeof a.goal==='number')assert(a.value==='metro'?M.site(a.goal):a.value==='brook'?
+        P.BROOK.sites.some(x=>x.pk===a.goal):P.COUNTRY.byPk(a.value,a.goal),a.value+' '+a.goal);
+      if(a.goal?.address)assert(a.value==='brook'&&P.BROOK.spots.some(x=>x.id===a.goal.address));
       if(a.goal==='learn')assert(P.CIV.KNOW[P.DEST.B[a.value].know],a.value+' 缺少地标知识');
     }
     if(a.kind==='shop')assert(M.source(a.value),a.value+' 没有对应的柜台');
@@ -94,6 +96,131 @@ rejected(()=>J.note('fish',{place:'lake',id:'carrot'}));
 set('');enter('pasture');assert.equal(J.current(),'field');assert.equal(J.plan().select.id,'pasture');
 report.browse={places:J.sites().length,recipes:Object.keys(L.DISH).length,water:['castle',...J.sites().filter(J.water)],topics:Object.keys(J.hints)};
 
+// 实际收成、制作、买卖和跨日都会改变缺口。手记只保存菜名和旅行灯来源。
+fresh();
+assert.equal(verifyPlan('meal').select.id,'carrotsoup');
+assert.equal(J.shopping(),null);
+assert.equal(J.listForShop(7400).length,0);
+for(const bad of [['home','castle'],['home','__proto__'],['meal','__proto__'],['meal','carrot'],['bag','bread'],['meal',null]])
+  rejected(()=>J.addProject(...bad));
+assert(!E().journal);
+rejected(()=>J.note('cook',{id:42}));
+const illustrations=new Set(),ingredients=new Set();
+const shareable=Object.keys(C.ITEMS).filter(B.canEat);
+assert.equal(new Set(shareable.map(J.art.food)).size,shareable.length,'野餐食物画成了同一样东西');
+for(const [id,dish] of Object.entries(L.DISH)){
+  const svg=J.art.food('d_'+id);
+  assert(svg.startsWith('<svg')&&!/undefined|NaN/.test(svg),id);
+  assert(!illustrations.has(svg),'菜谱图片重复 '+id);illustrations.add(svg);
+  for(const material of Object.keys(dish.need)){
+    const art=J.art.food(material);
+    assert(art.startsWith('<svg')&&!/undefined|NaN/.test(art),material);
+    ingredients.add(material);
+  }
+  assert(J.addProject('meal',id));
+  rejected(()=>J.addProject('meal',id));
+}
+for(const id of J.sites())assert(J.addProject('home',id));
+for(const craft of L.CRAFT)assert(J.addProject('craft',craft.id));
+const beforeLook=snapshot(),everything=J.shopping();
+assert.equal(everything.jobs.length,51);
+const need={};
+for(const d of [...Object.values(L.DISH).map(o=>o.need),...J.sites().map(id=>H.materials(id)),...L.CRAFT.map(x=>x.need)])
+  for(const [id,n] of Object.entries(d))need[id]=(need[id]||0)+n;
+assert.deepEqual(copy(Object.fromEntries(everything.parts.map(x=>[x.id,x.total]))),need);
+const missing=verifyPlan('city').shopping.missing;
+assert(missing.some(x=>!x.pk));
+for(const x of missing)assert(x.pk?M.source(x.id).pk===x.pk:x.source?.action?.label,x.id);
+for(const {farm} of missing.filter(x=>x.farm)){
+  const {value,goal}=farm.action;assert(P.COUNTRY.byPk(value,goal));
+}
+assert.equal(missing.find(q=>q.id==='wheat').farm.action.value,'farm');
+assert.equal(missing.find(q=>q.id==='freshmilk').farm.action.value,'pasture');
+assert(!missing.find(q=>q.id==='kit_oak').farm);
+const selectedCrop=missing.find(q=>q.id==='radish').source.action;
+assert.equal(selectedCrop.crop,'radish');assert.equal(selectedCrop.goal,7110);
+J.planSeed(7110,'radish');assert.equal(J.seedAt(7110),'s_radish');assert.equal(J.seedAt(7110),null);
+J.planSeed(7110,'radish');assert.equal(J.seedAt(7111),null);assert.equal(J.seedAt(7110),null);
+J.planSeed(7110,'not-a-plant');assert.equal(J.seedAt(7110),null);
+J.planSeed(7110,'radish');const home=G.save;G.save=copy(home);assert.equal(J.seedAt(7110),null);G.save=home;
+const counters=[...new Set(missing.map(x=>x.pk).filter(Boolean))];
+for(const pk of counters){
+  const list=J.listForShop(pk);
+  assert.deepEqual(copy(list),copy(missing.filter(x=>x.pk===pk).map(({id,n})=>({id,n}))));
+  list[0].n+=40;
+  assert.notEqual(list[0].n,J.listForShop(pk)[0].n);
+}
+assert.equal(snapshot(),beforeLook);
+report.list={recipes:illustrations.size,ingredients:ingredients.size,picnicArt:shareable.length,goals:everything.jobs.length,
+  counters,byHand:missing.filter(x=>!x.pk).map(x=>x.id)};
+fresh();G.all=G.pets=[pet('茶花')];
+assert(J.addProject('meal','tomatoegg'));assert(J.addProject('meal','salad'));
+const tomato=()=>J.listForShop(M.source('tomato').pk).find(x=>x.id==='tomato')?.n||0;
+assert.equal(tomato(),3);assert(C.give('tomato'));assert.equal(tomato(),2);
+G.save=copy(G.save);assert.equal(tomato(),2);
+assert(C.give('tomato'));assert(C.give('henegg'));
+assert.equal(tomato(),1);assert(L.cook('tomatoegg'));assert.equal(tomato(),1);
+assert(!J.hasProject('meal','tomatoegg'));assert(J.hasProject('meal','salad'));
+assert(J.addProject('meal','tomatoegg'));
+J.note('cook',{id:'d_tomatoegg'});assert(J.hasProject('meal','tomatoegg'));
+rejected(()=>L.cook('tomatoegg'));
+assert(J.removeProject('meal','salad'));assert.equal(tomato(),2);
+rejected(()=>J.removeProject('meal','salad'));assert(J.removeProject('meal','tomatoegg'));
+assert.equal(J.shopping(),null);assert.equal(tomato(),0);
+fresh();G.all=G.pets=[pet('阿柚')];enter('forest');
+assert(J.note('landmark',{place:'forest',id:'smoke'}));
+assert(J.addProject('meal','milkbread'));assert(J.addProject('home','forest'));
+const opening=J.shopping();assert.equal(opening.missing.length,4);
+enter('metro');
+const spent=E().fish;
+for(const {id,pk,n} of opening.missing){
+  const ticket=M.view(pk),sale=M.buy(ticket,id,n);
+  assert(sale.ok,sale.why);
+  const bag=C.count(id),wallet=E().fish;
+  assert(!M.buy(ticket,id,n).ok);assert.equal(E().fish,wallet);assert.equal(C.count(id),bag);
+  assert(!J.listForShop(pk).some(q=>q.id===id));
+}
+assert(!J.shopping().missing.length);assert.equal(J.shopping().cost,0);
+enter('castle');
+assert(L.cook('milkbread'));assert.equal(J.shopping().jobs.length,1);
+assert(H.make('forest',{room:'living',finish:1,glaze:0}));assert.equal(J.shopping(),null);
+rejected(()=>J.addProject('home','forest'));assert(C.has('d_milkbread'));
+report.checkout={estimate:opening.cost,spent:spent-E().fish,missing:J.shopping(),balance:E().fish};
+fresh();G.all=G.pets=[pet('小灯')];
+const hatNames=[],decor=[];
+for(const [index,craft] of L.CRAFT.entries()){
+  assert(J.addProject('craft',craft.id));assert(!L.craft(index));
+  const needs=J.shopping().missing;
+  for(const q of needs)assert(C.give(q.id,q.n));
+  assert.equal(J.shopping().missing.length,0);
+  assert(L.craft(index));assert.equal(J.shopping(),null);
+  assert(!L.craft(index));rejected(()=>J.addProject('craft',craft.id));
+  if(C.ITEMS[craft.id].kind==='hat'){
+    assert(C.wear(G.pets[0],craft.id));assert.equal(G.pets[0].d.outfit,craft.id);hatNames.push(craft.id);
+  }else decor.push(craft.id);
+}
+fresh();G.all=G.pets=[pet('小星')];enter('metro');
+assert(J.addProject('craft','straw'));
+assert(M.buy(M.view(M.source('straw').pk),'straw',1).ok);
+assert.equal(J.shopping(),null);assert(C.wear(G.pets[0],'straw'));
+report.workshop={hatNames,decor,boughtInstead:G.pets[0].d.outfit};
+// 每个目的地从头学习，记录次要手艺。避免在 A 学过的通用技能掩盖 B 的推荐缺口。
+const visits={};
+for(const place of J.sites().filter(id=>P.DEST.B[id].know)){
+  const page=P.DEST.B[place].country?'field':'travel';
+  fresh();enter(place);set(page,place);
+  const options=Object.keys(P.CIV.KNOW).filter(id=>P.CIV.KNOW[id].where.includes(place));
+  visits[place]=[];
+  for(let n=0;n<options.length;n++){
+    const id=n===0?P.DEST.B[place].know:options.find(k=>!P.CIV.has(k));
+    assert(verifyPlan(page).rows.some(r=>r.title==='可以学到 · '+P.CIV.KNOW[id].name),place+' '+id);
+    assert(J.note('landmark',{place,id}));assert.equal(J.read().atlas[place].stamp.id,id);
+    assert(P.CIV.learn(id));visits[place].push(id);
+  }
+  assert(verifyPlan(page).rows.some(r=>r.title.startsWith('已经学会 · ')),place);
+}
+report.knowledge={places:Object.keys(visits).length,lessons:Object.values(visits).flat().length,
+  more:Object.fromEntries(Object.entries(visits).filter(([,keys])=>keys.length>1))};
 fresh();
 const mo=pet('桃子'),lin=pet('青叶');
 for(const id of ['s_carrot','egg','coffeeGrounds','fish_fresh','not-food','__proto__',20,null])rejected(()=>B.pack(id));
@@ -101,6 +228,11 @@ assert(B.pack('carrot',0).ok);assert.equal(C.count('carrot'),1);
 rejected(()=>B.pack('biscuit',0));
 rejected(()=>B.start());
 G.pets=G.all=[mo,lin];
+mo.inDoor=true;
+assert.equal(J.activePet(),null);rejected(()=>B.start());
+assert.equal(verifyPlan('desk').pet,null);
+assert(J.companions().find(x=>x.id===mo.d.id).wait);
+mo.inDoor=false;assert.equal(J.activePet(),mo);
 assert(P.quest.on('adopt',{pet:mo}));assert(!P.quest.on('feed',{id:'carrot',pet:mo,auto:true}));
 assert(B.pack('biscuit').ok);assert.equal(C.count('biscuit'),1);
 rejected(()=>B.pack('biscuit'));
@@ -114,10 +246,12 @@ const detached=B.start();assert(detached.ok);
 G.save=copy(G.save);rejected(()=>B.eat(detached.session,first));
 assert(B.stop(detached.session));assert.deepEqual(copy(B.basket()),held);
 const running=B.start().session,feed=C.feedItem;
+mo.d.outfit='straw';
 C.feedItem=()=>false;
 rejected(()=>B.eat(running,first));
 C.feedItem=feed;
 const starter=B.eat(running,second,'<img onload=alert(1)>');assert(starter.ok);
+mo.d.outfit=null;assert.equal(starter.card.outfit,'straw');
 rejected(()=>B.retake(running,'data:image/webp;base64,MTIz'));
 assert.equal(J.read().photos[0].shot,undefined);
 rejected(()=>B.eat(running,second));
@@ -238,11 +372,18 @@ assert(!J.has('forest'));assert(C.recall(lin,lin.d.trip.ticket));assert(!J.has('
 assert.equal(typeCount('recall'),1);
 assert(C.startTrip(lin,'garden',30));const flight=lin.d.trip;
 now=flight.end+DAY*4;
+assert(J.note('pat',{pet:mo}));
 C.settle();C.settle();
 assert.equal(typeCount('return'),1);assert(J.has('garden'));
+assert.equal(J.read().rows[0].kind,'pat');
+assert.equal(J.read().rows[1].at,flight.end);
+assert.equal(J.read().atlas.garden.returned,flight.end);
+assert.equal(E().mail[0].t,flight.end);
+assert.equal(E().cards[0].t,flight.end);
 assert(!J.note('return',{place:'garden',pet:lin,key:flight.start}));assert.equal(typeCount('return'),1);
 assert.equal(E().mail.length,1);assert.equal(E().cards.length,1);
-report.trips={returned:E().mail.length,pay:E().fish-30};
+assert(verifyPlan('desk').rows.some(r=>r.acts.some(a=>a.kind==='topic'&&a.value==='home'&&a.goal==='garden')));
+report.trips={returned:E().mail.length,pay:E().fish-30,arrival:flight.end,opened:now};
 fresh();G.all=G.pets=[lin];enter('garden',lin);
 lin.n.hunger=90;lin.n.thirst=80;lin.n.fun=20;
 assert(C.give('carrot',1));assert(L.cook('carrotsoup'));

@@ -269,9 +269,11 @@
   function craft(){
     const n=state.make||0,c=L.CRAFT[n],id=c.id;
     const own=e().owned[id],ready=Object.entries(c.need).every(([k,q])=>C.has(k,q));
-    const a=intro(id,'手作 · '+(I[id].kind==='hat'?'头饰':'户外摆设'),c.desc)+needs(c)+
-      `<div class="row">${own?`<button data-tab="${I[id].kind==='hat'?'pet':'home'}">${I[id].kind==='hat'?'给伙伴戴上':'去布置'}</button>`:
-        `<button class="primary" data-craft="${n}" ${ready?'':'disabled'}>${ready?'动手做':'备齐材料再做'}</button>`}</div>`;
+    const hat=I[id].kind==='hat',listed=P.journal?.hasProject?.('craft',id);
+    const plan=P.journal?.addProject&&(listed||!ready)?`<button data-plan="${id}">${listed?'看采购单':'材料记入采购单'}</button>`:'';
+    const a=intro(id,(own?'已有':'手作')+' · '+(hat?'头饰':'回廊摆设'),c.desc)+(own?'':needs(c))+
+      `<div class="row">${own?`<button data-tab="${hat?'pet':'home'}">${hat?'去换头饰':'去布置回廊'}</button>`:
+        `<button class="primary" data-craft="${n}" ${ready?'':'disabled'}>${ready?'动手做':'备齐材料再做'}</button>${plan}`}</div>`;
     return `<div class="ex-summary"><button data-design="">${ico('gift')} 城堡纪念手作</button>${nav('castle','加工鱼饵和食材','workshop')}</div>`+
       split(a,L.CRAFT.map((x,i)=>tile('make',i,x.id,e().owned[x.id]?'已有':I[x.id].kind==='hat'?'头饰':'摆设',n)).join(''));
   }
@@ -343,7 +345,7 @@
     if(state.bento&&!C.has(state.bento))state.bento=null;
     const q=state.bento;
     const spec=C.preview(to,state.duration,q);
-    const f=P.CIV.KNOW[P.DEST.B[to].know];
+    const f=P.CIV.KNOW[P.isle?.localLesson?.(to)||P.DEST.B[to].know];
     const at=G.isle&&P.isle.dest()===to,now=C.away(),people=C.mine().filter(p=>p!==main&&p!==P.mainPet?.());
     const chosen=people.find(p=>idOf(p)===state.flyer)||people[0];
     const options=P.ROUTES.groups.map(g=>`<optgroup label="${esc(g.name)}">${g.ids.filter(k=>spots.includes(k)).map(id=>
@@ -481,6 +483,11 @@
     if(d.tab){jump(d.tab);top=true;}
     else if(d.way){return route(d.way,d.target);}
     else if(d.counter){const from=M.source(d.counter);if(from)return route('metro',from.pk,d.counter);}
+    else if(d.plan){
+      const j=P.journal;
+      if(!j.hasProject('craft',d.plan)&&!j.addProject('craft',d.plan)){render();return;}
+      P.ui.closePanel();j.open('city');return;
+    }
     else if(d.journal){P.ui.closePanel();P.journal?.open(d.journal,d.pick);return;}
     else if(d.adopt){P.ui.adopt();return;}
     else if(d.design!=null){P.ui.closePanel();P.SOUVENIR?.open(d.design||undefined);return;}
@@ -497,7 +504,9 @@
     else if(d.incub){C.incubate();}
     else if(d.wear!=null){C.wear(p,d.wear);}
     else if(d.trick!=null){C.chooseTrick(p,d.trick);}
-    else if(d.buy){C.buy(d.buy);}
+    else if(d.buy){
+      if(C.buy(d.buy)&&e().owned[d.buy])P.journal?.removeProject?.('craft',d.buy);
+    }
     else if(d.shop){jump('shop');state.shop=d.shop;state.product=null;top=true;}
     else if(d.product){state.product=d.product;top=window.innerWidth<620;}
     else if(d.dish){if(state.tab!=='cook'){jump('cook');state.recipe='all';}state.dish=d.dish;top=window.innerWidth<620;}
@@ -542,7 +551,8 @@
     const to=opt.to||picks?.travel||C.away()?.d.trip?.to||P.isle?.dest?.()||'forest';
     state={el,owner:G.save,tab,pet,flyer:pet,filter:'all',product:opt.id,
       shop:opt.shop||(C.mailOrder(opt.id)?'other':'all'),query:'',recipe:'all',item:opt.item||(C.has('carrot')?'carrot':null),
-      dish:opt.dish||recipe||picks?.meal||'milkbread',to,duration:30,bento:opt.bento&&C.has(opt.bento)?opt.bento:null};
+      make:Math.max(0,L.CRAFT.findIndex(c=>c.id===opt.make)),
+      dish:opt.dish||recipe||P.journal?.mealChoice?.()||picks?.meal||'milkbread',to,duration:30,bento:opt.bento&&C.has(opt.bento)?opt.bento:null};
     const body=el.querySelector('.body');
     body.addEventListener('click',click);
     body.addEventListener('change',ev=>{if(ev.target.dataset.select)change(ev.target.dataset.select,ev.target.value);});
