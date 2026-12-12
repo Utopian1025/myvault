@@ -282,6 +282,7 @@
   uniform bool uWetFrame;
   uniform highp sampler2D uThrough, uWaterDepth;
   uniform vec4 uFP2; uniform vec4 uPond; uniform float uDay; uniform vec3 uStone; uniform float uSnow;
+  uniform float uSkyMist;
   uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxS; uniform float uVoxOn;
   float vd(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,t).r; }
   uniform vec3 uVd; uniform sampler2DShadow uSh; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGndCol;
@@ -991,7 +992,7 @@
       float peak=max(max(lit.r,lit.g),lit.b); if(peak>0.72) lit*= (0.72+0.28*(1.0-exp(-(peak-0.72)/0.28)))/peak;
       float lu=dot(lit,vec3(0.3,0.59,0.11)); lit=mix(vec3(lu),lit,0.96); lit=lit*0.97+vec3(0.022,0.023,0.027);
       if(uFP.w>0.0){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); vec3 dv=vW-eyeW; dv.z*=.408; float dd=length(dv); vec3 Vd=dv/max(dd,0.001); float rim=pow(1.0-clamp(abs(dot(n,Vd)),0.,1.),3.0); lit+=rim*0.08*mix(uSkyBot,vec3(1.0,0.92,0.78),0.5)*(1.0-uLit*0.7)*(1.0-clamp(emis,0.0,1.0));
-        float fk=(1.-exp(-max(0.,dd-8.)*(uSheltered?.013:.0065+.011*uRain)))*.84;
+        float fk=(1.-exp(-max(0.,dd-8.)*(uSheltered?.013:.0065+.011*uRain+uSkyMist)))*.84;
         lit=mix(lit,mix(uSkyBot,uSkyTop,.24),fk); } }
     /* 水下古城（0.36）：古城在地面底下的水洞里，不吃太阳的阴影，自己有一套光——
        白天阳光从池口透进来（池口正下方一道道光柱更亮）、晚上是淡淡的月光；城中央的浮石发蓝光；人潜下去时头上的探照灯照亮看着的地方；
@@ -1426,6 +1427,7 @@
     { const pa = new Float32Array(16), pz = new Float32Array(16), rp = new Float32Array(12); (o.pets || []).slice(0, 4).forEach((q, i) => { pa.set(q.slice(0, 4), i * 4); pz[i * 4] = q[4]; }); (o.rips || []).slice(0, 4).forEach((q, i) => rp.set(q, i * 3)); if (!(o.rips || []).length) for (let i = 0; i < 4; i++) rp[i * 3 + 2] = -99; else for (let i = (o.rips || []).length; i < 4; i++) rp[i * 3 + 2] = -99; if (u['uPet[0]']) gl.uniform4fv(u['uPet[0]'], pa); if (u['uPetZ[0]']) gl.uniform4fv(u['uPetZ[0]'], pz); if (u['uRip[0]']) gl.uniform3fv(u['uRip[0]'], rp); }
     { const L = (o.rlights || []).slice(0, 40), A4 = new Float32Array(160), B4 = new Float32Array(160), K = new Float32Array(80); L.forEach((q, i) => { A4.set(q.a, i * 4); B4.set(q.b, i * 4); K[2*i] = q.k; K[2*i+1]=q.height??(q.b[3]-2.4); }); if (u['uRLa[0]']) { gl.uniform4fv(u['uRLa[0]'], A4); gl.uniform4fv(u['uRLb[0]'], B4); gl.uniform2fv(u['uRLk[0]'], K); } if (u.uNRL) gl.uniform1i(u.uNRL, L.length); }
     gl.uniform3fv(u.uSkyTop, o.skyTop || [0.48, 0.72, 0.91]); gl.uniform3fv(u.uSkyBot, o.skyBot || [0.81, 0.92, 0.98]);
+    if(u.uSkyMist)gl.uniform1f(u.uSkyMist,o.immersed||o.cave?0:(o.horizon?.solar?.fog||0)*.042+(o.flakes||0)*.008);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(u.uSh, 0);
     if (u.uVoxOn) { const on = !!(voxT && o.vox !== false); gl.uniform1f(u.uVoxOn, on ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, on ? voxT.tex : null); gl.uniform1i(u.uVox, 1); if (on) { gl.uniform3fv(u.uVoxO, voxT.o); gl.uniform3fv(u.uVoxS, voxT.s); } gl.activeTexture(gl.TEXTURE0); }
     gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,moveTex);gl.uniform1i(u.uShMove,3);

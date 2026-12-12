@@ -18,6 +18,7 @@
     uniform vec3 uEye;
     uniform vec4 uProjection; // yaw, pitch, focal, aspect
     uniform vec4 uAir;        // local time, wind, light, snow
+    uniform vec2 uDrift;
     uniform vec2 uPixel;
     uniform vec2 uScale;
     uniform float uStrength;
@@ -42,9 +43,13 @@
       float a=random(k),b=random(k+1u),c=random(k+2u),d=random(k+3u),e=random(k+4u);
       // 落点不依赖视角。跟随相机平移的边缘在体积末端淡出，转头时不会贴屏幕滑动。
       vec3 bounds=vec3(43.,43.,54.);
-      vec3 speed=vec3((.45+2.36*wind)*(.74+c*.39),.32-.64*wind,-mix(37.+14.*d,2.48+2.92*d,snow));
-      vec3 center=vec3(a,b,c)*bounds+speed*t;
-      if(snow>.5)center.xy+=vec2(sin(t*1.61+41.*b),cos(.89*t+10.*a))*(.16+.37*e);
+      // 周期与盒子边长相配。长时间开着时，雨丝不会因浮点误差卡成一层层横线。
+      float drag=.74+.01*floor(c*40.);
+      float down=.1*floor(mix(37.+14.*d,2.48+2.92*d,snow)*10.+.5);
+      vec3 speed=vec3((.45+2.36*wind)*drag,.32-.64*wind,-down);
+      vec3 center=vec3(a,b,c)*bounds+vec3(uDrift.x*drag,uDrift.y,-down*t);
+      float phase=t*.011635528;
+      if(snow>.5)center.xy+=vec2(sin(phase*138.+41.*b),cos(phase*76.+10.*a))*(.16+.37*e);
       vec3 delta=mod(center-uEye+bounds*.5,bounds)-bounds*.5;
       center=delta+uEye;
       float dist=length(delta*vec3(1,1,.407));
@@ -69,6 +74,14 @@
       float sz=clamp((1.06+e*.98)*20./now.w,1.04,3.26)*clamp(sy+.66,.94,1.79);
       float halfwidth=mix(clamp(.69+sz*.25,.7,1.48),sz,snow);
       float halflen=mix(clamp(trail*.5,1.45,21.),sz*(1.08+.22*a),snow);
+      if(snow>.5) {
+        // 近处雪片在风里转侧，远处只留柔和亮点。
+        float angle=phase*floor(68.+63.*b)+46.*c;
+        float turn=.5+.5*cos(angle);
+        halfwidth*=.64+.36*turn;
+        dir=vec2(cos(angle),sin(angle));
+        norm=vec2(-dir.y,dir.x);
+      }
       vec2 ofs=corner.x*norm*halfwidth+dir*(corner.y*halflen+(1.-snow)*halflen);
       gl_Position=now;gl_Position.xy+=ofs*uPixel*now.w;
       vLocal=corner;
@@ -81,6 +94,7 @@
     in vec2 vLocal;
     in float vAlpha;
     flat in float vCool;
+    uniform vec3 uLitSky;
     uniform vec4 uAir;
     out vec4 frag;
     void main(){
@@ -89,7 +103,7 @@
       float streak=(1.-smoothstep(.02,1.,abs(vLocal.x)))*(1.-smoothstep(.22,1.,abs(vLocal.y)));
       vec3 tint=mix(vec3(.72,.86,.97),vec3(.97,.988,1.),vCool);
       tint=mix(tint,vec3(.984,.993,1.),uAir.w);
-      tint*=mix(vec3(1.),vec3(.68,.776,.97),uAir.z*.88);
+      tint*=mix(vec3(1.),vec3(.68,.776,.97),uAir.z*.88)*uLitSky;
       frag=vec4(tint,vAlpha*mix(streak,flake,uAir.w));
     }`;
   function create(gl,compile){
@@ -128,6 +142,7 @@
       if(!state){
         state=create(gl,compile);
         cache.set(gl,state);
+        gl.canvas.addEventListener('webglcontextlost',()=>cache.delete(gl),{once:true});
       }
       const key=scenes.filter(s=>s&&!s.noShadow).map(s=>s.serial).join(':');
       if(state.key!==key){
@@ -169,12 +184,20 @@
       gl.uniform3fv(u.uEye,f.eye);
       gl.uniform4f(u.uProjection,f.yaw,f.pitch,1/Math.tan((f.fov||1.15)/2),w/h);
       gl.uniform2f(u.uPixel,2/w,2/h);
+      // 改风速只改变下一段的运动，不把当前雨幕按游戏运行总时长搬到别处。
+      const t=o.time||0,wind=o.horizon?.solar?.gust??o.wind??0;
+      if(state.last==null||t<state.last)state.windDistance=t*wind;
+      else state.windDistance+=(t-state.last)*wind;
+      state.last=t;
+      gl.uniform2f(u.uDrift,(.45*t+2.36*state.windDistance)%4300,(.32*t-.64*state.windDistance)%43);
+      const light=o.skyBot||[1,1,1],k=.17+.12*(o.horizon?.solar?.twi||0);
+      gl.uniform3f(u.uLitSky,1-k+k*light[0],1-k+k*light[1],1-k+k*light[2]);
       gl.depthMask(false);
       gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       for(const snow of [0,1]){
         const strength=snow?flakes:rain;
         if(!strength)continue;
-        gl.uniform4f(u.uAir,o.time||0,o.wind||0,o.lit||0,snow);
+        gl.uniform4f(u.uAir,t%540,wind,o.lit||0,snow);
         gl.uniform1f(u.uStrength,strength);
         const count=Math.round((snow?5830:5820)*strength*(o.cel?.73:1));
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);

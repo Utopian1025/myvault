@@ -24,12 +24,15 @@
     const F=e.fx, ph=e.time.phase, night=ph==='night', gold=ph==='dusk', rose=ph==='dawn';
     const cave=V.meta.dark, sea=scene==='sea', polar=scene==='antarctic'||scene==='snow', tropical=['beach','savanna','jungle','desert','sea'].includes(scene);
     const season=e.season || V.season, fall=season==='autumn', bloom=season==='spring', snow=V.snowy;
-    const cloud=clamp(Math.round((F.cloud||0)*4)/4),rain=F.rain||F.snow||F.storm, over=rain ? F.storm?.82:.56 : cloud*.36;
-    const key=[scene,season,ph,cloud,over,e.holiday?.id].join('/');
+    const cloud=clamp(Math.round((F.cloud||0)*4)/4),rain=F.rain||F.snow||F.storm;
+    const over=rain ? (F.storm ? .82 : .56) : F.fog ? .67 : cloud*.36;
+    const lunar=night&&e.holiday?.id!=='midautumn'?Math.round((PP.HORIZON?.moonPhase?.(e)??.5)*28)/28:.5;
+    const key=[scene,season,ph,cloud,over,lunar,snow,cave,e.holiday?.id].join('/');
     if(V.backdrop?.key===key)return V.backdrop;
     const cv=document.createElement('canvas'),h=cv.height=Math.max(1,Math.round(V.ch*W/V.cw)),w=cv.width=W;
     const y0=Math.round(V.cam.oy*V.cam.k*w/V.cw);
-    const c=cv.getContext('2d'), {rng,NZ,H2}=PP.DIO,seed=[...scene].reduce((s,ch)=>(s*7+ch.charCodeAt(0))%65521,71), R=rng(seed);
+    const c=cv.getContext('2d'), {rng,NZ,H2}=PP.DIO,seed=[...scene].reduce((s,ch)=>(s*7+ch.charCodeAt(0))%65521,71);
+    let R=rng(seed);
     const ink=(x,y,col,ww=1,hh=1)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(ww),Math.round(hh));};
     const spot=(x,y,a,b,col)=>{
       for(let j=-Math.floor(b);j<=b;j++){const r=Math.floor(a*Math.sqrt(Math.max(0,1-(j/b)**2)));ink(x-r,y+j,col,r*2+1);}
@@ -59,7 +62,8 @@
       high=mix(high,night?'#63647c':'#b6cad6',over);base=mix(base,night?'#303752':'#6e829d',over);
       fog=mix(fog,night?'#515472':'#97b4bf',over);
     }
-    const color=(v,depth=0)=>mix(mix(v,fog,depth),night?'#232650':gold?'#b15765':rose?'#e6a1a5':zen,night?.67:gold?.34:rose?.24:over*.35);
+    const mist=F.fog ? .68 : Math.max(0,over-.24)*.36;
+    const color=(v,depth=0)=>mix(mix(v,fog,depth+mist*(.36+depth)),night?'#232650':gold?'#b15765':rose?'#e6a1a5':zen,night?.67:gold?.34:rose?.24:over*.35);
     if(cave) {
       // 洞顶石幔、暗河两岸与天窗。发光菌丝分布在潮湿石面上。
       const moss=scene==='undergrove', hue=moss?'#418f84':'#655ea3';
@@ -93,25 +97,53 @@
         else ink(x,y,j%4?'#7298ad':'#bbf5eb');
       }
     } else {
-      const line=sea?33:55, lightX=['forest','jungle','mountain','academy'].includes(scene)?179:82;
+      const line=sea?33:55, center=sea?162:['forest','jungle','mountain','academy'].includes(scene)?179:82;
+      const lightX=center+(rose?-15:gold?18:0);
+      const light=.5-.5*Math.cos(lunar*Math.PI*2),beam=(night?light:1)*(1-over*.92);
+      function glints(y0,rows){
+        if(beam<.11||over>=.52)return;
+        // 波光落在日月下方，越近越碎。单独取随机数以免影响后面的岛岸和树。
+        const glint=rng(seed+693),tone=night?'#d6edff':rose||gold?'#ffeaa6':'#ffffe2';
+        for(let y=0;y<rows;y++){
+          const a=1-y/rows;
+          for(let i=0;i<3;i++){
+            c.globalAlpha=beam*(.22+.54*glint())*(.32+.68*a);
+            const x=lightX+(glint()-.5)*(10+1.38*y);
+            ink(x,y0+y,tone,1+glint()*(1+5*a));
+          }
+        }
+        c.globalAlpha=1;
+      }
       fade(0,line+6,zen,horizon); ink(0,line+6,horizon,w,h);
       if(night && over<.55) for(let j=0;j<88;j++){
         const x=R()*w,y=R()*line;
         ink(x,y,j%4?'#a6c8f5':'#fff8c7');
         if(!(j%14)){ink(x-1,y,'#c8daf2',3);ink(x,y-1,'#c8daf2',1,3);ink(x,y,'#ffffdf');}
       }
-      if(night && polar) for(let k=0;k<3;k++){
+      if(night && polar && over<.53) for(let k=0;k<3;k++){
         for(let x=0;x<w;x++){
           const y=29+k*7+8*Math.sin(x*.054+k*.8)+4*Math.sin(x*.12),b=10+5*Math.cos(x*.13);
-          for(let j=0;j<b;j+=2){c.globalAlpha=.45*(1-j/b)*(.69+R()*.31);ink(x,y-j,['#66d7af','#73cfd0','#b299f1'][k],1,2);}
+          for(let j=0;j<b;j+=2){c.globalAlpha=(.45-.76*over)*(1-j/b)*(.69+R()*.31);ink(x,y-j,['#66d7af','#73cfd0','#b299f1'][k],1,2);}
         } c.globalAlpha=1;
       }
       if(over<.52) {
         const sx=lightX,sy=sea?20:gold||rose?36:24,r=night?e.holiday?.id==='midautumn'?10:7:8;
-        for(let j=5;j>=1;j--){c.globalAlpha=night?.048:.099;spot(sx,sy,r+j*3,r+j*3,night?'#aaaaff':'#fff598');}
+        for(let j=5;j>=1;j--){c.globalAlpha=night?.048*light:.099;spot(sx,sy,r+j*3,r+j*3,night?'#aaaaff':'#fff598');}
         c.globalAlpha=1;
-        spot(sx,sy,r,r,night?'#faf0be':'#fff7b9');spot(sx,sy-1,r-1,r-1,night?'#fffadb':'#fffddb');
-        if(night){spot(sx-3,sy+2,1.6,1,'#f1e5be');spot(sx+2,sy-3,1,1,'#f2e5c7');ink(sx+4,sy+1,'#efddb5');}
+        if(night){
+          // 像素月相只在月龄跨档时重画。中秋仍然保留大满月。
+          const sign=lunar>.5?-1:1,earth=mix(zen,horizon,.23);
+          for(let j=-r;j<=r;j++){
+            const span=Math.floor(Math.sqrt(r*r-j*j));
+            for(let i=-span;i<=span;i++){
+              const exposed=light>.007&&i*sign>=Math.round((1-2*light)*span);
+              const maria=(i+3)**2+(j-2)**2<3||(i-2)**2+(j+3)**2<2||i===4&&j===1;
+              ink(sx+i,sy+j,exposed?(maria?'#f1e5be':i*i+j*j>(r-1)**2?'#faf0be':'#fffadb'):earth);
+            }
+          }
+        }else{
+          spot(sx,sy,r,r,'#fff7b9');spot(sx,sy-1,r-1,r-1,'#fffddb');
+        }
       }
       function puff(x,y,a){
         const bulbs=[];for(let i=0;i<7;i++)bulbs.push([x+(i/6-.5)*a,y,a*(.092+R()*.105),1.5+a*(.055+R()*.146)*Math.sin(i*Math.PI/6)]);
@@ -122,14 +154,18 @@
         ink(x-a*.87,y+2,high,a*.19);ink(x+a*.55,y+5,soft,a*.18);
       }
       for(let j=0;j<(night?3:5)+Math.round(over*4);j++){
+        R=rng(seed+79+397*j);
         const x=(j*79+seed)%w,y=(sea?24:30)+R()*(sea?4:19),r=(sea?16:22)+R()*22;
         if(Math.abs(x-lightX)>r*.8 || over>.3) puff(x,y,r);
       }
       if(!sea) for(let j=0;j<29;j++){const x=R()*w,y=45+R()*10;ink(x,y,mix(high,horizon,.38),2+R()*13);}
+      // 云量、星子和极光消耗的随机数彼此不同。远山、岸线和岛上的树用自己固定的次序。
+      R=rng(seed+937);
       if(sea){
         // 横向剖开的海面。左侧背风沙洲是实在的岸，只允许点到露出的水平面。
         fade(33,55,color('#65d1cf'),color('#1d9eb0'));
         for(let j=0;j<130;j++)ink(R()*256,33+R()*22,color(j%2?'#a6f4dc':'#51c9c3'),.7+R()*7);
+        glints(33,20);
         for(let x=16;x<=112;x++){
           const end=cay(x);
           if(end<33)continue;
@@ -142,12 +178,12 @@
         for(let x=0;x<w;x++){
           const y=shelf(x);
           for(let j=y;j<h;j+=3)ink(x,j,mix(night?'#2e8096':'#48b8c3',night?'#172648':'#1b4369',(j-55)/73),1,3);
-          ink(x,y,'#96efe4');ink(x,y+1,'#59d6d4');if(R()<.36)ink(x,y-1,'#ecfff2',3);
+          ink(x,y,color('#96efe4'));ink(x,y+1,color('#59d6d4'));if(R()<.36)ink(x,y-1,color('#ecfff2'),3);
         }
         for(let j=0;j<24;j++) {
           const x=R()*w, width=1+R()*7;
           for(let y=0;y<71;y+=2) {
-            c.globalAlpha=(1-y/71)*.086;
+            c.globalAlpha=(1-y/71)*.086*(.23+.77*beam);
             ink(x-y*.47,56+y,'#dcffed',width+y*.076,2);
           }
         } c.globalAlpha=1;
@@ -192,8 +228,9 @@
           fade(71,170,color(polar?'#9fcfd9':'#77cbd4'),color(polar?'#478dae':'#449cba'));
           for(let j=0;j<123;j++){
             const x=R()*w,y=72+R()*49;
-            ink(x,y,color(Math.abs(x-lightX)<21?'#faf6c3':'#accece'),1+R()*11);
+            ink(x,y,color(beam>.4&&Math.abs(x-lightX)<21?'#faf6c3':'#accece'),1+R()*11);
           }
+          glints(71,24);
           for(let j=0;j<5;j++){
             const x=(7+83*j)%w,y=75+11*(j%3);
             for(let k=-17;k<17;k++){

@@ -55,7 +55,7 @@
     else if (h > s - 0.9) phase = 'dusk';
     const light = U.clamp(Math.min((h - (r - 0.8)) / 1.6, ((s + 0.9) - h) / 1.8), 0, 1);
     const name = h < 5 ? '深夜' : h < 8 ? '清晨' : h < 11 ? '上午' : h < 13 ? '中午' : h < 17 ? '下午' : h < 19.5 ? '傍晚' : h < 23 ? '晚上' : '深夜';
-    return { phase, light, name, hour: h };
+    return { phase, light, name, hour: h, rise: r, set: s };
   }
 
   // ---------- 天气 ----------

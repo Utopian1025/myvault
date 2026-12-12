@@ -556,11 +556,9 @@
   function lightOpts() {
     const ph=phase(),fx=wfx(),fall={rain:fx.rain||0,flakes:fx.snow||0};
     const dim=Math.min(1,(fx.cloud||0)*.5+(fall.rain?.35:0)+(fall.flakes?.25:0)+(fx.dark||0));
-    let sun = [1.02, 0.96, 0.86], sky = [0.58, 0.63, 0.74], gnd = [0.5, 0.47, 0.4], lit = 0, dir = [-0.55, 0.42, 0.72], top = [0.38, 0.62, 0.88], bot = [0.8, 0.9, 0.97]; /* 天空之城 / 原神的白天：很蓝很透的天、暖暖的太阳，阴影是带蓝的而不是灰的 */
-    if (ph === 'night') { sun = [.35,.43,.61]; sky = [.275,.366,.51]; gnd = [.185,.205,.275]; lit = 1; dir = [0.4, 0.5, 0.7]; top = [0.04, 0.08, 0.24]; bot = [0.12, 0.2, 0.42]; }
-    else if (ph === 'dusk') { sun = [1.08, 0.6, 0.32]; sky = [0.48, 0.42, 0.62]; gnd = [0.36, 0.26, 0.3]; lit = 0.8; dir = [-0.8, 0.5, 0.36]; top = [0.3, 0.32, 0.64]; bot = [1.0, 0.66, 0.42]; }
-    else if (ph === 'dawn') { sun = [1.04, 0.8, 0.66]; sky = [0.52, 0.54, 0.74]; gnd = [0.38, 0.32, 0.34]; lit = 0.3; dir = [0.2, 0.75, 0.42]; top = [0.42, 0.6, 0.9]; bot = [1.0, 0.8, 0.7]; }
-    if (dim > 0) { sun = sun.map((x) => x * (1 - 0.7 * dim)); sky = sky.map((x, i) => x * (1 - 0.25 * dim) + [0.5, 0.52, 0.58][i] * 0.2 * dim); top = top.map((x, i) => x + ([0.55, 0.58, 0.64][i] - x) * dim * 0.8); bot = bot.map((x, i) => x + ([0.66, 0.68, 0.72][i] - x) * dim * 0.8); lit = Math.max(lit, dim * 0.6); }
+    let {sun,sky,gnd,lit,dir,top,bot,solar}=PP.HORIZON?.lighting?.(env(),fx,dim,season(),destId())||
+      {sun:[1.02,.96,.86],sky:[.58,.63,.74],gnd:[.5,.47,.4],lit:ph==='night'?1:0,dir:[-.55,.42,.72],
+        top:[.38,.62,.88],bot:[.8,.9,.97],solar:{day:ph==='night'?0:ph==='day'?1:.5}};
     if (cut != null) { sky = sky.map((x, i) => x * 0.85 + [0.12, 0.1, 0.06][i]); if (ph === 'night') { sun = [0.42, 0.36, 0.3]; sky = [0.36, 0.3, 0.28]; } }
     const id=destId(), b=PP.HORIZON?.profile(id), cave=b?.rock;
     let horizon=null;
@@ -569,7 +567,7 @@
       const tint=air.map(v=>1+(v-1)*.41);
       const until=PP.ECO?.st()?.rainbow || 0;
       const rainbow=cave ? 0 : U.clamp((until-Date.now())/300000,0,1);
-      horizon={id,info:PP.HORIZON.prepare(id),phase:ph,tint,overcast:dim,rainbow};
+      horizon={id,info:PP.HORIZON.prepare(id),phase:ph,tint,overcast:dim,rainbow,solar};
       if(!cave) {
         top=top.map((v,i)=>v*air[i]);
         bot=bot.map((v,i)=>v*tint[i]);
@@ -590,7 +588,7 @@
       lit=.94;
     }
     // 睡眠只通过 autoLight 调节卧室，不能改变岛外的月光或其他房间。
-    return { horizon, cave, sun: dir, sunCol: sun, sky, gnd, lit, skyTop: top, skyBot: bot, rain:fall.rain,flakes:fall.flakes,immersed:!!fp?.under,wind: cave?.07:Math.min(1, (fx.wind || 0) + (fx.storm ? 0.5 : 0)), inside: false, time: performance.now() / 1000, center: [28, 26, cut == null ? 10 : Z[cut] + 4], radius: 125, rlights: rlights(), bulbs: sceneBulbs(lit),wideLights:!!id };
+    return { horizon, cave, sun: dir, sunCol: sun, sky, gnd, lit, skyTop: top, skyBot: bot, rain:fall.rain,flakes:fall.flakes,immersed:!!fp?.under,wind: cave?.07:Math.min(1, (fx.wind || 0) + (fx.storm ? 0.5 : 0)), inside: false, time: performance.now() / 1000, center: [28, 26, cut == null ? 10 : Z[cut] + 4], radius: 125, rlights: rlights(), bulbs: sceneBulbs(lit),wideLights:!!id,day:solar.day };
   }
   const hidden = (p) => ((fp || (+shot().islePitch || 45) < 0) ? !p.held : false) || cut != null && p.ip && !p.held && (p.ip.lv > cut || (focus && RM[focus] && (p.ip.lv !== RM[focus].lv || !F.inRoom(RM[focus], p.ip.u, p.ip.v, -0.8))));
   function petCuts() {
@@ -802,12 +800,11 @@
     const x0 = L.vx0, y0 = L.vy0, w = L.vw, h = L.vh, lo = lightOpts(), ph = phase(), ngt = ph === 'night', c3 = (a) => `rgb(${a.map((v) => Math.round(v * 255)).join(',')})`, t = now / 1000, K = Math.min(w, h) / 500;
     const g = ctx.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, c3(lo.skyTop)); g.addColorStop(0.62, c3(lo.skyBot)); g.addColorStop(1, c3(lo.skyBot.map((v) => v * 0.92))); ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
     const painted=PP.HORIZON?.paint(ctx,x0,y0,w,h,lo,cam().yaw);
-    if(lo.cave)return;
+    if(lo.cave||painted)return;
     if (ngt) { for (let i = 0; i < 120; i++) { const tw = 0.5 + 0.5 * Math.sin(t * 1.3 + i); ctx.globalAlpha = (0.3 + hs2(i, 3) * 0.7) * tw; ctx.fillStyle = '#fff8e8'; const r = (hs2(i, 4) < 0.1 ? 1.6 : 0.9) * K; ctx.fillRect(x0 + hs2(i, 1) * w, y0 + hs2(i, 2) * h * 0.6, r * 2, r * 2); }
       ctx.globalAlpha = 1; const mx = x0 + w * 0.82, my = y0 + h * 0.16, mr = 16 * K, mg = ctx.createRadialGradient(mx, my, mr, mx, my, mr * 5); mg.addColorStop(0, 'rgba(230,236,255,.35)'); mg.addColorStop(1, 'rgba(230,236,255,0)'); ctx.fillStyle = mg; ctx.fillRect(mx - mr * 5, my - mr * 5, mr * 10, mr * 10); ctx.fillStyle = '#f4f2e8'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill(); ctx.fillStyle = c3(lo.skyTop); ctx.beginPath(); ctx.arc(mx + mr * 0.45, my - mr * 0.2, mr * 0.85, 0, 6.283); ctx.fill(); }
     else if(!lo.rain && !wfx().storm && !wfx().snow) { const sx = x0 + w * 0.85, sy = y0 + h * (ph === 'dusk' || ph === 'dawn' ? 0.42 : 0.12), sr = h * 0.5, sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr); sg.addColorStop(0, 'rgba(255,250,228,.95)'); sg.addColorStop(0.06, 'rgba(255,240,200,.7)'); sg.addColorStop(0.3, 'rgba(255,230,190,.16)'); sg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = sg; ctx.fillRect(x0, y0, w, h);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 5; i++) { const a = 2.2 + i * 0.12 + Math.sin(t * 0.1 + i) * 0.02, len = h * 1.6, wd = h * (0.03 + hs2(i, 7) * 0.05); ctx.fillStyle = `rgba(255,240,200,${0.05 + hs2(i, 8) * 0.04})`; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a - 0.02) * len, sy + Math.sin(a - 0.02) * len); ctx.lineTo(sx + Math.cos(a + 0.02) * len + wd, sy + Math.sin(a + 0.02) * len); ctx.closePath(); ctx.fill(); } ctx.restore(); }
-    if(painted)return;
     skyline(ctx,x0,y0+h*.68,w,h,lo,u=>u*1.85+t*.00065);
     const mist=ctx.createLinearGradient(0,y0+h*.69,0,y0+h);
     mist.addColorStop(0,'rgba('+lo.skyBot.map(v=>Math.round(v*255)).join(',')+',0)');
@@ -3582,7 +3579,7 @@
       const dist = q[2] / 2.83, R2 = U.clamp(S0 * 0.9 / (dist + 4), 6, S0 * 0.22) * pw, al = (under ? .067+.412*U.clamp((dist-2)/7,0,1) : 0.18 + 0.5 * nightK) * pw; const gr = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], R2);
       gr.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${Math.min(0.9, al)})`); gr.addColorStop(0.25, `rgba(${col[0]},${col[1]},${col[2]},${al * 0.35})`); gr.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`); ctx.fillStyle = gr; ctx.fillRect(q[0] - R2, q[1] - R2, R2 * 2, R2 * 2); }
     // 逆光、天空与阴影使用相同太阳方向；遮挡检测按世界坐标步进。
-    if (nightK < 0.5 && !fp.under && !lo.rain && !wfx().storm && !wfx().snow) { const az = Math.atan2(lo.sun[1],lo.sun[0]), el = Math.atan2(lo.sun[2],Math.hypot(lo.sun[0],lo.sun[1])), dx = Math.cos(az) * Math.cos(el), dy = Math.sin(az) * Math.cos(el), dz = Math.sin(el) / 1.155 * 2.83, q = P(cam.eye[0] + dx * 4000, cam.eye[1] + dy * 4000, cam.eye[2] + dz * 4000);
+    if (!lo.horizon?.info?.loaded && nightK < 0.5 && !fp.under && !lo.rain && !wfx().storm && !wfx().snow) { const az = Math.atan2(lo.sun[1],lo.sun[0]), el = Math.atan2(lo.sun[2],Math.hypot(lo.sun[0],lo.sun[1])), dx = Math.cos(az) * Math.cos(el), dy = Math.sin(az) * Math.cos(el), dz = Math.sin(el) / 1.155 * 2.83, q = P(cam.eye[0] + dx * 4000, cam.eye[1] + dy * 4000, cam.eye[2] + dz * 4000);
       if (q && q[0] > x0 - w * 0.3 && q[0] < x0 + w * 1.3 && q[1] > y0 - h * 0.3 && q[1] < y0 + h * 1.3) { let clear = true; if (V) for (let d = 1.5; d < 60; d += 0.5) if (vAt(V, cam.eye[0] + dx * d, cam.eye[1] + dy * d, cam.eye[2] + dz * d)) { clear = false; break; }
         fp._sunK = (fp._sunK || 0) + ((clear ? 1 : 0) - (fp._sunK || 0)) * 0.15; const k = fp._sunK * (1 - Math.min(1, Math.hypot(q[0] - (x0 + w / 2), q[1] - (y0 + h / 2)) / (w * 0.75)));
         if (k > 0.02) { const R3 = S0 * 0.5, g2 = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], R3); g2.addColorStop(0, `rgba(255,250,230,${0.85 * k})`); g2.addColorStop(0.12, `rgba(255,236,190,${0.4 * k})`); g2.addColorStop(1, 'rgba(255,230,180,0)'); ctx.fillStyle = g2; ctx.fillRect(q[0] - R3, q[1] - R3, R3 * 2, R3 * 2);
@@ -4815,7 +4812,7 @@
         !!bigMap||fpMenu||document.hidden||!!G.uiDrag||!!fp.picnic);
     }else fp._pace=null;
     // 新远景按相机射线从三维空间中取样。延迟解码或资源不可用时保持已有天空。
-    if (!lo.horizon?.info.loaded){
+    if (!lo.horizon?.info?.loaded){
     const sg = ctx.createLinearGradient(0, y0, 0, y0 + h); sg.addColorStop(0, c3(lo.skyTop || [0.48, 0.72, 0.91])); sg.addColorStop(1, c3(lo.skyBot || [0.81, 0.92, 0.98])); ctx.fillStyle = sg; ctx.fillRect(x0, y0, w, h);
     if(!lo.cave && !fp.under)try { drawBelow(ctx, x0, y0, w, h, now, lo); } catch (e) {}
     if(!lo.cave && !fp.under)try { const E0 = PP.ECO && PP.ECO.st(); if (E0 && E0.rainbow > Date.now()) { /* 雨后的彩虹：挂在东边的天上，走着转身才看得到 */ const cm = fpCam(), d = Math.atan2(Math.sin(0.4 - cm.yaw), Math.cos(0.4 - cm.yaw)), cxr = x0 + w / 2 + d / (cm.fov * 0.9) * w, hy = y0 + h * 0.5 + cm.pitch * h * 0.9, R = h * 0.75, k = Math.min(1, (E0.rainbow - Date.now()) / 300000);
