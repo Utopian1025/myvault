@@ -288,8 +288,8 @@
     } else if(m==4){ // 草地用大块柔和色差衬托真正的花草，远处不铺一层亮噪点
       vec2 q=vW.xy;
       float tuft=ns(q*0.86), meadow=ns(q*0.19+tuft*0.32);
-      float patch=smoothstep(0.22,0.78,meadow*0.74+tuft*0.26);
-      c*=mix(vec3(.74,.87,.98),vec3(1.17,1.11,.84),patch);
+      float meadowMix=smoothstep(0.22,0.78,meadow*0.74+tuft*0.26);
+      c*=mix(vec3(.74,.87,.98),vec3(1.17,1.11,.84),meadowMix);
       // 近景的笔触顺风倾斜，缩小时淡出，避免在远景闪动。
       vec2 brush=vec2(q.x*4.3-q.y*1.45,q.y*2.7+tuft);
       float fade=1.0-smoothstep(.22,.92,length(fwidth(brush)));

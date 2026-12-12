@@ -451,12 +451,80 @@
   // ---------- 画 ----------
   // ---------- 俯视时的天空和远方（一整幅画：渐变的天、太阳光束或星月、远远在下面的田野、三层慢慢飘的积云） ----------
   const hs2 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
-  function animeCloud(ctx, cx, cy, R, seed, night, al) {
-    const base = night ? 'rgba(64,72,112,' : 'rgba(168,190,232,', body = night ? 'rgba(118,128,168,' : 'rgba(255,255,255,', hl = night ? 'rgba(150,160,200,' : 'rgba(255,253,244,', n = 6 + Math.floor(hs2(seed, 1) * 5), P = [];
-    for (let k = 0; k < n; k++) { const t = k / (n - 1), up = Math.sin(t * Math.PI) * R * (0.7 + hs2(k, seed) * 0.6), rr = R * (0.42 + Math.sin(t * Math.PI) * 0.45 + hs2(seed, k) * 0.15); P.push([cx + (t - 0.5) * R * 3.4, cy - up * 0.6, rr]); }
-    ctx.fillStyle = base + al + ')'; for (const [x, y, r] of P) { ctx.beginPath(); ctx.arc(x, y + r * 0.2, r, 0, 6.283); ctx.fill(); } ctx.fillRect(cx - R * 1.95, cy, R * 3.9, R * 0.3);
-    ctx.fillStyle = body + al + ')'; for (const [x, y, r] of P) { ctx.beginPath(); ctx.arc(x, y, r * 0.9, 0, 6.283); ctx.fill(); }
-    ctx.fillStyle = hl + al * 0.95 + ')'; for (const [x, y, r] of P) { ctx.beginPath(); ctx.arc(x - r * 0.15, y - r * 0.25, r * 0.58, 0, 6.283); ctx.fill(); }
+  // One atlas per light condition, shared by both cameras. Build lobes only on a cache miss.
+  const cloudBank=new Map();
+  function animeCloud(ctx,cx,cy,R,seed,night,al){
+    if(R<1 || cx+R*2.7<0)return;
+    const fx=wfx(), ph=phase(), wet=!!(fx.rain||fx.storm||fx.snow||fx.cloud>.65);
+    const shape=Math.abs(Math.round(seed))%9,key=ph+'|'+wet+'|'+shape;
+    let cloud=cloudBank.get(key);
+    if(!cloud){
+      const tones=night ? ['#a3bee1','#7389b7','#46588e','#293e70'] :
+        wet ? ['#e5e9ec','#cbd5dd','#98acc3','#788eac'] :
+        ph==='dusk'?['#fff3b4','#ffca95','#df9d99','#887ca6'] :
+        ph==='dawn'?['#fff8e5','#ffe6cf','#e6bfc9','#a49ec7'] :
+        ['#fffdf1','#fafcff','#d3e7fc','#9cbde1'];
+      cloud=document.createElement('canvas');cloud.width=480;cloud.height=212;
+      const b=cloud.getContext('2d'), rand=i=>hs2(shape+1,i+10), peak=.31+rand(0)*.39;
+      const lobe=(x,y,rx,ry,color)=>{
+        b.fillStyle=color;b.beginPath();b.ellipse(x,y,rx,ry,-.055,0,Math.PI*2);b.fill();
+      };
+      const cloudLight=b.createLinearGradient(0,47,0,181);
+      tones.forEach((col,i)=>cloudLight.addColorStop([0,.42,.8,1][i],col));
+      lobe(240,157,198,21,cloudLight);
+      for(let i=0;i<14;i++){
+        const u=i/13,rise=Math.exp(-Math.pow((u-peak)*3.8,2)),r=14+rand(31+i)*13+rise*34;
+        const x=62+u*349,y=150-rise*(37+rand(i)*20)-rand(i+17)*7;
+        lobe(x,y,r*1.38,r,cloudLight);
+        lobe(x+r*.54,y-r*.49,r*.57,r*.49,cloudLight);
+      }
+      b.globalCompositeOperation='source-atop';
+      for(let i=0;i<22;i++){
+        const x=48+rand(100+i)*386,y=138+rand(140+i)*38;
+        b.globalAlpha=.16+rand(170+i)*.24;lobe(x,y,22+rand(50+i)*58,6+rand(70+i)*14,tones[3]);
+      }
+      b.globalCompositeOperation='source-over';b.globalAlpha=.62;
+      for(let i=0;i<6;i++)lobe(60+rand(89+i)*360,174+rand(200+i)*23,15+rand(230+i)*34,1+rand(250+i)*3,tones[2]);
+      if(cloudBank.size>=18)cloudBank.delete(cloudBank.keys().next().value);
+      cloudBank.set(key,cloud);
+    }
+    ctx.save();ctx.imageSmoothingEnabled=true;ctx.globalAlpha*=al;
+    ctx.drawImage(cloud,cx-R*2.4,cy-R*1.55,R*4.8,R*2.12);ctx.restore();
+  }
+  function skyline(ctx,x,y,w,h,lo,angleAt){
+    if(y<-h*.3 || y>ctx.canvas.height+h*.42)return;
+    const fog=lo.skyBot.map(v=>Math.round(255*v)), ph=phase();
+    const tones=ph==='night'?[[40,52,91],[25,43,78],[16,36,62]]:
+      ph==='dawn'||ph==='dusk'?[[154,135,176],[110,105,152],[71,83,118]]:
+      [[126,165,205],[85,141,174],[49,115,135]];
+    ctx.save();
+    for(let layer=0;layer<3;layer++){
+      const a0=layer*2.8, height=h*(.19-.041*layer),bottom=y+h*(.077+.028*layer),points=[];
+      for(let i=0;i<=180;i++){
+        const u=i/180,a=angleAt(u);
+        const fold=(k,p)=>1-Math.abs(Math.sin(k*a+p));
+        const crest=.16+.54*fold(3+layer,a0)+.28*fold(7+layer,2*a0)+.1*fold(19,a0)+.05*fold(47,a0*3)+.024*fold(103,2*a0);
+        points.push([x+u*w,y+h*layer*.026-height*crest]);
+      }
+      const g=ctx.createLinearGradient(0,y-height,0,bottom);
+      const color=k=>'rgb('+tones[layer].map((v,i)=>Math.round(v+(fog[i]-v)*k)).join(',')+')';
+      g.addColorStop(0,color(.09));g.addColorStop(.68,color(.48));g.addColorStop(1,color(1));
+      ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x,bottom);
+      for(const p of points)ctx.lineTo(...p);ctx.lineTo(x+w,bottom);ctx.fill();
+      ctx.save();ctx.clip();ctx.fillStyle=ph==='night'?'#9ab8ff12':'#fff6d937';ctx.beginPath();
+      for(let i=1;i<points.length-1;i++){
+        const [px,py]=points[i];
+        if(points[i-1][1]<py||points[i+1][1]<py)continue;
+        let j=i+1;
+        ctx.moveTo(px,py);
+        while(j<points.length&&points[j][1]>=points[j-1][1])ctx.lineTo(...points[j++]);
+        const drop=points[j-1][1]-py;
+        ctx.lineTo(px+drop*.36,py+drop*.68);ctx.lineTo(px-drop*.2,py+drop);
+        ctx.lineTo(px+drop*.11,py+drop*.36);ctx.closePath();
+      }
+      ctx.fill();ctx.restore();
+    }
+    ctx.restore();
   }
   function drawIsoSky(ctx, now) {
     ctx.save(); ctx.beginPath(); ctx.rect(L.vx0, L.vy0, L.vw, L.vh); ctx.clip(); try { drawIsoSky0(ctx, now); } finally { ctx.restore(); }
@@ -466,12 +534,13 @@
     const g = ctx.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, c3(lo.skyTop)); g.addColorStop(0.62, c3(lo.skyBot)); g.addColorStop(1, c3(lo.skyBot.map((v) => v * 0.92))); ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
     if (ngt) { for (let i = 0; i < 120; i++) { const tw = 0.5 + 0.5 * Math.sin(t * 1.3 + i); ctx.globalAlpha = (0.3 + hs2(i, 3) * 0.7) * tw; ctx.fillStyle = '#fff8e8'; const r = (hs2(i, 4) < 0.1 ? 1.6 : 0.9) * K; ctx.fillRect(x0 + hs2(i, 1) * w, y0 + hs2(i, 2) * h * 0.6, r * 2, r * 2); }
       ctx.globalAlpha = 1; const mx = x0 + w * 0.82, my = y0 + h * 0.16, mr = 16 * K, mg = ctx.createRadialGradient(mx, my, mr, mx, my, mr * 5); mg.addColorStop(0, 'rgba(230,236,255,.35)'); mg.addColorStop(1, 'rgba(230,236,255,0)'); ctx.fillStyle = mg; ctx.fillRect(mx - mr * 5, my - mr * 5, mr * 10, mr * 10); ctx.fillStyle = '#f4f2e8'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill(); ctx.fillStyle = c3(lo.skyTop); ctx.beginPath(); ctx.arc(mx + mr * 0.45, my - mr * 0.2, mr * 0.85, 0, 6.283); ctx.fill(); }
-    else { const sx = x0 + w * 0.85, sy = y0 + h * (ph === 'dusk' || ph === 'dawn' ? 0.42 : 0.12), sr = h * 0.5, sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr); sg.addColorStop(0, 'rgba(255,250,228,.95)'); sg.addColorStop(0.06, 'rgba(255,240,200,.7)'); sg.addColorStop(0.3, 'rgba(255,230,190,.16)'); sg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = sg; ctx.fillRect(x0, y0, w, h);
+    else if(!lo.rain && !wfx().storm && !wfx().snow) { const sx = x0 + w * 0.85, sy = y0 + h * (ph === 'dusk' || ph === 'dawn' ? 0.42 : 0.12), sr = h * 0.5, sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr); sg.addColorStop(0, 'rgba(255,250,228,.95)'); sg.addColorStop(0.06, 'rgba(255,240,200,.7)'); sg.addColorStop(0.3, 'rgba(255,230,190,.16)'); sg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = sg; ctx.fillRect(x0, y0, w, h);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 5; i++) { const a = 2.2 + i * 0.12 + Math.sin(t * 0.1 + i) * 0.02, len = h * 1.6, wd = h * (0.03 + hs2(i, 7) * 0.05); ctx.fillStyle = `rgba(255,240,200,${0.05 + hs2(i, 8) * 0.04})`; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a - 0.02) * len, sy + Math.sin(a - 0.02) * len); ctx.lineTo(sx + Math.cos(a + 0.02) * len + wd, sy + Math.sin(a + 0.02) * len); ctx.closePath(); ctx.fill(); } ctx.restore(); }
-    // 远远在下面的田野：一条一条往后退，被雾盖住一大半
-    const gy = y0 + h * 0.74, pal = BIOME[underScene()] || BIOME_DEF; for (let r = 0; r < 7; r++) { const yy = gy + r * r * h * 0.006 + r * h * 0.02, hh = h * (0.012 + r * 0.008), off = t * (0.05 + r * 0.035), base = Math.floor(off), shift = off - base; /* 一块块田慢慢往后退，每块田颜色固定跟着走（以前每隔几秒全部换一次颜色，还跑得飞快，看着一直闪） */
-      for (let k = -1; k < 14; k++) { const xx = x0 + ((k + shift) / 12) * w, col = pal[2 + Math.floor(hs2(k - base + r * 31, r * 7) * 3)] || pal[0]; ctx.globalAlpha = 0.25 + r * 0.08; ctx.fillStyle = col; ctx.fillRect(xx, yy, w / 12 - 2, hh); } }
-    ctx.globalAlpha = 1; const fogG = ctx.createLinearGradient(0, gy - h * 0.06, 0, y0 + h); fogG.addColorStop(0, c3(lo.skyBot)); fogG.addColorStop(0.35, `rgba(${lo.skyBot.map((v) => Math.round(v * 255)).join(',')},.55)`); fogG.addColorStop(1, `rgba(${lo.skyBot.map((v) => Math.round(v * 255)).join(',')},.15)`); ctx.fillStyle = fogG; ctx.fillRect(x0, gy - h * 0.06, w, y0 + h - gy + h * 0.06);
+    skyline(ctx,x0,y0+h*.68,w,h,lo,u=>u*1.85+t*.00065);
+    const mist=ctx.createLinearGradient(0,y0+h*.69,0,y0+h);
+    mist.addColorStop(0,'rgba('+lo.skyBot.map(v=>Math.round(v*255)).join(',')+',0)');
+    mist.addColorStop(.48,c3(lo.skyBot));mist.addColorStop(1,c3(lo.skyTop));
+    ctx.fillStyle=mist;ctx.fillRect(x0,y0+h*.69,w,h*.31);
     // 三层积云：远处小而淡、慢；浮岛背后大一点；最下面一片云海
     for (const [ly, cnt, sz, sp, al] of [[0.28, 5, 0.07, 3, 0.55], [0.5, 4, 0.11, 6, 0.8], [0.86, 7, 0.13, 10, 0.92]]) for (let i = 0; i < cnt; i++) { const R = h * sz * (0.8 + hs2(i, ly * 10) * 0.5), span = w + R * 8, xx = x0 - R * 4 + ((hs2(i, ly * 7) * span + t * sp * K) % span), yy = y0 + h * ly + (hs2(i, ly * 3) - 0.5) * h * 0.08; animeCloud(ctx, xx, yy, R, i * 13 + ly * 100, ngt, al * (ngt ? 0.38 : 1)); }
   }
@@ -2166,27 +2235,21 @@
     const hs = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
     // 0) 太阳 / 月亮和星星：方向固定在天上，跟着视线转
     const far = (az, el) => P(cam.eye[0] + Math.cos(az) * Math.cos(el) * 4000, cam.eye[1] + Math.sin(az) * Math.cos(el) * 4000, cam.eye[2] + Math.sin(el) * 4000 / 1.155 * 2.83);
-    if (nightK < 0.5) { const s0 = far(0.9, 0.42); if (s0) { const R = h * 0.32, g = ctx.createRadialGradient(s0[0], s0[1], 0, s0[0], s0[1], R); g.addColorStop(0, 'rgba(255,250,225,0.95)'); g.addColorStop(0.08, 'rgba(255,240,190,0.75)'); g.addColorStop(0.35, 'rgba(255,230,180,0.18)'); g.addColorStop(1, 'rgba(255,230,180,0)'); ctx.fillStyle = g; ctx.fillRect(s0[0] - R, s0[1] - R, R * 2, R * 2); } }
+    if (nightK < 0.5) { const s0 = !lo.rain && !wfx().storm && !wfx().snow && far(Math.atan2(lo.sun[1],lo.sun[0]),Math.atan2(lo.sun[2],Math.hypot(lo.sun[0],lo.sun[1]))); if (s0) { const R = h * 0.32, g = ctx.createRadialGradient(s0[0], s0[1], 0, s0[0], s0[1], R); g.addColorStop(0, 'rgba(255,250,225,0.95)'); g.addColorStop(0.08, 'rgba(255,240,190,0.75)'); g.addColorStop(0.35, 'rgba(255,230,180,0.18)'); g.addColorStop(1, 'rgba(255,230,180,0)'); ctx.fillStyle = g; ctx.fillRect(s0[0] - R, s0[1] - R, R * 2, R * 2); } }
     else { for (let i = 0; i < 90; i++) { const st = far(hs(i, 1) * 6.283, 0.08 + hs(i, 2) * 1.2); if (!st || st[1] > horizon) continue; ctx.globalAlpha = (0.35 + hs(i, 3) * 0.65) * nightK * (0.75 + 0.25 * Math.sin(now / 900 + i)); ctx.fillStyle = '#fff8e8'; const r = (hs(i, 4) < 0.15 ? 1.6 : 0.9) * K; ctx.fillRect(st[0] - r, st[1] - r, r * 2, r * 2); }
       const mo = far(2.4, 0.5); if (mo) { ctx.globalAlpha = 0.9 * nightK; const R = 10 * K, g = ctx.createRadialGradient(mo[0], mo[1], R * 0.6, mo[0], mo[1], R * 4); g.addColorStop(0, 'rgba(240,240,255,0.35)'); g.addColorStop(1, 'rgba(240,240,255,0)'); ctx.fillStyle = g; ctx.fillRect(mo[0] - R * 4, mo[1] - R * 4, R * 8, R * 8); ctx.fillStyle = '#f4f2e8'; ctx.beginPath(); ctx.arc(mo[0], mo[1], R, 0, 6.283); ctx.fill(); ctx.fillStyle = 'rgba(200,200,215,0.5)'; ctx.beginPath(); ctx.arc(mo[0] - R * 0.3, mo[1] - R * 0.2, R * 0.25, 0, 6.283); ctx.arc(mo[0] + R * 0.35, mo[1] + R * 0.3, R * 0.18, 0, 6.283); ctx.fill(); }
       ctx.globalAlpha = 1; }
-    // 0.5) 远处一圈大积云（二次元那种）：底部偏蓝紫的阴影、中间雪白、顶上被太阳照亮的一道亮边；离得很远，跟着视线转
-    { const CL = 14; for (let i = 0; i < CL; i++) { const az = hs(i, 91) * 6.283 + now / 1000 * 0.004, el = 0.05 + hs(i, 92) * 0.16, c0 = far(az, el); if (!c0 || c0[1] < y0 - h * 0.3 || c0[1] > y0 + h * 1.2) continue;
-        const R = h * (0.09 + hs(i, 93) * 0.1), night = nightK > 0.5, base = night ? [70, 80, 120] : [170, 192, 234], body = night ? [120, 130, 170] : [255, 255, 255], hl = night ? [150, 160, 200] : [255, 253, 244];
-        const n2 = 7 + Math.floor(hs(i, 94) * 5); ctx.globalAlpha = night ? 0.55 : 0.92;
-        for (let k = 0; k < n2; k++) { const ox = (k / (n2 - 1) - 0.5) * R * 3.2, up = Math.sin((k / (n2 - 1)) * Math.PI) * R * (0.8 + hs(k, i) * 0.6), rr = R * (0.45 + Math.sin((k / (n2 - 1)) * Math.PI) * 0.45 + hs(i, k) * 0.15), cx = c0[0] + ox, cy = c0[1] - up * 0.6;
-          ctx.fillStyle = `rgb(${base.join(',')})`; ctx.beginPath(); ctx.arc(cx, cy + rr * 0.18, rr, 0, 6.283); ctx.fill(); }
-        for (let k = 0; k < n2; k++) { const ox = (k / (n2 - 1) - 0.5) * R * 3.2, up = Math.sin((k / (n2 - 1)) * Math.PI) * R * (0.8 + hs(k, i) * 0.6), rr = R * (0.45 + Math.sin((k / (n2 - 1)) * Math.PI) * 0.45 + hs(i, k) * 0.15), cx = c0[0] + ox, cy = c0[1] - up * 0.6;
-          ctx.fillStyle = `rgb(${body.join(',')})`; ctx.beginPath(); ctx.arc(cx, cy, rr * 0.92, 0, 6.283); ctx.fill(); ctx.fillStyle = `rgb(${hl.join(',')})`; ctx.beginPath(); ctx.arc(cx - rr * 0.12, cy - rr * 0.22, rr * 0.62, 0, 6.283); ctx.fill(); }
-        ctx.fillStyle = `rgb(${base.join(',')})`; ctx.beginPath(); ctx.ellipse(c0[0], c0[1] + R * 0.12, R * 1.75, R * 0.2, 0, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; } } // 云底：压扁的椭圆（原来是一块方条，看着像天上贴了一条长方形）
+    for(let i=0;i<26;i++){
+      const upper=i<9, az=i*2.39996+now*(upper?.000002:.000004);
+      const c=far(az,(upper?.31:.055)+hs(i,92)*(upper?.22:.15));
+      if(!c || c[1]<y0-h*.26 || c[1]>y0+h*1.2)continue;
+      const r=h*(upper?.034:.055)*(1+hs(i,93)*1.5);
+      animeCloud(ctx,c[0],c[1],r,i,nightK>.5,upper?.55:.89);
+    }
     // 1) 地面底色：地平线那儿雾蒙蒙的，越往下越清楚
     if (horizon < y0 + h) { const g = ctx.createLinearGradient(0, Math.max(y0, horizon), 0, y0 + h); g.addColorStop(0, fog); g.addColorStop(0.18, mixF(pal[0], 0.5)); g.addColorStop(1, pal[1]); ctx.fillStyle = g; ctx.fillRect(x0, Math.max(y0, horizon), w, y0 + h - Math.max(y0, horizon)); }
-    // 2) 远山：三层，越远越淡越蓝；高的山尖上有雪
-    const snowy = sc === 'snow' || sc === 'antarctic', sandy = sc === 'desert' || sc === 'savanna', mcol = snowy ? '#c8d4e0' : sandy ? '#b89868' : sc === 'jungle' ? '#3f6a4a' : '#5f7a6a';
-    for (let L2 = 0; L2 < 3; L2++) { const amp = (10 + L2 * 7) * K, base = horizon + 1 + L2 * 2 * K, top = [], seed = L2 * 3.7;
-      for (let px = 0; px <= w + 6; px += 5) { const a = cam.yaw + Math.atan((px / w * 2 - 1) * (w / h) / f), r1 = 1 - Math.abs(Math.sin(a * (2.3 + L2) + seed)), r2 = 1 - Math.abs(Math.sin(a * (5.9 + L2 * 1.7) + seed * 2.1)), n = r1 * r1 * 0.65 + r2 * r2 * 0.35 + Math.sin(a * 17 + seed) * 0.04; top.push([x0 + px, base - amp * (0.25 + n), n]); }
-      ctx.fillStyle = mixF(mcol, 0.72 - L2 * 0.2); ctx.beginPath(); ctx.moveTo(x0, base + 2); for (const [x, y] of top) ctx.lineTo(x, y); ctx.lineTo(x0 + w + 6, base + 2); ctx.closePath(); ctx.fill();
-      if (L2 < 2 && !sandy) { ctx.fillStyle = mixF('#f4f8fc', 0.35 - L2 * 0.1); for (let i = 0; i + 1 < top.length; i++) { const [xa, ya, na] = top[i], [xb, yb, nb] = top[i + 1]; if (na < 0.72 && nb < 0.72) continue; const ca = Math.max(0, na - 0.72) * amp * 1.6, cb = Math.max(0, nb - 0.72) * amp * 1.6; ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xb, yb); ctx.lineTo(xb, yb + cb); ctx.lineTo(xa, ya + ca); ctx.closePath(); ctx.fill(); } } }
+    const snowy=sc==='snow'||sc==='antarctic',sandy=sc==='desert'||sc==='savanna';
+    skyline(ctx,x0,horizon,w,h,lo,u=>cam.yaw+Math.atan((u*2-1)*(w/h)/f));
     // 3) 地面：田（一垄一垄）、林子（一团团树冠）、草地、湖、村子（小房子），远的被雾吃掉；浮岛在飞，地面慢慢往后退
     const GZ = Z[0] - 400, T = 90, drift = (now / 1000) * 1.2, tiles = [];
     const cu = Math.floor(cam.eye[0] / T), cv = Math.floor((cam.eye[1] + drift) / T), water = sc === 'desert' ? '#6aa8b8' : '#4a8ab8';
@@ -2209,18 +2272,23 @@
     // 一条弯弯的河从远处流过来
     if (!sandy || sc === 'savanna') { ctx.strokeStyle = mixF(water, 0.25); ctx.lineCap = 'round'; let prev = null; for (let k = -24; k <= 24; k++) { const v = Math.round((cam.eye[1] + drift) / 40) * 40 + k * 40 - drift, u = CEN[0] + 260 + Math.sin((v + drift) / 330) * 160 + Math.sin((v + drift) / 97) * 30, p0 = P(u, v, GZ + 0.5); if (p0 && prev) { ctx.globalAlpha = Math.max(0.1, 1 - p0[2] / 2600); ctx.lineWidth = Math.max(1, (16 / p0[2]) * f * (h / 2) * 2.83); ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p0[0], p0[1]); ctx.stroke(); } prev = p0; } ctx.globalAlpha = 1; ctx.lineCap = 'butt'; }
     // 地平线上一层薄雾
-    if (horizon > y0 - 40 && horizon < y0 + h + 40) { const g = ctx.createLinearGradient(0, horizon - 24 * K, 0, horizon + 30 * K); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.45, `rgba(${fogA.join(',')},0.55)`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x0, horizon - 24 * K, w, 54 * K); }
+    if (horizon > y0 - h*.5 && horizon < y0 + h*1.1) {
+      const mist=ctx.createLinearGradient(0,horizon-h*.04,0,horizon+h*.46);
+      for(const [at,amount] of [[0,0],[.23,.45],[.35,1],[.48,.88],[.72,.28],[1,0]])
+        mist.addColorStop(at,'rgba('+fogA.join(',')+','+amount+')');
+      ctx.fillStyle=mist;ctx.fillRect(x0,horizon-h*.04,w,h*.5);
+    }
     // 4) 云：一团团的，上面亮下面带一点灰蓝的影子；有的在脚下、有的在头顶，跟着风慢慢飘
     const clouds = [];
     for (let i = 0; i < 30; i++) { const r1 = hs(i, 11), r2 = hs(i, 12), r3 = hs(i, 13);
       const ang = r1 * 6.283, dist = 90 + r2 * 300, u = CEN[0] + Math.cos(ang) * dist, v = CEN[1] + Math.sin(ang) * dist + ((now / 1000) * 2 + i * 37) % 600 - 300, z = Z[0] - 140 + r3 * 280;
       const pp = P(u, v, z); if (pp) clouds.push([pp, 0.8 + r2 * 1.4, i]); }
     clouds.sort((A, B) => B[0][2] - A[0][2]);
-    const lit = nightK > 0.5 ? [150, 160, 185] : [255, 255, 255], shd = nightK > 0.5 ? [95, 105, 135] : [200, 212, 230];
-    for (const [pp, sz, i] of clouds) { const R = Math.min(w, (sz * 1800) / pp[2] * K); if (R < 2) continue; const al = Math.max(0.25, Math.min(0.9, 1.25 - pp[2] / 1500));
-      for (let k = 0; k < 7; k++) { const ox = (hs(i, k) - 0.5) * R * 1.9, oy = -Math.abs(hs(k, i) - 0.5) * R * 0.45 - (k === 3 ? R * 0.2 : 0), rr = R * (0.35 + hs(i + 9, k) * 0.3), cx = pp[0] + ox, cy = pp[1] + oy;
-        const g = ctx.createRadialGradient(cx - rr * 0.2, cy - rr * 0.35, rr * 0.1, cx, cy, rr); g.addColorStop(0, `rgba(${lit.join(',')},${al})`); g.addColorStop(0.7, `rgba(${lit.map((x, j) => Math.round((x + shd[j]) / 2)).join(',')},${al * 0.95})`); g.addColorStop(1, `rgba(${shd.join(',')},0)`);
-        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy, rr * 1.25, rr * 0.8, 0, 0, 6.283); ctx.fill(); } }
+    for(const [pp,sz,i] of clouds){
+      const R=Math.min(h*.18,(sz*1480)/pp[2]*K);
+      if(R<2||pp[1]<y0-R||pp[1]>y0+h+2*R)continue;
+      animeCloud(ctx,pp[0],pp[1],R,i,nightK>.5,Math.max(.23,Math.min(.85,1.25-pp[2]/1500)));
+    }
     // 5) 偶尔一小群鸟飞过
     if (nightK < 0.5) { const tt = (now / 1000) % 40; if (tt < 16) { ctx.strokeStyle = 'rgba(40,40,60,0.6)'; ctx.lineWidth = Math.max(1, K); for (let k = 0; k < 5; k++) { const b0 = P(CEN[0] - 160 + tt * 18 + k * 5, CEN[1] + 120 + (k % 2) * 6 + k * 3, Z[2] + 20 + Math.sin(tt * 2 + k) * 2); if (!b0) continue; const s2 = Math.max(2, 300 / b0[2]) * K, fl = Math.sin(now / 120 + k * 1.3) * 0.6; ctx.beginPath(); ctx.moveTo(b0[0] - s2, b0[1] - s2 * fl); ctx.quadraticCurveTo(b0[0] - s2 * 0.4, b0[1] - s2 * 0.5, b0[0], b0[1]); ctx.quadraticCurveTo(b0[0] + s2 * 0.4, b0[1] - s2 * 0.5, b0[0] + s2, b0[1] - s2 * fl); ctx.stroke(); } } }
     ctx.globalAlpha = 1;

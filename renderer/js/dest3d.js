@@ -130,7 +130,12 @@
         return { q, n: nn.map((n) => n / len), c: shade(color, 0.94 + Math.max(0, Math.cos(t)) * 0.08) };
       };
       const tri = (a2, b2, c2) => m.triN(a2.q, b2.q, c2.q, a2.n, b2.n, c2.n, a2.c, b2.c, c2.c, M.leaf);
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 12; j++) { const a2 = point(i, j), b2 = point(i + 1, j), c2 = point(i + 1, j + 1), d2 = point(i, j + 1); if (i < 5) tri(a2, b2, c2); if (i > 0) tri(a2, c2, d2); }
+      const rings=Array.from({length:7},(_,i)=>Array.from({length:12},(_,j)=>point(i,j)));
+      for(let i=0;i<6;i++)for(let j=0;j<12;j++){
+        const next=(j+1)%12,a2=rings[i][j],c2=rings[i+1][next];
+        if(i<5)tri(a2,rings[i+1][j],c2);
+        if(i>0)tri(a2,c2,rings[i][next]);
+      }
       const nf0 = m.nFn;
       m.nFn = (q) => { const n = [(q[0] - x) / (rr * rr * 2.83), (q[1] - y) / (rr * rr * 2.83), (q[2] - zz) / (hh * hh * 1.155) + 0.08], l = Math.hypot(...n) || 1; return n.map((c) => c / l); };
       const leaves = r > 1.5 ? 22 : 8;
@@ -256,7 +261,7 @@
     else if (k === 'jars') { m.box(u - 3, v - 2.5, z, u + 3, v + 2.5, z + 0.2, '#8a6a46', M.plank); for (const [x, y] of [[-2.7, -2.2], [2.7, -2.2], [-2.7, 2.2], [2.7, 2.2]]) m.box(u + x - 0.15, v + y - 0.15, z, u + x + 0.15, v + y + 0.15, z + 4.5, W2, M.plank); m.gable(u - 3.4, v - 2.9, u + 3.4, v + 2.9, z + 4.5, 1.8, 'u', '#a89050', M.plank, 0.3); for (let i = 0; i < 7; i++) { const x = u - 2.2 + (i % 4) * 1.4, y = v - 1 + Math.floor(i / 4) * 1.8; m.cyl(x, y, z + 0.2, z + 1.4, 0.5, 0.6, ['#8a5a3a', '#a86a44', '#7a4a30'][i % 3], M.stone, 12); m.cyl(x, y, z + 1.4, z + 1.6, 0.35, 0.35, '#5a3a28', M.stone, 10); } }
     else if (k === 'strips') { for (let i = 0; i < 6; i++) { const y = v - 4 + i * 1.5; m.box(u - 5, y - 0.6, z, u + 5, y + 0.6, z + 0.25, '#6a4a30', M.soil); for (let j = 0; j < 8; j++) { const x = u - 4.4 + j * 1.25; if (i % 3 === 0) canopy(m, x, y, z + 0.6, 0.45, 0.4, ['#5a9a44', '#6aa850'], 10, i * 9 + j, 0.4); else if (i % 3 === 1) { m.cyl(x, y, z + 0.25, z + 2.2, 0.05, 0.05, '#8aa04a', M.leaf, 4); m.cyl(x, y, z + 1.4, z + 2.0, 0.12, 0.1, '#e8c040', M.flat, 6); } else m.ball(x, y, z + 0.5, 0.35, 0.3, '#8ac060', M.leaf, 4, 8); } } m.box(u + 5.4, v - 0.1, z, u + 5.6, v + 0.1, z + 2.5, W2, M.plank); m.box(u + 5.2, v - 0.9, z + 1.8, u + 5.8, v + 0.9, z + 2.6, '#c89a5a', M.plank); }
     else if (k === 'cistern') { m.cyl(u, v, z, z + 2.4, 3.4, 3.6, S, M.stone, 28, false); m.cyl(u, v, z + 2.0, z + 2.1, 3.3, 3.3, '#5a8ab0', M.water, 24); m.cyl(u, v, z + 2.4, z + 2.7, 3.7, 3.7, '#a89c86', M.stone, 28, false); for (let i = 0; i < 3; i++) { const a = i * 2.1; m.box(u + Math.cos(a) * 3.8 - 0.1, v + Math.sin(a) * 3.8 - 0.1, z, u + Math.cos(a) * 3.8 + 0.1, v + Math.sin(a) * 3.8 + 0.1, z + 5, W2, M.plank); } m.cyl(u, v, z + 5, z + 5.3, 4.6, 0.5, '#c8a858', M.cloth, 16); }
-    else if (k === 'pots') { for (let i = 0; i < 4; i++) { const x = u - 3 + i * 2; m.box(x - 0.9, v - 0.7, z, x + 0.9, v + 0.7, z + 0.9, '#9a7a52', M.plank); for (let j = 0; j < 3; j++) m.cyl(x - 0.6 + j * 0.6, v, z + 0.9, z + 1.6, 0.28, 0.2, ['#c8703a', '#d8945a', '#a85a30'][j], M.stone, 10); } m.quad([u - 4.5, v - 2, z + 3.5], [u + 4.5, v - 2, z + 3.5], [u + 4.5, v + 2, z + 3.1], [u - 4.5, v + 2, z + 3.1], '#d8604a', M.cloth); for (const x of [u - 4.5, u + 4.5]) for (const y of [v - 2, v + 2]) m.box(x - 0.08, y - 0.08, z, x + 0.08, y + 0.08, z + 3.5, W2, M.plank); for (let i = 0; i < 5; i++) m.cyl(u - 4 + i * 2, v + 4, z, z + 0.12, 0.06, 0.06, '#8a7050', M.plank, 6); }
+    else if (k === 'pots') { for (let i = 0; i < 4; i++) { const x = u - 3 + i * 2; m.box(x - 0.9, v - 0.7, z, x + 0.9, v + 0.7, z + 0.9, '#9a7a52', M.plank); for (let j = 0; j < 3; j++) m.cyl(x - 0.6 + j * 0.6, v, z + 0.9, z + 1.6, 0.28, 0.2, ['#c8703a', '#d8945a', '#a85a30'][j], M.stone, 10); } for (let i = 0; i < 5; i++) m.cyl(u - 4 + i * 2, v + 4, z, z + 0.12, 0.06, 0.06, '#8a7050', M.plank, 6); }
     else if (k === 'barn') { m.box(u - 4, v - 3, z, u + 4, v + 3, z + 6, '#a8443a', M.plank); m.gable(u - 4.4, v - 3.4, u + 4.4, v + 3.4, z + 6, 3, 'u', '#5a4a40', M.tile, 0.3, '#a8443a', M.plank); m.box(u - 1.4, v + 3, z, u + 1.4, v + 3.1, z + 4.4, '#e8e0d0', M.plank); m.box(u - 6.5, v - 1.6, z, u - 4.5, v + 1.6, z + 1.2, '#5a4030', M.plank); m.box(u - 6.3, v - 1.4, z + 0.2, u - 4.7, v + 1.4, z + 1.25, '#3a2e22', M.soil); for (let i = 0; i < 3; i++) m.ball(u + 5.5, v - 2 + i * 1.5, z + 0.8, 0.9, 0.8, '#e8c868', M.plank, 5, 10); }
     else if (k === 'hatch') {
       for (let i = 0; i < 3; i++) {
@@ -347,8 +352,58 @@
   function landmarkDetails(m, id, o) {
     const x = LMK.u, y = LMK.v, z = hAt(id, x, y), wood = '#93795b', pale = '#d6c9ae';
     m.pk(PK.lmk);
+    // 露天工坊后场的晾晒棚，避开正门和本地动物的活动带。
+    const dye={meadow:'#a77542',lake:'#368781',sea:'#4d819b',beach:'#cc8159',undergrove:'#726288',cave:'#946856',desert:'#b65240'};
+    if(dye[id]){
+      const yy=y+(id==='desert'?0:-3.4),w=id==='desert'?4.5:3.9,hh=id==='desert'?4.5:6.2;
+      for(const side of [-1,1]){
+        const xx=x+side*w;
+        for(const end of [-1,1]){
+          const v=yy+end*1.8;
+          m.cyl(xx,v,hAt(id,xx,v)-.12,z+hh+.24,.13,.095,'#76533d',M.plank,7);
+          m.ball(xx,v,z+hh+.31,.14,.2,'#c59653',M.metal,3,7);
+          m.stem([xx,v,z+hh-1.2],[xx-side*.87,v,z+hh],.06,.06,wood,M.plank,5);
+        }
+        m.stem([xx,yy-1.8,z+hh],[xx,yy+1.8,z+hh],.09,.09,wood,M.plank,6);
+      }
+      for(let i=0;i<11;i++){
+        const left=x-w+2*w*i/11,right=left+2*w/11,tint=i%2?dye[id]:'#f0dcb0';
+        const top=(u,v)=>[u,yy+1.8*v,z+hh+.95*(1-v*v)-.33*Math.sin((u-x+w)*Math.PI/(2*w))];
+        for(let j=-3;j<3;j++){
+          const a=j/3,b=(j+1)/3;
+          m.quad(top(left,a),top(right,a),top(right,b),top(left,b),tint,M.cloth);
+        }
+        const a=top(left,1),b=top(right,1),c=[right,b[1],b[2]-.42],d=[left,a[1],a[2]-.42];
+        m.quad(a,b,c,d,tint,M.cloth);m.tri(d,c,[(left+right)/2,a[1],d[2]-.19],tint,M.cloth);
+      }
+    }
+    if(id==='snow'||id==='antarctic'){
+      for(let i=0;i<9;i++){
+        const a=i*Math.PI/9,b=(i+1)*Math.PI/9;
+        const p=(t,r)=>[x+Math.cos(t)*r,y+2.5,z+.85+Math.sin(t)*r*2];
+        m.quad(p(a,.74),p(a,1.03),p(b,1.03),p(b,.74),i%2?'#b4d2e2':'#c9e2ee',M.snow);
+        m.tri([x,y+2.48,z+.85],p(a,.74),p(b,.74),'#5d7c96',M.flat);
+      }
+      m.box(x-.74,y+2.47,z,x+.74,y+2.83,z+.85,'#5d7c96',M.flat);
+      const u=x+3.5,v=y+1.8;
+      m.cyl(u,v,z,z+7,.065,.045,wood,M.plank,7);
+      m.tri([u,v,z+6.8],[u+1.85,v+.18,z+6.15],[u,v,z+5.35],'#d36e43',M.cloth);
+    }
     if (id === 'forest' || id === 'farm') {
       const barn = id === 'farm', w = barn ? 4 : 3, d = barn ? 3 : 2.4, roof = barn ? 6 : 5;
+      const stride=barn?3.4:2.8,rise=barn?3:2.6;
+      for(const side of [-1,1]){
+        for(let k=0;k<7;k++){
+          const v=y+side*(k+1)*(stride+.3)/7,zz=z+roof+rise-(k+1)*(stride+.3)/7*rise/stride;
+          m.stem([x-w-.72,v,zz],[x+w+.72,v,zz],.062,.062,barn?'#745a4e':'#806041',M.plank,5);
+        }
+        for(const xx of [x-w-.68,x+w+.68])m.stem([xx,y,z+roof+rise],[xx,y+side*(stride+.3),z+roof-.3],.13,.13,'#60463a',M.plank,6);
+        const u=x+side*(barn?1.41:.69),v=y+d+.19;
+        m.box(u-.09,v-.06,z,u+.09,v+.08,z+(barn?4.6:3.7),barn?pale:wood,M.plank);
+        if(barn)m.stem([x+side*1.28,v,z+.22],[x-side*1.28,v,z+4.23],.095,.095,'#975947',M.plank,5);
+      }
+      m.box(x-1.56,y+d+.07,z+(barn?4.44:3.48),x+1.56,y+d+.35,z+(barn?4.64:3.68),wood,M.plank);
+      m.ball(x+.35,y+d+.14,z+1.9,.078,.13,'#e3b366',M.metal,4,7);
       for (const sg of [-1, 1]) {
         m.box(x + sg * (w - 0.12) - 0.1, y - d - 0.08, z, x + sg * (w - 0.12) + 0.1, y + d + 0.08, z + roof, barn ? pale : '#695a47', M.plank);
         const wx = x + sg * (w - 1.1), wy = y + d + 0.06;
@@ -569,19 +624,115 @@
     return out;
   }
   /* ---------- 整块地 ---------- */
+  // 石板按地面三角形实际高度铺设；两侧的碎石、草尖和落叶不占据行走空间。
+  function trailGarden(m,id,o,h) {
+    const coast=['sea','beach'].includes(id), sand=coast||id==='desert', mineral=id==='cave'||id==='undergrove';
+    const stones=o.snowy?['#adc8d8','#c2d9e6','#d8e5ea']:sand?['#c69e77','#e4c696','#d5b589']:
+      mineral?['#78787a','#958d91','#a19d97']:['#ada18c','#c6b59b','#b7aea0'];
+    const floor=(x,y)=>{
+      const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v;
+      return (1-Math.max(a,b))*h(u,v)+Math.min(a,b)*h(u+1,v+1)+Math.abs(a-b)*(a>b?h(u+1,v):h(u,v+1));
+    };
+    const slab=(x,y,rx,ry,angle,seed,col)=>{
+      const p=[],q=[],cs=Math.cos(angle),sn=Math.sin(angle);
+      for(let i=0;i<7;i++){
+        const a=i*.8976+.16*H(seed,i),s=.84+.18*H(seed,i+8),u=rx*Math.cos(a)*s,v=ry*Math.sin(a)*s;
+        const xx=x+u*cs-v*sn,yy=y+v*cs+u*sn,z=floor(xx,yy);
+        p.push([xx,yy,z+.055]);q.push([xx+u*cs*.09-v*sn*.09,yy+v*cs*.09+u*sn*.09,z-.018]);
+      }
+      const edge=shade(col,.78),c=[x,y,floor(x,y)+.069];
+      for(let i=0;i<7;i++){
+        const j=(i+1)%7;
+        m.tri(c,p[i],p[j],col,M.stone);m.quad(p[i],q[i],q[j],p[j],edge,M.stone);
+      }
+    };
+    for(let j=1;j<TRAIL.length;j++){
+      const a=TRAIL[j-1],b=TRAIL[j],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),n=Math.ceil(len/.76),angle=Math.atan2(dy,dx);
+      for(let i=0;i<n;i++){
+        const seed=i+j*110,t=(i+.45)/n;
+        for(let k=-1;k<=1;k++){
+          const w=k*.64+.13*(H(seed,k)-.5),l=k*.1,x=a[0]+dx*t+(l*dx-w*dy)/len,y=a[1]+dy*t+(l*dy+w*dx)/len;
+          if(k&&H(seed,k+15)<.19)continue;
+          slab(x,y,.29+.1*H(seed,k+11),.28+.08*H(seed,k+24),angle+.32*H(seed,k),seed+k,stones[(seed+k)%3]);
+        }
+      }
+    }
+    const grass=o.dry?['#bd9754','#dbba68','#afb05b']:mineral?['#568373','#779876','#b5bc75']:
+      o.season==='autumn'?['#969550','#bca55a','#d29850']:['#598549','#87a958','#abc762'];
+    if(!o.snowy&&id!=='cave'){
+      // 高树下方的灌丛收在路径转折及工坊边界，给动物留出可辨识的轮廓。
+      for(const [cx,cy] of [[13,31],[16,27],[23,24],[12,38],[32,39],[38,32],[35,22],[26,19]]){
+        for(let k=0;k<3;k++){
+          const u=cx+(k-1)*1.08,v=cy+H(cx,k)*.9,z=h(u,v);
+          if(z<(B[id].wl??-99)+.4||!inside(u,v,2,id))continue;
+          const r=(k===1?1.26:.84)*(sand?.62:1),ht=r*(id==='jungle'?1.55:1.14);
+          canopy(m,u,v,z+ht*.38,r,ht,[mix(grass[k],'#375f46',sand?.24:.4)],8,cx*31+k);
+          if(sand||o.dry)continue;
+          for(let j=0;j<4;j++){
+            const a=H(j+k,cx)*6.28;
+            m.ball(u+Math.cos(a)*r*.72,v+Math.sin(a)*r*.72,z+ht*1.28,.084,.11,o.season==='autumn'?'#c5704d':'#f8d7c2',M.flat,3,5);
+          }
+        }
+      }
+    }
+    for(let i=0;i<510;i++){
+      const x=12+H(i,711)*25,y=21+H(i,712)*24,d=trailAt(x,y).d;
+      if(d<1.1||Math.hypot(x-30,y-28)<5.5||!inside(x,y,1,id)||h(x,y)<(B[id].wl??-99)+.22)continue;
+      if(d>2.8&&vn(x*.48,y*.48,51)<.44)continue;
+      const color=grass[i%3],size=.32+H(i,710)*.52;
+      if(o.snowy||sand||i%6===0){
+        for(let k=0;k<3;k++){
+          const u=x+H(i,k+6)*.55,v=y+H(i,k+12)*.56,r=.026+H(i,k+19)*.084;
+          const z=floor(u,v)+.027;
+          m.tri([u-r,v,z],[u+r,v-r*.4,z],[u,v+r*.9,z+.03],stones[(i+k)%3],M.stone);
+        }
+        if(o.snowy||sand&&i%4)continue;
+      }
+      const sw=m.sway;m.sway=.23;
+      for(let j=0;j<8;j++){
+        const a=j*2.4+i,cs=Math.cos(a),sn=Math.sin(a),u=x+cs*.31,v=y+sn*.31,z=floor(u,v)-.04;
+        const tip=[u+cs*.21,v+sn*.21,z+size*(.5+H(i,j+74)*.7)];
+        const p=[u-sn*.05,v+cs*.05,z],q=[u+sn*.05,v-cs*.05,z];
+        m.tri(p,q,tip,j%3?color:grass[(i+1)%3],M.grass);
+        m.tri(q,p,tip,color,M.grass);
+      }
+      m.sway=sw;
+    }
+  }
   function build(id, o = {}) {
     const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
     if (!B[id]) id = 'forest';
     const b = B[id], m = new Mesh(), STEP = 1.0, temperate = ['forest', 'meadow', 'farm', 'lake', 'mountain', 'academy'].includes(id);
     const snowy = !!b.snowy || !!(o.snow && temperate), leaf = (o.season === 'autumn' && temperate && !snowy) ? ['#b99364', '#bd8262', '#c7ad72', '#929775'] : ['#729266', '#89a576', '#a1b789', '#68895f'];
     const oo = { season: temperate ? o.season : 'summer', snow: snowy, leaf, snowy, dry: id === 'savanna' || id === 'desert' };
-    const h = (u, v) => hAt(id, u, v), col = (u, v, z) => {
+    const samples=new Map(), surfaces=new Map();
+    const h = (u, v) => {
+      if(!Number.isInteger(u)||!Number.isInteger(v))return hAt(id,u,v);
+      const key=u*128+v;
+      if(!samples.has(key))samples.set(key,hAt(id,u,v));
+      return samples.get(key);
+    }, col = (u, v, z) => {
       if (snowy || (b.snowAbove && z > b.snowAbove)) return mix('#dde7ed', '#f2f5f4', vn(u * 0.16, v * 0.16, 77));
       if (b.snowAbove && z > b.snowAbove - 3) return '#9a9a8d';
       // 大块渐变的草色和泥土，避免每格一种颜色的棋盘。
-      const c = mix(b.top[0], b.top[2], vn(u * 0.12, v * 0.12, 63));
-      return mix(c, '#aea994', b.dark ? 0.08 : 0.2);
+      const values=vn(u*.19,v*.19,63)*.66+vn(u*.51,v*.51,77)*.34;
+      const c=mix(b.top[1],b.top[2],values),arid=['beach','sea','desert'].includes(id);
+      const sunlit=arid?'#f4d79c':oo.dry?'#eac075':oo.season==='autumn'?'#eab968':'#bed379';
+      const low=arid?'#b99472':oo.dry?'#a6844d':b.dark?'#34493f':'#476e4e';
+      return mix(c,mix(low,sunlit,sm(values)),.52);
     };
+    function surface(p){
+      const [x,y,z]=p,key=x*128+y,integer=Number.isInteger(x)&&Number.isInteger(y);
+      if(integer&&surfaces.has(key))return surfaces.get(key);
+      const dx=(h(x+.15,y)-h(x-.15,y))/.3,dy=(h(x,y+.15)-h(x,y-.15))/.3;
+      const n=[-dx*1.155/2.83,-dy*1.155/2.83,1],len=Math.hypot(...n);
+      const distance=Math.min(trailAt(x,y).d,Math.hypot(x-LMK.u,y-LMK.v)-4.3);
+      const blend=1-sm(Math.max(0,Math.min(1,(distance-.56+vn(x*.7,y*.7,9)*.53)/1.65)));
+      const road=mix(b.soil,'#e0c496',.38+.34*vn(x*.57,y*.57,38));
+      const vertex={normal:n.map(v=>v/len),color:mix(col(x,y,z),road,blend)};
+      if(integer)surfaces.set(key,vertex);
+      return vertex;
+    }
     // 地面：一格一格（四个角的高度各不相同，起伏是连续的），边上一圈往下收成岩石的根
     for (let u = C0[0] - RAD - 4; u < C0[0] + RAD + 4; u += STEP) for (let v = C0[1] - RAD - 4; v < C0[1] + RAD + 4; v += STEP) { const cu = u + STEP / 2, cv = v + STEP / 2; if (!inside(cu, cv, -STEP)) continue;
       const z00 = h(u, v), z10 = h(u + STEP, v), z11 = h(u + STEP, v + STEP), z01 = h(u, v + STEP), zc = (z00 + z10 + z11 + z01) / 4, slope = Math.max(Math.abs(z00 - z11), Math.abs(z10 - z01));
@@ -591,13 +742,9 @@
       const points = edgeClip([[u, v, z00], [u + STEP, v, z10], [u + STEP, v + STEP, z11], [u, v + STEP, z01]], h, inside);
       for (let j = 1; j + 1 < points.length; j++) {
         const verts=[points[0],points[j],points[j+1]];
-        const colors=verts.map(p=>{
-          if(snowy || shore || slope>1.4)return c;
-          const distance=Math.min(trailAt(p[0],p[1]).d,Math.hypot(p[0]-LMK.u,p[1]-LMK.v)-4.5);
-          const blend=1-sm(Math.max(0,Math.min(1,(distance-.65)/1.4)));
-          return mix(col(p[0],p[1],p[2]),mix(b.soil,'#d6c6a6',.65),blend);
-        });
-        const normals=verts.map(p=>{const dx=(h(p[0]+.15,p[1])-h(p[0]-.15,p[1]))/.3,dy=(h(p[0],p[1]+.15)-h(p[0],p[1]-.15))/.3;const n=[-dx*1.155/2.83,-dy*1.155/2.83,1],len=Math.hypot(...n);return n.map(v=>v/len);});
+        const samples=verts.map(surface);
+        const colors=samples.map(s=>snowy||shore||slope>1.4?c:s.color);
+        const normals=samples.map(s=>s.normal);
         m.triN(...verts,...normals,...colors,mt);
       }
       if (b.wl != null && Math.min(z00, z10, z11, z01) < b.wl && (!b.wet || b.wet(cu, cv))) {
@@ -614,19 +761,19 @@
       } } // 岩根边上垂下来的草藤
     // 门 + 一条小路
     const gz = h(GATE.u, GATE.v - 1.5); doorFrame(m, GATE.u, GATE.v, gz, PK.gate);
-    for (let j = 1; j < TRAIL.length; j++) {
-      const a = TRAIL[j - 1], bb = TRAIL[j], n = Math.ceil(Math.hypot(bb[0] - a[0], bb[1] - a[1]) / 1.1);
-      for (let i = 0; i < n; i++) { const t = i / n, x = a[0] + (bb[0] - a[0]) * t + (H(i, j) - 0.5) * 0.35, y = a[1] + (bb[1] - a[1]) * t; m.blob(x, y, h(x, y) + 0.035, 0.46, 0.055, snowy ? '#cad7df' : '#bdb7a5', M.stone, i + j * 30, 3, 6); }
-    }
+    trailGarden(m,id,oo,h);
     for (const [x, y] of [[20.4, 40], [26.8, 37.4], [33.2, 35.6]]) {
       const z = h(x, y); m.box(x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 3.8, '#897762', M.plank);
-      m.box(x - 0.26, y - 0.26, z + 3.25, x + 0.26, y + 0.26, z + 4.1, '#c2ae82', M.metal);
-      m.box(x - 0.2, y - 0.27, z + 3.4, x + 0.2, y + 0.27, z + 3.95, '#ead9ab', M.glow);
-      m.cyl(x, y, z + 4.1, z + 4.5, 0.42, 0.06, '#7f8d80', M.metal, 6);
+      m.cyl(x,y,z+3.18,z+3.36,.21,.35,'#755543',M.metal,8);
+      m.cyl(x,y,z+3.36,z+4.05,.25,.31,'#ffdb91',M.glow,8);
+      m.cyl(x,y,z+4.05,z+4.18,.46,.36,'#845a39',M.metal,8);
+      m.cyl(x, y, z + 4.17, z + 4.55, 0.37, 0.06, '#4a796f', M.metal, 8);
       m.cyl(x,y,z-.08,z+.4,.29,.18,'#8b8377',M.stone,8);
       for(const zz of [2.98,3.23,4.05])m.cyl(x,y,z+zz,z+zz+.09,.23,.24,'#73604a',M.metal,8);
-      for(const dx of [-.21,.21])for(const dy of [-.26,.26])
-        m.cyl(x+dx,y+dy,z+3.36,z+4.04,.025,.025,'#735a43',M.metal,5);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,c=Math.cos(a),s=Math.sin(a);
+        m.stem([x+c*.25,y+s*.25,z+3.35],[x+c*.32,y+s*.32,z+4.06],.023,.026,'#735a43',M.metal,5);
+      }
       m.ball(x,y,z+4.53,.072,.12,'#c29451',M.metal,3,6);
     }
     // 地标
