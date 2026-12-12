@@ -783,7 +783,20 @@
   // 窗框（没有玻璃了，鱼从窗洞里进进出出）+ 两扇百叶；x 是墙的外皮，朝 +u
   function winFrame(m, x, v, z, w, h, shut) { m.box(x - 0.02, v - w / 2 - 0.12, z - 0.14, x + 0.16, v + w / 2 + 0.12, z, '#d8ceb8', M.stone); m.box(x - 0.02, v - w / 2 - 0.12, z + h, x + 0.12, v + w / 2 + 0.12, z + h + 0.12, TIM, M.plank);
     for (const sd of [-1, 1]) m.box(x - 0.02, v + sd * (w / 2 + 0.06) - 0.06, z, x + 0.1, v + sd * (w / 2 + 0.06) + 0.06, z + h, TIM, M.plank);
-    if (shut) for (const sd of [-1, 1]) { const y0 = v + sd * (w / 2 + 0.12); m.quad([x + 0.1, y0, z], [x + 0.1 + w * 0.3, y0 + sd * w * 0.38, z], [x + 0.1 + w * 0.3, y0 + sd * w * 0.38, z + h], [x + 0.1, y0, z + h], shut, M.plank); } }
+    if (shut) for (const sd of [-1, 1]) {
+      const y=v+sd*(w/2+.12);
+      const p=(f,t,d=0)=>[x+.1+w*.3*f+.79*d,y+sd*(w*.38*f-.615*d),z+t*h];
+      m.quad(p(0,0),p(1,0),p(1,1),p(0,1),shut,M.plank);
+      m.quad(p(1,0),p(1,1),p(1,1,-.037),p(1,0,-.037),tint(shut,.66),M.plank);
+      for(const t of [.158,.817]){
+        m.quad(p(0,t,.007),p(.78,t,.007),p(.78,t+.072,.007),p(0,t+.072,.007),iron,M.metal);
+        m.tri(p(.748,t,.008),p(.91,t+.036,.008),p(.748,t+.072,.008),copper,M.metal);
+      }
+      for(const t of [.281,.396,.511,.626]){
+        m.quad(p(.11,t,.011),p(.89,t,.011),p(.89,t+.078,.003),p(.11,t+.078,.003),tint(shut,1.12),M.plank);
+      }
+    }
+  }
   const metal = '#756344', copper = '#a68351', jade = '#57887f', bone = '#dfceb1', iron = '#465453';
   const lights = [];
   // 以门面局部横向、海拔、进深布置，平墙和弧墙都能沿着实际通行口架拱。
@@ -947,11 +960,35 @@
         mound(m,bx+.34,by+.55,zf+.487,.248,.417,.171,'#cec2a1',M.cloth,sd,8);
         for(const d of [.62,1.697,1.816])m.quad([bx+d,by+.047,zf+.504],[bx+d+.049,by+.047,zf+.504],
           [bx+d+.049,by+1.043,zf+.504],[bx+d,by+1.043,zf+.504],'#e5c997',M.cloth);
-        patina(m,[bx+1.258,by+.7,zf+.5],.377,.139,sd+3);
+        for(const x of [bx+.012,bx+1.97])for(const y of [by+.04,by+1.06]){
+          const h=zf+(x<bx+.1?1.036:.62);
+          m.box(x-.053,y-.051,zf,x+.053,y+.051,h,wd2,M.plank);
+          m.cyl(x,y,h,h+.078,.075,.051,copper,M.metal,6);
+        }
+        // 缝线和补丁压在床面上。苔斑长在靠墙的木框，床心留给龟。
+        for(const d of [.827,1.126,1.425]){
+          const p=(a,b)=>[bx+d+a,by+.53+b,zf+.507];
+          m.quad(p(-.108,0),p(0,-.154),p(.108,0),p(0,.154),sd%2?'#8caea6':'#d38c70',M.cloth);
+        }
+        patina(m,[bx+.021,by+.777,zf+1],.069,.071,sd+3);
         homes(bx+1,by+.55,zf+.62,'turtle');
       }
       const kx = x1 - 0.5, ky = y0 + 0.3; if (free(kx - 0.35, ky - 0.25, kx + 0.35, ky + 0.25)) { m.box(kx - 0.35, ky - 0.22, zf, kx + 0.35, ky + 0.22, zf + 0.45, '#8a5a34', M.plank); m.box(kx - 0.37, ky - 0.24, zf + 0.42, kx + 0.37, ky + 0.24, zf + 0.5, '#6a4a2a', M.plank); m.box(kx - 0.05, ky - 0.25, zf + 0.25, kx + 0.05, ky - 0.23, zf + 0.38, '#c8a858', M.metal); } }
-    else if (kind === 'shop') { if (free(cx - 0.3, y0 + 0.3, cx + 0.3, y1 - 0.3)) { m.box(cx - 0.3, y0 + 0.3, zf, cx + 0.3, y1 - 0.3, zf + 0.85, wd, M.plank); for (let i = 0; i < 3; i++) jar(cx, y0 + 0.7 + i * (D - 1.4) / 2, zf + 0.85, 0.12, ['#a86a4a', '#5a7a8a', '#c8b898'][i]); homes(cx - 0.6, cy, zf + 0.3, 'crab'); }
+    else if (kind === 'shop') {
+      // 旧柜台横在入口和梯井之间，常被整件跳过。靠着有窗的侧墙安放，陶罐鳞状排列。
+      const a=x0+.228,b=y1-.721;
+      if(free(a,b,a+1.921,b+.582)){
+        m.box(a,b,zf,a+1.921,b+.582,zf+.78,wd,M.plank);
+        m.box(a-.04,b-.043,zf+.774,a+1.958,b+.609,zf+.898,wd2,M.plank);
+        for(let i=0;i<4;i++){
+          const x=a+.243+i*.474;
+          m.quad([x-.194,b-.008,zf+.15],[x+.194,b-.008,zf+.15],
+            [x+.194,b-.008,zf+.69],[x-.194,b-.008,zf+.69],'#637268',M.plank);
+          m.quad([x-.071,b-.015,zf+.446],[x+.071,b-.015,zf+.446],
+            [x+.071,b-.015,zf+.531],[x-.071,b-.015,zf+.531],copper,M.metal);
+          jar(x,b+.243+(i%2)*.1,zf+.898,.119+H(sd,i)*.094,['#a86a4a','#5a7a8a','#c8b898','#6b8767'][i]);
+        }
+      }
       if(free(x0,cy-.85,x0+.5,cy+.85))shelf(x0 + 0.25, cy, false); for (let i = 0; i < 2; i++) { const x = x1 - 0.5, y = y0 + 0.5 + i * 0.75; if (free(x - 0.3, y - 0.3, x + 0.3, y + 0.3)) { m.box(x - 0.3, y - 0.3, zf, x + 0.3, y + 0.3, zf + 0.55, '#9a7a52', M.plank); homes(x, y, zf + 0.6, 'snail'); } } }
     else { // 普通人家：桌椅、壁炉、架子、木桶
       if (free(cx - 0.7, cy - 0.45, cx + 0.7, cy + 0.45)) { tbl(cx, cy, 1.2, 0.8, 0.75); chair(cx - 0.75, cy, false); chair(cx + 0.8, cy + 0.2, true); jar(cx + 0.2, cy - 0.1, zf + 0.75, 0.1, '#a87a5a'); patina(m,[cx - 0.25, cy + 0.15, zf + 0.75], 0.3, 0.1, sd + 5); homes(cx, cy, zf + 0.25, 'crab'); }
@@ -995,7 +1032,13 @@
         for (const y of [B, (B + E) / 2, E]) m.box(C - 0.02, y - 0.09, z, C + 0.08, y + 0.09, z + F, TIM, M.plank); // 立柱（避开窗洞）
         for (let x = A; x <= C + 0.01; x += (C - A) / 3) for (const y of [B, E]) m.box(x - 0.09, y - (y === B ? 0.08 : 0.02), z, x + 0.09, y + (y === B ? 0.02 : 0.08), z + F, TIM, M.plank);
         m.box(C - 0.02, B, z + F * 0.42 - 0.06, C + 0.08, E, z + F * 0.42, TIM, M.plank); m.box(C - 0.02, B, z + F - 0.12, C + 0.08, E, z + F, TIM, M.plank);
-        for (const [y0, y1] of [[B, B + (E - B) / 4], [E - (E - B) / 4, E]]) m.quad([C + 0.06, y0, z + 0.1], [C + 0.06, y0 + 0.16, z + 0.1], [C + 0.06, y1, z + F * 0.42], [C + 0.06, y1 - 0.16, z + F * 0.42], TIM, 0); // 斜撑
+        for(const s of [-1,1]){
+          const w=(E-B)*.5,top=z+F*.42;
+          const p=(d,h)=>[C+.067,v+d*s,h];
+          m.quad(p(w,z+.067),p(w-.181,z+.067),p(w*.5-.079,top),p(w*.5+.117,top),TIM,M.plank);
+          m.stem([A+T-.025,v+s*.473,z+1.66],[A+T-.025,v+s*.473,z+2.779],.036,.036,TIM,M.plank,4);
+          m.stem([A+T-.025,v+s*.473,z+1.62],[A+T-.025,v,z+1.62],.039,.039,'#957254',M.plank,4);
+        }
         for (const o of fw) winFrame(m, C, (o[0] + o[1]) / 2, o[2], o[1] - o[0], o[3] - o[2], SHUT[(k + f) % SHUT.length]);
         room(m, A + T, B + T, C - T, E - T, z + 0.06, F - 0.2, f === top - 1 ? 'bed' : kinds[(k + f + 1) % 4], k * 13 + f + 2, [hole, [hole[0] - 0.2, hole[1] - 0.2, hole[2] + 0.2, hole[3] + 0.2]], toW,hole);
         z += F; }
@@ -2432,7 +2475,8 @@
       m.tri(b,radial(x,y,t-.72,r*.3,z+h+r*.26),radial(x,y,t+.72,r*.3,z+h+r*.26),'#f2b348',M.flat);
     }
   }
-  const FROG_PADS=[[22.32,1.06],[27.34,1.08],[27.71,6.74]];
+  // 连通栖息地按半格统计，保留一整格水面作为岸石和承托叶之间的余量。
+  const FROG_PADS=[[22.51,1.228],[27.34,1.18],[27.71,6.74]];
   // 椭圆睡莲沿叶脉内收。缺口只切到外圈，轻微翘起的边缘不会穿过青蛙的趾端。
   function lilyPad(m,x,y,z,r,t,col) {
     const n=13,center=[x,y,z];
@@ -2848,7 +2892,7 @@
   }
   function cityNature(m) {
     HABITATS.length=0;
-    const beds=[], occupied=Object.values(relicSites), nearRelic=(x,y)=>occupied.some(([u,v])=>Math.hypot(u-x,v-y)<1.35);
+    const beds=[], roots=[], occupied=Object.values(relicSites), nearRelic=(x,y)=>occupied.some(([u,v])=>Math.hypot(u-x,v-y)<1.35);
     for(let i=0;i<260;i++){
       const t=H(i,151)*TAU,r=10.78+H(i,152)*12.6,[x,y]=P(t,r,0);
       if(nearRelic(x,y)||!inBasin(x,y,3)||streetAt(x,y)!=='block'||buildingNear(x,y,.23))continue;
@@ -2856,6 +2900,7 @@
       const z=groundZ(x,y), h=1.16+H(i,153)*1.46, size=.58+H(i,154)*.53;
       if(Math.hypot(x-33.84,y-30.15)<2.82)continue;
       beds.push([x,y]);
+      roots.push([x,y]);
       mound(m,x,y,z,size,size*.86,.26,i%3?'#8d9479':'#c2ae89',M.soil,i,8);
       if(i%3===1)reef(m,x,y,z+.13,h,i);
       else waterPlant(m,x,y,z+.13,h*1.36,i,i%4===0);
@@ -2863,7 +2908,7 @@
       for(let j=0;j<3;j++){
         const a=H(i,j+176)*TAU,[u,v]=radial(x,y,a,size*.73,z);
         if(nearRelic(u,v)||buildingNear(u,v,.16)||streetAt(u,v)!=='block'||groundZ(u,v)!==z)continue;
-        if(j===0)waterPlant(m,u,v,z+.07,h*.83,i+2,1);
+        if(j===0){waterPlant(m,u,v,z+.07,h*.83,i+2,1);roots.push([u,v]);}
         else mound(m,u,v,z,.22,.16,.185,j%2?'#b3ac99':'#898d88',M.rock,i+j,5);
       }
       // 淤泥里的泥鳅、旧码头的蟹、近池口的小鱼分开取样。仍由正式体素寻找安全落脚处。
@@ -2877,7 +2922,21 @@
       if(nearRelic(x,y)||buildingNear(x,y,.17)||Math.hypot(x-33.84,y-30.15)<2.8)continue;
       const sd=Math.floor(r*9);
       mound(m,x,y,z,.46,.4,.112,'#bbaf95',M.soil,sd,6);
-      if(sd%2===1)waterPlant(m,x,y,z+.06,.93,sd,1);
+      if(sd%2===1){waterPlant(m,x,y,z+.06,.93,sd,1);roots.push([x,y]);}
+    }
+    // 水草属于软碰撞。底栖动物能藏进叶子，初始落点仍优先选在叶丛侧面的空沙上。
+    for(const h of HABITATS){
+      if(h.kind==='shrimp'||h.kind==='fish')continue;
+      const z=groundZ(h.u,h.v);
+      let best=.52,spot;
+      for(let i=0;i<12;i++){
+        const [x,y]=radial(h.u,h.v,i*TAU/12+h.sd,.967,z);
+        if(nearRelic(x,y)||!inBasin(x,y,2.65)||buildingNear(x,y,.35)||groundZ(x,y)!==z)continue;
+        let gap=1;
+        for(const [u,v] of roots)gap=Math.min(gap,(x-u)**2+(y-v)**2);
+        if(gap>best){best=gap;spot=[x,y];}
+      }
+      if(spot){[h.u,h.v]=spot;roots.push(spot);}
     }
     HOMES.push(...HABITATS);
   }

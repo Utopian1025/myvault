@@ -9,9 +9,9 @@
   const landmark={u:31,v:36}, box={pk:7300,id:'bait',nm:'听瀑亭 · 鱼饵箱',u:31,v:35.2,z:1.13,stand:[31,37.46],yaw:-Math.PI/2,pitch:-.56};
   const sites=[box], lightRoom={a:[31,36,1,0],b:[2.68,2.72,1.13,11.83],height:10.8,cover:.83,bulb:[31,35.27,10.66]};
   const spots=[
-    {id:'pier',name:'听瀑栈桥',u:22.25,v:29.25,yaw:-Math.PI/2},
-    {id:'willow',name:'柳荫石',u:12,v:24,yaw:0},
-    {id:'maple',name:'枫叶滩',u:34,v:26,yaw:Math.PI}
+    {id:'pier',name:'听瀑栈桥',u:22.25,v:29.25,yaw:-Math.PI/2,aim:[22.25,22.06]},
+    {id:'willow',name:'柳荫石',u:12,v:24,yaw:0,aim:[18.73,24.06]},
+    {id:'maple',name:'枫叶滩',u:34,v:26,yaw:Math.PI,aim:[27.61,26]}
   ].map(s=>({...s,pitch:-.55}));
   const clamp=t=>Math.max(0,Math.min(1,t)), smooth=t=>clamp(t)**2*(3-2*clamp(t));
   const lerp=(a,b,t)=>a+(b-a)*t;

@@ -275,7 +275,7 @@
   const dismissPrompt=()=>{
     if(document.querySelector('.ecopanel')){PP.ui.closePanel();return true;}
     if(document.querySelector('.journal-book')&&PP.journal?.dismiss){PP.journal.dismiss();return true;}
-    if(!document.querySelector('.routebook,.seedpick,.coffee-book,.actor-book,.metro-book,.souvenir-book,.journal-book'))return false;
+    if(!document.querySelector('.routebook,.seedpick,.coffee-book,.actor-book,.metro-book,.souvenir-book,.journal-book'))return !!PP.isle?.dismissRoamPanel?.();
     PP.hud.close();return true;
   };
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if(dismissPrompt()){e.preventDefault();e.stopImmediatePropagation();escT=0;return;} if (PP.panic()) e.preventDefault(); escT = 0; } }, true);

@@ -94,6 +94,7 @@ async function runCityRelics(page){
       if(!r)swim(start,id);
       return goal;
     }
+    const initial=PP.econ.E().fish;
     function collect(id,shot){
       const r=F.RELICS.find(q=>q.id===id),tries=[];
       check(r&&!PP.econ.E().relics?.[id],id+' 初始收藏异常');
@@ -116,6 +117,14 @@ async function runCityRelics(page){
       window.dispatchEvent(new KeyboardEvent('keydown',{key:'e',code:'KeyE'}));
       window.dispatchEvent(new KeyboardEvent('keyup',{key:'e',code:'KeyE'}));
       check(PP.econ.E().relics?.[id]===true&&!D.hotFromId(F.PK.relic+r.i),id+' 按 E 后未收进背包或仍可重复拾取');
+      const obtained=F.RELICS.filter(item=>PP.econ.E().relics?.[item.id]).length;
+      const expected=initial+30*obtained+(obtained===8?200:0);
+      check(PP.econ.E().fish===expected,id+' 拾取结算不符');
+      if(obtained===8){
+        PP.save.write();
+        window.dispatchEvent(new KeyboardEvent('keydown',{key:'e',code:'KeyE'}));
+        check(PP.econ.E().fish===expected,'重复结算');
+      }
       return {id,target:[r.u,r.v,r.z],moved:delta([r.u,r.v,r.z],C.relicSites[id]),at:pos(),tries:tries.length,ticks,png};
     }
     async function returnHome(){
@@ -127,7 +136,9 @@ async function runCityRelics(page){
       const ids=F.RELICS.map(r=>r.id);
       check(ids.length===8&&await PP.save.load(),'未能回读存档');
       check(ids.every(id=>PP.econ.E().relics?.[id]),'回读丢失收藏');
-      return {start,end:pos(),ids,ticks};
+      const earned=PP.econ.E().fish-initial;
+      check(earned===440,'读档奖励有误 '+earned);
+      return {start,end:pos(),ids,ticks,earned};
     }
     window.relicTrial={collect,returnHome};
   });

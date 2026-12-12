@@ -357,7 +357,59 @@
     return min(shine,vec3(1.45,1.21,1.1));
   }
   float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-  float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x), mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x), f.y); }
+  // 四个格角一并用整数散列。sin(dot(...)) 在部分显卡上因乘加合并顺序不同，
+  // 左格的右角和右格的左角会得到不同的值，尤其在低频沙地纹理上出现矩形接缝。
+  float ns(vec2 p){
+    highp uvec2 i=uvec2(ivec2(floor(p)));
+    highp uint seed=i.x*1597334677u+i.y*3812015801u+2654435769u;
+    highp uvec4 k=uvec4(seed)+uvec4(0u,1597334677u,3812015801u,1114383182u);
+    k^=k>>16u;k*=2246822519u;k^=k>>13u;k*=3266489917u;k^=k>>16u;
+    vec4 v=vec4(k>>8u)*(1./16777216.);
+    vec2 f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
+  }
+  ${PP.TRACKS?.shader||''}
+  // 斜向挤压使霜缝间断分叉。不同深度的气泡随观察角产生微小视差。
+  float iceSeed(vec2 p){
+    highp uvec2 i=uvec2(ivec2(round(p*1024.)));
+    highp uint k=i.x*1597334677u+i.y*3812015801u+2654435769u;
+    k^=k>>16u;k*=2246822519u;k^=k>>13u;k*=3266489917u;k^=k>>16u;
+    return float(k>>8u)*(1./16777216.);
+  }
+  vec2 cracks(vec2 p,float width,float rough){
+    vec2 q=p+vec2(rough*.134,.109*ns(p*3.57));
+    q+=.017*vec2(ns(p*18.31),ns(p*16.41+17.29));
+    vec2 cell=floor(q);
+    float a=4.,b=4.;
+    for(int i=-1;i<=1;i++){
+      for(int j=-1;j<=1;j++){
+        vec2 k=cell+vec2(i,j);
+        vec2 shift=.104+.792*vec2(iceSeed(k*1.31+3.),iceSeed(k.yx+11.3));
+        vec2 dv=q-k-shift;
+        float d=dot(dv,dv);
+        b=min(b,max(a,d));
+        a=min(a,d);
+      }
+    }
+    float seam=sqrt(b)-sqrt(a);
+    float aa=clamp(width,.002,.22);
+    float cut=1.-smoothstep(.0,.0046+aa,seam);
+    float edge=1.-smoothstep(.0,.010+aa,abs(seam-.014));
+    return vec2(cut,edge)*(1.-smoothstep(.028,.137,aa));
+  }
+  float iceLens(vec2 p,float size){
+    vec2 k=floor(p);
+    float v=iceSeed(k+vec2(.53,.17));
+    if(v<.58)return 0.;
+    vec2 a=fract(p)-(.245+.51*vec2(iceSeed(k.yx+7.),iceSeed(k+12.)));
+    vec2 b=(a-vec2(.147,-.072))*1.83;
+    a=dot(a,a)>dot(b,b)?b:a;
+    float d=length(a);
+    float radius=.042+.081*v*v;
+    float band=1.-smoothstep(.0,.024+.52*size,abs(d-radius));
+    float soft=1.-smoothstep(.023,radius+size,d);
+    return (band*(.45-.26*clamp(a.y/radius,-1.,1.))+.39*soft)*(1.-smoothstep(.031,.19,size));
+  }
   // 与相机共用透视比例，波法线与岸边的观察角一起决定看见的水上范围。
   // 折射只读取当前帧未画水的颜色与深度，避免把前面的鱼、石头或岸边的手扭进水里。
   vec4 liquid(){
@@ -451,9 +503,11 @@
     vec3 n=normalize(vN); vec3 V=normalize(uVd); if(uFP.w>0.0) V=normalize(uFP.xyz-vec3(vW.xy*${MU}, vW.z*${MZ})); if(dot(n,V)<0.0) n=-n;
     int m=int(mod(vM+0.5,32.0)); vec3 c=vC; float emis=0.0; bool lakeW=m==29; if(lakeW) m=10;
     // 古城的洞壁呈五瓣起伏。水下视线止于真实岩壁，拿池口的裁剪圆切它会在远处露出五扇干土色的窗。
-    bool submergedCity=uPond.z>uPond.x && uFP.w>0.0 && uFP.z/${MZ}<uLake.w;
+    // 岛外的镜头也能低于池面。uFP 是等比空间，湖心和半径是格数。多留一格覆盖不规则内壁。
+    bool belowPond=uPond.z>uPond.x && uFP.w>0.0 && uFP.z/${MZ}<uLake.w;
+    bool submergedCity=belowPond && uFP.z/${MZ}>-27.0 && length(uFP.xy/${MU}-uLake.xy)<uLake.z+1.0;
     bool inWater=uLake.z>0.0 && !lakeW && vW.z<uLake.w-(uPond.z>uPond.x ? .02 : .05)
-      && (submergedCity || length(vW.xy-uLake.xy)<uLake.z) && vW.z>-27.0;
+      && (belowPond ? submergedCity : length(vW.xy-uLake.xy)<uLake.z) && vW.z>-27.0;
     // 露在空中的岛底岩壁不属于水域；水下镜头仍能看到自然岩礁的水色。
     if(m==28 && (uFP.w<0.5 || uFP.z/${MZ}>uLake.w) && abs(n.z)<0.65) inWater=false;
     if(inWater&&(m==4||m==14))m=7;
@@ -535,18 +589,44 @@
       else { c=mix(c*0.75+sky*0.35, vec3(1.0,0.86,0.5), uLit*0.9); c+=0.25*smoothstep(0.75,1.0,fract((hc+vW.z*0.5)*0.35)); emis=uLit; }
     } else if(m==6){ emis=.74+.26*uLit; c*=.86+.14*max(dot(n,V),0.)+.024*sin(uTime*1.5+vW.x*3.0); // 灯：很慢很轻地呼吸，不再一闪一闪
     } else if(m==7){ // 土路、湖底和沙地不再共用整齐的瓦楞条纹
-      vec2 q=vW.xy;
+      // 按高程斜切的投影使陡峭冲沟的沙纹不被拉成竖线。
+      vec2 q=inWater?vW.xy+vW.z*vec2(.16,-.117):vW.xy;
       float a=ns(q*.38), b=ns(q*2.1);
       c*=mix(vec3(.86,.81,.78),vec3(1.09,1.08,1.05),a*.7+b*.3);
       float wave=dot(q,vec2(1.72,6.5))+a*8.0+b*.65;
       float ridge=smoothstep(.52,.99,sin(wave));
       float sand=smoothstep(.55,.84,vC.r)*smoothstep(.4,.67,vC.g);
-      c*=1.0+(ridge-.32)*.105*sand*(1.0-smoothstep(.55,2.7,fwidth(wave)));
-      if(!inWater)c*=1.0-uRain*(.09+.13*smoothstep(.4,.75,a));
-      else{
+      c*=1.0+(ridge-.32)*(inWater?.073:.051)*sand*(1.0-smoothstep(.55,2.7,fwidth(wave)));
+      if(!inWater){
+        // 近处有风筛过的碎砂和少量石英。干湿边沿水位起伏，室内外土壤不长满砂纹。
+        float dd=length(fwidth(q));
+        float shingle=smoothstep(.61,.87,vC.r)*smoothstep(.415,.65,vC.g)*smoothstep(.52,.91,n.z);
+        float fine=(1.-smoothstep(.019,.069,dd))*shingle;
+        float rain=uRain*(.09+.13*smoothstep(.4,.75,a));
+        c*=1.-rain;
+        if(fine>.0){
+          vec2 grain=q*vec2(22.41,19.3)+b*2.31;
+          float spray=ns(grain), quartz=ns(grain*2.149+7.1);
+          float wind=ns(q*vec2(1.22,2.71)+a*2.32);
+          float vein=wave*1.851-a*4.2+wind*3.14;
+          float band=cos(vein)+.42*cos(vein*2.+1.05);
+          float gleam=smoothstep(.72,.965,quartz)*smoothstep(.34,.88,spray);
+          float point=1.-smoothstep(.009,.033,dd);
+          float dark=.13*smoothstep(.18,.74,wind)*(1.-smoothstep(.016,.133,spray));
+          c*=1.+fine*(.032*band*smoothstep(.23,.83,wind)+.091*(spray-.5)-dark+.105*(quartz-.5)*point);
+          c+=vec3(.229,.189,.138)*gleam*(1.-uRain)*point*fine;
+        }
+        if(uLake.z>.0&&length(vW.xy-uLake.xy)<uLake.z&&shingle>.0){
+          float lip=vW.z-uLake.w+.141*(a-.5)+.06*(b-.5);
+          float wet=(1.-smoothstep(.035,.52,lip))*shingle;
+          float rim=smoothstep(.04,.11,lip)*(1.-smoothstep(.11,.22,lip));
+          c*=mix(vec3(1.),vec3(.869,.819,.784),wet);
+          c+=wet*(.042*rim+vec3(.04,.073,.074)*pow(1.-max(0.,dot(n,V)),3.));
+        }
+      }else{
         // 沿水流分级沉积的浅色沙脊、细粒和被碎贝阻挡的背流暗痕。向远处按像素宽度淡出。
         float depth=uLake.w-vW.z;
-        float loose=smoothstep(.43,.95,n.z)*smoothstep(.08,1.35,depth);
+        float loose=smoothstep(.53,.957,n.z)*smoothstep(.08,1.35,depth);
         float bar=dot(q,vec2(4.56,-8.83))+a*6.87+b*.529+sin(q.x*2.13+q.y*.65)*.74;
         float furrow=(sin(bar)+.361*sin(bar*2.03+1.57))*loose;
         float ripple=1.-smoothstep(.79,3.01,fwidth(bar));
@@ -555,8 +635,8 @@
         float fine=1.-smoothstep(.4,1.8,length(fwidth(q))*27.4);
         vec3 sediment=mix(vec3(.244,.477,.421),vec3(.91,.81,.567),smoothstep(.135,.81,wedge));
         c=mix(c,sediment,loose*.53);
-        c*=.936+.142*fleck+.107*furrow*ripple+.125*(grit-.5)*fine;
-        c+=vec3(.32,.28,.203)*smoothstep(.81,.95,grit)*fine*smoothstep(.33,.82,fleck);
+        c*=.968+.043*(fleck-.5)+loose*(.026+.093*(fleck-.5)+.113*furrow*ripple+.107*(grit-.5)*fine);
+        c+=vec3(.34,.29,.216)*smoothstep(.81,.95,grit)*fine*smoothstep(.33,.82,fleck)*loose;
       }
     } else if(m==8){ // 叶片。受光边缘偏黄绿，下面反射天色，暗部保留冷色。
       vec2 p=vec2(vW.x*.84+vW.y*.41,vW.z*.43-vW.y*.86+vW.x*.26);
@@ -602,8 +682,22 @@
       float fl=1.0-smoothstep(pet-0.012,pet+0.012,d); float cen=1.0-smoothstep(0.022,0.034,d);
       c=mix(c, c*vec3(0.84,0.88,0.93), fl*0.55); c=mix(c, c*vec3(1.05,0.92,0.78), cen*0.5);
     } else if(m==14){
-      float drift=ns(vW.xy*.36+vW.z*.13);
-      c*=mix(vec3(.78,.87,1.02),vec3(1.06,1.035,.99),smoothstep(.15,.9,drift));
+      // 冬季顺风起伏的薄雪，近处可辨结晶，远景回到手绘色块。
+      vec2 frost=vW.xy+vW.z*vec2(.097,-.113);
+      float drift=ns(frost*.36);
+      float windward=dot(frost,vec2(.57,-1.07));
+      float dune=ns(vec2(dot(frost,vec2(.46,.274)),windward*1.4+drift));
+      float fold=windward*11.+4.3*dune+drift*4.5;
+      float ridge=smoothstep(.34,.87,dune)*(1.-smoothstep(.32,2.54,fwidth(fold)));
+      float tint=smoothstep(.115,.885,.724*drift+.276*dune);
+      c*=mix(vec3(.781,.873,1.028),vec3(1.068,1.034,.975),tint);
+      c+=vec3(.036,.031,.022)*ridge*sin(fold);
+      float resolve=1.-smoothstep(.55,1.73,length(fwidth(frost))*31.);
+      if(resolve>.0){
+        float crystal=ns(frost*32.3+drift);
+        float shine=smoothstep(.76,.94,crystal)*smoothstep(.4,.96,dot(n,normalize(uSun)+.38*V));
+        c+=resolve*((crystal-.5)*.047+vec3(.202,.215,.262)*shine*(1.-uLit));
+      }
     } else if(m==15){ // 像素草地：一大块一大块深浅绿，零星亮草叶、暗点
       vec2 q=vW.xy; float a=ns(q*0.21+3.0)*0.65+ns(q*0.55)*0.35; c*= a>0.6?1.13:(a>0.42?1.0:0.86);
       if(wall){ c=c*0.9; } else { vec2 g=floor(q*1.4); float f=h1(g); if(f>0.95) c*=1.25; else if(f<0.04) c*=0.78; }
@@ -626,9 +720,46 @@
       if(wall){ float s1=fract(hc*0.6+h1(vec2(floor(hc*0.8),1.0))*3.0-vW.z*0.05); c=mix(c*0.95,vec3(0.9,0.97,1.0),step(0.86,s1)*0.7); emis=0.4; }
     } else if(m==23){ float a=ns(vW.xy*0.3); c*= a>0.6?1.0:0.95; if(wall) c*=0.9; if(h1(floor(vW.xy*1.5))>0.97) c=vec3(1.0);
     } else if(m==24){ emis=0.55; c*= n.z>0.5?1.2:(abs(n.x)>abs(n.y)?1.0:0.8);
-    } else if(m==25){ // 冰与窗玻璃分开：浅层气泡、雾白裂纹与柔和蓝色，不出现窗面的斜反光条。
-      float ice=ns(vW.xy*0.22+vW.z*0.08), vein=abs(sin(vW.x*0.34+vW.y*0.17+ns(vW.xy*0.3)*1.8)); c*=0.92+0.10*ice;
-      c=mix(c,vec3(0.88,0.95,0.97),smoothstep(0.97,0.995,vein)*0.25); emis=0.06;
+    } else if(m==25){
+      vec2 wind=mat2(.87,.492,-.492,.87)*vW.xy+vW.z*vec2(.329,-.23);
+      float ice=ns(wind*.415+1.3);
+      float gust=ns(wind*vec2(.73,1.47)+ice*1.45);
+      float dd=length(fwidth(wind));
+      float resolution=1.-smoothstep(.024,.116,dd);
+      float frost=smoothstep(.419,.755,.57*ice+.43*gust);
+      bool frozen=uLake.z>.1&&n.z>.982&&abs(vW.z-uLake.w)<.005;
+      if(frozen){
+        float deep=1.-smoothstep(.38,.917,c.r);
+        vec2 shift=V.xy/(1.+max(.0,V.z));
+        float silt=ns(wind*1.74-shift*.52+gust*1.59);
+        c*=.905+.092*gust+.087*silt;
+        c=mix(c,vec3(.40,.743,.814),deep*smoothstep(.46,.91,ice)*.57);
+        c=mix(c,vec3(.892,.954,.975),clamp(.39*frost+.35*(1.-deep),0.,.62));
+        if(uCel<.5&&resolution>.0){
+          float grain=ns(wind*21.);
+          float travel=ns(wind*vec2(.924,1.56)+.3*gust);
+          vec2 vein=cracks(wind*vec2(.309,.482)+.072*ice,dd*.392,gust);
+          float fault=abs(fract(3.82*wind.y-.43*wind.x+travel*1.31)-.5);
+          float h=1.-smoothstep(.005,.026+1.7*dd,fault);
+          float split=h*smoothstep(.51,.71,travel)*smoothstep(.45,.84,gust);
+          float density=(.063+.83*smoothstep(.28,.692,travel))*(.42+.49*smoothstep(.07,.67,ice))*(.3+.7*deep);
+          c*=1.-vein.y*density*.113;
+          c+=vec3(.331,.365,.325)*(vein.x*density+.354*split);
+          float air=iceLens(wind*2.46-shift*.323,dd*2.46);
+          air+=.64*iceLens(wind.yx*4.39-shift.yx*.614+3.37,dd*4.39);
+          c+=vec3(.371,.411,.388)*air*deep*(.36+.64*gust);
+          float grit=.082*(grain-.5)+.096*smoothstep(.689,.94,grain)*silt;
+          c+=grit*(.24+.76*frost)*resolution;
+        }
+        float rim=pow(1.-clamp(dot(V,n),0.,1.),3.);
+        c=mix(c,vec3(.701,.836,.912),rim*.54);
+        emis=.079;
+      }else{
+        float vein=abs(sin(wind.x*1.97+wind.y*.782+gust*3.17));
+        c*=.884+.135*ice+.057*gust;
+        c=mix(c,vec3(.88,.95,.97),smoothstep(.97,.999,vein)*.129*resolution);
+        emis=.043;
+      }
     } else if(m==26){ // 砖：小块红砖
       float row= wall? vW.z/1.6 : vW.y/0.8; float r=floor(row); float t=(wall?hc:vW.x)/1.4+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r)); c*=0.84+0.24*id; if(fract(t)>0.85||fract(row)>0.8) c=mix(c,vec3(0.78,0.74,0.66)*c.r*1.3,0.55);
     } else if(m==27){ // 茅草
@@ -645,14 +776,15 @@
         float body=ns(q*.453),wash=ns(q*1.503+body*1.314);
         vec2 skew=q+vec2(wash*.139+body*.614,body*.28-wash*.087);
         float sand=ns(skew*6.121),salt=ns(skew*19.771);
-        float strata=vW.z*2.52+dot(vW.xy,vec2(.82,-.64))+body*4.36+wash*.826;
+        float strata=vW.z*2.26+dot(vW.xy,vec2(.82,-.64))+body*5.65+wash*1.527+sand*.271;
         float layer=fract(strata*.161);
         float slice=1.-smoothstep(.08,.183,abs(layer-.41));
         float crack=1.-smoothstep(.006,.044,abs(layer-.353));
         float fine=1.-smoothstep(.27,1.,length(fwidth(q))*8.);
         float wide=1.-smoothstep(.63,2.34,fwidth(strata));
         vec3 mineral=mix(vec3(.61,.679,.74),vec3(1.245,1.104,.909),body*.76+wash*.24);
-        float ridges=1.+(slice*.078-crack*.196)*wide+(.144*sand+.063*salt-.109)*fine;
+        float fracture=smoothstep(.31,.66,body*.58+.42*wash);
+        float ridges=1.+(slice*.071-crack*.179)*wide*fracture*(inWater?.61:1.)+(.144*sand+.063*salt-.105)*fine;
         if(m==28){
           c*=mix(vec3(1.),mineral,.66)*ridges;
         }else{
@@ -689,13 +821,19 @@
       vec2 lens=vec2(ns(q*.73+vec2(.09*t,-.5*t)),ns(q*.69+vec2(t*.45,5.3)));
       vec2 r=q+lens*1.275;
       float a=ns(r*1.07+vec2(t*.535,t*.669)),b=ns(r*1.24-vec2(t*.513,t*.512));
-      float bright=1.-smoothstep(.011,.089,abs(a-b));
-      float cst=mix(.31,1.,lens.x)*bright;
+      float angle=abs(a-b);
+      float broad=1.-smoothstep(.02,.142,angle);
+      float bright=1.-smoothstep(.004,.046,angle);
+      float delta=abs(lens.x-lens.y);
+      float branch=1.-smoothstep(.012,.054,delta);
+      float fall=1.-smoothstep(.072,.31,length(fwidth(q)));
+      float cst=mix(.31,1.,lens.x)*(.35*broad+(.59*bright+.24*branch)*fall);
       float optical=exp(-depth*.055)*(.175+.825*max(dot(n,normalize(vec3(.315,-.298,.904))),.0));
       c=mix(c,c*vec3(.745,.935,1.)+vec3(.01,.016,.024),clamp(depth/19.,.18,.53));
       c+=cst*vec3(.38,.60,.53)*optical*(.36+.64*uDay);
       emis=max(emis,.044);
     }
+    ${PP.TRACKS?'if(!inWater && !uHands && !uSchool && (m==14 || m==23 || m==7 || m==18 || m==19))c=tracked(c,vW,n,m==14||m==23);':''}
     float nl=max(dot(n,uSun),0.0);
     float sh=1.0; if(uShadow>0.5 && vS.x>0.0&&vS.x<1.0&&vS.y>0.0&&vS.y<1.0){ /* 软阴影：12 个采样点撒成泊松圆盘，边缘柔和（以前是 3×3 的方格） */
       const vec2 PD[12]=vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
@@ -1255,6 +1393,7 @@
     if (u.uVoxOn) { const on = !!(voxT && o.vox !== false); gl.uniform1f(u.uVoxOn, on ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, on ? voxT.tex : null); gl.uniform1i(u.uVox, 1); if (on) { gl.uniform3fv(u.uVoxO, voxT.o); gl.uniform3fv(u.uVoxS, voxT.s); } gl.activeTexture(gl.TEXTURE0); }
     gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,moveTex);gl.uniform1i(u.uShMove,3);
     gl.uniform1i(u.uReceive,0);
+    PP.TRACKS?.bind(gl,u,o.trackView);
     if(castMotion){
       const feet=[],axes=[];
       for(const s of scenes)for(const [x,y,z,h,angle,quad] of s?.feet||[]){

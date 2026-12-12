@@ -612,13 +612,27 @@
   const habitat=id=>local(id)?.habitat||HABITATS[id];
   /* 水面裁到地形三角形的水线，不让整块方格水片铺上岸。 */
   function waterTri(m, points, level, color, mat) {
-    const clipped = [];
-    for (let i = 0; i < points.length; i++) {
-      const a = points[i], b = points[(i + 1) % points.length], ain = a[2] < level, bin = b[2] < level;
-      if (ain) clipped.push([a[0], a[1], level]);
-      if (ain !== bin) { const t = (level - a[2]) / (b[2] - a[2]); clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, level]); }
+    const clipped=[],depths=[],ice=mat===M.pice;
+    // 冰面顶点共享同一水位。用湖床的实际深度决定蓝冰、浅滩和薄雪交界。
+    for(let i=0;i<points.length;i++){
+      const a=points[i],b=points[(i+1)%points.length],ain=a[2]<level,bin=b[2]<level;
+      if(ain){
+        clipped.push([a[0],a[1],level]);
+        if(ice)depths.push(level-a[2]);
+      }
+      if(ain!==bin){
+        const t=(level-a[2])/(b[2]-a[2]);
+        clipped.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,level]);
+        if(ice)depths.push(0);
+      }
     }
-    for (let i = 1; i + 1 < clipped.length; i++) m.tri(clipped[0], clipped[i], clipped[i + 1], color, mat);
+    if(!ice){
+      for(let i=1;i+1<clipped.length;i++)m.tri(clipped[0],clipped[i],clipped[i+1],color,mat);
+      return;
+    }
+    const tone=depths.map(x=>mix('#e5f2fa','#4689ab',Math.min(1,Math.pow(x/2.57,.643))));
+    const up=[0,0,1];
+    for(let i=1;i+1<clipped.length;i++)m.triN(clipped[0],clipped[i],clipped[i+1],up,up,up,tone[0],tone[i],tone[i+1],mat);
   }
   function edgeClip(points, h, inside) {
     const out = [];

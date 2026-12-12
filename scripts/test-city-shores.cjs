@@ -9,12 +9,12 @@ async function runCityShores(page){
     PP.setView('isle');I.sync();I.fpStart();
     const f=I.fpState(),dt=1/120;
     D.rebuild();
-    const set=(u,v,z,swim)=>{
+    const stand=(u,v,z)=>{
       Object.assign(f.q,{u,v,z,lv:1});
-      Object.assign(f,{air:false,vz:0,swim,under:swim,auto:null,pose:null,glide:false,
+      Object.assign(f,{air:false,vz:0,swim:false,under:false,auto:null,pose:null,glide:false,
         pitch:0,mx:null,my:null,fade:0,crouch:false,crouchT:false});
       f.keys.clear();
-      check(!D.bodyHits(u,v,z,swim?1.3:7.8),'起点被占用',f.q);
+      check(!D.bodyHits(u,v,z,7.8),'起点被占用',f.q);
     };
     let steps=0,land=0,wet=0;
     const go=([x,y,z],swim,name)=>{
@@ -46,7 +46,7 @@ async function runCityShores(page){
       check(Number.isFinite(h)&&h>-.43&&!D.bodyHits(u,v,h,7.8),'吊桥出现缺口或撞上支架',{s,i,u,v,h});
       checkedWidth++;
     }
-    set(...g.front,D.surf(...g.front,1.54).z,false);
+    stand(...g.front,D.surf(...g.front,1.54).z);
     for(const p of path.slice(1))go(p,false,'去工坊');
     const outbound=land,workshop={...f.q};
     for(const p of path.slice(0,-1).reverse())go(p,false,'回传送门');
@@ -138,7 +138,20 @@ async function runCityShores(page){
       homes.push({i,levels:levels.length,broken:H.broken,waypoints:route.length,ticks:wet-start,top,back:{...f.q}});
     }
     f.keys.clear();
-    return {shore,homes,steps,land,wet,reachableCells:tail};
+    // 网格测试覆盖了脚趾，场景测试还要确认渲染名额和静态碰撞都允许三只青蛙在原位活动。
+    const pads=C.FROG_PADS.map(([u,v])=>({u,v,low:Infinity,high:-Infinity}));
+    for(const t of [0,.6,1.2,1.8,2.4,3,3.6,4.2]){
+      F.dyn({t,eye:[25,6,3.5],schoolGPU:true});
+      const frogs=F.aquaState().poses.filter(p=>p.id==='frog');
+      for(const spot of pads){
+        const frog=frogs.find(p=>Math.hypot(p.u-spot.u,p.v-spot.v)<.001);
+        check(frog&&frog.z>C.WL,'青蛙丢失或被淹没',{spot,t});
+        spot.low=Math.min(spot.low,frog.z);
+        spot.high=Math.max(spot.high,frog.z);
+      }
+    }
+    check(pads.every(p=>p.high-p.low>.037),'青蛙与莲叶未同向浮动',pads);
+    return {shore,homes,steps,land,wet,reachableCells:tail,pads};
   });
 }
 module.exports={runCityShores};

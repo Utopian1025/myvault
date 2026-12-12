@@ -8,6 +8,7 @@ for(const id of ['isle3d','isle_models','econ','life','aqua3d','fort_city']){
   vm.runInContext(fs.readFileSync(file,'utf8'),env,{filename:file});
 }
 const {g3:{Mesh,MAT},CITY:C,LIFE}=env.PP;
+const gate=require('./isolated-castle.cjs')().P.FORT.GATEI;
 const inspect=(m,name,picks=[0])=>{
   assert.ok(m.p.length&&m.p.length%9===0,name+' 三角形数');
   const count=m.p.length/3;
@@ -35,6 +36,16 @@ function build(snow){
   const m=new Mesh(),tag=snow?'winter':'summer';
   C.build(m,{snow},{pkFish:8});
   const result=inspect(m,tag,[0,8]);
+  const deck=new Mesh();
+  C.gateBridge(deck,{snow},gate);
+  const bridge=inspect(deck,tag+' 吊桥');
+  assert.equal(C.HOUSES.length,5,'五户民居');
+  for(const {door,hatch,levels} of C.HOUSES){
+    assert.ok([...door,...hatch,...levels].every(Number.isFinite),'门槛和楼板坐标');
+    assert.ok(levels.length>=2&&levels.every((h,i)=>i===0||h>levels[i-1]+1.3),'楼层净空不足');
+  }
+  const kinds=new Set(C.HABITATS.map(h=>h.kind));
+  for(const id of ['shrimp','fish','loach','snail','crab'])assert.ok(kinds.has(id),'水草附近缺少 '+id+' 栖点');
   assert.equal(m.pick,0,'城市拾取状态须复位');
   assert.equal(m.m.filter(x=>x===8*32+MAT.lake).length,6,'可钓鱼水面');
   assert.ok(C.lights.length>0&&C.lights.length<=10,'灯数');
@@ -53,10 +64,12 @@ function build(snow){
     assert.ok(near.p.some((q,i)=>Math.abs(q-late.p[i])>.07),'飞沫未移动');
     assert.ok(near.m.every(x=>x===MAT.water)&&near.p.length/9<=200,'动态水滴材质或预算');
   }
-  return {tag,...result,homes:C.HOMES.length,habitats:C.HABITATS.length,lights:C.lights.length,drops:near.p.length/9};
+  return {tag,...result,bridge,homes:C.HOMES.length,habitats:C.HABITATS.length,lights:C.lights.length,drops:near.p.length/9};
 }
-const summer=build(false),ecology=JSON.stringify([C.HOMES,C.HABITATS,C.lights]),winter=build(true);
-assert.equal(JSON.stringify([C.HOMES,C.HABITATS,C.lights]),ecology,'换季后水下灯位或栖息地变化');
+const locations=()=>JSON.stringify([C.HOMES,C.HABITATS,C.lights,C.HOUSES]);
+const summer=build(false),ecology=locations(),winter=build(true);
+assert.equal(locations(),ecology,'换季后水下灯位、民居或栖息地变化');
+assert.equal(summer.bridge.triangles,winter.bridge.triangles,'换季后吊桥几何变化');
 const relics={};
 assert.equal(Object.keys(C.relicSites).length,8,'遗物数');
 for(const [i,[id,[u,v,z]]] of Object.entries(C.relicSites).entries()){

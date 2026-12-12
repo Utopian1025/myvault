@@ -6,6 +6,21 @@
   const kindOf = scene=> ({home:'pond',brook:'river',forest:'river',mountain:'river',jungle:'river',
     lake:'lake',desert:'lake',savanna:'lake',snow:'polar',antarctic:'polar',
     cave:'cave',undergrove:'cave',metro:'sea',sea:'sea',beach:'sea'})[scene];
+  // 岸名、脚下位置和希望浮漂落下的水面。只用来指路，手动抛竿仍按真实视线和水深。
+  const shores={
+    home:[['古池钓台',22,11,25.35,4.29]],
+    jungle:[['竹溪回水湾',28,32.5,29.86,27.33],['藤荫浅滩',15,27,13.58,22.73]],
+    desert:[['绿洲南坡',16.5,23.5,15.05,18.19],['沙丘西岸',6,16.5,11.43,17.4]],
+    lake:[['南岸芦汀',25.5,29.5,23.17,24.52],['西湾钓石',14,26,18.12,22.35]],
+    beach:[['贝沙长滩',31.5,15,28.33,10.51],['椰湾潮汀',11.5,10,14.51,5.4]],
+    sea:[['南礁水道',23,41.5,17.78,39.78],['东岸浅礁',40.5,26.5,43.93,22.2]],
+    snow:[['冰湖钓口',31,23.5,31.98,18.09]],
+    antarctic:[['蓝冰海岬',28.5,15,24.38,11.35],['西岸冰穴',13,16.5,13.41,11.02]]
+  };
+  const banks=Object.fromEntries(Object.entries(shores).map(([scene,rows])=>[scene,rows.map(
+    ([name,u,v,x,y])=>({name,u,v,aim:[x,y],bank:true,yaw:Math.atan2(y-v,x-u)})
+  )]));
+  const bankList=id=>banks[id||'home']||P.DEST?.local(id)?.spots||[];
   const count=k=>k==null?1:typeof k==='string'&&Object.hasOwn(D.BAIT,k)?Math.max(0,Math.floor(Number(E().bag?.[D.BAIT[k].item])||0)):0;
   const uses=k=>k!=='lure'?count(k):count(k)?(count(k)-1)*8+Math.min(8,E().lureUses||8):0;
   function consume(f) {
@@ -304,5 +319,5 @@
     ctx.fillStyle=ready?'#a5482c':'#183f41e6';ctx.beginPath();ctx.roundRect(px,py,w,20,8);ctx.fill();
     ctx.fillStyle='#fff8da';ctx.textBaseline='middle';ctx.fillText(label,px+9,py+11);ctx.restore();
   }
-  P.ANGLING={kindOf,cabinet,choose,start,tick,dip,reel,phrase,desktop,drawDesktop,leaveDesk,active:()=>desk};
+  P.ANGLING={kindOf,bankList,cabinet,choose,start,tick,dip,reel,phrase,desktop,drawDesktop,leaveDesk,active:()=>desk};
 })();

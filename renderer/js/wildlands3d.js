@@ -528,6 +528,10 @@
   function fir(m,p,h,span,sd,o,floor,id){
     // 门口斜坡上的冷杉留出较高的枝下空间，靠近主路的树能从低枝下看见山坡。
     const lane=id==='mountain'&&o.view?clamp((10-hypot(p[0]-o.view.u,p[1]-o.view.v))/4.73):0;
+    // 冰湖岸边先长高、再向开阔的水面伸枝。低枝保留在背水的一侧，给岸边通行及抛竿留出净空。
+    const shore=id==='snow'?clamp((10.2-hypot(p[0]-32,p[1]-18))/3.9):0;
+    const toLake=shore?Math.atan2(18-p[1],32-p[0]):0;
+    h=max(h,19.72*shore);
     const a0=TAU*H(sd,11),r=min(.42,.018*h),shade=H(sd,99);
     const color=shade>.51?'#396957':'#486f59',lean=.647+.459*H(sd,48);
     const trunk=t=>xyz(p,a0,lean*t*t,t*h,.179*sin(t*3.317));
@@ -540,8 +544,10 @@
       const start=.269+.098*k+lane*.137*max(0,1-k*.25),branches=7-Math.floor(.616*k);
       for(let j=0;j<branches;j++){
         const seed=sd*39+k*7+j,a=a0+j*TAU/branches+k*2.149+H(seed,6)*.46;
-        const P=trunk(start+.079*H(seed,1)),weight=snow&&H(seed,51)>.119;
-        const len=span*(.766+H(seed,3)*.371)*(1-k*.116),b=TAU/(branches*2);
+        const edge=shore*clamp(.91+.71*cos(a-toLake));
+        const clear=edge*max(0,1-k*.174);
+        const P=trunk(start+.079*H(seed,1)+.29*clear),weight=snow&&H(seed,51)>.119;
+        const len=span*(.766+H(seed,3)*.371)*(1-k*.116)*(1-.128*clear),b=TAU/(branches*2);
         const lift=h*(.078+.083*H(seed,4)),sign=H(seed,5)>.5?1:-1;
         const axis=t=>xyz(P,a,len*t,lift*(.827*t*t-1.177*t)+len*.308*t**4+h*.0187*max(0,k-3)*t,
           sign*.117*sin(t*3.14));
