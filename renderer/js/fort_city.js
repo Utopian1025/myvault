@@ -302,7 +302,17 @@
     const [u, v] = lm('mkt'), z = FLOOR;
     m.cyl(u, v, z, z + 0.9, 2.6, 2.6, '#cfc5ae', M.stone, 18); m.cyl(u, v, z + 0.9, z + 1.0, 2.3, 2.3, '#3f6a72', 0, 18);
     m.cyl(u, v, z + 0.9, z + 3.2, 0.45, 0.4, '#d6ccb6', M.stone, 10); m.cyl(u, v, z + 3.2, z + 3.6, 1.4, 1.2, '#cfc5ae', M.stone, 14); m.cyl(u, v, z + 3.6, z + 5.2, 0.3, 0.25, '#d6ccb6', M.stone, 8); m.cyl(u, v, z + 5.2, z + 5.5, 0.8, 0.6, '#cfc5ae', M.stone, 12); m.ball(u, v, z + 5.9, 0.4, 0.5, '#c8a64a', M.metal, 5, 8);
-    for (let k = 0; k < 5; k++) { const a = k * 1.25 + 0.4, x = u + Math.cos(a) * 5.4, y = v + Math.sin(a) * 5.4; for (const [dx, dy] of [[-1, -0.7], [1, -0.7], [-1, 0.7], [1, 0.7]]) m.box(x + dx - 0.08, y + dy - 0.08, z, x + dx + 0.08, y + dy + 0.08, z + 2.4, TIM, M.plank); m.box(x - 1.1, y - 0.8, z + 0.9, x + 1.1, y + 0.8, z + 1.05, '#8a6a4a', M.plank); if (k % 2) m.quad([x - 1.2, y - 0.9, z + 2.4], [x + 1.2, y - 0.9, z + 2.4], [x + 1.2, y + 0.9, z + 2.0], [x - 1.2, y + 0.9, z + 2.0], ['#8a4a4a', '#4a6a8a', '#8a7a4a'][k % 3], M.cloth); m.cyl(x + 0.4, y, z + 1.05, z + 1.6, 0.25, 0.28, '#7a5a3a', M.plank, 8); }
+    // Scalloped bronze inlay and alternating stone petals around the fountain.
+    for(let j=0;j<16;j++){
+      const a=j*Math.PI/8,c=Math.cos(a),s=Math.sin(a);
+      m.ball(u+2.43*c,v+2.43*s,z+.94,.163,.136,j%4?'#8ba7a1':'#d1a352',j%4?M.stone:M.metal,4,7);
+      m.ball(u+1.16*c,v+1.16*s,z+3.5,.174,.23,j%2?'#739a99':'#b3cbbc',M.stone,4,7);
+    }
+    for (let k = 0; k < 5; k++) { const a = k * 1.25 + 0.4, x = u + Math.cos(a) * 5.4, y = v + Math.sin(a) * 5.4;
+      // Leave a clear approach to the colonnades and the town hall.
+      const [hu,hv]=lm('hall');
+      if (TEMPLES.some(([tx,ty])=>Math.hypot(tx-x,ty-y)<6.15) || Math.hypot(x-hu,y-hv)<6.8) continue;
+      for (const [dx, dy] of [[-1, -0.7], [1, -0.7], [-1, 0.7], [1, 0.7]]) m.box(x + dx - 0.08, y + dy - 0.08, z, x + dx + 0.08, y + dy + 0.08, z + 2.4, TIM, M.plank); m.box(x - 1.1, y - 0.8, z + 0.9, x + 1.1, y + 0.8, z + 1.05, '#8a6a4a', M.plank); if (k % 2) m.quad([x - 1.2, y - 0.9, z + 2.4], [x + 1.2, y - 0.9, z + 2.4], [x + 1.2, y + 0.9, z + 2.0], [x - 1.2, y + 0.9, z + 2.0], ['#8a4a4a', '#4a6a8a', '#8a7a4a'][k % 3], M.cloth); m.cyl(x + 0.4, y, z + 1.05, z + 1.6, 0.25, 0.28, '#7a5a3a', M.plank, 8); }
   }
   // 领主浮岛：方形主楼、四角圆塔（锥顶）、城垛
   function keep(m) {

@@ -30,7 +30,7 @@ footer{text-align:center;color:#517167;font-size:13px}
 <div class="row"><button id="prev" aria-label="上一种">←</button><select id="who" aria-label="物种"></select><button id="next" aria-label="下一种">→</button><select id="color" aria-label="毛色"></select></div></header>
 <section><canvas id="view" aria-label="拖动旋转动物，滚轮缩放"></canvas><aside><h2 id="title"></h2><span id="code"></span></aside></section>
 <nav><button data-pose="idle" aria-pressed="true">待机</button><button data-pose="walk">行走</button><button data-pose="sit">坐姿</button><button data-pose="sleep">休息</button>
-<button id="pause">暂停</button><button id="reset">复位</button>
+<button id="pause">暂停</button><button id="clay" aria-pressed="false">灰模</button><button id="side">侧面</button><button id="reset">复位</button>
 <label>转向<input id="angle" type="range" min="-180" max="180" value="0"></label>
 <label>倍率<input id="zoom" type="range" min="50" max="220" value="100"></label></nav>
 <footer>左右键切换物种，拖动旋转，滚轮缩放。使用游戏模型与固定棚灯，水族伙伴按各自动作习性展示。</footer>
@@ -77,7 +77,9 @@ document.querySelectorAll('[data-pose]').forEach(b=>b.onclick=()=>{
   pet.anim=pose=b.dataset.pose;pet.t=0;dirty=true;
 });
 el('pause').onclick=()=>{pause=!pause;el('pause').textContent=pause?'播放':'暂停';};
-el('reset').onclick=()=>{angle.value=0;zoom.value=100;dirty=true;};
+el('clay').onclick=()=>{el('clay').ariaPressed=String(el('clay').ariaPressed!=='true');dirty=true;};
+el('side').onclick=()=>{angle.value=-45;dirty=true;};
+el('reset').onclick=()=>{angle.value=0;zoom.value=100;el('clay').ariaPressed='false';dirty=true;};
 angle.oninput=zoom.oninput=()=>dirty=true;
 view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);drag=[e.clientX,+angle.value];};
 view.onpointermove=e=>{if(drag){angle.value=((drag[1]+(e.clientX-drag[0])*.55+3780)%360)-180;dirty=true;}};
@@ -91,6 +93,7 @@ function draw(ms){
   const scale=Math.min(devicePixelRatio,1.5),w=Math.round(view.clientWidth*scale),h=Math.round(view.clientHeight*scale);
   if(view.width!==w||view.height!==h){view.width=w;view.height=h;}
   const m=model(+angle.value*Math.PI/180);
+  if(el('clay').ariaPressed==='true'){m.c.fill(.77);m.m.fill(g.MAT.flat);}
   m.cyl(0,0,-.12,-.05,radius*1.14,radius*1.14,'#c9d8bf',g.MAT.flat,64);
   const gpu=g.upload(m),k=Math.min(w/(radius*6.9),h/(1.48*height+1.22*radius))*zoom.value/100;
   try{

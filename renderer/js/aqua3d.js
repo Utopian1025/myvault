@@ -121,10 +121,38 @@
   /* ---------- 鱼 ---------- */
   const SHAPE = { n: { H: 0.2, W: 0.085, tail: 'fork', dors: 0.9 }, r: { H: 0.3, W: 0.1, tail: 'round', dors: 1.0 }, l: { H: 0.135, W: 0.07, tail: 'fork', dors: 0.8 }, e: { H: 0.06, W: 0.052, tail: 'eel', dors: 0.5 }, p: { H: 0.3, W: 0.27, tail: 'round', dors: 0.4 } };
   const EXTRA = { carp: { barbel: 2, bl: 0.12 }, goldcarp: { barbel: 2, bl: 0.12 }, koi: { barbel: 2, bl: 0.1 }, catfish: { barbel: 4, bl: 0.45, wide: 1.5 }, loach: { barbel: 6, bl: 0.12 }, yellowcat: { barbel: 4, bl: 0.2, wide: 1.25 }, goldfish: { fancy: 1 }, mandarin: { spiny: 1 }, puffer: { spines: 1 } };
+  // Sections from caudal peduncle to snout at equal stations. Last four values
+  // control forward arch, width, extent of dorsal fin, and depth of tail fork.
+  const sections = {
+    carp:      [[.038,.084,.143,.192,.211,.185,.11],.041,.109,[.19,.68],.39],
+    goldcarp:  [[.041,.078,.118,.162,.198,.161,.096],.055,.104,[.24,.76],.59],
+    koi:       [[.036,.071,.113,.148,.169,.16,.117],.012,.122,[.31,.64],.51],
+    crucian:   [[.047,.082,.176,.222,.241,.201,.121],.026,.084,[.26,.7],.31],
+    grass:     [[.057,.082,.116,.135,.143,.141,.097],.004,.098,[.35,.56],.44],
+    mandarin:  [[.054,.089,.164,.209,.226,.206,.169],.044,.119,[.13,.8],.04],
+    catfish:   [[.036,.079,.119,.125,.12,.113,.092],-.012,.119,[.55,.69],.19],
+    yellowcat: [[.036,.066,.098,.125,.147,.14,.107],.019,.123,[.48,.67],.42],
+    trout:     [[.055,.091,.127,.148,.155,.137,.09],.009,.083,[.34,.57],.14],
+    minnow:    [[.032,.053,.078,.092,.103,.095,.061],.008,.055,[.34,.54],.64],
+    medaka:    [[.058,.077,.106,.123,.138,.106,.068],.005,.067,[.12,.29],.02],
+    glowfish:  [[.028,.055,.112,.175,.194,.159,.095],-.014,.086,[.18,.43],.69],
+    icefish:   [[.029,.046,.064,.076,.087,.089,.062],.004,.047,[.23,.39],.26],
+    goldfish:  [[.061,.097,.218,.314,.338,.294,.19],.023,.218,[.24,.71],.39],
+    bitterling:[[.05,.089,.197,.258,.26,.188,.103],.019,.071,[.28,.64],.35],
+    sakura:    [[.03,.062,.141,.201,.219,.184,.124],.005,.088,[.36,.69],.61],
+    reef:      [[.05,.09,.202,.266,.285,.242,.137],.033,.089,[.16,.81],.08]
+  };
   function fishT(id, look, lod = 1) {
     const [body, belly, finC, pat, shape] = look, S0 = SHAPE[shape] || SHAPE.n, X = EXTRA[id] || {}, t = T(), M = MAT(), NX = lod ? 30 : 12, NA = lod ? 16 : 8;
     const cB = C(body), cY = C(belly), cF = C(finC);
+    const line=sections[id];
     const prof=s=>{
+      if(line){
+        const a=line[0], p=s*7, i=Math.min(6,Math.floor(p)), f=p-i;
+        const h0=a[i], h1=a[i+1]??.002;
+        const d0=(h1-a[Math.max(0,i-1)])*.5, d1=((a[i+2]??-.025)-h0)*.5;
+        return (h0+(h1-h0)*f*f*(3-2*f)+f*(1-f)*(d0*(1-f)-d1*f))/S0.H;
+      }
       // 最厚处靠前，尾柄收束，再逐渐扩展到尾鳍根部。
       if(shape==='e')return (.19+.81*sm(0,.31,s))*(1-.97*sm(.92,1,s));
       const peak=shape==='r'?.56:shape==='p'?.62:shape==='l'?.66:.6;
@@ -132,7 +160,7 @@
       const radius=Math.pow(Math.max(0,f*(2-f)),shape==='p'?.55:s<peak?1.35:.72);
       return s<peak?.14+.86*radius:Math.max(.015,radius);
     };
-    const zc = (s) => S0.H * 0.08 * Math.sin(Math.PI * s), hh = (s) => S0.H * prof(s), ww = (s) => S0.W * prof(s) * (X.wide && s > 0.7 ? 1 + (X.wide - 1) * (s - 0.7) / 0.3 : 1);
+    const zc = (s) => (line?line[1]:S0.H*.08)*Math.sin(Math.PI*s)+(id==="medaka"?.05:0)*sm(.75,1,s), hh = (s) => S0.H * prof(s), ww = (s) => (line?line[2]*Math.pow(prof(s)*S0.H/Math.max(...line[0]),.85):S0.W*prof(s)) * (X.wide && s > 0.7 ? 1 + (X.wide - 1) * (s - 0.7) / 0.3 : 1);
     const colAt = (s, th) => { const tz = Math.sin(th); let c = mix(cY, cB, sm(-0.4, 0.2, tz)); if (tz > 0.65) c = mul(c, 0.86);
       if (pat === 'stripe' && Math.abs(tz) < 0.2 && s > 0.25 && s < 0.85) c = mix(c, cF, 0.85);
       if (pat === 'band' && Math.sin(s * 24) > 0.45 && tz > -0.35) c = mix(c, cF, 0.7);
@@ -155,16 +183,34 @@
     const finCol = pat === 'koi' ? mix(cF, [1, 1, 1], 0.4) : shape === 'r' && id === 'goldfish' ? cF : cF;
     if (shape === 'e') { const A = [], B = []; for (let k = 0; k <= 14; k++) { const s = 0.04 + k * 0.62 / 14; A.push(top(s)); const b = top(s); B.push([b[0], 0, b[2] + S0.H * 0.9 * Math.sin(Math.PI * k / 14) + 0.01]); } fin(t, A, B, finCol, fm, false); const A2 = [], B2 = []; for (let k = 0; k <= 10; k++) { const s = 0.02 + k * 0.4 / 10; A2.push(bot(s)); const b = bot(s); B2.push([b[0], 0, b[2] - S0.H * 0.7 * Math.sin(Math.PI * k / 10) - 0.01]); } fin(t, A2, B2, finCol, fm, false); }
     else { // 背鳍
-      const d0 = shape==='p'?.18:.26, d1 = shape==='p'?.39:.69, dh=S0.H*S0.dors*(X.spiny?.91:.63); const A = [], B = []; for (let k = 0; k <= NF; k++) { const f = k / NF, s = d1 - (d1 - d0) * f, b = top(s), hgt = dh * (X.spiny ? (0.6 + 0.4 * Math.abs(Math.sin(f * 9))) : (1 - f * 0.55)) * (f < 0.1 ? f * 10 : 1); const arc=Math.pow(Math.sin(f*Math.PI),.65); A.push([b[0],0,b[2]*.95]); B.push([b[0]-dh*.63*arc,0,b[2]+hgt*arc]); } fin(t, A, B, finCol, fm);
+      const [d0,d1]=line?line[3]:[.18,.39], dh=S0.H*S0.dors*(X.spiny?.91:.63); const A = [], B = []; for (let k = 0; k <= NF; k++) { const f = k / NF, s = d1 - (d1 - d0) * f, b = top(s), hgt = dh * (X.spiny ? (0.6 + 0.4 * Math.abs(Math.sin(f * 9))) : (1 - f * 0.55)) * (f < 0.1 ? f * 10 : 1); const arc=Math.pow(Math.sin(f*Math.PI),.65); A.push([b[0],0,b[2]*.95]); B.push([b[0]-dh*.63*arc,0,b[2]+hgt*arc]); } fin(t, A, B, finCol, fm);
+      if(id==='trout'||id==='yellowcat'||id==='catfish'){
+        const a=top(.13), b=top(.18), c=top(.235);
+        fin(t,[a,b,c],[[a[0]-.023,0,a[2]+.01],[b[0]-.046,0,b[2]+.045],[c[0]-.015,0,c[2]+.008]],mul(cB,.86),fm,false);
+      }
       // 臀鳍
       const A2 = [], B2 = []; for (let k = 0; k <= 4; k++) { const s = 0.3 - k * 0.1 / 4, b = bot(s); A2.push(b); B2.push([b[0] - 0.06, 0, b[2] - S0.H * 0.45 * Math.sin(Math.PI * (k + 0.5) / 5)]); } fin(t, A2, B2, finCol, fm);
       // 尾鳍
       const tb = -0.5, th0 = hh(0) * .8, L = shape === 'p' ? 0.16 : X.fancy ? 0.55 : 0.3, A3 = [], B3 = [], NT = lod ? 16 : 6;
-      for (let k = 0; k <= NT; k++) { const f = k / NT, zA = -th0 + 2 * th0 * f, ang = (f - 0.5) * 2; A3.push([tb + 0.02, 0, zc(0) + zA]); let ex = L, ez = ang * (S0.tail === 'fork' ? L * 0.95 : L * 0.75); if (S0.tail === 'fork') ex = L * (0.55 + 0.45 * Math.pow(Math.abs(ang), 0.8)); if (X.fancy) ex = L * (0.75 + 0.25 * Math.cos(ang * 2)); const lobe=1-.26*Math.pow(Math.abs(ang),9);
-        B3.push([tb-ex*lobe,(X.fancy?.053:.014)*Math.sin(f*Math.PI*2),zc(0)+ez*(.92+.07*Math.sin(f*Math.PI))]); }
-      fin(t, A3, B3, finCol, fm); if (X.fancy) { const B4 = B3.map((q) => [q[0] + 0.04, q[1] + 0.1, q[2] * 0.9]); fin(t, A3, B4, finCol, fm); }
+      for(let k=0;k<=NT;k++){
+        const u=2*k/NT-1, a=Math.abs(u), fork=line?line[4]:.08;
+        const curve=1-fork+fork*Math.pow(a,.72)-.24*Math.pow(a,9);
+        const fan=X.fancy?1.28:id==='koi'?1.21:id==='medaka'?.59:1;
+        A3.push([tb+.02,0,zc(0)+u*th0]);
+        B3.push([tb-L*curve*fan,(X.fancy?.12:.013)*Math.cos(2*u),zc(0)+u*L*(X.fancy?.61:.79)*(1-.07*a*a)]);
+      }
+      fin(t,A3,B3,finCol,fm);
+      if(X.fancy)fin(t,A3,B3.map(([x,y,z])=>[x+.04,-y-.09,z*.96]),finCol,fm);
       // 胸鳍、腹鳍（成对）
-      for (const sd of [-1, 1]) { const s = 0.72, b = [-0.5 + s, sd * ww(s) * 0.9, zc(s) - hh(s) * 0.35]; fin(t, [b, [b[0] - 0.05, b[1], b[2] + 0.02]], [[b[0] - 0.12, b[1] + sd * 0.09, b[2] - 0.06], [b[0] - 0.16, b[1] + sd * 0.07, b[2] - 0.02]], finCol, fm);
+      for(const sd of [-1,1]){
+        const A=[],B=[], steps=lod?6:2, span=X.fancy?.24:id==='koi'?.21:.145;
+        for(let j=0;j<=steps;j++){
+          const u=j/steps, s=.69+u*.043, angle=-.53+.68*u, arc=Math.sin(Math.PI*u);
+          const y=sd*ww(s)*Math.cos(angle), z=zc(s)+hh(s)*Math.sin(angle);
+          A.push([s-.5,y*.94,z]);
+          B.push([s-.5-span*(.61+arc*.42),y+sd*(.047+.058*arc),z-span*(.57-.33*u)]);
+        }
+        fin(t,A,B,finCol,fm);
         const s2 = 0.48, b2 = [-0.5 + s2, sd * ww(s2) * 0.42, zc(s2) - hh(s2) * 0.75]; fin(t, [b2, [b2[0] - 0.04, b2[1], b2[2]]], [[b2[0] - 0.1, b2[1] + sd * 0.05, b2[2] - 0.08], [b2[0] - 0.13, b2[1] + sd * 0.04, b2[2] - 0.05]], finCol, fm); } }
     // 眼睛
     for (const sd of [-1, 1]) { const s = shape === 'e' ? 0.93 : 0.86, r = Math.max(0.018, hh(s) * (shape === 'p' ? 0.22 : 0.3)); eye(t, [-0.5 + s, sd * ww(s) * 0.82, zc(s) + hh(s) * 0.25], r, [0.2, sd, 0.15]); }
@@ -179,7 +225,7 @@
         tube(t,line,.004,.002,cheek,M.flat,4);
       }
       const lip=ww(.962);
-      tube(t,[[.462,-lip*.9,-.004],[.49,0,-.008],[.462,lip*.9,-.004]],.005,.005,cheek,M.flat,5);
+      tube(t,[[.462,-lip*.9,zc(.962)-.004],[.49,0,zc(.99)-.008],[.462,lip*.9,zc(.962)-.004]],.005,.005,cheek,M.flat,5);
     }
     // 胡须
     if (X.barbel) for (let k = 0; k < X.barbel; k++) { const sd = k % 2 ? 1 : -1, row = Math.floor(k / 2), base = [0.49, sd * ww(0.99) * 0.6, zc(1) - hh(0.97) * (0.3 + row * 0.25)], L = X.bl * (row === 0 ? 1 : 0.6), pts = []; for (let i = 0; i <= 4; i++) { const f = i / 4; pts.push([base[0] + f * L * 0.3, base[1] + sd * f * L * 0.9, base[2] - f * L * 0.35 + Math.sin(f * 3) * 0.01]); } tube(t, pts, 0.008, 0.003, mul(cB, 0.8), M.flat, 4); }

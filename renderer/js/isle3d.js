@@ -258,7 +258,15 @@
     // 第一人称：玻璃画成很淡的一层（隔几个像素留一点浅蓝），看得见外面也看得出那儿有玻璃挡着；点东西时能点穿玻璃
     // 第一人称：玻璃单独第二遍画，真正半透明（看得见外面，也看得出有玻璃）；第一遍先跳过玻璃
     { int mm=int(mod(vM+0.5,32.0)); bool gl5=uFP.w>0.0 && mm==5, lk=mm==29;
-      if(gl5){ if(uPick>0.5 || uMode>0.5 || uGP<0.5) discard; o=vec4(mix(uSkyTop,vec3(0.86,0.95,1.0),0.6),0.22); return; }
+      if(gl5){ if(uPick>0.5 || uMode>0.5 || uGP<0.5) discard;
+// Reflect the horizon more strongly at glancing angles.
+        vec3 view=normalize(uFP.xyz-vec3(vW.xy*${MU},vW.z*${MZ}));
+        vec3 ray=reflect(-view,normalize(vN));
+        float fres=pow(1.0-clamp(abs(dot(view,normalize(vN))),0.0,1.0),3.0);
+        vec3 pane=mix(uSkyBot,uSkyTop,smoothstep(-.25,.65,ray.z));
+        float glint=pow(max(0.0,dot(ray,normalize(uSun))),56.0);
+        pane+=vec3(1.,.88,.61)*glint*(1.-uLit);
+        o=vec4(pane,.13+.38*fres+.12*uRain); return; }
       // 湖水：第二遍才画，真半透明（看得见水底的古城）；点选时照样能点到水面（钓鱼）
       if(lk){ if(uMode>0.5 || (uPick<0.5 && uGP<0.5)) discard; } else if(uGP>0.5) discard; }
     if(uPick>0.5){ float id=floor(vM/32.0+0.01); o=vec4(mod(id,256.0)/255.0,floor(id/256.0)/255.0,0.0,1.0); return; }
@@ -280,11 +288,30 @@
     } else if(m==31){ // 苔藓：绒绒的，颜色一小块一小块深浅不一，边上迎着光有一层浅浅的绒光
       c*=0.84+0.28*ns(vec2(vW.x+vW.y*0.7, vW.z+vW.y)*2.6); c=mix(c, c*vec3(1.08,1.06,0.82), ns(vW.xy*0.7+vW.z*0.3)*0.5); c+=pow(1.0-max(dot(n,V),0.0),3.0)*vec3(0.1,0.13,0.04);
     } else if(m==2){ // 木板
-      float t=wall? hc*1.6 : (vW.x*0.9); float id=h1(vec2(floor(t),floor((wall?vW.z*0.08:vW.y*0.25)+h1(vec2(floor(t),3.0))*3.0)));
-      c*=0.86+0.24*id; c*=1.0-0.30*smoothstep(0.42,0.5,abs(fract(t)-0.5)); c*=0.95+0.1*ns(vec2(t*0.7, (wall?vW.z:vW.y)*2.0));
-    } else if(m==3){ // 砖石
-      float row= wall? vW.z/2.6 : vW.y*0.8; float r=floor(row); float t=(wall?hc:vW.x)*0.72+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r));
-      c*=0.90+0.16*id; float e=max(smoothstep(0.45,0.5,abs(fract(t)-0.5)), smoothstep(0.44,0.5,abs(fract(row)-0.5))); c=mix(c,c*0.76,e);
+      // Long grain bends around individual knots, with worn board edges.
+      vec2 p=wall?vec2(hc*1.6,vW.z*.46):vec2(vW.x*.9,vW.y);
+      float row=floor(p.x), along=p.y*.26+h1(vec2(row,3.0))*3.0;
+      float id=h1(vec2(row,floor(along)));
+      vec2 d=fract(vec2(p.x,along))-.5;
+      vec2 knot=(d-vec2((id-.5)*.54,0.))*vec2(1.,2.65);
+      float r=length(knot), weight=1.-smoothstep(.04,.38,r);
+      float grain=d.x*37.+ns(p*vec2(2.,.64))*5.+weight*sin(r*21.)*2.;
+      float fade=1.-smoothstep(.75,3.6,fwidth(grain));
+      float seam=max(abs(d.x),abs(d.y)*1.04-.02);
+      c*=.87+.22*id+fade*(.049*sin(grain)+.023*sin(2.*grain)-.18*weight);
+      c*=1.-.32*smoothstep(.458,.502,seam);
+      c+=vec3(.064,.044,.023)*smoothstep(.415,.456,d.x)*(1.-smoothstep(.456,.49,d.x));
+    } else if(m==3){
+      // Rounded dressed stone with light-catching lips and recessed mortar.
+      float row=wall?vW.z/2.6:vW.y*.8;
+      vec2 p=vec2((wall?hc:vW.x)*.72+mod(floor(row),2.)*.5,row);
+      float id=h1(floor(p)), fleck=ns(p*5.1);
+      vec2 d=fract(p)-.5, corner=max(abs(d)-.405,0.);
+      float r=length(corner)+.024*(fleck-.5);
+      float edge=smoothstep(.025,.077,r), mortar=smoothstep(.069,.094,r);
+      float bevel=dot(d,vec2(-.43,wall?1.:-1.));
+      c*=.91+.14*id+.084*(fleck-.5)+edge*(.36*bevel-.07);
+      c=mix(c,c*vec3(.65,.69,.76),mortar);
     } else if(m==4){ // 草地用大块柔和色差衬托真正的花草，远处不铺一层亮噪点
       vec2 q=vW.xy;
       float tuft=ns(q*0.86), meadow=ns(q*0.19+tuft*0.32);
@@ -319,7 +346,10 @@
       float canopy=smoothstep(.26,.75,a*.64+b*.36);
       c*=mix(vec3(.78,.85,.99),vec3(1.15,1.09,.88),canopy);
       c+=vec3(.075,.062,.018)*smoothstep(.65,.88,b)*max(n.z,0.0)*(1.0-uRain);
-    } else if(m==9){ c*=0.93+0.1*ns(vec2(hc*1.3,vW.z*0.5)); c*=0.9+0.1*smoothstep(0.0,6.0,mod(vW.z,40.0));
+    } else if(m==9){ vec2 lime=vec2(hc,vW.z*.41);
+      float tint=ns(lime*1.23)*.65+ns(lime*5.8)*.35;
+      c*=mix(vec3(.85,.87,.93),vec3(1.09,1.04,.99),tint);
+      c*=.89+.11*smoothstep(0.,5.,mod(vW.z,40.));
     } else if(m==10){ // 水：两层交错的波纹 + 焦散亮线 + 映着天 + 一圈圈涟漪；竖着的面是往下流的水帘
       vec2 q=vW.xy; float t=uTime;
       if(wall){ float s1=ns(vec2(hc*3.2, vW.z*0.45+t*3.4)), s2=ns(vec2(hc*7.0+3.0, vW.z*0.8+t*5.0)); c=mix(c*0.85, vec3(1.0), smoothstep(0.5,0.85,s1)*0.65+smoothstep(0.7,0.95,s2)*0.4); emis=0.35; }
@@ -333,7 +363,10 @@
           float frs=pow(1.0-clamp(Vv.z,0.0,1.0),4.0); c=mix(c, mix(uSkyBot,uSkyTop,0.35)*1.05, frs*0.55);
           vec3 Ls=normalize(uSun); float sp=pow(max(dot(reflect(-Ls,Nw),Vv),0.0),48.0); c+=uSunCol*sp*0.55*(1.0-uLit)*(1.0-uInside); }
         emis=0.25; }
-    } else if(m==11){ float t=floor(vW.x*0.7)+floor(vW.y*0.7+vW.z*0.2); c*=0.88+0.2*mod(t,2.0);
+    } else if(m==11){ vec2 weave=(wall?vec2(hc,vW.z*.41):vW.xy)*29.;
+      vec2 stitch=sin(weave);
+      c*=.97+.019*(stitch.x+stitch.y)*(1.-smoothstep(.8,3.,length(fwidth(weave))));
+      c+=vec3(.08,.07,.06)*pow(1.-clamp(dot(n,V),0.,1.),3.);
     } else if(m==12){ c*=0.85+0.25*ns(vec2(hc*0.5,vW.z*0.6)); c+=0.12*smoothstep(0.8,1.0,fract(vW.z*0.2+hc*0.1));
     } else if(m==13){ // 墙纸：很淡的细竖条纹，菱形错开排着的小碎花（五瓣），远了就淡成底色
       float sl=abs(fract(hc*1.1)-0.5); c*=0.975+0.035*smoothstep(0.44,0.5,sl);
@@ -426,6 +459,17 @@
       else { vec2 l=vec2(d.x*a.z+d.y*a.w, -d.x*a.w+d.y*a.z); if(abs(l.x)>b.x+0.3||abs(l.y)>b.y+0.3) continue; far=length(l/vec2(b.x,b.y))*0.75; }
       vec3 lp=vec3(a.xy, b.w-2.4), L2=normalize(lp-vW); float df=0.45+0.55*max(dot(n,L2),0.0);
       lit+=c*vec3(1.0,0.8,0.55)*k*df*(1.05-0.45*clamp(far,0.0,1.0))*0.95; }
+    // Cool skylight on silhouettes, amber bounce from lighted interiors.
+    if(uCel<.5 && m!=6 && m!=10){
+      float rim=1.-clamp(dot(n,V),0.,1.);
+      float wrap=smoothstep(-.58,.5,dot(n,uSun))*sh;
+      lit+=rim*rim*(.028+.075*wrap)*skyV*mix(vec3(.46,.64,1.),vec3(1.,.84,.54),wrap)*(1.-.52*uLit);
+      if(m==12) {
+        vec3 refl=reflect(-V,n);
+        float sheen=smoothstep(.06,.22,refl.z)-smoothstep(.24,.56,refl.z);
+        lit+=mix(uSkyBot,c,.52)*(.045+.18*sheen+.09*rim)*aoK;
+      }
+    }
     lit*=mix(1.0,aoK,0.35); // 太阳光也被墙角吃掉一点（接触阴影）
     lit=mix(lit, c*(0.9+0.5*emis), clamp(emis,0.0,1.0));
     if(uPost>0.0){ lit=pow(lit,vec3(0.92)); lit=floor(lit*uPost+0.5)/uPost; } // 像素画：颜色分档，暖一点
@@ -444,7 +488,13 @@
       vec3 Lw=sunUW*(0.85+0.15*shaft) + mix(vec3(0.3,0.38,0.6), vec3(0.75,0.72,0.61), uDay)*shaft*(0.14+0.22*max(n.z,0.0));
       float dS=length(vW-uStone); Lw+=vec3(0.22,0.39,0.47)*0.65/(1.0+dS*dS*0.006);
       if(under){ vec3 Pw=vec3(vW.xy*${MU}, vW.z*${MZ}), dv=Pw-uFP.xyz; float dd=length(dv); vec3 fwd=vec3(cos(uFP2.x)*cos(uFP2.y), sin(uFP2.x)*cos(uFP2.y), sin(uFP2.y)); float cone=smoothstep(0.55,0.97,dot(dv/max(dd,0.01),fwd)); Lw+=vec3(0.86,0.84,0.72)*(0.09+cone*0.48)/(1.0+dd*dd*0.0018); }
+      // Refracted sunlight falls in broken shafts anchored to the pool opening.
+      vec2 projected=vW.xy+vec2(.17,-.09)*(uLake.w-vW.z);
+      float ray=ns(projected*.54+uTime*vec2(.038,-.022));
+      float band=smoothstep(.48,.82,ray)*shaft*uDay;
+      Lw+=vec3(.24,.33,.26)*band*(.62+.38*n.z);
       lit=c*Lw*(0.7+0.3*aoK) + c*emis*0.8;
+      if(under)lit+=vec3(.032,.106,.114)*band*smoothstep(2.,12.,length(vW-eyeW));
       vec3 deepC=mix(vec3(0.035,0.09,0.15), vec3(0.1,0.29,0.34), uDay); float k=under? smoothstep(12.0,46.0,length(vW-eyeW)) : smoothstep(3.0,30.0,uLake.w-vW.z)*0.68; lit*=mix(1.0,0.82,smoothstep(2.0,24.0,uLake.w-vW.z));
       lit=mix(lit, deepC, k*(1.0-clamp(emis,0.0,1.0)*0.5));
       float peakUW=max(lit.r,max(lit.g,lit.b)); if(peakUW>0.78) lit*=(0.78+0.2*(1.0-exp(-(peakUW-0.78)/0.2)))/peakUW; }

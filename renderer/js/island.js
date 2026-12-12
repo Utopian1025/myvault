@@ -474,14 +474,28 @@
       };
       const cloudLight=b.createLinearGradient(0,47,0,181);
       tones.forEach((col,i)=>cloudLight.addColorStop([0,.42,.8,1][i],col));
+      // Wind stretches the windward edges into wisps; lumps share a lit rim.
+      for(let i=0;i<9;i++){
+        b.globalAlpha=.23+rand(i+510)*.29;
+        lobe(64+rand(i+405)*344,136+rand(i+312)*30,28+rand(i+407)*41,2+rand(i+402)*5,tones[1]);
+      }
+      b.globalAlpha=1;
       lobe(240,157,198,21,cloudLight);
       for(let i=0;i<14;i++){
         const u=i/13,rise=Math.exp(-Math.pow((u-peak)*3.8,2)),r=14+rand(31+i)*13+rise*34;
         const x=62+u*349,y=150-rise*(37+rand(i)*20)-rand(i+17)*7;
-        lobe(x,y,r*1.38,r,cloudLight);
-        lobe(x+r*.54,y-r*.49,r*.57,r*.49,cloudLight);
+        const dome=b.createRadialGradient(x+r*.36,y+r*.62,r*.14,x,y,r*1.18);
+        dome.addColorStop(0,tones[2]);dome.addColorStop(.74,tones[1]);dome.addColorStop(.94,tones[0]);
+        dome.addColorStop(1,tones[1]);
+        lobe(x,y,r*1.33,r,dome);
+        lobe(x+r*.54,y-r*.49,r*.57,r*.49,dome);
+        for(let j=0;j<3;j++){
+          const a=2.84+rand(600+i*3+j)*2.22;
+          lobe(x+Math.cos(a)*r*1.13,y+Math.sin(a)*r*.85,r*.31,r*(.15+rand(710+i+j)*.22),dome);
+        }
       }
       b.globalCompositeOperation='source-atop';
+      b.globalAlpha=.74;b.fillStyle=cloudLight;b.fillRect(0,0,480,212);
       for(let i=0;i<22;i++){
         const x=48+rand(100+i)*386,y=138+rand(140+i)*38;
         b.globalAlpha=.16+rand(170+i)*.24;lobe(x,y,22+rand(50+i)*58,6+rand(70+i)*14,tones[3]);
@@ -526,6 +540,36 @@
         ctx.lineTo(px+drop*.11,py+drop*.36);ctx.closePath();
       }
       ctx.fill();ctx.restore();
+      if(layer===0 && ph!=='night'){
+        // Broken snowfields on distant high ridges.
+        ctx.fillStyle=ph==='day'?'#f5fcff99':'#ffebd275';
+        ctx.beginPath();
+        for(let i=1;i<points.length-1;i++){
+          const [px,py]=points[i],depth=y-height*.66-py;
+          if(depth<=0)continue;
+          const jitter=Math.sin(107*angleAt(i/180))*.18;
+          ctx.moveTo(...points[i-1]);ctx.lineTo(px,py);ctx.lineTo(...points[i+1]);
+          ctx.lineTo(px+depth*.12,py+depth*(.46+jitter));ctx.lineTo(px-1.5,py+depth*(.71-jitter));ctx.closePath();
+        }
+        ctx.fill();
+      }
+      if(layer===2){
+        // Sample a fixed angular grid so individual conifers stay put during turns.
+        const start=angleAt(0),end=angleAt(1),scale=1024/Math.PI;
+        if(Math.abs(end-start)<.001||Math.abs(end-start)>6.29)continue;
+        ctx.fillStyle=color(.31);ctx.globalAlpha*=.71;ctx.beginPath();
+        let i=0,lo=angleAt(0),hi=angleAt(1/180);
+        for(let j=Math.ceil(start*scale);j<=end*scale;j++){
+          while(i<179 && j/scale>hi){ i++;lo=hi;hi=angleAt((i+1)/180); }
+          const v=i+(j/scale-lo)/(hi-lo),u=v/180;
+          const a=j/scale, grove=Math.sin(a*48)+Math.sin(a*22);
+          if(grove<-.56)continue;
+          const px=x+u*w,py=points[i][1]+(points[i+1][1]-points[i][1])*(v-i);
+          const ht=h*(.004+.009*hs2((j+8192)%2048,23))*(1+grove*.41);
+          ctx.moveTo(px-ht*.31,py+1);ctx.lineTo(px,py-ht);ctx.lineTo(px+ht*.31,py+1);
+        }
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
