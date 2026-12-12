@@ -26,7 +26,14 @@ const MANIFEST = [
 const JSD = ['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'testingcf.jsdelivr.net'];
 const PROXIES = ['', 'https://gh-proxy.com/', 'https://ghfast.top/', 'https://ghproxy.net/', 'https://githubproxy.cc/'];
 
-const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+// 同版本正式包高于本机 beta，保证验收通过后仍能收到正式更新。
+function cmp(a, b) {
+  const [va, pa] = String(a).split('-'), [vb, pb] = String(b).split('-');
+  const x = va.split('.').map(Number), y = vb.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  if (!pa || !pb) return Number(!!pb) - Number(!!pa);
+  return pa.localeCompare(pb, 'en', { numeric: true });
+}
 
 function fetchT(url, ms = 9000) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);

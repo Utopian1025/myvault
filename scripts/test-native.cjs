@@ -16,9 +16,10 @@ const existing=JSON.parse(fs.readFileSync(saveFile,'utf8'));existing.settings.is
    await new Promise(resolve=>setTimeout(resolve,100));
  }
  const runtime=await app.evaluate(({app,BrowserWindow})=>({packaged:app.isPackaged,data:app.getPath('userData'),visible:BrowserWindow.getAllWindows()[0].isVisible()}));assert(runtime.packaged);assert.equal(path.resolve(runtime.data),path.join(out,'PixelNest'));assert(!runtime.visible);
+ // 先验证平台 IPC，再暂停动画。暂停后不再发心跳，不能等待下一帧。
+ if(process.platform==='darwin')assert(await page.evaluate(async()=>petAPI.platform==='darwin' && !PP.MODES.some(m=>m[0]==='bar') && await petAPI.setBarMode(true)===null));
  const state=await page.evaluate(async()=>{window.requestAnimationFrame=()=>0;if(!PP.g3.init())throw Error('原生 WebGL2 不可用');PP.setView('isle');PP.isle.fpStart();const e=PP.econ.E();PP.G.save.flags.nativeQA='persisted';PP.G.save.settings.isle=false;PP.save.write();const disk=JSON.parse(await petAPI.load());return{version:await petAPI.appVersion(),layoutV:e.layoutV,owned:e.owned,layout:e.layout,marker:disk.flags.nativeQA,pets:disk.pets.map(p=>p.id),diskOwned:disk.econ.owned};});
  assert.equal(state.marker,'persisted');assert(state.pets.includes('qa-cat'));assert.equal(state.layoutV,10);assert.deepEqual(state.owned,state.diskOwned);
- if(process.platform==='darwin')assert(await page.evaluate(async()=>petAPI.platform==='darwin' && !PP.MODES.some(m=>m[0]==='bar') && await petAPI.setBarMode(true)===null));
  if(baseline){assert.deepEqual(state.owned,baseline.owned);assert.deepEqual(state.layout,baseline.layout);}else baseline=state;
  assert.deepEqual(errors,[]);report.push({pass,runtime,version:state.version,layoutV:state.layoutV,furniture:state.layout.length,errors});
  }finally{await app.close();}

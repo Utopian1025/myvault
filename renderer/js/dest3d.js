@@ -729,21 +729,24 @@
       const distance=Math.min(trailAt(x,y).d,Math.hypot(x-LMK.u,y-LMK.v)-4.3);
       const blend=1-sm(Math.max(0,Math.min(1,(distance-.56+vn(x*.7,y*.7,9)*.53)/1.65)));
       const road=mix(b.soil,'#e0c496',.38+.34*vn(x*.57,y*.57,38));
-      const vertex={normal:n.map(v=>v/len),color:mix(col(x,y,z),road,blend)};
+      const rock=sm(Math.min(1,Math.max(0,(Math.hypot(dx,dy)-.64)/1.35)));
+      const vertex={normal:n.map(v=>v/len),color:mix(mix(col(x,y,z),'#969487',rock),road,blend)};
       if(integer)surfaces.set(key,vertex);
       return vertex;
     }
     // 地面：一格一格（四个角的高度各不相同，起伏是连续的），边上一圈往下收成岩石的根
     for (let u = C0[0] - RAD - 4; u < C0[0] + RAD + 4; u += STEP) for (let v = C0[1] - RAD - 4; v < C0[1] + RAD + 4; v += STEP) { const cu = u + STEP / 2, cv = v + STEP / 2; if (!inside(cu, cv, -STEP)) continue;
       const z00 = h(u, v), z10 = h(u + STEP, v), z11 = h(u + STEP, v + STEP), z01 = h(u, v + STEP), zc = (z00 + z10 + z11 + z01) / 4, slope = Math.max(Math.abs(z00 - z11), Math.abs(z10 - z01));
-      const shore = b.wl != null && zc < b.wl + 0.35, path = trailAt(cu, cv).d < 1.15 || Math.hypot(cu - LMK.u, cv - LMK.v) < 6.1;
-      let c = slope > 1.4 && !snowy ? '#969487' : col(cu, cv, zc), mt = snowy || (b.snowAbove && zc > b.snowAbove) ? M.snow : slope > 1.4 ? ROCK : id === 'desert' || id === 'beach' || id === 'sea' || shore || path ? M.soil : M.grass;
-      if (!snowy && (shore || path)) c = mix(b.soil, shore ? '#c5c3a8' : '#d6c6a6', shore ? 0.65 : 0.6 + vn(cu * 0.25, cv * 0.25, 6) * 0.12);
+      // 陆地沿小径连续着色，不在格子中心切换材质，避免草地突然切成方形。
+      const shore = b.wl != null && zc < b.wl + 0.35;
+      const c = shore && !snowy ? mix(b.soil,'#c5c3a8',.65) : col(cu, cv, zc);
+      const mt = snowy || (b.snowAbove && zc > b.snowAbove) ? M.snow : slope > 2.6 ? ROCK :
+        id==='desert'||id==='beach'||id==='sea'||id==='cave'||shore ? M.soil : M.grass;
       const points = edgeClip([[u, v, z00], [u + STEP, v, z10], [u + STEP, v + STEP, z11], [u, v + STEP, z01]], h, inside);
       for (let j = 1; j + 1 < points.length; j++) {
         const verts=[points[0],points[j],points[j+1]];
         const samples=verts.map(surface);
-        const colors=samples.map(s=>snowy||shore||slope>1.4?c:s.color);
+        const colors=samples.map(s=>snowy||shore?c:s.color);
         const normals=samples.map(s=>s.normal);
         m.triN(...verts,...normals,...colors,mt);
       }

@@ -295,8 +295,9 @@
       float fade=1.0-smoothstep(.22,.92,length(fwidth(brush)));
       float seed=h1(floor(brush));
       vec2 tip=fract(brush)-.5;
-      float leaf=1.0-smoothstep(.09,.19,abs(tip.x)+tip.y*tip.y*.95);
-      c*=1.0+fade*leaf*(seed-.46)*.42;
+      tip.x+=(seed-.5)*(.42+tip.y*.52);
+      float leaf=1.0-smoothstep(.055,.16,abs(tip.x)+tip.y*tip.y*1.15);
+      c*=1.0+fade*leaf*(seed-.46)*.30;
       c*=1.0-.11*uRain;
     } else if(m==5){ // 玻璃：映着天；夜里透出屋里的灯光；从屋里看就是窗外的天
       float y=clamp(vW.z*0.02+0.3,0.0,1.0); vec3 sky=mix(uSkyBot,uSkyTop,y);
