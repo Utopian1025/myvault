@@ -93,7 +93,7 @@ for (const f of Object.keys(F.D)) {
 const sub = (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-function crosses(u, v) {
+function crosses(u, v, bottom = -Infinity) {
   const e = sub(v[1],v[0]), f = sub(v[2],v[0]), normal = cross(e,f), den = dot(normal,normal);
   if (den < 1e-18) return false;
   for (let i = 0; i < 3; i++) {
@@ -101,6 +101,7 @@ function crosses(u, v) {
     const A = dot(a,normal), B = dot(b,normal);
     if (A * B >= -1e-10 * den) continue;
     const p = a.map((x,k) => x + A / (A-B) * (b[k] - x));
+    if (p[2]+v[0][2] <= bottom) continue;
     const s = dot(normal,cross(p,f)) / den, t = dot(normal,cross(e,p)) / den;
     if (Math.min(s,t,1-s-t) > 1e-6) return true;
   }
@@ -190,5 +191,80 @@ for (const r of H.ROOMS) if (r.hut && (r.use === 'sit' || ['卧室的小书房',
   close(Math.max(...heights(local, u, v)), H.Z[r.lv] + dz, .01, r.nm + ' 就坐点高度');
   overview.spots++;
 }
+
+// 可选的模型接触回归。node scripts/test-homeware.cjs --poses
+// 用真实姿态的三角面逐一碰房间网格，排除足底和布面之间的小幅接触。
+function checkPoses() {
+  const fs=require('node:fs'), vm=require('node:vm'), path=require('node:path');
+  const ctx={console,Math,Date,Set,Map,Float32Array,Uint8Array};
+  ctx.window=ctx;
+  vm.createContext(ctx);
+  const include=name=>vm.runInContext(fs.readFileSync(path.join(__dirname,'../renderer/js',name+'.js'),'utf8'),ctx,{filename:name});
+  for(const name of ['core','sprites','data','beasts','isle3d','atelier','aqua3d','../art/meshes/faunaAuricles','pets3dm']) include(name);
+  const actors=ctx.PP;
+  actors.G={isle:true,W:1000,ground:700,pets:[]};
+  include('pet');
+  for(const name of ['js/homeGrid','art/walkableRooms','js/homePets','js/island']) load(name);
+
+  // 将静态三角面按最长轴二分，复用每间房的包围盒树。
+  const rooms=new Map(), n={poses:0,seated:0,beside:0,adjoining:0};
+  function tree(tris) {
+    const lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
+    for(const t of tris)for(let i=0;i<3;i++) {
+      lo[i]=Math.min(lo[i],t.lo[i]);
+      hi[i]=Math.max(hi[i],t.hi[i]);
+    }
+    if(tris.length<=12)return {lo,hi,tris};
+    const size=hi.map((v,i)=>(v-lo[i])/(i===2?2.45:1));
+    const k=size.indexOf(Math.max(...size)), mid=tris.length>>1;
+    tris.sort((a,b)=>a.lo[k]+a.hi[k]-b.lo[k]-b.hi[k]);
+    return {lo,hi,left:tree(tris.slice(0,mid)),right:tree(tris.slice(mid))};
+  }
+  function roomTree(id) {
+    if(!rooms.has(id)){
+      const z=H.Z[H.RM[id].lv];
+      const mesh=H.build({focus:id,cut:{vu:0,vv:0},season:'summer',snow:false,furn:econ.layout});
+      rooms.set(id,tree(faces(mesh).filter(t=>t.hi[2]>z+.04 && t.lo[2]<z+12)));
+    }
+    return rooms.get(id);
+  }
+  function contact(node,body,z) {
+    if(!overlaps(node,body))return null;
+    if(!node.tris)return contact(node.left,body,z)||contact(node.right,body,z);
+    for(const t of node.tris)if(t.hi[2]>z && overlaps(t,body) && (crosses(body.p,t.p,z)||crosses(t.p,body.p,z)))return t;
+    return null;
+  }
+  const I=P.isle, stations=I.props().filter(q=>q.spot&&H.RM[q.room]);
+  assert(stations.length>=12,'缺少默认坐卧点');
+  for(const species of Object.keys(P.HOME_PETS.sizes)) {
+    const pet=actors.Pet.create(species,actors.SPECIES[species].coats[0],species,{shiny:false});
+    pet.d.lop=false;
+    pet.t=0;
+    for(const q of stations){
+      const label=species+' '+q.room+' '+q.id;
+      const plan=P.HOME_PETS.restAt(pet,q,{all:[pet],free:I.free,door:I.fpDebug.nearPassage});
+      assert(plan,label+' 没有落脚位');
+      const r=H.RM[plan.room], scene=roomTree(r.id);
+      const where=plan.spot || {u:plan.at[0],v:plan.at[1],z:H.Z[r.lv]+(plan.restLift||0),yaw:plan.restYaw};
+      pet.anim=q.do==='sleep'?'sleep':q.do==='play'?'roll':'sit';
+      pet.isleSpot=where;
+      const m=new actors.g3.Mesh(), cut=where.z+.061;
+      actors.PET3DM.put(m,pet,where.u,where.v,where.z,where.yaw,P.HOME_PETS.height(pet));
+      assert(m.p.length>0,label+' 模型为空');
+      for(let i=0;i<m.p.length;i+=3)
+        if(!H.inRoom(r,m.p[i],m.p[i+1],.01))assert.fail(label+' 身体越过 '+r.nm+' 边界');
+      for(const t of faces(m))if(t.hi[2]>cut) {
+        const hit=contact(scene,t,cut);
+        if(hit)assert.fail(label+' 身体穿入 '+r.nm+' 的 '+hit.pick+' 号模型 '+JSON.stringify(hit.p));
+      }
+      n.poses++;
+      if(plan.spot)n.seated++;
+      else if(q.room===r.id)n.beside++;
+      else n.adjoining++;
+    }
+  }
+  return n;
+}
+if(process.argv.includes('--poses'))overview.animals=checkPoses();
 assert.equal(JSON.stringify(econ), before, '建模改变了家具或玩家数据');
 console.log(JSON.stringify(overview));

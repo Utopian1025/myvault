@@ -254,8 +254,8 @@
         const prev=p._3dPrev,du=prev?q.u-prev[0]:0,dv=prev?q.v-prev[1]:0;
         // 转身角度取最短弧，换角与楼层切换不拿坐标差当作飞奔方向。
         const hgt=companions.height(p),step=du*du+dv*dv;
-        const face=me?fp.yaw:step>.000015&&step<2.25?Math.atan2(dv,du):null;
-        if(me||p._3dYaw==null)p._3dYaw=face??(Math.atan2(right[1],right[0])+(p.facing<0?Math.PI:0));
+        const face=me?fp.yaw:sp?.yaw??(step>.000015&&step<2.25?Math.atan2(dv,du):null);
+        if(me||p._3dYaw==null||sp?.yaw!=null&&!sp.ground)p._3dYaw=face??(Math.atan2(right[1],right[0])+(p.facing<0?Math.PI:0));
         else if(face!=null){
           const delta=Math.atan2(Math.sin(face-p._3dYaw),Math.cos(face-p._3dYaw));
           const now=performance.now(),dt=Math.min(.135,Math.max(.004,(now-(p._3dTick||now-16))*.001));
@@ -1908,7 +1908,31 @@
   }
   // 身体（脚在 z，高 PH）放在 (u, v) 会不会撞到东西
   /* 自动跳之前看看落脚处够不够宽：前后左右都得是差不多高的平面（箱子、台阶），墙上的压条、窗台这种窄边不算，免得被「跳」到墙上去 */
-  function wideTop(u, v, z, du, dv) { const L = Math.hypot(du, dv) || 1, a = du / L, b = dv / L; for (const [x, y] of [[0.3, 0], [-0.1, 0], [0.1, 0.3], [0.1, -0.3]]) { const g = surf(u + a * x - b * y, v + b * x + a * y, z + 0.4); if (!isFinite(g.z) || Math.abs(g.z - z) > 0.35) return false; } return true; }
+  // 篮口和松软毛线不是台阶。只在摆放发生变化时重算占地，走近时仍可沿圆边滑过。
+  // 若换场或摆放后人已经在边线里，允许向外走，不会把人锁进围圈。
+  let basketRevision = -1;
+  const baskets = [];
+  function entersBasket(u, v) {
+    if (!fp || destId()) return false;
+    if (basketRevision !== dirtyK) {
+      baskets.length = 0;
+      for (const it of FURN.layout(E())) if (it.f === 'yarn') {
+        const room = it.room || 'living', [x,y] = F.toW(F.frameOf(room), it.u, it.v);
+        const radius = FURN.D.yarn.w * F.FS / 2 + BODY + VX * .5;
+        baskets.push({x,y,z:Z[F.roomLv(room)],limit:radius*radius});
+      }
+      basketRevision = dirtyK;
+    }
+    const q = fp.q;
+    for (let i = 0; i < baskets.length; i++) {
+      const b = baskets[i];
+      if (q.z < b.z-.5 || q.z > b.z+1.66) continue;
+      const d = (u-b.x)**2 + (v-b.y)**2;
+      if (d < b.limit && d < (q.u-b.x)**2 + (q.v-b.y)**2 - 1e-8) return true;
+    }
+    return false;
+  }
+  function wideTop(u, v, z, du, dv) { if (entersBasket(u,v)) return false; const L = Math.hypot(du, dv) || 1, a = du / L, b = dv / L; for (const [x, y] of [[0.3, 0], [-0.1, 0], [0.1, 0.3], [0.1, -0.3]]) { const g = surf(u + a * x - b * y, v + b * x + a * y, z + 0.4); if (!isFinite(g.z) || Math.abs(g.z - z) > 0.35) return false; } return true; }
   let bodyNow = BODYH; // 第一人称蹲着的时候身子矮（只在第一人称每一帧里临时改，算地图的时候还是站着的高度）
   function blocked(u, v, z, height = bodyNow) {
     const V = voxels();
@@ -2611,6 +2635,7 @@
   // ---- 走路、跳、掉 ----
   function fpStepTo(nu, nv) {
     if (fp.swim) return swimStep(nu, nv);
+    if (!fp.air && entersBasket(nu,nv)) return false;
     const q = fp.q, st = stepAt(nu, nv); if (blocked(nu, nv, q.z)) return false;
     const g = surf(nu, nv, q.z + st); if (!isFinite(g.z)) return false; // 脚下什么都没有（浮岛外面的天空）：过不去
     if ((!fp.air || (fp.vz<=0 && q.z-g.z<.65)) && blocked(nu, nv, g.z)) return false; // 从矮桌/台阶走下来时，身体也不能落进旁边的桌缘或墙里
@@ -5579,8 +5604,20 @@
   function props() {
     const L0 = FURN.layout(E()), k = JSON.stringify(L0) + dirtyK; if (k === propKey && propList) return propList;
     propKey = k;
-    const fix = F.FIX.map((f) => { const o = { id: f.id, at: [f.at[0], f.at[1], f.lv], do: f.do, label: f.label, cur: f.cur, room: f.room, i: f.i }; if (f.spot) o.spot = { u: f.spot.u, v: f.spot.v, z: Z[f.lv] + f.spot.dz }; return o; });
+    const fix = F.FIX.map(f => {
+      const o = { id:f.id, at:[f.at[0],f.at[1],f.lv], do:f.do, label:f.label, cur:f.cur, room:f.room, i:f.i };
+      if (f.spot) {
+        const {u,v,dz,yaw} = f.spot;
+        o.spot = { u, v, z:Z[f.lv]+dz, yaw:yaw == null ? Math.atan2(f.at[1]-v, f.at[0]-u) : yaw+(f.F?.rot || 0) };
+      }
+      return o;
+    });
     const fur = L0.map((it, i) => { const d = FURN.D[it.f], lv = F.roomLv(it.room || 'living'), R0 = rbox(it.room || 'living'), f0 = useFrom(it,L0,R0), fr = d.walk ? [U.clamp(it.u, R0[0] + 1.2, R0[2] - 1.2), U.clamp(it.v, R0[1] + 1.2, R0[3] - 1.2)] : [U.clamp(f0[0], R0[0] + 1, R0[2] - 1), U.clamp(f0[1], R0[1] + 1, R0[3] - 1)], st = FURN.seat(it), ffr = F.frameOf(it.room || 'living'), fw = F.toW(ffr, fr[0], fr[1]), sw = st ? F.toW(ffr, st.u, st.v) : null; return { id: FURN.PICK0 + i, f: it.f, it, room: it.room || 'living', at: [fw[0], fw[1], lv], spot: st ? { u: sw[0], v: sw[1], z: Z[lv] + st.z } : undefined, do: d.use, label: d.name + '：' + (d.act || USE_LABEL[d.use] || '看一看'), say: d.say, cur: ['sit', 'rock', 'warm', 'sleep', 'nap', 'rug'].includes(d.use) ? 'rest' : 'use' }; });
+    for (const q of fur) if (q.spot) {
+      // 长凳和床沿长边安置，琴凳面向琴键。玩家旋转家具后朝向也跟着变。
+      const turn = q.f==='bed' || q.f==='bench' ? 0 : q.f==='piano' ? -1 : 1;
+      q.spot.yaw = ((q.it.r || 0) + turn) * Math.PI / 2 + (F.frameOf(q.room)?.rot || 0);
+    }
     return (propList = fix.concat(fur));
   }
   // 花房的花盆、阀门：标签跟着花盆里的情况变
@@ -5791,10 +5828,26 @@
     p.anim='idle';
   };
   function* hop(p, to, T = 0.34) {
-    const [u0, v0] = uvOf(p), z0 = p.isleSpot ? p.isleSpot.z : ipOf(p).z, hh = 2.2 + Math.abs(to.z - z0) * 0.25; face(p, to.u, to.v);
-    p.anim = 'idle'; p.jolt(0, 2); yield 0.1;
-    for (let t = 0; t < T; t += 1 / 60) { const k = t / T; p.isleSpot = { u: u0 + (to.u - u0) * k, v: v0 + (to.v - v0) * k, z: z0 + (to.z - z0) * k + Math.sin(k * Math.PI) * hh }; p.x = scrU(p.isleSpot.u, p.isleSpot.v); p.anim = k < 0.5 ? 'jump' : 'fall'; yield 1 / 60; }
-    p.isleSpot = { u: to.u, v: to.v, z: to.z }; p.x = scrU(to.u, to.v); p.anim = 'land'; p.jolt(0, 2.4); yield 0.12; p.anim = 'idle';
+    const [u0, v0] = uvOf(p), z0 = p.isleSpot ? p.isleSpot.z : ipOf(p).z, hh = 2.2 + Math.abs(to.z - z0) * 0.25;
+    face(p, to.u, to.v);
+    const fromYaw = p.isleSpot?.yaw, tucked = p.isleSpot?.tucked;
+    p.anim = tucked ? 'sit' : 'idle'; p.jolt(0, 2); yield 0.1;
+    // 起跳时沿来路，越过扶手后再转向座椅前方。在空中完成转身，不让尾巴横扫窗棂。
+    const pathYaw = Math.atan2(to.v-v0, to.u-u0), a = fromYaw ?? p._3dYaw ?? pathYaw;
+    const turn = (to.yaw ?? pathYaw) - a, delta = Math.atan2(Math.sin(turn), Math.cos(turn));
+    for (let t = 0; t < T; t += 1 / 60) {
+      const k = t / T;
+      p.isleSpot = { u:u0+(to.u-u0)*k, v:v0+(to.v-v0)*k, z:z0+(to.z-z0)*k+Math.sin(k*Math.PI)*hh };
+      if (to.yaw != null || fromYaw != null) {
+        const f = U.clamp((k-.07)/.789, 0, 1);
+        p.isleSpot.yaw = a + delta * f * f * (3 - 2 * f);
+      }
+      p.x = scrU(p.isleSpot.u, p.isleSpot.v);
+      p.anim = tucked && k < .165 || to.tucked && k > .832 ? 'sit' : k < .5 ? 'jump' : 'fall';
+      yield 1 / 60;
+    }
+    p.isleSpot = { u:to.u, v:to.v, z:to.z, yaw:to.yaw, tucked:to.tucked };
+    p.x = scrU(to.u, to.v); p.anim = to.tucked ? 'sit' : 'land'; p.jolt(0, 2.4); yield 0.12; p.anim = 'idle';
   }
   function* hopOff(p, at) { const lv = at[2] != null ? at[2] : 1; yield* hop(p, { u: at[0], v: at[1], z: Z[lv] }); p.isleSpot = null; setIp(p, at[0], at[1], lv); }
   A.isleWait = function* () { const p = this; p.anim = 'idle'; p.look = [0, 1]; if (Math.random() < 0.3) p.think(U.pick(['heart', 'note']), 1.2); yield U.rand(2.5, 4); };
@@ -5850,16 +5903,40 @@
      不再全挤到卧室那一张床上 */
   const NAP_F = ['petbed', 'beanbag', 'sofa', 'cushions', 'rocker0', 'rocker', 'armchair'];
   function sleepSpot(p) {
-    const busy = (u, v, lv) => G.pets.some((o) => o !== p && ((o._sleepAt && o._sleepAt.lv === lv && Math.hypot(o._sleepAt.u - u, o._sleepAt.v - v) < 2.2) || (o.sleeping && o.ip && o.ip.lv === lv && Math.hypot(o.ip.u - u, o.ip.v - v) < 2.2)));
-    const bed = props().find((x) => x.do === 'sleep');
-    if (bed && !busy(bed.at[0], bed.at[1], bed.at[2]) && !G.pets.some((o) => o !== p && o._usePr === bed)) return { bed, u: bed.at[0], v: bed.at[1], lv: bed.at[2] };
-    const fur = []; try { for (const it of FURN.layout(E())) { if (!NAP_F.includes(it.f)) continue; const rid = it.room || 'living', lv = F.roomLv(rid), w = F.toW(F.frameOf(rid), it.u, it.v), c = nearFree(area(), w[0], w[1], lv); if (c && !busy(c[0], c[1], lv)) fur.push({ u: c[0], v: c[1], lv }); } } catch (e) {}
-    if (fur.length) return U.pick(fur);
-    for (let k = 0; k < 12; k++) { const rid = U.pick(['living', 'library', 'hall', 'attic', 'bedroom', 'dining'].filter((r) => RM[r])), q = roomSpot(rid), c = nearFree(area(), q.u + U.rand(-2.5, 2.5), q.v + U.rand(-2.5, 2.5), q.lv); if (c && !busy(c[0], c[1], q.lv)) return { u: c[0], v: c[1], lv: q.lv }; }
+    const stations=props(), nearby={all:G.pets,free:roomFree,door:nearPassage};
+    // 一张床用完会释放。有人已经选定该床或身体放不下时，继续找其他室内位置。
+    for(const bed of stations)if(bed.do==='sleep'){
+      if(G.pets.some(o=>o!==p&&o._usePr===bed))continue;
+      const plan=companions.restAt(p,bed,nearby);
+      if(plan)return plan;
+    }
+    const quiet=(room,at)=>companions.restAt(p,{
+      room,at,do:'sleep',floorOnly:true,spot:{u:at[0],v:at[1]}
+    },nearby);
+    const chairs=stations.filter(q=>NAP_F.includes(q.f));
+    while(chairs.length){
+      const seat=U.pick(chairs);
+      chairs.splice(chairs.indexOf(seat),1);
+      const plan=quiet(seat.room,seat.at);
+      if(plan)return plan;
+    }
+    for(const rid of ['living','library','hall','attic','bedroom','dining']){
+      const room=RM[rid];
+      if(!room?.c)continue;
+      const [u,v]=room.c, c=nearFree(area(),u,v,room.lv);
+      if(!c)continue;
+      const plan=quiet(rid,[c[0],c[1],room.lv]);
+      if(plan)return plan;
+    }
     return null;
   }
-  A.isleSleep = function* () { const p = this, s = sleepSpot(p); if (!s) { yield* A.isleBedSleep.call(p, {}); return; } p._sleepAt = { u: s.u, v: s.v, lv: s.lv };
-    try { if (s.bed) yield* A.isleUse.call(p, s.bed); else { yield* walkTo(p, s.u, s.v, null, s.lv); yield* A.isleBedSleep.call(p, {}); } } finally { p._sleepAt = null; } };
+  A.isleSleep = function* () {
+    const p=this, s=sleepSpot(p);
+    if(!s){ yield* A.isleBedSleep.call(p,{}); return; }
+    p._sleepAt={u:s.spot?.u??s.at[0],v:s.spot?.v??s.at[1],lv:s.at[2]};
+    try { yield* A.isleUse.call(p,s); }
+    finally { p._sleepAt=null; }
+  };
   A.isleBed = function* () { yield* A.isleSleep.call(this); };
   A.isleChair = function* () { const pr = propUse(['sit', 'rock']); if (pr) yield* A.isleUse.call(this, pr); };
   A.isleGarden = function* () { const pr = propUse(['tend']); if (pr) yield* A.isleUse.call(this, pr); };
@@ -5894,12 +5971,35 @@
     return true;
   }
   A.isleStoke = function* () { yield* fetchWood(this); };
-  A.isleUse = function* (pr) { this._usePr = pr;
+  // 站点只在动作执行时被占用。完成、被抱起或临时换角色都要归还座位。
+  A.isleUse = function* (pr) {
+    this._usePr=pr;
+    try { yield* useAt.call(this,pr); }
+    finally {
+      this._usePr=null;
+      this._restTarget=null;
+      if(pr.spot||pr.restYaw!=null)this.isleSpot=null;
+      if(pr.do==='sleep'){this.inBed=null;this.sleeping=false;}
+    }
+  };
+  function* useAt(pr) {
     const p = this, d = day(), S2 = () => G.S, k = pr.do;
     const spark = (ic, n = 4, up = 20) => { for (let i = 0; i < n; i++) PP.fx({ x: p.x + U.rand(-12, 12) * S2(), y: p.y - up * S2(), vy: -30, icon: ic, life: 0.9, s: 1 }); };
     if (k === 'stoke' || k === 'wood') { yield* fetchWood(p); return; }
+    if (pr.spot && fp?.p !== p) {
+      pr = companions.restAt(p, pr, {all:G.pets, free:roomFree, door:nearPassage});
+      if (!pr) { p.anim='idle'; say(p,'这里有点挤，换个宽敞的位置吧',2.1); yield 2.1; return; }
+    }
+    if((pr.spot || pr.restYaw!=null) && fp?.p!==p)
+      p._restTarget={u:pr.spot?.u??pr.at[0],v:pr.spot?.v??pr.at[1],lv:pr.at[2]};
     if (!(yield* walkTo(p, pr.at[0], pr.at[1], null, pr.at[2] != null ? pr.at[2] : 1))) { stuck(p); return; }
-    if (pr.spot) yield* hop(p, pr.spot);
+    if (pr.spot) {
+      const tucked = ['sit','read','rock','climb','piano'].includes(k);
+      yield* hop(p, {...pr.spot, tucked});
+    } else if (pr.restYaw != null) {
+      if (Math.hypot(p.ip.u-pr.at[0],p.ip.v-pr.at[1]) > .2) { stuck(p); return; }
+      p.isleSpot = {u:p.ip.u, v:p.ip.v, z:p.ip.z + (pr.restLift || 0), yaw:pr.restYaw, ground:true};
+    }
     p.anim = 'idle';
     if (k === 'sleep') { yield* A.isleBedSleep.call(p, {}); }
     else if (k === 'cookp') {
@@ -5949,13 +6049,14 @@
     else if (k === 'table') { p.anim = 'sit'; p.think('cake', 2.5); yield 3; p.n.thirst = Math.min(100, p.n.thirst + 10); }
     else if (k === 'rug') { p.anim = Math.random() < 0.5 ? 'knead' : 'roll'; yield U.rand(3, 6); p.n.fun = Math.min(100, p.n.fun + 6); }
     else if (k === 'play') { for (let i = 0; i < 4; i++) { p.anim = i % 2 ? 'roll' : 'crouch'; p.jolt(i % 2 ? 2 : -2, 0); yield 0.6; } p.eyes = 'happy'; spark('heart', 2); p.n.fun = Math.min(100, p.n.fun + 12); gain(p, '+心情'); yield 0.8; p.eyes = 'open'; }
-    else if (k === 'climb') { p.look = [0, -1]; p.anim = 'sit'; say(p, ['好高！', '这里看得好远', '我是山大王']); yield 3; p.n.fun = Math.min(100, p.n.fun + 8); }
+    else if (k === 'climb') { p.look = [0, -1]; p.anim = 'sit'; say(p, pr.restYaw!=null ? ['我在旁边守着你','书梯旁也很舒服'] : ['好高！', '这里看得好远', '我是山大王']); yield 3; p.n.fun = Math.min(100, p.n.fun + 8); }
     else if (k === 'nap') { p.anim = 'sleep'; p.eyes = 'closed'; p.think('zzz', 2.5); yield U.rand(6, 10); p.n.energy = Math.min(100, p.n.energy + 20); gain(p, '+体力'); p.eyes = 'open'; }
     else if (k === 'music') { p.anim = 'dance'; for (let i = 0; i < 12; i++) { PP.fx({ x: p.x + U.rand(-14, 14), y: p.y - 26 * S2(), vy: -24, icon: 'note', life: 1, s: 1 }); yield 0.35; } p.n.fun = Math.min(100, p.n.fun + 15); gain(p, '+心情'); }
     else { p.look = [0, -1]; yield 2; }
     if (pr.spot) yield* hopOff(p, pr.at);
+    else if (pr.restYaw != null) p.isleSpot = null;
     p.anim = 'idle'; p.eyes = 'open'; p.look = [0, 0];
-  };
+  }
   const baseEnter = A.enterDoor, baseEmerge = A.emerge;
   const baseSleep = A.sleep;
   A.sleep = function* (...args) { const p = this; if (G.isle && G.pets.includes(p) && !p.d.trip) { p._bedSleep = true; try { yield* A.isleSleep.call(p); } finally { p._bedSleep = false; } return; } yield* baseSleep.apply(p, args); };
