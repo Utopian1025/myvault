@@ -4045,32 +4045,195 @@
     for (let i = 0; i < 2; i++) m.ball(u + 0.2 + i * 0.7, v + 1.7, z0 + 0.75, 0.38, 0.6, '#c8b088', M.cloth, 5, 9); // 两袋玉米
     m.box(u - 2.75, v - 2.4, z0 + 5.6, u - 2.6, v - 1.0, z0 + 6.6, '#c89a5a', M.plank); m.box(u - 2.78, v - 2.1, z0 + 5.8, u - 2.74, v - 1.3, z0 + 6.4, '#5a3a22', M.plank); // 门口的小木牌
   }
-  /* 传送门之岛（0.42）：浮岛西北边外面一座单独的小浮岩，一座带灯笼的木吊桥连过去。岛上铺着一圈石台，
-     中间一座四根石柱、铜绿圆顶的小殿，殿里一架黄铜的环托着一颗地球——这就是门的转盘：转到哪儿，门就通到哪儿；
-     最外头立着那扇门（石头拱券、两扇木门、门楣上四颗颜色的宝石，像哈尔城堡门上的色盘），推开就过去了 */
-  const GATE_A = 235 * D2R, GD = [Math.cos(GATE_A), Math.sin(GATE_A)];
-  const GATEI = (() => { if (!CITY) return null; const R0 = CITY.rimR(GATE_A), c = [TC[0] + GD[0] * (R0 + 12), TC[1] + GD[1] * (R0 + 12)]; return { R0, c, r: 7, z: 0.45, globe: [c[0], c[1]], door: [c[0] + GD[0] * 4.6, c[1] + GD[1] * 4.6], front: [c[0] - GD[0] * 4.1, c[1] - GD[1] * 4.1], yaw: Math.atan2(GD[0], -GD[1]) }; })();
+  // 星环亭。中轴自吊桥贯穿门槛，地球和签筒分置两翼。机械的护栏、铜箍也参与碰撞。
+  const GATE_A=235*D2R, GD=[Math.cos(GATE_A),Math.sin(GATE_A)];
+  const GATEI=(()=>{
+    if(!CITY)return null;
+    const R0=CITY.rimR(GATE_A),c=[TC[0]+GD[0]*(R0+12),TC[1]+GD[1]*(R0+12)];
+    const at=(d,s=0)=>[c[0]+GD[0]*d-GD[1]*s,c[1]+GD[1]*d+GD[0]*s];
+    return {R0,c,r:7,z:.45,globe:at(-.04,-2.88),lever:at(-.28,2.64),door:at(4.6),front:at(-4.1),yaw:Math.atan2(GD[0],-GD[1])};
+  })();
+  const poleGold='#d8b377',poleBronze='#94704a',poleBlue='#315862',poleDark='#253d49';
+  function starPortico(m,G,snow){
+    const [cx,cy]=G.c,Z=G.z,[gx,gy]=G.globe,[lx,ly]=G.lever;
+    const TAU=Math.PI*2, ag=poleGold,dk=poleDark,br=poleBronze,teal=poleBlue,iv='#efe1bb',verd='#699588';
+    const at=(d,s,h)=>[cx+GD[0]*d-GD[1]*s,cy+GD[1]*d+GD[0]*s,Z+h];
+    const arc=(a,r,h)=>at(Math.cos(a)*r,Math.sin(a)*r,h);
+    const sheet=(a,b,r,R,h,k,c,mat=M.metal)=>m.quad(arc(a,r,h),arc(a,R,k),arc(b,R,k),arc(b,r,h),c,mat);
+    function ring(r,R,h,k,c,mat=M.metal,n=56){
+      for(let j=0;j<n;j++)sheet(j*TAU/n,(j+1)*TAU/n,r,R,h,k,c,mat);
+    }
+    const cinch=(x,y,z,h,r,R,c,mat=M.metal,n=18)=>m.cyl(x,y,Z+z,Z+h,r,R,c,mat,n);
+    // 灰浆填满拼缝，碎石亮边沿半径变化。暗青琉璃、黄铜和象牙石嵌一枚八方星。
+    cinch(cx,cy,-.04,.066,5.26,5.23,'#8a8677',M.flat,56);
+    for(let j=0;j<4;j++){
+      const r=[1.78,2.48,3.34,4.17][j],R=[2.47,3.33,4.16,5.19][j],n=16+8*j;
+      for(let i=0;i<n;i++){
+        const a=TAU*(i+.013+j*.355)/n,b=a+.974*TAU/n;
+        const col=['#dbd0ba','#d3cabc','#c0b8a7','#e1d4bc','#cfbfac'][(j*5+i*3+Math.floor(i/4))%5];
+        sheet(a,b,r+.012,R-.014,.084,.084,col,M.stone);
+        sheet(a,b,R-.014,R,.084,.067,'#b0a796',M.flat);
+        if(j===0||j===3){
+          const w=(a+b)*.5,e=j===0?.04:.028,rr=(r+R)/2;
+          m.quad(arc(w-e,rr,.091),arc(w,r+.074,.091),arc(w+e,rr,.091),arc(w,R-.078,.091),i%2?verd:br,M.flat);
+        }
+      }
+    }
+    ring(2.451,2.496,.091,.091,br);
+    ring(4.151,4.191,.091,.091,'#947855');
+    ring(5.135,5.194,.091,.091,verd);
+    cinch(cx,cy,.067,.081,1.81,1.81,teal,M.flat,48);
+    for(const [a,b,c] of [[1.727,1.78,ag],[1.55,1.568,iv],[1.334,1.369,ag],[.39,.482,br],[.361,.397,iv]])ring(a,b,.096,.096,c);
+    for(let j=0;j<64;j++){
+      const t=TAU*j/64,w=j%4?.005:.016;
+      sheet(t-w,t+w,j%4?1.635:1.578,1.71,.099,.099,j%4?ag:iv);
+    }
+    for(let j=0;j<16;j++){
+      const a=TAU*j/16,tip=arc(a,j%2?.936:j%4?1.223:1.506,.109),b=arc(a,.32,.104);
+      const h=j%2?.104:.198;
+      m.tri(arc(a-h,.575,.104),tip,b,j%2?'#82b4a8':j%4?ag:iv,M.flat);
+      m.tri(b,tip,arc(a+h,.575,.104),j%2?'#5d9289':j%4?br:'#c3995f',M.metal);
+      if(j%2)m.ball(...arc(a,1.16,.098),.041,.034,iv,M.flat,3,6);
+    }
+    cinch(cx,cy,.103,.127,.398,.37,ag);
+    cinch(cx,cy,.125,.137,.303,.276,'#58a496');
+    for(let j=0;j<8;j++)m.tri(arc(j*TAU/8,.245,.139),arc((j+.5)*TAU/8,.099,.139),arc((j+1)*TAU/8,.245,.139),iv,M.flat);
+    // 雨檐以上是敞开的环形穹桁。细脊从柱顶拢到天窗，不遮门上时钟。
+    const rb=3.53;
+    for(const side of [-1,1])for(const end of [-1,1]){
+      const [x,y]=at(end*2.29,side*2.686,0);
+      const trim=(h,k,r,R,c,mat,n)=>cinch(x,y,h,k,r,R,c,mat,n);
+      trim(0,.36,.495,.46,'#aa9a80',M.stone,12);
+      trim(.36,.485,.46,.418,br);
+      trim(.482,1.26,.412,.367,teal,M.metal,12);
+      trim(1.25,1.48,.42,.365,ag);
+      trim(1.48,1.88,.361,.305,'#e2ceaa',M.stone,12);
+      trim(1.88,9.15,.302,.251,'#ecdfc4',M.stone,12);
+      for(let j=0;j<8;j++){
+        const a=TAU*j/8,pt=(h,r)=>[x+Math.cos(a)*r,y+Math.sin(a)*r,Z+h];
+        m.stem(pt(1.888,.292),pt(9.093,.246),.029,.024,'#d1b994',M.flat,5);
+        m.ball(...pt(.84,.384),.046,.109,ag,M.metal,3,6);
+      }
+      for(const h of [1.795,2.005,8.731,9.021])trim(h,h+.095,h<3?.326:.287,h<3?.326:.287,h===1.795||h===9.021?ag:br);
+      trim(9.15,9.63,.29,.437,teal);
+      trim(9.62,9.765,.463,.466,ag);
+      trim(9.765,10.35,.378,.58,'#dbc9ab',M.stone,12);
+      trim(10.30,10.55,.593,.611,br);
+      const angle=Math.atan2(side*2.686,end*2.29);
+      for(const s of [-1,1]){
+        let prev=arc(angle+s*.065,rb,8.73);
+        for(let j=1;j<=6;j++){
+          const f=j/6,next=arc(angle+s*(.065+.237*(1-Math.cos(f*TAU/4))),rb,8.73+1.84*Math.sin(f*TAU/4));
+          m.stem(prev,next,.075,.074,teal,M.metal,7);prev=next;
+        }
+        m.ball(...arc(angle+.126*s,rb,10.06),.083,.227,ag,M.metal,3,6);
+      }
+    }
+    // 内檐的藏蓝天花、铜星点和窗棂
+    for(let i=0;i<48;i++){
+      const a=i*TAU/48,b=(i+1)*TAU/48,mid=(a+b)/2;
+      sheet(a,b,3.933,3.07,10.53,10.53,i%2?dk:teal,M.flat);
+      sheet(a,b,3.07,3.07,10.53,11.17,i%2?teal:dk);
+      sheet(a,b,3.933,3.933,10.53,11.19,i%2?teal:dk);
+      sheet(a,b,3.07,3.932,11.17,11.19,teal);
+      for(const rr of [3.058,3.95]){
+        const r=rr<3.4?rr-.015:rr+.014;
+        sheet(a,b,r,rr,10.486,10.593,ag);
+        sheet(a,b,rr,r,11.011,11.151,br);
+      }
+      m.quad(arc(a+.02,3.058,10.849),arc(mid,3.045,10.65),arc(b-.02,3.058,10.849),arc(mid,3.045,11.005),i%4?ag:iv,M.flat);
+      if(i%2===0)m.ball(...arc(a,3.49,10.462),.082,.143,'#ffcf84',M.glow,3,6);
+    }
+    ring(3.18,3.235,10.502,10.502,ag);
+    ring(3.78,3.815,10.502,10.502,br);
+    for(let i=0;i<16;i++){
+      const a=TAU*i/16;
+      let p=arc(a,3.56,11.16);
+      for(let j=1;j<=8;j++){
+        const w=j*1.179/8,q=arc(a,3.56*Math.cos(w),11.16+5.77*Math.sin(w));
+        m.stem(p,q,i%2?.062:.087,.061,i%2?br:verd,M.metal,8);p=q;
+      }
+      const tip=arc(a,1.35,16.58);
+      m.stem(p,tip,.074,.069,ag,M.metal,6);
+      m.ball(...tip,.1,.267,ag,M.metal,4,7);
+    }
+    for(const [r,h,c]of [[3.334,13.177,br],[2.557,15.182,verd],[1.358,16.57,ag]]){
+      ring(r,r,h-.15,h+.149,c);
+      ring(r-.04,r+.04,h+.149,h+.194,snow?'#eaf2f1':ag);
+    }
+    for(const sd of [-1,1]){
+      const point=(h,r)=>arc(sd*TAU/4,r,h);
+      m.stem(point(10.56,3.38),point(8.92,3.38),.029,.031,br,M.metal,6);
+      const [x,y]=point(0,3.38);
+      cinch(x,y,8.565,8.921,.31,.06,teal);
+      cinch(x,y,8.517,8.608,.31,.313,ag);
+      cinch(x,y,7.89,8.523,.193,.244,'#ffcd79',M.glow,8);
+      cinch(x,y,7.803,7.945,.114,.251,br);
+      m.ball(x,y,Z+7.736,.073,.187,ag,M.metal,4,7);
+      for(let j=0;j<4;j++){
+        const a=j*TAU/4,v=(h,r)=>[x+r*Math.cos(a),y+r*Math.sin(a),Z+h];
+        m.stem(v(7.91,.222),v(8.55,.269),.024,.024,br,M.metal,5);
+      }
+    }
+    // 静态天球仪。黄铜护圈和子午环支撑在青金石底座上；转动时复用这里的刻度。
+    m.pk(PK.globe);
+    const cg=(z,h,r,R,c,mat,n=24)=>cinch(gx,gy,z,h,r,R,c,mat,n);
+    cg(.055,.295,1.189,1.111,br);cg(.29,.59,1.09,.972,dk);cg(.58,.697,.99,.93,ag);
+    cg(.697,1.035,.884,.496,verd);cg(1.027,2.108,.447,.356,teal);
+    cg(2.1,2.291,.474,.448,ag);cg(2.281,2.568,.49,.803,'#975939',M.plank);
+    cg(2.56,2.693,.869,.908,ag);cg(2.69,2.806,.887,.84,dk);cg(2.806,2.935,.224,.124,ag);
+    const pos=(a,r,h)=>[gx+r*Math.cos(a),gy+r*Math.sin(a),Z+h];
+    for(let i=0;i<48;i++){
+      const a=TAU*i/48,b=TAU*(i+1)/48;
+      m.quad(pos(a,1.29,5.274),pos(b,1.29,5.274),pos(b,1.29,5.425),pos(a,1.29,5.425),i%6?br:ag,M.metal);
+      m.quad(pos(a,1.29,5.425),pos(b,1.29,5.425),pos(b,1.134,5.425),pos(a,1.134,5.425),i%3?ag:iv,M.metal);
+      m.quad(pos(a,1.134,5.425),pos(b,1.134,5.425),pos(b,1.134,5.274),pos(a,1.134,5.274),teal,M.metal);
+      m.stem(pos(a,1.279,5.439),pos(a,i%3?1.213:1.15,5.439),.009,.009,dk,M.flat,4);
+      if(i%6===0){
+        m.stem(pos(a,.386,2.128),pos(a,.458,1.017),.04,.055,ag,M.metal,6);
+        m.ball(...pos(a,1.041,.448),.061,.115,ag,M.metal,4,6);
+      }
+      if(i%12===3){
+        m.stem(pos(a,.746,2.54),pos(a,1.213,3.818),.069,.06,teal,M.metal,8);
+        m.stem(pos(a,1.213,3.818),pos(a,1.217,5.318),.06,.04,ag,M.metal,6);
+        m.ball(...pos(a,1.217,4.503),.094,.165,verd,M.metal,4,6);
+      }
+      const mer=t=>pos(GATE_A+.382,1.153*Math.cos(t),5.35+2.865*Math.sin(t));
+      m.stem(mer(a),mer(b),.033,.034,ag,M.metal,6);
+    }
+    cg(7.77,8.31,.064,.061,br);
+    m.ball(gx,gy,Z+8.344,.11,.21,ag,M.metal,5,8);
+    m.pk(PK.lever);
+    const cl=(z,h,r,R,c,mat,n=16)=>cinch(lx,ly,z,h,r,R,c,mat,n);
+    cl(.042,.284,.989,.964,br);cl(.267,.559,.929,.732,dk);
+    cl(.544,.69,.757,.744,ag);cl(.688,2.671,.718,.612,'#825041',M.plank);
+    cl(2.666,2.889,.701,.788,br);cl(2.877,3.035,.801,.806,teal);
+    cl(3.019,3.151,.813,.79,ag);cl(3.141,3.192,.737,.715,dk);
+    cl(3.186,3.255,.624,.616,br);cl(3.251,3.296,.569,.565,'#6ba59a');
+    for(let i=0;i<16;i++){
+      const a=TAU*i/16,p=(r,h)=>[lx+r*Math.cos(a),ly+r*Math.sin(a),Z+h];
+      m.stem(p(.75,3.207),p(i%4?.668:.569,3.319),.023,.023,ag,M.metal,6);
+      m.stem(p(.707,.694),p(.621,2.737),.044,.038,teal,M.metal,6);
+      m.ball(...p(.643,2.528),.042,.108,ag,M.metal,4,5);
+    }
+    for(const sign of [-1,1]){
+      const at=(h,s)=>[lx-GD[1]*s*sign,ly+GD[0]*s*sign,Z+h];
+      m.stem(at(3.281,.305),at(3.736,.231),.093,.098,br,M.metal,8);
+      m.stem(at(3.685,.069),at(3.685,.269),.104,.131,ag,M.metal,10);
+      m.ball(...at(3.685,.306),.084,.191,teal,M.metal,5,7);
+    }
+    m.pk(0);
+  }
   function gateIsle(m, o) {
-    const G = GATEI; if (!G) return; const [cx, cy] = G.c, z = G.z, S = '#c8bea8', W = '#7a5a3a', W2 = '#6a4a30', COPPER = '#6f9e8c', snow = o.snow;
+    const G = GATEI; if (!G) return; const [cx, cy] = G.c, z = G.z, W = '#7a5a3a', W2 = '#6a4a30', snow = o.snow;
     // 浮岩：顶上一层草皮，往下一圈圈收成尖
     const NR = 40, rr = (t) => G.r * (1 + 0.06 * Math.sin(3 * t + 1) + 0.04 * Math.sin(5 * t)); for (let k = 0; k < NR; k++) { const t0 = (k / NR) * 6.2832, t1 = ((k + 1) / NR) * 6.2832, P = (t, r, zz) => [cx + Math.cos(t) * r, cy + Math.sin(t) * r, zz];
       m.tri([cx, cy, z], P(t0, rr(t0), z), P(t1, rr(t1), z), snow ? '#eef4fa' : k % 2 ? '#7aa45a' : '#6e9a52', snow ? M.snow : M.grass);
       const rings = [[1, z], [0.96, -1.5], [0.85, -4], [0.65, -8], [0.4, -12], [0.1, -16]]; for (let i = 0; i + 1 < rings.length; i++) m.quad(P(t0, rr(t0) * rings[i][0], rings[i][1]), P(t1, rr(t1) * rings[i][0], rings[i][1]), P(t1, rr(t1) * rings[i + 1][0], rings[i + 1][1]), P(t0, rr(t0) * rings[i + 1][0], rings[i + 1][1]), ['#a48c6a', '#95805f', '#b09776', '#8a7558'][(k + i) % 4], M.rock); }
     for (let k = 0; k < 6; k++) { const a = k * 1.1 + 0.5; m.moss([cx + Math.cos(a) * G.r * 0.97, cy + Math.sin(a) * G.r * 0.97, z - 0.6], [Math.cos(a), Math.sin(a), 0.3], 0.6, 0.25, k + 900); } // 岩边的苔
-    // 石台：中间一圈圆，外面放射的石板
-    for (let r2 = 0; r2 < 3; r2++) { const ri = 1.2 + r2 * 1.35, ro = ri + 1.3, n = 10 + r2 * 6; for (let i = 0; i < n; i++) { const a0 = (i / n) * 6.2832 + r2 * 0.2, a1 = ((i + 0.94) / n) * 6.2832 + r2 * 0.2, P = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r, z + 0.08]; m.quad(P(a0, ri), P(a1, ri), P(a1, ro - 0.06), P(a0, ro - 0.06), (i + r2) % 3 ? '#cfc6b2' : '#bdb39d', M.stone); } }
-    m.cyl(cx, cy, z, z + 0.09, 1.2, 1.2, '#d8cfb8', M.stone, 24);
-    // 门殿：四根石柱、一圈檐、铜绿的圆顶，顶上一个小尖
-    for (let i = 0; i < 4; i++) { const a = GATE_A + Math.PI / 4 + i * Math.PI / 2, x = cx + Math.cos(a) * 2.6, y = cy + Math.sin(a) * 2.6; m.cyl(x, y, z, z + 0.5, 0.42, 0.42, S, M.stone, 12); m.cyl(x, y, z + 0.5, z + 8.4, 0.3, 0.27, '#e0d6c2', M.stone, 12); m.cyl(x, y, z + 8.4, z + 8.9, 0.36, 0.44, S, M.stone, 12); } // 门轴两侧对称留空，出门不迎面撞上亭柱。
-    m.cyl(cx, cy, z + 8.9, z + 9.5, 3.4, 3.4, '#cfc5ae', M.stone, 28); m.ball(cx, cy, z + 9.5, 3.2, 2.4, snow ? '#eef4fa' : COPPER, snow ? M.snow : M.metal, 10, 24, 0, 5, true); m.cyl(cx, cy, z + 11.8, z + 13.2, 0.2, 0.03, '#c8a858', M.metal, 8);
-    // 转盘的座：一根黄铜柱子托着地球（地球本身和拉杆会动，画在每一帧里：见 gateDyn）
-    m.pk(PK.globe); m.cyl(cx, cy, z, z + 2.6, 0.5, 0.35, '#8a6a3a', M.metal, 12); m.cyl(cx, cy, z + 2.6, z + 2.8, 0.9, 0.9, '#c8a858', M.metal, 16); m.pk(0);
-    { const lx = cx - GD[1] * 1.6, ly = cy + GD[0] * 1.6; m.pk(PK.lever); m.box(lx - 0.35, ly - 0.35, z, lx + 0.35, ly + 0.35, z + 1.4, '#8a6a3a', M.metal); m.box(lx - 0.45, ly - 0.45, z + 1.4, lx + 0.45, ly + 0.45, z + 1.55, '#c8a858', M.metal); m.pk(0); } // 随机拉杆的底座
+    starPortico(m,G,snow);
     // 门：石头拱券是固定的，两扇门板会开（gateDyn）
     const [dx, dy] = G.door, warp = P2().warp; if (warp && PP.DEST) warp(m, [dx, dy, z], G.yaw+Math.PI, 0, 0, () => PP.DEST.doorFrame(m, dx, dy, z, PK.gate));
-    // 两边的石灯笼、几丛花和小树
-    for (const sd of [-1, 1]) { const x = cx - GD[0] * 1 + -GD[1] * sd * 4.6, y = cy - GD[1] * 1 + GD[0] * sd * 4.6; m.box(x - 0.35, y - 0.35, z, x + 0.35, y + 0.35, z + 0.3, '#a8a090', M.stone); m.cyl(x, y, z + 0.3, z + 1.6, 0.14, 0.12, '#b0a898', M.stone, 8); m.box(x - 0.3, y - 0.3, z + 1.6, x + 0.3, y + 0.3, z + 2.2, '#f2c070', M.glow); m.cyl(x, y, z + 2.2, z + 2.7, 0.55, 0.05, '#9a9284', M.stone, 8); }
-    if (!snow) for (let k = 0; k < 5; k++) { const a = GATE_A + Math.PI * 0.5 + (k - 2) * 0.55, x = cx + Math.cos(a) * 5.8, y = cy + Math.sin(a) * 5.8; m.foliage(x, y, z + 0.6, 0.8, 0.6, LEAF(o), 14, k + 950, 0.5); }
     // 旅人的小花园：把入口、转盘和门前的通道留出来，树荫与歇脚处放在两侧。
     const gp = (d, s, h) => [cx + GD[0] * d - GD[1] * s, cy + GD[1] * d + GD[0] * s, z + h];
     const gb = (d0, s0, h0, d1, s1, h1, col, mat) => {
@@ -4427,19 +4590,42 @@
      会转到选中的地方正对着你；拉杆拉下去时地球飞快地转；门板按 open 打开 */
   let globeC = null;
   function gateDyn(m, o) {
-    const G = GATEI, gs = o.gate; if (!G || !gs || !PP.GLOBE || !PP.GLOBE.biome) return; const [cx, cy] = G.c, z = G.z, cz = z + 5.35, R = 1.0, rot = gs.rot || 0, cr = Math.cos(rot), sr = Math.sin(rot);
-    if (!globeC) { globeC = []; const LA = 24, LO = 40; for (let i = 0; i <= LA; i++) { const row = []; for (let j = 0; j <= LO; j++) { const lat = 90 - (i / LA) * 180, lon = -180 + (j / LO) * 360; row.push([lat, lon, g3.C ? null : null, PP.GLOBE.biome(lon, lat)]); } globeC.push(row); } }
+    const G = GATEI, gs = o.gate; if (!G || !gs || !PP.GLOBE || !PP.GLOBE.biome) return; const [cx, cy] = G.globe, z = G.z, cz = z + 5.35, R = 1.0, rot = gs.rot || 0, cr = Math.cos(rot), sr = Math.sin(rot);
+    if (!globeC) { globeC = []; const LA = 24, LO = 40; for (let i = 0; i <= LA; i++) { const row = []; for (let j = 0; j <= LO; j++) { const lat = 90 - (i / LA) * 180, lon = -180 + (j / LO) * 360; row.push([lat, lon, 0, PP.GLOBE.biome(lon + 4.5, lat - 3.75)]); } globeC.push(row); } }
     const P = (lat, lon, r = R) => { const la = lat * D2R, lo = lon * D2R, x = Math.cos(la) * Math.cos(lo) * r, y = Math.cos(la) * Math.sin(lo) * r; return [cx + x * cr - y * sr, cy + x * sr + y * cr, cz + Math.sin(la) * r * 2.45]; };
     m.pk(PK.globe); for (let i = 0; i + 1 < globeC.length; i++) for (let j = 0; j + 1 < globeC[i].length; j++) { const a = globeC[i][j], b = globeC[i][j + 1], c = globeC[i + 1][j + 1], d = globeC[i + 1][j]; m.quad(P(a[0], a[1]), P(b[0], b[1]), P(c[0], c[1]), P(d[0], d[1]), a[3], M.flat); }
     const GEO = PP.GLOBE.GEO; for (const k in GEO) { const [la, lo] = GEO[k], sel = k === gs.sel, p0 = P(la, lo, R), p1 = P(la, lo, R + (sel ? 0.45 : 0.12)); if (sel) { m.stem(p0, p1, 0.025, 0.02, '#4a3a2a', M.flat, 4); m.tri(p1, [p1[0], p1[1], p1[2] - 0.5], [p1[0] + 0.25, p1[1] + 0.25, p1[2] - 0.25], '#e83a3a', M.glow); } else m.ball(p1[0], p1[1], p1[2], 0.05, 0.05, '#e8c040', M.metal, 3, 5); }
-    for (let i = 0; i < 24; i++) { const a0 = (i / 24) * 6.2832, a1 = ((i + 1) / 24) * 6.2832, R2 = 1.32; m.stem([cx + Math.cos(a0) * R2, cy + Math.sin(a0) * R2, cz], [cx + Math.cos(a1) * R2, cy + Math.sin(a1) * R2, cz], 0.07, 0.07, '#d8b868', M.metal, 5); } // 赤道那圈黄铜环（不转）
-    m.stem([cx, cy, cz - R * 2.45 - 0.1], [cx, cy, z + 2.8], 0.08, 0.08, '#c8a858', M.metal, 6); m.pk(0);
-    { const lx = cx - GD[1] * 1.6, ly = cy + GD[0] * 1.6, la = (gs.lever || 0) * 1.1, tip = [lx + GD[0] * Math.sin(la) * 1.2, ly + GD[1] * Math.sin(la) * 1.2, z + 1.55 + Math.cos(la) * 1.2]; m.pk(PK.lever); m.stem([lx, ly, z + 1.55], tip, 0.06, 0.05, '#c8a858', M.metal, 6); m.ball(tip[0], tip[1], tip[2], 0.18, 0.18, '#a83a3a', M.flat, 5, 8); m.pk(0); } // 拉杆
-    const [dx, dy] = G.door, warp = P2().warp; if (warp && PP.DEST) warp(m, [dx, dy, z], G.yaw+Math.PI, 0, 0, () => PP.DEST.doorLeaves(m, dx, dy, z, gs.open || 0, PK.gate,undefined,gs.sel));
+    const [lx,ly]=G.lever,la=(gs.lever||0)*1.03-.14;
+    const lever=(r,w=0)=>[lx+GD[0]*Math.sin(la)*r-GD[1]*w,ly+GD[1]*Math.sin(la)*r+GD[0]*w,z+3.685+2.45*Math.cos(la)*r];
+    m.pk(PK.lever);
+    m.stem(lever(0),lever(.827),.073,.052,poleGold,M.metal,8);
+    m.stem(lever(.039),lever(.282),.095,.082,poleBlue,M.metal,8);
+    m.stem(lever(.713),lever(.836),.091,.127,poleBronze,M.metal,8);
+    m.stem(lever(.812,-.315),lever(.812,.315),.102,.102,'#ac4834',M.plank,12);
+    for(const s of [-1,1]){
+      m.stem(lever(.812,.236*s),lever(.812,.292*s),.116,.118,poleGold,M.metal,10);
+      m.ball(...lever(.812,.313*s),.091,.217,'#9d3629',M.flat,5,8);
+    }
+    m.pk(0);
+    const [dx, dy] = G.door, warp = P2().warp; if (!gs.remote && warp && PP.DEST) warp(m, [dx, dy, z], G.yaw+Math.PI, 0, 0, () => PP.DEST.doorLeaves(m, dx, dy, z, gs.open || 0, PK.gate,undefined,gs.sel));
+  }
+  function gateVista(gate){
+    const m=new Mesh();
+    gateDyn(m,{gate:{...gate,remote:true}});
+    return m;
   }
   let aquaRoster = null, aquaKey = '', aquaGrid = null, aquaPaths = null, aquaFrame = [];
   const AQZ = 2.83 / 1.155, aquaShapes = new Map();
-  function aquaReset() { aquaRoster=null; aquaKey=''; aquaGrid=null; aquaPaths=null; aquaFrame=[]; }
+  // 与正在使用和门另一侧的碰撞网格一起存活，场景淘汰时不会额外保留整座岛。
+  const habitatCache=new WeakMap();
+  let aquaVersion=null;
+  const habitatStats={calculated:0,restored:0,prepared:0};
+  function aquaReset(){aquaRoster=null;aquaKey='';aquaGrid=null;aquaPaths=null;aquaFrame=[];aquaVersion=null;}
+  function retainHabitats(version,data){
+    if(!data||!version||typeof version!=='object'||!Array.isArray(data.paths))return;
+    habitatCache.set(version,data);
+    habitatStats.prepared++;
+  }
   // 把已经完成的碰撞体素压成水下局部占用前缀。任意包围盒只查八次，路径不会每帧扫描城市。
   function aquaSpace(collision) {
     if(aquaGrid && aquaGrid.version===collision.version)return aquaGrid;
@@ -4470,7 +4656,7 @@
       const at=(x,y,z)=>sum[z*plane+y*sx+x];
       return at(x2,y2,z2)-at(x1,y2,z2)-at(x2,y1,z2)-at(x2,y2,z1)+at(x1,y1,z2)+at(x1,y2,z1)+at(x2,y1,z1)-at(x1,y1,z1)===0;
     };
-    aquaPaths=null;aquaKey='';return(aquaGrid={version:collision.version,box,collision});
+    return (aquaGrid={version:collision.version,box,collision});
   }
   function aquaBounds(id,len,wag=.18,pitch=.06,squash=0) {
     const key=[id,len,wag,pitch,squash].join('|');if(aquaShapes.has(key))return aquaShapes.get(key);
@@ -4526,28 +4712,50 @@
     }
     return paths;
   }
+  function waterStock(o){
+    const D=PP.FISHDEX;
+    if(!D||!PP.AQUA)return null;
+    const season=o.snow?'winter':o.season||PP.ECO?.seasonOf(new Date().getMonth())||'summer';
+    const live=D.pool?D.pool().map(([f])=>f.id):[];
+    const stock=PP.ECO?Object.fromEntries(D.FISH.filter(f=>!f.waters).map(f=>[f.id,PP.ECO.fishK(f.id)])):null;
+    // 雨天只会调整咬钩权重。季节、出没物种、种群丰度改变时才重新安排栖地。
+    const key=live.join(',')+'|'+season+'|'+(stock?Object.values(stock).map(k=>Math.round(k*5)).join(','):'-');
+    return {season,live,stock,key};
+  }
+  function solveHabitats(collision,input){
+    const D=PP.FISHDEX,live=new Set(input.live),stock=input.stock,season=input.season,spring=season==='spring';
+    const P0=CITY.POND,pc=[(P0.u0+P0.u1)/2,(P0.v0+P0.v1)/2],WLz=LAKE.z;
+    const R=[];let k=0;
+    for (const f of D.FISH) { if(f.waters)continue; const sh = f.look[4]; if (sh === 'b' || sh === 'o') continue; if (f.rare >= 3 && !live.has(f.id)) continue; const n = sh === 'c' ? 0 : Math.round(([0, 4, 2, 1, 1][f.rare] + (f.id === 'minnow' || f.id === 'medaka' ? 5 : 0)) * (stock ? .35+.9*stock[f.id] : 1)), /* 水里这种鱼多不多（PP.ECO 的种群） */ len = Math.max(.28,Math.min(2.4,(f.size[0]+f.size[1])/44));
+      for (let i = 0; i < n; i++, k++) { const school = f.id === 'minnow' || f.id === 'medaka', a = H(k, 901) * 6.2832, r = 9 + H(k, 902) * 14, hi = len > 1 ? 1 : 0;
+        R.push({ id: f.id, len, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: school ? 3 + H(k, 903) * 2 : 2.5 + H(k, 904) * (hi ? 7 : 4), z: hi ? -11 + H(k, 905) * 7 : CITY.FLOOR + 1.5 + H(k, 906) * 9, sp: (0.25 + H(k, 907) * 0.25) * (H(k, 908) < 0.5 ? 1 : -1) / Math.max(1, len * 0.6), ph: H(k, 909) * 6.28, school: school ? 6 : 0, eel: f.look[4] === 'e' }); } }
+    const smalls = D.FISH.filter((f) => !f.waters && f.rare <= 2 && f.size[1] <= 16 && f.look[4] !== 'c' && f.look[4] !== 'b').map((f) => f.id);
+    for (const h of CITY.HOMES) R.push({ home: h, id: h.kind === 'fish' ? smalls[Math.floor(H(h.sd, 3) * smalls.length)] : h.kind === 'loach' ? 'loach' : h.kind, len: h.kind === 'fish' ? 0.5 : h.kind === 'turtle' ? 1.3 : h.kind === 'loach' ? 0.7 : h.kind === 'crab' ? 0.7 : h.kind === 'snail' ? 0.32 : h.kind === 'jelly' ? 0.9 : 0.6 });
+    for (let i = 0; i < 10; i++) { const a = H(i, 920) * 6.2832, r = 10 + H(i, 921) * 13, u = CITY.CEN[0] + Math.cos(a) * r, v = CITY.CEN[1] + Math.sin(a) * r; if (!CITY.inBasin(u, v, 2)) continue; R.push({ fixed: [u, v, CITY.groundZ(u, v) + 0.05], id: 'mussel', len: 0.5, yaw: a }); if (i % 2 === 0) R.push({ id: 'bitterling', len: 0.28, cu: u, cv: v, rad: 0.8, z: CITY.groundZ(u, v) + 0.6, sp: 0.9, ph: i, school: 4 }); } // 河蚌和绕着它产卵的鳑鲏
+    if (spring) for (let i = 0; i < 5; i++) { const a = H(i, 960) * 6.28, r = 12 + H(i, 961) * 10; R.push({ id: ['crucian', 'carp', 'grass', 'crucian', 'minnow'][i], len: 0.14, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: 1.2, z: CITY.FLOOR + 2 + H(i, 962) * 3, sp: 0.9, ph: i * 2, school: 12 }); } // 春天产卵后的一群群小鱼苗
+    if(spring||season==='summer')for (let i = 0; i < 8; i++) R.push({ id: 'tadpole', len: 0.22, cu: pc[0] + (H(i, 930) - 0.5) * 5, cv: pc[1] + (H(i, 931) - 0.5) * 5, rad: 0.5 + H(i, 932), z: WLz - 0.6 - H(i, 933) * 1.5, sp: 0.8 + H(i, 934), ph: i, school: 0 });
+    if(season!=='winter')for (const [i,[u,v]] of CITY.FROG_PADS.entries()) R.push({ fixed: [u, v, WLz + 0.06], id: 'frog', len: 0.7, yaw: H(i, 942) * 6.28, frog: 1 }); // 睡莲叶上的青蛙
+    for (let i = 0; i < 6; i++) R.push({ id: 'shrimp', len: 0.35, cu: P0.u0 + 0.4 + H(i, 950) * (P0.u1 - P0.u0 - 0.8), cv: i % 2 ? P0.v0 + 0.4 : P0.v1 - 0.4, rad: 0.3, z: WLz - 1 - H(i, 951) * 2, sp: 0.4, ph: i, school: 0 });
+    aquaRoster=R;
+    const paths=aquaHomes(aquaSpace(collision));
+    habitatStats.calculated++;
+    return {key:input.key,paths};
+  }
+  function habitats(collision,input){
+    if(aquaVersion===collision.version&&aquaPaths&&aquaKey===input.key)return;
+    const stored=habitatCache.get(collision.version);
+    const data=stored?.key===input.key?stored:solveHabitats(collision,input);
+    if(stored===data)habitatStats.restored++;
+    else if(collision.version&&typeof collision.version==='object')habitatCache.set(collision.version,data);
+    aquaVersion=collision.version;aquaPaths=data.paths;aquaKey=data.key;
+  }
   function aquaLife(m,o,t) {
     const A=PP.AQUA,D=PP.FISHDEX,U=PP.U;if(!A||!D||!CITY)return;
     const eye=o.eye,P0=CITY.POND,pc=[(P0.u0+P0.u1)/2,(P0.v0+P0.v1)/2],WLz=LAKE.z;
     const nearPond=eye&&Math.hypot(eye[0]-pc[0],eye[1]-pc[1])<26,under=!!o.under,iso=!eye;
     if(!under&&!nearPond&&!iso)return;
     const collision=PP.isle&&PP.isle.aquaCollision&&PP.isle.aquaCollision();if(!collision){aquaFrame=[];return;}
-    const space=aquaSpace(collision);
-    const season=o.snow?'winter':o.season||PP.ECO?.seasonOf(new Date().getMonth())||'summer';
-    const spring=season==='spring',key = (D.pool ? D.pool().map(([f]) => f.id + (PP.ECO ? Math.round(PP.ECO.fishK(f.id) * 5) : '')).join(',') : '') + '|' + CITY.HOMES.length + '|' + season;
-    if (aquaKey !== key) { aquaKey = key; const live = new Set(D.pool ? D.pool().map(([f]) => f.id) : []), R = []; let k = 0;
-      for (const f of D.FISH) { if(f.waters)continue; const sh = f.look[4]; if (sh === 'b' || sh === 'o') continue; if (f.rare >= 3 && !live.has(f.id)) continue; const n = sh === 'c' ? 0 : Math.round(([0, 4, 2, 1, 1][f.rare] + (f.id === 'minnow' || f.id === 'medaka' ? 5 : 0)) * (PP.ECO ? 0.35 + 0.9 * PP.ECO.fishK(f.id) : 1)), /* 水里这种鱼多不多（PP.ECO 的种群） */ len = U.clamp(((f.size[0] + f.size[1]) / 2) / 22, 0.28, 2.4);
-        for (let i = 0; i < n; i++, k++) { const school = f.id === 'minnow' || f.id === 'medaka', a = H(k, 901) * 6.2832, r = 9 + H(k, 902) * 14, hi = len > 1 ? 1 : 0;
-          R.push({ id: f.id, len, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: school ? 3 + H(k, 903) * 2 : 2.5 + H(k, 904) * (hi ? 7 : 4), z: hi ? -11 + H(k, 905) * 7 : CITY.FLOOR + 1.5 + H(k, 906) * 9, sp: (0.25 + H(k, 907) * 0.25) * (H(k, 908) < 0.5 ? 1 : -1) / Math.max(1, len * 0.6), ph: H(k, 909) * 6.28, school: school ? 6 : 0, eel: f.look[4] === 'e' }); } }
-      const smalls = D.FISH.filter((f) => !f.waters && f.rare <= 2 && f.size[1] <= 16 && f.look[4] !== 'c' && f.look[4] !== 'b').map((f) => f.id);
-      for (const h of CITY.HOMES) R.push({ home: h, id: h.kind === 'fish' ? smalls[Math.floor(H(h.sd, 3) * smalls.length)] : h.kind === 'loach' ? 'loach' : h.kind, len: h.kind === 'fish' ? 0.5 : h.kind === 'turtle' ? 1.3 : h.kind === 'loach' ? 0.7 : h.kind === 'crab' ? 0.7 : h.kind === 'snail' ? 0.32 : h.kind === 'jelly' ? 0.9 : 0.6 });
-      for (let i = 0; i < 10; i++) { const a = H(i, 920) * 6.2832, r = 10 + H(i, 921) * 13, u = CITY.CEN[0] + Math.cos(a) * r, v = CITY.CEN[1] + Math.sin(a) * r; if (!CITY.inBasin(u, v, 2)) continue; R.push({ fixed: [u, v, CITY.groundZ(u, v) + 0.05], id: 'mussel', len: 0.5, yaw: a }); if (i % 2 === 0) R.push({ id: 'bitterling', len: 0.28, cu: u, cv: v, rad: 0.8, z: CITY.groundZ(u, v) + 0.6, sp: 0.9, ph: i, school: 4 }); } // 河蚌和绕着它产卵的鳑鲏
-      if (spring) for (let i = 0; i < 5; i++) { const a = H(i, 960) * 6.28, r = 12 + H(i, 961) * 10; R.push({ id: ['crucian', 'carp', 'grass', 'crucian', 'minnow'][i], len: 0.14, cu: CITY.CEN[0] + Math.cos(a) * r, cv: CITY.CEN[1] + Math.sin(a) * r, rad: 1.2, z: CITY.FLOOR + 2 + H(i, 962) * 3, sp: 0.9, ph: i * 2, school: 12 }); } // 春天产卵后的一群群小鱼苗
-      if(spring||season==='summer')for (let i = 0; i < 8; i++) R.push({ id: 'tadpole', len: 0.22, cu: pc[0] + (H(i, 930) - 0.5) * 5, cv: pc[1] + (H(i, 931) - 0.5) * 5, rad: 0.5 + H(i, 932), z: WLz - 0.6 - H(i, 933) * 1.5, sp: 0.8 + H(i, 934), ph: i, school: 0 });
-      if(season!=='winter')for (const [i,[u,v]] of CITY.FROG_PADS.entries()) R.push({ fixed: [u, v, WLz + 0.06], id: 'frog', len: 0.7, yaw: H(i, 942) * 6.28, frog: 1 }); // 睡莲叶上的青蛙
-      for (let i = 0; i < 6; i++) R.push({ id: 'shrimp', len: 0.35, cu: P0.u0 + 0.4 + H(i, 950) * (P0.u1 - P0.u0 - 0.8), cv: i % 2 ? P0.v0 + 0.4 : P0.v1 - 0.4, rad: 0.3, z: WLz - 1 - H(i, 951) * 2, sp: 0.4, ph: i, school: 0 });
-      aquaRoster = R; aquaPaths = null; }
-    if(!aquaPaths)aquaPaths=aquaHomes(space);
+    habitats(collision,waterStock(o));
     const groups={bottom:[],room:[],school:[],fish:[],shore:[]};
     for(const c of aquaPaths){const n=c.school||1;for(let i=0;i<n;i++){
       const phase=t*(c.sp||.2)+(c.ph||c.seed*.71),a=phase+i*(c.school?Math.min(.97, Math.max(.21,1.02*c.len/c.orbit)):0),side=c.school?Math.sin(i*2.1)*c.spread:0;
@@ -4691,6 +4899,6 @@
     }
     return m;
   }
-  PP.FORT = { CAFE, outdoorFixtures, fixtureMesh, finishes, aquaReset, aquaState: () => ({ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, mailStand, tapStand, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
+  PP.FORT = { CAFE, outdoorFixtures, fixtureMesh, finishes, waterStock, solveHabitats, retainHabitats, aquaReset, aquaState: () => ({...habitatStats,ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, gateVista, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, mailStand, tapStand, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
   (window.PP.geometryModules ||= {}).fort=loadFort;
 })();

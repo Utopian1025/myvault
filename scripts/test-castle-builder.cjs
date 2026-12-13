@@ -8,7 +8,7 @@ const w={PP:{},addEventListener(){}},context=vm.createContext({window:w,performa
 vm.runInContext('const Math=globalThis.Math;',context);
 function load(rel){vm.runInContext(read(rel),context,{filename:rel});}
 const P=w.PP;
-for(const n of ['js/isle3d','js/atelier','art/meshes/cityTreasures','art/meshes/castleSouvenirs','art/meshes/trailLights','js/coffee3d','js/furn','js/isle_models','js/fort_city','js/fort','js/coffeeGarden3d','js/country3d','js/cottages','js/wildlands3d','js/metro3d','js/brook3d','js/dest3d','js/souvenir','js/exhibit','js/gateBuilder','js/globe'])load(n);
+for(const n of ['js/isle3d','js/atelier','art/meshes/cityTreasures','art/meshes/castleSouvenirs','art/meshes/trailLights','js/coffee3d','js/furn','js/isle_models','js/fort_city','js/fort','js/coffeeGarden3d','js/country3d','js/cottages','js/wildlands3d','js/metro3d','js/brook3d','js/dest3d','js/souvenir','js/exhibit','js/gateBuilder','js/globe','js/fishdex','js/aqua3d'])load(n);
 const island=read('js/island'),start=island.indexOf('  function voxStart('),end=island.indexOf('  function voxStep(',start);
 const model=vm.runInContext('(()=>{const g3=window.PP.g3;'+island.match(/  const VX = [^\n]+/)[0]+'\n'+island.slice(start,end)+';return {voxStart,fillVox,VX,VZ,MAT_SKIP}})()',context);
 const F=P.FORT,C=P.CITY,B=P.GATE_BUILDER;
@@ -42,12 +42,16 @@ async function compare(o){
   }
   for(const k of ['nx','ny','nz','u0','v0','z0','dest'])assert.equal(msg.grid[k],V.V[k]);
   assert(buffer(msg.grid.g).equals(buffer(V.V.g)));
+  const expected=B.planPond(V.V,house.home.pond.input,model.VX,model.VZ);
+  assert(expected.paths.length>26);
+  assert.equal(JSON.stringify(msg.castle.aquatic),JSON.stringify(expected));
+  F.retainHabitats(V.V,msg.castle.aquatic);
   const meta=['HOMES','HOUSES','HABITATS','lights','FLAT','BUSY'],saved=JSON.stringify(meta.map(k=>C[k]));
   assert.equal(saved,JSON.stringify(meta.map(k=>msg.castle[k])));
   const ref=C.HOMES;C.HOMES.length=0;C.HOUSES.length=0;B.restoreHouse(msg.castle);
   assert.equal(C.HOMES,ref);assert.equal(saved,JSON.stringify(meta.map(k=>C[k])));
   console.log(JSON.stringify({season:o.season,triangles:m.p.length/9,cells:V.V.g.length,habitats:C.HABITATS.length,
-    speciesSpots:C.HOMES.length,houses:C.HOUSES.length,lights:C.lights.length,models:house.models.length,
+    habitatPaths:expected.paths.length,speciesSpots:C.HOMES.length,houses:C.HOUSES.length,lights:C.lights.length,models:house.models.length,
     seconds:+((msg.modelMs+msg.collisionMs)/1000).toFixed(2)}));
 }
 (async()=>{

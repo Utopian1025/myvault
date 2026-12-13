@@ -22,7 +22,9 @@
     for(const it of o.pots||[])if(it&&PP.LIFE?.PL[it.id])plants[it.id]=PP.LIFE.PL[it.id];
     const {season,snow,eco,deco,tripping,finishes,skip,pinkBed,pots}=o;
     const atlas=furn.some(it=>it.f==='globe')?PP.FURN.globeAtlas():null;
-    return {models,home:{dyes,plants,atlas,opts:{season,snow,eco,deco,tripping,finishes,furn,skip,pinkBed,pots,cut:null,focus:null}}};
+    const input=PP.FORT.waterStock?.(o);
+    const pond=input&&{input,fish:PP.FISHDEX.FISH.map(({id,look,size,waters,rare})=>({id,look,size,waters,rare}))};
+    return {models,home:{dyes,plants,atlas,pond,opts:{season,snow,eco,deco,tripping,finishes,furn,skip,pinkBed,pots,cut:null,focus:null}}};
   }
   function restoreHouse(meta) {
     const C=PP.CITY;
@@ -30,6 +32,15 @@
       C[k].length=0;C[k].push(...meta[k]);
     }
     C.FLAT=meta.FLAT;C.BUSY=meta.BUSY;
+  }
+  // 留下静态的栖息地和游动余量。只传物种外形和种群，具体位置和动作按主视图时间更新。
+  function planPond(grid,input,dx,dz){
+    const {u0,v0,z0,nx,ny,nz,g}=grid;
+    const collision={version:grid,cell:dx,height:dz,solid(u,v,z){
+      const i=Math.floor((u-u0)/dx),j=Math.floor((v-v0)/dx),k=Math.floor((z-z0)/dz);
+      return i<0||j<0||k<0||i>=nx||j>=ny||k>=nz||g[(k*ny+j)*nx+i]===1;
+    }};
+    return PP.FORT.solveHabitats(collision,input);
   }
   function workerMain(){
     self.onmessage=event=>{
@@ -54,6 +65,11 @@
         const state=voxStart(mesh,id);
         fillVox(state,null);
         const {m:unused,...grid}=state.V;
+        if(castle&&event.data.home.pond){
+          const {fish,input}=event.data.home.pond;
+          PP.FISHDEX={FISH:fish,BY:Object.fromEntries(fish.map(f=>[f.id,f]))};
+          castle.aquatic=planPond(grid,input,VX,VZ);
+        }
         const data={},buffers=[grid.g.buffer];
         for(const k of ['p','n','c','m','w']){
           data[k]=new Float32Array(mesh[k]);
@@ -71,6 +87,7 @@
     const k=home?1:0;
     if(cached[k])return cached[k];
     const all=home?names.concat('coffee3d','furn','isle_models','fort_city','fort','souvenir','exhibit'):names;
+    if(home&&PP.geometryModules?.aqua3d)all.push('aqua3d');
     const code=all.filter(id=>!['atelier','metro3d','brook3d'].includes(id)||PP.geometryModules?.[id]).map(id=>{
       const builder=PP.geometryModules?.[id];
       if(typeof builder!=='function')throw new Error('缺少场景构建模块 '+id);
@@ -78,7 +95,7 @@
     });
     const source=cached[k]=["'use strict'; const window = self, PP = self.PP = {};",...code,
       'const VX='+VX+',VZ='+VZ+',MAT_SKIP=new Set('+JSON.stringify([...MAT_SKIP])+');',
-      voxStart.toString(),fillVox.toString(),'('+workerMain.toString()+')();'].join('\n');
+      voxStart.toString(),fillVox.toString(),planPond.toString(),'('+workerMain.toString()+')();'].join('\n');
     return source;
   }
   const unavailable=[false,false];
@@ -111,5 +128,5 @@
       return close;
     }catch(e){close();unavailable[k]=true;console.warn('使用兼容方式准备场景',e);return null;}
   }
-  PP.GATE_BUILDER={start,script,houseInput,restoreHouse};
+  PP.GATE_BUILDER={start,script,houseInput,restoreHouse,planPond};
 })();

@@ -506,6 +506,7 @@
               else PP.GATE_BUILDER.restoreHouse(data.castle);
               entry.cpu=cpu;
               entry.builder={m:cpu,t:cpu.p.length,V:{...data.grid,m:cpu},stamped:!!entry.id,res:null};
+              if(data.castle?.aquatic)F.retainHabitats(entry.builder.V,data.castle.aquatic);
               entry.background={modelMs:data.modelMs,collisionMs:data.collisionMs,slices:0,longestMs:0};
               if(data.info&&g3.stageUpload)entry.upload=g3.stageUpload(cpu,data.info);
               setTimeout(()=>portalPump(entry),0);
@@ -3308,7 +3309,7 @@
         return far(p.u,p.v,REACH+1)||Math.abs(q.z-p.z)>8||portalLocal(q,p).depth>.2 ? '走到门前再推开' : '';
       }
       case 'globe':
-      case 'lever': return far(...F.GATEI.globe,REACH+1)||Math.abs(q.z-F.GATEI.z)>8 ? '走到地球转盘旁再用' : '';
+      case 'lever': return far(...F.GATEI[h.k],REACH+1)||Math.abs(q.z-F.GATEI.z)>8 ? (h.k==='lever'?'走到红柄拉杆旁再用':'走到地球转盘旁再用') : '';
       case 'lmk': return far(D.landmark(destId()).u,D.landmark(destId()).v,8.5) ? '走到当地工坊附近再了解' : '';
       case 'resident':{
         const a=h.id===destId() && D.wildPositions(h.id).find(p=>p.pk===h.pk);
@@ -4008,7 +4009,7 @@
   /* 门和转盘的状态：地球转到选中的地方正对着来人；拉杆拉下去地球飞快地乱转、停下就是去处；门板慢慢推开 */
   const gs = { open: 0, openT: 0, opening: false, rot: 0, spinUntil: 0, leverT: 0, dOpenT: 0, dOpening: false, last: null };
   const gSel = () => { const k = S().gateSel; return PP.DEST && PP.DEST.B[k] ? k : 'forest'; };
-  const GATE_FRONT = 55 * Math.PI / 180; // 地球正面朝着吊桥那边（来人的方向）
+  const GATE_FRONT = -12 * Math.PI / 180; // 旗尖面向吊桥通往门扉的步道
   function homeOpen(now){return gs.opening?U.clamp((now-gs.openT)/900,0,1):gs.openT?U.clamp(1-(now-gs.openT)/600,0,1):0;}
   function gateState(now) { const G2 = PP.GLOBE && PP.GLOBE.GEO, sel = gSel(), tgt = GATE_FRONT - ((G2 && G2[sel] ? G2[sel][1] : 0) * Math.PI / 180);
     if (now < gs.spinUntil) gs.rot += 0.35 * Math.min(1, (gs.spinUntil - now) / 800) + 0.02; else { const d = Math.atan2(Math.sin(tgt - gs.rot), Math.cos(tgt - gs.rot)); gs.rot += d * 0.08; }
@@ -4033,17 +4034,15 @@
     return {from,to,pk:src?PP.DEST.PK.gate:F.PK.gate,key:entry.gpu.serial,
       frame:(cam,t,depth)=>{
         const opts=Object.assign(lightOpts(target),worldWater(target),{portLight:entry.vox}),meshes=[entry.gpu];
-        if(target){
-          // 只有当前画面可见的那一个门洞，可复用居民的流缓冲，不能污染主视图的动作槽位。
-          if(windowOwner!==entry.gpu.serial||t-windowStamp>(depth<-8?110:35)){
-            windowBatch=windowBatch||g3.actorBatch?.();
-            const dm=PP.DEST.dyn(target,{schoolGPU:true,capturePet:windowBatch?.begin(),t:t/1000,
-              lampsOff:lampMask(target),open:1,remote:true});
-            windowActors=g3.upload(dm,windowActors,true);
-            windowOwner=entry.gpu.serial;windowStamp=t;
-          }
-          if(windowActors)meshes.push(windowActors);
+        // 门外居民和门内机械都使用独立流缓冲，镜面场景省略门扇，沿用主画面的铰链。
+        if(windowOwner!==entry.gpu.serial||t-windowStamp>(depth<-8?110:35)){
+          if(target)windowBatch=windowBatch||g3.actorBatch?.();
+          const dm=target?PP.DEST.dyn(target,{schoolGPU:true,capturePet:windowBatch?.begin(),t:t/1000,
+            lampsOff:lampMask(target),open:1,remote:true}):F.gateVista(gateState(now));
+          windowActors=g3.upload(dm,windowActors,true);
+          windowOwner=entry.gpu.serial;windowStamp=t;
         }
+        if(windowActors)meshes.push(windowActors);
         return {meshes,options:opts};
       }
     };

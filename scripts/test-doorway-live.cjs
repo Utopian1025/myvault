@@ -72,7 +72,7 @@ async function test(page){
       async setup(id,dist,side){
         if(I.dest())throw Error('需要从城堡起步');
         S.gateSel=id;S.fpDist=dist;
-        const p=D.portalFrame(null),back=2.61,u=p.u-p.nx*back-p.ny*side,v=p.v-p.ny*back+p.nx*side;
+        const p=D.portalFrame(null),back=kind==='keys'?2.61:8.67,u=p.u-p.nx*back-p.ny*side,v=p.v-p.ny*back+p.nx*side;
         const g=D.surf(u,v,p.z+2.1);
         if(!Number.isFinite(g.z)||D.bodyHits(u,v,g.z,7.8))throw Error('不可站立的起点 '+[u,v,g.z]);
         f.keys.clear();
@@ -109,7 +109,7 @@ async function test(page){
           await this.saveShot('open',store.get('open'));store=null;}
         newCapture(from);return state;
       },
-      reached(){return capture?.arrived&&signed().depth<-2.19;},
+      reached(){return capture?.arrived&&signed().depth<(capture.from?-8.61:-2.19);},
       async saveShot(name,c){
         const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
         let samples=0,visible=0,max=0,min=900,mean=0;
@@ -140,6 +140,8 @@ async function test(page){
     return driver;
   },{season,kind});
   const photos=kind!=='timing',results={driver,size,kind,season,pairs:[]};
+  const cdp=process.env.DESKTOPIA_DOOR_PROFILE==='1'?await page.context().newCDPSession(page):null;
+  if(cdp)await cdp.send('Profiler.enable');
   let seq=0;
   for(const id of places.split(','))for(const dist of distances.split(',').map(Number)){
     const start=await page.evaluate(({id,dist,side})=>testPassage.setup(id,dist,side),{id,dist,side:(seq++%2?.24:-.16)});
@@ -150,6 +152,7 @@ async function test(page){
       if(!back&&kind==='keys')await page.keyboard.press('e');
       const ready=await page.evaluate(({back,push})=>testPassage.ready(back,push),{back,push:kind!=='keys'&&!back});
       if(photos)await page.screenshot({path:path.join(out,prefix+'-hud.jpg'),quality:94});
+      if(cdp)await cdp.send('Profiler.start');
       await page.keyboard.down('w');
       try{await page.waitForFunction(()=>testPassage.reached(),null,{timeout:6800});}
       catch(err){
@@ -158,6 +161,10 @@ async function test(page){
         throw Error(prefix+' 行走未到达 '+JSON.stringify(state.summary));
       }finally{await page.keyboard.up('w');}
       const row=await page.evaluate(()=>testPassage.finish());
+      if(cdp){
+        const {profile}=await cdp.send('Profiler.stop');
+        fs.writeFileSync(path.join(out,prefix+'.cpuprofile'),JSON.stringify(profile));
+      }
       const r=row.summary;
       save(prefix,{start,ready,...row});
       console.warn('PLAYTEST '+prefix+' '+JSON.stringify([r.n,r.j,r.p95.toFixed(1),r.max.toFixed(1),r.change?.ms.toFixed(1),r.blocked,r.fade]));

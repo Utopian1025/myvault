@@ -58,7 +58,7 @@ async function runNavigationRegression(page) {
     ]) { walk(a + ' → ' + b, p, q); walk(b + ' → ' + a, q, p); }
     const G = F.GATEI, gd = [Math.cos(235 * Math.PI / 180), Math.sin(235 * Math.PI / 180)];
     const bridge = stand(G.c[0] - gd[0] * 10, G.c[1] - gd[1] * 10, 2), front = stand(...G.front, 2);
-    const door = stand(G.door[0] - gd[0] * 0.9, G.door[1] - gd[1] * 0.9, 2), lu = G.c[0] - gd[1] * 1.6, lv = G.c[1] + gd[0] * 1.6;
+    const door = stand(G.door[0] - gd[0] * 0.9, G.door[1] - gd[1] * 0.9, 2), [lu,lv] = G.lever;
     let lever = null; for (let rad = 1; rad <= 2.2 && !lever; rad += 0.3) for (let a = 0; a < Math.PI * 2 && !lever; a += Math.PI / 8) lever = stand(lu + Math.cos(a) * rad, lv + Math.sin(a) * rad, 2);
     for (const [name, a, b] of [['门厅 → 长桥', hall, bridge], ['长桥 → 门前', bridge, front], ['门前 → 传送门', front, door], ['门前 → 拉杆', front, lever], ['传送门 → 长桥', door, bridge]]) walk(name, a, b);
     const lift=[];
