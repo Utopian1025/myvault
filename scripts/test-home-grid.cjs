@@ -55,8 +55,36 @@ for(let pass=0;pass<18;pass++){
   }
 }
 assert.deepEqual(g,H.copy([]));
+const kinetic=H.copy(furniture),kitchen=F.ROOMS.find(r=>r.id==='kitchen');
+function checkGalley(grid){
+  const [cu,cv,r]=kitchen.c,points=[[33,30.5],[38.5,28.5],[40,37.5]],at=(u,v)=>(v-H.origin)/H.step*H.width+(u-H.origin)/H.step;
+  const search=[[...points[0],0]],paths=new Map();
+  for(let i=0;i<search.length;i++){
+    const [x,y,n]=search[i],k=at(x,y);
+    if(paths.has(k)||!grid[k]||Math.hypot(x-cu,y-cv)>r+.36)continue;
+    paths.set(k,n);
+    search.push([x+.5,y,n+1],[x-.5,y,n+1],[x,y+.5,n+1],[x,y-.5,n+1]);
+  }
+  return points.map(p=>paths.get(at(...p)));
+}
+const crossed=checkGalley(kinetic[kitchen.lv]);
+assert(crossed.every(Number.isFinite),'挂锅架不能堵住通往餐厅和露台的室内路线');
+for(const f of F.FIX.filter(f=>f.room==='kitchen')){
+  // 柜身在厨房局部坐标系中。由实际柜身抽样，不能靠移除碰撞来通过路线检查。
+  const a=kitchen.deg*Math.PI/180,[cu,cv]=kitchen.c,[x0,y0,x1,y1]=f.id===141?[2.856,-2.445,4.148,-.311]:[2.69,1.45,3.338,2.84];
+  for(let i=0;i<11;i++)for(let j=0;j<11;j++){
+    const x=x0+(x1-x0)*i/10,y=y0+(y1-y0)*j/10;
+    assert(f.ob.some(b=>blocked([kitchen.lv,...b],cu+x*Math.cos(a)-y*Math.sin(a),cv+x*Math.sin(a)+y*Math.cos(a))));
+  }
+}
 load('js/island');
 const D=P.isle.fpDebug;
 for(const r of F.ROOMS)assert(D.reach(r.id),r.id+' '+D.fitReason());
-console.log(JSON.stringify({passed:true,rooms:F.ROOMS.length,cells,usable,scans,bytes:body.length,makeBaseMs:+(t1-t0).toFixed(2),
+const before=JSON.stringify(econ.layout);
+Object.assign(econ.layout.find(o=>o.room==='kitchen'&&o.f==='potrack'),{u:37.5,v:33.5,r:0});
+Object.assign(econ.layout.find(o=>o.room==='kitchen'&&o.f==='vase'),{v:35,r:0});
+assert(!D.reach('kitchen'),'旧布置不应从露台绕行通过验收');
+econ.layout=JSON.parse(before);
+assert(D.reach('kitchen'));
+console.log(JSON.stringify({passed:true,galleySteps:crossed,rooms:F.ROOMS.length,cells,usable,scans,bytes:body.length,makeBaseMs:+(t1-t0).toFixed(2),
   redrawMeanMs:+(time/18).toFixed(3),maxMs:+largest.toFixed(3)}));

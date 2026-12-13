@@ -1091,9 +1091,18 @@
     if(moved.length){propKey='';dirty();}
     PP.save.soon();
   }
+  // 旧的原装厨房把挂锅架放在后门动线上。有人改动过任何一件或添了家具就保留其选择。
+  function openStockKitchen(e){
+    const items=e.layout?.filter(it=>it.room==='kitchen')||[];
+    if(items.length!==2)return;
+    const rack=items.find(it=>it.f==='potrack'),vase=items.find(it=>it.f==='vase');
+    if(!rack||!vase||rack.u!==37.5||rack.v!==33.5||rack.r||vase.u!==36||vase.v!==35||vase.r)return;
+    Object.assign(rack,{u:34.5,v:35,r:3});Object.assign(vase,{v:36.5,r:2});
+    propKey='';dirty();PP.save.soon();
+  }
   // 老存档：原来的小屋（楼下 + 阁楼）→ 浮岛的起居室和卧室，按比例搬过去，放不下的收起来
   function migrateFurn() {
-    const e = E(); if(!e)return; if(FURN.startHome(e)){dirty();PP.save.soon();return;} if(e.layoutV>=10)return clearGlasshouse(e); /* 10：附属小屋的旋转门道也要留出，迁移旧存档里挡门的家具 */ if (e.layoutV >= 4) { repairFurn(e); return; } if (e.layoutV === 3) { furnish2(e); return; } if (e.layoutV === 2) { furnishRooms(e); return; }
+    const e = E(); if(!e)return; if(FURN.startHome(e)){dirty();PP.save.soon();return;} if(e.layoutV>=10){openStockKitchen(e);return clearGlasshouse(e);} /* 10：附属小屋的旋转门道也要留出，迁移旧存档里挡门的家具 */ if (e.layoutV >= 4) { repairFurn(e); return; } if (e.layoutV === 3) { furnish2(e); return; } if (e.layoutV === 2) { furnishRooms(e); return; }
     const L0 = FURN.layout(e), out = [];
     const map = (it) => { const bed = !!it.lv, rid = bed ? 'bedroom' : 'living', R0 = RM[rid].r, src = bed ? [4, 4, 22, 18] : [4, 4, 37.8, 32.6]; return Object.assign({}, it, { room: rid, lv: undefined, u: R0[0] + 1 + ((it.u - src[0]) / (src[2] - src[0])) * (R0[2] - R0[0] - 2), v: R0[1] + 1 + ((it.v - src[1]) / (src[3] - src[1])) * (R0[3] - R0[1] - 2) }); };
     e.layout = []; for (const it of L0) { const n = map(it); delete n.lv; e.layout.push(n); const i = e.layout.length - 1; if (!fOK(n, i)) { const f = fFree(n, i); if (f) e.layout[i] = f; else e.layout.pop(); } }
@@ -1109,6 +1118,8 @@
     // 试摆不修改当前寻路缓存。用同一张半格地图校验门和家具的实际可达性。
     const floor=PP.HOME_GRID.copy(extraObs())[lv];
     const okc=(u,v)=>{
+      // 厨房的三道门通向同一露台。装修时必须能穿过厨房，不能从屋外绕到另一侧。
+      if(rid==='kitchen'&&Math.hypot(u-r.c[0],v-r.c[1])>r.c[2]+.36)return false;
       const i=gi(u),j=gi(v);
       return i>=0&&j>=0&&i<GN&&j<GN&&floor[j*GN+i]===1;
     };
@@ -1120,6 +1131,10 @@
     seen[s0[1] * W + s0[0]] = 1; q.push(s0);
     while (q.length) { const [i, j] = q.pop(); for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= Hh || seen[nj * W + ni]) continue; if (!okc(B[0] + ni * GS, B[1] + nj * GS)) { seen[nj * W + ni] = 2; continue; } seen[nj * W + ni] = 1; q.push([ni, nj]); } }
     const hit = (u, v) => { const [ci, cj] = cell(u, v); for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const ni = ci + i, nj = cj + j; if (ni >= 0 && nj >= 0 && ni < W && nj < Hh && seen[nj * W + ni] === 1 && Math.hypot(i, j) * GS < 2) return true; } return false; };
+    if(rid==='kitchen')for(const d of doors){
+      const [x,y]=cell(...d);
+      if(!seen[y*W+x]){reachOK.why='厨房门道被堵住';return false;}
+    }
     for (const d of doors) if (!hit(...d)){reachOK.why='未达入口 '+d;return false;}
     propKey = ''; for (const pr of props()) if (pr.room === rid && !hit(pr.at[0], pr.at[1])){reachOK.why='未达 '+pr.label;return false;}
     return true;
@@ -3316,7 +3331,7 @@
          !!cur!==query.pointer || dx*dx+dy*dy>32*32){
         fp.aim=null;fp.aimT=-Infinity;return;
       }
-      const hh=hotFromId(id),po=aimPet(x0+x,y0+y);
+      const hh=liftTarget(x,y,id),po=aimPet(x0+x,y0+y);
       const canUse=hh && (!fp.swim || hh.k==='relic'||hh.k==='archive') && !fpRange(hh);
       const spot=!po&&!hh&&!fp.fish&&destId()&&castAt(x,y);
       fp.aim=fp.fish?PP.ANGLING.phrase(fp.fish)+' · 收竿':po?(po.d.name||'小伙伴')+' · 摸摸 / 喂食':canUse?hh.label:spot?(spot.ice?'凿孔冰钓':'水边垂钓'):null;
@@ -3758,6 +3773,23 @@
     }
     return true;
   }
+  // 木栏中间是空的。在台边看向篮内也可使用，门外远处的灯不会隔着吊篮被操作。
+  function liftTarget(x,y,id){
+    const picked=hotFromId(id),q=fp.q,lf=F.LIFT;
+    if(!lf||picked?.k==='lift'||fp.lift||fp.swim||fp.air||destId()||!lf.stops.includes(q.lv)||
+       Math.abs(q.z-Z[q.lv])>.76||Math.abs(q.u-lf.u)>2||Math.abs(q.v-lf.v)>2)return picked;
+    const side=(q.v-lf.v)*lf.dx-(q.u-lf.u)*lf.dy;
+    if(Math.abs(side)>.886)return picked;
+    const cam=fpCam(),[u,v,z]=cam.eye,dx=cam.yaw-lf.yaw;
+    const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),f=Math.tan(cam.fov*.5);
+    const across=(2*x-L.vw)/L.vh*f,up=(1-2*y/L.vh)*f,front=cp-up*sp;
+    const dir=front*Math.cos(dx)-across*Math.sin(dx);
+    if(dir<.34)return picked;
+    const hit=((lf.u-u)*lf.dx+(lf.v-v)*lf.dy+lf.gate-lf.r)/dir;
+    const w=(v-lf.v)*lf.dx-(u-lf.u)*lf.dy+hit*(front*Math.sin(dx)+across*Math.cos(dx));
+    const h=z+(sp+up*cp)*hit*ZK3-lf.z[q.lv];
+    return hit>0&&Math.abs(w)<.912&&h>=.02&&h<8.91?hotFromId(PK.lift+q.lv):picked;
+  }
   function liftFace() {
     const L=F.LIFT,bell=L.at(...L.bell,L.z[fp.q.lv]+6.7);
     const x=bell[0]-fp.q.u,y=bell[1]-fp.q.v;
@@ -4149,7 +4181,7 @@
     if (fp.fish) { fpFish(); return; } // 正在钓鱼：点哪儿都是收竿（随时都能收）
     if (fp.swim && fp.atPond && pondOut()) return;
     { const o = aimPet(L.vx0 + x, L.vy0 + y); if (o) { foodPop(o, L.vx0 + x, L.vy0 + y); return; } }
-    const h = hotFromId(fpPick(x, y));
+    const h = liftTarget(x,y,fpPick(x, y));
     if (fp.swim && (!h || h.k !== 'relic'&&h.k!=='archive')) { PP.ui.toast(destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸', 2); return; }
     const error = fpRange(h);
     if (error) { PP.ui.toast(error,1.4); return; }
@@ -4769,7 +4801,7 @@
     const pts = fpPlan(fp.q, u, v, lv);
     if (!pts || !pts.length) { PP.ui.toast('那儿走不过去（被东西挡住了），换个地方试试', 1.6); return; }
     fp.auto = { pts, i: 0, learn, address, lift }; if (fp.p.action !== 'fp') { fp.p.interrupt(true); fp.p.iw = null; fp.p.isleSpot = null; fp.p.run('fp', A.fpCtl); }
-    bigMap = null; fpBar(); PP.ui.toast('自己走过去啦（按方向键可以停下）', 1.6);
+    bigMap = null; fpBar(); if(!lift)PP.ui.toast('自己走过去啦（按方向键可以停下）', 1.6);
   }
   // ---- 每一帧 ----
   // 第一人称的双爪。和三维角色在同一帧计算动作，界面反馈单独绘制。
@@ -5867,7 +5899,7 @@
     if(!G.isle){PP.setView('isle');sync();}
     run();
   }
-  Object.assign(fpDebug, { castAt, clearCast, openWater, bobNow, fpRange, hotFromId, portalFrame, portalLocal, doorWalk, portalStatus: () => ({id:portalOther&&portalOther.id, ready:!!(portalOther&&portalOther.ready), error:portalOther?.error,background:portalOther?.background,fallback:portalOther?.fallback,cached:(meshes.main?1:0)+(portalOther?1:0)}), waterAt, bodyHits, shoreAt, dive: () => pondDive(), out: () => pondOut(), shrine: () => shrinePop(300, 200), liftGo: (lv) => liftGo(lv), glide: () => fpGlideKey(), hot: () => (fp ? hotFromId(fpPick(L.vw / 2, L.vh / 2)) : null), use: () => fpUse(null), relicGet: (i) => relicGet(F.RELICS[i]), props: () => props(), fish: () => fpFish(), doorPush: (h) => doorPush(h), globeNext: () => globeNext(), lever: () => leverPull(), workshop: () => workshopPop(300, 200), fishState: () => fp && fp.fish, fishTick: (t) => fishTick(t) }); // 试玩脚本用
+  Object.assign(fpDebug, { castAt, clearCast, openWater, bobNow, fpRange, hotFromId, portalFrame, portalLocal, doorWalk, portalStatus: () => ({id:portalOther&&portalOther.id, ready:!!(portalOther&&portalOther.ready), error:portalOther?.error,background:portalOther?.background,fallback:portalOther?.fallback,cached:(meshes.main?1:0)+(portalOther?1:0)}), waterAt, bodyHits, shoreAt, dive: () => pondDive(), out: () => pondOut(), shrine: () => shrinePop(300, 200), liftGo: (lv) => liftGo(lv), glide: () => fpGlideKey(), hot: () => (fp ? liftTarget(L.vw/2,L.vh/2,fpPick(L.vw / 2, L.vh / 2)) : null), use: () => fpUse(null), relicGet: (i) => relicGet(F.RELICS[i]), props: () => props(), fish: () => fpFish(), doorPush: (h) => doorPush(h), globeNext: () => globeNext(), lever: () => leverPull(), workshop: () => workshopPop(300, 200), fishState: () => fp && fp.fish, fishTick: (t) => fishTick(t) }); // 试玩脚本用
   Object.assign(fpDebug,{camera:fpCam,chartSites,seaRoute,hotFromId,mapState:()=>bigMap,mapToggle:toggleMap,mapClick,mapRender:(ctx,w,h)=>bigMap?drawMapPanel(ctx,0,0,w,h):drawMap(ctx,16,16,184,184,chartLevel(),false)});
   function dismissRoamPanel(){
     if(!fp)return false;

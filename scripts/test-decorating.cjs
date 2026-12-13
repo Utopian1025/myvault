@@ -203,8 +203,12 @@ async function runDecoratingRegression(page) {
   // 旧档只用原有 21 件，不应补入当前新档能容纳的书梯等家具。
   const old = JSON.parse(saved);
   Object.assign(old.econ, {layoutV:10, layout:legacy});
-  assert.deepEqual((await readSaved(JSON.stringify(old)))[0], legacy);
-  result.checks.push('旧版 21 件布局原样读入，所有房间可达');
+  const cleared=legacy.map(it=>it.room!=='kitchen'?it:it.f==='potrack'?{...it,u:34.5,v:35,r:3}:{...it,v:36.5,r:2});
+  assert.deepEqual((await readSaved(JSON.stringify(old)))[0], cleared);
+  result.checks.push('旧版 21 件保留，只给原装的厨房挪出通道，所有房间可达');
+  old.econ.layout=cleared.map(it=>it.room==='kitchen'&&it.f==='vase'?{...it,v:36,r:0}:it);
+  assert.deepEqual((await readSaved(JSON.stringify(old)))[0], old.econ.layout);
+  result.checks.push('玩家自选的厨房坐标与朝向保留');
   delete result.expected;
   return result;
 }

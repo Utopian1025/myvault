@@ -246,6 +246,7 @@
     ...bowerPosts.map(([x,y])=>{const [u,v]=ctr(bower);return [1,'c',...toW(bower,u+x,v+y),.264]}),
     [1,'c',MAILB.u,MAILB.v,.6], [1,'c',TAP.u,TAP.v,.8],
     ...LAMPS.map(([u,v])=>[1,'c',u,v,.35]),
+    ...LIFT.stops.map(lv=>[lv,'c',LIFT.cu,LIFT.cv,1.231]),
     [2,'c',NEST.u,NEST.v,.97], [1,BAL_L.u-1.6,BAL_L.v-1.4,BAL_L.u+1.6,BAL_L.v+1.4],
   ];
 
@@ -303,6 +304,9 @@
   FIX.forEach((f) => { f.lv = roomLv(f.room); const fr = frameOf(f.room); f.F = fr; f.obL = f.ob; if (!fr) return; f.atL = f.at; f.at = toW(fr, ...f.at); f.ob = f.ob.flatMap((b) => rectObs(fr, null, b)); if (f.spot) { const w = toW(fr, f.spot.u, f.spot.v); f.spot = Object.assign({}, f.spot, { u: w[0], v: w[1] }); } });
   // 旋转后的矩形外包框会封住蒸汽间与两间凸窗。行走使用实物截面，装修保留较宽的防叠放范围。
   for(const f of FIX){
+    // 厨房和露台成 36° 夹角。让灶台和水槽的行走轮廓跟随柜身，避免两个世界坐标外框封死过道。
+    if(f.id===141)f.ob=[3.162,3.512,3.862].flatMap(x=>[-2.139,-1.759,-1.378,-.997,-.617].map(y=>['c',...lp('kitchen',x,y),.35]));
+    if(f.id===142)f.ob=[1.757,2.144,2.531].map(y=>['c',...lp('kitchen',3.012,y),.366]);
     if(f.id===144)f.ob=[['c',...lp('bath',2.33,0),1.93],['c',...lp('bath',4.336,0),.154]];
     if(f.id===151)f.ob=[-.47,0,.47].flatMap(t=>[-.94,-.52,0,.52,.94].map(y=>['c',...lp('cockpit',2.2+t-helmShift,y),.39]));
     if(f.id===150)f.ob=[-.84,-.42,0,.42,.84].flatMap(t=>[-.39,0,.39].map(y=>['c',...lp('cockpit',-1.52+t,2.93+y),.44]));
@@ -3501,6 +3505,52 @@
   /* ---------- 古树：空心的树干（里面是螺旋楼梯）、四条大根、三层树腰回廊、树冠 ---------- */
   const ROOT_DEG = [-33, 62, 120, 207]; // 0.36：北边那条根去掉了（那儿是古城之池） // 四条大根都从两间小屋之间的空档拱出水面，不顶着谁的墙和门
   // 树心风铃梯。静态部分与实心体素一起烘焙。活动护栏、绳长和轿厢只跟随同一个行程。
+  // 翻口、瓷胎、铜线和锤芯分别成型。最下端的结是悬着的，不用木柱代替绳子。
+  function liftBell(m,lv,z){
+    const [r,w]=LIFT.bell,[u,v]=LIFT.at(r,w),at=(a,d,h)=>[u+d*Math.cos(a),v+d*Math.sin(a),z+h];
+    const ring=(lo,hi,c,n=11,caps=false)=>m.cyl(u,v,z+lo[0],z+hi[0],lo[1],hi[1],c,M.metal,n,caps);
+    const gold='#f6cc72',shine='#ffe298',bronze='#bd7439',slate='#294944';
+    const tint=['','#359183','#487fab','#b46751'][lv];
+    const rim=[[7.357,.018],[7.238,.018],[7.215,.043],[7.167,.044],
+      [7.142,.061],[7.106,.058],[7.085,.079],[7.051,.085],[6.997,.113],[6.94,.125],[6.896,.128],
+      [6.871,.137],[6.827,.137],[6.811,.131],[6.74,.132],[6.619,.143],[6.537,.156],[6.492,.172],
+      [6.466,.174],[6.45,.181],[6.41,.19],[6.36,.192],[6.327,.18]];
+    const colors=[slate,gold,bronze,shine,tint,gold,bronze,shade(tint,1.23),tint,slate,gold,shine,bronze,
+      tint,shade(tint,1.08),tint,slate,gold,bronze,shine,gold,bronze];
+    for(let i=1;i<rim.length;i++)ring(rim[i],rim[i-1],colors[i-1]);
+    ring([6.327,.165],[6.562,.116],slate);
+    ring([6.324,.165],[6.327,.18],bronze);
+    ring([6.49,.02],[7.16,.02],slate,6);
+    ring([6.171,.018],[6.54,.019],bronze,6);
+    ring([6.187,.067],[6.292,.042],gold,9);
+    ring([6.109,.044],[6.187,.067],shine,9);
+    ring([6.077,.022],[6.109,.044],bronze,7);
+    // 铃身绕一圈叶形掐丝纹，铃口与顶帽各加一道窄亮边。
+    for(let j=0;j<12;j++){
+      const a=Math.PI*j/6,mid=at(a,.147,6.66);
+      for(const side of [-1,1]){
+        const tip=at(a,.133,6.806),base=at(a,.16,6.529);
+        m.tri(tip,at(a+.109*side,.141,6.708),mid,side>0?gold:shine,M.metal);
+        m.tri(mid,at(a-.135*side,.15,6.602),base,side>0?shine:gold,M.metal);
+      }
+      m.tri(at(a,.115,6.998),at(a+.087,.129,6.905),at(a-.087,.129,6.905),gold,M.metal);
+    }
+    // 朱红绳结绕着玉珠收口，下端分成几束不同长度的丝穗。
+    for(let j=0;j<2;j++)for(let i=0;i<7;i++){
+      const h=k=>at(j*Math.PI+1.25*k,.012,6.086-k*.066);
+      m.stem(h(i),h(i+1),.009,.009,j?'#dc7145':'#a3352e',M.cloth,4);
+    }
+    ring([5.597,.057],[5.647,.021],gold,7);
+    ring([5.49,.074],[5.598,.057],shade(tint,1.22),8);
+    ring([5.414,.045],[5.49,.074],tint,8);
+    ring([5.378,.047],[5.425,.052],gold,7);
+    for(let i=0;i<9;i++){
+      const a=Math.PI*2*i/9;
+      const end=at(a+.26,.053+.018*H(lv,i),4.957+.108*H(i,lv+42));
+      const p=at(a,.038,5.383);
+      m.stem(p,end,.014,.025,['#b93f31','#e36d3e','#d85432'][i%3],M.cloth,4);
+    }
+  }
   function liftStation(m,cut,snow) {
     if(cut?.focus||cut?.lv===0)return;
     const {radius:R,gate:G,stops,z:heights,at:P}=LIFT;
@@ -3574,16 +3624,7 @@
         if(sg===1){
           const [r,w0]=LIFT.bell;
           rail([G,w,z+7.347],[r,w0,z+7.347],.048,.09,oxide,M.metal);
-          post(r,w0,z+7.01,z+7.38,.022,.022,edge);
-          post(r,w0,z+6.919,z+7.135,.129,.048,copper);
-          post(r,w0,z+6.55,z+6.919,.141,.129,'#e5ac53',M.metal,9,false);
-          post(r,w0,z+6.397,z+6.551,.184,.143,'#ffdc86',M.metal,9,false);
-          post(r,w0,z+6.302,z+6.397,.19,.19,copper,M.metal,9,false);
-          post(r,w0,z+6.167,z+6.642,.043,.028,dark);
-          post(r,w0,z+6.06,z+6.167,.044,.07,edge);
-          post(r,w0,z+5.546,z+6.06,.016,.016,'#d58957',M.cloth);
-          post(r,w0,z+5.44,z+5.613,.051,.046,oxide);
-          post(r,w0,z+5.028,z+5.44,.062,.027,'#c66b46',M.cloth);
+          liftBell(m,lv,z);
         }
       }
       if(low)continue;
@@ -3661,7 +3702,7 @@
   function liftMotion(m,cut,ride,eye){
     if(cut?.focus||cut?.lv===0)return;
     const {radius:R,cu,cv,gate:G,at:P,stops,z:H}=LIFT;
-    if(eye&&Math.hypot(eye[0]-cu,eye[1]-cv)>27)return;
+    if(eye&&eye[2]<-8&&Math.hypot(eye[0]-cu,eye[1]-cv)>27)return;
     const at=ride?.z??H[1],cap=cut?Z[cut.lv]+4.35:42;
     for(const lv of stops){
       if(!showLv(cut,lv))continue;
@@ -3699,6 +3740,79 @@
       }
     }
   }
+  // 圆环与碰撞取样保持一致，以相邻经纬线在真实比例下的切向求共享法线。
+  function branchSkin(m,pts,rings,col,mo,sd,frost){
+    const last=rings.length-1,n=rings[0].length,Z=.408127;
+    const rgb=parseInt(col.slice(1),16),wood=[rgb>>16,(rgb>>8)&255,rgb&255];
+    const clamp=x=>Math.min(1,Math.max(0,x));
+    const ring=rings.map((row,i)=>row.map((p,k)=>{
+      const a=row[(k+1)%n],b=row[(k+n-1)%n],c=rings[Math.min(last,i+1)][k],d=rings[Math.max(0,i-1)][k];
+      const x=a[0]-b[0],y=a[1]-b[1],z=(a[2]-b[2])*Z,dx=c[0]-d[0],dy=c[1]-d[1],dz=(c[2]-d[2])*Z;
+      let u=y*dz-z*dy,v=z*dx-x*dz,w=x*dy-y*dx,t=Math.hypot(u,v,w);
+      if(t<1e-7){u=p[0]-pts[i][0];v=p[1]-pts[i][1];w=(p[2]-pts[i][2])*Z;t=Math.hypot(u,v,w);}
+      if(t<1e-7){t=w=1;u=v=0;}
+      if((p[0]-pts[i][0])*u+(p[1]-pts[i][1])*v+(p[2]-pts[i][2])*w*Z<0)t=-t;
+      const normal=[u/t,v/t,w/t],up=normal[2];
+      // 纹理沿树枝连续绕回，苔只在上坡积水处连成片，不在四边形之间掷骰子。
+      const theta=k*2*Math.PI/n;
+      const vein=Math.sin(theta*4+sd+i*.11),damp=.48+.21*Math.sin(p[0]*1.1+p[1]*.37+.05*sd)+
+        .19*Math.cos(p[1]*1.86-p[0]*.29+p[2]*.47)+.075*vein;
+      const diff=(.77+.091*vein+.182*damp+.132*up);
+      const cover=frost&&p[2]>-.2?clamp((up-.62)*2.71+(damp-.5)*.68)*.87:
+        clamp((up-.39)*1.56+(damp-.5)*.73)*Math.min(1,mo*1.42);
+      const moss=frost?[204,221,225]:[76+damp*51,112+damp*54,56+damp*23];
+      const color=wood.map((q,j)=>(q*diff*(1-cover)+moss[j]*cover)/255);
+      return {normal,color};
+    }));
+    for(let i=0;i<last;i++)for(let k=0;k<n;k++){
+      const j=(k+1)%n,A=rings[i][k],B=rings[i][j],C=rings[i+1][j],D=rings[i+1][k];
+      if(CITY&&(A[2]+B[2]+C[2]+D[2])*.25<CITY.CEIL+.2){m.quad(A,B,C,D,'#826144',M.flat);continue;}
+      const a=ring[i][k],b=ring[i][j],c=ring[i+1][j],d=ring[i+1][k];
+      m.triN(A,B,C,a.normal,b.normal,c.normal,a.color,b.color,c.color,M.bark);
+      m.triN(A,C,D,a.normal,c.normal,d.normal,a.color,c.color,d.color,M.bark);
+    }
+  }
+  // 板根背面的小巢蕨和白星花。根脚贴在真实三角面，顺根脉聚生，避开脚下楼板。
+  function rootFronds(m,rings,seed,season){
+    const n=rings[0].length,old=m.sway;
+    const autumn=season==='autumn';
+    const gap=(p)=>p[2]>.41&&p[2]<5.53&&Math.hypot(p[0]-24,p[1]-24)>14.36&&
+      !(CITY?.BUSY||[]).some(([x,y,r])=>Math.hypot(x-p[0],y-p[1])<r-.51)&&
+      !(CITY?.FLAT||[]).some(([x,y,u,v])=>p[0]>x-.24&&p[0]<u+.24&&p[1]>y-.24&&p[1]<v+.24);
+    for(let i=7;i<rings.length-1;i++){
+      const k=1+Math.floor(H(seed,i+83)*3);
+      const a=rings[i][k],b=rings[i][(k+1)%n],c=rings[i+1][(k+1)%n];
+      const p=a.map((v,j)=>v*.48+b[j]*.18+c[j]*.34);
+      if(!gap(p)||H(seed+13,i)<.32)continue;
+      const sc=.46+H(i,seed)*.52;
+      const P=(r,w,z,t)=>[p[0]+sc*(r*Math.cos(t)-w*Math.sin(t)),p[1]+sc*(w*Math.cos(t)+r*Math.sin(t)),p[2]+sc*z];
+      m.sway=.076;
+      for(let j=0;j<7;j++){
+        const t=j*2.39+seed+.11*i,sz=.19+.235*H(i,j),ht=j%3===0?.95:.61;
+        const low=P(0,0,-.081,t),bud=P(sz*.37,0,ht*.75,t),tip=P(sz,0,ht*(1-.14*(j%3)),t);
+        for(const sg of [-1,1]){
+          const col=autumn?(sg<0?'#cd9042':'#a5743d'):sg<0?'#abbf52':'#65924e';
+          const edge=P(sz*.48,.068*sg,ht*.615,t);
+          m.tri(low,edge,bud,sg<0?'#55783e':'#3f653d',M.leaf);
+          m.tri(bud,edge,tip,col,M.leaf);
+        }
+      }
+      if((i+seed)%3===0)continue;
+      for(let j=0;j<2;j++){
+        const t=seed+j*2.29+i*.26,h=1.03-j*.22;
+        const [x,y,z]=P(.141,0,h,t),r=.066*sc;
+        m.stem(p,[x,y,z],.008,.006,'#91aa54',M.leaf,4);
+        const pt=(a,d,ht)=>[x+r*d*Math.cos(a),y+r*d*Math.sin(a),z+ht*r];
+        for(let k=0;k<5;k++){
+          const a=t+k*Math.PI*.4;
+          m.quad(pt(a,0,0),pt(a-.49,.626,.45),pt(a,1.18,1),pt(a+.49,.626,.45),
+            autumn?'#eeae55':season==='spring'?'#ffd3bb':'#fff3c3',M.leaf);
+        }
+        m.cyl(x,y,z,z+r*.79,r*.38,r*.252,'#eab74c',M.leaf,5);
+      }
+    }
+    m.sway=old;
+  }
   function treeHome(m, cut, o) {
     const [cx, cy] = TC, snow = o.snow, bark = '#7d5b3e', bark2 = '#664730', inner = '#c09060', N = 36, top = 46;
     const rOut = (z) => (z < -2 ? 8 + Math.min(1.15, (-2 - z) * .058) : z > 32 ? 8 - (z - 32) * 0.16 : 8); // 古城广场旁树体半径不超过 9.83，32 往上慢慢收
@@ -3721,10 +3835,10 @@
       const n = op.n || 8, fl = op.flat || 1, mo = snow ? 0 : op.moss != null ? op.moss : 0.45, sd = op.seed || (pts0[0][0] * 7.1 + pts0[0][1] * 3.3), last = pts.length - 1;
       const rings = pts.map((p, i) => { const q = pts[Math.min(last, i + 1)], o2 = pts[Math.max(0, i - 1)], d = [q[0] - o2[0], q[1] - o2[1], q[2] - o2[2]], L = Math.hypot(...d) || 1, t = d.map((x) => x / L), up = Math.abs(t[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]; let x = [t[1] * up[2] - t[2] * up[1], t[2] * up[0] - t[0] * up[2], t[0] * up[1] - t[1] * up[0]]; const xl = Math.hypot(...x); x = x.map((v) => v / xl); const y = [t[1] * x[2] - t[2] * x[1], t[2] * x[0] - t[0] * x[2], t[0] * x[1] - t[1] * x[0]], tt = i / last; let r = r0 + (r1 - r0) * tt; if (op.flare && tt < 0.2) r *= 1 + op.flare * (1 - tt / 0.2) ** 2;
         return Array.from({ length: n }, (_, k) => { const a2 = (k / n) * 6.2832, wb = 1 + 0.07 * Math.sin(k * 2.3 + i * 0.9 + sd), dx = x.map((v) => v * Math.cos(a2)), dy = y.map((v) => v * Math.sin(a2) * fl); return [p[0] + (dx[0] + dy[0]) * r * wb, p[1] + (dx[1] + dy[1]) * r * wb, p[2] + (dx[2] + dy[2]) * r * wb]; }); });
-      for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) { const A = rings[i][k], B = rings[i][(k + 1) % n], Cc = rings[i + 1][(k + 1) % n], Dd = rings[i + 1][k], cz = (A[2] + B[2] + Cc[2] + Dd[2]) / 4, pz = (pts[i][2] + pts[i + 1][2]) / 2, rrr = Math.max(0.05, r0 + (r1 - r0) * i / last);
-        const topF = (cz - pz) / rrr, mossy = mo > 0 && topF > 0.35 && H(i * 3 + sd, k * 7 + 1) < mo * (0.55 + topF * 0.5), cl = mossy ? pk4(MOSS, i + k) : H(i + sd, k * 5) < 0.6 ? col : H(i * 2, k + sd) < 0.5 ? bark2 : '#86634a';
-        const wet=CITY&&cz<CITY.CEIL+.2;
-        m.quad(A, B, Cc, Dd, wet ? '#826144' : cl, wet ? M.flat : mossy ? MS : MB); } return pts; };
+      branchSkin(m,pts,rings,col,mo,sd,!!snow);
+      if(op.fronds&&!snow&&!cut)rootFronds(m,rings,sd,o.season);
+      return pts;
+    };
     /* 一缕垂下来的苔（松萝）：几段细长的面一节节往下垂，有点随风晃；人能从里面穿过 */
     const hang = (p, len, sd) => { const sw0 = m.sway; m.sway = 0.7; const nS = 5 + Math.floor(H(sd, 4) * 3);
       for (let j = 0; j < nS; j++) { const a = H(sd, j + 2) * 6.2832, ca = Math.cos(a), sa = Math.sin(a), off = H(sd, j + 30) * 0.35, ln = len * (0.45 + H(sd, j + 40) * 0.55), segs = Math.max(2, Math.round(ln / 0.6)); let x = p[0] + ca * off, y = p[1] + sa * off, z = p[2] + H(sd, j + 50) * 0.2;
@@ -3841,7 +3955,7 @@
       const pts = [P1(8.5,-3), P1(13,-2.2), P1(16,deg===120?.733:1.4,.6), P1(19,deg===120?-1.682:2.2,-.4),
         P1(22,-1.6,.3), P1(25,-3), P1(27.6,deg===62||deg===120?-1.8:1.2),
         P1(rim+.1,deg===62?-1.91:.4), P1(rim+.28,-6,.46), P1(rim-1.55,-15,1.15)];
-      tubeP(pts, 1.6, 0.42, '#6b5442', { n: 10, flat: 0.72, moss: 0.75, flare: 0.7, seg: 5, seed: deg });
+      tubeP(pts, 1.6, 0.42, '#6b5442', { n: 10, flat: 0.72, moss: 0.75, flare: 0.7, seg: 5, seed: deg, fronds:true });
       if(!CITY)tubeP([P1(8.4, -4), P1(9.5, -14), P1(9.6, -24)], 1.7, 1.0, '#5f4a38', { n: 10, moss: 0.9, flare: 0.5, seed: deg + 1 });
       /* 0.37：大根拱出地面的地方再分出几条侧根，扭着钻回地里；拱顶上一块块苔 */
       if (!cut && CITY) { const busy = (q) => (CITY.BUSY || []).some(([bu, bv, br]) => Math.hypot(q[0] - bu, q[1] - bv) < br + 0.6) || (CITY.FLAT || []).some(([a0, b0, a1, b1]) => q[0] > a0 && q[0] < a1 && q[1] > b0 && q[1] < b1) || (CITY.inPond && CITY.inPond(q[0], q[1], 1.2));

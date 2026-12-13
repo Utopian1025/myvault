@@ -1737,7 +1737,7 @@
     ["yarn","living",8,21,0],
     ["cushions","living",7,24,0],
     ["desk","bedroom",24.5,8.5,0],
-    ["potrack","kitchen",37.5,33.5,0],
+    ["potrack","kitchen",34.5,35,3],
     ["rugrun","hall",24,40.5,0],
     ["screen","hall",23,38.5,0],
     ["toolwall","workshop",7,24,1],
@@ -1753,7 +1753,7 @@
     ["hangplant","laundry",34.5,13,0],
     ["rugsq","cockpit",13,35,0],
     ["vase","hall",23,42.5,0],
-    ["vase","kitchen",36,35,0],
+    ["vase","kitchen",36,36.5,2],
     ["rocker0","living",8,26.5,2]
   ];
   function startHome(e){
