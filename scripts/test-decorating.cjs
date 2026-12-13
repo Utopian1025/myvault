@@ -182,7 +182,8 @@ async function runDecoratingRegression(page) {
         localStorage.setItem('pixelpets.save.v1', raw);
       }, raw);
       await reopened.goto(page.url());
-      await reopened.waitForFunction(() => window.PP && PP.started);
+      // 这个页面已停掉动画帧；启动现在需要等待模型线程接单，轮询不能依赖下一帧。
+      await reopened.waitForFunction(() => window.PP && PP.started,null,{polling:40});
       const restored = await reopened.evaluate(() => {
         PP.setView('isle');
         PP.isle.sync();

@@ -666,8 +666,7 @@
     return Object.assign({ w: Wv, h: Math.ceil(L.vh / q), ox, oy: org()[1] - dy / L.u, k: kk, mirror: mir(), yaw: k.yaw, pitch: [k.A, k.B], camC: CEN, posterize: pixOn() ? 26 : 0, cel: pixOn(), msaa: !pixOn(), clip: clipOf() },worldWater(destId()),lastLO); } // lake：湖水半透明、湖底光斑
   function render3d() {
     const s = scene(), t = performance.now() / 1000;
-    const dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ lift:liftImage(),schoolGPU:true, season:season(),snow:snowy(), gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
-    if(!destId())dm.capturePet=cast3d?.begin();
+    const dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ lift:liftImage(),schoolGPU:true,capturePet:cast3d?.begin(), season:season(),snow:snowy(), gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     if (!destId()) try { const X0 = L.x0 + L.w / 2, Y0 = L.y0 + L.h / 2, a = toUV(X0, Y0, 0), b = toUV(X0 + 10, Y0, 0), c = toUV(X0, Y0 + 10, 0), nr = (d) => { const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }; pets3d(dm, nr([b[0] - a[0], b[1] - a[1]]), nr([c[0] - a[0], c[1] - a[1]])); } catch (e) {}
     dynMesh = (dm.p.length||dm.actorBatch||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
     lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lightOpts();
@@ -3267,7 +3266,30 @@
     fp._cam=null;fp._camT=null;fp.aimT=-Infinity;
     PP.ui.toast((site.nm||site.name)+(' · '+(site.hint||(site===PP.BROOK?.box?'按 E 打开鱼饵箱':site.pk?'对准柜台或居民按 E':'对准水面按 L 抛竿'))),2);
   }
+  function parkSeat(h){
+    const g=F.GATEI,seat=g.seats[h.i],q=fp.q;
+    // 椅背在斜向的四分之一格上偶尔会覆盖座垫后沿。检查座垫本身和入座沿途的完整身高。
+    const nx=seat.at[0]-seat.front[0],ny=seat.at[1]-seat.front[1];
+    let u,v,top;
+    search:for(const back of [.135,.075,.19,0])for(const side of [0,.162,-.162,.306,-.306]){
+      const x=seat.at[0]-nx*back-ny*side,y=seat.at[1]-ny*back+nx*side;
+      const ground=surf(x,y,g.z+1.54);
+      if(!Number.isFinite(ground.z)||Math.abs(ground.z-(g.z+1.284))>.24)continue;
+      let clear=true;
+      for(let j=1;j<=8;j++)if(bodyHits(q.u+(x-q.u)*j/8,q.v+(y-q.v)*j/8,ground.z,7.8)){clear=false;break;}
+      if(clear){u=x;v=y;top=ground;break search;}
+    }
+    if(!top){PP.ui.toast('从长椅正面坐下',1.4);return;}
+    Object.assign(q,{u,v,z:top.z,lv:1});
+    fp.keys.clear();fp.auto=fp.mapGoal=null;fp.crouchT=fp.crouch=false;fp.vz=0;
+    fp.pose='sit';fp.p.anim='sit';fp._cam=null;fp.pitch=-.036;
+    // 坐稳后望向吊桥与远云，别让最近的柱身占满整个取景框。
+    const aim=g.front.map((x,i)=>x+(x-g.c[i])*.85);
+    fp.yaw=Math.atan2(aim[1]-v,aim[0]-u);fpSync();
+    PP.ui.toast('坐在树下慢慢恢复体力，走一步起身',2);
+  }
   function hotFromId(id) {
+    if(!destId()&&(id===PK.rest||id===PK.rest+1))return {k:'rest',i:id-PK.rest,label:'星环亭 · 在树下歇一会儿',cur:'use'};
     if(destId()==='brook'&&id===PP.BROOK.box.pk)return {k:'tackle',id:'brook',pk:id,label:'听瀑亭 · 买鱼饵或挑钓位',cur:'use',isle:true};
     if(destId()==='metro' && id>=7400 && id<7450)return harborTarget(id);
     if(destId() && id>=7200 && id<7210)return animalTarget(id);
@@ -3310,6 +3332,10 @@
       case 'dgate': {
         const p=portalFrame(destId());
         return far(p.u,p.v,REACH+1)||Math.abs(q.z-p.z)>8||portalLocal(q,p).depth>.2 ? '走到门前再推开' : '';
+      }
+      case 'rest':{
+        const seat=F.GATEI.seats[h.i];
+        return fp.air||fp.swim||Math.abs(q.z-F.GATEI.z)>2.27||far(...seat.front,1.15)?'从树下长椅正面坐下':'';
       }
       case 'globe':
       case 'lever': return far(...F.GATEI[h.k],REACH+1)||Math.abs(q.z-F.GATEI.z)>8 ? (h.k==='lever'?'走到红柄拉杆旁再用':'走到地球转盘旁再用') : '';
@@ -4039,9 +4065,9 @@
         const opts=Object.assign(lightOpts(target),worldWater(target),{portLight:entry.vox}),meshes=[entry.gpu];
         // 门外居民和门内机械都使用独立流缓冲，镜面场景省略门扇，沿用主画面的铰链。
         if(windowOwner!==entry.gpu.serial||t-windowStamp>(depth<-8?110:35)){
-          if(target)windowBatch=windowBatch||g3.actorBatch?.();
+          windowBatch=windowBatch||g3.actorBatch?.();
           const dm=target?PP.DEST.dyn(target,{schoolGPU:true,capturePet:windowBatch?.begin(),t:t/1000,
-            lampsOff:lampMask(target),open:1,remote:true}):F.gateVista(gateState(now));
+            lampsOff:lampMask(target),open:1,remote:true}):F.gateVista(gateState(now),windowBatch?.begin());
           windowActors=g3.upload(dm,windowActors,true);
           windowOwner=entry.gpu.serial;windowStamp=t;
         }
@@ -4257,6 +4283,7 @@
     if(!h&&!at&&fp.cup)return coffeeSip();
     if (!h) { if (!at) PP.ui.toast(fp.swim ? (destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸') : '准星对着能用的东西（床、椅子、花盆、鱼塘……）再按 E', 2); return; }
     if(h.k==='archive')return archiveBook(true);
+    if(h.k==='rest')return parkSeat(h);
     if (h.k === 'relic') { relicGet(h.r); return; }
     if (h.k === 'gate') { if(S().gateSel)doorPush(false);else gatePop();return; } if (h.k === 'globe') { globeNext(); return; } if (h.k === 'lever') { leverPull(); return; }
     if(h.k==='tackle')return tackleUse(h);
@@ -5213,8 +5240,7 @@
       ctx.imageSmoothingEnabled=false;
       miniR=null;drawMapPanel(ctx,x0,y0,w,h);ctx.restore();fpBar();return;
     }
-    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, bob:bobNow(now), bite:nativeBite(now), lampsOff: lampMask(), open: destOpen(now), player: fp.q, work: fp.work, progress: fp.work ? U.clamp((now-fp.work.t0)/fp.work.dur,0,1) : 0 }) : F.dyn({ lift:liftImage(),schoolGPU:true, season:season(),snow:snowy(), gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: bobNow(now), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
-    if(!destId())dm.capturePet=cast3d?.begin();
+    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, bob:bobNow(now), bite:nativeBite(now), lampsOff: lampMask(), open: destOpen(now), player: fp.q, work: fp.work, progress: fp.work ? U.clamp((now-fp.work.t0)/fp.work.dur,0,1) : 0 }) : F.dyn({ lift:liftImage(),schoolGPU:true,capturePet:cast3d?.begin(), season:season(),snow:snowy(), gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: bobNow(now), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     try { const cm = fpCam(), cy0 = Math.cos(cm.yaw), sy0 = Math.sin(cm.yaw); pets3d(dm, [-sy0, cy0], [-cy0, -sy0], (o) => (o === fp.p && cm.third < 0.6) || (destId() && o !== fp.p), true); } catch (e) {}
     dynMesh = (dm.p.length||dm.actorBatch||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lo;
     if(fpCam().third<.6) {

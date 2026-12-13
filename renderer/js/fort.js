@@ -205,7 +205,7 @@
   // 四盆沿窗弧从内侧照看。沿用各自的存档序号，给门厅至外门留出走道。
   const potAt = (i, r) => { const a = [88, 127, 49, 166][i] * D2R; return lp('green', r * Math.cos(a), r * Math.sin(a)); };
   const GPOTS = Array.from({length: 4}, (_, i) => potAt(i, 3.79));
-  const PK = { balloon: 6, fish: 8, mail: 3, tap: 4, deco: 30, lamp: 400, nest: 13, lift: 170, relic: 180, shrine: 175, workshop: 190, coffee:192, gate: 200, globe: 203, lever: 204 };
+  const PK = { balloon: 6, fish: 8, mail: 3, tap: 4, deco: 30, lamp: 400, nest: 13, lift: 170, relic: 180, shrine: 175, workshop: 190, coffee:192, gate: 200, globe: 203, lever: 204, rest:205 };
   // 遗物站位随古城几何走，八个存档键及拾取编号的顺序保持不变。
   const RELICS = (() => { if (!PP.CITY) return []; const Cc = PP.CITY, L2 = Cc.LM, at = (deg, r) => { const u = TC[0] + Math.cos(deg * D2R) * r, v = TC[1] + Math.sin(deg * D2R) * r; return [u, v, Cc.groundZ(u, v) + 0.4]; };
     return [['candle', '教堂的银烛台', '烛台底下刻着一行小字：「愿灯火替我们守着这座城。」', 'cath', '#e8eef8'], ['seal', '市政厅的铜印章', '印章上是一棵大树——原来这座城的城徽就是头顶这棵古树。', 'hall', '#e0a050'],
@@ -4051,7 +4051,7 @@
     if(!CITY)return null;
     const R0=CITY.rimR(GATE_A),c=[TC[0]+GD[0]*(R0+12),TC[1]+GD[1]*(R0+12)];
     const at=(d,s=0)=>[c[0]+GD[0]*d-GD[1]*s,c[1]+GD[1]*d+GD[0]*s];
-    return {R0,c,r:7,z:.45,globe:at(-.04,-2.88),lever:at(-.28,2.64),door:at(4.6),front:at(-4.1),yaw:Math.atan2(GD[0],-GD[1])};
+    return {R0,c,r:7,z:.45,globe:at(-.04,-2.88),lever:at(-.28,2.64),seats:[-1,1].map(s=>({at:at(-2.13,4.777*s),front:at(-2.13,3.88*s)})),door:at(4.6),front:at(-4.1),yaw:Math.atan2(GD[0],-GD[1])};
   })();
   const poleGold='#d8b377',poleBronze='#94704a',poleBlue='#315862',poleDark='#253d49';
   function starPortico(m,G,snow){
@@ -4099,7 +4099,7 @@
     cinch(cx,cy,.125,.137,.303,.276,'#58a496');
     for(let j=0;j<8;j++)m.tri(arc(j*TAU/8,.245,.139),arc((j+.5)*TAU/8,.099,.139),arc((j+1)*TAU/8,.245,.139),iv,M.flat);
     // 雨檐以上是敞开的环形穹桁。细脊从柱顶拢到天窗，不遮门上时钟。
-    const rb=3.53;
+    const rb=3.53,raise=4.57;
     for(const side of [-1,1])for(const end of [-1,1]){
       const [x,y]=at(end*2.29,side*2.686,0);
       const trim=(h,k,r,R,c,mat,n)=>cinch(x,y,h,k,r,R,c,mat,n);
@@ -4108,13 +4108,17 @@
       trim(.482,1.26,.412,.367,teal,M.metal,12);
       trim(1.25,1.48,.42,.365,ag);
       trim(1.48,1.88,.361,.305,'#e2ceaa',M.stone,12);
-      trim(1.88,9.15,.302,.251,'#ecdfc4',M.stone,12);
+      trim(1.88,9.15+raise,.302,.251,'#ecdfc4',M.stone,12);
       for(let j=0;j<8;j++){
         const a=TAU*j/8,pt=(h,r)=>[x+Math.cos(a)*r,y+Math.sin(a)*r,Z+h];
-        m.stem(pt(1.888,.292),pt(9.093,.246),.029,.024,'#d1b994',M.flat,5);
+        m.stem(pt(1.888,.292),pt(9.093+raise,.246),.029,.024,'#d1b994',M.flat,5);
         m.ball(...pt(.84,.384),.046,.109,ag,M.metal,3,6);
       }
-      for(const h of [1.795,2.005,8.731,9.021])trim(h,h+.095,h<3?.326:.287,h<3?.326:.287,h===1.795||h===9.021?ag:br);
+      trim(1.795,1.89,.326,.326,ag);
+      trim(2.005,2.1,.326,.326,br);
+      m.oz+=raise;
+      trim(8.731,8.826,.287,.287,br);
+      trim(9.021,9.116,.287,.287,ag);
       trim(9.15,9.63,.29,.437,teal);
       trim(9.62,9.765,.463,.466,ag);
       trim(9.765,10.35,.378,.58,'#dbc9ab',M.stone,12);
@@ -4128,7 +4132,9 @@
         }
         m.ball(...arc(angle+.126*s,rb,10.06),.083,.227,ag,M.metal,3,6);
       }
+      m.oz-=raise;
     }
+    m.oz+=raise;
     // 内檐的藏蓝天花、铜星点和窗棂
     for(let i=0;i<48;i++){
       const a=i*TAU/48,b=(i+1)*TAU/48,mid=(a+b)/2;
@@ -4175,6 +4181,7 @@
         m.stem(v(7.91,.222),v(8.55,.269),.024,.024,br,M.metal,5);
       }
     }
+    m.oz-=raise;
     // 静态天球仪。黄铜护圈和子午环支撑在青金石底座上；转动时复用这里的刻度。
     m.pk(PK.globe);
     const cg=(z,h,r,R,c,mat,n=24)=>cinch(gx,gy,z,h,r,R,c,mat,n);
@@ -4225,7 +4232,7 @@
     m.pk(0);
   }
   function gateIsle(m, o) {
-    const G = GATEI; if (!G) return; const [cx, cy] = G.c, z = G.z, W = '#7a5a3a', W2 = '#6a4a30', snow = o.snow;
+    const G = GATEI; if (!G) return; const [cx, cy] = G.c, z = G.z, snow = o.snow;
     // 浮岩：顶上一层草皮，往下一圈圈收成尖
     const NR = 40, rr = (t) => G.r * (1 + 0.06 * Math.sin(3 * t + 1) + 0.04 * Math.sin(5 * t)); for (let k = 0; k < NR; k++) { const t0 = (k / NR) * 6.2832, t1 = ((k + 1) / NR) * 6.2832, P = (t, r, zz) => [cx + Math.cos(t) * r, cy + Math.sin(t) * r, zz];
       m.tri([cx, cy, z], P(t0, rr(t0), z), P(t1, rr(t1), z), snow ? '#eef4fa' : k % 2 ? '#7aa45a' : '#6e9a52', snow ? M.snow : M.grass);
@@ -4245,21 +4252,103 @@
       m.quad(p(d1, s0, h0), p(d1, s1, h0), p(d1, s1, h1), p(d1, s0, h1), col, mat);
     };
     for (const side of [-1, 1]) {
-      const p = gp(0.8, side * 5.65, 0), sd = side + 979;
-      tree(m, o, p[0], p[1], p[2], 9.8, sd, 0.15, 'oak');
-      // 树下的木长凳朝向转盘；坐面够低，经过也不会被困在凳腿里。
-      gb(-1.5, side * 4.9 - 0.35, 1.35, 0.6, side * 4.9 + 0.35, 1.58, '#96734e', M.plank);
-      for (const d of [-1.3, 0.4]) gb(d, side * 4.9 - 0.27, 0, d + 0.18, side * 4.9 + 0.27, 1.35, W2, M.plank);
-      gb(-1.5, side * 5.25 - 0.07, 1.65, 0.6, side * 5.25 + 0.07, 2.5, W, M.plank);
-      for (let i = 0; i < 9; i++) {
-        const q = gp(-2.6 + H(i, sd) * 5.2, side * (5.3 + H(i + 2, sd) * 0.7), 0.09);
-        if (snow) { m.ball(q[0], q[1], q[2], 0.26, 0.14, '#edf2ed', M.snow, 4, 8); continue; }
-        m.foliage(q[0], q[1], q[2] + 0.15, 0.27, 0.22, ['#799774', '#8ea781'], 7, sd + i, 0.25);
-        const sw = m.sway; m.sway = 0.25;
-        const hh = 0.4 + H(i, 16) * 0.45;
-        m.stem(q, [q[0], q[1], q[2] + hh], 0.025, 0.015, '#748b62', M.leaf, 5);
-        m.ball(q[0], q[1], q[2] + hh, 0.13, 0.12, ['#e5d6ba', '#b6a5c6', '#d2b39e'][i % 3], M.flat, 4, 8);
-        m.sway = sw;
+      const sd=side+979,autumn=o.season==='autumn',spring=o.season==='spring';
+      const hues=autumn?['#c27c38','#da9847','#ebc168','#b56133']:side<0?
+        ['#548164','#708f54','#93ac66','#b5bd73']:['#406d5d','#669674','#81a777','#a2b77c'];
+      const low=autumn?['#8d7843','#b08c4f','#8a7046']:['#547763','#668954','#93ad77'];
+      const petals=autumn?['#eab65f','#db8740','#fbd495']:side<0?
+        ['#fbdbca','#f3b7ab','#e89a91']:['#d4c3ed','#aa9cd9','#f1dbed'];
+      const local=(d,s,h)=>gp(d,s*side,h);
+      const wood=(a,b,r,t)=>m.stem(a,b,r,t,'#795643',M.bark,r>.13?10:6);
+      function floret(p,n,sc=1){
+        const [x,y,h]=p;
+        for(let j=0;j<5;j++){
+          const a=(j+n)*1.25664,b=a+.61;
+          m.tri([x,y,h],[x+Math.cos(a)*.119*sc,y+Math.sin(a)*.119*sc,h+.092*sc],
+            [x+Math.cos(b)*.137*sc,y+Math.sin(b)*.137*sc,h+.131*sc],petals[(j+n)%3],M.flat);
+        }
+        m.ball(x,y,h+.063*sc,.039*sc,.076*sc,'#ffdf90',M.flat,3,5);
+      }
+      // 两株向岛外伸展的花木，靠近亭柱的一面人工修过枝。枝尖不跨越旅客的座位和通路。
+      const dz=side<0?1.29:-.19;
+      const trunk=[local(1.13,5.63,-.16),local(1.21,5.59,2.67),
+        local(1.03,5.786,5.97),local(1.347,5.62,8.59+dz),local(1.271,5.939,10.47+dz)];
+      const bark=[.42,.273,.198,.139,.043];
+      for(let j=1;j<trunk.length;j++)wood(trunk[j-1],trunk[j],bark[j-1],bark[j]);
+      for(let j=0;j<6;j++){
+        const a=j*1.047+sd;
+        wood(local(1.15,5.62,1.51),local(1.15+Math.cos(a)*.828,5.62+Math.sin(a)*.619,.128),.185,.046);
+      }
+      const tops=[[.375,5.194,9.867,.737],[2.716,5.29,8.853,1.056],
+        [-.493,6.081,7.53,1.024],[1.877,6.637,10.53,1.186],[1.26,5.724,11.819,.901],
+        [2.381,5.62,11.11,.839],[.21,5.931,12.281,.798]];
+      for(let j=0;j<tops.length;j++){
+        const [d,s,h,r]=tops[side<0?j:(j+3)%tops.length],q=local(d,s,h+dz);
+        const base=trunk[h<9?2:3],f=j*.522-.82;
+        const elbow=[(base[0]+q[0])*.5+.19*Math.sin(f),(base[1]+q[1])*.5+.148*Math.cos(f),(base[2]+q[2])*.5-.42];
+        wood(base,elbow,.138,.097);wood(elbow,q,.093,.047);
+        if(snow){
+          m.blob(q[0],q[1],q[2]+.21,r*.92,.655,'#e5edeb',M.snow,j+sd);
+        }else{
+          const bloom=spring&&(side<0?j%3!==1:j%4===1);
+          m.foliage(...q,r,r*.995,bloom?petals:hues,27,sd+j,Math.max(.392,r*.47));
+          for(let k=0;k<4;k++){
+            const a=k*1.66+j+sd;
+            const tip=local(d+Math.sin(a)*r*.772,s+Math.cos(a)*r*.7,h+dz-.163);
+            wood(q,tip,.044,.022);
+            if(!autumn&&(k+j)%3===0){
+              const sway=m.sway;m.sway=.265;
+              for(let n=0;n<5;n++){
+                const t=local(d+Math.sin(a)*r*.772+n*.027,s+Math.cos(a)*r*.7,h+dz-.16-.283*n);
+                if(n>0)m.stem(tip,t,.013,.008,low[0],M.leaf,3);
+                floret(t,n+sd,1.21-n*.111);
+              }
+              m.sway=sway;
+            }
+          }
+        }
+      }
+      // 柚木靠背椅。扶手间、椅面前沿和靠背都能点选，两侧的坐面共用相同的碰撞轮廓。
+      const center=-2.13;
+      m.pk(PK.rest+(side>0?1:0));
+      const bar=(d,s,h,e,b,k,c,mat=M.plank)=>gb(d+center,Math.min(s*side,b*side),h,e+center,Math.max(s*side,b*side),k,c,mat);
+      for(let j=0;j<4;j++)bar(-1.193,4.394+j*.236,1.094,1.193,4.618+j*.236,1.284,j%2?'#a36843':'#af7748');
+      for(const d of [-1.004,1.004]){
+        for(const off of [4.54,5.156])bar(d-.066,off-.066,.011,d+.066,off+.066,1.118,poleBlue,M.metal);
+        bar(d-.09,4.452,.853,d+.09,5.245,1.122,poleDark,M.metal);
+        bar(d-.052,5.26,1.241,d+.052,5.374,3.311,poleBlue,M.metal);
+        bar(d-.067,4.563,1.266,d+.067,4.662,2.104,poleBlue,M.metal);
+        bar(d-.121,4.431,2.074,d+.121,5.33,2.229,'#a66c46');
+        m.ball(...local(d+center,4.46,2.093),.087,.12,poleGold,M.metal,4,8);
+      }
+      for(let j=0;j<3;j++)bar(-1.161,5.248,1.746+j*.465,1.16,5.334,2.145+j*.465,j%2?'#a06542':'#9c5f3e');
+      bar(-1.196,5.216,3.151,1.196,5.367,3.309,poleBlue,M.metal);
+      for(let j=-3;j<=3;j++){
+        const x=center+j*.297;
+        m.quad(local(x-.105,5.231,2.433),local(x,5.229,2.617),local(x+.105,5.231,2.433),local(x,5.229,2.245),poleGold,M.metal);
+      }
+      m.pk(0);
+      // 风口两端的矮树篱、石楠和报春花。桥头留空，沿岛缘的花随风错落起伏。
+      for(let i=0;i<26;i++){
+        const a=i<18?.406+.754*i/17:2.285+.473*(i-18)/7;
+        const rad=5.584+H(i+14,sd)*.572,d=Math.cos(a)*rad,s=Math.sin(a)*rad;
+        const p=local(d,s,.041);
+        if(Math.hypot(p[0]-cx,p[1]-cy)>rr(Math.atan2(p[1]-cy,p[0]-cx))-.243)continue;
+        const h=.328+H(i,sd)*.479;
+        m.blob(...p,.259+.252*H(sd,i),h*.558,snow?'#e1eef4':'#7a8066',snow?M.snow:M.rock,i+sd);
+        if(snow){
+          if(i%4===0)wood(p,local(d+.108,s,h+.848),.029,.012);
+          continue;
+        }
+        m.foliage(...local(d,s,h*.757),.359+.091*H(sd,i),h,low,10,sd+i,.293);
+        const sw=m.sway;m.sway=.27;
+        for(let k=0;k<3;k++){
+          const b=local(d+(k-1)*.178,s-.159+h*.028*k,h*1.5+.198+H(sd+36,i+k)*.412);
+          m.stem(p,b,.017,.01,low[1],M.leaf,4);
+          m.leaf(b,1.42*k+sd+i,-.697,.263,hues[k],.14);
+          floret(b,sd+k,i%3===0?1.16:.892);
+        }
+        m.sway=sw;
       }
       // 根须和藤叶从浮岩断面垂落，轮廓不再是一枚光秃的石锥。
       for (let i = 0; i < 4; i++) {
@@ -4588,13 +4677,28 @@
   }
   /* 传送门的转盘地球（真的模型：陆地、海、冰盖按真实的地图上色；每个能去的地方插着一颗小金钉，选中的那个插一面小红旗），
      会转到选中的地方正对着你；拉杆拉下去时地球飞快地转；门板按 open 打开 */
-  let globeC = null;
   function gateDyn(m, o) {
     const G = GATEI, gs = o.gate; if (!G || !gs || !PP.GLOBE || !PP.GLOBE.biome) return; const [cx, cy] = G.globe, z = G.z, cz = z + 5.35, R = 1.0, rot = gs.rot || 0, cr = Math.cos(rot), sr = Math.sin(rot);
-    if (!globeC) { globeC = []; const LA = 24, LO = 40; for (let i = 0; i <= LA; i++) { const row = []; for (let j = 0; j <= LO; j++) { const lat = 90 - (i / LA) * 180, lon = -180 + (j / LO) * 360; row.push([lat, lon, 0, PP.GLOBE.biome(lon + 4.5, lat - 3.75)]); } globeC.push(row); } }
     const P = (lat, lon, r = R) => { const la = lat * D2R, lo = lon * D2R, x = Math.cos(la) * Math.cos(lo) * r, y = Math.cos(la) * Math.sin(lo) * r; return [cx + x * cr - y * sr, cy + x * sr + y * cr, cz + Math.sin(la) * r * 2.45]; };
-    m.pk(PK.globe); for (let i = 0; i + 1 < globeC.length; i++) for (let j = 0; j + 1 < globeC[i].length; j++) { const a = globeC[i][j], b = globeC[i][j + 1], c = globeC[i + 1][j + 1], d = globeC[i + 1][j]; m.quad(P(a[0], a[1]), P(b[0], b[1]), P(c[0], c[1]), P(d[0], d[1]), a[3], M.flat); }
-    const GEO = PP.GLOBE.GEO; for (const k in GEO) { const [la, lo] = GEO[k], sel = k === gs.sel, p0 = P(la, lo, R), p1 = P(la, lo, R + (sel ? 0.45 : 0.12)); if (sel) { m.stem(p0, p1, 0.025, 0.02, '#4a3a2a', M.flat, 4); m.tri(p1, [p1[0], p1[1], p1[2] - 0.5], [p1[0] + 0.25, p1[1] + 0.25, p1[2] - 0.25], '#e83a3a', M.glow); } else m.ball(p1[0], p1[1], p1[2], 0.05, 0.05, '#e8c040', M.metal, 3, 5); }
+    m.pk(PK.globe);PP.GLOBE.putOrb(m,cx,cy,cz,rot);
+    for(const k in PP.GLOBE.GEO){
+      const [lat,lon]=PP.GLOBE.GEO[k],active=k===gs.sel,a=lon*D2R+rot;
+      const root=P(lat,lon,.995),bead=P(lat,lon,1.027);
+      m.ball(...bead,active?.058:.034,active?.14:.083,active?'#fce2a1':'#dfb461',M.metal,4,7);
+      if(!active)continue;
+      // 小旗和定位钉始终附在球面，经度方向为旗幅。铜钉与球体转动，旗尖分叉。
+      const tip=P(lat,lon,1.177);
+      m.stem(root,tip,.016,.013,poleBronze,M.metal,6);
+      const h=lat>=0?.468:-.468;
+      const pin=(s,f,lift=0)=>[tip[0]-.93*s*Math.sin(a)+Math.cos(a)*lift,tip[1]+.93*s*Math.cos(a)+Math.sin(a)*lift,tip[2]+f*h];
+      m.stem(pin(0,-.08),pin(0,1.04),.014,.013,poleGold,M.metal,7);
+      m.ball(...pin(0,1.07),.028,.066,'#ffe09c',M.metal,4,6);
+      m.quad(pin(0,.092),pin(.133,.109,.033),pin(.133,.959,.036),pin(0,.971),'#b23331',M.cloth);
+      m.quad(pin(.133,.109,.033),pin(.215,.159,.022),pin(.215,.993,.015),pin(.133,.959,.036),'#df5641',M.cloth);
+      m.tri(pin(.215,.159,.022),pin(.32,.122,-.028),pin(.215,.671,.013),'#ca4731',M.cloth);
+      m.tri(pin(.215,.398,.023),pin(.317,1.008,-.026),pin(.215,.993,.015),'#ac342a',M.cloth);
+      m.quad(pin(.046,.515,.026),pin(.079,.286,.039),pin(.117,.518,.05),pin(.083,.811,.047),'#ffe0a1',M.glow);
+    }
     const [lx,ly]=G.lever,la=(gs.lever||0)*1.03-.14;
     const lever=(r,w=0)=>[lx+GD[0]*Math.sin(la)*r-GD[1]*w,ly+GD[1]*Math.sin(la)*r+GD[0]*w,z+3.685+2.45*Math.cos(la)*r];
     m.pk(PK.lever);
@@ -4609,8 +4713,8 @@
     m.pk(0);
     const [dx, dy] = G.door, warp = P2().warp; if (!gs.remote && warp && PP.DEST) warp(m, [dx, dy, z], G.yaw+Math.PI, 0, 0, () => PP.DEST.doorLeaves(m, dx, dy, z, gs.open || 0, PK.gate,undefined,gs.sel));
   }
-  function gateVista(gate){
-    const m=new Mesh();
+  function gateVista(gate,capture){
+    const m=new Mesh();m.capturePet=capture;
     gateDyn(m,{gate:{...gate,remote:true}});
     return m;
   }
@@ -4788,6 +4892,7 @@
   }
   function dyn(o) {
     const m = new Mesh(), t = o.t, cut = o.cut, focus=cut?.focus;
+    m.capturePet=o.capturePet;
     liftMotion(m,cut,o.lift,o.eye);
     if (showLv(cut,1) && (!focus || focus==='store')) {
       for(let i=0;i<4;i++){
