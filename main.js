@@ -62,6 +62,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.on('did-finish-load', () => send('window-hidden', !!hidden));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!hidden) win.showInactive(); });
   // 有的显卡驱动下透明窗口等不到 ready-to-show：4 秒后不管怎样都显示出来
@@ -86,7 +87,12 @@ function reviveWin(why) {
 function resetWin(why) {
   if (!win || win.isDestroyed()) return;
   plog('[win] 窗口复位：', why);
-  try { scanning = false; win.setOpacity(1); fitToWorkArea(); hidden = false; win.showInactive(); win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver'); win.webContents.invalidate(); rebuildTray(); } catch (e) { plog('[win] 复位失败', e); }
+  try {
+    scanning = false; win.setOpacity(1); fitToWorkArea();
+    hidden = false; clearTimeout(hideTimer); send('window-hidden', !!hidden);
+    win.showInactive(); win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver');
+    win.webContents.invalidate(); rebuildTray();
+  } catch (e) { plog('[win] 复位失败', e); }
 }
 
 let barMode = false, barTimer = null;
@@ -184,6 +190,7 @@ let hideTimer = null;
 function setHidden(v) {
   hidden = v; clearTimeout(hideTimer);
   if (!win) return;
+  send('window-hidden', !!hidden);
   plog('[win]', v ? '暂时隐藏' : '显示');
   if (hidden) { win.hide(); hideTimer = setTimeout(() => setHidden(false), 30 * 60000); } // “暂时”隐藏：半小时后自己回来
   else { win.setOpacity(1); win.showInactive(); }
@@ -326,33 +333,45 @@ app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { keepCopy('quit'); try { uIOhook && uIOhook.stop(); } catch {} try { globalShortcut.unregisterAll(); } catch {} });
 
 // ---------- 检查更新 ----------
-if (!qaMode) updater.init((st) => { if (installing && st.status === 'error') unhide(); send('update', JSON.parse(JSON.stringify(st))); });
+if (!qaMode) updater.init((st) => { if (!isMac && installing && st.status === 'error') unhide(); send('update', JSON.parse(JSON.stringify(st))); });
 let installOnQuit = false;
 ipcMain.handle('app-version', () => app.getVersion());
 ipcMain.handle('changelog', () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'changelog.json'), 'utf8')); } catch (e) { return []; } });
 ipcMain.handle('update-check', () => qaMode ? {status:'idle'} : updater.check().then((s) => JSON.parse(JSON.stringify(s))));
 ipcMain.handle('update-download', () => updater.download().then((s) => JSON.parse(JSON.stringify(s))));
-ipcMain.handle('update-install', (_e, later) => { if (later) { installOnQuit = true; return true; } return installNow(true, '你点了立即更新'); });
+ipcMain.handle('update-install', (_e, later) => {
+  if (later) {
+    if (isMac) return false;
+    installOnQuit = true;
+    return true;
+  }
+  return installNow(true, isMac ? '打开磁盘映像' : '你点了立即更新');
+});
 ipcMain.handle('update-stop', () => { installOnQuit = false; return updater.stop().then((s) => JSON.parse(JSON.stringify(s))); });
-ipcMain.on('update-quiet', (_e, v) => { quietUpdate = !!v; });
+ipcMain.on('update-quiet', (_e, v) => { quietUpdate = !isMac && !!v; });
 // 装之前先把窗口瞬间藏起来，屏幕上不会留着东西等它慢慢退出
 function installNow(relaunch, why) {
   if (updater.state.status !== 'ready' || installing) return false;
   installing = true;
   plog('[update] 安装', updater.state.latest && updater.state.latest.version, why);
+  // Finder 打开磁盘映像后，由用户决定何时退出并拖入应用程序。留在当前窗口，失败也可重试。
+  if (isMac) return Promise.resolve().then(() => updater.install()).finally(() => { installing = false; });
   try { if (win && !win.isDestroyed()) { win.setOpacity && win.setOpacity(0); win.hide(); } } catch (e) {}
   const ok = updater.install(relaunch); if (!ok) unhide(); return ok;
 }
 // 安装程序没能启动：把宠物还回来
 function unhide() { installing = false; try { if (win && !win.isDestroyed() && !hidden) { win.setOpacity && win.setOpacity(1); win.showInactive(); } } catch (e) {} }
 // 无感更新：新版下好以后，等你锁屏、离开电脑 15 分钟、或者退出 / 关机时再悄悄装（装完自己打开，存档不动）
-let quietUpdate = true, installing = false;
+let quietUpdate = !isMac, installing = false;
 const quietOK = () => quietUpdate && updater.state.status === 'ready' && !updater.state.skip;
 app.whenReady().then(() => {
   powerMonitor.on('lock-screen', () => { setTimeout(() => { if (quietOK()) installNow(true, '锁屏'); }, 8000); });
   setInterval(() => { try { if (quietOK() && powerMonitor.getSystemIdleTime() >= 15 * 60) installNow(true, '离开 15 分钟'); } catch (e) {} }, 60000);
 });
-ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) require('electron').shell.openExternal(url); });
+ipcMain.handle('update-page', async () => {
+  try { await require('electron').shell.openExternal(updater.releasePage()); return true; }
+  catch { return false; }
+});
 app.on('will-quit', () => { if (!installing && (installOnQuit || quietOK()) && updater.state.status === 'ready' && !updater.state.skip) { installOnQuit = false; installing = true; updater.install(false); } });
 
 // ---------- IPC ----------

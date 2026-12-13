@@ -13,6 +13,8 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const REPO = 'Utopian1025/myvault';
+const isMac = process.platform === 'darwin';
+const stable = v => typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v);
 const MANIFEST = [
   `https://cdn.jsdelivr.net/gh/${REPO}@main/version.json`,
   `https://fastly.jsdelivr.net/gh/${REPO}@main/version.json`,
@@ -35,6 +37,23 @@ function cmp(a, b) {
   return pa.localeCompare(pb, 'en', { numeric: true });
 }
 
+// 仓库还发别的应用。查不到清单时，仍能定位到 Desktopia 自己的正式版本。
+function releasePage() {
+  const version = ['0.44.0', app.getVersion(), state.latest?.version].filter(stable).sort(cmp).pop();
+  return `https://github.com/${REPO}/releases/tag/v${version}`;
+}
+
+function forDevice(m) {
+  if (!stable(m?.version)) return null;
+  const p = isMac ? m.macByArch?.[process.arch] || m.mac : m.win;
+  if (!p || !Number.isSafeInteger(p.size) || p.size <= 0 || !/^[a-f0-9]{64}$/.test(p.sha256)) return null;
+  const asset = p.asset || p.name;
+  if (!isMac) return asset === `Desktopia-Setup-${m.version}.exe` ? m : null;
+  if (p.arch !== process.arch && p.arch !== 'universal') return null;
+  if (asset !== `Desktopia-${m.version}-${p.arch}.dmg`) return null;
+  return { ...m, mac:p };
+}
+
 function fetchT(url, ms = 9000) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
   return net.fetch(url, { signal: ctl.signal, cache: 'no-store', headers: { 'User-Agent': 'Desktopia-Updater' } }).finally(() => clearTimeout(t));
@@ -47,25 +66,41 @@ let notify = () => {};
 let stopped = false; const live = new Set();
 const STOP = '已停止';
 
-async function check() {
+let checking = null;
+function check() {
+  if (!checking) checking = checkOnce().finally(() => { checking = null; });
+  return checking;
+}
+async function checkOnce() {
   // 已经装上了：清掉“装过”的记号
   try { const mk = JSON.parse(fs.readFileSync(markFile(), 'utf8')); if (!mk || cmp(mk.version, app.getVersion()) <= 0) fs.rmSync(markFile(), { force: true }); } catch {}
   if (state.status === 'downloading' || state.status === 'verifying') return state;
+  const ready = state.status === 'ready' && state.file && fs.existsSync(state.file);
   state.status = 'checking'; state.error = ''; state.stopped = false; notify(state);
   const results = await Promise.all(MANIFEST.map((u) => fetchT(u + '?t=' + Date.now(), 9000).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
-  const ok = results.filter((m) => m && m.version);
-  if (!ok.length) { state.status = 'error'; state.error = '连不上更新服务器（稍后会自动再试）'; notify(state); return state; }
-  ok.sort((a, b) => cmp(b.version, a.version));
-  const m = process.platform === 'darwin' ? ok.map(v => ({...v, mac:v.macByArch?.[process.arch] || v.mac}))
-    .find(v => v.mac && (!v.mac.arch || v.mac.arch === process.arch || v.mac.arch === 'universal')) : ok[0];
-  if (!m) { state.latest = null; state.status = 'latest'; notify(state); return state; }
-  // 已经在下载 / 已经下好了同一个版本：别退回“发现新版”，不然会又从头下一遍
-  const same = state.latest && state.latest.version === m.version;
+  const m = results.map(forDevice).filter(Boolean).sort((a, b) => cmp(b.version, a.version))[0];
+  // 网络中断或缓存还停在旧版时，保留本机已验好的包。用户可以稍后再打开。
+  const target = isMac ? 'mac' : 'win';
+  if (ready && (!m || cmp(m.version, state.latest.version) < 0 ||
+      (m.version === state.latest.version && m[target].sha256 === state.latest[target].sha256))) {
+    state.status = 'ready'; notify(state); return state;
+  }
+  if (!m) {
+    const versions = results.filter(v => stable(v?.version));
+    state.latest = null; state.file = null; state.progress = 0;
+    // 旧 Windows 清单没有 Mac 包。它比当前 Mac 更早时不提示更新失败。
+    if (versions.length && versions.every(v => cmp(v.version, app.getVersion()) <= 0)) state.status = 'latest';
+    else {
+      state.status = 'error';
+      state.error = versions.length ? '暂时没有适合这台电脑的安装包' : '连不上更新服务器（稍后会自动再试）';
+    }
+    notify(state); return state;
+  }
+  state.file = null; state.progress = 0;
   state.latest = m;
-  if (same && (state.status === 'downloading' || state.status === 'verifying' || state.status === 'ready')) return state;
   state.status = cmp(m.version, app.getVersion()) > 0 ? 'available' : 'latest';
   // 上次装过这个版本却还是旧版：说明安装被拦住了（杀毒 / 权限），别一遍遍自动重下重装
-  try { const mk = JSON.parse(fs.readFileSync(markFile(), 'utf8')); if (mk && mk.version === m.version && state.status === 'available' && Date.now() - mk.t < 6 * 3600e3) { state.status = 'error'; state.error = `上次安装 v${m.version} 没成功（可能被杀毒软件或公司权限拦住了）。可以点“发布页面”下载安装包手动装`; } } catch {}
+  if (!isMac) try { const mk = JSON.parse(fs.readFileSync(markFile(), 'utf8')); if (mk && mk.version === m.version && state.status === 'available' && Date.now() - mk.t < 6 * 3600e3) { state.status = 'error'; state.error = `上次安装 v${m.version} 没成功（可能被杀毒软件或公司权限拦住了）。可以点“发布页面”下载安装包手动装`; } } catch {}
   notify(state);
   return state;
 }
@@ -117,13 +152,16 @@ async function download1() {
   // 已经下好了（而且校验通过）就不用再下
   for (const d of dirs) {
     const f = path.join(d, base + ext);
-    try { if (fs.existsSync(f) && plat.sha256 && sha256File(f) === plat.sha256) { state.status = 'ready'; state.file = f; state.progress = 1; notify(state); return state; } } catch {}
+    try { if (fs.existsSync(f) && await verified(f, plat)) { state.status = 'ready'; state.file = f; state.progress = 1; notify(state); return state; } } catch {}
+    if (stopped) return halt();
   }
   let dir = null;
   for (const d of dirs) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.w' + Date.now().toString(36)); fs.writeFileSync(t, ''); fs.rmSync(t, { force: true }); dir = d; break; } catch (e) { console.warn('cannot write', d, e && e.code); } }
   if (!dir) { state.status = 'error'; state.error = '电脑不让写入下载文件（可能是公司权限或杀毒软件）。可以点“去网页下载”手动安装'; notify(state); return state; }
-  // 清掉以前版本留下的安装包和分块
-  try { for (const f of fs.readdirSync(dir)) if (/^(MoyuZoo|Desktopia)-\d/.test(f) && !f.startsWith(base)) fs.rmSync(path.join(dir, f), { force: true }); } catch {}
+  // 只清理本应用的更新缓存，备用下载位置可能含有用户手动保留的备份。
+  if (dir === path.join(app.getPath('userData'), 'updates')) {
+    try { for (const f of fs.readdirSync(dir)) if (/^(MoyuZoo|Desktopia)-\d/.test(f) && !f.startsWith(base)) fs.rmSync(path.join(dir, f), { force: true }); } catch {}
+  }
   state.status = 'downloading'; state.progress = 0; state.error = ''; state.route = 1; state.stopped = false; state.skip = false; notify(state);
   const total = plat.size || 1; let got = 0, lastN = 0;
   const onBytes = (n) => { got += n; const p = Math.max(0, Math.min(0.99, got / total)); if (Math.abs(p - lastN) > 0.005) { lastN = p; state.progress = p; notify(state); } };
@@ -169,7 +207,8 @@ async function download1() {
     try {
       await pullTo(px + gh, dest, onBytes, 30000);
       verifying();
-      if (plat.sha256 && sha256File(dest) !== plat.sha256) throw new Error('校验不一致');
+      if (!await verified(dest, plat)) throw new Error('校验不一致');
+      if (stopped) return halt();
       return finish(dest, px || 'GitHub');
     } catch (e) { try { fs.rmSync(dest, { force: true }); } catch {} if (stopped) return halt(); console.warn('update source failed', px || 'GitHub', e && e.message); }
   }
@@ -177,7 +216,13 @@ async function download1() {
   return state;
 }
 
-function sha256File(f) { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); }
+// 边读边验，不为大体积磁盘映像一次占用整包内存或阻塞主进程。
+async function verified(file, asset) {
+  if (fs.statSync(file).size !== asset.size) return false;
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex') === asset.sha256;
+}
 
 // 安装：Windows 静默安装（装到原来的位置，存档不动），装完自动打开新版
 function install(relaunch = true) {
@@ -188,6 +233,8 @@ function install(relaunch = true) {
     const dir = path.join(app.getPath('appData'), 'PixelNest-keep');
     if (fs.existsSync(src)) { fs.mkdirSync(dir, { recursive: true }); fs.copyFileSync(src, path.join(dir, 'save-before-update.json')); }
   } catch (e) { console.warn('backup before update failed', e); }
+  // 仅打开 dmg 不代表已经替换应用，也无需记录一次安装尝试。
+  if (isMac) return openImage();
   try { fs.writeFileSync(markFile(), JSON.stringify({ version: state.latest && state.latest.version, t: Date.now() })); } catch {}
   if (process.platform === 'win32') {
     const args = ['/S', '--updated']; if (relaunch) args.push('--force-run'); // --updated：告诉安装程序这是更新（不碰存档、不当成全新安装）；桌面图标见 build/installer.nsh
@@ -199,10 +246,21 @@ function install(relaunch = true) {
       setTimeout(() => { if (state.status === 'ready') app.quit(); }, 200);
       setTimeout(() => { if (state.status === 'ready') { try { app.exit(0); } catch (e) {} } }, 1500);
     } catch (e) { state.status = 'error'; state.error = '没能启动安装程序，可以去网页下载手动安装'; notify(state); return false; }
-  } else {
-    shell.openPath(state.file);
-  }
+  } else shell.openPath(state.file);
   return true;
+}
+
+async function openImage() {
+  const {file, latest} = state;
+  state.skip = false; // 此处只响应主动点击。上次收起提示后仍可重新打开。
+  try {
+    if (!await verified(file, latest.mac)) throw new Error('磁盘映像校验不符');
+    if (file !== state.file || latest !== state.latest || state.skip) return false;
+    if (!await shell.openPath(file)) return true;
+  } catch {}
+  state.status = 'error'; state.error = '无法打开磁盘映像，请重试或从发布页面手动下载。';
+  notify(state);
+  return false;
 }
 
 module.exports = {
@@ -210,5 +268,5 @@ module.exports = {
   check, download, install, stop,
   get state() { return state; },
   version: () => app.getVersion(),
-  releasePage: () => `https://github.com/${REPO}/releases/latest`,
+  releasePage,
 };

@@ -3,9 +3,19 @@
   const PP = (window.PP = window.PP || {});
   const G = PP.G;
   const api = window.petAPI;
+  const isMac = api?.platform === 'darwin';
+  const installLabel = isMac ? '打开磁盘映像' : '立即更新';
+  const installTip = isMac ? '打开后，退出 Desktopia，再把新版拖入“应用程序”' : '画面马上消失，装好自己回来';
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
-  const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+  // 与主进程相同，同版本的正式包比 beta 新。
+  function cmp(a, b) {
+    const [va, pa] = String(a).split('-'), [vb, pb] = String(b).split('-');
+    const x = va.split('.').map(Number), y = vb.split('.').map(Number);
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    if (!pa || !pb) return Number(!!pb) - Number(!!pa);
+    return pa.localeCompare(pb, 'en', { numeric: true });
+  }
   let ver = '', st = { status: 'idle' }, panelBody = null, changelog = [], sysIdle = 0;
 
   // 把若干个版本的更新内容排成列表
@@ -39,21 +49,22 @@
       ${st.status === 'downloading' || st.status === 'verifying' ? `<div class="upd-bar"><i style="width:${Math.round((st.progress || 0) * 100)}%"></i></div>` : ''}
       ${latestNotes ? `<div class="upd-notes">${latestNotes}</div>` : ''}
       <div class="row">
-        ${st.status === 'ready' ? `<button class="primary" data-a="install" title="画面马上消失，装好自己回来">立即更新</button>${quiet() ? '' : '<button class="small" data-a="later">下次启动时更新</button>'}<button class="small" data-a="stop">这次不更新</button>`
+        ${st.status === 'ready' ? `<button class="primary" data-a="install" title="${installTip}">${installLabel}</button>${isMac || quiet() ? '' : '<button class="small" data-a="later">下次启动时更新</button>'}<button class="small" data-a="stop">这次不更新</button>`
           : st.status === 'available' ? '<button class="primary" data-a="download">下载新版</button>'
           : `<button class="small" data-a="check" ${st.status === 'checking' || st.status === 'downloading' || st.status === 'verifying' ? 'disabled' : ''}>检查更新</button>`}
         ${busy() ? '<button class="small" data-a="bg">收起，在后台继续</button>' : ''}${st.status === 'downloading' ? '<button class="small" data-a="stop">停止更新</button>' : ''}<button class="small" data-a="page">发布页面</button>
       </div>
       ${st.status === 'ready' && quiet() && !st.skip ? '<p class="muted">不点也行：你锁屏、离开电脑 15 分钟、或者退出程序时，会自动悄悄装好。</p>' : ''}
       <label class="row"><input type="checkbox" data-a="auto" ${s.autoUpdate !== false ? 'checked' : ''}> 自动检查并在后台下载新版</label>
-      <label class="row" ${s.autoUpdate === false ? 'style="opacity:.45"' : ''}><input type="checkbox" data-a="quiet" ${s.quietUpdate !== false ? 'checked' : ''} ${s.autoUpdate === false ? 'disabled' : ''}> 悄悄更新：不弹任何提示，等你锁屏、离开电脑 15 分钟或退出时自动装好</label>`;
+      ${isMac ? '<p class="muted">打开磁盘映像后，退出 Desktopia，把新版拖入“应用程序”完成更新。</p>' :
+        `<label class="row" ${s.autoUpdate === false ? 'style="opacity:.45"' : ''}><input type="checkbox" data-a="quiet" ${s.quietUpdate !== false ? 'checked' : ''} ${s.autoUpdate === false ? 'disabled' : ''}> 悄悄更新：不弹任何提示，等你锁屏、离开电脑 15 分钟或退出时自动装好</label>`}`;
   }
   // 迷你更新条：右下角半透明小条（能拖到别处，位置记住）。按钮：文字（点开详情）· 立即更新（下好以后才有）· －（缩成一根细线）· ×（停止更新）
   let bg = false, manual = false; // manual：这次检查 / 下载是你自己点的（不是开机自动的）
   let hushed = false, stoppedRun = false; // hushed：按了老板键，这次先别冒出来；stoppedRun：你点了 × 停止，这次运行不再自动下
   let asked = '', chip = null, chipT = 0;
   const S = () => G.save.settings;
-  const quiet = () => S().autoUpdate !== false && S().quietUpdate !== false;
+  const quiet = () => !isMac && S().autoUpdate !== false && S().quietUpdate !== false;
   const busy = () => st.status === 'checking' || st.status === 'downloading' || st.status === 'verifying';
   function bgText() { const pc = Math.round((st.progress || 0) * 100); return st.status === 'downloading' ? `更新 ${pc}%` : st.status === 'verifying' ? '更新：校验中' : st.status === 'ready' ? `v${st.latest.version} 已下好` : '检查更新…'; }
   function bgChip() {
@@ -71,14 +82,22 @@
   }
   // 立即更新：先把整个画面瞬间藏掉，再交给后台静默安装（装完自己打开，存档不动）
   function installNow() {
-    try { document.body.style.transition = 'none'; document.body.style.opacity = '0'; } catch (e) {}
     try { PP.save && PP.save.write && PP.save.write(); } catch (e) {}
+    if (isMac) {
+      const failed = () => PP.ui.toast('无法打开磁盘映像，可从发布页面手动下载。', 4);
+      api.updateInstall(false).then(ok => {
+        if (!ok) return failed();
+        PP.ui.toast('请退出 Desktopia，再把新版拖入“应用程序”。', 5);
+      }, failed);
+      return;
+    }
+    try { document.body.style.transition = 'none'; document.body.style.opacity = '0'; } catch (e) {}
     Promise.resolve(api.updateInstall(false)).then((ok) => { if (ok === false) { document.body.style.opacity = ''; PP.ui.toast('没能开始安装，可以去“关于 & 检查更新”里点“发布页面”手动装'); } });
     setTimeout(() => { document.body.style.opacity = ''; }, 15000); // 万一没装成，别让宠物一直隐身
   }
   function showChip(text, onClick, ttl, o = {}) {
     hideChip();
-    chip = $(`<div class="updchip${S().updMin ? ' min' : ''}"><button class="go" title="点开看详情">${esc(text)}</button>${o.now ? '<button class="now" title="现在就装：画面马上消失，装好自己回来">立即更新</button>' : ''}<button class="mn" title="缩成一根细线">－</button><button class="x" title="${esc(o.xTip || '收起')}">×</button><i class="pg" style="width:${o.pg != null ? o.pg : 0}%"></i></div>`);
+    chip = $(`<div class="updchip${S().updMin ? ' min' : ''}"><button class="go" title="点开看详情">${esc(text)}</button>${o.now ? `<button class="now" title="${installTip}">${installLabel}</button>` : ''}<button class="mn" title="缩成一根细线">－</button><button class="x" title="${esc(o.xTip || '收起')}">×</button><i class="pg" style="width:${o.pg != null ? o.pg : 0}%"></i></div>`);
     const p = S().updChip; if (p && isFinite(p.r) && isFinite(p.b)) { chip.style.right = Math.max(0, Math.min(innerWidth - 40, p.r)) + 'px'; chip.style.bottom = Math.max(0, Math.min(innerHeight - 16, p.b)) + 'px'; }
     // 拖动：按住任何地方拖就走；拖过了就不算点击
     let drag = null, dragged = false;
@@ -119,11 +138,8 @@
       if (a === 'download') { stoppedRun = false; api.updateDownload(); manual = true; PP.ui.closePanel(); panelBody = null; bgChip(); return; } // 一点下载就自动收到右下角，不挡着你干活
       if (a === 'stop') { PP.ui.closePanel(); panelBody = null; stopUpd(); return; }
       if (a === 'install') { PP.ui.closePanel(); panelBody = null; installNow(); return; }
-      if (a === 'later') { api.updateInstall(true); PP.ui.toast('好的，下次打开时自动换成新版'); PP.ui.closePanel(); }
-      if (a === 'page') { // 国内打不开 GitHub 发布页：有新版信息时直接用加速镜像下安装包
-        const L = st && st.latest, w = L && L.win, gh = 'https://github.com/Utopian1025/myvault/releases/';
-        api.openExternal(w && (w.asset || w.name) && !/Mac/i.test(navigator.platform) ? 'https://gh-proxy.com/' + gh + 'download/v' + L.version + '/' + encodeURIComponent(w.asset || w.name) : gh + 'latest');
-      }
+      if (a === 'later' && !isMac) { api.updateInstall(true); PP.ui.toast('好的，下次打开时自动换成新版'); PP.ui.closePanel(); }
+      if (a === 'page') api.openRelease().then(ok => { if (!ok) PP.ui.toast('无法打开发布页面，请稍后再试。', 3); });
       if (a === 'auto') { S().autoUpdate = b.checked; PP.save.soon(); sendQuiet(); renderAbout(); }
       if (a === 'quiet') { S().quietUpdate = b.checked; PP.save.soon(); sendQuiet(); renderAbout(); }
     });
