@@ -172,7 +172,7 @@
   function render(W, cw, ch, cam, o) {
     const g3 = PP.g3; if (!g3.ok()) return null;
     const meshes = [g3.upload(W.mesh)];
-    const base = { w: cw, h: ch, ox: cam.ox, oy: cam.oy, k: cam.k, sun: o.sun, sunCol: o.sunCol, sky: o.sky, gnd: o.gnd, time: 0, center: [D / 2, D / 2, 4], radius: 120, yaw: 0, pitch: [1, 1], camC: [D / 2, D / 2], skyTop: o.skyTop, skyBot: o.skyBot, cel: true, vox: false, shadow: true };
+    const base = { diorama: true, w: cw, h: ch, ox: cam.ox, oy: cam.oy, k: cam.k, sun: o.sun, sunCol: o.sunCol, sky: o.sky, gnd: o.gnd, time: 0, center: [D / 2, D / 2, 4], radius: 120, yaw: 0, pitch: [1, 1], camC: [D / 2, D / 2], skyTop: o.skyTop, skyBot: o.skyBot, cel: true, vox: false, shadow: true };
     const grab = (opt) => { const c = g3.draw(meshes, Object.assign({}, base, opt)); const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const x = cv.getContext('2d'); x.drawImage(c, 0, 0); return x.getImageData(0, 0, cw, ch); };
     try {
       const day=grab({lit:0}), night=o.night?grab({lit:1}):null, info=grab({mode:2,shadow:false});

@@ -74,7 +74,8 @@
   let texture,owner;
   function bind(gl,u,state){
     if(!u.uTrackData)return;
-    gl.activeTexture(gl.TEXTURE9);
+    // 9 号位留给门后的场景，10 号给远景。足迹不能在绘制前被另一幅图覆盖。
+    gl.activeTexture(gl.TEXTURE11);
     if(owner!==gl){
       owner=gl;texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
@@ -85,7 +86,7 @@
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,2,state.count,gl.RGBA,gl.FLOAT,state.data);
       gl.uniform4fv(u.uTrackBounds,state.bounds);
     }
-    gl.uniform1i(u.uTrackData,9);gl.uniform1i(u.uTrackCount,state?.count||0);
+    gl.uniform1i(u.uTrackData,11);gl.uniform1i(u.uTrackCount,state?.count||0);
     gl.activeTexture(gl.TEXTURE0);
   }
   const shader=`

@@ -1226,6 +1226,20 @@
   let gl = null, cv = null, prog = null, progS = null, shTex = null, shFb = null, ok = null, pickFb = null;
   const SH = 2048, MOVE_SH = 1024;
   let moveTex=null,moveFb=null;
+  let worldProgram=null,desktopProgram=null,desktopError=false;
+  function selectProgram(diorama){
+    if(diorama&&PP.DIORAMA_SHADER&&!desktopError){
+      if(desktopProgram)return desktopProgram;
+      try{
+        desktopProgram=mk(VS,PP.DIORAMA_SHADER);
+        // 小景没有灯格、体积光、重叠水面与漫游投影，优化掉的参数按 WebGL 空位置处理。
+        desktopProgram.u=new Proxy(desktopProgram.u,{get:(u,k)=>u[k]??null});
+        return desktopProgram;
+      }catch(e){desktopError=true;console.warn('diorama shader',e);}
+    }
+    if(!worldProgram)worldProgram=mk(VS,FS.replace('uLamp[48]','uLamp['+lampCapacity+']').replace('j<88;', 'j<'+(40+lampCapacity)+';'));
+    return worldProgram;
+  }
   function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function mk(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); for (const [i, n] of [[0, 'aP'], [1, 'aN'], [2, 'aC'], [3, 'aM'], [4, 'aW']]) gl.bindAttribLocation(p, i, n); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); p.u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); p.u[a.name] = gl.getUniformLocation(p, a.name); } return p; }
   function init() {
@@ -1235,7 +1249,7 @@
       if (!gl) throw new Error('no webgl2');
       // 21 盏手作灯与遗城、城堡灯可同时存在。最低限度的显卡保留既有 48 个槽位。
       lampCapacity=gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)>=256?72:48;
-      prog = mk(VS, FS.replace('uLamp[48]', 'uLamp['+lampCapacity+']').replace('j<88;', 'j<'+(40+lampCapacity)+';')); progS = mk(VSS, FSS);
+      progS = mk(VSS, FSS);
       shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SH, SH, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1603,6 +1617,7 @@
     const W = Math.max(2, Math.round(o.w)), H = Math.max(2, Math.round(o.h));
     if (!o.portTarget && (cv.width !== W || cv.height !== H)) { cv.width = W; cv.height = H; }
     const beyond=o.beyond&&PP.DOORWAY?.render(gl,draw,o,W,H);
+    prog=selectProgram(o.diorama);
     const lb = lightBasis(o.sun || [-0.55, 0.42, 0.72]), c = o.center || [30, 30, 10], cm = [c[0] * MU, c[1] * MU, c[2] * MZ], R = o.radius || 150;
     const off = [0, 1, 2].map((i) => lb.m[i] * cm[0] + lb.m[i + 3] * cm[1] + lb.m[i + 6] * cm[2]);
     const setL = (p) => { gl.uniformMatrix3fv(p.u.uL, false, lb.m); gl.uniform3f(p.u.uLs, 1 / R, 1 / R, 1 / R); gl.uniform3f(p.u.uLo, off[0], off[1], off[2]); };
@@ -1679,7 +1694,7 @@
     }
     gl.uniform1i(u.uGlass,o.lake && !o.mode && !o.cutPass && !o.occ && !o.pickAt ? 1 : 0);
     gl.uniform1i(u.uHands,0);
-    bindLightCells(u,o);
+    if(u.uCells)bindLightCells(u,o);
     if (u.uGP) gl.uniform1f(u.uGP, 0);
     if (u.uSnow) gl.uniform1f(u.uSnow, o.snow ? 1 : 0);
     if(u.uCoast)gl.uniform1f(u.uCoast,o.coast??(o.horizon?.id==='sea'?1:o.horizon?.id==='beach'?2:0));
