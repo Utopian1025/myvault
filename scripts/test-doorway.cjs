@@ -69,3 +69,23 @@ for(const hz of [15,24,30,48,60,72,144])for(const speed of [2.7,5.7,9.6,19.6])fo
 assert.equal(missed,0,JSON.stringify(first));
 console.log(JSON.stringify({frames,walks,maxStride,missed,worst}));
 }
+// 从真正的门前看钟面。屏幕向右对应局部 -u，表针向上对应 +z。
+{
+  const vm=require('node:vm'),ctx=vm.createContext({window:{},console,performance,Math});
+  const game=require('./load-landscapes.cjs')(ctx);
+  let minute=0,checks=0;
+  game.env={get:()=>({time:{hour:minute/60}})};
+  for(;minute<24*60;minute+=5){
+    const m=new game.g3.Mesh(),quad=m.quad,tips=[];
+    m.quad=function(...args){if(tips.length<2)tips.push(args[2]);return quad.apply(this,args);};
+    game.DEST.doorLeaves(m,2,4,0,minute%70/70,253);
+    assert.equal(tips.length,2);
+    for(const [k,[x,,z]] of tips.entries()){
+      const angle=Math.atan2(2-x,(z-10.934)/2.39);
+      const expected=minute/(k?60:720)*Math.PI*2;
+      assert(Math.abs(Math.sin((angle-expected)*.5))<.00001,'门上钟面读数有误 '+minute);
+      checks++;
+    }
+  }
+  console.log(JSON.stringify({checks}));
+}

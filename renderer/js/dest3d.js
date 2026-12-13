@@ -483,8 +483,9 @@
       const position=(a,b)=>[u+a*Math.sin(angle)+b*Math.cos(angle),v+d,z+10.934+2.39*(a*Math.cos(angle)-b*Math.sin(angle))];
       m.quad(position(-.112,0),position(.129,-w),position(r,0),position(.129,w),c,M.metal);
     };
-    hand(hour*Math.PI/6,.308,.042,-.463,'#eebb73');
-    hand(hour*Math.PI*2,.45,.024,-.479,'#fff0c8');
+    // 玩家从门前沿局部 +v 看向钟面，画面右边对应 -u。
+    hand(-hour*Math.PI/6,.308,.042,-.463,'#eebb73');
+    hand(-hour*Math.PI*2,.45,.024,-.479,'#fff0c8');
     for(const s of [-1,1]){
       const p=(x,d,h)=>[u+s*(1.3-x*co-d*sn),v-x*sn+d*co,z+h];
       const panel=(x,y,w,h,d,color,mat=M.plank)=>m.quad(p(x,d,y),p(w,d,y),p(w,d,h),p(x,d,h),color,mat);
