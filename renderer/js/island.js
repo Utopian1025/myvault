@@ -1913,6 +1913,7 @@
   function blocked(u, v, z, height = bodyNow) {
     const V = voxels();
     if (V) {
+      if(!routeVox&&V.dest==='metro'&&PP.HARBOR3D?.hit(u,v,z,height))return true;
       if(!V.dest&&F.LIFT?.hits(u,v,z,height)){
         const r=fp?.lift;
         if(!r||Math.abs(z-r.z)>.72||Math.abs(u-fp.q.u)+Math.abs(v-fp.q.v)>.01)return true;
@@ -2188,6 +2189,7 @@
   window.addEventListener('mouseup', () => { if (!fpRz) return; fpRz = null; G.uiDrag = false; document.body.style.cursor = 'default'; camChanged(); PP.save.soon(); if (fp) fpBar(); PP.refreshInteractive(); }, true);
   function fpFullToggle() { S().fpFull = !S().fpFull; PP.save.soon(); layout(); camChanged(); if (fp) fpBar(); PP.refreshInteractive(); PP.ui.toast(S().fpFull ? '全屏（再点右上角 ⛶ 回到小窗口）' : '小窗口（右上角 ⛶ 全屏）', 1.4); }
   function fpStop(quiet) {
+    PP.HARBOR?.reset();PP.HARBOR3D?.reset();
     PP.coffeeSound?.stop();
     if (!fp) return; liftRelease();withdrawRod(); document.body.classList.remove('reading-map');g3.cancelHover?.(); lookFree(); fpRemember(); const p = fp.p, q = fp.q; fp = null; PP.fpOn = false; vOpen = false; fpMenu = false; bigMap = null;
     if (p && G.pets.includes(p)) { if (p.action === 'fp') p.interrupt(true); if (!p.iw) { const at=destId()?F.GATEI.front:nearFree(area(), q.u, q.v, q.lv); setIp(p,at[0],at[1],destId()?1:q.lv); } }
@@ -2443,6 +2445,7 @@
   function bodyHits(u, v, z, height = SWH) {
     const V = voxels(); if (!V) return false;
     if(V.dest && PP.DEST.B[V.dest].country && z<2.5 && PP.COUNTRY3D.solid(V.dest,u,v,.2))return true;
+    if(V.dest==='metro'&&PP.HARBOR3D?.hit(u,v,z,height))return true;
     if(!V.dest&&z<-18&&PP.CITY.hitsTreasure(u,v,z,null,.2,.08,height,E()?.relics))return true;
     return hitsVolume(V,u,v,z,.08,height,BODYC);
   }
@@ -2669,9 +2672,7 @@
     // 菜单之外的主角变动（出行、回家或收养）也要接管。平时不逐帧筛选所有动物。
     const wanted=S().mode==='mini' && S().miniMain || S().mainId;
     if((wanted && fp.p.d.id!==wanted) || !G.pets.includes(fp.p))fpRetarget();
-    if(destId()==='metro'&&(!fp.cityCheck||performance.now()>=fp.cityCheck)){
-      PP.METRO?.tick();fp.cityCheck=performance.now()+15000;
-    }
+    if(destId()==='metro')harborTick(dt);
     const p = fp.p; if (!G.pets.includes(p) || p.held) { fpStop(true); return; }
     if (lookOn() && uiOpen()) popCheck();
     if(fp.lift){
@@ -3289,23 +3290,49 @@
     fp.keys.clear();fp.auto=null;fp.mapGoal=null;
     PP.ANGLING.cabinet(walkAddress,()=>!!fp&&destId()==='brook'&&!fpRange(h));popCheck();
   }
+  function harborTick(dt){
+    const m=E()?.metro,b=m?.v===1&&Array.isArray(m.road)&&PP.METRO?.activeBoat(m);
+    const now=performance.now(),time=Date.now();
+    PP.HARBOR3D?.advance(fp.q,b,time);
+    if(!fp.cityCheck||now>=fp.cityCheck||b&&time>=b.until){
+      const next=PP.METRO?.tick();fp.cityCheck=now+15000;
+      if(b&&next?.lastBoat?.at===b.until&&!PP.hud?.isOpen()&&!bigMap&&!fpMenu){
+        const g=PP.METRO.goods[b.id],shop=PP.METRO.site(g.shop);
+        PP.ui.toast(shop.name+' 已收到 '+g.name+' × '+b.n,2.15);
+      }
+    }
+    fp.echoDelay=(fp.echoDelay||0)-dt;
+    if(fp.echoDelay<=0){
+      fp.echoDelay=.092;
+      if(!fpMenu&&!bigMap&&!uiOpen())PP.HARBOR?.approach();
+    }
+  }
   function harborTarget(pk){
+    if(pk===7422)return {k:'harbor',id:'metro',pk,cur:'use',label:PP.HARBOR3D?.detail()||'补给艇',isle:true};
     const s=PP.METRO3D.find(pk);
     if(!s)return null;
-    const label=PP.METRO?.label(s.alias??pk)||s.nm;
-    return {k:'harbor',id:'metro',pk,cur:'use',label:s.alias?s.nm+' · '+label:label,isle:true};
+    const label=PP.HARBOR?.label(pk)||PP.METRO?.label(pk)||s.nm;
+    return {k:'harbor',id:'metro',pk,cur:'use',label,isle:true};
   }
   function harborUse(h){
     if(destId()!=='metro')return;
-    const s=PP.METRO3D.find(h.pk);
+    const s=PP.METRO3D.find(h.pk===7422?7420:h.pk);
     if(!s)return;
     if(!fp){fpStart();if(fp)walkAddress(s);return;}
+    if(h.pk===7422){
+      PP.ui.toast(PP.HARBOR3D.detail(),2.5);
+      if(!fp.swim&&Array.isArray(E()?.metro?.road)&&!PP.METRO.activeBoat(E().metro))walkAddress(s);
+      return;
+    }
     const error=fpRange(h);
     if(error)return PP.ui.toast(error,1.6);
     fp.keys.clear();fp.auto=null;fp.mapGoal=null;
-    if(PP.METRO)PP.METRO.open(s.alias??s.pk,pk=>{
-      if(destId()==='metro'&&pk>=7400&&pk<=7405)walkAddress(PP.METRO3D.find(pk));
-    });
+    const go=pk=>{
+      if(fp&&destId()==='metro'&&pk>=7400&&pk<=7405)walkAddress(PP.METRO3D.find(pk));
+    };
+    if(h.pk===7420||h.pk===7421)PP.HARBOR.open(h.pk,go);
+    else PP.METRO?.open(s.pk,go);
+    popCheck();
   }
   function walkAddress(s){
     if(!fp||!s||fp.swim)return;
@@ -3416,8 +3443,9 @@
         return !s||s.pk!==h.pk||fp.air||fp.swim||far(s.u,s.v,3.76)||Math.abs(q.z-s.z)>3.4?'走进听瀑亭再打开鱼饵箱':'';
       }
       case 'harbor': {
+        if(h.pk===7422)return destId()==='metro'?'':'回到澄湾市查看补给艇';
         const s=destId()==='metro'&&PP.METRO3D.find(h.pk);
-        if(!s||fp.air||fp.swim||far(s.u,s.v,3.95)||Math.abs(q.z-(s.z??PP.METRO3D.walkZ(s.u,s.v)))>3.5)return '靠近一些再交谈';
+        if(!s||fp.air||fp.swim||far(s.u,s.v,3.95)||Math.abs(q.z-(s.z??PP.METRO3D.walkZ(s.u,s.v)))>3.5)return h.pk===7420?'登上潮光号，走到船头驾驶台':h.pk===7421?'走到潮音贝雕跟前':'靠近一些再交谈';
         if(s.room&&PP.METRO3D.room(q.u,q.v)!==s.room)return '请从门口进店';
         return '';
       }
@@ -3461,7 +3489,7 @@
         fp.aim=null;fp.aimT=-Infinity;return;
       }
       const hh=liftTarget(x,y,id),po=aimPet(x0+x,y0+y);
-      const canUse=hh && (!fp.swim || hh.k==='relic'||hh.k==='archive') && !fpRange(hh);
+      const canUse=hh && (!fp.swim || hh.k==='relic'||hh.k==='archive'||hh.k==='harbor'&&hh.pk===7422) && !fpRange(hh);
       const spot=!po&&!hh&&!fp.fish&&destId()&&castAt(x,y);
       fp.aim=fp.fish?PP.ANGLING.phrase(fp.fish)+' · 收竿':po?(po.d.name||'小伙伴')+' · 摸摸 / 喂食':canUse?hh.label:spot?(spot.ice?'凿孔冰钓':'水边垂钓'):null;
       fp.aimAt=cur;
@@ -4263,6 +4291,7 @@
       stagedHome=null;
     }
     const next = editing?null:portalPrepare(id, true), now = performance.now();
+    if(from==='metro'){PP.HARBOR?.reset();PP.HARBOR3D?.reset();}
     if(from==='coffee')PP.COFFEE_GARDEN?.release?.();
     s.dest = id; s.gateSel = id || from; s.gateUsed=true; PP.save.soon(); cut = null; focus = null;
     aquaV = null; aquaView = null; if (F.aquaReset) F.aquaReset(); // 不让旧水生态的闭包额外保留已淘汰的整份主岛网格。
@@ -4344,7 +4373,7 @@
     if (fp.swim && fp.atPond && pondOut()) return;
     { const o = aimPet(L.vx0 + x, L.vy0 + y); if (o) { foodPop(o, L.vx0 + x, L.vy0 + y); return; } }
     const h = liftTarget(x,y,fpPick(x, y));
-    if (fp.swim && (!h || h.k !== 'relic'&&h.k!=='archive')) { PP.ui.toast(destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸', 2); return; }
+    if (fp.swim && (!h || h.k !== 'relic'&&h.k!=='archive'&&!(h.k==='harbor'&&h.pk===7422))) { PP.ui.toast(destId() ? '按住空格浮到水面，再朝浅岸游就能上岸' : '朝透光的方形池口游，浮到水面后按 E 上岸', 2); return; }
     const error = fpRange(h);
     if (error) { PP.ui.toast(error,1.4); return; }
     if (h && h.k === 'fish') { pondPop(at ? at[0] : L.vx0 + x, at ? at[1] : L.vy0 + y); return; } // 对着池塘点一下：钓鱼还是下潜
@@ -4793,7 +4822,7 @@
     const kicker=group+'   /   '+(id?'漫游地图':'楼层图鉴');
     const n=id?PP.COUNTRY.sites(id).filter(s=>PP.COUNTRY.action(s).verb!=='wait').length:0;
     const tip=water?(fp.beacon?'罗盘指向'+fp.beacon.t+'　·　U 指向池口':E().chartRead?'金色星点是遗物　·　U 指向池口':'选地标跟随罗盘　·　T 水城档案　·　U 指向池口'):
-      id==='metro'?'六间店铺沿街分布，走到柜台前按 E 交易':
+      id==='metro'?'六间店铺能买东西，驾驶台调货，潮音贝雕留旋律':
       id==='brook'?'三处临水钓位，走到岸边按 L 抛竿':
       id?(D.B[id].country?'现在有 '+n+' 处可打理，走近按 E 互动':
       D.B[id].wl!=null?guests.length+' 只动物 · 点小鱼走到岸边，按 L 抛竿':

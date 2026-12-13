@@ -231,8 +231,8 @@
     return list;
   }
   const extras=[
-    {pk:7420,id:'ferry',nm:'潮光号驾驶台',u:41.15,v:19.47,z:datum,stand:[41.15,21.62],yaw:-PI/2,alias:7404},
-    {pk:7421,id:'shell',nm:'潮音贝雕',u:30.7,v:15.75,z:datum,stand:[28.42,16.58],yaw:-.35,alias:7405}
+    {pk:7420,id:'ferry',nm:'潮光号驾驶台',u:41.15,v:19.47,z:datum,stand:[41.15,21.62],yaw:-PI/2},
+    {pk:7421,id:'shell',nm:'潮音贝雕',u:30.7,v:15.75,z:datum,stand:[28.42,16.58],yaw:-.35}
   ];
   const find=(pk,t)=>sites.find(s=>s.pk===pk||s.id===pk)||extras.find(s=>s.pk===pk||s.id===pk)||
     people(t).find(s=>s.pk===pk||s.id===pk);
@@ -256,6 +256,7 @@
     const light=time?.light??(o.phase==='night'?0:o.phase==='dusk'||o.phase==='dawn'?.34:1);
     const dusk=smooth((.973-light)/.792);
     instruments(m,dusk);
+    PP.HARBOR3D?.draw(m,o,dusk);
     community(m,o);
     displayStock(m,o);
     shoppingNotes(m,o);

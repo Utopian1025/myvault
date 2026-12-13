@@ -534,12 +534,16 @@
   // ---------- 声音（WebAudio 合成，默认关闭） ----------
   let ac = null;
   PP.audio = {
-    coffee(verb,ms,iced=false){
-      PP.coffeeSound?.stop();
-      if(!G.save.settings.sound||G.save.settings.quiet||PP.sleepTime?.())return;
+    instrument(){
+      if(!G.save.settings.sound||G.save.settings.quiet||PP.sleepTime?.())return null;
       PP.audio.unlock();
       if(ac?.state==='suspended')ac.resume().catch(()=>{});
-      PP.coffeeSound?.play(ac,verb,ms,iced);
+      return ac;
+    },
+    coffee(verb,ms,iced=false){
+      PP.coffeeSound?.stop();
+      const ctx=PP.audio.instrument();
+      if(ctx)PP.coffeeSound?.play(ctx,verb,ms,iced);
     },
     unlock() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } },
     chirp(p) {

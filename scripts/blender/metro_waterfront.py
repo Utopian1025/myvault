@@ -38,11 +38,11 @@ def pigment(name, rgb, kind='flat'):
     return mat
 
 
-def emit(name, budget):
+def emit(name, budget, *, scene=None):
     BLENDS.mkdir(parents=True, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(BLENDS / (name + '.blend')), check_existing=False)
-    export_asset(name, bpy.context.scene.objects, OUT / (name + '.js'), budget=budget)
+    export_asset(name, bpy.context.scene.objects, OUT / (name + '.js'), budget=budget, scene=scene)
 
 
 def mesh(name, points, faces, mat, smooth=False, bevel=None, segments=2):
