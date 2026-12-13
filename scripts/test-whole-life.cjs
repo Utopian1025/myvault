@@ -150,9 +150,12 @@ async function run(){
         face=Math.min(face,Math.hypot(x-b.x,y-b.y)-b.r-6*PP.G.S*(p.scaleMul||1));
         for(const c of buttons.slice(n+1))gap=Math.min(gap,Math.hypot(b.x-c.x,b.y-c.y)-b.r-c.r);
       }
-      return {buttons,head:[x,y],face,gap};
+      const shell=document.querySelector('.hoverbar.petring.in:not(.mbar)');
+      const r=shell?.getBoundingClientRect(),style=shell&&getComputedStyle(shell);
+      return {buttons,head:[x,y],face,gap,ghost:shell&&[r.width,r.height,style.boxShadow]};
     });
     await shot(name);assert.equal(state.buttons.length,7);
+    if(state.ghost)assert.deepEqual(state.ghost,[0,0,'none']);
     assert(state.buttons.every(b=>b.inside)&&state.face>=0&&state.gap>=0,JSON.stringify(state));
     check(name,state);
     await click('.petring.in [data-h=journal]');await one(journal).waitFor();
@@ -255,6 +258,7 @@ async function run(){
     await shot('17-basket');await layout('野餐篮');
     assert.equal(await item('d_milkbread'),0);
     await click('[data-kind=spread]');await shot('18-table');
+    await verifyLeftIsland('野餐桌');
     await click('[data-kind=eat]');await click('[data-jr=photo]');
     await one('[data-caption]').fill('路上带回的奶香');await press('Enter');
     await click('[data-kind=favorite]');await shot('19-memory');
@@ -346,7 +350,14 @@ async function run(){
     check('再次重开没有重复发信或扣料，主角、照片和灯的位置保持一致',twice);
     await click('[data-page=today]');await sidebar('desk');await action('view','在桌面陪我');
     await wait(id=>PP.G.save.settings.mode==='mini'&&PP.G.save.settings.miniMain===id&&PP.journal.activePet()?.d.id===id,b);
-    await ring('26-mini');check('回到任务栏，伙伴身份没有变化');
+    await ring('26-mini');await verifyLeftIsland('任务栏');check('回到任务栏，伙伴身份没有变化');
+  }
+  async function verifyLeftIsland(label){
+    const left=await page.evaluate(()=>PP.G.all.filter(p=>
+      String(p.action||'').startsWith('isle')||p.action==='fp'||p.iw||p.bubble?.islandPath||
+      /^(过不去……|那边走不过去|咦，路被挡住了)$/.test(p.bubble?.text||'')
+    ).map(p=>[p.d.id,p.action,p.bubble?.text]));
+    assert.deepEqual(left,[],label+' 保留了岛内旧动作');
   }
   async function fish(){
     await click('[data-start=fish]');await shot('01-fish');

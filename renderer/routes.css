@@ -55,7 +55,14 @@ body.isle #ui .toast{
   text-align:center;font:13px/1.58 "PingFang SC","Microsoft YaHei",sans-serif;
   -webkit-font-smoothing:antialiased
 }
-body.fpon #ui .toast{top:auto;bottom:clamp(47px,10.3vh,96px);max-width:min(80vw,520px);text-wrap:balance}
+body.fpon #ui .toast {
+  left: var(--roam-notice-x, 50%);
+  top: auto;
+  bottom: var(--roam-notice-bottom, 60px);
+  max-width: min(var(--roam-notice-width, 80vw), 520px);
+  box-sizing: border-box;
+  text-wrap: balance;
+}
 body.fpon .fphud>button i{background:#1c3d3ae0;border-color:#f8e6bb91}
 body.fpon .fphud>button[data-a=gate] i {background:#f8f4df;color:#826141;border-color:#d4bd91}
 body.fpon .petbar.is-folded:not(.is-compact){display:flex;align-items:center;gap:9px;padding:4px 12px 4px 5px;border-radius:22px;

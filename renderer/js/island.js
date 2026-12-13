@@ -188,6 +188,13 @@
     if (fp && S().fpFull) { L.vx0 = 0; L.vy0 = 0; L.vx1 = G.W; L.vy1 = sb; L.vw = G.W; L.vh = sb; }
     /* 第一人称小窗口：拖边框自由缩放（0.37），大小记在 fpBox（占屏幕的比例） */
     else if (fp && S().fpBox) { const b = S().fpBox; L.vx0 = Math.round(U.clamp(b.x0, 0, 0.95) * G.W); L.vy0 = Math.round(U.clamp(b.y0, 0, 0.95) * sb); L.vx1 = Math.round(U.clamp(b.x1, b.x0 + 0.05, 1) * G.W); L.vy1 = Math.round(U.clamp(b.y1, b.y0 + 0.05, 1) * sb); L.vw = Math.max(160, L.vx1 - L.vx0); L.vh = Math.max(120, L.vy1 - L.vy0); L.vx1 = L.vx0 + L.vw; L.vy1 = L.vy0 + L.vh; }
+    // 小窗不一定在桌面正中。通知锚定可见视口，和地图、准星使用同一坐标系。
+    if(fp){
+      const css=document.documentElement.style;
+      css.setProperty('--roam-notice-x',Math.round(L.vx0+L.vw*.5)+'px');
+      css.setProperty('--roam-notice-bottom',Math.round(G.H-L.vy1+U.clamp(L.vh*.096,25,96))+'px');
+      css.setProperty('--roam-notice-width',Math.max(110,L.vw-20)+'px');
+    }
     if(desk)fbPlace();
     const rs = document.documentElement.style; rs.setProperty('--isk', U.clamp(u / Z0, 0.4, 2.6).toFixed(3)); rs.setProperty('--isR', Math.max(4, G.W - L.x1) + 'px'); rs.setProperty('--isB', Math.max(4, G.H - L.y0 + 6) + 'px');
     try { if (cbar) setTimeout(cBar, 0); else if (tagsEl) setTimeout(placeTags, 0); } catch (e) {}
@@ -210,6 +217,7 @@
   // 同一张楼层网格负责初始落脚与换角避让。避免在码头、门厅和宠物身上叠放伙伴。
   const companions=PP.HOME_PETS;
   const nearPassage=(u,v,lv)=>{
+    if(lv>0&&F.LIFT&&Math.hypot(u-F.LIFT.u,v-F.LIFT.v)<1.14)return true;
     for(const pass of F.PASS){
       if(pass.lv!==lv)continue;
       const [x,y]=F.toL(pass.F,u,v),[x0,y0,x1,y1]=pass.r;
@@ -343,11 +351,24 @@
     if (!c) { p.target = null; return; }
     if (walkPlan(p, c[2], c[3], c[4], run)) p.iw.gx = x; else p.target = null;
   }
+  // 离岛先结束拥有岛内路径的生成器。清空坐标后再唤醒 waitFn 会把切换模式误报成走不通。
+  function leaveIsland(p) {
+    const a=p.action||'';
+    const local=a==='fp'||a.startsWith('isle')||p._bedSleep||
+      a==='social'&&p.gen&&p.iw?.gen===p.gen;
+    if(local){
+      p.interrupt(true);
+      p.anim='idle';p._chore=null;p._usePr=null;p.tool=null;
+    }
+    if(p.bubble?.islandPath)p.bubble=null;
+    p.isleSpot=null;p.ip=null;p.iw=null;p.lane=null;p.isleLv=0;p.isleHide=false;
+    if(!p.fishing?.desktop)p.fishing=null;
+  }
   function sync() {
     const w = want();
     document.body.classList.toggle('isle', !!w);
     if (w && !G.isle) { PP.HORIZON?.prepare(destId()); G.isle = {}; PP.PET3DM?.warm?.(mainP(),destId()); cut = null; migrateFurn(); layout(); fit(true); for (const ms of [250, 700, 1500]) setTimeout(() => { if (G.isle) fit(false); }, ms); }
-    else if (!w && G.isle) { PP.PET3DM?.releaseWarm?.(); if(fedit)furnEdit(false); if (fp) { withdrawRod(); lookFree(); fp = null; PP.fpOn = false; if (fpBarEl) { fpBarEl.remove(); fpBarEl = null; } if (hotEl) { hotEl.remove(); hotEl = null; } document.body.classList.remove('fpon'); } G.isle = null; cut = null; focus = null; fbC = null; cBar(); for (const p of G.all) { p.isleSpot = null; p.ip = null; p.iw = null; p.lane = null; p.fishing = null; p.isleLv = 0; p.tool = null; p.isleHide = false; } document.body.style.cursor = 'default'; if (petBarEl) { petBarEl.remove(); petBarEl = null; petBarK = ''; } PP.syncPets && PP.syncPets(); window.dispatchEvent(new Event('resize')); }
+    else if (!w && G.isle) { PP.PET3DM?.releaseWarm?.(); if(fedit)furnEdit(false); if (fp) { liftRelease();fpRemember();withdrawRod(); lookFree(); fp = null; PP.fpOn = false; if (fpBarEl) { fpBarEl.remove(); fpBarEl = null; } if (hotEl) { hotEl.remove(); hotEl = null; } document.body.classList.remove('fpon'); } G.isle = null; cut = null; focus = null; fbC = null; cBar(); for(const p of G.all)leaveIsland(p); document.body.style.cursor = 'default'; if (petBarEl) { petBarEl.remove(); petBarEl = null; petBarK = ''; } PP.syncPets && PP.syncPets(); window.dispatchEvent(new Event('resize')); }
   }
   function fit(moveIn) {
     layout(); G.ground = groundY();
@@ -612,7 +633,7 @@
     return Object.assign({ w: Wv, h: Math.ceil(L.vh / q), ox, oy: org()[1] - dy / L.u, k: kk, mirror: mir(), yaw: k.yaw, pitch: [k.A, k.B], camC: CEN, posterize: pixOn() ? 26 : 0, cel: pixOn(), msaa: !pixOn(), clip: clipOf(), snow: destId() ? !!PP.DEST.B[destId()].snowy : snowy(), lake: destId() ? PP.DEST.waterBounds(destId()) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !destId() && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !destId() && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }, lastLO); } // lake：湖水半透明、湖底光斑
   function render3d() {
     const s = scene(), t = performance.now() / 1000;
-    const dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ schoolGPU:true, season:season(),snow:snowy(), gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    const dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ lift:liftImage(),schoolGPU:true, season:season(),snow:snowy(), gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     if(!destId())dm.capturePet=cast3d?.begin();
     if (!destId()) try { const X0 = L.x0 + L.w / 2, Y0 = L.y0 + L.h / 2, a = toUV(X0, Y0, 0), b = toUV(X0 + 10, Y0, 0), c = toUV(X0, Y0 + 10, 0), nr = (d) => { const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }; pets3d(dm, nr([b[0] - a[0], b[1] - a[1]]), nr([c[0] - a[0], c[1] - a[1]])); } catch (e) {}
     dynMesh = (dm.p.length||dm.actorBatch||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null;
@@ -1777,6 +1798,10 @@
   function blocked(u, v, z, height = bodyNow) {
     const V = voxels();
     if (V) {
+      if(!V.dest&&F.LIFT?.hits(u,v,z,height)){
+        const r=fp?.lift;
+        if(!r||Math.abs(z-r.z)>.72||Math.abs(u-fp.q.u)+Math.abs(v-fp.q.v)>.01)return true;
+      }
       if(V.dest && PP.DEST.B[V.dest].country && z<2.5 && PP.COUNTRY3D.solid(V.dest,u,v,.2))return true;
       const st = stepAt(u, v);
       for (const [du, dv] of BODYC) { const i = Math.floor((u + du - V.u0) / VX), j = Math.floor((v + dv - V.v0) / VX); if (i < 0 || j < 0 || i >= V.nx || j >= V.ny) continue;
@@ -2049,7 +2074,7 @@
   function fpFullToggle() { S().fpFull = !S().fpFull; PP.save.soon(); layout(); camChanged(); if (fp) fpBar(); PP.refreshInteractive(); PP.ui.toast(S().fpFull ? '全屏（再点右上角 ⛶ 回到小窗口）' : '小窗口（右上角 ⛶ 全屏）', 1.4); }
   function fpStop(quiet) {
     PP.coffeeSound?.stop();
-    if (!fp) return; withdrawRod(); document.body.classList.remove('reading-map');g3.cancelHover?.(); lookFree(); fpRemember(); const p = fp.p, q = fp.q; fp = null; PP.fpOn = false; vOpen = false; fpMenu = false; bigMap = null;
+    if (!fp) return; liftRelease();withdrawRod(); document.body.classList.remove('reading-map');g3.cancelHover?.(); lookFree(); fpRemember(); const p = fp.p, q = fp.q; fp = null; PP.fpOn = false; vOpen = false; fpMenu = false; bigMap = null;
     if (p && G.pets.includes(p)) { if (p.action === 'fp') p.interrupt(true); if (!p.iw) { const at=destId()?F.GATEI.front:nearFree(area(), q.u, q.v, q.lv); setIp(p,at[0],at[1],destId()?1:q.lv); } }
     if (fpBarEl) { fpBarEl.remove(); fpBarEl = null; }
     if (hotEl) { hotEl.remove(); hotEl = null; }
@@ -2083,7 +2108,7 @@
     petBarId=String(next.d.id);petBarT=-Infinity;petBarK='';petBar();fpBar();
     return true;
   }
-  function fpRemember() { if (!fp || fp.air || destId()) return; const q = fp.q; S().fpLast = { u: +q.u.toFixed(2), v: +q.v.toFixed(2), lv: q.lv, z: +q.z.toFixed(2), yaw: +fp.yaw.toFixed(3), pitch: +fp.pitch.toFixed(3), t: Date.now() }; PP.save.soon(); }
+  function fpRemember() { if (!fp || fp.air || fp.lift || destId()) return; const q = fp.q; S().fpLast = { u: +q.u.toFixed(2), v: +q.v.toFixed(2), lv: q.lv, z: +q.z.toFixed(2), yaw: +fp.yaw.toFixed(3), pitch: +fp.pitch.toFixed(3), t: Date.now() }; PP.save.soon(); }
   PP.fpOwns = (p) => !!fp && fp.p === p;
   A.fpCtl = function* () { const p = this; p.anim = 'idle'; while (fp && fp.p === p) yield 0.25; };
   // ---- 按钮：左上角一列三个小方块（☰ 菜单 / 🗺 地图 / ✕ 退出），菜单展开在画面里，不占外面的地方 ----
@@ -2168,6 +2193,7 @@
     PP.hud.pop(book,null);(book.querySelector('[aria-pressed=true]:not(:disabled)')||buttons[0]||book.querySelector('button')).focus();
   }
   function fpAct(a) {
+    if(fp?.lift&&!['full','out','god','mouse'].includes(a))return;
     const s = S(), sv = () => PP.save.soon();
     if(a==='journal'){lookFree();fp.keys.clear();fpMenu=false;bigMap=null;fpBar();return PP.journal?.open();}
     if (a === 'actor')return actorBook();
@@ -2207,6 +2233,13 @@
   window.addEventListener('keydown', (e) => {
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     if(e.target?.closest?.('.routebook,.coffee-book,.actor-book,.metro-book,.souvenir-book,.journal-book,.relic-book')||document.querySelector('.coffee-book,.actor-book,.metro-book,.souvenir-book,.journal-book,.relic-book'))return;
+    if(fp?.lift&& !['ArrowLeft','ArrowRight','AltLeft','AltRight','KeyQ','Escape'].includes(e.code)){
+      if(!e.altKey&&!e.metaKey){
+        if(e.code==='KeyR'&&!e.repeat)liftRelease();
+        e.preventDefault();
+      }
+      return;
+    }
     if(fp&&!destId()&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!uiOpen()&&!fpMenu){
       if(e.code==='KeyT'&&!fp.fish&&!fp.wood&&!fp.work?.cafeJob&&!fp.cafeManual&&!fp.glide&&!fp.air){
         if(!e.repeat)archiveBook(false);e.preventDefault();return;
@@ -2435,7 +2468,7 @@
   window.addEventListener('mousemove', (e) => { if (!fp || lookOn()) return; fp.mx = e.clientX; fp.my = e.clientY; fp.overUI = !!(e.target && e.target.closest && e.target.closest('.fphot,.fpbar,.petbar,.cutbar,.panel,.orb-pop,.menu,.seedpick,.toast')); }, true);
   document.addEventListener('mouseleave', () => { if (fp) fp.mx = null; });
   window.addEventListener('blur', () => { if (fp) fp.mx = null; });
-  const turnBy = (dx, dy, k) => { if(Math.abs(dx)+Math.abs(dy)>2)fp.keys.delete('pilot'); if(fp.work?.cafeJob&&fp.work.st)return; const s = S(); fp.yaw += dx * k * (s.fpInvX ? -1 : 1); fp.pitch = U.clamp(fp.pitch - dy * k * (s.fpInvY ? -1 : 1), -1.3, 1.3); };
+  const turnBy = (dx, dy, k) => { if(Math.abs(dx)+Math.abs(dy)>2){fp.keys.delete('pilot');if(fp.lift)fp.lift.free=true;} if(fp.work?.cafeJob&&fp.work.st)return; const s = S(); fp.yaw += dx * k * (s.fpInvX ? -1 : 1); fp.pitch = U.clamp(fp.pitch - dy * k * (s.fpInvY ? -1 : 1), -1.3, 1.3); };
   window.addEventListener('mousemove', (e) => {
     if (!lookOn()) return;
     turnBy(U.clamp(e.movementX || 0, -150, 150), U.clamp(e.movementY || 0, -150, 150), 0.0024 * fpSens());
@@ -2448,7 +2481,7 @@
   function fpDown(x, y) {
     if (bigMap) { mapDown(x, y); return; }
     if (fpMenu) { fpMenu = false; fpBar(); return; }
-    if (miniHit(x, y)) { toggleMap(); return; }
+    if (!fp.lift&&miniHit(x, y)) { toggleMap(); return; }
     if (lookPref() && !fp.freeMouse && !lookOn() && lastPT !== 'touch') { lookGrab(); return; } // 锁定模式下鼠标被放开了（切窗口回来）：点一下画面重新锁上
     // 拖动 / 触屏滑：默认“转镜头”（往左滑 → 往左看）；菜单里能改成“拽画面”
     const st = { x, y, yaw: fp.yaw, pitch: fp.pitch, moved: false }; G.uiDrag = true;
@@ -2507,7 +2540,7 @@
   function fpTick(dt) {
     if(!fp)return;
     const {u,v,z}=fp.q,from=destId();
-    const land=!fp.air&&!fp.swim&&!fp.glide;
+    const land=!fp.air&&!fp.swim&&!fp.glide&&!fp.lift;
     try {fpTick0(dt);} finally {bodyNow=BODYH;}
     if(!fp||dt<=0)return;
     const id=destId(),speed=Math.hypot(fp.q.u-u,fp.q.v-v)/dt;
@@ -2526,6 +2559,10 @@
     }
     const p = fp.p; if (!G.pets.includes(p) || p.held) { fpStop(true); return; }
     if (lookOn() && uiOpen()) popCheck();
+    if(fp.lift){
+      if(destId()||p.action!=='fp'){liftRelease();return;}
+      liftStep(dt);return;
+    }
     const K = fp.keys, q = fp.q;
     if(fp.work?.site)countryStep();
     if(fp.work?.cafeJob)coffeeStep();
@@ -2565,7 +2602,7 @@
     // 地图上点了个地方：自己走过去（按方向键就停）
     if (fp.auto && !mv && !st) {
       const au = fp.auto, t = au.pts[au.i];
-      if (!t) { fp.auto = null; if(au.address)faceAddress(au.address);else if(au.cafe)coffeeArrive(au.cafe);else if(au.site)countryFace(au.site);else if(au.animal)faceAnimal(au.animal);else if(au.learn){
+      if (!t) { fp.auto = null; if(au.lift)liftFace();else if(au.address)faceAddress(au.address);else if(au.cafe)coffeeArrive(au.cafe);else if(au.site)countryFace(au.site);else if(au.animal)faceAnimal(au.animal);else if(au.learn){
         fp.yaw=Math.atan2(PP.DEST.landmark(destId()).v-fp.q.v,PP.DEST.landmark(destId()).u-fp.q.u);fp.pitch=-.162;fp._cam=null;
         PP.ui.toast(destId()==='coffee'?'对准品鉴屋按 E，学习蕨叶拉花':'对准工坊按 E，看看当地的手艺',2.6);
       }else PP.ui.toast('到啦', 1); }
@@ -2672,7 +2709,7 @@
     fp.camZ = fp.swim || fp.camZ == null || Math.abs(fp.camZ - q.z) > 4 ? q.z : fp.camZ + (q.z - fp.camZ) * 0.3;
     const head = [q.u, q.v, fp.camZ + fp.eyeH + b + land];
     // 第三人称：镜头往后拉，碰到墙、天花板就停在墙前面
-    const brewing=!!fp.work?.cafeJob||!!fp.cafeManual;
+    const brewing=!!fp.work?.cafeJob||!!fp.cafeManual||!!fp.lift;
     fp.camD += ((brewing?0:fpDist()) - fp.camD) * (brewing?.55:.2); const D = fp.camD;
     if (D < 0.3) return { eye: head, yaw: fp.yaw, pitch: fp.pitch, fov: fpFov(), third: 0 };
     // 背后相机跟随实际主角的肩高。避免近镜钻入耳朵、长颈或背后的墙面。
@@ -3238,7 +3275,7 @@
       }
       case 'workshop': return F.WORKSHOP && far(...F.WORKSHOP.bench.slice(0,2), REACH+3.5) ? '走到工作台跟前再做' : '';
       case 'shrine': return F.SHRINE && far(F.SHRINE.u+1.3,F.SHRINE.v,REACH+3) ? '走到神龛前面再拜' : '';
-      case 'lift': return far(F.LIFT.u,F.LIFT.v,REACH+2)||!onFloor(h.lv) ? '走到吊篮跟前再坐' : '';
+      case 'lift': return liftApproach(h.lv)?'':'请站在吊篮正前方的木台边';
       default: return '';
     }
   }
@@ -3674,17 +3711,154 @@
     el.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') { const b = el.querySelector('[data-a=wishok]'); b && b.click(); } }, true);
     if (PP.hud) PP.hud.pop(el, { x, y }); popCheck(); lookFree && fp && lookFree();
   }
-  function liftPop(from, x, y) {
-    const el = document.createElement('div'); el.className = 'seedpick';
-    el.innerHTML = `<div class="sp-head"><b>吊篮去哪层？</b></div><div class="sp-list">${[1, 2, 3].map((lv) => `<button class="sp" data-lv="${lv}" ${lv === from ? 'disabled' : ''}>${['', '🌊', '🌿', '🌳'][lv]}<b>${F.NAME[lv]}</b></button>`).join('')}</div>`;
-    el.addEventListener('click', (ev) => { const b = ev.target.closest('button.sp'); if (!b || b.disabled) return; PP.hud && PP.hud.close(); liftGo(+b.dataset.lv); });
-    if (PP.hud) PP.hud.pop(el, { x, y }); popCheck();
+  // 站台、护栏、索长和乘客脚底遵循同一个时钟。途中只允许看风景或安全退出。
+  let liftFloor=1;
+  const liftImage=()=>fp?.lift||{z:F.LIFT.z[liftFloor]};
+  function liftApproach(from) {
+    if(!fp||destId()||fp.lift||fp.swim||fp.air||fp.glide||fp.fish||fp.wood||
+       fp.work?.site||fp.work?.cafeJob||fp.cafeManual||fp.p.action!=='fp')return false;
+    const {u,v,stops}=F.LIFT,q=fp.q;
+    if(!stops.includes(from)||q.lv!==from||Math.abs(q.z-Z[from])>.8)return false;
+    const len=Math.hypot(u-q.u,v-q.v);
+    if(len>2.72)return false;
+    // 不允许在矮门另一侧或绕过柱子隔墙上车。用实际体素沿接近方向扫一遍。
+    const n=Math.max(1,Math.ceil(len/.14));
+    for(let i=0;i<=n;i++){
+      const x=q.u+(u-q.u)*i/n,y=q.v+(v-q.v)*i/n;
+      const g=surf(x,y,Z[from]+.8);
+      if(!Number.isFinite(g.z)||Math.abs(g.z-Z[from])>.76||blocked(x,y,g.z,BODYH))return false;
+    }
+    return true;
   }
-  function liftGo(lv) {
-    if (!fp) return; const LF = F.LIFT; let a = (LF.deg + 9) * Math.PI / 180, u = 24 + Math.cos(a) * 10, v = 24 + Math.sin(a) * 10, g = surf(u, v, Z[lv] + 2); /* 下篮子站到回廊上（吊篮旁边一步），不是站进篮子里或树皮里 */
-    for (const dd of [9, -9, 15, -15, 22]) { a = (LF.deg + dd) * Math.PI / 180; u = 24 + Math.cos(a) * 10; v = 24 + Math.sin(a) * 10; g = surf(u, v, Z[lv] + 2); if (isFinite(g.z) && Math.abs(g.z - Z[lv]) < 0.6 && !blocked(u, v, g.z)) break; }
-    fp.fade = performance.now(); fp.q.u = u; fp.q.v = v; fp.q.lv = lv; fp.q.z = isFinite(g.z) ? g.z : Z[lv]; fp.air = false; fp.vz = 0; fp.swim = false; fp.auto = null; fp._cam = null; fp.camZ = null; fp.yaw = a + Math.PI; fpSync();
-    PP.ui.toast(`吊篮嘎吱嘎吱地把你送到了${F.NAME[lv]}`, 1.6); PP.sfx && PP.sfx('pop');
+  function liftFace() {
+    const L=F.LIFT,bell=L.at(...L.bell,L.z[fp.q.lv]+6.7);
+    const x=bell[0]-fp.q.u,y=bell[1]-fp.q.v;
+    fp.yaw=Math.atan2(y,x);
+    fp.pitch=Math.atan2(bell[2]-fp.q.z-EYE,ZK3*Math.hypot(x,y));
+    fp._cam=null;fp._camT=null;fp.aimT=-Infinity;fp.waitPick=null;
+  }
+  function liftPop(from,x,y) {
+    if(!liftApproach(from)){PP.ui.toast('请站到吊篮正前方的木台边',1.6);return;}
+    fp.keys.clear();fp.auto=null;
+    const el=document.createElement('div');el.className='seedpick liftpick';
+    const guide=['','门厅 · 厨房 · 工坊','起居室 · 图书室','卧室 · 阁楼 · 驾驶室'];
+    el.innerHTML='<div class="sp-head"><b>风铃吊篮</b><small>选择要去的楼层</small></div><div class="sp-list">'+
+      F.LIFT.stops.map(lv=>'<button type="button" class="sp" data-lv="'+lv+'" '+(lv===from?'disabled':'')+'>'+
+        '<span class="lift-number">'+lv+'</span><span><b>'+F.NAME[lv]+'</b><small>'+guide[lv]+'</small></span>'+
+        (lv===from?'<em>所在层</em>':'')+'</button>').join('')+'</div>';
+    el.addEventListener('click',ev=>{
+      const b=ev.target.closest('button.sp');
+      if(!b||b.disabled)return;
+      PP.hud?.close();
+      if(!liftGo(+b.dataset.lv,from))PP.ui.toast('请在风铃旁站稳后再试',1.4);
+    });
+    PP.hud?.pop(el,{x,y});popCheck();
+  }
+  const liftEase=t=>t*t*(3-2*t);
+  function liftGo(to,from=fp?.q.lv) {
+    const L=F.LIFT;
+    if(!L.stops.includes(to)||to===from||!liftApproach(from))return false;
+    const landing=lv=>{
+      const g=surf(L.u,L.v,Z[lv]+.69);
+      if(!Number.isFinite(g.z)||Math.abs(g.z-Z[lv])>.5||blocked(L.u,L.v,g.z,BODYH))return null;
+      return {u:L.u,v:L.v,z:g.z,lv};
+    };
+    const entry=landing(from),exit=landing(to);
+    if(!entry||!exit)return false;
+    const q=fp.q,align=Math.hypot(entry.u-q.u,entry.v-q.v),car=L.z[liftFloor];
+    const steps=[],phase=(id,duration)=>{if(duration>0)steps.push({id,duration});};
+    const call=liftFloor===from?0:.45+Math.abs(L.z[from]-car)/14;
+    const carry=1.22+Math.abs(L.z[to]-L.z[from])/10.6;
+    phase('call',Math.max(call,.16+align/3.15));
+    phase('open',.43);phase('in',.96);phase('close',.43);
+    phase('carry',carry);
+    phase('unhook',.43);phase('out',.96);phase('rest',.43);
+    fpRemember();
+    fp.lift={from,to,steps,entry,exit,initial:{...q},car,z:car,door:0,open:0,idx:0,phase:'call',
+      elapsed:0,t:0,total:steps.reduce((v,s)=>v+s.duration,0),yaw:fp.yaw,pitch:fp.pitch,free:false};
+    fp.p.anim='idle';fp.safe={...q};fp.pose=null;fp.crouch=false;fp.crouchT=false;fp.useT=0;
+    fp.auto=fp.mapGoal=fp.bankAim=fp.aim=fp.aimAt=fp.waitPick=fp.catchShow=null;
+    fp.vz=0;fp.land=0;fp.fallZ=0;fp.offT=0;fp.air=false;fp.keys.clear();fp.fade=0;
+    fp.mx=fp.my=null;
+    g3.cancelHover?.();PP.sfx?.('pop');
+    return true;
+  }
+  function liftRelease(arrive=false) {
+    const r=fp?.lift;
+    if(!r)return;
+    // 退出、救援与换场景时绝不把半空坐标写入存档。
+    const q=arrive||['unhook','out','rest'].includes(r.phase)?r.exit:r.phase==='call'?r.initial:r.entry;
+    liftFloor=r.phase==='call'&&!arrive?liftFloor:q.lv;
+    Object.assign(fp.q,q);
+    fp.lift=null;fp.safe={...q};fp.okUV=[q.u,q.v,q.z];fp.vz=0;fp.spd=0;fp.bob=0;
+    fp.air=false;fp.p.anim='idle';fp.keys.clear();fp.camZ=q.z;fp._cam=null;fp._camT=null;
+    fp.aimT=-Infinity;fp.aim=null;fp.waitPick=null;fp.saveT=0;
+    fpSync();fpRemember();
+  }
+  function liftStep(dt) {
+    const r=fp.lift,L=F.LIFT,q=fp.q,z0=L.z[r.from],z1=L.z[r.to];
+    const turn=Number(fp.keys.has('tr'))-Number(fp.keys.has('tl'));
+    if(turn){fp.yaw+=dt*turn*2.4;r.free=true;}
+    const lerp=(a,b,k)=>a+(b-a)*k;
+    let left=Math.max(0,dt);
+    while(r.idx<r.steps.length){
+      const {id,duration}=r.steps[r.idx];
+      r.phase=id;
+      const step=Math.min(left,duration-r.t);
+      r.elapsed+=step;r.t+=step;left-=step;
+      const f=liftEase(Math.min(1,r.t/duration));
+      const first=r.idx<4,stop=first?r.from:r.to;
+      r.z=id==='call'?lerp(r.car,z0,f):id==='carry'?lerp(z0,z1,f):L.z[stop];
+      r.door=id==='carry'||id==='call'?0:stop;
+      r.open=id==='open'||id==='unhook'?f:id==='close'||id==='rest'?1-f:id==='in'||id==='out'?1:0;
+      r.walk=id==='in'||id==='out'||id==='call'&&Math.hypot(r.initial.u-L.u,r.initial.v-L.v)>.12;
+      if(id==='call'){
+        q.u=lerp(r.initial.u,L.u,f);q.v=lerp(r.initial.v,L.v,f);q.z=lerp(r.initial.z,r.entry.z,f);
+      }else if(id==='carry'){
+        q.u=L.cu;q.v=L.cv;q.z=r.z;
+        q.lv=1+Math.round((r.z-L.z[1])/(L.z[3]-L.z[1])*2);
+      }else{
+        const k=id==='open'||id==='rest'?0:id==='in'?f:id==='out'?1-f:1;
+        const g=first?r.entry:r.exit;
+        q.u=lerp(L.u,L.cu,k);q.v=lerp(L.v,L.cv,k);q.lv=stop;
+        q.z=lerp(g.z,r.z,liftEase(U.clamp((k-.04)/.176,0,1)));
+      }
+      // 起步时把视线从铃铛抬到风景。只要自己转过头就不再引导镜头。
+      if(!r.free){
+        const t=liftEase(Math.min(1,r.elapsed/(r.steps[0].duration+1.25)));
+        const da=L.yaw-r.yaw;
+        fp.yaw=r.yaw+Math.atan2(Math.sin(da),Math.cos(da))*t;
+        fp.pitch=lerp(r.pitch,-.137,t);
+      }
+      fp.p.anim=r.walk?'walk':'idle';
+      if(r.walk)fp.bob+=step*7.9;
+      if(r.t<duration-1e-8)break;
+      if(id==='carry')PP.sfx?.('pop');
+      r.idx++;r.t=0;
+      if(r.idx===r.steps.length){liftRelease(true);return;}
+      if(left<=1e-8)break;
+    }
+    fp.camZ=q.z;fp._cam=null;fp._camT=null;fpSync();
+  }
+  function liftStatus(ctx,x0,y0,w,h) {
+    const r=fp.lift;
+    const caption=r.phase==='call'&&r.car!==F.LIFT.z[r.from]?'候梯':
+      ['out','unhook','rest'].includes(r.phase)?'抵达':r.phase==='carry'?(r.to>r.from?'上行':'下行'):'登篮';
+    const scale=Math.min(1.17,Math.max(.85,h/730),(w-20)/235);
+    ctx.save();ctx.translate(x0+w*.5,y0+h-43*scale);ctx.scale(scale,scale);
+    ctx.font=mapFont(13,600);ctx.textAlign='left';ctx.textBaseline='middle';
+    const text=caption+'  ·  '+F.NAME[r.to],wide=ctx.measureText(text).width+120,x=-wide*.5;
+    mapRound(ctx,x,-18,wide,36,15);ctx.fillStyle='#183835ee';ctx.fill();
+    ctx.strokeStyle='#dec389ba';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle='#fff1cd';ctx.fillText(text,x+16,.5);
+    const start=-x-84,span=65;
+    ctx.fillStyle='#92a98b';ctx.fillRect(start,-.75,span,1.5);
+    for(let j=0;j<3;j++){
+      ctx.fillStyle='#f3d598';ctx.beginPath();ctx.arc(start+span*j*.5,0,2.63,0,2*Math.PI);ctx.fill();
+    }
+    const ratio=(r.z-F.LIFT.z[1])/(F.LIFT.z[3]-F.LIFT.z[1]);
+    ctx.translate(start+span*ratio,0);ctx.rotate(Math.PI*.25);
+    ctx.fillStyle='#fff8bd';ctx.fillRect(-4,-4,8,8);ctx.restore();
   }
   /* 古城之池（0.36）：唯一的入口。站在池边点水面 → 选「钓鱼」还是「下潜」；在水下游回池塘底下、浮到水面 → 按 E「上岸」 */
   // 入水时周围卷进空气，出水后余珠顺着视野边缘滑走。留出中央准星和水道。
@@ -3843,6 +4017,7 @@
   function travel(id, crossing = null, editHome = false) {
     id = id || null;
     const s = S(), from = destId(); if (id === from || (id && !Object.hasOwn(PP.DEST.B,id))) return;
+    liftRelease();
     departure=null;clearTimeout(gs.hopTimer);clearTimeout(gs.spinTimer);gs.spinUntil=0;
     PP.coffeeSound?.stop();
     if(fp && !from)fpRemember();
@@ -3925,7 +4100,7 @@
     if (PP.hud) PP.hud.pop(el, { x, y }); popCheck();
   }
   function fpUse(at) {
-    if(fp.work?.cafeJob||bigMap||fpMenu)return;
+    if(fp.lift||fp.work?.cafeJob||bigMap||fpMenu)return;
     if(fp.catchShow){const active=performance.now()-fp.catchShow.t<3000;fp.catchShow=null;fp.aimT=-Infinity;if(active)return;}
     fp.useT = performance.now();
     const x = at ? at[0] - L.vx0 : L.vw / 2, y = at ? at[1] - L.vy0 : L.vh / 2;
@@ -4441,7 +4616,7 @@
     }
     const tag=A.labelAt(r,x,y);
     const nearest=!tag&&!side?A.nearest(r,m.stops,x,y):null;
-    const pin=(destId()||nearest?.address?.bank)&&nearest;
+    const pin=(destId()||nearest?.address?.bank||nearest?.kind==='lift')&&nearest;
     const link=side||tag&&{p:tag}||pin&&{p:pin};
     if(link?.p?.address?.bank){
       if(fp.swim)return PP.ui.toast('请先游到岸边');
@@ -4494,7 +4669,7 @@
       if(s){u=s.u;v=s.v;}
     }
     if (destId() ? !PP.DEST.inside(u,v,.4,destId()) : !entry&&!a.inF(m.lv, u, v)) { PP.ui.toast('那儿没有地面，点有颜色的地方', 1.4); return; }
-    const goal={u,v,lv:m.lv,id:destId()};
+    const goal={u,v,lv:m.lv,id:destId(),lift:!destId()&&link?.p?.kind==='lift'};
     fp.mapGoal=null;
     if(!navC || navC.V!==vox || voxB){
       fp.auto=null;fp.mapGoal=goal;
@@ -4534,7 +4709,9 @@
     }
     PP.ui.toast('暂时走不到这件展品，请在布置里检查周围的空间。',2.2);
   }
-  function startMapWalk({u,v,lv,site,animal,cafe,learn,address,exhibit}) {
+  function startMapWalk({u,v,lv,site,animal,cafe,learn,address,exhibit,lift}) {
+    if(fp.lift)return;
+    if(lift&&fp.q.lv===lv&&Math.hypot(u-fp.q.u,v-fp.q.v)<.3){bigMap=null;fpBar();return liftFace();}
     if(exhibit)return walkExhibit(exhibit);
     if(cafe)return coffeeRoute(cafe);
     if(animal)return watchWalk(animal);
@@ -4549,7 +4726,7 @@
     if(address&&Math.hypot(u-fp.q.u,v-fp.q.v)<.32)return faceAddress(address);
     const pts = fpPlan(fp.q, u, v, lv);
     if (!pts || !pts.length) { PP.ui.toast('那儿走不过去（被东西挡住了），换个地方试试', 1.6); return; }
-    fp.auto = { pts, i: 0, learn, address }; if (fp.p.action !== 'fp') { fp.p.interrupt(true); fp.p.iw = null; fp.p.isleSpot = null; fp.p.run('fp', A.fpCtl); }
+    fp.auto = { pts, i: 0, learn, address, lift }; if (fp.p.action !== 'fp') { fp.p.interrupt(true); fp.p.iw = null; fp.p.isleSpot = null; fp.p.run('fp', A.fpCtl); }
     bigMap = null; fpBar(); PP.ui.toast('自己走过去啦（按方向键可以停下）', 1.6);
   }
   // ---- 每一帧 ----
@@ -4895,7 +5072,7 @@
       ctx.imageSmoothingEnabled=false;
       miniR=null;drawMapPanel(ctx,x0,y0,w,h);ctx.restore();fpBar();return;
     }
-    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, bob:bobNow(now), bite:nativeBite(now), lampsOff: lampMask(), open: destOpen(now), player: fp.q, work: fp.work, progress: fp.work ? U.clamp((now-fp.work.t0)/fp.work.dur,0,1) : 0 }) : F.dyn({ schoolGPU:true, season:season(),snow:snowy(), gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: bobNow(now), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
+    const s = scene(), t = now / 1000, dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, bob:bobNow(now), bite:nativeBite(now), lampsOff: lampMask(), open: destOpen(now), player: fp.q, work: fp.work, progress: fp.work ? U.clamp((now-fp.work.t0)/fp.work.dur,0,1) : 0 }) : F.dyn({ lift:liftImage(),schoolGPU:true, season:season(),snow:snowy(), gate: gateState(now), t, cut: null, cooking, fire: fort().fuel / 100, power: power(), pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), bob: bobNow(now), eye: [fp.q.u, fp.q.v, fp.q.z + (fp.swim ? SWE : EYE)], under: !!fp.under, bite: fishBite(now), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
     if(!destId())dm.capturePet=cast3d?.begin();
     try { const cm = fpCam(), cy0 = Math.cos(cm.yaw), sy0 = Math.sin(cm.yaw); pets3d(dm, [-sy0, cy0], [-cy0, -sy0], (o) => (o === fp.p && cm.third < 0.6) || (destId() && o !== fp.p), true); } catch (e) {}
     dynMesh = (dm.p.length||dm.actorBatch||dm.school?.length) ? Object.assign(g3.upload(dm, dynMesh, true), { noShadow: true }) : null; lastScenes = castleScenes(s.gpu, dynMesh); lastLO = lo;
@@ -4948,9 +5125,12 @@
         else if (indoor || dry || frost || (!autumn && season() !== "spring")) { const tw = 0.4 + 0.6 * Math.abs(Math.sin(now / 900 + a.ph * 2)), r2 = sz * 0.35; ctx.fillStyle = `rgba(255,236,190,${0.55 * tw})`; ctx.beginPath(); ctx.arc(px + Math.sin(now / 2200 + a.ph) * 6, py + Math.cos(now / 2600 + a.ph) * 5, r2, 0, 6.283); ctx.fill(); }
         else { ctx.save(); ctx.translate(px, py); ctx.rotate(now / 600 + a.ph); ctx.scale(1, 0.55 + 0.45 * Math.sin(now / 300 + a.ph)); ctx.fillStyle = autumn ? (i%2 ? '#d78942' : '#eec65a') : i % 3 ? 'rgba(255,196,214,.85)' : 'rgba(255,240,246,.9)'; ctx.beginPath(); ctx.ellipse(0, 0, sz, sz * 0.6, 0, 0, 6.283); ctx.fill(); ctx.restore(); } } } catch (e) {}
     if(fp.ripplesAt)waterCrossing(ctx,x0,y0,w,h,now);
-    if (fp.fade) { const k = (now - fp.fade) / 700; if (k < 1) { ctx.fillStyle = `rgba(16,12,24,${(1 - k) * (1 - k)})`; ctx.fillRect(x0, y0, w, h); } else fp.fade = 0; } // 坐吊篮：画面黑一下再亮起来
     if (cam.third < 0.6 && fp._vmPose) { try { drawHands(ctx, x0, y0, w, h, now); } catch (e) { fp._herr = String(e && e.stack || e); } }
     // 野餐相片截取此时的画面，保留现场与手里的食物，清掉准星、地名和动作提示。
+    if(fp.lift){
+      miniR=null;fp.aim=null;fp.aimT=-Infinity;liftStatus(ctx,x0,y0,w,h);
+      ctx.restore();fpBar();return;
+    }
     if(fp.picnic&&!bigMap){
       miniR=null;fp.aim=null;fp.aimT=-Infinity;
       ctx.restore();fpBar();return;
@@ -5338,7 +5518,13 @@
   const REACH = 4.5;
   function* walkTo(p, u, v, run, lv = 1) { if (fp && fp.p === p) { const ok = Math.hypot(fp.q.u - u, fp.q.v - v) < REACH; if (!ok) PP.ui.toast('离得有点远，走近一些再用', 1.4); return ok; }
     if (walkPlan(p, u, v, lv, run)) yield () => !p.iw; const q = p.ip; return !!q && (q.lv || 0) === lv && Math.hypot(q.u - u, q.v - v) < 2.2; }
-  const stuck = (p) => { p.tool = null; p.fishing = null; say(p, U.pick(['过不去……', '那边走不过去', '咦，路被挡住了']), 2); p.anim = 'idle'; };
+  const stuck=p=>{
+    if(!G.isle)return;
+    p.tool=null;p.fishing=null;
+    say(p,U.pick(['过不去……','那边走不过去','咦，路被挡住了']),2);
+    if(p.bubble)p.bubble.islandPath=true;
+    p.anim='idle';
+  };
   function* hop(p, to, T = 0.34) {
     const [u0, v0] = uvOf(p), z0 = p.isleSpot ? p.isleSpot.z : ipOf(p).z, hh = 2.2 + Math.abs(to.z - z0) * 0.25; face(p, to.u, to.v);
     p.anim = 'idle'; p.jolt(0, 2); yield 0.1;
