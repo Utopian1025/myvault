@@ -18,6 +18,10 @@
   const fmt=(ms)=>{const m=Math.max(1,Math.ceil(ms/60000));return m>=60?Math.floor(m/60)+' 小时'+(m%60?' '+m%60+' 分':''):ms<60000?Math.max(1,Math.ceil(ms/1000))+' 秒':m+' 分钟';};
   const sites=id=>PP.COUNTRY3D?.sites(id)||[];
   const byPk=(id,pk)=>sites(id).find(s=>s.pk===pk);
+  function fruitCount(i,se){
+    if(!prime(i,se))return 1;
+    return PP.CIV?.has('grafting')?3:2;
+  }
   function period(site,se){
     if(site.kind==='fruit')return HOUR*(prime(site.i,se)?4:8);
     const wheat=PP.LIFE?.PL.wheat;
@@ -36,7 +40,10 @@
       if(c.g>=1||c.through>=to)continue;
       c.g+=(to-c.through)/period(site,se);
       c.through=to;
-      if(c.g>=1-1e-12){c.g=1;c.ripeSeason=se;}
+      if(c.g>=1-1e-12){
+        c.g=1;c.ripeSeason=se;
+        if(kind==='fruit')c.count=fruitCount(site.i,se);
+      }
     }
   }
   function state(site) {
@@ -54,7 +61,7 @@
       const elapsed=Math.max(0,now-(known?c.through:last));
       const k=last?Math.min(1,(known?c.g:0)+elapsed/duration):1;
       return {crop,left:Math.round((1-k)*duration),k,stage:k>=1?3:k>=.54?2:k>=.13?1:0,
-        ripeSeason:known?c.ripeSeason:undefined};
+        ripeSeason:known?c.ripeSeason:undefined,count:known?c.count:undefined};
     };
     if(kind==='pump'){
       const fields=sites('garden').filter(s=>s.kind==='plot').map(s=>({i:s.i,p:state(s)}))
@@ -197,9 +204,9 @@
       case 'wheat':life[pk]=now;award('wheat',2,'小麦 × 2 · 已留种复播，去风车下的石磨磨粉');break;
       case 'grind':if(!EC.has('wheat'))return false;EC.give('wheat',-1);award('breadflour',1);break;
       case 'fruit':{
-        const ripe=prime(i,state(site).ripeSeason);
+        const ripe=state(site);
         life[pk]=now;
-        award(F[i],1+Number(ripe)+(ripe&&PP.CIV?.has('grafting')?1:0));break;
+        award(F[i],ripe.count??fruitCount(i,ripe.ripeSeason));break;
       }
       case 'hive':
         if(!life.hivesSplit && e.isleDay?.d===day && e.isleDay.honey)return false;

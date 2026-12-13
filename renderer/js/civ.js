@@ -58,6 +58,7 @@
   const note=m=>PP.ECO?.note?.(m);
   function learn(k){
     if(!Object.hasOwn(KNOW,k)||has(k))return false;
+    PP.worldTime?.flush?.();
     const K=KNOW[k];st().know[k]=Date.now();
     note('学会了「'+K.name+'」。'+K.how+'。'+K.does);
     PP.ui?.toast('学会了「'+K.name+'」 · '+K.does,4);
@@ -198,7 +199,7 @@
     }
     return {speed,effect,amount,until};
   }
-  function grow(pl,from,to,T,season,initial,net,mm){
+  function grow(i,pl,from,to,T,season,initial,net,mm){
     if(pl.ripeAt||to<=pl.t0||!PP.econ.CROPS[pl.crop])return;
     const start=Math.max(from,pl.t0,pl.through||0);
     if(start>=to)return;
@@ -214,6 +215,8 @@
     pl.through=start+time;
     pl.bonus=(pl.ripeAt?1:before+curve.amount(time))*duration(pl)-(pl.through-pl.t0);
     pl.hydrated=(pl.hydrated||0)+curve.speed*time*curve.effect(time);
+    // 这茬熟了以后，新增的堆肥和学到的种植技艺留给下一茬。
+    if(pl.ripeAt)pl.harvestK=yieldK(i,pl.crop,season)*(1+.5*pl.hydrated);
     pl.rainWater=(pl.rainWater||0)+Math.max(0,mm*time/DAY-Math.max(0,water+net*time/DAY-ROOT));
   }
   function plotState(i,pl){
@@ -226,7 +229,7 @@
     const curve=growthCurve(pl,T,season,bed.litres,liquid-evaporation(T)-rootUse);
     const k=clamp(before+curve.amount(elapsed));
     const left=k>=1?0:Math.max(1,Math.ceil(curve.until(1-before)-elapsed));
-    const y=yieldK(i,pl.crop,pl.ripeSeason||season)*(1+.5*(pl.hydrated||0));
+    const y=pl.harvestK??yieldK(i,pl.crop,pl.ripeSeason||season)*(1+.5*(pl.hydrated||0));
     return {...bed,k,crop:pl.crop,stage:k>=1?3:k>.55?2:k>.15?1:0,
       left,growthRate,yieldK:y,rainWater:pl.rainWater||0,
       water:pl.water||0,canWater:k<1&&(pl.water||0)<3&&bed.litres<ROOT-.01};
@@ -247,7 +250,7 @@
       const pl=e.farm[i], root=pl ? rootUse : 0;
       const net=mm-evap-root,available=water[i]+mm*dt;
       const losses=Math.min(available,(evap+root)*dt);
-      if(pl&&slice)grow(pl,slice.from,slice.to,T,slice.season,water[i],net,mm);
+      if(pl&&slice)grow(i,pl,slice.from,slice.to,T,slice.season,water[i],net,mm);
       ledger.natural+=mm*dt;
       ledger.evaporation+=losses*evap/(evap+root);
       ledger.uptake+=losses*root/(evap+root);
@@ -348,7 +351,7 @@
     return takeWater(L);
   }
   function takeWater(L) { const s = st(); if (!Number.isFinite(L)||L<=0||s.water < L) return false; s.water -= L; return true; }
-  function compost() { const s = st(); for (let i = 0; i < 6; i++) s.soil[i] = Math.min(1.15, soil(i) + 0.35); note('翻好堆肥，给每块菜地补了些黑土'); }
+  function compost() { PP.worldTime?.flush?.(); const s = st(); for (let i = 0; i < 6; i++) s.soil[i] = Math.min(1.15, soil(i) + 0.35); note('翻好堆肥，给每块菜地补了些黑土'); }
   function prune() { const eco = PP.ECO && PP.ECO.st(), G2 = (eco && eco.grove) || [], big = G2.filter((g) => g.on && g.age > 6); if (!big.length) return 0; const g = big[Math.floor(Math.random() * big.length)]; g.age = Math.max(4, g.age - 0.4); const n = Math.round(4 + big.length * 0.6); const f = E().fort; if (f) f.fuel = Math.min(100, f.fuel + n); return n; }
 
   function selfRate(){

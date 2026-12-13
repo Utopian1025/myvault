@@ -23,7 +23,10 @@ async function boot(raw=null,now=START){
   const ctx=vm.createContext({fetch,window:{PP:P,addEventListener(){}},Date:Clock,performance:{now:()=>now},
     localStorage:{getItem:()=>raw,setItem:(_,text)=>{raw=text;}},setTimeout(){},clearTimeout(){},setInterval(){},
     console:{...console,error(e){throw e;}}});
-  vm.runInContext('Math.random=()=>0.375',ctx);
+  let chance=.375;
+  ctx.random=()=>chance;
+  vm.runInContext('Math.random=random',ctx);
+  const odds=value=>{chance=value;P.U.rand=(lo,hi)=>lo+(hi-lo)*chance;};
   for(const script of files)script.runInContext(ctx);
   assert.equal(await P.save.load(),!!raw);
   if(!raw)G.save.pets=[{id:'cat1',name:'豆苗',species:'cat',
@@ -44,7 +47,7 @@ async function boot(raw=null,now=START){
     return {days:round(s.days),growth:round(s.gd),wet:round(s.wet),tank:round(V.st().water),soil:round(V.soil(0)),
       plotWet:p.wet,plotK:round(p.k),plotStage:p.stage,peachK:round(R.state(peach).k),worm:round(s.pop.worm)};
   };
-  return {P,G,save,X,V,C,R,L,plot,peach,hive,use,at,copy,online,settle,sample,reply};
+  return {P,G,save,X,V,C,R,L,plot,peach,hive,use,at,copy,online,settle,sample,reply,odds};
 }
 async function fixture(){
   const w=await boot(),{G,V,X,C,plot,peach,use}=w;
@@ -273,6 +276,50 @@ async function report(){
   checks['taking one fish affects the same population']=idle.X.fishPop('crucian')===fish-1;
   idle.online(2*DAY,6*HOUR);
   checks['fish stock recovers without visiting pond']=idle.X.fishPop('crucian')>fish-1;
+  // 同一茬播下后，故意把两个读档环境的随机数调到相反两端。
+  const planted=await boot(weather('clear'));
+  planted.odds(.9);
+  assert(planted.use('garden',planted.R.byPk('garden',7111),'sow','s_carrot'));
+  const growing=planted.copy();
+  async function takeCarrot(raw,value){
+    const a=await boot(raw,START+DAY);
+    a.odds(value);a.settle();
+    const carrot=a.R.byPk('garden',7111),n=a.C.count('carrot'),seed=a.C.count('s_carrot');
+    assert(a.use('garden',carrot,'pick'));
+    const repeat=a.use('garden',carrot,'pick');
+    a.at(START);a.P.worldTime.flush();
+    const after=await boot(a.copy(),START+DAY);
+    after.settle();
+    return {amount:after.C.count('carrot')-n,seeds:after.C.count('s_carrot')-seed,repeat,
+      afterReload:after.use('garden',after.R.byPk('garden',7111),'pick')};
+  }
+  const low=await takeCarrot(growing,.01),high=await takeCarrot(growing,.99);
+  checks['same sowing keeps potential and seeds across reloads']=equal(low,high)&&low.amount===3&&low.seeds===0;
+  checks['harvested plot stays empty across rewind and reload']=!low.repeat&&!low.afterReload;
+  const seeded=await boot(weather('clear'));
+  seeded.odds(.1);
+  assert(seeded.use('garden',seeded.R.byPk('garden',7111),'sow','s_carrot'));
+  const other=seeded.copy(),seedLow=await takeCarrot(other,.01),seedHigh=await takeCarrot(other,.99);
+  checks['different sowings can mature into different yields']=equal(seedLow,seedHigh)&&
+    seedLow.amount===2&&seedLow.seeds===1&&!seedLow.repeat&&!seedLow.afterReload;
+  const legacy=JSON.parse(growing);
+  legacy.econ.farm[1]={crop:'carrot',t0:START,water:0};
+  const oldLow=await takeCarrot(JSON.stringify(legacy),.01),oldHigh=await takeCarrot(JSON.stringify(legacy),.99);
+  checks['old sowing cannot reroll on reload']=equal(oldLow,oldHigh)&&!oldLow.repeat&&!oldLow.afterReload;
+  const orchard=await boot(weather('clear'));
+  orchard.at(START+4*HOUR);
+  orchard.V.learn('grafting'); // 学会之前，旧时段内的桃已经成熟。
+  const initial=orchard.C.count('peach');
+  assert(orchard.use('orchard',orchard.peach,'fruit'));
+  const oldPeaches=orchard.C.count('peach')-initial;
+  orchard.online(4*HOUR);
+  assert(orchard.use('orchard',orchard.peach,'fruit'));
+  const newPeaches=orchard.C.count('peach')-initial-oldPeaches;
+  checks['grafting applies to next fruit set']=oldPeaches===2&&newPeaches===3;
+  const oldGrade=orchard.C.plotInfo(0).yieldK;
+  orchard.V.compost();orchard.V.learn('almanac');
+  checks['ripe grade ignores later compost and learning']=orchard.V.soil(0)>1&&orchard.C.plotInfo(0).yieldK===oldGrade;
+  const harvestLock={low,high,seedLow,seedHigh,oldLow,oldHigh,oldPeaches,newPeaches,oldGrade,newGrade:orchard.C.plotInfo(0).yieldK};
   const performanceRuns=[];
   if(process.argv.includes('--long')){
     // 曾有一次浮点误差令第 560 天的地物提前过期，连带改变多年后的随机事件。
@@ -290,7 +337,7 @@ async function report(){
         Number.isFinite(state.gd)&&budget.error<1e-4;
     }
   }
-  const further={recovery,water,snowBefore,snowAfter,fuel,sky,yearEnd,performanceRuns};
+  const further={harvestLock,recovery,water,snowBefore,snowAfter,fuel,sky,yearEnd,performanceRuns};
   return {hourly,daily,harvest,actionOrder,irrigation,greenhouse,lateWater,season,summerStart,rollback,further,checks};
 }
 report().then(result=>{

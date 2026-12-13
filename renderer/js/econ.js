@@ -467,13 +467,25 @@
     else PP.ECO?.advance?.(Date.now(),true);
   }
   const plot=i=>Number.isInteger(i)&&i>=0&&i<6;
+  // 每一茬只在播种时决定基础产量与留种机会。土壤、水分和季节随后影响实际收成。
+  const easySeed=new Set(['sunflower','corn','pumpkin','melon','tomato','berry','tulip','potato','pea','wheat','rice','pepper','eggplant']);
+  function planting(i,pl){
+    if(Number.isFinite(pl.potential)&&typeof pl.keepsSeed==='boolean')return pl;
+    // 旧档没有保存这两次抽样。用原来的地块、品种和播种时刻给出可复现的结果。
+    let h=2166136261;
+    for(const ch of i+'/'+pl.crop+'/'+pl.t0)h=Math.imul(h^ch.charCodeAt(0),16777619);
+    h^=h>>>16;
+    const [lo,hi]=CROPS[pl.crop].n;
+    return {potential:lo+(hi-lo)*(h>>>1)/2147483648,keepsSeed:easySeed.has(pl.crop)||!!(h&1)};
+  }
   function plant(i,seedId){
     syncFields();
     const e=E(),it=known(seedId)&&ITEMS[seedId];
     if(!plot(i)||!it||it.kind!=='seed'||!own(CROPS,it.crop)||e.farm[i]||!give(seedId,-1))return false;
     const duration=Math.round(CROPS[it.crop].min*MIN*(PP.cropSpeed?.(it.crop)||1));
     const t0=Math.max(Date.now(),e.eco?.last||0);
-    e.farm[i]={crop:it.crop,t0,water:0,duration,through:t0,bonus:0};
+    e.farm[i]={crop:it.crop,t0,water:0,duration,through:t0,bonus:0,
+      potential:U.rand(...CROPS[it.crop].n),keepsSeed:easySeed.has(it.crop)||Math.random()<.5};
     PP.LIFE?.seen(it.crop,0);
     act('plant',seedId);save();return true;
   }
@@ -489,14 +501,14 @@
     syncFields();
     const e=E(),inf=plotInfo(i);
     if(!inf||inf.stage<3)return false;
-    const c=CROPS[inf.crop],n=Math.max(1,Math.round(U.rand(c.n[0],c.n[1])*(inf.yieldK??PP.CIV?.yieldK(i,inf.crop)??1)));
+    const c=CROPS[inf.crop],{potential,keepsSeed}=planting(i,e.farm[i]);
+    const n=Math.max(1,Math.round(potential*(inf.yieldK??PP.CIV?.yieldK(i,inf.crop)??1)));
     if(!fits(c.item,n))return false;
     e.farm[i]=null;give(c.item,n);
     PP.CIV?.onHarvest(i,inf.crop,n);
     // 成熟果实、谷物与鳞茎容易留种。根菜留一株抽薹才有下一季的种子。
     const seed=PP.LIFE?.PL[inf.crop]?.seed;
-    const easy=['sunflower','corn','pumpkin','melon','tomato','berry','tulip','potato','pea','wheat','rice','pepper','eggplant'].includes(inf.crop);
-    const saved=seed && (easy||Math.random()<.5) && give(seed,1);
+    const saved=seed && keepsSeed && give(seed,1);
     PP.LIFE?.harvested(inf.crop,1);
     act('harvest',c.item);
     toast('收获 '+ITEMS[c.item].name+' × '+n+(saved?' · 留下 '+ITEMS[seed].name+' × 1':''),'gift');
