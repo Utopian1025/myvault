@@ -258,7 +258,8 @@
   fx('kitchen', 142, lp('kitchen', 1.9, 1.5), 'drink', '水槽：喝口水', 'water', [lb('kitchen', 3.012, 2.144, .331, .698)]);
   fx('dining', 143, lp('dining', -2.8, 0), 'dine', '餐桌：吃一份做好的菜', 'cook', [lb('dining', -0.4, 0, 1.3, 2.4)]);
   fx('library', 145, lp('library', 2.2, 0), 'dex', '书架：翻图鉴（植物、特产、钓鱼）', 'use', [lb('library', 3.93, .475, .61, 1.994)]);
-  fx('library', 146, lp('library', 0.6, 2.0), 'read', '阅读椅：坐着看书', 'rest', [lb('library', 1.0, 3.2, 0.9, 0.9)], { spot: (([u, v]) => ({ u, v, dz: 1.913 }))(lp('library', .9, 3.2)) });
+  // 从扶手左前方靠近，避开地球仪底座。起跳和下椅使用同一块通行网格。
+  fx('library', 146, lp('library', -.83, 2.03), 'read', '阅读椅：坐着看书', 'rest', [lb('library', 1.0, 3.2, 0.9, 0.9)], { spot: (([u, v]) => ({ u, v, dz: 1.913 }))(lp('library', .9, 3.2)) });
   fx('bath', 144, lp('bath', -.63, 0), 'bath', '浴缸：洗个泡泡澡（水是树冠里接的雨水）', 'use', [sq(lp('bath',2.33,0),1.93),sq(lp('bath',4.336,0),.16)]);
   fx('workshop', 147, lp('workshop', 2.8, 0), 'craft', '工作台：用材料做东西', 'use', [lb('workshop', 4.5, -0.45, 0.8, 2.15)]);
   fx('store', 148, lp('store', 2.6, 0.4), 'store', '储物柜：看看背包里的东西', 'use', [lb('store', 4.3, 0.4, 0.6, 1.1)]);
