@@ -51,6 +51,7 @@
     const s = edit();
     s.topic = topic;
     if (pick != null) (s.picks ||= {})[topic] = pick;
+    else if(topic==='home' && s.picks)delete s.picks.home;
     PP.save.soon();
     return true;
   }
@@ -143,16 +144,21 @@
     return {jobs,parts,missing,cash:count('fish'),cost:missing.reduce((a,x)=>a+x.n*(x.price||0),0)};
   }
 
-  // 旅行灯只留一小段字。制成后继续在同一座城消费，或旧照片离开影集，都不会盖掉灯里的故事。
+  // 灯的制作者和亲历者可以是不同的伙伴。题字只存事件的副本，不存角色、照片内容或当前房间。
   function inscription(card){
-    return {at:card.at,photo:card.key,text:card.caption || '和'+card.name+'分享了'+card.food.map(item).join('、')};
+    return {at:card.at,place:card.place,kind:'picnic',pet:card.pet,id:card.food[0],photo:card.key,
+      text:card.caption || '和'+card.name+'分享了'+card.food.map(item).join('、')};
+  }
+  function snapshot(place,entry){
+    const card=entry.photo!=null && picture(entry.photo);
+    if(card && card.place===place && (!entry.pet || card.pet===entry.pet))return inscription(card);
+    // 旧题字没有明确来源时保留文字，不把后来经过这里的伙伴记作亲历者。
+    return {...entry,place};
   }
   function moment(place){
     if(!has(place))return null;
     const local=read().atlas[place];
-    if(local.kept)return local.kept;
-    const stamp=local.stamp,card=stamp.photo && picture(stamp.photo);
-    return card?inscription(card):{at:stamp.at,text:stamp.text};
+    return snapshot(place,local.kept||local.stamp);
   }
   function memory(place){
     const kept=moment(place);
@@ -162,10 +168,58 @@
   }
   function remember(place,photo){
     if(!has(place))return false;
-    const local=edit().atlas[place],card=photo!=null && picture(photo);
+    const local=read().atlas[place],card=photo!=null && picture(photo);
     if(photo!=null && (!card || card.place!==place))return false;
-    if(card)local.kept=inscription(card);
-    else {delete local.kept;local.kept=moment(place);}
+    local.kept=card?inscription(card):snapshot(place,local.stamp);
+    PP.save.soon();
+    return true;
+  }
+
+  // 近况会翻页，伙伴自己去过哪里跟伙伴一起存。每只动物、每门当地手艺单独记，
+  // 日常劳作和采购则留同类最近一次。换人、切换桌面和回家制作不会转移这些经历。
+  const journeyKey=e=>[e.place,e.kind,e.kind==='observe'?e.pk:e.kind==='landmark'?e.id:e.verb].join('/');
+  const newest=(a,b)=>b.at-a.at;
+  function rememberJourney(p,entry){
+    const list=Array.isArray(p.d.journeys)?p.d.journeys:[];
+    const key=journeyKey(entry),at=list.findIndex(r=>journeyKey(r)===key);
+    if(at>=0){
+      if(list[at].at>entry.at)return; // 离线信件按实际归期插入，不顶掉更新的经历
+      list.splice(at,1);
+    }
+    list.unshift(snapshot(entry.place,entry));
+    list.sort(newest);
+    if(list.length>96)list.length=96;
+    p.d.journeys=list;
+  }
+  function memories(p){
+    const actor=typeof p==='string'?mine().find(q=>q.d.id===p):p;
+    const id=actor?.d?.id;
+    if(!id || actor.d.wild || !G.all?.includes(actor))return [];
+    const s=read(),list=Array.isArray(actor.d.journeys)?actor.d.journeys.slice():[];
+    // 已留在灯上或影集里的照片，即使不再是当地最近一餐，也能由原来的伙伴再翻开。
+    for(const place of sites()){
+      const local=s.atlas?.[place];
+      if(local?.kept)list.push(snapshot(place,local.kept));
+      if(local?.stamp)list.push(snapshot(place,local.stamp));
+    }
+    for(const card of s.photos||[])if(card.pet===id && placeOK(card.place))list.push(inscription(card));
+    const seen=new Set(),out=[];
+    for(const e of list.sort(newest)){
+      if(e.pet!==id || !placeOK(e.place) || !e.kind || e.desktop)continue;
+      const key=e.photo!=null?'photo/'+e.photo:journeyKey(e);
+      if(seen.has(key))continue;
+      seen.add(key);
+      out.push(snapshot(e.place,e));
+    }
+    return out;
+  }
+  // 手记翻开后可能又有新经历。点击时按原事件身份复查，题字始终由当前存档提供。
+  const eventKeys=['pet','place','kind','at','id','pk','photo','verb'];
+  function rememberEvent(event){
+    if(!event || typeof event.pet!=='string' || !has(event.place))return false;
+    const found=memories(event.pet).find(row=>eventKeys.every(k=>row[k]===event[k]));
+    if(!found)return false;
+    read().atlas[found.place].kept=found;
     PP.save.soon();
     return true;
   }
@@ -182,13 +236,14 @@
     buy:'买回', take:'接过一箱', drop:'送到柜台', order:'帮辛姨捎了', stamp:'学会了制作',
     boxes:'归还周转箱', grounds:'送去堆肥', sponsor:'和街坊一起建好'
   };
-  const kinds = new Set(['visit','landmark','work','plant','harvest','water','egg','honey','fish',
+  const kinds = new Set(['visit','observe','landmark','work','plant','harvest','water','egg','honey','fish',
     'adopt','feed','gift','pat','cook','trip','recall','return','focus','build','place','use','picnic','metro']);
   const fieldOf = {plant:'garden',water:'garden',harvest:'garden',egg:'pasture',honey:'orchard'};
   function describe(kind,d,p,place) {
     const id=d.id, thing=item(id), who=p ? picName(p) : '伙伴', where=name(place);
     switch(kind) {
       case 'visit': return place==='castle' ? '穿过门，回到了家' : '抵达'+where;
+      case 'observe': return '在'+where+'遇见了'+(PP.SPECIES?.[id]?.name||'小动物');
       case 'landmark': {
         const topic=PP.CIV?.KNOW[d.id];
         return topic ? '在'+where+'看了看「'+topic.name+'」的门道' : '在'+where+'的地标旁停了停';
@@ -204,7 +259,7 @@
       case 'cook': return '厨房飘出'+(thing||item('d_'+id)||'饭菜')+'的香味';
       case 'fish': {
         const f=PP.FISHDEX?.BY?.[id] || d;
-        return '钓起'+(f.name||'一条鱼')+(d._size?' · '+d._size+' 厘米':'')+(f.release?'，放归水中':'');
+        return (d.desktop?'在桌面小景钓起':'钓起')+(f.name||'一条鱼')+(d._size?' · '+d._size+' 厘米':'')+(f.release?'，放归水中':'');
       }
       case 'adopt': return who+'有家了';
       case 'feed': return id==='water' ? '给'+who+'喝了水' : who+'吃了'+(thing||'一顿饭');
@@ -234,12 +289,18 @@
   function note(kind,d={}) {
     if (!G.save || !kinds.has(kind) || !d || (serving && kind==='feed')) return false;
     const p = typeof d.pet==='string' ? mine().find(q=>q.d.id===d.pet) :
-      d.pet?.d ? d.pet : main();
+      Object.hasOwn(d,'pet') ? d.pet?.d && d.pet : main();
     if (['pat','feed','gift','adopt'].includes(kind) && (!p || p.d.wild || d.auto)) return false;
     const dest=d.place || (kind==='trip' ? p?.d?.trip?.to : null) || fieldOf[kind] ||
       (kind==='cook'?'castle':here());
-    const place=dest==='home'?'castle':dest;
+    const desktopCatch=kind==='fish' && !!d.desktop;
+    const place=desktopCatch?'desktop':dest==='home'?'castle':dest;
     if (!placeOK(place) && place!=='castle' && place!=='desktop') return false;
+    if(kind==='observe'){
+      if(!d.pet || !p || p!==main() || p.d.trip || p.d.hidden || p.held || !G.pets.includes(p) ||
+          !placeOK(d.place) || here()!==place || !Number.isSafeInteger(d.pk) ||
+          !PP.DEST.wildPositions(place).some(a=>a.pk===d.pk && a.species===d.id))return false;
+    }
     if(kind==='visit' && place!=='garden')planting=null;
     if (kind==='picnic' && (!spread || !spread.card || d.food!==spread.card.food || !d.food.length))return false;
     if (kind==='fish' && !Object.hasOwn(PP.FISHDEX.BY,d.id))return false;
@@ -267,8 +328,11 @@
     if (kind==='return' && d.key && p) (s.returned ||= {})[p.d.id]=d.key;
     const entry={at:now,place,kind,text};
     if(kind==='picnic')entry.photo=spread.card.key;
+    if(kind==='observe')entry.pk=d.pk;
+    if(desktopCatch){entry.desktop=true;entry.scene=dest;}
+    if(typeof d.verb==='string' && (kind==='work'||kind==='metro'))entry.verb=d.verb;
     if(typeof d.id==='string')entry.id=d.id;
-    if(p && !p.d.wild)entry.pet=p.d.id;
+    if(p && !p.d.wild && G.all?.includes(p))entry.pet=p.d.id;
     if (placeOK(place)) {
       const site=(s.atlas ||= {})[place] ||= {};
       if (kind==='visit') site.visit=now;
@@ -278,12 +342,20 @@
         site.build=entry;
         if(!site.kept && site.stamp)site.kept=moment(place);
       }
-      const inspires=['landmark','plant','harvest','water','egg','honey','work','return','metro','picnic'].includes(kind) ||
+      const inspires=['observe','landmark','plant','harvest','water','egg','honey','work','return','metro','picnic'].includes(kind) ||
         kind==='fish' && d.eff!=='junk';
-      if(inspires&&(!site.stamp||site.stamp.at<=now))site.stamp=entry;
+      if(inspires){
+        if(!site.stamp||site.stamp.at<=now)site.stamp=entry;
+        if(entry.pet)rememberJourney(p,entry);
+      }
     }
     // 连着浇几畦地、摸伙伴、重复看地标，不挤掉更有纪念意义的事情。
     const rows=s.rows ||= [];
+    if(kind==='observe'){
+      const old=rows.findIndex(r=>r.kind===kind && r.place===place && r.pet===entry.pet &&
+        r.pk===entry.pk && r.id===entry.id && r.at<=now && now-r.at<60000);
+      if(old>=0)rows.splice(old,1);
+    }
     const prev=rows[0],photo=entry.photo ? rows.findIndex(x=>x.photo===entry.photo) : -1;
     if (photo>=0)rows[photo]=entry;
     else if (['visit','landmark','pat','water'].includes(kind) && prev?.kind===kind &&
@@ -488,6 +560,8 @@
     if(title)card.caption=title;else delete card.caption;
     const local=read().atlas?.[card.place];
     if(local?.kept?.photo===key)local.kept=inscription(card);
+    const own=mine().find(p=>p.d.id===card.pet)?.d.journeys?.find(x=>x.photo===key);
+    if(own)own.text=inscription(card).text;
     PP.save.soon();return {ok:true};
   }
   function favorite(key,value) {
@@ -552,7 +626,7 @@
     return {ok:true,card,reply,matched,pair,perfect};
   }
   PP.journal = { read,econ,sites,placeOK,here,name,item,room,count,mine,main,activePet,picName,details,has,places,
-    hints,choose,water,note,memory,remember,hasProject,addProject,removeProject,shopping,listForShop,planSeed,seedAt,
+    hints,choose,water,note,memory,remember,memories,moment,rememberEvent,hasProject,addProject,removeProject,shopping,listForShop,planSeed,seedAt,
     picnic: { basket,canEat,pack,unpack,replay,repack,cancelReplay,flavor,tastes,appetite,
       ready:picnicReady,start,current,stop,eat,favorite,retake,caption,imageData } };
 })();

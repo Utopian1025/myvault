@@ -120,6 +120,11 @@ async function play(page){
   });
   const report={waters:[],homes:[],stress:[],edge:[],doors:[],touches:[]};
   const status=()=>evaluate(()=>qDesk.status());
+  // 地图生物群系和桌面背景可以同名。桌面实钓应发图鉴与鱼获，不能改写三维旅行经历。
+  const diary=()=>evaluate(()=>{
+    const j=PP.journal,p=PP.mainPet();
+    return {row:j.read().rows?.[0],places:j.read().atlas||{},memories:j.memories(p)};
+  });
   const draw=()=>evaluate(()=>PP.debug.render());
   const tick=(n=1)=>evaluate(n=>qDesk.tick(n),n);
   const place=async id=>{await page.mouse.move(32,32);return evaluate(id=>qDesk.place(id),id);};
@@ -194,7 +199,7 @@ async function play(page){
       if(!await evaluate(id=>PP.ANGLING.kindOf(id),id))continue;
       console.error('实点水面',id);
       await place(id);
-      const before=await status(),point=await click('water');
+      const old=await diary(),before=await status(),point=await click('water');
       if(!(await status()).pick)throw Error('没有打开选饵 '+JSON.stringify(await status()));
       if(['forest','snow'].includes(id))await photo(id+'-pick',true);
       const bait=id==='snow'?'':'worm';
@@ -216,7 +221,11 @@ async function play(page){
       assert.equal(entry.site,id);
       assert.equal(entry.water,end.kind);
       assert(entry.waters[end.kind]>=1);
-      const r={id,point,bait,frames,track,shore:end.shore,kind:end.kind,stages,fish:bit.fish,count:entry.n,dex:after.dex,left:after.bait};
+      const {row,places,memories}=await diary();
+      assert.equal(row.kind,'fish');assert.equal(row.id,bit.fish);assert.equal(row.pet,bit.id);
+      assert.equal(row.place,'desktop');assert.equal(row.scene,id);assert.equal(row.desktop,true);
+      assert.match(row.text,/桌面小景/);assert.deepEqual(places,old.places);assert.deepEqual(memories,old.memories);
+      const r={id,point,bait,frames,track,shore:end.shore,kind:end.kind,stages,fish:bit.fish,count:entry.n,dex:after.dex,left:after.bait,record:row};
       console.error(JSON.stringify({...r,track:track.length}));
       report.waters.push(r);
     }
