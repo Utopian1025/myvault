@@ -1,5 +1,5 @@
 // 归家陈列 · 只把实地收回的原件放进家具册。家具记录只保存代号、坐标和漆色。
-(function(){
+(function loadExhibit(){
   'use strict';
   const P=window.PP,D=P.FURN,A=P.ARCHIVE,F=P.FORT,M=P.g3.MAT;
   const titles=['深海胡桃','月白银箔','茜色铜漆','麦芽橡木'];
@@ -96,8 +96,9 @@
   D.CATS.push(['archive','古城藏品']);
   for(const r of F.RELICS){
     const id=stamp(r.id);
-    D.D[id]={id,lv:[0],name:A.notes[r.id][0],cat:'archive',exhibit:r.id,act:'查看藏品和来历',use:'exhibit',
+    D.D[id]={id,lv:[0],name:A?.notes?.[r.id]?.[0]||r.id,cat:'archive',exhibit:r.id,act:'查看藏品和来历',use:'exhibit',
       w:1.69,d:1.69,build:(t,opts,it)=>build(new D.TM(t.m,t.u,t.v,t.r,t.z,t.s*.8),r,it)};
   }
   P.EXHIBIT={catalog,stamp,room,number,title,modelHeight,paints:titles.length};
+  (window.PP.geometryModules ||= {}).exhibit=loadExhibit;
 })();

@@ -1,6 +1,6 @@
 // 古树水城。草地与天井下方是沉入内湖的古城，岛壳、根系与结晶从云间可以看见。
 // 地面与水下共用池口和古树中心。地上的树屋、温室设备和随时间变化的水族由 fort.js 负责。
-(function () {
+(function loadFortCity(){
   const PP = (window.PP = window.PP || {});
   const g3 = PP.g3, M = g3.MAT;
   const H = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -3552,4 +3552,5 @@
     temples(m); rotunda(m, o); floatStone(m, o); basin(m, o); drownedTree(m); houses(m); cathedral(m); townHall(m); market(m); keep(m); clockTower(m); observatory(m); greenDoor(m); bridge(m); cityWall(m); lamps(m); cityNature(m, o); outflow(m, o); water(m, o, opt.pkFish);
   }
   PP.CITY = { ARCHIVE, QUAY_LAMPS, quayGlass, quayFixtures, hitsTreasure, relicBody, specimen, gateBridge, SHORE_PATH, FROG_PADS, drawFrogPad, drawSpray, drawRelic, relicSites, lights, STREETS, HOMES, HOUSES, HABITATS, ROTUNDA, GT, CEIL, POND, inPond, TEMPLES, build, CEN, WL, FLOOR, RB, RI, rimR, basR, inBasin, polar, LM: LM2, lm, UP, groundZ, CRACK, STONE, TRUNK_R, streetAt, rootLine };
+  (window.PP.geometryModules ||= {}).fort_city=loadFortCity;
 })();

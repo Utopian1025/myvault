@@ -1,6 +1,6 @@
 // 咖啡角。默认茶水间和可移动的餐厅家具使用同一台机器与承杯台。
 // 平面按城堡的家具比例，立面以柜脚为零点。转向由房间和家具的朝向叠加。
-(function(){
+(function loadCoffee3d(){
   'use strict';
   const PP=window.PP,M=PP.g3.MAT,TAU=Math.PI*2;
   const jade='#215e59', trim='#124445',patina='#60978a',wood='#6e3d2a',nut='#4d2c25';
@@ -172,4 +172,5 @@
     cabinet();machine();tea();
   }
   PP.COFFEE3D={station,point,head,tray,wand,standing,build};
+  (window.PP.geometryModules ||= {}).coffee3d=loadCoffee3d;
 })();

@@ -1,5 +1,5 @@
 // 旅行手作。材料只在制成时消耗。放下、搬动、换釉和收起都操作同一件实物。
-(function(){
+(function loadSouvenir(){
   'use strict';
   const P=window.PP,F=P.FORT,D=P.FURN, E=()=>P.econ.E();
   const models=[
@@ -215,4 +215,5 @@
     return P.ATELIER.card('castle_'+place,w,h,{...palette(piece(place)),yaw:2.93});
   }
   P.SOUVENIR={materials:place=>{const v=byPlace(place);return v&&{...v.materials};},catalog,make,apply,toggle,open,use,bulbs,thumbnail};
+  (window.PP.geometryModules ||= {}).souvenir=loadSouvenir;
 })();

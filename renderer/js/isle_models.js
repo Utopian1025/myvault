@@ -3,7 +3,7 @@
 // 外挂楼梯、抬高的树台（底下吊着地窖舱）、下沉的石头露台（篝火、热气球）、挑出去的鱼塘台、高低不一的菜箱……
 // 植物和建筑长在一起：爬藤、垂下来的藤蔓、屋顶的苔藓、树篱代替栏杆。
 // 室内（room / green）的门、窗的位置和个数、长宽比例，都和外面看到的一样（同一份 SPEC）。
-(function () {
+(function loadIsleModels(){
   const PP = (window.PP = window.PP || {});
   const g3 = PP.g3, Mesh = g3.Mesh, M = g3.MAT;
   const H = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -739,4 +739,5 @@
     return m;
   }
   PP.isleModels = { K, deck, room, green, dyn, parts: { warp, hut, dome, stack, wheel, truss, fin, hull, crenel, pipeOut, crop, lifePlant, deco, lamp, shade, HW, bush, hedge } };
+  (window.PP.geometryModules ||= {}).isle_models=loadIsleModels;
 })();
