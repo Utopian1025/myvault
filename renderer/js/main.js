@@ -50,7 +50,7 @@
     safe(() => PP.wild.populate(), 'wild');
     safe(() => PP.eco && PP.eco.init(), 'eco.init');
     PP.syncPets();
-    if(s.settings.mode==='mini'&&s.settings.isle)PP.PET3DM?.warm?.(PP.mainPet?.(),s.settings.dest||null);
+    if(s.settings.mode==='mini'&&s.settings.isle&&!s.settings.taskbar)PP.PET3DM?.warm?.(PP.mainPet?.(),s.settings.dest||null);
     PP.ui.init();
     PP.modes.init();
     safe(() => PP.update && PP.update.init(), 'update.init');
@@ -58,7 +58,11 @@
     let away = 0; safe(() => { away = PP.save.catchUp(); }, 'catchUp');
     PP.started = true;
     // 打开时：极简模式下主角从小门里走出来；场景里大家本来就在各自的地方过日子
-    if (s.settings.mode === 'mini') G.pets.forEach((p, i) => PP.petEmerge(p, p.x, 300 + i * 650));
+    if (s.settings.mode === 'mini') {
+      // 存档就在浮岛时先恢复岛内站位，不让主角先在桌面走一次门，再由定时检查打断。
+      safe(()=>PP.isle?.sync(),'isle.resume');
+      if(!G.isle)G.pets.forEach((p,i)=>PP.petEmerge(p,p.x,300+i*650));
+    }
     else PP.eco && PP.eco.onView(PP.scene.view());
     const emergeT = 300 + G.pets.length * 650 + 2600;
     // 第一次玩：场景稍微放大一点（原来缩在右下角很小），再给一张引导卡片
@@ -78,7 +82,11 @@
     setInterval(() => { try { guard(); } catch (e) { oops(e, 'guard'); } }, 1000);
     if (api && api.onRescue) api.onRescue((force) => { try { rescue(force); } catch (e) { oops(e, 'rescue'); } });
     // 给已就绪的伙伴网格一次回填机会，加载慢或不支持 Worker 仍然直接进世界。
-    if(G.isle&&PP.PET3DM?.warm)await new Promise(resolve=>setTimeout(resolve,0));
+    if(G.isle){
+      // 静态世界和动物姿态中间交还一次事件循环，让在建岛期间结束的线程能提交网格。
+      safe(()=>PP.isle?.primeView?.(),'isle.prime');
+      if(PP.PET3DM?.warm)await new Promise(resolve=>setTimeout(resolve,0));
+    }
     loop();
   }
 

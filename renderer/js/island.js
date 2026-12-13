@@ -2723,7 +2723,23 @@
     let k=0;
     const lift=U.clamp(1.4-.09*(ht-3),.95,1.5);
     const zAt=n=>aim+dz*n+lift*(n/Math.max(D,1));
+    // 活动门扇和门平面不进入静态体素。在后退和探肩两条射线上都检查。
+    const gate=F.GATEI&&portalFrame(destId());
+    const close=gate&&Math.hypot(gate.u-q.u,gate.v-q.v)<D+3;
+    const local=close?portalLocal(q,gate):null;
+    const open=close?(destId()?destOpen(performance.now()):homeOpen(performance.now())):0;
+    const ang=open*1.35,c=Math.cos(ang),s=Math.sin(ang);
+    const doorAt=(u,v,z)=>{
+      if(!close||z<gate.z-.45||z>gate.z+10.21)return false;
+      const x=Math.abs(-(u-gate.u)*gate.ny+(v-gate.v)*gate.nx);
+      const y=(u-gate.u)*gate.nx+(v-gate.v)*gate.ny;
+      if(x>1.64||y> .68||y< -1.65)return false;
+      if(y>-.314)return true;
+      const t=U.clamp((1.3-x)*c-y*s,0,1.3);
+      return (x-1.3+c*t)**2+(y+t*s)**2<.093;
+    };
     const valid=(u,v,z)=>{
+      if(doorAt(u,v,z)||(!destId()&&!fp.lift&&F.LIFT?.hits(u,v,z,.42)))return false;
       if(z<surfTop(u,v,z)+.75||z>Math.min(ceil,destId()?Infinity:ceilAt(u,v,lv))-.54)return false;
       if(wallAt(u,v,z)||wallAt(u-dv*.15,v+du*.15,z)||wallAt(u+dv*.15,v-du*.15,z))return false;
       return true;
@@ -2732,6 +2748,18 @@
       const next=Math.min(n,D),z=zAt(next);
       if(!valid(q.u+du*next,q.v+dv*next,z))break;
       k=next;
+    }
+    // 开门后在最后三步顺着行进方向过渡到眼睛位置，两侧共用相同的相机距离曲线。
+    if(local&&open>.08&&Math.abs(local.side)<2.28&&Math.abs(local.depth)<3.52&&Math.abs(q.z-gate.z)<3){
+      const t=liftEase(U.clamp((Math.abs(local.depth)-.29)/3.23,0,1));
+      const keep=Math.max(t,liftEase(U.clamp((Math.abs(local.side)-1.12)/1.16,0,1)));
+      const dist=Math.min(k,keep*D);
+      if(dist<minBack){
+        const y=liftEase(dist/minBack);
+        return {eye:[q.u+du*dist,q.v+dv*dist,head[2]+(zAt(dist)-head[2])*y],
+          yaw:fp.yaw,pitch:fp.pitch,fov:fpFov(),third:0};
+      }
+      k=dist;
     }
     if(k<minBack)return {eye:head,yaw:fp.yaw,pitch:fp.pitch,fov:fpFov(),third:0};
     // 高个主角的背会遮住互动点。镜头沿右肩缓慢探出，遇到细柱或门框就收回到中轴。
@@ -3230,7 +3258,7 @@
       case 'gate':
       case 'dgate': {
         const p=portalFrame(destId());
-        return far(p.u,p.v,REACH+1)||Math.abs(q.z-p.z)>8 ? '走到门前再推开' : '';
+        return far(p.u,p.v,REACH+1)||Math.abs(q.z-p.z)>8||portalLocal(q,p).depth>.2 ? '走到门前再推开' : '';
       }
       case 'globe':
       case 'lever': return far(...F.GATEI.globe,REACH+1)||Math.abs(q.z-F.GATEI.z)>8 ? '走到地球转盘旁再用' : '';
@@ -3914,12 +3942,13 @@
      地球就是门的转盘：拖着转、点一个地方，再推门就到了；也可以「随便去哪儿」。去了的地方是一整块 3D 的土地，
      脚下有一扇同款的门，推开就回浮岛。 */
   /* 门和转盘的状态：地球转到选中的地方正对着来人；拉杆拉下去地球飞快地乱转、停下就是去处；门板慢慢推开 */
-  const gs = { open: 0, openT: 0, opening: false, rot: 0, spinUntil: 0, leverT: 0, dOpenT: 0, dOpening: false, crossedAt: 0, last: null };
+  const gs = { open: 0, openT: 0, opening: false, rot: 0, spinUntil: 0, leverT: 0, dOpenT: 0, dOpening: false, last: null };
   const gSel = () => { const k = S().gateSel; return PP.DEST && PP.DEST.B[k] ? k : 'forest'; };
   const GATE_FRONT = 55 * Math.PI / 180; // 地球正面朝着吊桥那边（来人的方向）
+  function homeOpen(now){return gs.opening?U.clamp((now-gs.openT)/900,0,1):gs.openT?U.clamp(1-(now-gs.openT)/600,0,1):0;}
   function gateState(now) { const G2 = PP.GLOBE && PP.GLOBE.GEO, sel = gSel(), tgt = GATE_FRONT - ((G2 && G2[sel] ? G2[sel][1] : 0) * Math.PI / 180);
     if (now < gs.spinUntil) gs.rot += 0.35 * Math.min(1, (gs.spinUntil - now) / 800) + 0.02; else { const d = Math.atan2(Math.sin(tgt - gs.rot), Math.cos(tgt - gs.rot)); gs.rot += d * 0.08; }
-    const o = gs.opening ? Math.min(1, (now - gs.openT) / 900) : Math.max(0, 1 - (now - gs.openT) / 600); gs.open = o; const lv = Math.max(0, 1 - Math.abs((now - gs.leverT) / 350 - 1)); return { sel, rot: gs.rot, open: o, lever: lv }; }
+    const o=homeOpen(now); gs.open = o; const lv = Math.max(0, 1 - Math.abs((now - gs.leverT) / 350 - 1)); return { sel, rot: gs.rot, open: o, lever: lv }; }
   function destOpen(now) { return gs.dOpening ? Math.min(1, (now - gs.dOpenT) / 900) : 0; }
   // 地球打开分组手册。拉杆保留随机路线，手动选择后旧计时器不再抢回选择。
   function globeNext() { gatePop(); }
@@ -3938,7 +3967,7 @@
   const portalLocal = (q, p) => ({depth:(q.u-p.u)*p.nx+(q.v-p.v)*p.ny, side:-(q.u-p.u)*p.ny+(q.v-p.v)*p.nx});
   /* 穿过门平面才换场景；靠近门不再突然被吸走，按住前进会沿同一个方向走出另一扇门。 */
   function doorWalk() {
-    if (!fp || !F.GATEI || departure) return;
+    if (!fp || !F.GATEI || departure || document.querySelector?.('.routebook')) return;
     const id = destId(), p = portalFrame(id), at = portalLocal(fp.q,p), now = performance.now(), target = id ? null : gSel();
     if (Math.hypot(fp.q.u-p.u,fp.q.v-p.v) < 20) portalPrepare(target);
     const open = id ? gs.dOpening && now-gs.dOpenT>700 : gs.opening && now-gs.openT>700, previous = gs.last;
@@ -3946,7 +3975,16 @@
     if (!open && previous && previous.id===id && previous.depth<-.22 && at.depth>=-.22 && Math.abs(at.side)<1.15 && Math.abs(fp.q.z-p.z)<2.2) {
       fp.q.u -= p.nx*(at.depth+.24); fp.q.v -= p.ny*(at.depth+.24); gs.last.depth=-.24; fpSync(); return;
     }
-    if (!open || now-gs.crossedAt<300 || Math.abs(at.side)>.9 || Math.abs(fp.q.z-p.z)>2.2 || at.depth<0 || !previous || previous.id!==id || previous.depth>0) return;
+    // 只把由正面跨过门槛的一步算作穿越。交换后已把另一端的深度设为负值，
+    // 继续向前不会重复触发，而主动倒退可以立即原路折返。
+    if(!open||at.depth<0||!previous||previous.id!==id||previous.depth>0)return;
+    if(Math.abs(at.side)>.9||Math.abs(fp.q.z-p.z)>2.2){
+      if(Math.abs(at.side)<1.42&&Math.abs(fp.q.z-p.z)<9.31){
+        fp.q.u-=p.nx*(at.depth+.18);fp.q.v-=p.ny*(at.depth+.18);
+        gs.last.depth=-.18;fpSync();
+      }
+      return;
+    }
     const next = portalPrepare(target);
     if (!next.ready) { // 门后还在后台准备时，脚步留在门槛前，画面和转头照常。
       fp.q.u -= p.nx*(at.depth+.06); fp.q.v -= p.ny*(at.depth+.06); gs.last.depth=-.06; fpSync(); return;
@@ -4037,7 +4075,7 @@
     meshes.main = next?{key:next.key, cpu:next.cpu, gpu:next.gpu}:null; vox = next?.vox||null; voxB = null; voxSent = null;
     navC = next?.nav && next.nav.V===vox ? next.nav : null; navB = null; if(fp)fp.mapGoal=null;
     portalOther = previous; cells = {}; bndC = null;
-    gs.opening = !id && !!crossing; gs.dOpening = !!id && !!crossing; gs.openT = gs.dOpenT = now-1000; gs.open = gs.opening ? 1 : 0; gs.crossedAt = now; gs.last = null;
+    gs.opening = !id && !!crossing; gs.dOpening = !!id && !!crossing; gs.openT = gs.dOpenT = now-1000; gs.open = gs.opening ? 1 : 0; gs.last = null;
     const nm = id ? PP.DEST.N(id) : '浮岛';
     if(!fp && !id && from) {
       const g=F.GATEI;
@@ -4064,7 +4102,11 @@
       const frame=portalFrame(id); gs.last={id,depth:portalLocal(q,frame).depth}; fpSync(); }
     if(id==='metro')PP.METRO?.tick();
     PP.journal?.note('visit',{place:id||'castle',pet:fp?.p||mainP()});
-    PP.ui.toast(id==='metro'?'澄湾市 · 按 Tab 选店，走到柜台前按 E':id==='brook'?'溪湾钓场 · 按 Tab 选钓位，面向水面抛竿':id && PP.DEST.B[id].country ? nm+' · Tab 地图可选田园地点，南边的门回家' : id ? `推开门——${nm}到了。${PP.CIV && !PP.CIV.has(PP.DEST.B[id].know) ? '那边有当地人的地方，过去看看能学到本事。' : ''}脚下这扇门推开就回浮岛` : '推开门，回到浮岛了', 3.2);
+    // 实走过门时保持取景连续。手册的有目标行程由目的地栏显示下一步。
+    if(!crossing){
+      const arrival=id==='metro'?'澄湾市 · 按 Tab 选店':id==='brook'?'溪湾钓场 · 面向水面按 L':id?nm+' · Tab 查看地图':'回到浮岛';
+      PP.ui.toast(arrival,1.85);
+    }
     if (PP.ECO && id) PP.ECO.note(`推开传送门去了一趟${nm}`);
     try { if (PP.CIV && id) PP.CIV.st().seenAt = { id, t: Date.now() }; } catch (e) {}
     camChanged();
@@ -5833,5 +5875,6 @@
     if(bigMap){toggleMap();return true;}
     return false;
   }
-  PP.isle = { localLesson, dismissRoamPanel, aquaCollision, gatePop, travel, dest: () => destId(), questGo, journalGo, journalPose, voyageChange, fpDebug, fpStart, fpStop, fpRetarget, fpCanEat:()=>!!fp && !fp.swim&&!fp.air&&!fp.cup&&!fp.fish&&!fp.wood&&!fp.glide&&!fp.cafeManual&&!(fp.work&&performance.now()<fp.work.t0+fp.work.dur)&&['fp','fed'].includes(fp.p.action), fpOn: () => !!fp, looking: lookOn, fpState: () => fp, camChanged, setFocus, focus: () => focus, neighbours, cookAnim, furnEdit, furnAdd, furnEditing: () => fedit, resetCam, props, doorX, floorY, sync, layout, groundY, zone, renderBack, renderFront, hot, click, down, cmd, dirty, inside: insideV, setInside, setCut, cut: () => cut, rect: () => L, scale: () => (L ? L.u : zoomOf()) * 0.34 * F.FS, zoom: () => (L ? L.u : zoomOf()), setSize, setZoom, resetPos, setMirror, mirror: mir, SIZES, Z0, safeB, SLOT_NAME, seedPicker, pressing: () => !!press, uvOf, walking: (p) => !!p.iw, step, gotoX, cells: cellList, areas: { fort: AREA }, free: (u, v, lv) => free(area(), u, v, lv), fort, power };
+  PP.isle = {
+    primeView(){if(G.isle&&!fp&&glOK&&g3.ok())scene();}, localLesson, dismissRoamPanel, aquaCollision, gatePop, travel, dest: () => destId(), questGo, journalGo, journalPose, voyageChange, fpDebug, fpStart, fpStop, fpRetarget, fpCanEat:()=>!!fp && !fp.swim&&!fp.air&&!fp.cup&&!fp.fish&&!fp.wood&&!fp.glide&&!fp.cafeManual&&!(fp.work&&performance.now()<fp.work.t0+fp.work.dur)&&['fp','fed'].includes(fp.p.action), fpOn: () => !!fp, looking: lookOn, fpState: () => fp, camChanged, setFocus, focus: () => focus, neighbours, cookAnim, furnEdit, furnAdd, furnEditing: () => fedit, resetCam, props, doorX, floorY, sync, layout, groundY, zone, renderBack, renderFront, hot, click, down, cmd, dirty, inside: insideV, setInside, setCut, cut: () => cut, rect: () => L, scale: () => (L ? L.u : zoomOf()) * 0.34 * F.FS, zoom: () => (L ? L.u : zoomOf()), setSize, setZoom, resetPos, setMirror, mirror: mir, SIZES, Z0, safeB, SLOT_NAME, seedPicker, pressing: () => !!press, uvOf, walking: (p) => !!p.iw, step, gotoX, cells: cellList, areas: { fort: AREA }, free: (u, v, lv) => free(area(), u, v, lv), fort, power };
 })();
