@@ -181,5 +181,51 @@ now+=90*86400000;M.tick();invariant(m);assert.equal(E().fish,locked);assert.equa
 const after=all();m=reload();assert.equal(all(),after,'长时间离线后重复结算');assert(m.request&&!m.request.done);
 const answer=E().metro;E().metro={v:77,record:'future'};const f=all();
 assert.equal(M.tick(),null);assert.equal(f,all());E().metro=answer;
-console.log(JSON.stringify({passed:true,goods:M.ids.length,nodes:used.size,edges,questions,allActions,steps,stockSeen:stockSeen.size,
+
+// 驾驶台和贝雕各自受地点限制。舱单不可代替商店报价、代替玩家，或倒回旧档继续操作。
+function quayRegression(){
+  const driver={pk:7420,u:41.15,v:19.47,z:1.25},shell={pk:7421,u:30.7,v:15.75,z:1.25};
+  PP.METRO3D={find:id=>id===7420?driver:id===7421?shell:null};
+  const f={q:{...driver}};PP.isle.fpState=()=>f;
+  let voyages=0,samples=0,chimes=0;
+  for(const grade of [0,1,2])for(const second of [0,875,898]){
+    now=Math.ceil(now/M.STEP)*M.STEP+second*1000;
+    let port=begin(25);port.projects.ferry=grade;
+    const v=M.manifest(),item=v.items.find(q=>q.id==='freshmilk')||v.items[0];assert(item?.n>0&&item.name);
+    const old=port.stock[item.id],charge=port.pool.power;
+    f.q={...shell};assert.equal(M.manifest(),null);
+    noChange(()=>M.launch(v,item.id),'远程发船');f.q={...driver};
+    noChange(()=>M.launch(M.view('pier'),item.id),'柜台冒充舱单');
+    noChange(()=>M.launch(v,'constructor'),'非法货号');
+    const sent=M.launch(v,item.id);assert(sent.ok);assert.equal(sent.until,now+v.seconds*1000);
+    assert.equal(port.stock[item.id],old);assert.equal(port.boxes,M.CRATES-1);assert.equal(E().fish,25);
+    assert.equal(charge-port.pool.power,v.charge+item.parts.find(([k])=>k==='储能站')[1]);
+    noChange(()=>M.launch(v,item.id),'重复点击');noChange(()=>M.launch(M.manifest(),item.id),'同艇叠单');
+    assert.equal(M.activeBoat(M.tick()).n,item.n);
+    invariant(port);
+    now=sent.until-1;port=reload();invariant(port);
+    assert(M.activeBoat(port));const before=port.stock[item.id],dirty=port.dirty;
+    now=sent.until;M.tick();
+    assert.equal(M.activeBoat(port),undefined);assert.equal(port.stock[item.id],before+item.n);
+    assert.equal(port.dirty,dirty+1);assert.equal(port.lastBoat.id,item.id);assert.equal(port.lastBoat.at,sent.until);
+    const done=all();M.tick();port=reload();assert.equal(all(),done,'快艇在重启后被重复结算');invariant(port);
+    const ticket=M.manifest();port=reload();
+    noChange(()=>M.launch(ticket,item.id),'重读前舱单');
+    voyages++;
+  }
+  let port=begin();const ticket=M.manifest();assert(M.launch(ticket,ticket.items[0].id).ok);
+  where=null;now+=7200000;assert.equal(M.tick(),null);where='metro';port=reload();
+  invariant(port);assert(!M.activeBoat(port));assert.equal(port.lastBoat.id,ticket.items[0].id);voyages++;
+  port=begin();port.pool.power=1;assert.equal(M.manifest().items.length,0);
+  port.pool.power=60;port.boxes=0;assert.equal(M.manifest().items.length,0);samples+=2;
+  assert(!M.setChime([2,4,3]));f.q={...shell};
+  for(const notes of [[-1],[5],[1.5],['0'],[null],Array(2),Array(9).fill(1),{}]){
+    const before=all();assert(!M.setChime(notes));assert.equal(all(),before);chimes++;
+  }
+  const notes=[0,3,2,4,3,0,2,1];assert(M.setChime(notes));notes[0]=1;
+  port=reload();assert.equal(port.chime[0],0);assert(M.setChime([]));assert(!port.chime);
+  return {voyages,samples,chimes};
+}
+const dock=quayRegression();
+console.log(JSON.stringify({passed:true,dock,goods:M.ids.length,nodes:used.size,edges,questions,allActions,steps,stockSeen:stockSeen.size,
   peakProduction:harvested,peakConsumption:spent,saveBytes:Buffer.byteLength(JSON.stringify(m)),saves:saved}));

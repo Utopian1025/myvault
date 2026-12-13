@@ -57,7 +57,7 @@
   const projects={
     solar:['工房屋顶光伏','经纬工房的屋顶光伏并入街区电网。晴朗白天，每级每刻多储 1 格电。','works'],
     water:['花房集雨罐','叶舟花房分流屋面雨水，用于园艺灌溉。降雨时，每级每刻额外储 2 格水。','garden'],
-    ferry:['潮光号快线','把部分货运交给电动渡船，每级每刻可让 1 箱货提前一刻抵店。','pier']
+    ferry:['潮光号快线','把部分货运交给电动渡船，每级每刻可让 1 箱货提前一刻抵店，补给艇航程缩短 7 秒，二级后还省 1 格电。','pier']
   };
   // 可再生物资只按整批调拨，工具不作为消耗品。每批扣除来源图涉及的各类材料和动力。
   const cost=Object.create(null);
@@ -170,13 +170,77 @@
       if(batch){m.work.push(batch);if(!--slots)break;}
     }
   }
+  // 驾驶台调出一艇补给。货物直接占用全市同一批原料、周转箱和货架余量。
+  // 快艇是 road 中有到港时刻的批次，跨整刻和离线回来都只卸一次。
+  const manifestTickets=new WeakSet();
+  const activeBoat=m=>m.road.find(batch=>batch.sail);
+  function landBoat(m,b){
+    unload(m,b);
+    if(b.sail)m.lastBoat={id:b.id,n:b.n,at:b.until};
+  }
+  function berth(pk){
+    const f=PP.isle?.fpState?.(),s=PP.METRO3D?.find(pk);
+    return here()&&f&&s&&!f.air&&!f.swim&&Math.hypot(f.q.u-s.u,f.q.v-s.v)<=3.95&&Math.abs(f.q.z-s.z)<=3.5;
+  }
+  const boatCost=m=>m.projects.ferry>=2?1:2;
+  const sailingTime=m=>1000*(46-7*Math.min(2,m.projects.ferry));
+  function manifest(){
+    if(!berth(7420))return null;
+    const m=tick();if(!m)return null;
+    const boat=activeBoat(m),charge=boatCost(m),seconds=sailingTime(m)/1000;
+    const items=[];
+    if(!boat){
+      for(const id of ids){
+        const g=goods[id],available=room(m,id);
+        if(g.own||available<=0||!canMake(m,id)||(cost[id].power||0)+charge>m.pool.power)continue;
+        items.push({id,name:g.name,n:Math.min(available,3),amount:m.stock[id],capacity:g.cap,
+          to:named[g.shop].name,pk:named[g.shop].pk,priority:available/g.cap+m.want[id]*.2,
+          parts:Object.entries(cost[id]).map(([k,n])=>[resources[k][0],n])});
+      }
+      items.sort((a,b)=>b.priority-a.priority||a.amount-b.amount);
+    }
+    const v=Object.freeze({m,seq:m.seq,slot:m.slot,charge,seconds,items,boat});
+    manifestTickets.add(v);
+    return v;
+  }
+  function launch(v,id){
+    if(!berth(7420))return failure('请回到潮光号的驾驶台');
+    if(!manifestTickets.has(v)||tick()!==v.m||v.seq!==v.m.seq||v.slot!==v.m.slot)
+      return failure('舱单有更新，请再选一遍');
+    const m=v.m;
+    if(activeBoat(m))return failure('补给艇还在途中');
+    const live=manifest()?.items.find(q=>q.id===id);
+    if(!live||!v.items.some(q=>q.id===id&&q.n===live.n))return failure('货架或原料刚有变化，请重新装货');
+    const pack=produce(m,id,live.n);
+    if(!pack)return failure('没有可用的原料或周转箱');
+    put(m,'power',-boatCost(m));
+    const sail=Date.now(),until=sail+sailingTime(m);
+    m.road.push({...pack,sail,until});
+    log(m,'launch',id,live.n,0);
+    return {ok:true,text:'补给艇出港 · '+live.to+' 等待收货',until};
+  }
+  // 贝雕的五枚簧片可留下八音短句。它只改变这座雕塑的回声与光色。
+  function setChime(notes){
+    if(!berth(7421)||!Array.isArray(notes)||notes.length>8)return false;
+    for(const n of notes)if(!Number.isInteger(n)||n<0||n>4)return false;
+    const m=tick();if(!m)return false;
+    if(notes.length)m.chime=notes.slice();
+    else delete m.chime;
+    save();return true;
+  }
+
   function step(m,s,w){
     const d=new Date(s*STEP), date=day(d),h=d.getHours();
     if(date>m.day.date)m.day=newStats(date);
     m.slot=s;m.season=toSeason(d);m.sky=w;
-    for(const batch of m.road)unload(m,batch);
+    const ships=[];
+    for(const batch of m.road){
+      if(batch.sail&&batch.until>s*STEP)ships.push(batch);
+      else landBoat(m,batch);
+    }
     m.road=m.work;m.work=[];
     for(let i=0;i<m.projects.ferry&&m.road.length;i++)unload(m,m.road.shift());
+    if(ships.length)m.road.push(...ships);
     renew(m,h,w);demand(m,h);restock(m,h);request(m);
   }
   function tick(){
@@ -192,6 +256,10 @@
       // 与主世界一致，至多模拟近三天。历史天气不可查时，沿用上次观测，最后一刻取实况。
       for(let i=Math.max(m.slot+1,s-MAX_STEPS+1);i<=s;i++)step(m,i,i===s?w:m.sky);
       m.seq++;save();
+    }
+    const boat=activeBoat(m);
+    if(boat&&Date.now()>=boat.until){
+      m.road.splice(m.road.indexOf(boat),1);landBoat(m,boat);m.seq++;save();
     }
     return m;
   }
@@ -398,6 +466,6 @@
     if(ok&&item)held=null;
     return ok;
   }
-  PP.METRO={sites,shops,ids,goods,nodes,chain,site,staffed,label,trade,tick,view,quote,buy,job,tasks,lesson,practice,
+  PP.METRO={manifest,launch,setChime,activeBoat,sites,shops,ids,goods,nodes,chain,site,staffed,label,trade,tick,view,quote,buy,job,tasks,lesson,practice,
     open,source,preselect,quickUse,resources,projects,sponsor,nextAt,STEP,CRATES,MAX_STEPS};
 })();
