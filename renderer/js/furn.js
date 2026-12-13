@@ -1,7 +1,7 @@
 // 小屋的家具：每件都是 3D 模型（和房子同一套方块 / 圆柱 / 布料材质），可以自由摆放、转向、收起来。
 // 摆放存在 econ 数据里：E().layout = [{ f: 家具种类, u, v, r: 朝向 0~3, lv: 0 楼下 / 1 阁楼 }]
 // 朝向：r=0 正面朝 +v（朝门那边），r=1 朝 -u，r=2 朝 -v（朝里墙），r=3 朝 +u
-(function () {
+(function loadFurn(){
   const PP = (window.PP = window.PP || {});
   const g3 = PP.g3, M = g3.MAT;
   const DARK = '#8a5a3a', COPPER = '#b0704a';
@@ -31,6 +31,30 @@
   const tone = (color, k) => [1, 3, 5].map(i => Math.min(1, parseInt(color.slice(i, i + 2), 16) / 255 * k));
   const rod = (t, a, b, r, color, mat = M.flat, end = r, sides = 6) =>
     t.m.stem(t.q(a), t.q(b), r * t.s, end * t.s, color, mat, sides);
+  // 曲线上的圆绳或弯木。相邻截面共享转弯处的圆周，不会裂成一节节的短管。
+  function cord(t, path, r, col, mat = M.flat, n = 6) {
+    const unit = a => { const d = Math.hypot(...a); return a.map(x => x / d); };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const tri = (a, b, c) => t.m.triN(a.p, b.p, c.p, a.v, b.v, c.v, col, col, col, mat);
+    let up, prev;
+    const pts = path.map(p => t.q(p));
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], a = pts[i - 1] || p, b = pts[i + 1] || p;
+      const dir = unit([b[0] - a[0], b[1] - a[1], (b[2] - a[2]) / ZR]);
+      const side = unit(cross(dir, up || (Math.abs(dir[2]) < .8 ? [0, 0, 1] : [1, 0, 0])));
+      up = cross(side, dir);
+      const ring = Array.from({length:n}, (_, j) => {
+        const a = j * TAU / n, v = up.map((q, k) => q * Math.cos(a) + side[k] * Math.sin(a));
+        return {v, p: p.map((x, k) => x + v[k] * r * t.s * (k === 2 ? ZR : 1))};
+      });
+      if (prev) for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n;
+        tri(prev[j], prev[k], ring[k]);
+        tri(prev[j], ring[k], ring[j]);
+      }
+      prev = ring;
+    }
+  }
   // 车木与拉坯。一行给出起始高度、半径、到下一圈的材质，接合处不重复封盖。
   function turn(t, x, y, profile, n = 8, cap = true) {
     for (let i = 1; i < profile.length; i++) {
@@ -38,23 +62,11 @@
       t.cyl(x, y, z0, z1, r0, r1, c, mat || M.flat, n, cap && i === profile.length - 1);
     }
   }
-  // 软垫的边缘略收，滚边单独包一圈，外圈和压痕的法线沿曲面连续。
-  function pad(t, x, y, z, w, d, h, color, piping, angle = 0, tuft = false, back = 0) {
-    const N = 16, ca = Math.cos(angle), sa = Math.sin(angle);
-    // back 为非零时转成立背，d 沿竖直方向、h 沿进深方向，back 是每单位高度的后倾量。
-    const P = (a, b, c) => back
-      ? t.q([x + a, y + c - back * (d / 2 - b), z + d / 2 - b])
-      : t.q([x + ca * a - sa * b, y + sa * a + ca * b, z + c]);
-    const pow = v => Math.sign(v) * Math.pow(Math.abs(v), .54);
-    const levels = [[.72, 0], [.9, .105], [.977, .29], [.985, .443],
-      [1, .475], [1, .54], [.985, .567], [.955, .745], [.80, .93], [.46, 1]];
-    if (tuft) levels.push([.19, .959], [.085, .885]);
-    const rings = levels.map(([r, up]) => Array.from({length:N}, (_, i) => {
-      const a = i * TAU / N, c = Math.cos(a), s = Math.sin(a);
-      return P(w * .5 * r * pow(c), d * .5 * r * pow(s), h * up);
-    }));
-    const normals = rings.map((row, k) => row.map((p, i) => {
-      const prev = row[(i + N - 1) % N], next = row[(i + 1) % N];
+  // 缝合相邻截面时统一考虑游戏的纵横比。花瓣两边开放，软垫、布袋和面包截面闭合。
+  function ringNormals(rings, closed = true) {
+    const N = rings[0].length;
+    return rings.map((row, k) => row.map((p, i) => {
+      const prev = row[i - 1] || (closed ? row[N - 1] : p), next = row[i + 1] || (closed ? row[0] : p);
       const lo = rings[Math.max(0, k - 1)][i], hi = rings[Math.min(k + 1, rings.length - 1)][i];
       const ux = next[0] - prev[0], uy = next[1] - prev[1], uz = (next[2] - prev[2]) / ZR;
       const vx = hi[0] - lo[0], vy = hi[1] - lo[1], vz = (hi[2] - lo[2]) / ZR;
@@ -62,22 +74,81 @@
       const l = Math.hypot(...v) || 1;
       return v.map(q => q / l);
     }));
-    const shades = levels.map(([r, up]) => tone(color, .77 + up * .26 - (tuft && r < .2 ? .10 : 0)));
+  }
+  function surface(t, rings, colors, mat, closed = true) {
+    const normals = ringNormals(rings, closed), n = rings[0].length;
+    for (let k = 1; k < rings.length; k++) {
+      const a = rings[k - 1], b = rings[k], na = normals[k - 1], nb = normals[k];
+      const ca = colors[k - 1], cb = colors[k];
+      for (let i = 0; i < (closed ? n : n - 1); i++) {
+        const j = (i + 1) % n;
+        t.m.triN(a[i], a[j], b[j], na[i], na[j], nb[j], ca[i], ca[j], cb[j], mat);
+        t.m.triN(a[i], b[j], b[i], na[i], nb[j], nb[i], ca[i], cb[j], cb[i], mat);
+      }
+    }
+  }
+
+  // 从底布向上缝合，包边收腰。拉扣处向内收，褶皱随面料到边角渐淡。
+  function pad(t, x, y, z, w, d, h, color, piping, angle = 0, tuft = false, back = 0, pattern = 0) {
+    const N = pattern ? 24 : tuft ? 20 : Math.max(w, d) < 1.48 || Math.min(w, d) < .42 ? 12 : 16;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    // back 为非零时转成立背，d 沿竖直方向、h 沿进深方向，back 是每单位高度的后倾量。
+    const P = (a, b, c) => back
+      ? t.q([x + a, y + c - back * (d / 2 - b), z + d / 2 - b])
+      : t.q([x + ca * a - sa * b, y + sa * a + ca * b, z + c]);
+    const pow = v => Math.sign(v) * Math.pow(Math.abs(v), tuft ? .605 : .548);
+    const levels = [[.729, 0], [.947, .213], [.981, .406], [1, .454],
+      [1, .551], [.975, .596], [.936, .789], [.787, .929], [.486, 1]];
+    if (tuft) levels.push([.226, .963], [.103, .828]);
+    else if (h < .4) levels.splice(5, 3, [.939, .827]);
+    const rings = levels.map(([r, up]) => Array.from({length:N}, (_, i) => {
+      const a = i * TAU / N, c = Math.cos(a), s = Math.sin(a);
+      const draw = !tuft || up < .65 ? 0 : (1 - r) * .071 * Math.max(0, Math.cos(8 * a + angle));
+      const wrinkle = tuft ? 1 - .011 * (1 + Math.cos(4 * a)) * (1 - Math.abs(2 * up - 1)) : 1;
+      return P(w * .5 * r * pow(c) * wrinkle, d * .5 * r * pow(s) * wrinkle, h * (up - draw));
+    }));
+    const normals = ringNormals(rings);
+    const shades = levels.map(([r, up]) => tone(color, .75 + up * .29 - (tuft && r < .23 ? .127 : 0)));
+    const top = levels.length - 1, center = P(0, 0, h * (tuft ? .813 : 1));
+    const stitch = (i, up) => {
+      const a = i * TAU / 8, r = Math.min(w * .038, back ? d * .018 : d * .038);
+      return P(r * Math.cos(a), r * Math.sin(a) * (back ? ZR : 1), h * up);
+    };
     for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N, top = rings.length - 1;
+      const j = (i + 1) % N;
       for (let k = 0; k < top; k++) {
         const a = rings[k], b = rings[k + 1], na = normals[k], nb = normals[k + 1];
-        const c0 = k === 4 ? piping : shades[k], c1 = k === 4 ? piping : shades[k + 1];
+        const c0 = k === 3 ? piping : shades[k], c1 = k === 3 ? piping : shades[k + 1];
         t.m.triN(a[i], a[j], b[j], na[i], na[j], nb[j], c0, c0, c1, M.cloth);
         t.m.triN(a[i], b[j], b[i], na[i], nb[j], nb[i], c0, c1, c1, M.cloth);
       }
       t.m.tri(rings[0][i], P(0, 0, 0), rings[0][j], shades[0], M.cloth);
-      t.m.tri(rings[top][j], P(0, 0, h * levels[top][1]), rings[top][i], shades[top], M.cloth);
+      t.m.tri(rings[top][j], center, rings[top][i], shades[top], M.cloth);
+      if (!tuft) continue;
+      // 拉扣与边缘刺绣跟随软包的真实曲面，旋转和立起时一起移动。
+      if (i < 8) {
+        const a = stitch(i, .857), b = stitch(i + 1, .857);
+        t.m.tri(a, b, P(0, 0, h * .886), piping, M.cloth);
+        t.m.quad(b, a, stitch(i, .755), stitch(i + 1, .755), tone(piping, .791), M.cloth);
+      }
+      if (!pattern) continue;
+      // 以单个三角形的重心插值走针，针脚和花瓣都贴着布面。
+      const point = (a, b, c, u, v) => a.map((x, l) =>
+        x + u * (b[l] - x) + v * (c[l] - x) + (l === 2 ? .012 * t.s : 0));
+      const A = rings[6], B = rings[7];
+      const stitchAt = (u, v) => u > v ? point(A[i], A[j], B[j], u - v, v) : point(A[i], B[j], B[i], u, v - u);
+      if (pattern !== 2 || i % 3 === 1) {
+        const accent = pattern === 2 ? '#ba7752' : piping;
+        t.m.quad(stitchAt(.21, .616), stitchAt(.796, .616), stitchAt(.78, .746), stitchAt(.19, .746), accent, M.cloth);
+      }
+      if (pattern === 1 && i % 3 === 0) {
+        const a = rings[8], b = rings[9], prev = (i + N - 1) % N;
+        const tip = point(a[i], b[i], b[j], .044, 0), root = point(a[i], b[i], b[j], .985, 0);
+        t.m.tri(tip, point(a[i], b[i], a[prev], .39, .20), root, piping, M.cloth);
+        t.m.tri(root, point(a[i], b[i], b[j], .086, .417), tip, '#f4d59b', M.cloth);
+      }
     }
-    if (tuft && back) t.disc(x, y + h * .91 - back * d / 2, z + d / 2, .057, 'v', piping, M.cloth, 8);
-    else if (tuft) t.cyl(x, y, z + h * .876, z + h * .925, .057, .055, piping, M.cloth, 7);
   }
-
   // 屏风的三扇共用一幅朝霞山水，两面都能看。下扇藏身，上沿透出门廊。
   function paintedScreen(t) {
     const hinge = [[-2.82, -.42], [-.94, .41], [.94, -.41], [2.82, .42]];
@@ -149,8 +220,9 @@
       const c = Math.cos(b), s = Math.sin(b);
       const leaf = (u, v, h) => [mid[0] + r * (u * c - v * s), mid[1] + r * (u * s + v * c), mid[2] + r * ZR * h];
       const tip = leaf(1.16, .1, .38), ridge = leaf(.62, 0, .44);
-      t.quad(mid, leaf(.46, -.34, .3), tip, ridge, '#4b805e', M.leaf);
-      t.quad(mid, ridge, tip, leaf(.49, .34, .26), '#80a464', M.leaf);
+      // 两半叶片共用中脉，不沿叶柄到叶尖的对角线重复盖面。
+      t.quad(ridge, mid, leaf(.46, -.34, .3), tip, '#4b805e', M.leaf);
+      t.quad(ridge, tip, leaf(.49, .34, .26), mid, '#80a464', M.leaf);
     }
     const c = Math.cos(a), s = Math.sin(a), ct = Math.cos(tilt), st = Math.sin(tilt);
     const at = (u, v, h) => [x + r * ((u * ct + h * st) * c - v * s),
@@ -159,14 +231,14 @@
     for (let i = 0; i < 6; i++) {
       const b = i * TAU / 6, cb = Math.cos(b), sb = Math.sin(b);
       const p = (u, v, h) => at(cb * u - sb * v, sb * u + cb * v, h);
-      const core = p(.05, 0, -.04), left = p(.59, -.32, .20), right = p(.59, .32, .20);
-      const tipL = p(.894, -.244, .33), tipR = p(.894, .244, .33), tip = p(1.034, 0, .372), fold = p(.61, 0, .12);
-      t.tri(core, left, fold, shadow);
-      t.tri(core, fold, right, color);
-      t.quad(left, tipL, tip, fold, color);
-      t.quad(fold, tip, tipR, right, edge);
-      t.tri(tipL, p(1.013, -.134, .371), tip, edge);
-      t.tri(tip, p(1.013, .134, .371), tipR, edge);
+      const petal = [
+        [p(.071, -.054, -.035), p(.048, 0, -.042), p(.071, .054, -.035)],
+        [p(.59, -.32, .203), p(.61, 0, .12), p(.59, .32, .203)],
+        [p(.894, -.244, .33), p(.912, 0, .249), p(.894, .244, .33)],
+        [p(1.013, -.134, .371), p(1.034, 0, .372), p(1.013, .134, .371)]
+      ];
+      surface(t, petal.map(row => row.map(q => t.q(q))), [[shadow, shadow, shadow], [color, shadow, color],
+        [edge, color, edge], [edge, edge, edge]], M.flat, false);
       t.tri(p(.04, 0, -.14), p(.45, -.13, .055), p(.45, .13, .055), '#6e8c4d');
     }
     const center = (i, r, h) => at(r * Math.cos(i * TAU / 8), r * Math.sin(i * TAU / 8), h);
@@ -178,22 +250,32 @@
   }
   function bouquet(t) {
     turn(t, 0, 0, [
-      [0, .64, WALNUT], [.19, .66, PEAR], [.29, .56, CHESTNUT], [.55, .43, BRASS, M.metal],
-      [.66, .40, CHESTNUT, M.plank], [1.04, .23, CHESTNUT, M.plank], [2.56, .18, PEAR],
-      [2.68, .30, WALNUT], [2.82, .34, CHESTNUT], [3.03, .67, WALNUT], [3.20, .72, PEAR], [3.31, .68]
+      [0, .581, WALNUT], [.104, .677, CHESTNUT], [.211, .66, PEAR], [.283, .597, WALNUT],
+      [.394, .518, CHESTNUT], [.63, .369, BRASS, M.metal], [.694, .331, PEAR],
+      [1.053, .236, CHESTNUT], [1.642, .159, CHESTNUT], [2.502, .192, PEAR],
+      [2.664, .284, BRASS, M.metal], [2.771, .301, CHESTNUT], [3.013, .657, WALNUT],
+      [3.106, .723, CHESTNUT], [3.223, .712, PEAR], [3.31, .651]
     ]);
-    // 白釉鼓腹瓶，窄颈与脊线上的金釉收边。
-    turn(t, 0, 0, [
-      [3.31, .30, '#487573'], [3.45, .31, LINEN], [3.51, .38, '#bcd5c6'], [3.81, .51, '#d9e9d9'],
-      [4.11, .53, '#e2edda'], [4.39, .47, '#d8e3ce'], [4.66, .29, JADE], [4.86, .235, JADE],
-      [5.05, .23, BRASS, M.metal], [5.15, .285]
-    ], 10, false);
-    t.cyl(0, 0, 5.05, 5.16, .19, .21, '#3f6258', M.flat, 8);
-    for (let i = 0; i < 12; i++) {
-      const p = (a, r, z) => [r * Math.cos(a), r * Math.sin(a), z], a = i * TAU / 12;
-      t.tri(p(a - .20, .392, 3.51), p(a + .20, .392, 3.51), p(a, .538, 3.88), JADE);
-      t.tri(p(a - .1, .518, 3.83), p(a + .1, .518, 3.83), p(a, .543, 4.14), BRASS, M.metal);
+    // 从深青底釉过渡到乳白，腹部的垂釉和曲面共用一张网。
+    const profile = [[3.31,.291,'#3e726e'], [3.434,.31,JADE], [3.582,.435,'#5a9185'],
+      [3.885,.542,'#b8d3b6'], [4.16,.531,'#eff1da'], [4.437,.448,'#d8e6ce'],
+      [4.724,.269,'#a7cabb'], [4.931,.222,JADE], [5.053,.241,'#31615f']];
+    const rings = profile.map(([z, r]) => Array.from({length:20}, (_, i) =>
+      t.q([r * Math.cos(i * TAU / 20), r * Math.sin(i * TAU / 20), z])));
+    const colors = profile.map(([z, r, c], k) => Array.from({length:20}, (_, i) =>
+      k === 3 && i % 2 ? '#629a83' : k === 2 && !(i % 2) ? '#d2cca0' : c));
+    surface(t, rings, colors, M.flat);
+    // 釉下的双瓣纹沿着原三角面走，转到侧面也不会翘出瓶身。
+    for (let i = 0; i < 20; i += 2) {
+      const a = rings[3][i], b = rings[4][i], left = rings[3][(i + 19) % 20], right = rings[4][i + 1];
+      const point = (v, p, u) => a.map((x, k) => x + (b[k] - x) * v + (p[k] - x) * u +
+        (k < 2 ? .017 * (x - (k ? t.v : t.u)) : 0));
+      const root = point(.045, a, 0), tip = point(.979, a, 0);
+      t.m.tri(root, point(.48, left, .318), tip, JADE, M.flat);
+      t.m.tri(root, point(.335, right, .327), tip, '#bd8c4e', M.metal);
     }
+    porcelain(t, 0, 0, 0, 1, [[.24, 5.014], [.273, 5.079, JADE], [.279, 5.144, BRASS, M.metal],
+      [.207, 5.157, LINEN], [.174, 5.112, '#41685a'], [0, 5.113, '#325845']], 10);
     const flowers = [[-.39, -.32, 6.49, .29, '#d7695d'], [.12, -.46, 6.20, .25, '#ffdf97'],
       [.49, .05, 6.80, .28, '#f7d5ac'], [-.38, .21, 6.08, .30, '#fcdfa2'],
       [.19, .42, 6.29, .33, '#e88a70'], [-.11, .06, 7.07, .29, '#f2aa8b']];
@@ -260,12 +342,12 @@
   }
 
   function floorCushions(t) {
-    pad(t, -1.82, .34, 0, 1.84, 1.80, 1.25, '#e4b368', LINEN, .08, true);
-    pad(t, 1.81, .38, 0, 1.84, 1.79, 1.22, '#638b91', '#e2c694', -.13, true);
-    pad(t, 0, -.55, 0, 1.83, 1.73, 1.40, '#c77666', '#f0c990', .07, true);
+    pad(t, -1.82, .34, 0, 1.84, 1.80, 1.25, '#e4b368', LINEN, .08, true, 0, 2);
+    pad(t, 1.81, .38, 0, 1.84, 1.79, 1.22, '#638b91', '#e2c694', -.13, true, 0, 3);
+    pad(t, 0, -.55, 0, 1.83, 1.73, 1.40, '#c77666', '#f0c990', .07, true, 0, 1);
   }
 
-  // 弧脚沿地面逐渐翘起，椅背与扶手在同一条后腿上汇合。座面高度跟 seat 一致。
+  // 摇椅的两根弯木在中心落地，扶手、背柱和后垫都随椅架支撑。
   function rockingChair(t, fabric) {
     const z = fabric ? 3.4 : 3.6, wood = fabric ? CHESTNUT : '#805a39';
     for (const x of [-1.42, 1.42]) {
@@ -286,18 +368,16 @@
       }
       rod(t, [x, -.82, 4.73], [x, -1.21, 8.19], .115, wood, M.plank, .144);
       t.cyl(x, -1.21, 8.13, 8.48, .151, .107, BRASS, M.metal, 7);
-      t.box(x - .165, -1.06, 4.66, x + .165, 1.12, 4.96, wood, M.flat, PEAR);
+      board(t, x, .03, .33, 2.18, 4.66, .30, wood);
     }
     for (const y of [-.84, .9]) rod(t, [-1.42, y, 1.21], [1.42, y, 1.21], .105, WALNUT);
-    t.box(-1.49, -1.05, z - .99, 1.49, 1.23, z - .59, wood, M.plank, PEAR);
+    board(t, 0, .09, 2.98, 2.28, z - .99, .4, wood);
     for (let i = -3; i <= 3; i++) {
       const x = i * .37;
       rod(t, [x, -.89, z - .6], [x, -1.22, 7.78 + .43 * (1 - i * i / 9)], .073, PEAR, M.flat, .098);
     }
-    for (let i = 0; i < 10; i++) {
-      const arch = k => [(k / 5 - 1) * 1.41, -1.23, 7.77 + .41 * Math.sin(k * Math.PI / 10)];
-      rod(t, arch(i), arch(i + 1), .215, wood, M.flat, .215, 8);
-    }
+    const arch = Array.from({length:11}, (_, k) => [(k / 5 - 1) * 1.41, -1.225, 7.77 + .41 * Math.sin(k * Math.PI / 10)]);
+    cord(t, arch, .109, wood, M.flat, 8);
     if (fabric) {
       pad(t, 0, .15, z - .61, 2.56, 2.2, .64, '#be6955', '#f1bf83');
       pad(t, 0, -.955, z - .124, 2.56, 3.72, .668, '#527d79', '#d6b47e', 0, true, .057);
@@ -318,65 +398,112 @@
         [1.11, .12, WALNUT], [bottom - 1.20, .081, BRASS, M.metal], [bottom - 1.08, .12, JADE, M.metal],
         [bottom - .43, .21, BRASS, M.metal], [bottom - .3, .18, OLD_BRASS, M.metal], [bottom + .5, .085]]);
     }
-    // 褶幅向上收窄。内侧能看到灯泡和三根支架，不用一整块发光圆锥。
-    const n = 24, shade = (i, a, z) => [Math.cos(i * TAU / n) * a * r, Math.sin(i * TAU / n) * a * r, z];
-    for (let i = 0; i < n; i++) {
-      const p = (j, up) => shade(j, (up ? .57 : .994) * (j % 2 ? .938 : 1), up ? h - .52 : bottom + .10);
-      t.quad(p(i, 0), p(i + 1, 0), p(i + 1, 1), p(i, 1), i % 2 ? '#e4ab65' : '#ffc57a', M.glow);
-      if (i % 4 === 0) rod(t, p(i, 0), p(i, 1), .017, OLD_BRASS, M.metal, .015, 4);
-      if (i % 8 === 0) rod(t, [0, 0, bottom + .32], p(i, 0), .024, CHESTNUT, M.metal, .022, 4);
-    }
-    t.cyl(0, 0, bottom, bottom + .13, r, r, OLD_BRASS, M.metal, 14, false);
-    t.cyl(0, 0, h - .58, h - .44, .577 * r, .577 * r, BRASS, M.metal, 14, true, '#956843');
-    t.cyl(0, 0, h - .44, h - .17, .334, .11, JADE, M.metal, 8);
-    t.cyl(0, 0, h - .17, h, .091, .08, BRASS, M.metal, 7);
-    t.cyl(0, 0, bottom + .16, bottom + .60, .13, .195, '#ffde91', M.glow, 8);
-    t.cyl(.59, .14, bottom - 1.18, bottom + .22, .022, .022, OLD_BRASS, M.metal, 4);
-    t.cyl(.59, .14, bottom - 1.41, bottom - 1.15, .051, .08, BRASS, M.metal, 6);
-  }
-  // 沿着线团的弧度缠上几根同色线，保留不同方向的绕线纹理。
-  function woolBall(t, x, y, z, r, col, angle) {
-    const p = (u, v, a) => [x + r * (Math.cos(angle) * u - Math.sin(angle) * v),
-      y + r * (Math.sin(angle) * u + Math.cos(angle) * v), z + ZR * a * r];
-    const N = 12, rows = 8;
-    const q = (i, j) => {
-      const a = Math.PI * (i / rows - .5), b = j * TAU / N, s = Math.sin(a), c = Math.cos(a);
-      // 放倒纱球的极轴，线束从球顶跨过。
-      return p(s, c * Math.cos(b), c * Math.sin(b));
+    // 褶幅向上收窄，包边随每道褶弯折。拉线从支撑灯罩的铜臂垂下。
+    const n = 24, p = (j, f, up) => {
+      const a = j * TAU / n, k = f * r * (j % 2 ? .949 : 1);
+      return [Math.cos(a) * k, Math.sin(a) * k, bottom + up];
     };
-    for (let i = 0; i < rows; i++) {
-      const c = tone(col, [.77, .88, .97, .89, 1.04, .95, .82, .71][i]);
-      for (let j = 0; j < N; j++) {
-        if (i) t.tri(q(i, j), q(i + 1, j), q(i, j + 1), c, M.cloth);
-        if (i !== rows - 1) t.tri(q(i, j + 1), q(i + 1, j), q(i + 1, j + 1), c, M.cloth);
+    for (let i = 0; i < n; i++) {
+      const strip = (u, v, k, l, c, mat) => t.quad(p(i, u, v), p(i + 1, u, v), p(i + 1, k, l), p(i, k, l), c, mat);
+      strip(.968, 0, 1, .114, OLD_BRASS, M.metal);
+      strip(1, .114, .968, .189, '#ebba6c', M.metal);
+      strip(.968, .189, .583, 2.024, i % 2 ? '#e4ab65' : '#ffc57a', M.glow);
+      strip(.583, 2.024, .57, 2.188, BRASS, M.metal);
+      t.tri(p(i, .57, 2.188), p(i + 1, .57, 2.188), [0, 0, h - .427], '#956843', M.metal);
+      if (i % 8 === 0) rod(t, [0, 0, bottom + .362], p(i, .982, .121), .023, OLD_BRASS, M.metal, .018, 5);
+    }
+    t.cyl(0, 0, h - .469, h - .17, .334, .11, JADE, M.metal, 8);
+    t.cyl(0, 0, h - .17, h, .091, .08, BRASS, M.metal, 7);
+    turn(t, 0, 0, [[bottom + .233, .131, '#ffde91', M.glow], [bottom + .489, .215, '#ffe6ab', M.glow],
+      [bottom + .806, .159, '#ffdc89', M.glow], [bottom + .931, .039]], 7);
+    t.cyl(.573, 0, bottom - 1.18, bottom + .21, .019, .019, OLD_BRASS, M.metal, 5);
+    turn(t, .573, 0, [[bottom - 1.41, .031, BRASS, M.metal], [bottom - 1.286, .079, JADE],
+      [bottom - 1.136, .047]], 7);
+  }
+  // 线团的经线贴着球身转弯，再从侧面斜绕一束。沟槽和纱脊共用顶点，
+  // 两头收进底下那层毛线，近看没有一节节露头的短圆柱。
+  function woolBall(t, x, y, z, r, col, angle) {
+    function wrap(over, rows, n) {
+      const a = angle + (over ? 1.17 : 0), ca = Math.cos(a), sa = Math.sin(a);
+      const pole = .29 * Math.sin(angle + 1), cp = Math.cos(pole), sp = Math.sin(pole);
+      const N = (u, v, w) => {
+        const f = cp * u - sp * w, h = sp * u + cp * w;
+        return [ca * f - sa * v, sa * f + ca * v, h];
+      };
+      const point = (j, i) => {
+        const t0 = j / n - .5, u = i / rows - .5, ridge = i & 1;
+        const lon = t0 * (over ? 3.93 : TAU);
+        const lat = (over ? .947 : Math.PI) * u + Math.cos(Math.PI * u) * .107 * Math.sin(2 * lon + a);
+        const dir = N(Math.sin(lat), Math.cos(lat) * Math.sin(lon), Math.cos(lat) * Math.cos(lon));
+        const edge = !i || i === rows || !j || j === n;
+        const radius = r * (over ? (edge ? .929 : 1.033 + ridge * .041) : .969 + ridge * .031);
+        const p = t.q([x + dir[0] * radius, y + dir[1] * radius, z + dir[2] * radius * ZR]);
+        const normal = t.p(dir[0], dir[1]);
+        const v = [(normal[0] - t.u) / t.s, (normal[1] - t.v) / t.s, dir[2]];
+        const c = tone(col, (.93 + .108 * dir[2]) * ((over ? .881 : .774) + .315 * ridge));
+        return {p, v, c};
+      };
+      const tri = (a, b, c) => t.m.triN(a.p, b.p, c.p, a.v, b.v, c.v, a.c, b.c, c.c, M.cloth);
+      let prev;
+      for (let i = 0; i <= rows; i++) {
+        const row = Array.from({length:n + 1}, (_, j) => point(j, i));
+        if (i) for (let j = 0; j < n; j++) {
+          if (over || i > 1) tri(prev[j], row[j], prev[j + 1]);
+          if (over || i < rows) tri(row[j], row[j + 1], prev[j + 1]);
+        }
+        prev = row;
       }
     }
-    for (const b of [-.24, -.08, .08]) {
-      const w = j => {
-        const a = (j / 8 - .5) * Math.PI, R = Math.sqrt(1 - b * b) * 1.018;
-        return p(R * Math.sin(a) * .83 - b * .56, R * Math.sin(a) * .56 + b * .83, R * Math.cos(a));
-      };
-      for (let j = 0; j < 8; j++) rod(t, w(j), w(j + 1), .032, tone(col, 1.14), M.cloth, .032, 4);
+    wrap(false, 16, 12);
+    wrap(true, 10, 10);
+  }
+  function wicker(t, n, lift) {
+    // 空心藤篮。每层纬条轮流跨过竖筋，卷边的斜向缠带从外侧一直包到内沿。
+    const W = (j, r, z) => [Math.cos(j * TAU / n) * r, Math.sin(j * TAU / n) * r, z * lift];
+    const side = (z) => 1.17 + z * .17;
+    const edge = [[1.361, 1.241], [1.445, 1.353], [1.451, 1.548], [1.392, 1.657], [1.319, 1.567], [1.332, 1.412]];
+    const coil = (j, k) => W(j + k * .32, edge[k][0] + (j % 2 ? .012 : -.01), edge[k][1]);
+    t.cyl(0, 0, 0, .139 * lift, 1.096, 1.193, WALNUT, M.flat, 14);
+    t.cyl(0, 0, .126 * lift, .582 * lift, 1.16, 1.213, '#9a6241', M.flat, 14, true, '#ae7653');
+    const liner = j => W(j, 1.297 + .024 * Math.sin(j * TAU / n * 6), 1.312 + .063 * Math.sin(j * TAU / n * 9));
+    for (let i = 0; i < n; i++) {
+      t.quad(W(i, 1.168, .115), W(i + 1, 1.168, .115), liner(i + 1), liner(i), '#be976b', M.cloth);
+      t.quad(liner(i), liner(i + 1), W(i + 1, 1.343, 1.534), W(i, 1.343, 1.534), '#f0c88c', M.cloth);
+      if (!(i % 2)) t.quad(W(i - .135, 1.198, .127), W(i + .135, 1.198, .127),
+        W(i + .135, 1.401, 1.348), W(i - .135, 1.401, 1.348), '#dfac6a');
+      for (let k = 0; k < 4; k++) {
+        const pt = (j, f) => {
+          const z = .132 + (k + f) * .29, high = (k + j) % 2;
+          return W(j, side(z) + (high ? .042 : -.043) - (f === .55 ? 0 : .017), z);
+        };
+        const c = k % 2 ? '#c8884f' : '#cb9356';
+        t.quad(pt(i, 0), pt(i + 1, 0), pt(i + 1, .55), pt(i, .55), tone(c, .88));
+        t.quad(pt(i, .55), pt(i + 1, .55), pt(i + 1, .978), pt(i, .978), tone(c, 1.07));
+      }
+      for (let k = 0; k < edge.length - 1; k++)
+        t.quad(coil(i, k), coil(i + 1, k), coil(i + 1, k + 1), coil(i, k + 1), i % 2 ? '#e4ae69' : '#bd7c47');
     }
   }
   function yarnBasket(t) {
-    turn(t, 0, 0, [[0, 1.10, CHESTNUT], [.17, 1.24, PEAR], [.57, 1.31, '#b27a46'],
-      [1.24, 1.42, '#815730'], [1.40, 1.42, LINEN], [1.52, 1.44, '#815730'], [1.67, 1.385]], 11, false);
-    t.cyl(0, 0, .13, 1.36, 1.16, 1.35, '#765435', M.flat, 11);
-    for (let i = 0; i < 32; i++) {
-      const w = (k, r, h) => [r * Math.cos(k * TAU / 32), r * Math.sin(k * TAU / 32), h];
-      t.quad(w(i, 1.251, .22), w(i + .63, 1.251, .22), w(i + 1.66, 1.43, 1.25), w(i + 1, 1.43, 1.25), '#d79f5e');
-    }
-    for (let j = 0; j < 4; j++) {
-      const a = TAU * j / 4 + .32;
-      woolBall(t, Math.cos(a) * .826, Math.sin(a) * .826, 1.74, .552, ['#ce6e5e', '#e4b354', '#568884', '#c58782'][j], a * 1.41);
-    }
+    wicker(t, 32, 1);
+    woolBall(t, .736, .28, 1.795, .546, '#cd6c54', .49);
+    woolBall(t, -.302, .714, 1.692, .535, '#dfaa4e', 2.429);
+    woolBall(t, -.774, -.283, 1.807, .529, '#47847e', -.74);
+    woolBall(t, .256, -.738, 1.862, .543, '#bc7281', 1.088);
+    // 一前一后插入，保留针帽间的高低差。
     for (const s of [-1, 1]) {
-      rod(t, [-s * .22, 0, 1.48], [s * .58, -.17, 4.18], .048, LINEN, M.flat, .054);
-      t.cyl(s * .58, -.17, 4.15, 4.30, .085, .09, BRASS, M.metal, 6);
+      const pin = (u) => [s * (-.504 + u * 1.11), s * (u * .078 - .226) - .074, 1.176 + u * (2.948 + .123 * s)];
+      tube(t, pin(0), pin(1), [[0, .031, '#f1cd9b', M.plank], [.912, .044, OLD_BRASS],
+        [.942, .073, BRASS], [.976, .069, JADE], [.994, .042, JADE], [1, 0]], 7);
     }
+    // 从琥珀色线团上滑落的一小圈线，绕过篮口再收回藤条下。
+    const thread = [[-.325, .871, 2.704], [-.242, .943, 2.887], [-.13, 1.049, 2.862],
+      [-.032, 1.152, 2.628], [.012, 1.224, 2.312], [.042, 1.319, 1.914], [.108, 1.389, 1.739],
+      [.173, 1.434, 1.674], [.257, 1.465, 1.486], [.325, 1.429, 1.211], [.361, 1.379, .984],
+      [.359, 1.352, .813], [.314, 1.335, .684], [.259, 1.358, .693], [.219, 1.389, .822],
+      [.191, 1.406, 1.008], [.201, 1.369, 1.163], [.226, 1.319, 1.209]];
+    cord(t, thread, .025, '#eaba55', M.cloth, 5);
   }
-
   // 吊兰由三根绳吊在有配重的支架上。沿中脉折出浅色叶缘，长叶自然垂落到盆外。
   function hangingIvy(t) {
     const x = .15;
@@ -410,130 +537,254 @@
   }
 
   // 板材窄倒角。顶面保留材质，开槽与收边只在板侧。
-  function board(t, x, y, w, d, z, h, c = CHESTNUT, top = PEAR, mat = M.plank) {
-    const b = Math.min(.095, d * .07, w * .07), e = Math.min(h * .20, .108);
+  // 桌板从脚线向上车出圆角和亮边。嵌线与桌面共用平面和边，不叠浮在表面。
+  function board(t, x, y, w, d, z, h, c = CHESTNUT, top = PEAR, mat = M.plank, inlay = false) {
+    const b = Math.min(.176, d * .146, w * .146), e = Math.min(h * .205, .112);
     const ring = (r, a) => {
-      const u = w / 2 - r, v = d / 2 - r;
-      return [[-u + b, -v], [u - b, -v], [u, -v + b], [u, v - b],
-        [u - b, v], [-u + b, v], [-u, v - b], [-u, -v + b]].map(([i, j]) => [x + i, y + j, z + a]);
+      const q = [], u = w / 2 - r, v = d / 2 - r, k = Math.max(.019, b - r);
+      for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+        const p = (s, t) => [x + sx * (u - s * k), y + sy * (v - t * k), z + a];
+        const first = sx === sy ? 1 : 0;
+        q.push(p(1 - first, first));
+        if (b > .081) q.push(p(.293, .293));
+        q.push(p(first, 1 - first));
+      }
+      return q;
     };
-    const lo = ring(.035, 0), mid = ring(0, e), hi = ring(0, h - e), rim = ring(.045, h);
-    for (let i = 0; i < 8; i++) {
-      const k = (i + 1) % 8;
-      t.quad(lo[i], lo[k], mid[k], mid[i], WALNUT);
-      t.quad(mid[i], mid[k], hi[k], hi[i], c);
-      t.quad(hi[i], hi[k], rim[k], rim[i], top);
-      t.tri([x, y, z + h], rim[i], rim[k], top, mat);
-      t.tri([x, y, z], lo[k], lo[i], c);
+    const band = (a, b, color, material = M.flat) => {
+      for (let i = 0; i < a.length; i++) {
+        const j = (i + 1) % a.length;
+        t.quad(a[i], a[j], b[j], b[i], color, material);
+      }
+    };
+    const foot = ring(.037, 0), lower = ring(0, e), upper = ring(0, h - e), rim = ring(.046, h);
+    band(foot, lower, WALNUT);
+    band(lower, upper, c);
+    band(upper, rim, top);
+    const field = inlay ? ring(.163, h) : rim;
+    if (inlay) {
+      const line = ring(.131, h);
+      band(rim, line, CHESTNUT, mat);
+      band(line, field, '#d8ad67', M.metal);
+    }
+    for (let i = 0; i < foot.length; i++) {
+      const j = (i + 1) % foot.length;
+      t.tri([x, y, z + h], field[i], field[j], top, mat);
+      t.tri([x, y, z], foot[j], foot[i], c);
     }
   }
   function brassPull(t, x, y, z, w) {
     for (const s of [-1, 1]) {
       const a = x + s * w / 2;
       t.disc(a, y + .009, z, .079, 'v', BRASS, M.metal);
-      rod(t, [a, y, z], [a, y + .106, z - .054], .042, OLD_BRASS, M.metal);
     }
-    rod(t, [x - w / 2, y + .106, z - .054], [x + w / 2, y + .106, z - .054], .079, BRASS, M.metal);
+    const p = (s, d, h) => [x + s * w / 2, y + d, z + h];
+    cord(t, [p(-1, -.014, 0), p(-1, .068, -.037), p(-.76, .124, -.113),
+      p(0, .129, -.137), p(.76, .124, -.113), p(1, .068, -.037), p(1, -.014, 0)], .043, BRASS, M.metal);
   }
   function writingLamp(t, x, y, z) {
     turn(t, x, y, [[z, .414, JADE, M.metal], [z + .135, .408, BRASS, M.metal],
-      [z + .243, .30, OLD_BRASS, M.metal], [z + .37, .14, BRASS, M.metal], [z + .57, .10]], 7);
-    t.cyl(x, y, z + .5, z + 2.04, .064, .057, BRASS, M.metal, 7);
-    t.cyl(x, y, z + 1.38, z + 1.70, .090, .163, '#ffdc94', M.glow, 7);
-    turn(t, x, y, [[z + 1.54, .60, BRASS, M.metal], [z + 1.63, .59, JADE, M.metal],
-      [z + 2.27, .41, '#648e81', M.metal], [z + 2.43, .26, BRASS, M.metal], [z + 2.52, .118]]);
-    t.cyl(x, y, z + 2.52, z + 2.69, .09, .076, WALNUT, M.metal, 7);
+      [z + .224, .344, OLD_BRASS, M.metal], [z + .37, .14, BRASS, M.metal], [z + .57, .10]], 8);
+    t.cyl(x, y, z + .517, z + 2.04, .064, .057, BRASS, M.metal, 7);
+    t.cyl(x, y, z + 1.38, z + 1.81, .09, .163, '#ffdc94', M.glow, 8);
+    turn(t, x, y, [[z + 1.556, .618, OLD_BRASS, M.metal], [z + 1.641, .629, BRASS, M.metal],
+      [z + 1.699, .578, '#306059', M.metal], [z + 2.021, .513, JADE, M.metal],
+      [z + 2.236, .419, '#629184', M.metal], [z + 2.394, .281, JADE, M.metal],
+      [z + 2.432, .228, BRASS, M.metal], [z + 2.527, .132]], 9);
+    t.cyl(x, y, z + 2.512, z + 2.69, .09, .076, WALNUT, M.metal, 7);
+    t.cyl(x + .387, y, z + 1.087, z + 1.687, .021, .018, OLD_BRASS, M.metal, 5);
+    t.cyl(x + .387, y, z + .945, z + 1.113, .041, .06, BRASS, M.metal, 6);
+    rod(t, [x, y, z + 1.739], [x + .598, y, z + 1.598], .021, OLD_BRASS, M.metal);
   }
-  // 打开的手记，书脊处略下陷。两页文字随纸面弧度起伏，红布书签伸出书外。
-  function journal(t, x, y, z, w) {
-    const p = (u, v, h) => [x + w * u, y + w * v, z + w * h];
-    const curve = [0, .23, .51, .8, 1], up = [.20, .32, .36, .318, .24];
-    t.box(...p(-1.057, -.79, 0), ...p(1.057, .79, .078), '#873e38', M.cloth);
-    for (const sign of [-1, 1]) {
-      const q = (i, v, offset = 0) => p(curve[i] * sign, v, up[i] + offset);
-      for (let i = 0; i < 4; i++) {
-        t.quad(q(i, -.74), q(i + 1, -.74), q(i + 1, .74), q(i, .74), i ? '#f5e6c5' : '#e8d2a6');
-        for (const v of [-.74, .74]) t.quad(q(i, v), q(i + 1, v), p(sign * curve[i + 1], v, .078),
-          p(sign * curve[i], v, .078), '#d2ad78');
-      }
-      t.quad(q(4, -.74), q(4, .74), p(sign, .74, .078), p(sign, -.74, .078), LINEN);
-      for (let j = 0; j < (sign > 0 ? 4 : 6); j++) {
-        const v = -.51 + .167 * j, c = !j ? '#a26045' : '#897765';
-        for (let i = 1; i < ((j + sign) % 3 ? 3 : 2); i++) t.quad(q(i, v, .014), q(i + 1, v, .014),
-          q(i + 1, v + .033, .015), q(i, v + .033, .015), c);
+
+  function writingQuill(t, x, y, z) {
+    turn(t, x, y, [[z, .226, '#263f4b'], [z + .119, .239, '#375467'], [z + .414, .244, '#59737d'],
+      [z + .52, .121, BRASS, M.metal], [z + .601, .137, '#342f37'], [z + .614, .091]], 8);
+    const p = (f, w, d = 0) => [x + f * (.238 + .344 * f) + w, y + .131 * Math.sin(4 * f) + d,
+      z + .599 + f * 1.917 - .969 * w];
+    rod(t, p(0, 0), p(.402, 0), .027, WALNUT, M.flat, .022);
+    const barb = (i, s) => p(.392 + .606 * i / 6, s * .137 * Math.sin(Math.PI * i / 6) * (s < 0 ? 1 : .732), .031 * Math.sin(Math.PI * i / 6));
+    for (let i = 0; i < 6; i++) {
+      const a = p(.392 + .606 * (i / 6) ** 1.35, 0), b = p(.392 + .606 * ((i + 1) / 6) ** 1.35, 0);
+      for (const s of [-1, 1]) {
+        const c = i === 5 ? JADE : s === 1 ? '#dbb881' : '#ffe7b4';
+        if (i) t.tri(a, barb(i, s), b, c);
+        if (i < 5) t.tri(b, barb(i, s), barb(i + 1, s), c);
       }
     }
-    t.quad(p(.01, .20, .234), p(.104, .20, .284), p(.104, .76, .284), p(.01, .76, .234), '#ad4438', M.cloth);
-    t.quad(p(.01, .76, .234), p(.104, .76, .284), p(.104, .94, .061), p(.01, .94, .048), '#bc503f', M.cloth);
+    cord(t, Array.from({length:7}, (_, i) => p(.392 + .606 * (i / 6) ** 1.35, 0)), .011, '#a56d42', M.flat, 4);
+  }
+  // 翻到植物观察页。索引、叶片、书签跟着纸张的折线，纸边在书口分成两叠。
+  function journal(t, x, y, z, w) {
+    const p = (u, v, h) => [x + w * u, y + w * v, z + w * h];
+    const curve = [0, .23, .51, .8, 1], up = [.20, .32, .36, .318, .235];
+    t.box(...p(-1.057, -.79, 0), ...p(1.057, .79, .078), '#873e38', M.cloth);
+    for (const sign of [-1, 1]) {
+      const q = (i, v, f = 1) => p(curve[i] * sign, v, .078 + (up[i] - .078) * f);
+      for (let i = 0; i < 4; i++) {
+        t.quad(q(i, -.74), q(i + 1, -.74), q(i + 1, .74), q(i, .74), i ? '#f5e6c5' : '#e8d2a6');
+        for (const v of [-.74, .74]) {
+          t.quad(q(i, v, 0), q(i + 1, v, 0), q(i + 1, v, .425), q(i, v, .425), '#c49764');
+          t.quad(q(i, v, .425), q(i + 1, v, .425), q(i + 1, v), q(i, v), LINEN);
+        }
+      }
+      t.quad(q(4, -.74), q(4, .74), q(4, .74, 0), q(4, -.74, 0), LINEN);
+    }
+    const paper = (u, v) => {
+      const a = Math.abs(u), i = curve.findIndex(end => end > a);
+      const f = (a - curve[i - 1]) / (curve[i] - curve[i - 1]);
+      return p(u, v, up[i - 1] + (up[i] - up[i - 1]) * f + .013);
+    };
+    const rule = (u, end, v, h, c) => {
+      for (const edge of [.23, .51, .8, 1]) {
+        if (u >= edge || u >= end) continue;
+        const to = Math.min(edge, end);
+        t.quad(paper(u, v), paper(to, v), paper(to, v + h), paper(u, v + h), c);
+        u = to;
+      }
+    };
+    rule(.177, .636, -.548, .077, '#a05343');
+    for (let j = 0; j < 6; j++) {
+      const v = -.312 + .148 * j;
+      rule(.229, .856 - .18 * Math.sin(j * 2) ** 2, v, .029, '#816951');
+      if (!j || j === 3) rule(.152, .205, v - .014, .057, '#568176');
+    }
+    for (let i = 0; i < 5; i++) {
+      const v = .447 - i * .18, u = -.493 - .008 * i, side = i % 2 ? 1 : -1;
+      const mid = paper(u + .138 * side, v - .034);
+      const tip = paper(u + .237 * side, v - .169);
+      t.tri(paper(u, v), mid, tip, i % 2 ? '#6f9165' : '#789d6d');
+      t.tri(paper(u, v), tip, paper(u + .073 * side, v - .162), i % 2 ? JADE : '#557553');
+      t.quad(paper(u, v), paper(u - .019, v), paper(u - .061, v - .18), paper(u - .042, v - .18), '#6c7650');
+    }
+    t.quad(p(.01, .20, .231), p(.104, .20, .282), p(.104, .76, .282), p(.01, .76, .231), '#ad4438', M.cloth);
+    t.quad(p(.01, .76, .231), p(.104, .76, .282), p(.104, .94, .061), p(.01, .94, .048), '#bc503f', M.cloth);
   }
   function writingDesk(t, plain) {
     const hw = plain ? 3 : 2.50, hd = plain ? 2.3 : 1.50, z = 5.62;
     for (const x of [hw - .31, .31 - hw]) for (const y of [hd - .29, .29 - hd]) {
-      turn(t, x, y, [[0, .118, OLD_BRASS, M.metal], [.23, .131, CHESTNUT], [3.90, .175, PEAR],
-        [4.06, .195, CHESTNUT], [z - .41, .184]], 6, false);
+      turn(t, x, y, [[0, .106, OLD_BRASS, M.metal], [.222, .124, CHESTNUT], [.354, .107, WALNUT],
+        [3.534, .149, PEAR], [3.646, .18, CHESTNUT], [3.796, .168, BRASS, M.metal],
+        [3.865, .197, CHESTNUT], [z - .419, .184]], 7, false);
     }
-    board(t, 0, 0, 2 * hw, 2 * hd, z - .52, .52);
-    t.box(.29 - hw, .29 - hd, 4.02, hw - .29, hd - .29, z - .50, WALNUT);
+    board(t, 0, 0, 2 * hw, 2 * hd, z - .52, .52, CHESTNUT, PEAR, M.plank, true);
+    t.box(.29 - hw, .29 - hd, 4.02, hw - .29, hd - .29, z - .50, WALNUT, M.plank);
     for (const sign of [-1, 1]) {
-      const x = (hw - .39) / 2 * sign;
-      t.box(x - hw / 2 + .25, hd - .36, 4.09, x + hw / 2 - .25, hd - .19, 5.04, PEAR, M.plank);
-      brassPull(t, x, hd - .19, 4.63, .65);
+      const x = (hw - .39) / 2 * sign, w = hw / 2 - .246;
+      t.box(x - w, hd - .36, 4.09, x + w, hd - .213, 5.04, '#8d593d', M.plank);
+      t.box(x - w + .099, hd - .232, 4.193, x + w - .099, hd - .19, 4.937, '#a87248', M.plank);
+      brassPull(t, x, hd - .19, 4.639, .65);
+    }
+    // 从门口也能看到桌背。牙板嵌一片对称的浅色木皮。
+    const y = .217 - hd;
+    t.box(.632 - hw, y, 4.136, hw - .632, y + .091, 4.988, CHESTNUT, M.plank);
+    for (const s of [-1, 1]) {
+      const q = (x, z) => [s * x, y - .012, z];
+      t.quad(q(.044, 4.614), q(.217, 4.394), q(.537, 4.614), q(.203, 4.667), '#a57848');
+      t.quad(q(.641, 4.544), q(hw - .731, 4.544), q(hw - .731, 4.591), q(.513, 4.591), '#a57848');
     }
     t.box(-1.81, -.83, z, 1.18, 1.17, z + .054, JADE, M.cloth);
     journal(t, -.32, .139, z + .054, 1.02);
     if (!plain) {
       writingLamp(t, 1.64, -.76, z);
-      turn(t, 1.61, .43, [[z, .23, '#375467'], [z + .37, .24, '#59737d'], [z + .52, .121, BRASS],
-        [z + .60, .131]], 7);
-      rod(t, [1.61, .43, z + .57], [1.93, .37, z + 1.92], .026, WALNUT, M.flat, .042);
-      rod(t, [1.88, .38, z + 1.66], [2.03, .35, z + 2.36], .090, '#648d83', M.flat, .019);
-    } else {
-      teaCup(t, 1.78, .61, z);
+      writingQuill(t, 1.61, .43, z);
+    } else teaCup(t, 1.78, .61, z);
+  }
+  // 釉面过唇口后向内折。内壁从低处往高处拉，保留正确的斜面法线。
+  function porcelain(t, x, y, z, s, profile, n = 9) {
+    for (let i = 1; i < profile.length; i++) {
+      const a = profile[i - 1], b = profile[i], up = b[1] >= a[1];
+      const low = up ? a : b, high = up ? b : a;
+      t.cyl(x, y, z + s * low[1], z + s * high[1], s * low[0], s * high[0], b[2], b[3] || M.flat, n, false);
     }
   }
-  function teaCup(t, x, y, z) {
-    t.cyl(x, y, z, z + .123, .37, .49, JADE, M.flat, 8);
-    turn(t, x, y, [[z + .123, .174, BRASS], [z + .21, .206, '#f3e4c8'], [z + .47, .28, '#f8ebd3'],
-      [z + .74, .292, JADE], [z + .79, .298]], 7);
-    t.cyl(x, y, z + .79, z + .797, .269, .269, '#90522f', M.flat, 7);
-    for (let i = 0; i < 5; i++) {
-      const p = k => [x + .25 + .166 * Math.sin(Math.PI * k / 5), y, z + .49 + .174 * Math.cos(Math.PI * k / 5)];
-      rod(t, p(i), p(i + 1), .039, LINEN, M.flat, .039, 4);
+  function teaCup(t, x, y, z, side = 1, saucer = true) {
+    const s = saucer ? 1.826 : 1;
+    if (saucer) {
+      porcelain(t, x, y, z, 1, [[.294, 0], [.486, .103, JADE], [.476, .154, BRASS, M.metal],
+        [.439, .153, LINEN], [.322, .082, '#88a99a'], [0, .083, '#c2d6be']]);
+      z += .083;
     }
+    porcelain(t, x, y, z, s, [[.09, 0], [.099, .047, '#376363'], [.137, .122, '#cac3a6'],
+      [.16, .245, '#f3e2c1'], [.163, .351, '#fff1d7'], [.162, .383, JADE],
+      [.14, .391, BRASS, M.metal], [.134, .333, '#d7bb97'], [0, .334, '#975c39']], 8);
+    const grip = Array.from({length:7}, (_, i) => {
+      const a = Math.PI * i / 6, r = side * s * (.137 + .099 * Math.sin(a));
+      return [x + r * .976, y + r * .219, z + s * (.236 + .098 * Math.cos(a))];
+    });
+    cord(t, grip, s * .019, '#efddbb', M.flat, 5);
+  }
+
+  function placeSetting(t, x, y, z, side, large, style) {
+    const s = large ? 1.748 : 1, glaze = style ? '#437479' : '#618274';
+    porcelain(t, x, y, z, s, [[.188, 0], [.216, .035, '#af9673'], [.339, .11, '#d0b691'],
+      [.348, .145, glaze], [.313, .149, '#f0c18c'], [.28, .116, '#fff0d1'],
+      [.265, .105, glaze], [.233, .08, '#ddc7a6'], [0, .081, '#fff0d8']], large ? 8 : 9);
+    // 餐巾沿折线隆起，缎带沿同一截面包裹。折角都收在盘心以内。
+    const p = (u, v, h) => [x + side * s * u, y + side * s * v, z + s * h];
+    const pleat = [[-.103, .081], [-.069, .143], [-.005, .101], [.052, .156], [.111, .081]];
+    const nap = (i, v, k = 0) => {
+      const [u, h] = pleat[i];
+      return p(u - v * .173, v + u * .173, h + k);
+    };
+    for (let i = 0; i < 4; i++) {
+      const j = i + 1, c = i % 2 ? '#a4bf9f' : glaze;
+      t.quad(nap(i, -.141), nap(j, -.141), nap(j, .116), nap(i, .116), c, M.cloth);
+      t.quad(nap(i, .024, .008), nap(j, .024, .008), nap(j, .067, .008), nap(i, .067, .008), LINEN, M.cloth);
+    }
+    for (const v of [-.141, .116]) {
+      t.tri(nap(0, v), nap(1, v), nap(2, v), '#416761', M.cloth);
+      t.tri(nap(2, v), nap(3, v), nap(4, v), '#62867a', M.cloth);
+    }
+    if (large) {
+      for (const a of [-.044, .044]) rod(t, p(.51 + a, -.278, .021), p(.51 + a, .278, .021),
+        .024, WALNUT, M.flat, .036, 5);
+      return;
+    }
+    teaCup(t, x + side * .536, y - side * .158, z, side, false);
+    tube(t, p(-.433, -.147, .036), p(-.425, .237, .051), [[0, .011, BRASS],
+      [.69, .013, BRASS], [.905, .02, BRASS], [1, 0]], 6);
+    const rim = i => p(-.433 + .06 * Math.cos(i * TAU / 10), -.196 + .094 * Math.sin(i * TAU / 10), .068);
+    for (let i = 0; i < 10; i++) t.tri(rim(i), rim(i + 1), p(-.433, -.193, .002), '#deb172', M.metal);
   }
   function kitchenRack(t) {
     const frame = '#46545b';
     for (const x of [-1.79, 1.79]) {
-      t.box(x - .18, -.60, 0, x + .18, .60, .28, WALNUT, M.flat, PEAR);
-      turn(t, x, 0, [[.17, .157, BRASS, M.metal], [.57, .117, frame], [3.94, .087, OLD_BRASS],
+      board(t, x, 0, .36, 1.2, 0, .28, WALNUT, '#ae794a');
+      turn(t, x, 0, [[.219, .157, BRASS, M.metal], [.57, .117, frame], [3.94, .087, OLD_BRASS],
         [4.08, .155, BRASS, M.metal], [4.21, .096, frame], [8.76, .091, BRASS], [9.12, .127]], 7);
       rod(t, [x, 0, 7.72], [x * .72, 0, 8.78], .048, OLD_BRASS, M.metal);
     }
-    t.box(-1.99, -.116, 8.7, 1.99, .116, 9.018, CHESTNUT, M.flat, PEAR);
+    board(t, 0, 0, 3.98, .232, 8.7, .318, CHESTNUT);
     for (let j = 0; j < 3; j++) {
-      const x = 1.08 * (j - 1), z = [5.69, 4.96, 5.9][j], r = [.405, .545, .38][j];
+      const x = 1.08 * (j - 1), z = [5.69, 4.96, 5.9][j], r = [.405, .519, .38][j];
       const c = ['#ad6042', '#547b77', '#d59252'][j];
-      // 提梁吊在挂钩上。锅体、卷边、盖钮和底面各有自己的轮廓。
-      t.cyl(x, 0, 8.41, 8.81, .038, .038, BRASS, M.metal, 5);
-      t.cyl(x, 0, 8.33, 8.49, .063, .063, frame, M.metal, 6);
-      const arch = k => [x, r * .99 * Math.cos(k * Math.PI / 8), z + 1.07 + (7.36 - z) * Math.sin(k * Math.PI / 8)];
-      for (let i = 0; i < 8; i++) rod(t, arch(i), arch(i + 1), .044, frame, M.metal, .044, 5);
-      turn(t, x, 0, [[z, r * .66, frame], [z + .15, r * .86, c, M.metal], [z + .43, r, c, M.metal],
-        [z + 1.10, r * .98, LINEN, M.metal], [z + 1.23, r * 1.04, frame, M.metal], [z + 1.31, r, BRASS, M.metal],
-        [z + 1.32, r * .94]], 8);
-      t.cyl(x, 0, z + 1.31, z + 1.53, r * .924, r * .31, c, M.metal, 8);
-      t.cyl(x, 0, z + 1.53, z + 1.74, .08, .114, WALNUT, M.flat, 6);
-      for (let k = 0; k < 14; k++) {
-        const p = i => [x + r * .66 * Math.cos(TAU * i / 14), r * .66 * Math.sin(TAU * i / 14), z];
-        t.tri([x, 0, z], p(k + 1), p(k), frame, M.metal);
-      }
+      // 提梁从耳轴向上立起，再绕过卷边和锅盖，落在铜钩上。
+      cord(t, [[x - .052, 0, 8.793], [x - .086, 0, 8.472], [x - .062, 0, 8.32],
+        [x, 0, 8.27], [x + .074, 0, 8.368], [x + .093, 0, 8.538]], .028, BRASS, M.metal);
+      const arch = Array.from({length:11}, (_, i) => {
+        const a = i * Math.PI / 10;
+        return [x, 1.108 * r * Math.cos(a), z + 1.459 + (6.93 - z) * Math.sin(a)];
+      });
+      const pin = s => [x, s * r * 1.093, z + .873];
+      cord(t, [pin(1), ...arch, pin(-1)], .029, frame, M.metal, 6);
+      for (const s of [-1, 1]) tube(t, [x, s * r * .913, z + .873], [x, s * (r * 1.112 + .015), z + .873],
+        [[0, .063, frame], [.722, .063, BRASS], [.896, .047, OLD_BRASS], [1, 0]], 6);
+      turn(t, x, 0, [[z, r * .661, frame], [z + .124, r * .831, c, M.metal],
+        [z + .423, r * .982, c, M.metal], [z + .994, r, LINEN, M.metal],
+        [z + 1.064, r, c, M.metal], [z + 1.173, r * 1.024, frame, M.metal],
+        [z + 1.249, r, BRASS, M.metal], [z + 1.296, r * .983, c, M.metal],
+        [z + 1.446, r * .699, c, M.metal], [z + 1.528, r * .282]], 8);
+      t.cyl(x, 0, z + 1.513, z + 1.732, .074, .109, WALNUT, M.flat, 7);
+      const p = i => [x + r * .661 * Math.cos(TAU * i / 14), r * .661 * Math.sin(TAU * i / 14), z];
+      for (let k = 0; k < 14; k++) t.tri([x, 0, z], p(k + 1), p(k), frame, M.metal);
     }
   }
-
   // 图书室的小地球仪与传送地图共用海岸线和气候，按经纬度采色一次。
   let atlas = null;
-  function deskGlobe(t) {
-    const cols = 36, rows = 18, z = 5.94, radius = .941;
+  function globeAtlas(data) {
+    if(data)atlas=data;
+    const cols=36,rows=18;
     if (!atlas && PP.GLOBE) {
       atlas = Array.from({length:rows + 1}, (_, j) => Array.from({length:cols}, (_, i) => {
         const rgb = tone(PP.GLOBE.biome(i * 360 / cols - 180, j * 180 / rows - 90), .88);
@@ -541,6 +792,11 @@
         return { water, color: [rgb[0] + .071, rgb[1] + .043, rgb[2] + .017] };
       }));
     }
+    return atlas;
+  }
+  function deskGlobe(t) {
+    const cols=36,rows=18,z=5.94,radius=.941;
+    globeAtlas();
     const ring = (u, v, h) => [u * .94 + h * .3412, v, -u * .3412 + h * .94];
     const q = ([x, y, h]) => [x, y, z + h * ZR];
     const section = j => {
@@ -854,23 +1110,235 @@
   }
   function towelRail(t) {
     for (const x of [-1.313, 1.313]) {
-      t.box(x - .146, -.452, 0, x + .146, .452, .309, CHESTNUT, M.flat, PEAR);
+      board(t, x, 0, .292, .904, 0, .309);
       turn(t, x, 0, [[.23, .125, BRASS], [.68, .088, JADE, M.metal],
         [6.54, .071, BRASS, M.metal], [6.92, .11, PEAR], [7.12, .064]], 7);
     }
     for (const z of [1.067, 6.704]) rod(t, [-1.34, 0, z], [1.34, 0, z], .083, BRASS, M.metal);
     // 厚毛巾沿横杆翻面。下摆逐渐放松，条纹随着折痕弯折。
     for (const [x, w, bottom, col] of [[-.506, 1.223, 3.107, '#bf7160'], [.731, .739, 3.963, '#51888c']]) {
-      const path = [[bottom, .152], [bottom + .21, .15], [bottom + .33, .15], [bottom + .43, .15],
-        [bottom + .73, .15], [6.61, .116], [6.89, .088], [7.03, 0], [6.89, -.088],
-        [6.61, -.116], [bottom + 1.12, -.15], [bottom + .93, -.15], [bottom + .77, -.146]];
-      const p = (i, j) => {
-        const [z, y] = path[j], u = i / 10, a = (7.04 - z) * .032;
-        return [x + w * (u - .50), y + Math.sin(u * 13) * a, z + a * Math.cos(u * 11)];
+      const path = [[bottom, .152], [bottom + .203, .15], [bottom + .214, .15, LINEN],
+        [bottom + .317, .15, LINEN], [bottom + .33, .15], [bottom + .431, .15, LINEN], [bottom + .524, .15], [bottom + .69, .15],
+        [6.61, .116], [6.89, .088], [7.03, 0], [6.89, -.088], [6.61, -.116],
+        [bottom + 1.12, -.15], [bottom + .934, -.15, LINEN], [bottom + .77, -.146]];
+      const point = (u, j) => {
+        const [z, y] = path[j], a = (7.04 - z) * .031;
+        return [x + w * (u - .50), y + Math.sin(u * 13 + x * 5) * a, z + a * Math.cos(u * 11 + x)];
       };
-      for (let i = 0; i < 10; i++) for (let j = 0; j < path.length - 1; j++)
-        t.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), [1, 3, 10].includes(j) ? LINEN : col, M.cloth);
+      const rows = path.map((_, j) => Array.from({length:13}, (_, i) => t.q(point(i / 12, j))));
+      surface(t, rows, path.map(([z, y, stripe]) => Array(13).fill(stripe || col)), M.cloth, false);
+      for (let j = 0; j < 12; j++) {
+        const p = k => point((j + k) / 12, 0);
+        const end = k => { const [a,b,z] = p(k); return [a, b + .016, z - .107 - .042 * Math.sin(j * 1.789)]; };
+        t.quad(p(.12), p(.91), end(.82), end(.191), j % 3 ? col : LINEN, M.cloth);
+      }
     }
+  }
+  // 圆屋靠墙的一边顺着内墙的弦收进来。室内一边仍是原来的使用面。
+  // profile 中每一级给出高度、内收量以及通往下一圈的颜色与材质。
+  function wallBlock(t, left, right, front, backL, backR, profile, bow = 0) {
+    const cut = .071;
+    const row = ([z, inset]) => {
+      const edge = y => backL + (backR - backL) * (y - left) / (right - left) - inset;
+      const a = left + inset, b = right - inset, x = front + inset;
+      return [[x + cut, a, z], [edge(a) - cut, a, z], [edge(a + cut), a + cut, z],
+        ...(bow ? [[edge(.5 * (a + b)) + bow, .5 * (a + b), z]] : []),
+        [edge(b - cut), b - cut, z], [edge(b) - cut, b, z], [x + cut, b, z],
+        [x, b - cut, z], [x, a + cut, z]];
+    };
+    const rings = profile.map(row), n = rings.length - 1;
+    for (let i = 0; i < rings[0].length; i++) {
+      const j = (i + 1) % rings[0].length;
+      for (let k = 0; k < n; k++) {
+        const a = rings[k], b = rings[k + 1];
+        t.quad(a[i], a[j], b[j], b[i], profile[k][2], profile[k][3]);
+      }
+      for (const k of [0, n]) {
+        const [z, , c, mat] = profile[k];
+        t.tri([(front + .5 * (backL + backR)) / 2, .5 * (left + right), z],
+          rings[k][k ? i : j], rings[k][k ? j : i], c, mat);
+      }
+    }
+  }
+
+  function hallBench(t) {
+    for (const x of [-1.766, .536]) for (const y of [-4.518, -3.93]) {
+      turn(t, x, y, [[0, .075, WALNUT], [.116, .086, BRASS, M.metal],
+        [.252, .092, CHESTNUT, M.plank], [1.276, .118]], 7, false);
+    }
+    board(t, -.615, -4.178, 2.71, .926, 1.127, .403, CHESTNUT, PEAR);
+    for (let i = 0; i < 3; i++)
+      pad(t, -1.465 + .838 * i, -4.149, 1.518, .804, .82, .428, i === 1 ? '#62857c' : '#77968b', LINEN);
+    for (const side of [-1, 1]) {
+      const x = 1.242 * side - .615;
+      t.cyl(x, -4.594, 1.46, 3.2, .072, .077, CHESTNUT, M.plank, 6);
+      t.cyl(x, -3.871, 1.46, 2.573, .075, .053, CHESTNUT, M.plank, 6);
+      board(t, x, -4.184, .182, .824, 2.467, .241, CHESTNUT, PEAR);
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = -1.638 + .411 * i;
+      t.box(x - .131, -4.644, 1.468, x + .131, -4.568, 3.181, '#946044', M.plank);
+    }
+    board(t, -.6025, -4.602, 2.683, .16, 3.10, .22, CHESTNUT, PEAR);
+  }
+
+  function shoeCase(t) {
+    // 鞋格停在侧门之前。鞋帮围成椭圆，脚背位置留出暗色开口。
+    t.box(-1, -.396, .176, 1, -.35, 3.11, WALNUT, M.plank);
+    for (const x of [-.96, 0, .96])
+      t.box(x - .056, -.371, 0, x + .056, .361, 3.11, CHESTNUT, M.plank);
+    for (const h of [.18, 1.176, 2.127]) board(t, 0, 0, 2.039, .754, h, .129, CHESTNUT, '#a5724b');
+    for (const s of [-1, 1]) {
+      t.box(.48 * s - .414, -.351, 2.264, .48 * s + .414, .372, 3.093, '#925b3f', M.plank);
+      brassPull(t, .48 * s, .372, 2.747, .357);
+      for (const side of [-1, 1]) {
+        const x = .48 * s + .181 * side;
+        board(t, x, 0, .294, .562, .309, .147, WALNUT, '#a2795d');
+        pad(t, x, .037, .422, .305, .425, .272, s > 0 ? JADE : '#bd674e', LINEN);
+        turn(t, x, -.132, [[.437, .139, s > 0 ? '#466f6f' : '#a75b46'], [.823, .117, LINEN],
+          [.886, .124, '#533829'], [.901, .093]], 7, false);
+        t.cyl(x, -.132, .901, .903, .092, .092, WALNUT, M.flat, 7);
+      }
+    }
+    board(t, 0, 0, 2.084, .834, 3.082, .205, CHESTNUT, PEAR);
+  }
+
+  function workshopTable(t) {
+    wallBlock(t, -2.6, 1.7, 3.7, 4.839, 5.263, [
+      [2.8, .056, WALNUT], [2.91, .014, CHESTNUT, M.plank], [3.192, .014, OLD_BRASS, M.metal],
+      [3.246, 0, '#ac774b', M.plank], [3.365, 0, PEAR], [3.4, .042, '#bd8650', M.plank]
+    ]);
+    for (const y of [-2.31, 1.4]) {
+      const back = y < 0 ? 4.693 : 4.819;
+      for (const x of [4.267, back]) {
+        t.box(x - .078, y - .15, 0, x + .078, y + .15, 2.813, WALNUT, M.plank);
+        t.box(x - .083, y - .15, .14, x + .083, y + .15, .379, ENAMEL, M.metal);
+      }
+      t.box(4.186, y - .143, .514, back + .084, y + .143, .786, CHESTNUT, M.plank);
+      t.box(3.689, y - .063, 2.894, 3.731, y + .063, 3.206, ENAMEL, M.metal);
+      t.disc(3.688, y, 3.051, .041, 'u', BRASS, M.metal, 7);
+    }
+    // 两箱木料收纳在固定工作台腿之间，避开玩家可移动的钳工台。
+    for (let j = 0; j < 2; j++) {
+      const y = .105 * j;
+      board(t, 4.434, -.456, 1.064 - .108 * j, 3.084 - 2 * y, j, 1 - .1 * j, '#a87149', PEAR);
+      for (const side of [-1, 1]) {
+        const v = -.456 + (1.286 - y) * side;
+        const face = 3.897 + .054 * j;
+        t.box(face, v - .053, j + .113, face + .064, v + .053, j + .891 - .1 * j, ENAMEL, M.metal);
+        for (const h of [.218, .747]) t.disc(face - .002, v, j + h, .022, 'u', BRASS, M.metal, 6);
+      }
+      const face = 3.891 + .054 * j;
+      t.box(face, -.728, j + .268, face + .028, -.184, j + .645, OLD_BRASS, M.metal);
+      t.box(face - .012, -.682, j + .339, face + .011, -.227, j + .572, LINEN, M.cloth);
+      t.box(face - .015, -.628, j + .429, face, -.337 + j * .103, j + .468, WALNUT);
+    }
+  }
+
+  // 炉头和炉条对齐动态火苗。背边退入护墙线，承重从脚座接到台面和烟管。
+  function kitchenRange(t) {
+    for (const x of [3.046, 3.697]) for (const y of [-2.289, -.488])
+      t.cyl(x, y, 0, .321, .09, .107, IRON, M.metal, 7);
+    wallBlock(t, -2.445, -.311, 2.908, 3.835, 4.176, [
+      [.104, .088, '#353843', M.metal], [.229, .02, '#4f595d', M.metal], [.382, .02, '#354349', M.metal],
+      [.461, .048, '#4e6268', M.metal], [2.787, .048, OLD_BRASS, M.metal], [2.861, .015, '#435157', M.metal],
+      [3.092, .015, '#697175', M.metal], [3.163, .054, '#333841', M.metal]
+    ], .172);
+    // 炉门在双层珐琅边框内。三只黄铜旋钮用浅色刻痕标出方向。
+    t.box(2.895, -2.303, .56, 2.981, -.466, 2.312, '#25353a', M.metal);
+    t.box(2.884, -2.176, .731, 2.903, -.593, 1.824, '#3e3434', M.glass);
+    for (let i = 0; i < 3; i++) {
+      const y = -2.012 + i * .618, x = 2.863;
+      rod(t, [x, y, 2.573], [2.984, y, 2.573], .073, BRASS, M.metal, .095, 9);
+      t.disc(x - .002, y, 2.573, .074, 'u', OLD_BRASS, M.metal, 9);
+      t.box(x - .005, y - .009, 2.6, x, y + .009, 2.722, LINEN);
+    }
+    cord(t, [[2.917, -2.016, 2.124], [2.879, -1.957, 2.124], [2.879, -.84, 2.124], [2.917, -.781, 2.124]],
+      .023, BRASS, M.metal, 6);
+    const x = 3.541;
+    for (const y of [-1.919, -.961]) {
+      t.cyl(x, y, 3.163, 3.287, .411, .406, '#262f32', M.metal, 12);
+      turn(t, x, y, [[3.287, .304, '#88523c', M.metal], [3.44, .352, '#b87348', M.metal],
+        [3.733, .382, '#dba065', M.metal], [3.794, .393, '#884c35', M.metal],
+        [3.824, .393, '#355955', M.metal], [3.87, .405, '#528279', M.metal],
+        [3.97, .323, '#689689', M.metal], [4.042, .137, '#deac6a', M.metal],
+        [4.057, .075, WALNUT], [4.123, .092, CHESTNUT], [4.168, .071]], 10);
+      for (const s of [-1, 1]) {
+        const p = (u, d) => [x + u, y + s * d, 3.651];
+        cord(t, [p(-.108, .332), p(-.101, .425), p(-.073, .439), p(.073, .439), p(.101, .425), p(.108, .332)],
+          .023, BRASS, M.metal, 5);
+      }
+    }
+    turn(t, 3.909, -1.437, [[3.108, .166, OLD_BRASS, M.metal], [3.418, .164, '#605047', M.metal],
+      [6.239, .158, COPPER, M.metal], [6.418, .179, '#645650', M.metal], [9.347, .166, COPPER, M.metal],
+      [9.528, .179, '#67544b', M.metal], [12.315, .169, COPPER, M.metal], [12.496, .179, '#67544b', M.metal],
+      [13.782, .166]], 9);
+  }
+
+  function storageHeater(t) {
+    wallBlock(t, -3.282, -1.418, 2.832, 3.682, 4.39, [
+      [0, .026, '#6a5952', M.stone], [.218, 0, '#9d8770', M.stone], [.396, .065, '#8f7a6d', M.stone],
+      [2.749, .065, '#735e52', M.stone], [2.897, 0, '#ac957b', M.stone],
+      [3.118, 0, '#c4ad8f', M.stone], [3.18, .036, '#8f7866', M.stone]
+    ]);
+    t.box(2.798, -2.965, .546, 2.918, -1.738, 2.527, '#412e26', M.metal);
+    for (const h of [.733, 2.367]) t.box(2.722, -3.09, h, 2.855, -1.65, h + .13, IRON, M.metal);
+    for (let i = 0; i < 5; i++) {
+      const y = -2.833 + i * .242;
+      turn(t, 2.758, y, [[.787, .035, BRASS, M.metal], [1.033, .041, IRON, M.metal],
+        [2.166, .032, OLD_BRASS, M.metal], [2.39, .035]], 6);
+    }
+    for (const y of [-3.018, -1.715]) {
+      t.box(2.737, y - .049, .806, 2.841, y + .049, 2.437, ENAMEL, M.metal);
+      for (const h of [.798, 2.43]) t.disc(2.72, y, h, .031, 'u', BRASS, M.metal, 7);
+    }
+    turn(t, 3.508, -2.329, [[3.18, .448, '#6f5e52', M.stone], [3.427, .437, '#af8a67', M.stone],
+      [3.638, .38, '#897766', M.stone], [7.003, .355, '#625147', M.metal],
+      [7.284, .39, '#8d7c6c', M.stone], [10.481, .349, '#625147', M.metal],
+      [10.759, .378, '#887463', M.stone], [14.03, .346]], 10);
+  }
+
+  // 两扇侧窗下均做通长矮柜。书页在窗台以下，白天可以看到书和纸页的上口。
+  function sillCase(t, w, seed) {
+    board(t, w / 2, -.198, w, .396, 0, .258, CHESTNUT, PEAR);
+    t.box(.017, -.39, .211, w - .017, -.356, 3.328, WALNUT, M.plank);
+    for (const x of [.052, w - .052])
+      t.box(x - .036, -.381, .197, x + .036, -.016, 3.298, CHESTNUT, M.plank);
+    for (let j = 0; j < 2; j++) {
+      const z = .258 + j * 1.515;
+      bookRow(t, .112, -.055, z, w - .224, .283, 1.33, seed + j);
+      board(t, w / 2, -.198, w, .396, z + 1.367, .148, CHESTNUT, PEAR);
+    }
+    closedBook(t, w * .599, -.204, 3.288, .628, .304, .228, binding[seed % 8], .051);
+  }
+
+  function windowSeat(t, span, color) {
+    const w = span - .854;
+    board(t, 0, 0, w, .99, 0, 1.826, CHESTNUT, PEAR);
+    pad(t, 0, 0, 1.811, w - .068, .966, .384, color, LINEN);
+    for (const i of [-1, 0, 1]) {
+      const x = .882 * i;
+      if (i) pad(t, x, -.345, 2.145, .759, 1.166, .412, i === 1 ? LINEN : '#6d8c88',
+        '#d8a96f', 0, true, .044);
+      t.box(x - .37, .483, .352, x + .37, .518, 1.344, '#a66d46', M.plank);
+      t.disc(x, .52, .94, .084, 'v', OLD_BRASS, M.metal, 8);
+      t.ball(x, .531, .94, .048, .115, BRASS, M.metal, 3, 6);
+    }
+  }
+
+  // 固定阅读椅的布面坐高、椅背和外宽沿用图书室的就坐点。
+  function readingChair(t, compact = false) {
+    const width = compact ? .675 : 1;
+    for (const x of [-.667 * width, .667 * width]) {
+      for (const y of [-.621 * width, .651 * width]) {
+        turn(t, x, y, [[0, .068, WALNUT], [.123, .079, BRASS, M.metal],
+          [.19, .083, CHESTNUT], [.633, .096, PEAR], [.718, .112, CHESTNUT], [.927, .105]], 7, false);
+      }
+      pad(t, x * 1.12, .137 * width, 1.295, .283 * width, 1.447 * width, 1.531, '#426675', '#74968c');
+    }
+    board(t, 0, 0, 1.8 * width, 1.8 * width, .82, .514, WALNUT, '#996b44');
+    pad(t, 0, .127 * width, 1.309, 1.239 * width, 1.492 * width, .604, '#6c9093', '#ddba78');
+    pad(t, 0, -.776 * width, 1.328, 1.718 * width, compact ? 2.475 : 2.782, .344 * width, '#507787', '#d9bb89', 0, true, .041 * width);
   }
 
   // 软包家具保留原互动高度；扶手和布背之间留出坐下、起身的空间。
@@ -897,6 +1365,27 @@
     }
   }
 
+  // 被尾的两道织带和布面使用同一批顶点，褶皱上不会浮起两根直线。
+  function quilt(t, cloth, trim) {
+    const warp = [-.901, -.381, .183, 1.183, 2.243, 2.939, 2.961, 3.061, 3.074,
+      3.216, 3.23, 3.33, 3.349, 3.923, 4.344, 4.612];
+    const row = (x, i) => {
+      const v = (i - 8) / 8, u = Math.max(0, (x - .11) / 4.612);
+      const sag = Math.abs(v) ** 7, y = v * 2.575 * (1 - u ** 3.6) ** (1 / 3.6);
+      return [x + (1.90 - x) * .022 * sag + .03 * Math.sin(4 * v),
+        y, 4.429 + .013 * Math.sin(x * 2.443 + 4.79 * v) - .526 * sag - .516 * u ** 12];
+    };
+    const rows = warp.map(x => Array.from({length:17}, (_, i) => row(x, i)));
+    const colors = warp.map((_, j) => Array(17).fill([6,7,10,11].includes(j) ? trim : cloth));
+    surface(t, rows.map(pts => pts.map(p => t.q(p))), colors, M.cloth, false);
+    const tucked = ([x, y]) => [.931 * x, .867 * y, 3.341];
+    const hem = (a, b, c) => t.quad(a, b, tucked(b), tucked(a), c, M.cloth);
+    for (const i of [0, 16]) for (let j = 1; j < rows.length; j++)
+      hem(rows[j-1][i], rows[j][i], j === 7 || j === 11 ? trim : cloth);
+    for (const row of [rows[0], rows[rows.length - 1]]) for (let i = 1; i < row.length; i++)
+      hem(row[i-1], row[i], cloth);
+  }
+
   function woodenBed(t, o) {
     const fabric = o.pinkBed ? '#d98798' : '#518482', edge = o.pinkBed ? '#fbe2d0' : '#d7bf98';
     for (const x of [-4.61, 4.42]) for (const y of [-2.526, 2.526]) {
@@ -908,40 +1397,37 @@
     for (const y of [-2.64, 2.64]) t.box(-4.578, y - .062, 1.534, 4.422, y + .062, 2.213, PEAR, M.plank);
     for (let i = 0; i < 12; i++) {
       const y = (i - 5.5) * .382;
-      t.box(-4.716, y - .113, 2.126, -4.486, y + .113, 6.702 + .634 * Math.cos(y * .646), PEAR, M.plank);
-      const q = k => [-4.607, (k - 6) * .413, 6.674 + .661 * Math.sin(k * Math.PI / 12)];
-      rod(t, q(i), q(i + 1), .221, CHESTNUT, M.flat, .221, 7);
+      t.box(-4.709, y - .113, 2.126, -4.505, y + .113, 6.478 + .59 * Math.cos(y * .634), PEAR, M.plank);
     }
+    const arch = Array.from({length:13}, (_, i) => [-4.607, (i - 6) * .413, 6.477 + .594 * Math.sin(i * Math.PI / 12)]);
+    cord(t, arch, .13, CHESTNUT, M.flat, 8);
     pad(t, .11, 0, 2.31, 9.141, 5.037, 1.63, '#efe1c9', edge);
     for (const s of [-1, 1]) pad(t, -3.172, 1.112 * s, 3.73, 2.126, 2.193, 1.079,
       o.pinkBed ? '#f0c1ce' : '#f8ecd7', '#d5ad7c', s * .053);
-    pad(t, 1.90, 0, 3.74, 5.48, 5.186, .703, fabric, edge);
+    quilt(t, fabric, edge);
     pad(t, -.419, 0, 4.162, 1.002, 5.211, .466, edge, fabric);
-    // 被尾织带压在被面起伏处，顺着褶皱逐段下垂。
-    for (const x of [2.98, 3.24]) {
-      const row = (u, s) => [x + s, u * 2.449, 4.461 - .18 * Math.pow(u, 6)];
-      for (let j = -6; j < 6; j++) t.quad(row(j / 6, 0), row(j / 6, .103), row((j + 1) / 6, .103), row((j + 1) / 6, 0), edge, M.cloth);
-    }
   }
-
   function petNest(t) {
-    // 编柳矮窝前缘逐渐降低，留给小动物踏入。
-    const n = 28, p = (i, r, f) => {
+    // 低入口延续到内衬，编柳在接头处一上一下换向。
+    const n = 32, p = (i, r, f) => {
       const a = i * TAU / n;
       return [r * Math.cos(a), r * Math.sin(a), .21 + f * (1.338 - .716 * Math.sin(a))];
     };
     turn(t, 0, 0, [[0, 1.663, CHESTNUT], [.24, 1.767, PEAR], [.369, 1.78]], 8);
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 4; k++) {
-        const j = k + 1;
-        t.quad(p(i, 1.75 + k * .054, k * .25), p(i + 1, 1.75 + k * .054, k * .25),
-          p(i + 1, 1.75 + j * .054, j * .25), p(i, 1.75 + j * .054, j * .25), (i + k) % 2 ? PEAR : '#ae7046');
+        const edge = (j, v) => p(j, 1.733 + (k + v) * .048 + ((j + k) % 2 ? .027 : -.027), (k + v) * .233);
+        t.quad(edge(i, 0), edge(i + 1, 0), edge(i + 1, .97), edge(i, .97), k % 2 ? '#c08754' : '#ddaa69');
       }
-      t.quad(p(i, 1.966, 1), p(i + 1, 1.966, 1), p(i + 1, 1.774, 1), p(i, 1.774, 1), LINEN);
-      t.quad(p(i, 1.774, 1), p(i + 1, 1.774, 1), p(i + 1, 1.628, 0), p(i, 1.628, 0), CHESTNUT);
+      if (i % 2) t.quad(p(i, 1.736, 0), p(i + .197, 1.736, 0), p(i + .197, 1.929, .954), p(i, 1.929, .954), PEAR);
+      t.quad(p(i, 1.688, 0), p(i + 1, 1.688, 0), p(i + 1, 1.869, .959), p(i, 1.869, .959), '#966438');
+      const trim = i % 2 ? '#ce975f' : '#e5b479';
+      t.quad(p(i, 1.966, .859), p(i + 1, 1.966, .859), p(i + 1.3, 1.945, .986), p(i + .3, 1.945, .986), trim);
+      t.quad(p(i + .3, 1.945, .986), p(i + 1.3, 1.945, .986), p(i + 1.59, 1.769, .969), p(i + .59, 1.769, .969), trim);
+      t.quad(p(i + .59, 1.769, .969), p(i + 1.59, 1.769, .969), p(i + 1, 1.628, 0), p(i, 1.628, 0), '#ae764a', M.cloth);
     }
     pad(t, 0, .11, .363, 3.016, 2.871, .848, '#e5a797', LINEN);
-    pad(t, -.23, -1.137, .619, 1.517, .927, 1.04, '#f1cc88', '#f6e9d0', .164);
+    pad(t, -.23, -1.122, .806, 1.416, .878, .852, '#f1cc88', '#f6e9d0', .164, true);
   }
   function catTower(t) {
     board(t, 0, 0, 3.6, 3.6, 0, .48, WALNUT, PEAR);
@@ -982,9 +1468,76 @@
     rod(t, [-1.066, -.19, 8.716], [1.066, -.19, 8.716], .15, PEAR);
   }
   const binding = ['#9c5547', '#536677', '#a27c43', '#577263', '#8f605d', '#b17852', '#3b5a68', '#dac199'];
-  function closedBook(t, x, y, z, w, d, h, color) {
-    t.box(x - w / 2, y - d / 2, z, x + w / 2, y + d / 2, z + h, color, M.cloth);
-    t.box(x - w / 2 + .046, y + d / 2, z + .055, x + w / 2 - .046, y + d / 2 + .016, z + h - .055, LINEN);
+  // 平放的精装本。封面微微盖过书口，纸页收进两张硬壳之间，布脊包到底。
+  function closedBook(t, x, y, z, w, d, h, color, rotation = 0) {
+    const ca = Math.cos(rotation), sa = Math.sin(rotation);
+    const p = (u, v, k) => [x + u * w * ca - v * d * sa, y + u * w * sa + v * d * ca, z + k * h];
+    const face = (v, a, b, u0, u1, c) => t.quad(p(u0, v, a), p(u1, v, a), p(u1, v, b), p(u0, v, b), c);
+    const cover = (k, c) => t.quad(p(-.5, -.5, k), p(.5, -.5, k), p(.5, .5, k), p(-.5, .5, k), c, M.cloth);
+    cover(0, tone(color, .76));
+    cover(1, color);
+    face(-.5, 0, 1, -.5, .5, color);
+    for (const a of [0, .87]) {
+      face(.5, a, a + .13, -.5, .5, color);
+      const k = a ? a : .13;
+      t.quad(p(-.5, .5, k), p(.5, .5, k), p(.5, .462, k), p(-.5, .462, k), tone(color, .8));
+      for (const u of [-.5, .5]) t.quad(p(u, .5, a), p(u, -.5, a), p(u, -.5, a + .13), p(u, .5, a + .13), color);
+    }
+    for (const u of [-.5, .5]) {
+      t.quad(p(u, -.5, .13), p(u, -.414, .13), p(u, -.414, .87), p(u, -.5, .87), color);
+      t.quad(p(u, -.414, .13), p(u, .462, .13), p(u, .462, .87), p(u, -.414, .87), '#ccb48e');
+    }
+    face(.462, .13, .51, -.5, .5, LINEN);
+    face(.462, .51, .57, -.5, .5, '#cca675');
+    face(.462, .57, .87, -.5, .5, '#ebd9ba');
+  }
+
+  // 高低书柜共用一排装帧。书脊朝 +y，一起算书缝、版本宽度和斜放时的支点。
+  function bookRow(t, x, y, z, width, depth, height, seed) {
+    const lean = seed % 5 === 2, phi = lean ? .239 + .052 * (seed % 3) : 0;
+    const shift = Math.sin(phi) * height * .713 / ZR;
+    const n = Math.max(3, Math.min(13, Math.round((width - shift) / (height * .108))));
+    const weights = Array.from({length:n}, (_, i) => .997 + .212 * Math.sin(seed * 3 + i * 1.89));
+    const unit = (width - shift) / weights.reduce((s, v) => s + v, 0);
+    for (let j = 0; j < n; j++) {
+      const k = 17 * seed + 5 * j, style = (k + Math.floor(j * .63)) % 6, tilted = lean && j === n - 1;
+      const w = weights[j] * unit, a = tilted ? phi : 0, ca = Math.cos(a), sa = Math.sin(a);
+      const h = height * (tilted ? .713 : lean && j === n - 2 ? .893 : .803 + .153 * Math.sin(.937 * k));
+      const col = binding[(k + Math.floor(j / 2) + Math.floor(seed / 3)) % binding.length];
+      const edge = y - Math.min(depth, .37 * h) * (.019 + .098 * (1 + Math.cos(k)));
+      const d = Math.min(edge - y + depth, h * (.309 + .066 * Math.sin(k + 1)));
+      const round = Math.min(w * .149, d * .093), spine = w * .964;
+      // 斜靠时绕书角转动，离板的那一角也随之抬起。
+      const left = x - (tilted ? .036 * unit * weights[j - 1] : 0);
+      const p = (u, v, f) => [left + u * spine * ca + (1 - f) * h * sa / ZR, edge + v,
+        z + f * h * ca + u * spine * sa * ZR];
+      const strip = (a, b, u, v, c, mt = M.metal) => t.quad(p(u, .004, a), p(v, .004, a),
+        p(v, .004, b), p(u, .004, b), c, mt);
+      const panel = (u, v, i, j, c) => t.quad(p(u, v, 0), p(i, j, 0), p(i, j, 1), p(u, v, 1), c, M.cloth);
+      panel(0, -d, 0, -round, col);
+      panel(0, -round, .135, 0, tone(col, .854));
+      panel(.135, 0, .865, 0, col);
+      panel(.865, 0, 1, -round, tone(col, .896));
+      panel(1, -round, 1, -d, col);
+      panel(1, -d, 0, -d, '#c6ab85');
+      for (const v of tilted ? [0, 1] : [1]) {
+        t.quad(p(0, -d, v), p(1, -d, v), p(1, -round, v), p(0, -round, v), '#d7be96');
+        t.quad(p(0, -round, v), p(1, -round, v), p(.865, 0, v), p(.135, 0, v), col);
+      }
+      const gold = k % 3 ? '#dfb971' : '#c98d56';
+      strip(.103, .136, .136, .864, gold);
+      strip(.857, .889, .136, .864, gold);
+      if (style === 0 || style === 5) {
+        strip(.553, .759, .198, .802, '#e8d2a6', M.flat);
+        t.quad(p(.282, .009, .676), p(.718, .009, .676), p(.718, .009, .707), p(.282, .009, .707), WALNUT);
+      } else if (style === 1) {
+        t.quad(p(.5, .007, .486), p(.767, .007, .592), p(.5, .007, .698), p(.233, .007, .592), gold, M.metal);
+      } else if (style === 2) {
+        strip(.184, .206, .136, .864, gold);
+        strip(.75, .775, .136, .864, gold);
+      }
+      x += w;
+    }
   }
   function libraryShelf(t, w, d, n, gap) {
     const top = .57 + n * gap, x = w / 2 - .241;
@@ -1000,17 +1553,11 @@
     for (let i = 0; i < n; i++) {
       const z = .581 + i * gap, y = d / 2 - .24;
       if (i) t.box(-x, .143 - d / 2, z - .273, x, d / 2 - .112, z, CHESTNUT, M.plank, PEAR);
-      const stack = (i + n) % 2, xmax = x - (stack ? 1.344 : .056), start = .038 - x;
-      const count = Math.ceil((xmax - start) / .376), width = (xmax - start) / count;
-      for (let j = 0; j < count; j++) {
-        const a = start + j * width, b = a + width - .026, k = i * 13 + j * 5;
-        const h = (gap - .305) * (.73 + .263 * Math.abs(Math.sin(k * 3.86))), edge = y - .11 * Math.cos(k);
-        t.box(a, .236 - d / 2, z, b, edge, z + h, binding[k % binding.length], M.cloth, LINEN);
-        for (const high of [h * .143, h * .81]) t.quad([a, edge + .009, z + high], [b, edge + .009, z + high],
-          [b, edge + .009, z + high + .075], [a, edge + .009, z + high + .075], BRASS);
-      }
-      if (stack) for (let j = 0; j < 3; j++) closedBook(t, x - .712, .086 * Math.sin(j + i), z + .42 * j,
-        1.156 - .076 * j, .942, .42, binding[(i + 2 * j) % binding.length]);
+      const stack = (i + n) % 2, end = x - (stack ? 1.411 : .065);
+      bookRow(t, .062 - x, y + .076, z, end + x - .062, d - .442, gap - .314, i + n * 5);
+      if (stack) for (let j = 0; j < 3; j++) closedBook(t, x - .738 + Math.sin(i + j) * .033,
+        .174 + .068 * Math.sin(j + i), z + .423 * j, 1.156 - .076 * j, .919, .423,
+        binding[(i + 2 * j) % binding.length], .111 * Math.cos(i * 6.6 + j * 2.4));
     }
     if (n === 2) {
       const z = top + .422;
@@ -1020,6 +1567,55 @@
       journal(t, -.774, .013, z, .733);
     }
   }
+  // 图书室的窗台在柜右。矮柜止于窗帘下方，高柜避开门套，两端背板随弧墙退让。
+  // 与普通书架共用书本和手记，仍在原有拾取范围内。
+  function windowCase(t) {
+    const front = -3.313;
+    function bay(a, b, backL, backR, count, h, seed) {
+      const lo = count === 4 ? .551 : .281, gap = (h - lo - .289) / count;
+      const shelfBoard = (z, thick, cap) => {
+        const v = front - (cap ? .009 : .041);
+        const L = [a, -backL, z], R = [b, -backR, z], A = [a, v, z], B = [b, v, z];
+        const hi = ([x, y]) => [x, y, z + thick];
+        t.quad(L, R, B, A, WALNUT);
+        t.quad(hi(L), hi(R), hi(B), hi(A), PEAR, M.plank);
+        for (const [p, q] of [[A, L], [L, R], [R, B], [B, A]])
+          t.quad(p, q, hi(q), hi(p), CHESTNUT, M.plank);
+        t.box(a + .006, v - .012, z + thick * .676, b - .006, v + .009, z + thick * .911, PEAR);
+      };
+      const back = x => -backL - (backR - backL) * (x - a) / (b - a);
+      t.quad([a, -backL, 0], [b, -backR, 0], [b, -backR, h - .043], [a, -backL, h - .043], WALNUT, M.plank);
+      for (const x of [a + .038, b - .038]) {
+        t.box(x - .032, back(x) + .008, .146, x + .032, front - .034, h - .126, CHESTNUT, M.plank);
+        t.box(x - .03, front - .079, .227, x + .03, front - .019, h - .209, '#95613b');
+      }
+      shelfBoard(0, lo, true);
+      for (let i = 0; i < count; i++) {
+        const z = lo + gap * i;
+        if (i) shelfBoard(z - .157, .157, false);
+        const w = b - a - .179, shelf = front - .073;
+        if ((seed === 7 || seed === 9) && i === 1) {
+          for (let j = 0; j < 3; j++)
+            closedBook(t, a + .464 + j * .012, shelf - .158, z + j * .281, .704 - j * .046,
+              .313 - j * .016, .281, binding[2 + j], .052 * Math.sin(j + 1));
+        } else bookRow(t, a + .091, shelf, z, w, Math.min(backL, backR) + shelf - .03, gap - .186, seed + i);
+      }
+      shelfBoard(h - .289, .289, true);
+      if (count === 4) {
+        // 书架的楣条顺着旁边拱窗起伏，留出最上排的书脊。
+        const arc = (k, base) => [a + .04 + (b - a - .08) * k / 8, front - .024,
+          h - (base ? .717 - .397 * Math.sin(k * Math.PI / 8) : .287)];
+        for (let i = 0; i < 8; i++)
+          t.quad(arc(i, true), arc(i + 1, true), arc(i + 1, false), arc(i, false), '#975c39', M.plank);
+      }
+    }
+    bay(-1.497, -.474, 4.183, 4.398, 4, 9.52, 2);
+    bay(-.473, .52, 4.398, 4.424, 4, 9.52, 9);
+    bay(.521, 1.492, 4.424, 4.107, 2, 3.494, 5);
+    bay(1.493, 2.461, 4.107, 3.672, 2, 3.494, 7);
+    journal(t, 1.043, -3.729, 3.494, .419);
+  }
+
   // 柜体留出拉手的进深，放在门边也不越过原来的占地区域。
   function cabinet(t, w, d, h) {
     const x = w / 2 - .198, y = d / 2 - .338;
@@ -1037,10 +1633,26 @@
       const mid = (x - .104) * s / 2, z = (high + .274) / 2;
       t.box(mid * 2, y, .783, .021 * s, y + .119, high - .469, color, M.plank);
       for (const [a, b] of [[1.123, z - .225], [z + .225, high - .823]]) {
-        t.box(.204 * s, y + .119, a, (x - .296) * s, y + .167, b, tone(color, 1.17), M.plank);
-        const center = (a + b) / 2, r = .197;
-        t.quad([mid, y + .176, center + .781], [mid + r, y + .176, center],
-          [mid, y + .176, center - .781], [mid - r, y + .176, center], BRASS, M.metal);
+        const center = (a + b) / 2, half = (x - .5) / 2;
+        // 斜切木框包住退进半层的门芯。把手底座和面板之间留出手指的位置。
+        const frame = (v, lip) => {
+          const u = half - v, h = (b - a) * .5 - v * ZR, cut = Math.min(.141, h * .29);
+          return [[-u + cut, -h], [u - cut, -h], [u, -h + cut], [u, h - cut],
+            [u - cut, h], [-u + cut, h], [-u, h - cut], [-u, -h + cut]].map(([i,k]) => [mid + i, y + lip, center + k]);
+        };
+        const bevel = Math.min(.091, (b - a) * .083);
+        const lo = frame(0, .118), trim = frame(.47 * bevel, .182), inner = frame(bevel, .145);
+        const light = tone(color, 1.281), shadow = tone(color, .934), panel = tone(color, 1.087);
+        for (let i = 0; i < 8; i++) {
+          const j = (i + 1) % 8;
+          t.quad(lo[i], lo[j], trim[j], trim[i], light);
+          t.quad(trim[i], trim[j], inner[j], inner[i], shadow);
+          t.tri(inner[i], inner[j], [mid, y + .145, center], panel, M.plank);
+        }
+        const h = Math.min(.656, (b - a) * .242), r = Math.min(.181, h * .506);
+        const q = (u, z) => [mid + u, y + .153, center + z];
+        t.tri(q(0, h), q(-r, -.07 * h), q(0, -h), BRASS, M.metal);
+        t.tri(q(0, h), q(r, .07 * h), q(0, -h), '#e4be78', M.metal);
       }
       const u = .307 * s;
       for (const sign of [-1, 1]) rod(t, [u, y, z + sign * .603], [u, y + .27, z + sign * .603], .064, OLD_BRASS, M.metal);
@@ -1089,7 +1701,7 @@
     for (let k = 1; k < section.length; k++) {
       const lo = section[k - 1], hi = section[k];
       for (let i = 0; i < n; i++) {
-        const color = lo[2], m = lo[3] || M.metal;
+        const color = lo[2], m = lo[3] ?? M.metal;
         if (!hi[1]) t.tri(p(lo, i), p(lo, i + 1), p(hi, i), color, m);
         else t.quad(p(lo, i), p(lo, i + 1), p(hi, i + 1), p(hi, i), color, m);
       }
@@ -1203,19 +1815,25 @@
   }
 
   function teaPot(t, x, y, z) {
-    turn(t, x, y, [[z, .331, JADE], [z + .266, .496, '#62958a'], [z + .758, .499, '#92b8a3'],
-      [z + 1.07, .35, BRASS], [z + 1.166, .386, JADE], [z + 1.351, .146, WALNUT], [z + 1.563, .121]], 8);
-    rod(t, [x + .38, y, z + .505], [x + .82, y, z + 1.211], .135, JADE, M.flat, .078);
-    for (let i = 0; i < 6; i++) {
-      const p = k => [x - .378 - .324 * Math.sin(k * Math.PI / 6), y, z + .697 + .401 * Math.cos(k * Math.PI / 6)];
-      rod(t, p(i), p(i + 1), .066, OLD_BRASS, M.metal);
-    }
+    porcelain(t, x, y, z, 1, [[.322, 0], [.344, .112, '#32645e'], [.466, .317, JADE],
+      [.506, .549, '#6ba190'], [.478, .824, '#9cbca3'], [.373, 1.051, '#b7cba7'],
+      [.396, 1.121, '#477c72'], [.395, 1.172, BRASS, M.metal], [.333, 1.243, JADE],
+      [.112, 1.357, '#73a593'], [.091, 1.454, BRASS, M.metal], [.121, 1.514, CHESTNUT], [.112, 1.563, WALNUT], [0, 1.563, WALNUT]]);
+    tube(t, [x + .337, y, z + .433], [x + .834, y, z + 1.191],
+      [[0, .144, JADE, M.flat], [.42, .114, '#6c9b87', M.flat], [.852, .076, JADE, M.flat],
+        [.963, .094, BRASS], [1, .086, BRASS], [1, .057, '#274b4b', M.flat], [.879, 0]], 8);
+    const handle = Array.from({length:9}, (_, i) => {
+      const a = i * Math.PI / 8;
+      return [x - .307 - .384 * Math.sin(a), y, z + .677 + .409 * Math.cos(a)];
+    });
+    cord(t, handle, .056, OLD_BRASS, M.metal);
   }
   function coffeeTable(t) {
     LEGS(t, 4.19, 2.42, 2.45, CHESTNUT, .159);
-    board(t, 0, 0, 4.6, 2.8, 2.312, .436);
+    board(t, 0, 0, 4.6, 2.8, 2.312, .436, CHESTNUT, PEAR, M.plank, true);
     board(t, 0, 0, 4.22, 2.37, .756, .238);
-    for (let i = 0; i < 3; i++) closedBook(t, -.918 + i * .07, 0, 1 + i * .332, 1.675, 1.441, .32, binding[i]);
+    for (let i = 0; i < 3; i++) closedBook(t, -.918 + i * .07, 0, .994 + i * .332, 1.675, 1.441, .332,
+      binding[i], Math.sin(i * 3.91) * .11);
     teaPot(t, -1.117, -.122, 2.748);
     teaCup(t, .073, .686, 2.748);
     journal(t, 1.286, -.168, 2.748, .684);
@@ -1237,22 +1855,92 @@
     for (const x of [-.721, .721]) for (let i = 0; i < 4; i++)
       t.cyl(x, 0, 1.226 + i * .229, 1.45 + i * .229, .36, .567, i % 2 ? LINEN : JADE, M.flat, 7);
   }
-  function diningTable(t) {
-    LEGS(t, 8.447, 3.611, 4.723, CHESTNUT, .186);
-    board(t, 0, 0, 9, 4, 4.679, .629);
-    t.box(-4.366, -.45, 5.308, 4.366, .45, 5.354, '#a85845', M.cloth);
+  // 餐巾的经纬配色贯穿整段布料。固定餐桌两头有垂边，随手可摆的长桌收在桌板内。
+  function runner(t, large) {
+    const end = large ? 4.366 : 2.408, z = large ? 5.354 : 3.016;
+    const body = large ? '#ad564b' : '#ebd9bb', edge = large ? LINEN : '#b35b44';
+    const bands = [[-.46, body], [-.397, edge], [-.353, body], [-.326, JADE], [-.298, body],
+      [.298, JADE], [.326, body], [.353, edge], [.397, body], [.46]];
+    for (let i = 0; i < bands.length - 1; i++) {
+      const [a, c] = bands[i], b = bands[i + 1][0];
+      t.quad([-end, a, z], [end, a, z], [end, b, z], [-end, b, z], c, M.cloth);
+    }
     for (const s of [-1, 1]) {
-      t.box(-4.366, s * .433 - .026, 5.35, 4.366, s * .433 + .026, 5.372, LINEN, M.cloth);
-      for (const x of [-2.833, 0, 2.833]) {
-        const y = 1.216 * s;
-        t.cyl(x, y, 5.308, 5.459, .396, .644, JADE, M.flat, 8);
-        t.cyl(x, y, 5.46, 5.502, .578, .572, LINEN, M.flat, 8);
-        t.cyl(x, y, 5.502, 5.519, .385, .387, '#fff0d0', M.flat, 8);
-        for (const a of [-.082, .082]) rod(t, [x + .897 + a, y - .48, 5.354], [x + .897 + a, y + .48, 5.354], .03, WALNUT, M.flat, .038, 4);
+      const y = s * .46;
+      t.quad([-end, y, z - .046], [end, y, z - .046], [end, y, z], [-end, y, z], body, M.cloth);
+      if (large) {
+        const x = s * end;
+        t.quad([x, -.46, z - .046], [x, .46, z - .046], [x, .46, z], [x, -.46, z], body, M.cloth);
+        continue;
+      }
+      const drop = (v, down) => [s * (end + .045 + .027 * Math.cos(v * 25)), v,
+        z - down + .031 * Math.cos(v * 15)];
+      for (let i = 0; i < 12; i++) {
+        const a = .92 * (i / 12 - .5), b = a + .92 / 12;
+        const trim = i === 1 || i === 10;
+        t.quad([s * end, a, z], [s * end, b, z], drop(b, .649), drop(a, .649), trim ? edge : body, M.cloth);
+        t.quad(drop(a, .649), drop(b, .649), drop(b - .017, .798), drop(a + .017, .798), trim ? edge : '#d0a775', M.cloth);
+      }
+      // 由瓶底向外绣两枝弯叶，留出盘沿和杯底。
+      const p = (u, v) => [u * s, v * s, z + .013];
+      const stem = [[.544, .072], [.801, .098], [1.024, .023], [1.3, -.071], [1.598, -.069], [1.822, .017], [2.027, .094]];
+      for (let i = 1; i < stem.length; i++) {
+        const [x, y] = stem[i - 1], [u, v] = stem[i], k = i % 2 ? -1 : 1;
+        t.quad(p(x, y - .012), p(u, v - .012), p(u, v + .012), p(x, y + .012), '#af8653', M.cloth);
+        t.quad(p(x, y + k * .01), p(x + .076, y + k * .115), p(x + .213, y + k * .161),
+          p(x + .138, y + k * .071), i % 3 ? '#789682' : '#538178', M.cloth);
       }
     }
+  }
+
+  // 常设餐桌和可移动餐桌共用青釉餐盘。椅子、地板、拾取与桌面的原有位置不动。
+  function mealTable(t) {
+    for (const s of [-1, 1]) for (const x of [-2.174, 2.174]) {
+      turn(t, x, s * 1.08, [[0, .086, WALNUT], [.221, .092, BRASS, M.metal], [.327, .104, CHESTNUT],
+        [2.079, .109, PEAR], [2.192, .137, CHESTNUT], [2.602, .136]], 7, false);
+    }
+    board(t, 0, 0, 4.8, 2.6, 2.54, .436, CHESTNUT, '#996348', M.plank, true);
+    runner(t, false);
+    for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) placeSetting(t, i * 1.47, .866 * s, 2.976, s, false, i);
+    const z = 3.016;
+    porcelain(t, 0, 0, z, 1, [[.137, 0], [.201, .096, '#335652'], [.269, .433, JADE],
+      [.263, .544, '#decca1'], [.221, .708, '#85aba0'], [.13, .902, '#acccae'],
+      [.119, 1.016, '#345f5b'], [.147, 1.139, BRASS, M.metal], [.103, 1.139, LINEN],
+      [.089, 1.026, '#3c5847'], [0, 1.027, '#28483d']]);
+    for (let i = 0; i < 5; i++) {
+      const x = i < 4 ? .381 * Math.sin(2.39 * i) : 0, y = i < 4 ? .297 * Math.cos(2.39 * i) : 0;
+      const color = ['#d57761', '#fbdda7', '#dc8e67', '#f2bb63', '#fff1cf'][i];
+      blossom(t, [x * .122, y * .113, z + 1.034], [x, y, z + [1.652, 1.879, 1.718, 1.953, 2.122][i]],
+        i === 4 ? .163 : .149, color, i + 1);
+    }
+  }
+  function mealChair(t) {
+    for (const x of [-.325, .325]) for (const y of [-.329, .329]) {
+      t.cyl(x, y, 0, y < 0 ? 3.58 : 1.615, .049, .064, CHESTNUT, M.plank, 7);
+    }
+    board(t, 0, 0, .9, .9, 1.419, .233, CHESTNUT, '#956947');
+    pad(t, 0, .08, 1.636, .794, .705, .188, '#6d8d7c', LINEN);
+    for (const x of [-.188, 0, .188]) rod(t, [x, -.31, 1.614], [x, -.358, 3.346], .027, PEAR, M.flat, .034);
+    const row = (j, h, d) => {
+      const a = (j - 3) / 3, q = 1 - a * a;
+      return [a * .34, -.322 - q * .049 + d, 3.061 + q * .14 + h];
+    };
+    for (let i = 0; i < 6; i++) {
+      const j = i + 1;
+      for (const d of [-.037, .037]) t.quad(row(i, 0, d), row(j, 0, d), row(j, .341, d), row(i, .341, d), CHESTNUT, M.plank);
+      for (const h of [0, .341]) t.quad(row(i, h, -.037), row(j, h, -.037), row(j, h, .037), row(i, h, .037), h ? PEAR : WALNUT);
+    }
+  }
+  function diningTable(t) {
+    for (const x of [-4.037, 4.037]) for (const y of [-1.619, 1.619])
+      turn(t, x, y, [[0, .118, WALNUT], [.179, .133, BRASS, M.metal], [.245, .122, CHESTNUT],
+        [3.919, .16, PEAR], [4.034, .184, CHESTNUT], [4.723, .18]], 7, false);
+    board(t, 0, 0, 9, 4, 4.679, .629, CHESTNUT, PEAR, M.plank, true);
+    runner(t, true);
+    for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) placeSetting(t, i * 2.833, 1.216 * s, 5.308, s, true, i);
     teaPot(t, -.32, 0, 5.354);
-    for (const x of [-2, 2]) t.cyl(x, 0, 5.354, 5.79, .217, .405, JADE, M.flat, 8, true, '#ce8d4e');
+    for (const x of [-2, 2]) porcelain(t, x, 0, 5.354, 1, [[.197, 0], [.227, .09, JADE],
+      [.39, .412, '#729881'], [.394, .462, BRASS], [.361, .462, LINEN], [.314, .331, '#ddcba6'], [0, .332, '#ce8d4e']], 8);
   }
   function diningChair(t) {
     LEGS(t, 2.018, 1.92, 2.929, CHESTNUT, .116);
@@ -1428,16 +2116,34 @@
     }
   }
   function treeStool(t) {
-    turn(t, 0, 0, [[0, 1.391, CHESTNUT, M.bark], [.553, 1.206, CHESTNUT, M.bark],
-      [3.64, 1.112, '#805233', M.bark], [4.006, 1.343, CHESTNUT], [4.27, 1.47, PEAR], [4.398, 1.404]], 9);
-    for (let i = 0; i < 5; i++) {
-      const r = 1.26 - i * .219, z = 4.401 + .008 * i;
-      const p = (j, r) => {
-        const a = j * TAU / 22, d = r + .018 * Math.sin(a * 6);
-        return [.061 + d * Math.cos(a), -.04 + d * Math.sin(a), z];
-      };
-      for (let j = 0; j < 22; j++) t.quad(p(j, r), p(j + 1, r), p(j + 1, r - .049), p(j, r - .049), '#986343');
+    // 凳面是同一块横切木。年轮、心材、树皮在同一平面拼合，不叠五张浮空的圆片。
+    const n = 24, angle = i => i * TAU / n;
+    const shape = [0,.27,.61,2.96,3.626,4.024,4.258,4.398];
+    const trunk = shape.map((z, j) => Array.from({length:n}, (_, i) => {
+      const a = angle(i), groove = .68 * Math.cos(5 * a) + .275 * Math.sin(8 * a);
+      const r = [1.309,1.222,1.182,1.069,1.114,1.256,1.397,1.363][j] +
+        [.159,.16,.116,.071,.073,.067,.067,.066][j] * groove;
+      return [r * Math.cos(a), r * Math.sin(a), z];
+    }));
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n;
+      for (let j = 1; j < shape.length; j++) t.quad(trunk[j - 1][i], trunk[j - 1][k], trunk[j][k], trunk[j][i],
+        j === 7 ? CHESTNUT : i % 3 ? '#7c543d' : '#6c4634', M.bark);
     }
+    let prev = trunk[7];
+    for (let k = 0; k < 10; k++) {
+      const ring = Array.from({length:n}, (_, i) => {
+        const a = angle(i), r = 1.141 - Math.floor(k / 2) * .231 - (k % 2 ? .05 : 0) +
+          .021 * Math.sin(6 * a) + .037 * Math.cos(2 * a);
+        return [.054 + r * Math.cos(a), -.032 + r * Math.sin(a), 4.398];
+      });
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        t.quad(prev[i], prev[j], ring[j], ring[i], k % 2 ? '#a56b43' : k % 4 ? '#cb9259' : '#d6a469');
+      }
+      prev = ring;
+    }
+    for (let i = 0; i < n; i++) t.tri(prev[i], prev[(i + 1) % n], [.054, -.032, 4.398], '#c98750');
   }
   function travelChest(t, open) {
     const w = open ? 3.984 : 3.572, d = open ? 2.196 : 2.358;
@@ -1510,21 +2216,68 @@
       t.disc(x, y + r, .457 * top, r * .174, 'v', '#a04736', M.flat, 4);
     }
   }
-  function breadBasket(t) {
-    turn(t, -.894, -.111, [[0, .554, '#aa8e67', M.cloth], [.229, .699, '#d9c295', M.cloth],
-      [1.536, .806, LINEN, M.cloth], [2.351, .63, LINEN, M.cloth], [2.933, .244, COPPER],
-      [3.09, .233, LINEN, M.cloth], [3.621, .397]], 9);
-    t.disc(-.894, .698, 1.539, .299, 'v', '#93553b', M.flat, 8);
-    turn(t, .893, .154, [[0, .668, WALNUT], [.19, .672, PEAR], [1.097, .857, CHESTNUT],
-      [1.268, .879, PEAR], [1.393, .854]], 9);
-    t.cyl(.893, .154, 1.392, 1.414, .739, .761, CHESTNUT, M.flat, 9);
-    for (let j = -1; j <= 1; j++) {
-      const p = (v, h) => [.893 + .416 * j + v * .137, .167 + v * .32, h];
-      tube(t, p(-1, 1.318), p(.981, 2.086 + .69 * (1 - Math.abs(j))),
-        [[0, .173, '#ba6834', M.flat], [.429, .211, '#df9850', M.flat], [.522, .20, '#e8b96b', M.flat],
-          [.613, .215, '#d88946', M.flat], [.803, .201, '#e7ad68', M.flat],
-          [.954, .127, '#f2c585', M.flat], [1, 0]], 8);
+  // 圆面包逐圈隆起，割口沿脊背斜切，不在表面另贴几条色带。
+  function loaf(t, x, y, long) {
+    const n = 10, rings = [], colors = [], height = long ? .823 : .584;
+    for (let j = 0; j <= 12; j++) {
+      const u = .981 * (j / 6 - 1), r = Math.sqrt(1 - u * u), cut = long ? j % 4 === 2 : j === 4 || j === 8;
+      const row = [], dye = [];
+      for (let k = 0; k < n; k++) {
+        const a = k * TAU / n, c = Math.cos(a), s = Math.sin(a);
+        const scored = cut && c > .2, h = c * height * r - (scored ? c * .086 : 0);
+        row.push(t.q([x + (long ? .208 : .195) * r * s, y + (long ? .641 : .432) * u + .096 * r * s,
+          1.076 + height + h + (long ? .184 : .098) * u]));
+        const col = scored ? '#ffd897' : long ? '#d88436' : '#e59a42';
+        dye.push(tone(col, .841 + .161 * c));
+      }
+      rings.push(row);
+      colors.push(dye);
     }
+    surface(t, rings, colors, M.flat);
+    for (const sign of [-1, 1]) {
+      const row = rings[sign < 0 ? 0 : 12];
+      const pt = t.q([x, y + sign * (long ? .641 : .432), 1.076 + height + sign * (long ? .184 : .098)]);
+      for (let i = 0; i < n; i++) t.m.tri(pt, row[i], row[(i + 1) % n], '#d58335');
+    }
+  }
+  function breadBasket(t) {
+    // 麻袋收口的皱褶聚向绳结。麦穗印在袋身朝外的两块布上，转动后仍贴合。
+    const x = -.894, y = -.111, n = 20;
+    const sack = [[0, .568, 0, '#a98859'], [.241, .697, .022, '#dabc8c'],
+      [.871, .785, 0, '#e5c79b'], [2.081, .785, 0, LINEN], [2.418, .649, .037, '#e3bd86'],
+      [2.944, .236, .011, '#b98153'], [3.091, .238, .016, '#e5cc99'],
+      [3.45, .342, .053, LINEN], [3.578, .351, .059, '#c5a478'],
+      [3.476, .267, .043, '#a88155'], [3.243, .158, .026, '#85603d']];
+    const points = sack.map(([z, r, fold]) => Array.from({length:n}, (_, j) => {
+      const a = TAU * j / n, w = r + fold * (.794 * Math.cos(5 * a) + .25 * Math.sin(3 * a));
+      const gather = j > 1 && j < n - 1 && z > .7 && z < 2.6 ? .039 * Math.sin(5 * a + z) : 0;
+      return [x + (w + gather) * Math.sin(a), y + (w + gather) * Math.cos(a), z + fold * .423 * Math.cos(9 * a)];
+    }));
+    const body = points.slice(0, 6);
+    surface(t, body.map(row => row.map(p => t.q(p))), body.map((_, i) => Array(n).fill(sack[i][3])), M.cloth);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      for (let k = 6; k < sack.length; k++) t.quad(points[k - 1][i], points[k - 1][j], points[k][j], points[k][i],
+        sack[k - 1][3], M.cloth);
+      t.tri(points[10][i], [x, y, 3.13], points[10][j], '#855736', M.cloth);
+    }
+    const stamp = (a, h) => [x + a, y + .794 - Math.abs(a) * Math.tan(Math.PI / n), h];
+    for (const s of [-1, 1]) {
+      t.quad(stamp(0, 1.054), stamp(s * .014, 1.054), stamp(s * .014, 1.79), stamp(0, 1.917), '#966035');
+      for (let j = 0; j < 3; j++) {
+        const h = 1.107 + j * .207;
+        t.quad(stamp(s * .019, h), stamp(s * .1, h + .034), stamp(s * .211, h + .224),
+          stamp(s * .112, h + .192), j % 2 ? '#a6683a' : '#bb8242');
+      }
+    }
+    for (const s of [-1, 1]) cord(t, [[x, y + .194, 3.013], [x + s * .135, y + .281, 3.129],
+      [x + s * .229, y + .249, 2.991], [x + s * .172, y + .294, 2.942], [x, y + .278, 3.022],
+      [x - s * .13, y + .481, 2.719]], .025, '#9b6140', M.cloth, 5);
+    const [u, v] = t.p(.893, .154);
+    wicker(new TM(t.m, u, v, t.r, t.z, t.s * .589), 24, 1.397);
+    t.cyl(.893, .154, .471, 1.113, .681, .723, '#d6ad79', M.cloth, 10, true, '#efd29d');
+    loaf(t, .893, .154, true);
+    for (const s of [-1, 1]) loaf(t, .893 + .423 * s, .154 + .092 * s, false);
   }
   function basin(t) {
     cabinetDoors(t, 3.6, 2.2, 4.368, '#75958b');
@@ -1815,5 +2568,6 @@
       return {covered,close,depth:pic.z};
     };
   }
-  PP.FURN = { displayView, startHome,D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 128 };
+  PP.FURN = { globeAtlas, fixed: { windowCase, sillCase, windowSeat, readingChair, mealTable, mealChair, hallBench, shoeCase, towelRail, workshopTable, kitchenRange, storageHeater }, displayView, startHome,D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 128 };
+  (window.PP.geometryModules ||= {}).furn=loadFurn;
 })();
