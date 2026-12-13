@@ -380,15 +380,160 @@
   // 土地与站位在这里决定，植物自身的网格在 WILDLANDS 生成。
   const under=PP.WILDLANDS.under;
   /* ---------- 门（跟浮岛那座传送门同款，小一号）：石头拱券、两扇木门、门楣上一圈刻度 ---------- */
-  function doorFrame(m, u, v, z, pk) { const S = '#c8bea8'; m.box(u - 2.2, v - 0.6, z - 0.3, u + 2.2, v + 0.6, z + 0.2, '#b0a690', M.stone);
-    if (pk) m.pk(pk); for (const sd of [-1, 1]) m.box(u + sd * 1.7 - 0.4, v - 0.45, z + 0.2, u + sd * 1.7 + 0.4, v + 0.45, z + 9.5, S, M.stone);
-    for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI, x = u - Math.cos(a) * 1.7, zz = z + 9.5 + Math.sin(a) * 1.7; m.box(x - 0.42, v - 0.5, zz - 0.42, x + 0.42, v + 0.5, zz + 0.42, k % 2 ? S : '#bdb39d', M.stone); }
-    for (let k = 0; k < 4; k++) m.cyl(u - 1.5 + k, v - 0.55, z + 11.2, z + 11.6, 0.18, 0.18, ['#e8564a', '#f0c040', '#5aa0d8', '#6ac06a'][k], M.glass, 8); if (pk) m.pk(0); } // 门楣上四颗颜色的宝石（哈尔的门上那个色盘的意思）
-  /* 两扇木门：open 0 关着 → 1 全开（往里推开）；开着的时候门洞里是那头的光 */
-  function doorLeaves(m, u, v, z, open, pk, glow = '#bfe8ff') { const W = '#7a5232', ang = open * 1.35; if (pk) m.pk(pk);
-    for (const sd of [-1, 1]) { const hx = u + sd * 1.3, ex = hx - sd * Math.cos(ang) * 1.3, ey = v - Math.sin(ang) * 1.3; for (const dz of [0, 0.12]) m.quad([hx, v + dz, z + 0.2], [ex, ey + dz, z + 0.2], [ex, ey + dz, z + 9.3], [hx, v + dz, z + 9.3], W, M.plank);
-      for (let k = 0; k < 4; k++) { const zz = z + 1 + k * 2.3; m.quad([hx, v + 0.14, zz], [ex, ey + 0.14, zz], [ex, ey + 0.14, zz + 0.12], [hx, v + 0.14, zz + 0.12], '#5a3a22', M.plank); } m.box((hx * 0.35 + ex * 0.65) - 0.08, (v * 0.35 + ey * 0.65) - 0.08, z + 4.4, (hx * 0.35 + ex * 0.65) + 0.08, (v * 0.35 + ey * 0.65) + 0.3, z + 4.9, '#c8a858', M.metal); }
-    if (open > 0.05) m.quad([u - 1.3, v + 0.3, z + 0.2], [u + 1.3, v + 0.3, z + 0.2], [u + 1.3, v + 0.3, z + 9.3], [u - 1.3, v + 0.3, z + 9.3], glow, M.glow); if (pk) m.pk(0); }
+  // 星轨门。石拱按半径砌成楔形，扇窗嵌在横梁上方，门洞保留完整通行净空。
+  function doorFrame(m,u,v,z,pk){
+    const face='#e1ceb0',stone='#c5b59e',vein='#918779',night='#264548',salt='#548279',
+      brass='#c99756',light='#ebca80',onyx='#354b48',mint='#83b6a1',ivory='#ffe0a8';
+    const block=(x,y,h,x1,y1,h1,c,mat=M.stone)=>m.box(u+x,v+y,z+h,u+x1,v+y1,z+h1,c,mat);
+    const trim=(x,y,h,a,b,k,c,mat=M.metal,n=10)=>m.cyl(u+x,v+y,z+h,z+h+k,a,b,c,mat,n);
+    const P=(x,y,h)=>[u+x,v+y,z+h];
+    const quad=(a,b,c,d,col,mat=M.metal)=>m.quad(a,b,c,d,col,mat);
+    const diamond=(x,y,h,w,r,c,mat=M.metal)=>{
+      const q=[P(x-w,y,h),P(x,y,h+r),P(x+w,y,h),P(x,y,h-r)],tip=P(x,y-Math.min(.068,w*.42),h);
+      for(let i=0;i<4;i++)m.tri(q[i],q[(i+1)%4],tip,c,mat);
+    };
+    if(pk)m.pk(pk);
+    block(-2.16,-.584,-.24,2.16,.559,.101,vein);
+    block(-2.19,-.603,.102,2.19,.604,.20,'#bea890');
+    for(const s of [-1,1]){
+      const x=1.708*s;
+      for(const [w,d,h,H,c]of [[.408,.515,.201,.712,stone],[.395,.484,.714,.942,face],[.368,.451,.943,1.16,vein],
+        [.38,.451,1.162,1.42,face],[.367,.384,1.422,8.436,stone],[.394,.448,8.438,8.73,vein],[.40,.463,8.731,9.13,face],[.409,.46,9.132,9.416,stone]]){
+        block(x-w,-d,h,x+w,d,H,c);
+      }
+      // 侧柱嵌青铜导轨，外面的黄铜饰钉比轨面高一线。
+      block(x-.225,-.413,1.424,x+.225,-.385,8.424,salt,M.metal);
+      block(x-.147,-.428,1.486,x+.147,-.414,8.35,night,M.metal);
+      for(const dx of [-.205,.205])trim(x+dx,-.425,1.412,.038,.033,7.01,brass,M.metal,7);
+      for(const h of [1.75,2.39,7.47,8.126])diamond(x,-.438,h,.079,.237,light);
+      for(const dir of [-1,1]){
+        const H=4.95;
+        const pt=(a,b)=>P(x+a,-.433,H+dir*b);
+        quad(pt(0,.64),pt(.088,1.39),pt(0,2.27),pt(-.088,1.39),mint);
+      }
+      diamond(x,-.45,4.95,.139,.65,brass);
+      diamond(x,-.509,4.95,.086,.379,'#96deda',M.glass);
+      for(const [h,w,c] of [[1.135,.377,brass],[8.63,.392,light],[9.185,.409,brass]])
+        block(x-w,-.468,h,x+w,-.447,h+.065,c,M.metal);
+    }
+    // 半圆扇窗与座钟式的星盘。横梁下沿恰好接上活动门页。
+    block(-1.306,-.301,9.299,1.306,.327,9.521,night,M.metal);
+    block(-1.307,-.322,9.344,1.307,-.302,9.419,brass,M.metal);
+    const arch=(a,r,d)=>P(Math.cos(a)*r,d,9.471+2.39*r*Math.sin(a));
+    const ring=(n,r,R,d,c,mat)=>{
+      for(let i=0;i<n;i++){
+        const a=i*Math.PI/n,b=(i+1)*Math.PI/n;
+        quad(arch(a,r,d),arch(b,r,d),arch(b,R,d),arch(a,R,d),c,mat);
+      }
+    };
+    // 灰缝以内衬托底，侧面看不会漏天光。
+    ring(30,1.43,2.034,-.374,vein,M.stone);
+    const N=15;
+    for(let i=0;i<N;i++){
+      const a=i*Math.PI/N,b=(i+1)*Math.PI/N,mid=(a+b)/2,key=i===7;
+      const d=key?-.504:-.436,R=key?2.179:2.086;
+      const lo=a+.0032,hi=b-.0032;
+      const q=(r,y)=>[arch(lo,r,y),arch(hi,r,y)];
+      const [A,B]=q(1.42,d),[C,D]=q(R,d),[E,F]=q(R,.405),[G,H]=q(1.42,.405);
+      const c=key?face:['#d2bea1','#c2ae97','#d9c4a9','#d6c3ad'][i%4];
+      quad(A,B,D,C,c,M.stone);quad(C,D,F,E,stone,M.stone);
+      quad(E,F,H,G,stone,M.stone);quad(G,H,B,A,vein,M.stone);
+      quad(A,C,E,G,vein,M.stone);quad(B,D,F,H,vein,M.stone);
+      m.tri(P(0,-.218,9.47),arch(a,1.47,-.218),arch(b,1.47,-.218),i%2?night:'#315959',M.metal);
+      if(i>0)quad(arch(a-.019,.31,-.232),arch(a+.019,.31,-.232),arch(a+.009,1.31,-.232),arch(a-.009,1.31,-.232),brass);
+      const [X,Y,Z]=arch(mid,1.745,d-.012);
+      if(i%2===1){
+        diamond(X-u,Y-v,Z-z,key?.215:.133,key?.729:.395,key?light:salt);
+        if(!key)diamond(X-u,Y-v-.049,Z-z,.071,.232,mint,M.glass);
+      }
+    }
+    ring(30,1.28,1.46,-.452,salt,M.metal);
+    ring(30,1.31,1.344,-.457,light,M.metal);
+    ring(30,1.211,1.292,-.255,brass,M.metal);
+    ring(30,.665,.693,-.244,mint,M.metal);
+    ring(30,.896,.925,-.246,brass,M.metal);
+    // 铜质时盘，表芯是一枚八角星。表针由活动门扇按本地环境时钟驱动。
+    const clock=(i,r,d)=>P(Math.sin(i*Math.PI/12)*r,d,10.934+Math.cos(i*Math.PI/12)*2.39*r);
+    for(let i=0;i<24;i++){
+      m.tri(P(0,-.323,10.934),clock(i,.557,-.323),clock(i+1,.557,-.323),onyx,M.metal);
+      quad(clock(i,.554,-.342),clock(i+1,.554,-.342),clock(i+1,.603,-.342),clock(i,.603,-.342),brass);
+      if(i%2===0){
+        const [x,y,h]=clock(i,.473,-.366);
+        diamond(x-u,y-v,h-z,i%6===0?.042:.025,i%6===0?.118:.076,ivory);
+      }
+    }
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,f=(ang,r,d)=>P(Math.cos(ang)*r,d,10.934+2.39*r*Math.sin(ang));
+      const l=f(a-.63,.103,-.382),r=f(a+.63,.103,-.382),end=f(a,i%2?.193:.33,-.385),c=P(0,-.417,10.934);
+      m.tri(l,end,c,i%2?mint:salt,M.metal);m.tri(c,end,r,i%2?onyx:mint,M.metal);
+    }
+    diamond(0,-.506,10.934,.054,.137,ivory);
+    if(pk)m.pk(0);
+  }
+  // 铰链、门梃、两面浮雕和门环围绕同一根轴转，门开后净宽不随视角改变。
+  function doorLeaves(m,u,v,z,open,pk,glow='#bfe8ff',id=''){
+    const theta=Math.min(1,Math.max(0,open))*1.55,co=Math.cos(theta),sn=Math.sin(theta);
+    const wood='#784939',edge='#4d3530',frame='#90573c',brass='#bd894b';
+    const coast=['lake','beach','sea','brook'].includes(id),field=!!B[id]?.country,lunar=['cave','undergrove','academy'].includes(id);
+    const enamel=coast?'#2b5266':field?'#6e4037':lunar?'#544369':id==='metro'?'#2b465d':'#325752';
+    const moss=coast?'#4e8a96':field?'#b17a48':lunar?'#80628e':id==='metro'?'#567b91':'#547d71';
+    if(pk)m.pk(pk);
+    const hour=PP.env?.get?.()?.time?.hour??10.12;
+    const hand=(angle,r,w,d,c)=>{
+      const position=(a,b)=>[u+a*Math.sin(angle)+b*Math.cos(angle),v+d,z+10.934+2.39*(a*Math.cos(angle)-b*Math.sin(angle))];
+      m.quad(position(-.112,0),position(.129,-w),position(r,0),position(.129,w),c,M.metal);
+    };
+    hand(hour*Math.PI/6,.308,.042,-.463,'#eebb73');
+    hand(hour*Math.PI*2,.45,.024,-.479,'#fff0c8');
+    for(const s of [-1,1]){
+      const p=(x,d,h)=>[u+s*(1.3-x*co-d*sn),v-x*sn+d*co,z+h];
+      const panel=(x,y,w,h,d,color,mat=M.plank)=>m.quad(p(x,d,y),p(w,d,y),p(w,d,h),p(x,d,h),color,mat);
+      const beam=(x,y,w,h,d,t,color,mat=M.plank)=>{
+        panel(x,y,w,h,d,color,mat);panel(x,y,w,h,t,color,mat);
+        for(const a of [x,w])m.quad(p(a,d,y),p(a,t,y),p(a,t,h),p(a,d,h),color,mat);
+        for(const b of [y,h])m.quad(p(x,d,b),p(w,d,b),p(w,t,b),p(x,t,b),color,mat);
+      };
+      beam(.009,.238,1.296,9.272,-.105,.001,edge);
+      for(let i=0;i<4;i++)panel(.079+.303*i,.336,.374+.303*i,9.21,-.11,i%2?wood:'#824e38');
+      for(const x of [.02,1.143])beam(x,.233,x+.144,9.274,-.154,-.112,frame);
+      for(const [a,b] of [[.235,.714],[3.72,4.145],[8.86,9.277]])beam(.165,a,1.141,b,-.146,-.111,wood);
+      for(const [a,b]of [[.83,3.46],[4.35,8.67]]){
+        panel(.232,a,1.08,b,-.118,brass,M.metal);panel(.259,a+.082,1.054,b-.082,-.121,edge);
+        panel(.297,a+.199,1.017,b-.199,-.124,enamel,M.metal);
+        const c=(a+b)/2,half=(b-a)*.4;
+        for(const d of [-1,1]) {
+          m.tri(p(.652,-.13,c+half*d),p(.367,-.13,c),p(.652,-.183,c),moss,M.metal);
+          m.tri(p(.652,-.13,c+half*d),p(.94,-.13,c),p(.652,-.183,c),a>3?moss:enamel,M.metal);
+        }
+        if(a>3){
+          // 左右半扇各嵌一枚小景，旅居地的色泽随水岸、田野与夜洞变化。
+          const pt=(x,h)=>p(.652+x,-.19,c+h);
+          for(const s of [-1,1])for(let i=0;i<3;i++){
+            const height=.15+i*.419,tip=coast?.29+.093*i:.696;
+            m.quad(pt(0,height),pt(s*.091,height+.202),pt(s*(.245-.036*i),height+tip),pt(s*.161,height+.058),field?'#eec575':coast?'#99d1cb':lunar?'#c9a8cd':'#b7c68e',M.metal);
+          }
+          m.quad(pt(-.018,1.51),pt(.018,1.51),pt(.012,-.91),pt(-.012,-.91),'#c49d65',M.metal);
+        }
+        const q=(x,h)=>p(x,-.193,h+c);
+        m.quad(q(.652,-half*.55),q(.575,a>3?-.412:0),q(.652,a>3?.09:half*.55),q(.729,a>3?-.412:0),'#deb872',M.metal);
+      }
+      for(const h of [.491,3.92,9.022]){
+        panel(.012,h-.093,.65,h+.093,-.158,brass,M.metal);
+        m.tri(p(.65,-.159,h-.093),p(.831,-.159,h),p(.65,-.159,h+.093),brass,M.metal);
+      }
+      beam(1.082,4.316,1.24,5.165,-.189,-.156,brass,M.metal);
+      for(let j=0;j<10;j++){
+        const ring=(k,r)=>p(1.159+Math.sin(k*Math.PI/5)*r,-.225,4.567+2.45*r*Math.cos(k*Math.PI/5));
+        m.quad(ring(j,.131),ring(j+1,.131),ring(j+1,.092),ring(j,.092),'#eab762',M.metal);
+      }
+      beam(1.107,4.814,1.211,4.998,-.243,-.187,'#d29e58',M.metal);
+    }
+    if(open>.05){
+      const d=v+(PP.DOORWAY?.pad??.012);
+      m.quad([u-1.3,d,z+.2],[u+1.3,d,z+.2],[u+1.3,d,z+9.3],[u-1.3,d,z+9.3],glow,M.glow);
+    }
+    if(pk)m.pk(0);
+  }
   function door(m, u, v, z, open, pk) { doorFrame(m, u, v, z, pk); doorLeaves(m, u, v, z, open ? 1 : 0, pk); }
   /* ---------- 各地的地标 ---------- */
   // 工坊统一按第一人称站立高度 7.8 留净空。所有家具在墙边，正中能原路走回前院。
@@ -935,7 +1080,7 @@
     const b = B[id] || B.forest, m = new Mesh(), t = o.t ?? performance.now() / 1000, A = PP.AQUA, F = b.fauna || [], h = (u, v) => hAt(id, u, v);
     m.capturePet=o.capturePet;
     const weather=flightWeather(id,o);
-    doorLeaves(m,GATE.u,GATE.v,h(GATE.u,GATE.v-1.5),o.open||0,PK.gate);
+    if(!o.remote)doorLeaves(m,GATE.u,GATE.v,h(GATE.u,GATE.v-1.5),o.open||0,PK.gate,undefined,id);
     if(local(id)){
       local(id).dyn(m,{...o,...weather,t});
       m.at(0,0,0);m.pk(0);

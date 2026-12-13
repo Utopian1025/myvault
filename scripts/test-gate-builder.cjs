@@ -13,8 +13,8 @@ const PP=context.window.PP,D=PP.DEST;
 let result;
 const self={postMessage(data,buffers){
   if(data.error)throw new Error(data.error);
-  assert.equal(buffers.length,6);
-  assert.equal(new Set(buffers).size,6);
+  assert.equal(buffers.length,6+[data.info.bounds,data.info.indices].filter(Boolean).length);
+  assert.equal(new Set(buffers).size,buffers.length);
   result=structuredClone(data,{transfer:buffers});
 }};
 vm.runInNewContext(PP.GATE_BUILDER.script(model),{self,performance,console,Math},{filename:'generated-gate-worker.js'});
@@ -27,6 +27,11 @@ for(const season of seasons)for(const id of ids){
   result=null;self.onmessage({data:{...options,models:PP.ATELIER.collect(id)}});
   assert.equal(result.id,id);
   const m=D.build(id,options);
+  const info=PP.g3.staticIndex(result.mesh);
+  for(const k of ['bounds','indices']){
+    const a=info[k],b=result.info[k];
+    assert((!a&&!b)||(a&&b&&bytes(a).equals(bytes(b))),id+' 渲染批次 '+k);
+  }
   const grid=model.voxStart(m,id);
   model.fillVox(grid,null);
   for(const k of ['p','n','c','m','w'])assert.ok(bytes(result.mesh[k]).equals(bytes(new Float32Array(m[k]))),id+' '+k+' 与主线程网格不同');

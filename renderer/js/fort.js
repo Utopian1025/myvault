@@ -4066,7 +4066,7 @@
     m.pk(PK.globe); m.cyl(cx, cy, z, z + 2.6, 0.5, 0.35, '#8a6a3a', M.metal, 12); m.cyl(cx, cy, z + 2.6, z + 2.8, 0.9, 0.9, '#c8a858', M.metal, 16); m.pk(0);
     { const lx = cx - GD[1] * 1.6, ly = cy + GD[0] * 1.6; m.pk(PK.lever); m.box(lx - 0.35, ly - 0.35, z, lx + 0.35, ly + 0.35, z + 1.4, '#8a6a3a', M.metal); m.box(lx - 0.45, ly - 0.45, z + 1.4, lx + 0.45, ly + 0.45, z + 1.55, '#c8a858', M.metal); m.pk(0); } // 随机拉杆的底座
     // 门：石头拱券是固定的，两扇门板会开（gateDyn）
-    const [dx, dy] = G.door, warp = P2().warp; if (warp && PP.DEST) warp(m, [dx, dy, z], G.yaw, 0, 0, () => PP.DEST.doorFrame(m, dx, dy, z, PK.gate));
+    const [dx, dy] = G.door, warp = P2().warp; if (warp && PP.DEST) warp(m, [dx, dy, z], G.yaw+Math.PI, 0, 0, () => PP.DEST.doorFrame(m, dx, dy, z, PK.gate));
     // 两边的石灯笼、几丛花和小树
     for (const sd of [-1, 1]) { const x = cx - GD[0] * 1 + -GD[1] * sd * 4.6, y = cy - GD[1] * 1 + GD[0] * sd * 4.6; m.box(x - 0.35, y - 0.35, z, x + 0.35, y + 0.35, z + 0.3, '#a8a090', M.stone); m.cyl(x, y, z + 0.3, z + 1.6, 0.14, 0.12, '#b0a898', M.stone, 8); m.box(x - 0.3, y - 0.3, z + 1.6, x + 0.3, y + 0.3, z + 2.2, '#f2c070', M.glow); m.cyl(x, y, z + 2.2, z + 2.7, 0.55, 0.05, '#9a9284', M.stone, 8); }
     if (!snow) for (let k = 0; k < 5; k++) { const a = GATE_A + Math.PI * 0.5 + (k - 2) * 0.55, x = cx + Math.cos(a) * 5.8, y = cy + Math.sin(a) * 5.8; m.foliage(x, y, z + 0.6, 0.8, 0.6, LEAF(o), 14, k + 950, 0.5); }
@@ -4434,7 +4434,7 @@
     for (let i = 0; i < 24; i++) { const a0 = (i / 24) * 6.2832, a1 = ((i + 1) / 24) * 6.2832, R2 = 1.32; m.stem([cx + Math.cos(a0) * R2, cy + Math.sin(a0) * R2, cz], [cx + Math.cos(a1) * R2, cy + Math.sin(a1) * R2, cz], 0.07, 0.07, '#d8b868', M.metal, 5); } // 赤道那圈黄铜环（不转）
     m.stem([cx, cy, cz - R * 2.45 - 0.1], [cx, cy, z + 2.8], 0.08, 0.08, '#c8a858', M.metal, 6); m.pk(0);
     { const lx = cx - GD[1] * 1.6, ly = cy + GD[0] * 1.6, la = (gs.lever || 0) * 1.1, tip = [lx + GD[0] * Math.sin(la) * 1.2, ly + GD[1] * Math.sin(la) * 1.2, z + 1.55 + Math.cos(la) * 1.2]; m.pk(PK.lever); m.stem([lx, ly, z + 1.55], tip, 0.06, 0.05, '#c8a858', M.metal, 6); m.ball(tip[0], tip[1], tip[2], 0.18, 0.18, '#a83a3a', M.flat, 5, 8); m.pk(0); } // 拉杆
-    const [dx, dy] = G.door, warp = P2().warp; if (warp && PP.DEST) warp(m, [dx, dy, z], G.yaw, 0, 0, () => PP.DEST.doorLeaves(m, dx, dy, z, gs.open || 0, PK.gate));
+    const [dx, dy] = G.door, warp = P2().warp; if (warp && PP.DEST) warp(m, [dx, dy, z], G.yaw+Math.PI, 0, 0, () => PP.DEST.doorLeaves(m, dx, dy, z, gs.open || 0, PK.gate,undefined,gs.sel));
   }
   let aquaRoster = null, aquaKey = '', aquaGrid = null, aquaPaths = null, aquaFrame = [];
   const AQZ = 2.83 / 1.155, aquaShapes = new Map();

@@ -59,7 +59,9 @@
           data[k]=new Float32Array(mesh[k]);
           buffers.push(data[k].buffer);
         }
-        self.postMessage({id,mesh:data,grid,castle,trees:castle?[]:PP.DEST.trees(id),
+        const info=PP.g3.staticIndex(data);
+        for(const a of [info.bounds,info.indices])if(a)buffers.push(a.buffer);
+        self.postMessage({id,mesh:data,grid,info,castle,trees:castle?[]:PP.DEST.trees(id),
           modelMs:t1-t0,collisionMs:performance.now()-t1},buffers);
       }catch(e){self.postMessage({id,error:e.stack||String(e)});}
     };

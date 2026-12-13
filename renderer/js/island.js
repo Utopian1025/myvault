@@ -368,7 +368,10 @@
     const w = want();
     document.body.classList.toggle('isle', !!w);
     if (w && !G.isle) { PP.HORIZON?.prepare(destId()); G.isle = {}; PP.PET3DM?.warm?.(mainP(),destId()); cut = null; migrateFurn(); layout(); fit(true); for (const ms of [250, 700, 1500]) setTimeout(() => { if (G.isle) fit(false); }, ms); }
-    else if (!w && G.isle) { PP.PET3DM?.releaseWarm?.(); if(fedit)furnEdit(false); if (fp) { liftRelease();fpRemember();withdrawRod(); lookFree(); fp = null; PP.fpOn = false; if (fpBarEl) { fpBarEl.remove(); fpBarEl = null; } if (hotEl) { hotEl.remove(); hotEl = null; } document.body.classList.remove('fpon'); } G.isle = null; cut = null; focus = null; fbC = null; cBar(); for(const p of G.all)leaveIsland(p); document.body.style.cursor = 'default'; if (petBarEl) { petBarEl.remove(); petBarEl = null; petBarK = ''; } PP.syncPets && PP.syncPets(); window.dispatchEvent(new Event('resize')); }
+    else if (!w && G.isle) {
+      clearOther();g3.releaseWindow?.();
+      if(windowActors){g3.release(windowActors);windowActors=windowBatch=null;windowOwner=null;}
+      PP.PET3DM?.releaseWarm?.(); if(fedit)furnEdit(false); if (fp) { liftRelease();fpRemember();withdrawRod(); lookFree(); fp = null; PP.fpOn = false; if (fpBarEl) { fpBarEl.remove(); fpBarEl = null; } if (hotEl) { hotEl.remove(); hotEl = null; } document.body.classList.remove('fpon'); } G.isle = null; cut = null; focus = null; fbC = null; cBar(); for(const p of G.all)leaveIsland(p); document.body.style.cursor = 'default'; if (petBarEl) { petBarEl.remove(); petBarEl = null; petBarK = ''; } PP.syncPets && PP.syncPets(); window.dispatchEvent(new Event('resize')); }
   }
   function fit(moveIn) {
     layout(); G.ground = groundY();
@@ -427,11 +430,14 @@
   let stagedHome=null;
   function ensureExt() {
     if (!G.save || !PP.econ) return;
-    const k = [season(), snowy() ? 1 : 0, tripping() ? 1 : 0].join('|'); if (extPos && extKey === k) return;
-    const m = F.build(opts(null)), pos = [];
-    // 旧版为求边界重复建模并只检查每个三角形的第一个点。
+    // 在远方读档只构建当前目的地。全屏漫游和实际穿门途中保持窗口与镜头大小，退出漫游才重新取景。
+    if(fp&&extPos)return;
+    const id=destId(),k=[id,season(),snowy()?1:0,id?0:tripping()?1:0].join('|');
+    if(extPos&&extKey===k)return;
+    const key=sceneKey(id,true),keep=meshes.main?.key===key;
+    const m=keep?meshes.main.cpu:id?PP.DEST.build(id,{season:season(),snow:snowy()}):F.build(opts(null)),pos=[];
     // 每格保留最高和最低的点，旋转时只需投影外包络。
-    if (!destId() && cut==null) stagedHome={key:sceneKey(),mesh:m};
+    if(!keep&&cut==null)stagedHome={key,mesh:m};
     const lo=new Float32Array(65536),hi=new Float32Array(65536);
     lo.fill(Infinity);hi.fill(-Infinity);
     const p=m.p;
@@ -446,24 +452,40 @@
       const u=(i&255)-96,v=(i>>8)-96;
       pos.push(u,v,lo[i],u,v,hi[i]);
     }
-    for (const [u, v] of F.WING_ROOTS) pos.push(u + (u < 20 ? -14 : 14), v - 4, Z[2] + 32, u + (u < 20 ? -12 : 12), v - 3, Z[2] - 8);
+    if(!id)for (const [u, v] of F.WING_ROOTS) pos.push(u + (u < 20 ? -14 : 14), v - 4, Z[2] + 32, u + (u < 20 ? -12 : 12), v - 3, Z[2] - 8);
     extPos = pos; extKey = k; bndC = null;
   }
   function sceneKey(id = destId(), full = !!fp) {
     return [id || '', full ? null : cut, cut == null || full ? '' : focus ? focus + ':' + Math.round((+shot().isleYaw || 0) / (Math.PI / 12)) : quad(), id ? season() + '|' + snowy() : baseKey()].join('#');
   }
   // 只保留当前场景和门另一头。靠近门时先备好模型、显存和体素，跨门的那一帧只交换引用。
-  let portalOther = null;
-  function portalBuild(entry) {
-    if (!entry.cpu)entry.cpu=entry.id?PP.DEST.build(entry.id,{season:season(),snow:snowy()}):F.build(opts(null));
-    if (!entry.gpu)entry.gpu=g3.upload(entry.cpu);
-    if (!entry.vox && !entry.builder) entry.builder = voxStart(entry.cpu,entry.id);
+  let portalOther=null;
+  function clearOther(){
+    const entry=portalOther;
+    portalOther=null;
+    if(!entry)return;
+    entry.stop?.();entry.upload?.cancel();
+    if(entry.gpu&&entry.gpu!==meshes.main?.gpu)g3.release(entry.gpu);
+  }
+  function portalBuild(entry,ms=null) {
+    if(!entry.cpu)entry.cpu=entry.id?PP.DEST.build(entry.id,{season:season(),snow:snowy()}):F.build(opts(null));
+    if(!entry.gpu) {
+      if(entry.upload){
+        const start=performance.now();
+        entry.gpu=entry.upload.step(ms);
+        const stats=entry.background;
+        stats.slices++;stats.longestMs=Math.max(stats.longestMs,performance.now()-start);
+        if(!entry.gpu)return;
+        entry.upload=null;
+      }else entry.gpu=g3.upload(entry.cpu);
+    }
+    if(!entry.vox&&!entry.builder)entry.builder=voxStart(entry.cpu,entry.id);
   }
   function portalPump(entry) {
-    if (portalOther !== entry || entry.ready || entry.stop) return;
-    try {
-      if (entry.key !== sceneKey(entry.id, true)) { portalPrepare(entry.id); return; }
-      if(entry.id && !entry.cpu && !entry.tried && PP.GATE_BUILDER){
+    if(portalOther!==entry||entry.ready||entry.stop)return;
+    try{
+      if(entry.key!==sceneKey(entry.id,true)){portalPrepare(entry.id);return;}
+      if(!entry.cpu&&!entry.tried&&PP.GATE_BUILDER){
         entry.tried=true;
         const fail=err=>{
           if(portalOther!==entry||entry.ready)return;
@@ -471,29 +493,39 @@
           console.warn('使用兼容方式准备目的地',err);
           setTimeout(()=>portalPump(entry),0);
         };
-        entry.stop=PP.GATE_BUILDER.start({id:entry.id,season:season(),snow:snowy()},
+        const options=entry.id?{id:entry.id,season:season(),snow:snowy()}:
+          {id:null,house:opts(null),colors:{keepsakes:E().keepsakes}};
+        entry.stop=PP.GATE_BUILDER.start(options,
           {voxStart,fillVox,VX,VZ,MAT_SKIP},data=>{
             entry.stop=null;
             if(portalOther!==entry||entry.ready)return;
             if(entry.key!==sceneKey(entry.id,true)){portalPrepare(entry.id);return;}
             try{
               const cpu=Object.assign(new g3.Mesh(),data.mesh);
-              PP.DEST.restoreTrees(entry.id,data.trees);
+              if(entry.id)PP.DEST.restoreTrees(entry.id,data.trees);
+              else PP.GATE_BUILDER.restoreHouse(data.castle);
               entry.cpu=cpu;
-              entry.builder={m:cpu,t:cpu.p.length,V:{...data.grid,m:cpu},stamped:true,res:null};
-              entry.background={modelMs:data.modelMs,collisionMs:data.collisionMs};
+              entry.builder={m:cpu,t:cpu.p.length,V:{...data.grid,m:cpu},stamped:!!entry.id,res:null};
+              entry.background={modelMs:data.modelMs,collisionMs:data.collisionMs,slices:0,longestMs:0};
+              if(data.info&&g3.stageUpload)entry.upload=g3.stageUpload(cpu,data.info);
               setTimeout(()=>portalPump(entry),0);
             }catch(e){fail(e);}
           },fail);
         if(entry.stop)return;
       }
       const uploaded=!!entry.gpu;
-      portalBuild(entry);
-      if(!uploaded){setTimeout(()=>portalPump(entry),12);return;}
-      voxStep(entry.builder, 4);
-      if (entry.builder.res) { entry.vox=entry.builder.res;entry.builder=null;entry.ready=true; }
-      else setTimeout(() => portalPump(entry), 12);
-    } catch (err) { entry.error = String(err); console.warn('门后场景准备失败', err); }
+      portalBuild(entry,3);
+      if(!uploaded){setTimeout(()=>portalPump(entry),entry.gpu?8:0);return;}
+      voxStep(entry.builder,4);
+      if(entry.builder.res){entry.vox=entry.builder.res;entry.builder=null;entry.ready=true;}
+      else setTimeout(()=>portalPump(entry),8);
+    }catch(err){
+      if(entry.upload){
+        entry.upload.cancel();entry.upload=null;entry.fallback=String(err);
+        setTimeout(()=>portalPump(entry),0);return;
+      }
+      entry.error=String(err);console.warn('门后场景准备失败',err);
+    }
   }
   function portalPrepare(id, immediate = false) {
     id = id || null;
@@ -502,8 +534,7 @@
     PP.ATLAS?.warm(id,1);
     const key = sceneKey(id, true);
     if (!portalOther || portalOther.id !== id || portalOther.key !== key) {
-      portalOther?.stop?.();
-      if (portalOther && portalOther.gpu) g3.release(portalOther.gpu);
+      clearOther();
       portalOther = {id, key, ready:false};
     }
     const entry = portalOther;
@@ -539,17 +570,17 @@
   function lightOn(i) { const r = F.ROOMS[i], a = autoLight(r), sw = (E().lightSw || {})[r.id]; if (sw && sw.base === a) return sw.on; if (sw) delete E().lightSw[r.id]; return a; }
   function toggleLight(i) { const e = E(), r = F.ROOMS[i], a = autoLight(r), now = lightOn(i); e.lightSw = e.lightSw || {}; e.lightSw[r.id] = { on: !now, base: a }; PP.save.soon(); if (PP.audio && PP.audio.sfx) try { PP.audio.sfx('click'); } catch (x) {} PP.ui.toast((now ? '关灯了' : '开灯了') + '：' + r.nm, 1.2); }
   function lightState() { const now = performance.now(), dt = Math.min(0.2, (now - (lightT || now)) / 1000); lightT = now; const B = F.lightBoxes(); for (let i = 0; i < B.length; i++) { const tg = lightOn(i) ? 1 : 0, c = lightK[i] == null ? tg : lightK[i]; lightK[i] = c + (tg - c) * Math.min(1, dt * 5); } return lightK; }
-  function rlights() {
-    if (destId()) {
+  function rlights(id=destId()) {
+    if (id) {
       const k=phase()==='day'?.39:phase()==='night'?.82:.61;
-      return PP.DEST.rooms(destId()).map(room=>({...room,k:k*room.cover}));
+      return PP.DEST.rooms(id).map(room=>({...room,k:k*room.cover}));
     }
     const K = lightState(), B = F.lightBoxes(), dayK = phase() === 'night' ? 1 : phase() === 'day' ? 0.4 : 0.75, out = [], bounce = phase() === 'day' ? 0.36 : phase() === 'night' ? 0 : 0.2; /* 白天屋里有从窗户进来的暖光（原神的室内是暖的，不是阴影里的灰蓝） */ for (let i = 0; i < B.length; i++) { const k = Math.max(K[i] * dayK, bounce); out.push({ a: B[i].a, b: B[i].b, height:B[i].lampZ, k }); /* 关着的灯也传：着色器靠这些范围判断「屋里」（屋里不长苔） */ } return out.slice(0, 40); }
-  function sceneBulbs(lit) {
-    const id=destId(),out=[];
+  function sceneBulbs(lit,id=destId()) {
+    const out=[];
     const power=.11+.98*lit;
     if(id){
-      const off=lampMask();
+      const off=lampMask(id);
       for(const room of PP.DEST.rooms(id))out.push([...room.bulb,.65+.95*lit]);
       PP.DEST.lamps(id).forEach(([u,v],i)=>out.push([u,v,PP.DEST.surfZ(id,u,v)+3.7,(off&(1<<i))?0:power]));
       return out;
@@ -574,14 +605,14 @@
     if(PP.CITY?.lights)out.push(...PP.CITY.lights);
     return out;
   }
-  function lightOpts() {
+  function lightOpts(id=destId()) {
     const ph=phase(),fx=wfx(),fall={rain:fx.rain||0,flakes:fx.snow||0};
     const dim=Math.min(1,(fx.cloud||0)*.5+(fall.rain?.35:0)+(fall.flakes?.25:0)+(fx.dark||0));
-    let {sun,sky,gnd,lit,dir,top,bot,solar}=PP.HORIZON?.lighting?.(env(),fx,dim,season(),destId())||
+    let {sun,sky,gnd,lit,dir,top,bot,solar}=PP.HORIZON?.lighting?.(env(),fx,dim,season(),id)||
       {sun:[1.02,.96,.86],sky:[.58,.63,.74],gnd:[.5,.47,.4],lit:ph==='night'?1:0,dir:[-.55,.42,.72],
         top:[.38,.62,.88],bot:[.8,.9,.97],solar:{day:ph==='night'?0:ph==='day'?1:.5}};
     if (cut != null) { sky = sky.map((x, i) => x * 0.85 + [0.12, 0.1, 0.06][i]); if (ph === 'night') { sun = [0.42, 0.36, 0.3]; sky = [0.36, 0.3, 0.28]; } }
-    const id=destId(), b=PP.HORIZON?.profile(id), cave=b?.rock;
+    const b=PP.HORIZON?.profile(id), cave=b?.rock;
     let horizon=null;
     if (b) {
       const air=b.air || [1,1,1];
@@ -609,7 +640,7 @@
       lit=.94;
     }
     // 睡眠只通过 autoLight 调节卧室，不能改变岛外的月光或其他房间。
-    return { horizon, cave, sun: dir, sunCol: sun, sky, gnd, lit, skyTop: top, skyBot: bot, rain:fall.rain,flakes:fall.flakes,immersed:!!fp?.under,wind: cave?.07:Math.min(1, (fx.wind || 0) + (fx.storm ? 0.5 : 0)), inside: false, time: performance.now() / 1000, center: [28, 26, cut == null ? 10 : Z[cut] + 4], radius: 125, rlights: rlights(), bulbs: sceneBulbs(lit),wideLights:!!id,day:solar.day };
+    return { horizon, cave, sun: dir, sunCol: sun, sky, gnd, lit, skyTop: top, skyBot: bot, rain:fall.rain,flakes:fall.flakes,immersed:!!fp?.under,wind: cave?.07:Math.min(1, (fx.wind || 0) + (fx.storm ? 0.5 : 0)), inside: false, time: performance.now() / 1000, center: [28, 26, cut == null ? 10 : Z[cut] + 4], radius: 125, rlights: rlights(id), bulbs: sceneBulbs(lit,id),wideLights:!!id,day:solar.day };
   }
   const hidden = (p) => ((fp || (+shot().islePitch || 45) < 0) ? !p.held : false) || cut != null && p.ip && !p.held && (p.ip.lv > cut || (focus && RM[focus] && (p.ip.lv !== RM[focus].lv || !F.inRoom(RM[focus], p.ip.u, p.ip.v, -0.8))));
   function petCuts() {
@@ -627,10 +658,11 @@
     return [c[0], c[1], Math.cos(a), Math.sin(a), (x1 - x0) / 2 + 0.9, (y1 - y0) / 2 + 0.9, top, 0, lo];
   }
   let voxSent = null;
+  function worldWater(id){ return { snow: id ? !!PP.DEST.B[id].snowy : snowy(), lake: id ? PP.DEST.waterBounds(id) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !id && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !id && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }; }
   function viewOpts() { if (vox && vox !== voxSent && g3.setVox) { voxSent = vox; try { g3.setVox(vox, VX, VZ); } catch (e) { console.warn(e); } }
     const k = cam(), q = pixK(), W = Math.ceil(L.w / q), Wv = Math.ceil(L.vw / q), dx = L.vx0 - L.x0, dy = L.vy0 - L.y0, kk = L.u / q;
     const ox = mir() ? org()[0] - (W - Wv) / kk + dx / L.u : org()[0] - dx / L.u;
-    return Object.assign({ w: Wv, h: Math.ceil(L.vh / q), ox, oy: org()[1] - dy / L.u, k: kk, mirror: mir(), yaw: k.yaw, pitch: [k.A, k.B], camC: CEN, posterize: pixOn() ? 26 : 0, cel: pixOn(), msaa: !pixOn(), clip: clipOf(), snow: destId() ? !!PP.DEST.B[destId()].snowy : snowy(), lake: destId() ? PP.DEST.waterBounds(destId()) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !destId() && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !destId() && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }, lastLO); } // lake：湖水半透明、湖底光斑
+    return Object.assign({ w: Wv, h: Math.ceil(L.vh / q), ox, oy: org()[1] - dy / L.u, k: kk, mirror: mir(), yaw: k.yaw, pitch: [k.A, k.B], camC: CEN, posterize: pixOn() ? 26 : 0, cel: pixOn(), msaa: !pixOn(), clip: clipOf() },worldWater(destId()),lastLO); } // lake：湖水半透明、湖底光斑
   function render3d() {
     const s = scene(), t = performance.now() / 1000;
     const dm = destId() ? PP.DEST.dyn(destId(), { schoolGPU:true,capturePet:cast3d?.begin(), t, lampsOff: lampMask(), open: destOpen(performance.now()) }) : F.dyn({ lift:liftImage(),schoolGPU:true, season:season(),snow:snowy(), gate: gateState(performance.now()), t, cut: cutO(), cooking, fire: fort().fuel / 100, power: power(), drag: fdrag ? fdrag.it : null, pinkBed: !!(E().room || {}).bed, lights: lightK.map((k) => (k > 0.5 ? 1 : 0)), relics: E().relics || {}, incense: Date.now() - ((E().shrine || {}).incense || 0) < 30 * 60000 });
@@ -2743,7 +2775,7 @@
     const close=gate&&Math.hypot(gate.u-q.u,gate.v-q.v)<D+3;
     const local=close?portalLocal(q,gate):null;
     const open=close?(destId()?destOpen(performance.now()):homeOpen(performance.now())):0;
-    const ang=open*1.35,c=Math.cos(ang),s=Math.sin(ang);
+    const ang=open*1.55,c=Math.cos(ang),s=Math.sin(ang);
     const doorAt=(u,v,z)=>{
       if(!close||z<gate.z-.45||z>gate.z+10.21)return false;
       const x=Math.abs(-(u-gate.u)*gate.ny+(v-gate.v)*gate.nx);
@@ -2797,7 +2829,7 @@
   function ceilAt(u, v, lv) { const r = F.roomAt(u, v, lv); let c = r ? Z[lv] + F.roomH(r) : 1e9; for (let L = lv + 1; L < Z.length; L++) if (area().inF(L, u, v)) { c = Math.min(c, Z[L]); break; } return c; }
   function fpOpts(extra) { const k = fpK(), pix = fpQ() === 'pixel'; return Object.assign({}, viewOpts(), { msaa: !pix, w: Math.ceil(L.vw / k), h: Math.ceil(L.vh / k), trackView:extra?.pickAt?null:PP.TRACKS?.collect(fp.tracks,performance.now()), posterize: pix ? 26 : 0, cel: pix, fp: fpCam(), cut: null, clip: null, mirror: false, pets: [], rips: rips.filter((r) => performance.now() / 1000 - r[2] < 4).slice(-4) }, extra || {}); }
   // 准星 / 点到的地方是什么
-  function lampMask() { return E().trailLights?.[destId()] || 0; }
+  function lampMask(id=destId()) { return E().trailLights?.[id] || 0; }
   function trailTarget(pk) {
     const id=destId(), D=PP.DEST;
     if(!id || pk<D.PK.tree)return null;
@@ -3990,7 +4022,32 @@
     if (!fp) {
       clearTimeout(gs.hopTimer);const from=destId(), target=home?null:gSel();
       gs.hopTimer=setTimeout(()=>{if(destId()===from && G.isle)travel(target);},1000);
-    } else PP.ui.toast(home ? '门开了——走进门洞就回浮岛' : `门开了，门洞里是「${PP.DEST.N(gSel())}」的光——走进去`, 2.2); }
+    } else PP.ui.toast(home ? '门开了——走进门洞就回浮岛' : `门开了，穿过这道门，去「${PP.DEST.N(gSel())}」`, 2.2); }
+  let windowActors=null,windowBatch=null,windowStamp=0,windowOwner;
+  // 附近、开着、门后已有可绘制场景才发起第二视角。真实通行还要等碰撞网格就绪。
+  function beyondGate(now){
+    const src=destId(),target=src?null:gSel(),entry=portalOther;
+    if(!PP.DOORWAY||!F.GATEI||!entry?.gpu||entry.id!==target||
+        (src?destOpen(now):homeOpen(now))<=.05||fp?.under)return null;
+    const from=portalFrame(src),to=portalFrame(target);
+    return {from,to,pk:src?PP.DEST.PK.gate:F.PK.gate,key:entry.gpu.serial,
+      frame:(cam,t,depth)=>{
+        const opts=Object.assign(lightOpts(target),worldWater(target),{portLight:entry.vox}),meshes=[entry.gpu];
+        if(target){
+          // 只有当前画面可见的那一个门洞，可复用居民的流缓冲，不能污染主视图的动作槽位。
+          if(windowOwner!==entry.gpu.serial||t-windowStamp>(depth<-8?110:35)){
+            windowBatch=windowBatch||g3.actorBatch?.();
+            const dm=PP.DEST.dyn(target,{schoolGPU:true,capturePet:windowBatch?.begin(),t:t/1000,
+              lampsOff:lampMask(target),open:1,remote:true});
+            windowActors=g3.upload(dm,windowActors,true);
+            windowOwner=entry.gpu.serial;windowStamp=t;
+          }
+          if(windowActors)meshes.push(windowActors);
+        }
+        return {meshes,options:opts};
+      }
+    };
+  }
   function portalFrame(id) {
     if (id) { const p = PP.DEST.GATE; return {u:p.u, v:p.v, z:PP.DEST.surfZ(id,p.u,p.v-1.5), nx:0, ny:1}; }
     const g = F.GATEI, dx = g.door[0]-g.front[0], dy = g.door[1]-g.front[1], n = Math.hypot(dx,dy);
@@ -4003,7 +4060,16 @@
     const id = destId(), p = portalFrame(id), at = portalLocal(fp.q,p), now = performance.now(), target = id ? null : gSel();
     if (Math.hypot(fp.q.u-p.u,fp.q.v-p.v) < 20) portalPrepare(target);
     const open = id ? gs.dOpening && now-gs.dOpenT>700 : gs.opening && now-gs.openT>700, previous = gs.last;
-    gs.last = {id, depth:at.depth};
+    if(PP.DOORWAY&&Math.abs(fp.q.z-p.z)<3&&Math.abs(at.side)<1.59&&at.depth>-1.8){
+      const hit=PP.DOORWAY.clearance(at,previous?.id===id?previous:null,id?destOpen(now):homeOpen(now));
+      if(hit){
+        const u=p.u+p.nx*hit.depth-p.ny*hit.side,v=p.v+p.ny*hit.depth+p.nx*hit.side;
+        if(!blocked(u,v,fp.q.z)){
+          fp.q.u=u;fp.q.v=v;Object.assign(at,hit);fpSync();
+        }
+      }
+    }
+    gs.last = {id,depth:at.depth,side:at.side};
     if (!open && previous && previous.id===id && previous.depth<-.22 && at.depth>=-.22 && Math.abs(at.side)<1.15 && Math.abs(fp.q.z-p.z)<2.2) {
       fp.q.u -= p.nx*(at.depth+.24); fp.q.v -= p.ny*(at.depth+.24); gs.last.depth=-.24; fpSync(); return;
     }
@@ -4096,8 +4162,7 @@
     const previous = oldScene ? {id:from, key:oldScene.key, cpu:oldScene.cpu, gpu:oldScene.gpu, vox:oldVox, ready:!!oldVox, nav:navC} : null;
     const editing=editHome&&!fp&&!id&&!crossing;
     if(editing){
-      portalOther?.stop?.();
-      if(portalOther?.gpu&&portalOther.gpu!==oldScene?.gpu)g3.release(portalOther.gpu);
+      clearOther();
       stagedHome=null;
     }
     const next = editing?null:portalPrepare(id, true), now = performance.now();
@@ -4115,7 +4180,7 @@
       const p=mainP();if(p)setIp(p,...g.front,1);
     }
     if (fp) { let q; const oldZ=fp.q.z, oldPitch=fp.pitch, oldCamOffset=fp.camZ==null?0:fp.camZ-oldZ, wasAir=fp.air, oldVz=fp.vz;
-      if (crossing) { const to=portalFrame(id), side=U.clamp(crossing.local.side,-.85,.85), depth=Math.max(.12,crossing.local.depth+.08);
+      if (crossing) { const to=portalFrame(id), side=U.clamp(crossing.local.side,-.9,.9), depth=Math.max(.005,crossing.local.depth);
         q={u:to.u-to.nx*depth+to.ny*side, v:to.v-to.ny*depth-to.nx*side, lv:1, z:to.z};
         fp.yaw += Math.atan2(-to.ny,-to.nx)-Math.atan2(crossing.frame.ny,crossing.frame.nx);
       } else if (id) { const sp=PP.DEST.spawn(id); q = { u: sp.u, v: sp.v, lv: 1, z: PP.DEST.surfZ(id, sp.u, sp.v) }; fp.yaw = sp.yaw; } else { const G2 = F.GATEI; q = { u: G2.front[0], v: G2.front[1], lv: 1, z: G2.z }; fp.yaw = Math.atan2(-Math.sin(235 * Math.PI / 180), -Math.cos(235 * Math.PI / 180)); }
@@ -4131,7 +4196,7 @@
       Object.assign(fp.q, q); fp.safe = Object.assign({}, q); fp.okUV = [q.u, q.v]; fp.air = !!(crossing&&wasAir); fp.vz = crossing&&wasAir?oldVz:0; fp.swim = false; fp.under = false; fp.atPond = false; fp.auto = null;
       fp.pitch = crossing?oldPitch:0; fp.camZ = crossing?q.z+oldCamOffset:null; fp.fade = 0; fp._roomK = null; fp.roomPop = null;
       fp.aim=null;fp.aimAt=null;fp.waitPick=null;fp.aimT=-Infinity;g3.cancelHover?.(); fp._cam = null; fp._camT = null; fp._lastYaw = fp.yaw; fp._lastPit = fp.pitch;
-      const frame=portalFrame(id); gs.last={id,depth:portalLocal(q,frame).depth}; fpSync(); }
+      const frame=portalFrame(id); gs.last={id,...portalLocal(q,frame)}; fpSync(); }
     if(id==='metro')PP.METRO?.tick();
     PP.journal?.note('visit',{place:id||'castle',pet:fp?.p||mainP()});
     // 实走过门时保持取景连续。手册的有目标行程由目的地栏显示下一步。
@@ -5158,7 +5223,7 @@
       fp._hR=fp._hL=null;fp._tip=null;
     }
     let vmM = null; try { const hm = S().fpHands !== false && fpCam().third < 0.6 ? buildVM() : null; vmM = hm && hm.p.length ? (vmGpu = g3.upload(hm, vmGpu, true)) : null; } catch (e) { vmM = null; fp._herr = String(e && e.stack || e); }
-    let cv = g3.draw(lastScenes, fpOpts(vmM ? { vm: vmM } : null)); if (cv && pix && pixOn()) cv = outline(cv);
+    let cv = g3.draw(lastScenes, fpOpts({vm:vmM,beyond:beyondGate(now)})); if (cv && pix && pixOn()) cv = outline(cv);
     if (cv) { ctx.imageSmoothingEnabled = !pix; const k = fpK(); ctx.drawImage(cv, x0, y0, cv.width * k, cv.height * k); ctx.imageSmoothingEnabled = false; }
     if(bigMap){
       bigMap.back=canRest&&cv?{cv,k:fpK(),cw:cv.width,ch:cv.height,pix,w,h,rev:dirtyK,id:destId(),scene:s,time:now}:null;

@@ -236,6 +236,7 @@
   layout(location=9) in vec3 aTint;
   uniform bool uSchool;
   uniform float uTime; uniform float uWind; uniform float uMir;
+  uniform float uDoorSurface;
   uniform vec4 uView; uniform mat3 uL; uniform vec3 uLs; uniform vec3 uLo; uniform vec4 uCam; uniform vec2 uPit; uniform vec4 uFP; uniform vec4 uFP2;
   out vec3 vW; out vec3 vN; out vec3 vC; out float vM; out vec3 vS; out float vD;
   // 与 AQUA.put 等价的尾波、鳍摆、呼吸及法线修正；静态模板只上传一次。
@@ -270,6 +271,9 @@
     if(uFP.w>0.0){ vec3 m=vec3(P.xy*${MU}, P.z*${MZ})-uFP.xyz; float cy=cos(uFP2.x), sy=sin(uFP2.x), cp=cos(uFP2.y), sp=sin(uFP2.y);
       float rx=-m.x*sy+m.y*cy, fw=m.x*cy+m.y*sy, up=m.z; float u2=up*cp-fw*sp, f2=up*sp+fw*cp; float nr=0.25, fr=600.0;
       gl_Position=vec4(rx*uFP2.z/uFP2.w, u2*uFP2.z, (f2*(fr+nr)-2.0*fr*nr)/(fr-nr), f2); }
+    // 推门的最后一步，门内景也能贴近眼睛。只为门洞平面豁免近裁面，避免全景深度精度下降。
+    if(uDoorSurface>0.0 && abs(vM-uDoorSurface)<.25 && gl_Position.w>0.0)
+      gl_Position.z=max(gl_Position.z,-gl_Position.w*.99999);
     // 叠在同一个平面上的两块（墙的断面和门框、地板和下层屋顶的积雪……）：按每块自带的先后号挪一丁点深度，谁在前面就固定了，不会两张面轮流抢着显示（闪烁）
     // 只消除重合面的深度争抢。旧偏移比门窗离墙的距离还大，导致近景门窗被后墙盖住。
     if(aW<0.0){ if(uFP.w>0.0){ float st=max(0.000002, gl_Position.w*1.0e-7); gl_Position.z-=(-aW)*st; } else gl_Position.z-=(-aW)*0.7e-6*gl_Position.w; } }`;
@@ -296,6 +300,10 @@
   uniform bool uSchool;
   uniform float uWind;
   uniform bool uDepthOnly;
+  uniform highp sampler2D uBeyond;
+  uniform float uDoorSurface;
+  uniform vec4 uPortPlane;
+  uniform vec2 uDoorSize;
   uniform sampler2DShadow uShMove;
   uniform bool uReceive;
   uniform vec4 uFeet[12];
@@ -494,6 +502,7 @@
     return vec4(col+vec3(.043,.088,.092)*smoothstep(.755,.914,crest),1.);
   }
   void main(){
+    if(uPortPlane.w>0. && dot(uPortPlane.xy,vW.xy)>uPortPlane.z) discard;
     if(uCut>-1e5 && vD<uCut) discard;
     // 详细视图：只留一个房间（转了角度的房间按它自己的朝向裁），房间外面和上面的都不画
     if(uClipS.x>0.0){ vec2 d=vW.xy-uClip.xy; if(uClipS.w>0.0){ if(length(d)>uClipS.w) discard; } else { vec2 l=vec2(d.x*uClip.z+d.y*uClip.w, -d.x*uClip.w+d.y*uClip.z); if(abs(l.x)>uClipS.x || abs(l.y)>uClipS.y) discard; } if(vW.z>uClipS.z || vW.z<uClipLo) discard; }
@@ -525,6 +534,10 @@
     if(uDepthOnly){o=vec4(0.);return;}
     if(uWetFrame && int(mod(vM+.5,32.))==29 && uGP>.5){o=liquid();return;}
     if(uPick>0.5){ float id=floor(vM/32.0+0.01); o=vec4(mod(id,256.0)/255.0,floor(id/256.0)/255.0,0.0,1.0); return; }
+    // 使用同一像素的视线，不能将整个透视画面缩小贴到四边形上。点击仍由原来的门处理。
+    if(uDoorSurface>0. && abs(vM-uDoorSurface)<.25) {
+      o=vec4(texture(uBeyond,gl_FragCoord.xy/uDoorSize).rgb,1.);return;
+    }
     vec3 n=normalize(vN); vec3 V=normalize(uVd); if(uFP.w>0.0) V=normalize(uFP.xyz-vec3(vW.xy*${MU}, vW.z*${MZ})); if(dot(n,V)<0.0) n=-n;
     int m=int(mod(vM+0.5,32.0)); vec3 c=vC; float emis=0.0; bool lakeW=m==29; if(lakeW) m=10;
     // 古城的洞壁呈五瓣起伏。水下视线止于真实岩壁，拿池口的裁剪圆切它会在远处露出五扇干土色的窗。
@@ -1107,11 +1120,12 @@
     return boxes;
   }
   // 按透视顶点着色器同一坐标系构建五个半空间。拾取只查射线附近的盒子。
-  function frustum(f,W,H,pick) {
+  function frustum(f,W,H,pick,frame) {
     const cy=Math.cos(f.yaw),sy=Math.sin(f.yaw),cp=Math.cos(f.pitch),sp=Math.sin(f.pitch);
     const y=Math.tan((f.fov||1.15)*.5),x=y*W/H;
-    const ax=pick?(pick[0]*2/W-1)*x:0,ay=pick?(1-pick[1]*2/H)*y:0;
-    const dx=pick?x*5/W:x,dy=pick?y*5/H:y;
+    const coord=pick||(frame?[frame[0]+frame[2]/2,frame[1]+frame[3]/2]:null);
+    const ax=coord?(coord[0]*2/W-1)*x:0,ay=coord?(1-coord[1]*2/H)*y:0;
+    const dx=pick?x*5/W:frame?x*frame[2]/W:x,dy=pick?y*5/H:frame?y*frame[3]/H:y;
     const plane=(a,b,c)=>{
       const u=MU*((a*cp-c*sp)*cy-b*sy),v=MU*((a*cp-c*sp)*sy+b*cy),z=MZ*(a*sp+c*cp);
       return [u,v,z,Math.abs(u),Math.abs(v),Math.abs(z),u*f.eye[0]+v*f.eye[1]+z*f.eye[2]];
@@ -1275,6 +1289,59 @@
       gl.drawElements(gl.TRIANGLES,count,slot.type,glass?slot.offset:0);
     }
   }
+  function transparentFaces(mesh){
+    const ids=[];
+    for(let i=0;i<mesh.m.length;i+=3){
+      const mat=mesh.m[i]&31;
+      if(mat===MAT.glass||mat===MAT.lake)ids.push(i,i+1,i+2);
+    }
+    return ids.length?new Uint32Array(ids):null;
+  }
+  // 透明面序列、视锥批次由建模线程先算好。大模型分多次上传，没传完前不交给绘制器。
+  function staticIndex(mesh){
+    return {bounds:mesh.p.length>36000?sliceBounds(mesh):null,indices:transparentFaces(mesh)};
+  }
+  function stageUpload(mesh,info){
+    if(!init())throw Error('静态场景未能连接绘制器');
+    const data=[mesh.p,mesh.n,mesh.c,mesh.m,mesh.w];
+    if(info.indices)data.push(info.indices);
+    const out={vao:gl.createVertexArray(),bufs:[],stream:false,transparent:info.indices?.length||0,count:mesh.p.length/3,bounds:info.bounds};
+    let i=0,offset=0,stopped=false;
+    function cancel(){
+      if(!stopped){stopped=true;release(out);}
+    }
+    function step(ms){
+      if(stopped)return null;
+      const start=performance.now();
+      gl.bindVertexArray(out.vao);
+      try{
+        while(i<data.length){
+          const arr=data[i],kind=i<5?gl.ARRAY_BUFFER:gl.ELEMENT_ARRAY_BUFFER;
+          const buffer=out.bufs[i]||(out.bufs[i]=gl.createBuffer());
+          gl.bindBuffer(kind,buffer);
+          if(!offset){
+            if(arr.byteLength<=4194304){
+              gl.bufferData(kind,arr,gl.STATIC_DRAW);offset=arr.length;
+            }else gl.bufferData(kind,arr.byteLength,gl.STATIC_DRAW);
+            if(i<5){
+              gl.enableVertexAttribArray(i);
+              gl.vertexAttribPointer(i,i<3?3:1,gl.FLOAT,false,0,0);
+            }
+          }
+          if(offset<arr.length){
+            const n=Math.min(786432,arr.length-offset);
+            gl.bufferSubData(kind,offset*4,arr,offset,n);offset+=n;
+          }
+          if(offset===arr.length){i++;offset=0;}
+          if(i<data.length&&ms!=null&&performance.now()-start>=ms)return null;
+        }
+        stopped=true;out.serial=++uploadSerial;
+        return out;
+      }catch(err){cancel();throw err;}
+      finally{gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);}
+    }
+    return {step,cancel};
+  }
   function upload(mesh, old, stream = false) {
     if (!init()) throw new Error('3D 渲染初始化失败，请检查显卡驱动');
     const reuse = stream && old && old.stream;
@@ -1293,16 +1360,12 @@
       }
     }
     // 保留原始混合顺序和拾取编号。第二遍只提交窗玻璃和湖面，避免重画整座城堡。
-    const ids = [];
-    for (let i = 0; i < mesh.m.length; i += 3) {
-      const mat = mesh.m[i] & 31;
-      if (mat === MAT.glass || mat === MAT.lake) ids.push(i, i + 1, i + 2);
-    }
-    out.transparent = ids.length;
-    if (ids.length) {
+    const ids=transparentFaces(mesh);
+    out.transparent=ids?.length||0;
+    if(ids){
       const index = out.bufs[5] || (out.bufs[5] = gl.createBuffer());
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(ids), stream ? gl.STREAM_DRAW : gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ids,stream ? gl.STREAM_DRAW : gl.STATIC_DRAW);
     }
     gl.bindVertexArray(null);
     out.count = mesh.p.length / 3;
@@ -1383,7 +1446,8 @@
   function draw(scenes, o) {
     if (!init()) return null;
     const W = Math.max(2, Math.round(o.w)), H = Math.max(2, Math.round(o.h));
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    if (!o.portTarget && (cv.width !== W || cv.height !== H)) { cv.width = W; cv.height = H; }
+    const beyond=o.beyond&&PP.DOORWAY?.render(gl,draw,o,W,H);
     const lb = lightBasis(o.sun || [-0.55, 0.42, 0.72]), c = o.center || [30, 30, 10], cm = [c[0] * MU, c[1] * MU, c[2] * MZ], R = o.radius || 150;
     const off = [0, 1, 2].map((i) => lb.m[i] * cm[0] + lb.m[i + 3] * cm[1] + lb.m[i + 6] * cm[2]);
     const setL = (p) => { gl.uniformMatrix3fv(p.u.uL, false, lb.m); gl.uniform3f(p.u.uLs, 1 / R, 1 / R, 1 / R); gl.uniform3f(p.u.uLo, off[0], off[1], off[2]); };
@@ -1411,9 +1475,11 @@
       exposure=PP.WEATHER3D?.prepare(gl,scenes,o,mk);
     }
     if (o.pickAt) { if (!pickFb) { pickFb = gl.createFramebuffer(); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); } gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.viewport(-Math.round(o.pickAt[0]), -Math.round(H - 1 - o.pickAt[1]), W, H); }
-    else { gl.viewport(0, 0, W, H); var ms = o.msaa && !o.mode && !o.cutPass && !o.scissor && !o.occ && !o.pickAt ? msaaFb(W, H) : null; /* 0.32：浮岛视图精细画质也开 4 倍抗锯齿 */ if (ms) gl.bindFramebuffer(gl.FRAMEBUFFER, ms); }
+    else { gl.viewport(0, 0, W, H); var ms = o.msaa && !o.mode && !o.cutPass && !o.scissor && !o.occ && !o.pickAt ? msaaFb(W, H) : null; /* 0.32：浮岛视图精细画质也开 4 倍抗锯齿 */ if(ms||o.portTarget)gl.bindFramebuffer(gl.FRAMEBUFFER,ms||o.portTarget); }
     if (o.scissor) { gl.enable(gl.SCISSOR_TEST); const s = o.scissor; gl.scissor(Math.floor(s[0]), Math.floor(H - s[1] - s[3]), Math.ceil(s[2]), Math.ceil(s[3])); } else gl.disable(gl.SCISSOR_TEST);
-    gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if(o.portTarget)gl.clearColor(...(o.skyBot||[.67,.81,.92]),1);
+    else gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(prog); setL(prog);
     const u = prog.u;
     gl.uniform4f(u.uView, o.ox, o.oy, 2 * o.k / W, 2 * o.k / H);
@@ -1429,7 +1495,7 @@
     gl.uniform3fv(u.uSkyTop, o.skyTop || [0.48, 0.72, 0.91]); gl.uniform3fv(u.uSkyBot, o.skyBot || [0.81, 0.92, 0.98]);
     if(u.uSkyMist)gl.uniform1f(u.uSkyMist,o.immersed||o.cave?0:(o.horizon?.solar?.fog||0)*.042+(o.flakes||0)*.008);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(u.uSh, 0);
-    if (u.uVoxOn) { const on = !!(voxT && o.vox !== false); gl.uniform1f(u.uVoxOn, on ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, on ? voxT.tex : null); gl.uniform1i(u.uVox, 1); if (on) { gl.uniform3fv(u.uVoxO, voxT.o); gl.uniform3fv(u.uVoxS, voxT.s); } gl.activeTexture(gl.TEXTURE0); }
+    if (u.uVoxOn) { const field=o.portTarget?lightingData.get(o.portLight):voxT;const on=!!field?.tex&&o.vox!==false; gl.uniform1f(u.uVoxOn, on ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, on ? field.tex : null); gl.uniform1i(u.uVox, 1); if (on) { gl.uniform3fv(u.uVoxO, field.o); gl.uniform3fv(u.uVoxS, field.s); } gl.activeTexture(gl.TEXTURE0); }
     gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,moveTex);gl.uniform1i(u.uShMove,3);
     gl.uniform1i(u.uReceive,0);
     PP.TRACKS?.bind(gl,u,o.trackView);
@@ -1446,6 +1512,10 @@
         gl.uniform4fv(u['uFeet[0]'],feet);gl.uniform2fv(u['uFootAxis[0]'],axes);
       }
     }
+    gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,beyond||null);
+    gl.uniform1i(u.uBeyond,9);gl.uniform1f(u.uDoorSurface,beyond?o.beyond.pk*32+MAT.glow:0);
+    gl.uniform2f(u.uDoorSize,W,H);gl.uniform4fv(u.uPortPlane,o.portPlane||[0,0,0,0]);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.uThrough,6);gl.uniform1i(u.uWaterDepth,7);gl.uniform1i(u.uWetFrame,0);
     gl.uniform1i(u.uSheltered,o.cave?1:0);
     gl.uniform1i(u.uCanopy,8);gl.uniform1i(u.uWetOutside,exposure&&o.rain?1:0);
@@ -1458,7 +1528,7 @@
     if (u.uGP) gl.uniform1f(u.uGP, 0);
     if (u.uSnow) gl.uniform1f(u.uSnow, o.snow ? 1 : 0);
     if (u.uLake) gl.uniform4fv(u.uLake, o.lake || [0, 0, 0, 0]); if (u.uPond) gl.uniform4fv(u.uPond, o.pond || [0, 0, 0, 0]); if (u.uDay) gl.uniform1f(u.uDay, o.day != null ? o.day : 1); if (u.uStone) gl.uniform3fv(u.uStone, o.stone || [0, 0, -999]); // 湖：圆心、半径、水面高度（水下光斑、发蓝）
-    const planes=o.fp&&!o.fullMesh?frustum(o.fp,W,H,o.pickAt):null;
+    const planes=o.fp&&!o.fullMesh?frustum(o.fp,W,H,o.pickAt,o.portTarget&&o.scissor):null;
     // 密集实景先仅写静态深度，避免花费体素照明和材质采样去绘制被墙或地面挡住的古城。
     if(o.preDepth!==false && o.fp && !o.mode && !o.pickAt && !o.occ && scenes.some(s=>s?.bounds)){
       gl.colorMask(false,false,false,false);
@@ -1620,6 +1690,6 @@
     prepareVox(V,vx,vz,null);
     voxT=lightingData.get(V);
   }
-  PP.g3 = { actorBatch, cancelHover, readHover, prepareVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
+  PP.g3 = { staticIndex,stageUpload,releaseWindow:()=>{if(gl)PP.DOORWAY?.drop(gl);},actorBatch, cancelHover, readHover, prepareVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
   (PP.geometryModules ||= {}).isle3d = loadIsle3d;
 })();
