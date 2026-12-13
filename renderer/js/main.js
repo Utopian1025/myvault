@@ -60,6 +60,8 @@
     PP.bindInput();
     let away = 0; safe(() => { away = PP.save.catchUp(); }, 'catchUp');
     PP.started = true;
+    // 只预备初次进入所用的场景材质。用户一直留在桌面时，不编译完整三维程序。
+    if(s.settings.mode!=='mini'||s.settings.isle) safe(()=>PP.g3?.primeWorld?.(),'world.prepare');
     // 打开时：极简模式下主角从小门里走出来；场景里大家本来就在各自的地方过日子
     if (s.settings.mode === 'mini') {
       // 存档就在浮岛时先恢复岛内站位，不让主角先在桌面走一次门，再由定时检查打断。

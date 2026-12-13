@@ -381,6 +381,13 @@
   float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
   // 四个格角一并用整数散列。sin(dot(...)) 在部分显卡上因乘加合并顺序不同，
   // 左格的右角和右格的左角会得到不同的值，尤其在低频沙地纹理上出现矩形接缝。
+  #ifdef FIRST_VIEW
+  uniform highp sampler2D uGrain;
+  float ns(vec2 p){
+    vec2 f=fract(p);
+    return textureLod(uGrain,(p-f+f*f*(3.-2.*f)+.5)/1024.,0.).r;
+  }
+  #else
   float ns(vec2 p){
     highp uvec2 i=uvec2(ivec2(floor(p)));
     highp uint seed=i.x*1597334677u+i.y*3812015801u+2654435769u;
@@ -391,6 +398,7 @@
     return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
   }
   ${PP.TRACKS?.shader||''}
+  #endif
   // 斜向挤压使霜缝间断分叉。不同深度的气泡随观察角产生微小视差。
   float iceSeed(vec2 p){
     highp uvec2 i=uvec2(ivec2(round(p*1024.)));
@@ -693,6 +701,33 @@
     if(uCel>0.5){ if(m==1) m=21; else if(m==2) m=17; else if(m==3) m=16; else if(m==4) m=15; else if(m==7) m=18; else if(m==8) m=20; else if(m==14) m=23; }
     if(uMode>0.5){ float d=gl_FragCoord.z*255.0; float face=n.z>0.6?0.0:(abs(n.x)>abs(n.y)?1.0:2.0); if(n.z<-0.6) face=3.0; o=vec4(floor(d)/255.0, fract(d), (float(m)+32.0*face)/255.0, 1.0); return; }
     bool wall=abs(n.z)<0.5; float hc=(abs(n.x)>abs(n.y))?vW.y:vW.x; // 墙面上的水平坐标
+    #ifdef FIRST_VIEW
+    vec2 plane=wall?vec2(hc,vW.z*.408):vW.xy;
+    float macro=ns(vec2(dot(vW.xy,vec2(.32,.096)),vW.y*.41+vW.z*.12));
+    float grain=ns(plane*vec2(6.4,4.)+macro);
+    if(m==4||m==7||m==14||m==15||m==18||m==19||m==23){
+      float root=ns(plane*1.03+.12*grain);
+      c*=.834+.12*root+.166*macro+.042*grain;
+      c+=vec3(.023,.017,.005)*smoothstep(.67,.88,root);
+    }else if(m==30||m==2||m==17||m==27){
+      float cut=ns(plane*(m==30?vec2(6.,1.2):vec2(1.35,7.1))+.25*macro);
+      c*=.805+.32*cut+.092*grain;
+      if(m==2||m==17)c*=.72+.28*smoothstep(.0,.051,fract(plane.y*1.417));
+    }else if(m==6||m==24){
+      emis=m==6?.74+.26*uLit:.56;
+    }else if(m==8||m==20||m==31){
+      c*=mix(vec3(.802,.839,.948),vec3(1.09,1.085,.997),macro);
+      c+=vec3(.1,.091,.057)*pow(1.-max(0.,dot(n,V)),3.);
+    }else if(m==1||m==3||m==16||m==21||m==26){
+      vec2 tile=plane*vec2(.829,1.48);tile.x+=.5*mod(floor(tile.y),2.);
+      vec2 uv=abs(fract(tile)-.5);
+      float joint=smoothstep(.43,.504,max(uv.x,uv.y));
+      c*=(.887+.24*h1(floor(tile)))*(1.-joint*.237);
+    }else if(m==10||m==22||m==25){
+      float w=ns(plane*.59+vec2(.103,.019)*uTime);
+      c=mix(c,mix(uSkyBot,uSkyTop,w),.25);c*=.89+.26*w;emis=.18;
+    }else if(m==28||m==11||m==9||m==13)c*=.90+.078*macro+.128*grain;
+    #else
     if(m==1){ // 瓦片：一排排错开的鱼鳞瓦
       float row=vW.z/2.1; float r=floor(row); float t=hc*1.25+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r));
       float fy=fract(row), fx=fract(t)-0.5; float edge=smoothstep(0.0,0.28,fy-0.42*fx*fx*4.0*0.35);
@@ -948,11 +983,13 @@
       float row= wall? vW.z/1.6 : vW.y/0.8; float r=floor(row); float t=(wall?hc:vW.x)/1.4+mod(r,2.0)*0.5; float id=h1(vec2(floor(t),r)); c*=0.84+0.24*id; if(fract(t)>0.85||fract(row)>0.8) c=mix(c,vec3(0.78,0.74,0.66)*c.r*1.3,0.55);
     } else if(m==27){ // 茅草
       float t=wall? hc*1.6 : (vW.x+vW.y)*1.2; c*=0.88+0.22*h1(vec2(floor(t),floor(vW.z/2.5))); if(fract(vW.z/2.5)<0.25) c*=0.75; }
+    #endif
     // 第一人称：离得远、一个像素盖住好几格花纹时，花纹（草点、木板缝、石缝、墙纸点……）慢慢淡成底色，不在像素间跳来跳去闪
     if(m!=5 && m!=6 && m!=10){ float wpp=max(length(dFdx(vW)),length(dFdy(vW))); c=mix(c, vC*0.98, smoothstep(0.18,0.6,wpp)); }
     // 水下。大面斑驳与细小沉积分别取样；磨蚀和水藻只附着在浸没的建筑硬面上。
     // 文脉连续的节理。坐标取自世界，浅坡积沙，朝上坡面蓄苔。
     // 两种纹理按真实坡度混合，低密度地形也不会在整格处变材质。
+    #ifndef FIRST_VIEW
     if(uCel<.5 && (m==7||m==4||m==14||m==28)){
       float rock=m==28?1.:1.-smoothstep(.56,.92,abs(n.z));
       if(rock>.001){
@@ -1019,6 +1056,7 @@
       emis=max(emis,.044);
     }
     ${PP.TRACKS?'if(!inWater && !uHands && !uSchool && (m==14 || m==23 || m==7 || m==18 || m==19))c=tracked(c,vW,n,m==14||m==23);':''}
+    #endif
     float nl=max(dot(n,uSun),0.0);
     float sh=1.0; if(uShadow>0.5 && vS.x>0.0&&vS.x<1.0&&vS.y>0.0&&vS.y<1.0){ /* 软阴影：12 个采样点撒成泊松圆盘，边缘柔和（以前是 3×3 的方格） */
       const vec2 PD[12]=vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
@@ -1180,6 +1218,7 @@
         vec3 span=vW-eyeW;
         float rd=length(span*vec3(1.,1.,.408));
         float haze=1.-exp(-rd*.062);
+        #ifndef FIRST_VIEW
         // 按观察射线上多个点累积折射光，光柱固定在水面开口下方。转头不会跟着屏幕移动。
         vec2 origin=eyeW.xy+vec2(.17,-.09)*(uLake.w-eyeW.z);
         float lens=0.;
@@ -1193,6 +1232,7 @@
         float beams=min(1.,lens*.325+.34*band)*(.26+.74*shaft)*(.28+.72*uDay);
         lit+=vec3(.171,.399,.353)*beams*haze;
         lit=mix(lit,vec3(.018,.174,.255)*(.55+.45*uDay),.29*haze);
+        #endif
       }
       vec3 deepC=mix(vec3(0.035,0.09,0.15), vec3(.046,.274,.348), uDay); float k=under? smoothstep(9.0,43.0,length((vW-eyeW)*vec3(1.,1.,.73))) : smoothstep(3.0,30.0,uLake.w-vW.z)*0.68; lit*=mix(1.0,0.82,smoothstep(2.0,24.0,uLake.w-vW.z));
       lit=mix(lit, deepC, k*(1.0-clamp(emis,0.0,1.0)*0.5));
@@ -1237,11 +1277,106 @@
         return desktopProgram;
       }catch(e){desktopError=true;console.warn('diorama shader',e);}
     }
-    if(!worldProgram)worldProgram=mk(VS,FS.replace('uLamp[48]','uLamp['+lampCapacity+']').replace('j<88;', 'j<'+(40+lampCapacity)+';'));
-    return worldProgram;
+    return useWorld();
   }
-  function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
-  function mk(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); for (const [i, n] of [[0, 'aP'], [1, 'aN'], [2, 'aC'], [3, 'aM'], [4, 'aW']]) gl.bindAttribLocation(p, i, n); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); p.u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); p.u[a.name] = gl.getUniformLocation(p, a.name); } return p; }
+  // 漫游包含远海、室内、沙雪足迹、投影与古城。部分显卡首次链接可能超过窗口心跳。
+  // 先提交可交互的基础材质。完整材质完成后在下一帧统一切换，深度、拾取和门内外共享坐标。
+  let parallel=null,firstPass=null,firstProgram=null,detailPass=null,failedDetail=false,grainTex=null;
+  const bindings=['aP','aN','aC','aM','aW'];
+  function enqueue(vs,fs){
+    const program=gl.createProgram();
+    const shaders=[];
+    for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+      const h=gl.createShader(type);
+      gl.shaderSource(h,src);gl.compileShader(h);gl.attachShader(program,h);
+      shaders.push(h);
+    }
+    bindings.forEach((name,i)=>gl.bindAttribLocation(program,i,name));
+    gl.linkProgram(program);
+    return {program,shaders};
+  }
+  function collect(job){
+    const {program:p,shaders}=job;
+    const success=gl.getProgramParameter(p,gl.LINK_STATUS);
+    const log=success?'':[...shaders.map(h=>gl.getShaderInfoLog(h)),gl.getProgramInfoLog(p)].filter(Boolean).join('\n');
+    for(const h of shaders){gl.detachShader(p,h);gl.deleteShader(h);}
+    if(!success){gl.deleteProgram(p);throw Error(log||'GLSL link failed');}
+    p.u={};
+    const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+    for(let i=0;i<n;i++){
+      const {name}=gl.getActiveUniform(p,i);
+      p.u[name]=gl.getUniformLocation(p,name);
+    }
+    return p;
+  }
+  function mk(vs,fs){return collect(enqueue(vs,fs));}
+  const worldCode=()=>FS.replace('uLamp[48]','uLamp['+lampCapacity+']').replace('j<88;', 'j<'+(40+lampCapacity)+';');
+  function primeWorld(){
+    if(firstPass||firstProgram||worldProgram||!init())return;
+    parallel=gl.getExtension('KHR_parallel_shader_compile');
+    if(!parallel)return;
+    firstPass=enqueue(VS,worldCode().replace('#version 300 es','#version 300 es\n#define FIRST_VIEW 1'));
+  }
+  function useWorld(){
+    if(worldProgram)return worldProgram;
+    if(!firstPass&&!firstProgram)return worldProgram=mk(VS,worldCode());
+    if(firstPass){
+      const pass=firstPass;firstPass=null;
+      try{
+        firstProgram=collect(pass);
+        firstProgram.u=new Proxy(firstProgram.u,{get:(u,k)=>u[k]??null});
+      }catch(e){
+        console.warn('first view',e);
+        return worldProgram=mk(VS,worldCode());
+      }
+    }
+    if(!detailPass&&!failedDetail)detailPass=enqueue(VS,worldCode());
+    if(detailPass&&gl.getProgramParameter(detailPass.program,parallel.COMPLETION_STATUS_KHR)){
+      const pass=detailPass;detailPass=null;
+      try{
+        worldProgram=collect(pass);
+        gl.deleteProgram(firstProgram);firstProgram=null;
+        if(grainTex){gl.deleteTexture(grainTex);grainTex=null;}
+      }catch(e){
+        failedDetail=true;console.warn('world detail',e);
+      }
+    }
+    return worldProgram||firstProgram;
+  }
+  // 高清导图、截图和几何验收可以等待全部材质。正常漫游不等待精细层。
+  async function fullWorld(){
+    if(!init())return false;
+    if(firstPass)while(firstPass&&!gl.getProgramParameter(firstPass.program,parallel.COMPLETION_STATUS_KHR))
+      await new Promise(r=>setTimeout(r,32));
+    do{
+      useWorld();
+      if(worldProgram||failedDetail||gl.isContextLost())break;
+      await new Promise(r=>setTimeout(r,42));
+    }while(detailPass);
+    return !!worldProgram;
+  }
+  function worldStage(){
+    return worldProgram?'full':failedDetail?'fallback':firstProgram?'first':firstPass?'preparing':'idle';
+  }
+  function grainLookup(u){
+    gl.activeTexture(gl.TEXTURE12);
+    if(!grainTex){
+      // 与精细材质的整数散列相同，格点绕原点对称，使用硬件双线性插值。
+      const a=new Uint8Array(1024*1024);
+      for(let y=-512;y<512;y++)for(let x=-512;x<512;x++){
+        let k=Math.imul(x,1597334677)+Math.imul(y,3812015801)+2654435769;
+        k=Math.imul(k^(k>>>16),2246822519);
+        k=Math.imul(k^(k>>>13),3266489917);
+        a[(y&1023)*1024+(x&1023)]=(k^(k>>>16))>>>24;
+      }
+      grainTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,grainTex);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1024,1024,0,gl.RED,gl.UNSIGNED_BYTE,a);
+    }else gl.bindTexture(gl.TEXTURE_2D,grainTex);
+    gl.uniform1i(u.uGrain,12);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   function init() {
     if (ok != null) return ok;
     try {
@@ -1668,6 +1803,7 @@
     if (u.uVoxOn) { const field=o.portTarget?lightingData.get(o.portLight):voxT;const on=!!field?.tex&&o.vox!==false; gl.uniform1f(u.uVoxOn, on ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, on ? field.tex : null); gl.uniform1i(u.uVox, 1); if (on) { gl.uniform3fv(u.uVoxO, field.o); gl.uniform3fv(u.uVoxS, field.s); } gl.activeTexture(gl.TEXTURE0); }
     gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,moveTex);gl.uniform1i(u.uShMove,3);
     gl.uniform1i(u.uReceive,0);
+    if(u.uGrain)grainLookup(u);
     PP.TRACKS?.bind(gl,u,o.trackView);
     if(castMotion){
       const feet=[],axes=[];
@@ -1932,6 +2068,6 @@
     prepareVox(V,vx,vz,null);
     voxT=lightingData.get(V);
   }
-  PP.g3 = { staticIndex,stageUpload,releaseWindow:()=>{if(gl)PP.DOORWAY?.drop(gl);},actorBatch, cancelHover, readHover, prepareVox, updateVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
+  PP.g3 = { primeWorld,worldStage,fullWorld,staticIndex,stageUpload,releaseWindow:()=>{if(gl)PP.DOORWAY?.drop(gl);},actorBatch, cancelHover, readHover, prepareVox, updateVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
   (PP.geometryModules ||= {}).isle3d = loadIsle3d;
 })();
