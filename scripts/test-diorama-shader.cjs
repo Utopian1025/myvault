@@ -82,6 +82,7 @@ async function run(){
     assert(!/swiftshader|llvmpipe|warp/i.test(report.start.driver));
     assert.equal(report.start.error,0);
     assert(report.start.links.some(k=>k.desktop&&k.ok),'桌面没有走专用程序');
+    if(compare)assert.ok(await page.evaluate(()=>PP.g3.fullWorld()),'对照图需要完整大场景材质');
     await page.evaluate(comparing=>{
       const {scene:S,g3,g3:{draw},G}=PP;
       const gl=g3.canvas().getContext('webgl2');

@@ -11,9 +11,9 @@ const opts={viewport:{width:800,height:547},nativeGPU:process.env.DESKTOPIA_GPU=
   });}};
 runPlaytest(async page=>{
   fs.mkdirSync(out,{recursive:true});
-  const ids=await page.evaluate(()=>{
+  const ids=await page.evaluate(async()=>{
     const P=PP,I=P.isle;
-    if(!P.g3.init())throw Error('no GL');
+    if(!P.g3.init()||!await P.g3.fullWorld())throw Error('无法取得完整场景材质');
     const e=PP.env.get();
     PP.env.get=()=>({...e,time:{...e.time,phase:'day'},fx:{}});
     PP.season=()=>'summer';
@@ -36,7 +36,7 @@ runPlaytest(async page=>{
         metro:[23.6,42,2.35,-1.464,-.087],brook:[24.75,36.5,4.09,-1.508,-.215],
         farm:[20,39,2.3,-1.12,-.06],garden:[21.6,33.1,4.9,-1.69,-.37],
         orchard:[18.1,37,2,-1.37,-.11],pasture:[23,38.9,1,-1.29,-.2],
-        lake:[23,39,4,-1.62,-.26],beach:[23,38,4,-1.34,-.17],sea:[25,33,8,-1.875,-.42],
+        lake:[23,39,4,-1.62,-.26],beach:[24,43.5,1.25,-1.720796,0],sea:[24,43.5,1.25,-1.615796,0],
         mountain:[23,39,3,-1.88,-.12],desert:[20.1,36.2,6,-1.68,-.34],
         forest:[23.4,38.05,1,-1.44,-.18],jungle:[24,40,3,-1.56,-.23],
         meadow:[24,39,1.6,-1.6,-.23],cave:[24,38,3,-1.97,-.17],
