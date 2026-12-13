@@ -1,0 +1,492 @@
+/* 手记共用传送门的纸色和铜绿。打开时只留一本，野餐时书退到边缘。 */
+#ui .journal-book,#ui .jr-welcome {
+  --jade:#256352;--deep:#1d463e;--faded:#566e60;--linen:#fbf8e9;--brass:#9a5c29;
+  --hair:#ded9bd;--mist:#dfecdc;--warm:#f3e1b1;
+  font:14px/1.55 "PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;
+  color:var(--deep);letter-spacing:normal;text-align:left;zoom:1;
+}
+#ui .journal-book {
+  width:min(792px,calc(100vw - 20px));height:min(554px,calc(100vh - 60px));
+  max-height:none;min-height:184px;max-width:none;display:grid;grid-template-rows:60px minmax(0,1fr) 46px;
+  position:fixed;left:50%;top:48%;transform:translate(-50%,-50%);z-index:76;
+  background:radial-gradient(ellipse at 94% -60%,#fffff4,transparent 68%),var(--linen);
+  border:1px solid #fffbe7;border-radius:21px;box-shadow:0 20px 50px #122d3145,0 4px 12px #1e302e40,inset 0 0 0 4px #fcfbf1,inset 0 0 0 5px #d6c6a7;
+  overflow:hidden;isolation:isolate;outline:none;
+}
+#ui:has(>.journal-book) :is(.cutbar,.petbar,.furnbar,.rtags,.fpbar,.sdock,.islebar,.isle-bar,.petstatus,.hud,.petring){visibility:hidden}
+#ui :is(.journal-book,.jr-welcome) button {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;
+  color:var(--jade);font:inherit;line-height:1.4;font-weight:600;
+  background:none;box-shadow:none;border:1px solid transparent;border-radius:10px;
+  transform:none;transition:background .13s,color .13s,border-color .13s;padding:6px 10px;
+}
+#ui :is(.journal-book,.jr-welcome) button:enabled:hover{background:#e8e8d3;color:var(--deep)}
+#ui :is(.journal-book,.jr-welcome) :is(button,select):focus-visible{outline:2px solid #bd7336;outline-offset:-2px}
+#ui :is(.journal-book,.jr-welcome) button:active:enabled{background:#d8e3c5}
+#ui .journal-book button:disabled{opacity:.62;cursor:default}
+#ui .journal-book .jr-icon,#ui .jr-welcome .jr-icon{flex-shrink:0;display:inline-block;vertical-align:middle}
+#ui .journal-book :is(h2,h3,p,ul,figure){margin:0;padding:0}
+#ui .journal-book p,#ui .jr-welcome p{font-size:13px;line-height:1.62;color:var(--faded)}
+#ui .journal-book .jr-head,#ui .journal-book .jr-foot {display:flex;align-items:center;gap:16px;padding:5px 21px}
+#ui .journal-book .jr-head {border-bottom:1px solid var(--hair);padding-bottom:1px}
+#ui .journal-book .jr-head>b {display:inline-flex;gap:9px;align-items:center;font-size:19px;letter-spacing:.09em;white-space:nowrap;margin-right:12px}
+#ui .journal-book .jr-head>b svg{color:var(--brass)}
+#ui .journal-book .jr-head nav {display:flex;gap:4px;align-items:center}
+#ui .journal-book .jr-head nav button {padding:6px 15px;color:var(--faded);font-weight:500;white-space:nowrap}
+#ui .journal-book .jr-head nav button[aria-pressed=true] {background:var(--jade);color:#fffbeb;font-weight:650}
+#ui .journal-book .jr-head small {color:var(--faded);margin-left:auto}
+#ui :is(.journal-book,.jr-welcome) .jr-close {padding:5px;border-radius:50%}
+#ui .journal-book .jr-shell {display:grid;grid-template-columns:151px minmax(0,1fr);min-height:0}
+#ui .journal-book .jr-archive {grid-template-columns:minmax(0,1fr)}
+#ui .journal-book .jr-tabs {display:flex;flex-direction:column;gap:4px;background:linear-gradient(90deg,#e2e7d240,transparent 20%,transparent 96%,#e3d9c125),#f3f0df;
+  border-right:1px solid var(--hair);margin-left:5px;padding:16px 10px 16px 13px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bcbca5 transparent}
+#ui .journal-book .jr-tabs button {position:relative;flex:1 0 auto;max-height:49px;min-height:36px;justify-content:flex-start;
+  white-space:nowrap;gap:10px;padding:8px 9px;color:var(--faded);font-weight:500}
+#ui .journal-book .jr-tabs button .jr-icon {color:#698275}
+#ui .journal-book .jr-tabs .jr-mini {display:none}
+#ui .journal-book .jr-tabs button[aria-pressed=true]{color:#175546;background:#d9e9d5;box-shadow:inset 0 0 0 1px #c4d9bc;font-weight:700}
+#ui .journal-book .jr-tabs button[aria-pressed=true] .jr-icon {color:#2b715a}
+#ui .journal-book .jr-tabs button em {font-size:10px;line-height:15px;width:15px;text-align:center;font-style:normal;background:var(--brass);
+  color:white;border-radius:12px;position:absolute;right:6px;top:4px}
+#ui .journal-book .jr-leaf {padding:18px 24px 15px 21px;overflow:auto;outline:none;overscroll-behavior:contain;
+  scrollbar-color:#a4b6a2 transparent;scrollbar-width:thin;min-width:0}
+#ui .journal-book .jr-hero {display:grid;grid-template-columns:184px minmax(0,1fr);min-height:112px;align-items:center;gap:21px;
+  padding-bottom:15px;border-bottom:1px solid var(--hair)}
+#ui .journal-book .jr-hero figure,#ui .journal-book .jr-souvenir figure,#ui .journal-book .jr-place figure {position:relative;background:linear-gradient(135deg,#b6d9cf,#f4ecc0);
+  overflow:hidden;isolation:isolate;flex-shrink:0}
+#ui .journal-book .jr-hero figure {height:107px;transform:rotate(-1.8deg);border:4px solid #fffef5;border-radius:4px;
+  box-shadow:0 1px 2px #5f4b2333,0 4px 9px #4d45232a}
+#ui .journal-book .jr-hero figure:after{content:"";position:absolute;inset:auto 0 0;height:22%;background:linear-gradient(transparent,#264c4126);z-index:-1}
+#ui .journal-book figure>:is(img,svg) {height:100%;width:100%;position:absolute;inset:0;object-fit:cover;z-index:-2;display:block}
+#ui .journal-book figure>.mb-bay {height:auto;width:auto;min-width:100%;max-width:none;left:50%;top:auto;bottom:0;transform:translateX(-50%);background:#8bbac1}
+#ui .journal-book .jr-pet {width:70px;height:70px;image-rendering:pixelated;filter:drop-shadow(0 2px 0 #162f3445);pointer-events:none}
+#ui .journal-book .jr-hero .jr-pet {position:absolute;left:11%;bottom:4px}
+#ui .journal-book .jr-hero .jr-lamp {position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:100%;max-width:120%;object-fit:contain;
+  filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #ffe698e0) drop-shadow(0 4px 3px #33250d85)}
+#ui .journal-book .jr-hero figure:has(.jr-lamp)::before {content:'';position:absolute;inset:0;background:linear-gradient(#26324b38,#25234aa8);backdrop-filter:blur(1px)}
+#ui .journal-book .jr-hero figure>span {position:absolute;right:8%;bottom:0;width:35%;filter:drop-shadow(0 3px 2px #3a290b52);line-height:0}
+#ui .journal-book .jr-hero figure>.jr-dish{width:auto;aspect-ratio:1;height:86%;right:50%;bottom:6%;transform:translateX(50%) rotate(1.8deg);background:radial-gradient(circle,#fffcf0 56%,#e7d6af 57% 60%,#fffae6 61% 68%,transparent 69%)}
+#ui .journal-book .jr-dish svg{width:100%;height:100%}
+#ui .journal-book h2 {font-size:21px;line-height:1.35;letter-spacing:.025em;font-weight:700;overflow-wrap:anywhere}
+#ui .journal-book .jr-hero p {margin-top:5px;max-width:44em}
+#ui .journal-book .jr-picks {display:flex;gap:4px 11px;margin-top:7px;align-items:center;flex-wrap:wrap}
+#ui .journal-book .jr-picks:empty {display:none}
+#ui .journal-book .jr-pick {display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;color:var(--brass);font-size:12px;font-weight:600;white-space:nowrap}
+#ui .journal-book .jr-pick>span {display:inline-flex;position:relative;align-items:center;max-width:100%;min-width:0}
+#ui .journal-book .jr-pick select {appearance:none;border:1px solid #c6cfbb;box-shadow:none;background:#fffdf4;color:var(--deep);
+  font:inherit;font-size:13px;cursor:pointer;min-width:105px;max-width:100%;text-overflow:ellipsis;border-radius:8px;padding:5px 30px 5px 11px}
+#ui .journal-book .jr-pick select:hover{border-color:var(--jade)}
+#ui .journal-book .jr-pick svg {position:absolute;right:7px;pointer-events:none;color:var(--faded)}
+#ui .journal-book .jr-company {display:flex;align-items:center;flex-wrap:wrap;max-width:100%;gap:4px 8px;min-width:0}
+#ui .journal-book .jr-company small {font-size:12px;color:var(--brass)}
+#ui .journal-book .jr-company .jr-label {flex-shrink:0}
+#ui .journal-book .jr-link {font-size:12px;padding:4px 2px;font-weight:500;gap:3px}
+#ui .journal-book .jr-decorate,#ui .journal-book .jr-add {padding:6px 9px;gap:4px;white-space:nowrap;
+  background:#eef4e6;border:1px solid #bad1b8;font-size:12px}
+#ui .journal-book .jr-decorate {background:var(--jade);border-color:var(--jade);color:#fffbee}
+#ui .journal-book .jr-decorate:enabled:hover {background:#1a4f44;color:#fff}
+#ui .journal-book .jr-materials {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:10px}
+#ui .journal-book .jr-needs {display:flex;flex-wrap:wrap;gap:7px}
+#ui .journal-book .jr-needs li {display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#9b502e;padding:4px 10px 4px 6px;background:#f9e9cd;border-radius:9px}
+#ui .journal-book .jr-needs li svg {width:26px;height:26px}
+#ui .journal-book .jr-needs li.ready {background:#e4efd9;color:#2d674d}
+#ui .journal-book .jr-offer {display:grid;grid-template-columns:33px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:77px;
+  padding:14px 0;border-bottom:1px dashed #d7d2b7}
+#ui .journal-book .jr-offer:last-child {border-bottom:none}
+#ui .journal-book .jr-offer b {font-size:14px;font-weight:650;overflow-wrap:anywhere}
+#ui .journal-book .jr-offer p {font-size:12px;margin-top:3px}
+#ui .journal-book .jr-stamp {display:inline-grid;place-items:center;width:33px;height:33px;background:#e5ecda;border-radius:50%;color:#456c54;align-self:flex-start;margin-top:4px}
+#ui .journal-book .jr-actions {display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;max-width:218px;align-self:center}
+#ui .journal-book .jr-actions>button,#ui .journal-book .jr-blank button {font-size:13px;border-color:#bad1b8;background:#eef4e6;line-height:1.5;
+  white-space:nowrap;box-shadow:0 1px 0 #b2bba42e;padding:6px 10px}
+#ui .journal-book .jr-actions>button:hover,#ui .journal-book .jr-blank button:hover {background:#d9e8cc;border-color:#a5c19d}
+#ui .journal-book .jr-actions>button.jr-main,#ui .journal-book .jr-blank button,
+#ui .jr-welcome button.jr-primary {background:var(--jade);color:#fffbee;border-color:var(--jade)}
+#ui .journal-book .jr-actions>button.jr-main:hover,#ui .journal-book .jr-blank button:hover,
+#ui .jr-welcome button.jr-primary:hover {background:#1a4f44;color:white}
+#ui .journal-book .jr-foot {justify-content:space-between;border-top:1px solid var(--hair);font-size:12px;white-space:nowrap;padding-top:1px;color:var(--faded)}
+#ui .journal-book .jr-foot button {padding:4px 6px;font-size:12px;color:var(--faded);font-weight:500}
+#ui .journal-book .jr-foot [data-jr] {flex-shrink:0;color:var(--brass)}
+#ui .journal-book .jr-foot span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ui .journal-book .jr-foot small {font-size:12px}
+/* 在各家店之间带着走的采购单。菜与灯可逐项划掉，去柜台才会付钱。 */
+#ui .journal-book .jr-list {margin-top:13px;padding:12px 14px;background:linear-gradient(110deg,#fff6d7,#fffdf1 70%);
+  border:1px solid #dbc89c;box-shadow:0 2px 3px #735c2210;border-radius:6px 13px 13px}
+#ui .journal-book .jr-list header {display:flex;gap:4px 8px;align-items:center;color:#865124;font-weight:650;flex-wrap:wrap}
+#ui .journal-book .jr-list header small {margin-left:auto;font-size:12px;color:var(--faded);font-weight:500}
+#ui .journal-book .jr-list header .jr-short {color:#a3482b}
+#ui .journal-book :is(.jr-projects,.jr-projects>div) {display:flex;align-items:center}
+#ui .journal-book .jr-projects {margin-top:7px;flex-wrap:wrap;gap:5px;max-height:112px;overflow:auto;scrollbar-width:thin}
+#ui .journal-book .jr-projects>div {background:#f8e9c0;border-radius:8px;min-width:0}
+#ui .journal-book .jr-projects button {font-size:12px;color:#744620;padding:5px 6px;border-radius:8px;gap:4px}
+#ui .journal-book .jr-projects .jr-filled {background:#dcebd7}
+#ui .journal-book .jr-projects .jr-filled button {color:#295b49}
+#ui .journal-book .jr-projects button:enabled:hover {background:#edd699;color:#543114}
+#ui .journal-book .jr-projects .jr-cross {border-left:1px solid #dfc488;border-radius:0 8px 8px 0}
+#ui .journal-book .jr-parts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px;gap:5px}
+#ui .journal-book .jr-sources {display:flex;min-width:0}
+#ui .journal-book .jr-sources .jr-part {border-radius:9px 0 0 9px;min-width:0;flex:1}
+#ui .journal-book .jr-sources .jr-farm {flex-direction:column;gap:2px;flex-shrink:0;color:#295e43;background:#e2eed9;
+  border:1px solid #beceb2;border-left:0;border-radius:0 9px 9px 0;font-size:12px;padding:4px 7px}
+#ui .journal-book .jr-sources .jr-farm:enabled:hover{background:#cddfbf}
+#ui .journal-book .jr-part {gap:7px;text-align:left;padding:4px 6px;background:#fffef5;border-color:#ddd7b9}
+#ui .journal-book .jr-part:hover:enabled {border-color:#aabf95;background:#e7efdd}
+#ui .journal-book .jr-part>span:first-child {width:36px;flex-shrink:0;line-height:0}
+#ui .journal-book .jr-part>span:nth-child(2) {display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+#ui .journal-book .jr-part b {font-size:13px}
+#ui .journal-book .jr-part small {font-size:12px;color:var(--faded);font-weight:400}
+#ui .journal-book .jr-limited small {color:#a3482b}
+/* 篮子的两个格子，可以随时拿出来。 */
+#ui .journal-book .jr-basket {margin:13px 0 0}
+#ui .journal-book .jr-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#ui .journal-book .jr-slots>* {display:flex;align-items:center;gap:6px;justify-content:center;height:54px;min-width:0;color:#907959;
+  font-size:12px;border:1px dashed #cbbb98;background:#f7edd73d;border-radius:12px}
+#ui .journal-book .jr-slots .jr-packed {justify-content:flex-start;border:1px solid #e3c38e;background:#fbebc7;padding:3px 12px;color:#654420}
+#ui .journal-book .jr-slots .jr-packed:hover {background:#f2dcac}
+#ui .journal-book .jr-slots .jr-packed>span {flex-shrink:0;width:45px;line-height:0}
+#ui .journal-book .jr-slots .jr-packed b {font-size:13px}
+#ui .journal-book .jr-slots .jr-packed small {flex-shrink:0;margin-left:auto;font-size:12px;color:#815833}
+#ui .journal-book .jr-section {display:flex;justify-content:space-between;align-items:center;color:var(--faded);font-size:12px;margin:10px 0 5px}
+#ui .journal-book .jr-section span {color:var(--brass)}
+#ui .journal-book .jr-pantry {display:flex;flex-wrap:wrap;gap:7px;max-height:126px;overflow:auto;scrollbar-width:thin;scrollbar-color:#c8bf9f transparent}
+#ui .journal-book .jr-stock {position:relative;display:inline-flex;align-items:center;gap:7px;padding:5px 10px 5px 5px;border:1px solid #dcd9bf;background:#fffff6}
+#ui .journal-book .jr-stock:hover:not(:disabled){border-color:#acc7ad;background:#e9f1df}
+#ui .journal-book .jr-stock span {display:block;width:39px;line-height:0}
+#ui .journal-book .jr-stock b {font-size:12px}
+#ui .journal-book .jr-stock small {font-weight:500;color:var(--faded)}
+#ui .journal-book .jr-stock>.jr-icon {position:absolute;top:3px;left:3px;fill:#f9c554;color:#b66c2d}
+#ui .journal-book .jr-links {justify-content:flex-start;gap:12px;padding-bottom:4px;margin:4px 0}
+#ui .journal-book .jr-links button {font-weight:500;padding:4px 3px}
+/* 足迹和影集 */
+#ui .journal-book .jr-archive .jr-leaf {padding:20px 29px}
+#ui .journal-book .jr-page-title {display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 16px;margin-bottom:16px}
+#ui .journal-book .jr-place {flex-direction:column;flex:0 0 auto;padding:6px;font-size:12px;gap:5px}
+#ui .journal-book .jr-place figure {height:51px;width:91px;border-radius:5px}
+#ui .journal-book .jr-postmarks {display:flex;gap:4px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bec7ae transparent}
+#ui .journal-book .jr-archive h3 {font-size:13px;color:var(--brass);margin:16px 0 5px}
+#ui .journal-book .jr-memo {display:grid;grid-template-columns:45px 22px minmax(0,1fr) auto 16px;gap:12px;width:100%;text-align:left;align-items:center;font-size:13px;
+  padding:12px 5px;border-bottom:1px dashed var(--hair);border-radius:0}
+#ui .journal-book .jr-memo b {font-weight:500;overflow-wrap:anywhere}
+#ui .journal-book .jr-memo :is(time,span) {font-size:12px;font-weight:500;color:var(--faded)}
+#ui .journal-book .jr-blank {min-height:275px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#ui .journal-book .jr-blank .jr-drawing {width:105px}
+#ui .journal-book .jr-photos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:19px;padding:5px}
+#ui .journal-book .jr-souvenir {padding:10px;background:#fffef7;border:1px solid #e6d9b9;border-radius:5px;box-shadow:0 2px 5px #8e77532b;min-width:0}
+#ui .journal-book .jr-souvenir:nth-child(2n+1){transform:rotate(-.65deg)}
+#ui .journal-book .jr-souvenir:nth-child(2n){transform:rotate(.7deg)}
+#ui .journal-book .jr-souvenir figure {aspect-ratio:2.03}
+#ui .journal-book .jr-souvenir figure div {position:absolute;inset:auto 0 0;height:48%;display:flex;justify-content:center;align-items:end;
+  background:linear-gradient(transparent,#43261059);padding-bottom:6px;gap:3px}
+#ui .journal-book .jr-souvenir figure div span {display:grid;place-items:center;width:15%;border:2px solid #f9eac4;border-radius:50%;background:#f7f5e8;box-shadow:0 3px 3px #5431254d}
+#ui .journal-book .jr-souvenir .jr-pet {height:auto;width:23%}
+#ui .journal-book .jr-souvenir>div {display:flex;align-items:center;justify-content:space-between;gap:4px;margin:10px 0 4px}
+#ui .journal-book .jr-souvenir>div b {overflow-wrap:anywhere}
+#ui .journal-book .jr-souvenir>div small {color:var(--faded);white-space:nowrap}
+#ui .journal-book .jr-souvenir>div:last-child {justify-content:flex-start;margin:6px 0 0}
+#ui .journal-book .jr-souvenir .jr-again {font-size:12px;border:1px solid #d8dbbf;padding:4px 8px}
+#ui .journal-book .jr-souvenir q {color:#7d5835;font-size:12px;quotes:"「" "」"}
+#ui .journal-book .jr-star {position:absolute;top:8px;right:8px;padding:6px;color:#955720;background:#fffcf2ed;border-radius:50%}
+#ui .journal-book .jr-star[aria-pressed=true] .jr-icon {fill:#f7c24a}
+#ui .journal-book .jr-moment {position:absolute;top:8px;left:9px;padding:2px 7px;color:#fffaec;background:#1a302f9c;border-radius:12px;font-size:11px}
+#ui .journal-book .jr-caption {display:flex;align-items:center;gap:6px;border-bottom:1px dashed #c5cbb0;color:var(--brass);margin:3px 0 9px}
+#ui .journal-book .jr-caption input {
+  min-width:0;flex:1;border:none;box-shadow:none;background:transparent;padding:4px 0;
+  font:13px/1.55 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--deep);user-select:text;outline:none;
+}
+#ui .journal-book .jr-caption input::placeholder {color:#787e67}
+#ui .journal-book .jr-caption:focus-within {border-color:var(--brass);border-bottom-style:solid}
+#ui .journal-book .jr-liked {display:inline-flex;align-items:center;gap:2px;font-size:11px;margin-left:7px;
+  padding:0 5px;border-radius:6px;background:#f9efd0;color:var(--brass)}
+#ui .journal-book .jr-liked svg {fill:#f7ce62}
+#ui .journal-book .jr-feedback {position:absolute;z-index:2;left:50%;bottom:10px;transform:translateX(-50%);
+  background:#193c35;color:#fffced;max-width:95%;width:max-content;font-size:13px;border-radius:12px;
+  padding:7px 14px;box-shadow:0 3px 11px #0c292438;pointer-events:none;line-height:1.55}
+/* 铺开餐布。只把餐盘、卷起按钮和对话做成点击区域，保留实景。 */
+#ui .journal-book.jr-serving {
+  background:transparent;width:598px;height:243px;display:block;box-shadow:none;border:none;overflow:visible;
+  transform:translate(-50%,-50%) scale(var(--jr-scale,1));border-radius:0
+}
+#ui .journal-book .jr-table {position:absolute;left:0;right:0;bottom:34px;height:165px}
+#ui .journal-book .jr-mat {width:100%;height:100%;filter:drop-shadow(0 10px 10px #13251ace)}
+#ui .journal-book .jr-hamper {position:absolute;left:32px;top:19px;width:82px;filter:drop-shadow(0 5px 2px #6b321b42);pointer-events:none}
+#ui .journal-book .jr-helping {position:absolute;inset:10px 95px 0;display:flex;justify-content:center;align-items:center;gap:15px}
+#ui .journal-book .jr-serve {display:flex;flex-direction:column;gap:4px;padding:4px 6px}
+#ui .journal-book .jr-serve b {font-size:13px;color:#523b29;background:#fffcf0ed;border-radius:16px;padding:4px 10px;box-shadow:0 2px 4px #86482726}
+#ui .journal-book .jr-serve:hover {background:none}
+#ui .journal-book .jr-china {display:grid;place-items:center;width:125px;height:88px;border-radius:50%;background:radial-gradient(ellipse at 49% 52%,#fffcf3 0 54%,#e3dcc8 59%,#fffdf5 65%);
+  border:3px solid #fffbec;box-shadow:inset 0 0 0 2px #599284,0 4px 0 #c5bda1,0 9px 8px #80472259;transition:transform .16s}
+#ui .journal-book .jr-serve:enabled:hover .jr-china {transform:translateY(-5px)}
+#ui .journal-book .jr-serve:enabled:hover b {background:var(--jade);color:white}
+#ui .journal-book .jr-china>svg:not(.jr-icon){width:88px;height:88px;margin-top:-12px;filter:drop-shadow(0 3px 1px #351f0d2b)}
+#ui .journal-book.jr-serving .jr-serve b {font-size:calc(13px * var(--jr-type));white-space:nowrap}
+#ui .journal-book .jr-clean {color:#bd8644}
+#ui .journal-book .jr-toast {position:absolute;left:50%;bottom:200px;transform:translateX(-50%);color:var(--deep);background:#fffdf2;display:flex;
+  align-items:center;border:1px solid #fffbe7;border-radius:22px;box-shadow:0 5px 13px #132f2845;line-height:1.5;
+  min-height:43px;padding:4px 16px 4px 55px;width:max-content;max-width:575px;font-size:calc(14px * var(--jr-type))}
+#ui .journal-book .jr-toast b {display:inline-block;max-width:138px;color:var(--brass);margin-right:10px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+#ui .journal-book .jr-toast .jr-pet {position:absolute;left:-5px;bottom:2px;width:58px;height:58px}
+#ui .journal-book .jr-pic-bottom {position:absolute;bottom:0;left:50%;transform:translateX(-50%);background:#1b403a;
+  border-radius:22px;display:flex;gap:7px;align-items:center;white-space:nowrap;box-shadow:0 5px 20px #122c2959;padding:5px 6px 5px 14px;color:#fff9e8}
+#ui .journal-book .jr-pic-bottom>span {display:flex;gap:6px;align-items:center;font-size:calc(13px * var(--jr-type));margin-right:6px}
+#ui .journal-book .jr-pic-bottom small {font-size:inherit;color:#e1eacb}
+#ui .journal-book .jr-pic-bottom button {font-size:calc(13px * var(--jr-type));border-radius:17px;padding:5px 12px;color:#fff9ea;border-color:#aed1ab77}
+#ui .journal-book.jr-tight .jr-pic-bottom :is(small,.jr-icon){display:none}
+#ui .journal-book.jr-tight .jr-pic-bottom>span{font-size:19px}
+#ui .journal-book.jr-tight .jr-table{bottom:42px}
+#ui .journal-book.jr-tight .jr-toast{bottom:210px}
+#ui .journal-book .jr-pic-bottom button:hover {background:#fff9e7;color:var(--deep)}
+#ui .journal-book .jr-pic-bottom .jr-end {background:#f4dfa6;color:#49371f;border-color:#ffe8ae}
+#ui .journal-book.jr-serving .jr-feedback {bottom:calc(100% + 12px);font-size:calc(13px * var(--jr-type))}
+/* 快门只替换这一餐的游戏内缩略图。构图跟着窗口，遮罩限制在漫游画面内。 */
+#ui .journal-book.jr-camera {width:var(--jr-width);height:var(--jr-height);min-height:0;transform:none;overflow:visible;
+  display:block;box-shadow:none;border:none;background:none;border-radius:0}
+#ui .journal-book .jr-view {position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:crosshair}
+#ui .journal-book .jr-frame {position:absolute;box-shadow:0 0 0 500vmax #1023247a,0 0 6px #1426238c;
+  border:1px solid #fffce6a1;cursor:move}
+#ui .journal-book .jr-frame::before,#ui .journal-book .jr-frame::after {content:'';position:absolute;pointer-events:none}
+#ui .journal-book .jr-frame::before {inset:33.333% 0;border-block:1px solid #ffffff58}
+#ui .journal-book .jr-frame::after {inset:0 33.333%;border-inline:1px solid #ffffff58}
+#ui .journal-book .jr-frame i {position:absolute;left:-2px;right:-2px;height:20px;color:#fffdea}
+#ui .journal-book .jr-frame i:first-child {top:-2px}
+#ui .journal-book .jr-frame i:nth-child(2) {bottom:-2px;transform:scaleY(-1)}
+#ui .journal-book .jr-frame i::before,#ui .journal-book .jr-frame i::after {position:absolute;content:'';
+  top:0;bottom:0;width:20px;border-top:3px solid currentColor}
+#ui .journal-book .jr-frame i::before {left:0;border-left:3px solid currentColor;border-top-left-radius:3px}
+#ui .journal-book .jr-frame i::after {right:0;border-right:3px solid currentColor;border-top-right-radius:3px}
+#ui .journal-book .jr-shutter {position:absolute;bottom:5px;left:50%;transform:translateX(-50%);display:flex;align-items:center;
+  gap:4px;color:#fcfaea;background:#183f37;padding:5px 8px;border-radius:24px;font-size:13px;white-space:nowrap;
+  box-shadow:0 4px 14px #15252e55;max-width:calc(100vw - 8px)}
+#ui .journal-book .jr-shutter>span {padding:0 6px}
+#ui .journal-book .jr-shutter button {height:32px;padding:5px 8px;color:#fcfaea;border-radius:18px;background:#ffffff10}
+#ui .journal-book .jr-shutter [data-camera=save]{color:#153d35;background:#ffebb3;padding:5px 14px}
+#ui .journal-book .jr-shutter.jr-tiny>span{display:none}
+#ui .journal-book .jr-shutter.jr-tiny button{padding:5px 7px}
+#ui .journal-book.jr-camera .jr-feedback{bottom:50px}
+#ui .journal-book .jr-who {margin-bottom:12px}
+#ui .journal-book .jr-visit {grid-template-columns:92px minmax(0,1fr) auto}
+#ui .journal-book .jr-visit figure {height:58px;overflow:hidden;border:3px solid #fffdf6;box-shadow:0 1px 4px #594b3833;border-radius:5px;margin:0}
+#ui .journal-book .jr-visit img {width:100%;height:100%;object-fit:cover}
+#ui .journal-book .jr-visit small {color:var(--brass);font-size:12px;display:block;margin-bottom:4px;overflow-wrap:anywhere}
+@media(max-width:690px){
+  #ui .journal-book .jr-offer.jr-visit {grid-template-columns:68px minmax(0,1fr);column-gap:9px}
+  #ui .journal-book .jr-visit figure {height:46px}
+  #ui .journal-book .jr-visit .jr-actions {grid-column:1/-1;justify-content:flex-start;max-width:100%}
+}
+
+/* 第一次打开的小笺。 */
+#ui .guide.jr-welcome {
+  width:min(349px,calc(100vw - 18px));border-color:#fffced;border-width:1px;border-radius:18px;
+  box-shadow:0 12px 24px #1c302f38,inset 0 0 0 4px #fffbed,inset 0 0 0 5px #d8cbb0;
+  background:var(--linen);padding:16px 17px 14px;z-index:25;max-height:calc(100vh - 58px);overflow:auto;
+}
+#ui .guide.jr-welcome .jr-close {position:absolute;top:8px;right:10px}
+#ui .guide.jr-welcome header {display:flex;font-weight:700;font-size:16px;align-items:center;gap:7px}
+#ui .guide.jr-welcome header svg {color:var(--brass)}
+#ui .guide.jr-welcome p {font-size:13px;margin:7px 0 10px}
+#ui .guide.jr-welcome nav {display:flex;align-items:center;justify-content:flex-start;gap:5px;flex-wrap:wrap}
+#ui .guide.jr-welcome nav button {font-size:13px;border-color:var(--hair);padding:6px 10px}
+#ui .guide.jr-welcome nav button.jr-primary {border-color:var(--jade)}
+#ui .guide.jr-welcome .jr-walks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:11px}
+#ui .guide.jr-welcome .jr-walks button {flex-direction:column;gap:4px;border-radius:6px;padding:3px 3px 5px;background:#fffef6;
+  box-shadow:0 2px 3px #43361817;font-size:12px}
+#ui .guide.jr-welcome .jr-walks button:enabled:hover {background:#e9eed9;border-color:#a5be9b}
+#ui .guide.jr-welcome .jr-walks span {width:100%;height:44px;overflow:hidden;border-radius:4px}
+#ui .guide.jr-welcome .jr-walks img {width:100%;height:100%;object-fit:cover;pointer-events:none}
+@media(max-width:690px),(max-height:480px){
+  #ui .journal-book:not(.jr-serving,.jr-camera){grid-template-rows:47px minmax(0,1fr) 36px}
+  #ui .journal-book .jr-head{gap:7px;padding:0 12px}
+  #ui .journal-book .jr-head>b{font-size:16px;letter-spacing:0;margin-right:auto;gap:5px}
+  #ui .journal-book .jr-head small{display:none}
+  #ui .journal-book .jr-head nav button{font-size:13px;padding:4px 10px}
+  #ui .journal-book .jr-shell:not(.jr-archive){grid-template-columns:minmax(0,1fr);grid-template-rows:46px minmax(0,1fr)}
+  #ui .journal-book .jr-tabs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));padding:5px 7px;margin:0 5px;align-items:center;border-right:none;border-bottom:1px solid var(--hair)}
+  #ui .journal-book .jr-tabs button{min-height:32px;gap:4px;padding:6px 3px;font-size:12px;justify-content:center}
+  #ui .journal-book .jr-tabs button span{display:none}
+  #ui .journal-book .jr-tabs button .jr-mini{display:inline}
+  #ui .journal-book .jr-tabs button em{top:0;right:0}
+  #ui .journal-book .jr-tabs button .jr-icon{width:17px;height:17px}
+  #ui .journal-book .jr-hero{grid-template-columns:135px minmax(0,1fr);gap:13px;min-height:90px;padding-bottom:10px}
+  #ui .journal-book .jr-hero figure{height:90px}
+  #ui .journal-book .jr-leaf,#ui .journal-book .jr-archive .jr-leaf{padding:12px 16px}
+  #ui .journal-book h2{font-size:17px}
+  #ui .journal-book .jr-offer{padding:10px 0;gap:9px;min-height:65px}
+  #ui .journal-book .jr-foot{padding:1px 11px 5px;gap:4px}
+  #ui .journal-book .jr-hero p{font-size:12px}
+  #ui .journal-book .jr-list {margin-top:8px;padding:8px 10px}
+  #ui .journal-book .jr-actions{max-width:160px}
+  #ui .journal-book .jr-actions>button{font-size:12px}
+}
+@media(max-width:545px) {
+  #ui .journal-book .jr-shell:not(.jr-archive){grid-template-rows:73px minmax(0,1fr)}
+  #ui .journal-book .jr-tabs{grid-template-columns:repeat(4,minmax(0,1fr));padding:3px 6px;gap:1px}
+}
+@media(max-height:440px) and (min-width:491px){
+  #ui .journal-book .jr-hero{grid-template-columns:100px minmax(0,1fr);min-height:78px;padding-bottom:5px}
+  #ui .journal-book .jr-hero figure{height:74px}
+  #ui .journal-book .jr-hero h2{font-size:15px}
+  #ui .journal-book .jr-hero p,#ui .journal-book .jr-picks{margin-top:3px}
+  #ui .journal-book .jr-basket{margin-top:5px}
+  #ui .journal-book .jr-slots>*{height:44px}
+  #ui .journal-book .jr-offer{min-height:52px;padding:6px 0}
+  #ui .journal-book .jr-leaf{padding:6px 12px}
+}
+@media(max-width:490px){
+  #ui .journal-book .jr-head{padding:0 9px;gap:3px}
+  #ui .journal-book .jr-head nav{gap:1px}
+  #ui .journal-book .jr-head nav button{font-size:12px;padding:5px 7px}
+  #ui .journal-book .jr-head>b{font-size:14px}
+  #ui .journal-book .jr-hero {grid-template-columns:80px minmax(0,1fr);gap:9px}
+  #ui .journal-book .jr-hero .jr-pet{left:0;bottom:0}
+  #ui .journal-book .jr-offer {grid-template-columns:24px minmax(0,1fr);gap:6px}
+  #ui .journal-book .jr-offer .jr-stamp{width:24px;height:24px;margin-top:0}
+  #ui .journal-book .jr-offer .jr-stamp svg{width:16px;height:16px}
+  #ui .journal-book .jr-actions {max-width:none;grid-column:2;justify-content:flex-start}
+  #ui .journal-book .jr-pick {gap:0;font-size:0}
+  #ui .journal-book .jr-parts {grid-template-columns:minmax(0,1fr)}
+  #ui .journal-book .jr-list header small {width:100%;margin-left:0}
+  #ui .journal-book .jr-slots .jr-packed {padding:3px 4px;gap:2px}
+  #ui .journal-book .jr-slots .jr-packed>span {width:27px}
+  #ui .journal-book .jr-slots .jr-packed b {font-size:11px}
+  #ui .journal-book .jr-slots .jr-packed small {font-size:10px}
+  #ui .journal-book .jr-slots{gap:5px}
+  #ui .journal-book .jr-photos {grid-template-columns:minmax(0,1fr)}
+  #ui .journal-book .jr-memo{grid-template-columns:38px 16px minmax(0,1fr) 12px;gap:6px}
+  #ui .journal-book .jr-memo span{display:none}
+  #ui .journal-book .jr-foot small{display:none}
+}
+@media(max-height:390px) and (max-width:545px){
+  #ui .journal-book:not(.jr-serving,.jr-camera){grid-template-rows:40px minmax(0,1fr) 32px}
+  #ui .journal-book .jr-shell:not(.jr-archive){grid-template-rows:36px minmax(0,1fr)}
+  #ui .journal-book .jr-tabs{grid-template-columns:repeat(8,minmax(0,1fr));gap:1px;padding:1px}
+  #ui .journal-book .jr-tabs button{padding:3px 1px;min-height:30px}
+  #ui .journal-book .jr-tabs button .jr-icon,#ui .journal-book .jr-tabs button em {display:none}
+  #ui .journal-book .jr-leaf{padding:6px 11px}
+  #ui .journal-book .jr-hero{min-height:63px;padding-bottom:4px;grid-template-columns:71px minmax(0,1fr)}
+  #ui .journal-book .jr-hero figure{height:62px}
+  #ui .journal-book .jr-hero h2{font-size:15px}
+  #ui .journal-book .jr-hero p,#ui .journal-book .jr-picks{margin-top:2px}
+  #ui .journal-book .jr-offer{padding:6px 0;gap:6px;min-height:60px}
+  #ui .journal-book .jr-offer .jr-actions button{padding:4px 8px}
+}
+@media(max-height:510px){
+  #ui .guide.jr-welcome {padding:12px 15px}
+  #ui .guide.jr-welcome .jr-walks {margin-top:6px}
+  #ui .guide.jr-welcome .jr-walks span {display:none}
+  #ui .guide.jr-welcome p {font-size:12px;line-height:1.45}
+}
+#ui:has(> .journal-book:is(.jr-camera,.jr-serving)) > .toast.info{visibility:hidden}
+/* 菜地沿用柜台上的实物种袋和手记配色。只有名单滚动，地号与余额始终可见。 */
+#ui:has(>.jr-seeds) :is(.cutbar,.petbar,.rtags,.fpbar,.fphot,.hud,.sdock,.islebar,.toast){visibility:hidden}
+#ui .seedpick.jr-seeds {
+  --grow:clamp(1,var(--isk,1),1.35); zoom:var(--grow); box-sizing:border-box; gap:0;
+  width:min(594px,calc((100vw - 20px)/var(--grow)));max-width:none;
+  max-height:calc((100vh - 54px)/var(--grow));padding:0;overflow:hidden;
+  color:#254c42; background:#f8f2df; border:1px solid #d6d7b9; border-radius:19px;
+  box-shadow:0 14px 46px #082e3563,0 2px 8px #0c302922;
+  font:14px/1.35 system-ui,"Microsoft YaHei",sans-serif;
+}
+#ui .jr-seeds .sp-head {padding:12px 14px 0;gap:8px;align-items:center;justify-content:flex-start}
+#ui .jr-seeds .sp-head b {font-size:17px}
+#ui .jr-seeds .sp-head small {display:flex;gap:2px;align-items:center;color:#547264;font-size:12px}
+#ui .jr-seeds .sp-head span {margin-left:auto;border-radius:20px;padding:5px 12px;background:#e6ebd4;font-size:13px;font-weight:650}
+#ui .jr-seeds [data-seed-close] {border:1px solid #dacfb8;background:#fffcf3;color:#365547;width:30px;height:30px;border-radius:50%;font:20px/1 system-ui}
+#ui .jr-seeds [data-seed-close]:hover {background:#ecdfc2}
+#ui .jr-seeds p {color:#4c655c;font-size:12.5px;padding:4px 16px 5px;margin:0}
+#ui .jr-seeds .sp-list {
+  min-height:0;max-height:366px;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#98ab89 transparent;
+  padding:6px 10px 12px;scroll-padding:5px;
+}
+#ui .jr-seeds .sp {
+  display:grid;grid-template-columns:58px 1fr;gap:1px 2px;align-items:center;text-align:left;
+  position:relative;min-width:0;min-height:84px;padding:8px 4px;border-radius:11px;
+  border:1px solid #d9d7bb;background:#fffcf3;color:#284b3b;line-height:1.35;
+}
+#ui .jr-seeds .sp>svg {width:58px;height:58px;grid-row:span 3}
+#ui .jr-seeds .sp .kn {top:3px;left:5px;font:600 11px/1.2 system-ui;color:#697c69}
+#ui .jr-seeds .sp b {display:flex;align-items:center;gap:5px;font-size:14px}
+#ui .jr-seeds .sp b span {font-size:11px;background:#f9e6c9;color:#915022;border-radius:6px;padding:1px 4px}
+#ui .jr-seeds .sp small {font-size:12px;color:#576b62}
+#ui .jr-seeds .sp em {font-size:12px;color:#905325;font-weight:600}
+#ui .jr-seeds .sp:not(:disabled):hover {background:#f4f6e6;border-color:#92ad80}
+#ui .jr-seeds .sp:not(:disabled):is(:focus-visible,.kfocus) {background:#e0eed9;border-color:#4c8a62;outline:2px solid #4c8a62;outline-offset:-2px}
+#ui .jr-seeds .sp:disabled {background:#efeddf;cursor:default}
+#ui .jr-seeds .sp:disabled :is(svg,b,small) {opacity:.68}
+#ui .jr-seeds .sp:disabled em {color:#985333}
+@media(max-height:485px),(max-width:760px){
+  #ui .seedpick.jr-seeds {--grow:1}
+  #ui .jr-seeds .sp-head {padding:7px 10px 0}
+  #ui .jr-seeds .sp-list {padding:4px 7px 7px}
+  #ui .jr-seeds p {font-size:12px;padding:3px 11px}
+  #ui .jr-seeds .sp {min-height:73px;padding:5px 3px}
+}
+@media(max-width:555px){
+  #ui .jr-seeds .sp-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ui .jr-seeds .sp {grid-template-columns:51px 1fr}
+  #ui .jr-seeds .sp>svg {width:51px;height:51px}
+}
+@media(max-height:366px){
+  #ui .jr-seeds .seed-weather {display:none}
+  #ui .jr-seeds .sp-list {gap:4px}
+  #ui .jr-seeds .sp {min-height:67px;padding-block:3px}
+}
+@media(max-width:367px){
+  #ui .jr-seeds .sp-head small {display:none}
+  #ui .jr-seeds .sp-list {grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce) {
+  #ui :is(.journal-book,.jr-welcome) button,#ui .journal-book .jr-china {transition:none}
+  #ui .jr-welcome {animation:none}
+}
+/* 一起散步。邀请和足迹都沿用手记，沿途只留一张窄纸条。 */
+#ui .jr-welcome .jr-invite {margin:10px 0 7px;border-radius:9px;overflow:hidden;height:clamp(76px,15vh,128px);background:#d2e4cd}
+#ui .jr-welcome .jr-invite :is(img,svg) {width:100%;height:100%;object-fit:cover;display:block}
+#ui .guide.jr-welcome .jr-begin {justify-content:stretch;gap:6px}
+#ui .guide.jr-welcome .jr-begin button {padding:9px 16px}
+#ui .guide.jr-welcome .jr-begin .jr-primary {flex:1;font-size:15px}
+#ui .guide.jr-welcome #jr-other {border-top:1px solid var(--hair);margin-top:10px;padding-top:8px}
+#ui .guide.jr-welcome [hidden] {display:none}
+#ui .walk-card {
+  position:fixed;z-index:26;width:max-content;pointer-events:auto;transform:translate(-50%,-100%);box-sizing:border-box;
+  display:flex;gap:15px;align-items:center;padding:8px 9px 8px 19px;
+  border:1px solid #fef2c3a6;border-radius:19px;background:linear-gradient(110deg,#172f30f5,#234840f2);
+  box-shadow:0 3px 15px #051b2342,inset 0 0 0 3px #eedd9b10;
+  font:14px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;color:#fff8e6;text-align:left;letter-spacing:normal;zoom:1;
+}
+#ui .walk-card div {flex:1;min-width:0}
+#ui .walk-card small {display:block;white-space:nowrap;color:#ebca8e;font:500 11px/1.35 "Microsoft YaHei",sans-serif;letter-spacing:.18em}
+#ui .walk-card strong {display:block;font-weight:500}
+#ui .walk-card button {
+  flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;
+  border:0;box-shadow:none;text-shadow:none;background:#ffe6ab;border-radius:12px;cursor:pointer;
+  font:600 14px/1.4 "Microsoft YaHei",sans-serif;white-space:nowrap;color:#243d37;transition:background .14s;
+}
+#ui .walk-card button:hover {background:#fff4d7}
+#ui .walk-card button:active {transform:translateY(1px)}
+#ui .walk-card kbd {border-radius:5px;padding:0 4px;background:#a45b2925;min-width:10px;color:#624320;font:600 12px/19px system-ui;text-align:center}
+#ui .walk-card button.walk-stop {color:#fcf2d5;background:#ffffff18;box-shadow:inset 0 0 0 1px #ffffff3a}
+#ui .walk-card button[data-walk-pause] {padding:6px;margin-left:-8px;color:#f8f2d5;background:transparent}
+#ui .walk-card :is(.walk-stop,[data-walk-pause]):hover {background:#ffffff33}
+#ui .walk-card.small {gap:8px;padding:6px 6px 6px 12px;font-size:12px;border-radius:15px}
+#ui .walk-card.small button {font-size:12px;gap:4px;padding:7px 8px}
+#ui .walk-card.small button[data-walk-pause] {padding:6px 4px;margin-left:-4px}
+body.walk-guided #ui .fpbar>button:is([data-a=coffee],[data-a=gate],[data-a=menu]){display:none}
+#ui .journal-book .jr-walk-finish {
+  display:flex;align-items:center;gap:15px;padding:12px 16px;margin:4px 0 16px;
+  border:1px solid #e4d8b4;border-radius:12px;background:linear-gradient(125deg,#fff6d9,#e9f0d9);
+}
+#ui .jr-walk-finish figure {flex:0 0 127px;display:flex;overflow:hidden;aspect-ratio:2;margin:0;transform:rotate(-2deg);background:white;border:5px solid white;box-shadow:0 2px 7px #694a2829}
+#ui .jr-walk-finish img {width:100%;height:100%;object-fit:cover}
+#ui .jr-walk-finish.jr-arrived figure {flex-basis:41%}
+#ui .journal-book .jr-walk-finish h3 {margin:3px 0 0;color:var(--deep);font-size:15px}
+#ui .journal-book .jr-walk-finish p {margin:5px 0 8px}
+#ui .journal-book .jr-walk-finish button.jr-primary {background:var(--jade);color:white;padding:7px 17px;border-radius:9px}
+#ui .journal-book .jr-walk-finish button.jr-primary:hover {background:var(--deep)}
+#ui .journal-book .jr-walk-finish small {color:var(--brass)}
+@media(max-height:450px) {
+  #ui .jr-welcome .jr-invite {display:none}
+}
+@media(max-width:560px){
+  #ui .journal-book .jr-walk-finish {padding:10px;flex-direction:column;align-items:start;gap:6px}
+  #ui .journal-book .jr-walk-finish figure {flex:none;width:min(75%,240px);margin:0 auto}
+}

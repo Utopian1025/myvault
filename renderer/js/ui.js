@@ -6,6 +6,35 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let root, menuEl = null, panelEl = null, anims = [], menus = [];
 
+  // 快速旅行只保留最后一个地名。其余通知按换行后的真实高度留空，不盖住伙伴和桌面操作。
+  let notices;
+  function arrangeToasts(){
+    const all=[...root.querySelectorAll('.toast')];
+    let offset=0;
+    for(let i=all.length-1;i>=0;i--){
+      const t=all[i],h=t.offsetHeight;
+      if(t.classList.contains('out')&&i!==all.length-1||offset&&offset+h>Math.max(98,Math.floor(innerHeight*.43))){
+        discardToast(t);continue;
+      }
+      t.style.transform='translate(-50%,'+offset+'px)';
+      offset+=h+7;
+    }
+  }
+  function discardToast(t){
+    clearTimeout(t.hideTimer);clearTimeout(t.popTimer);
+    notices?.unobserve(t);t.remove();
+  }
+  function seal(kind){
+    // 取 16 格的剪影。礼盒、斑点蛋、路牌和小信封在浅色壁纸上也有深边。
+    const icon={
+      gift:'<path fill="#342738" d="M2 5h2V4H3V2h1V1h3v1h2V1h3v1h1v2h-1v1h2v4h-1v6H3V9H2z"/><path fill="#ef8464" d="M3 6h10v2H3zM4 9h8v5H4z"/><path fill="#ffd675" d="M7 5h2v9H7zM5 2h2v2H5zM9 2h2v2H9z"/><path fill="#ffefbe" d="M4 6h2v1H4zM4 9h1v4H4z"/>',
+      egg:'<path fill="#39283a" d="M6 1h4v1h1v1h1v2h1v2h1v5h-1v1h-1v1h-2v1H6v-1H4v-1H3v-1H2V7h1V5h1V3h1V2h1z"/><path fill="#f9f2d5" d="M6 2h4v1h1v2h1v2h1v5h-2v1H5v-1H3V7h1V5h1V3h1z"/><path fill="#e88b50" d="M7 5h3v2H7zM4 10h2v2H4zM10 9h3v2h-3z"/><path fill="#a294ac" d="M6 13h4v1H6zM10 12h2v1h-2zM12 11h1v1h-1z"/>',
+      arrival:'<path fill="#283336" d="M7 1h2v1h4v1h1v1h1v2h-1v1h-1v1H9v1h4v4H9v2H7v-2H3v-1H2v-1H1v-1h1V9h5V8H3V2h4z"/><path fill="#85c7ae" d="M4 3h9v1h1v2h-1v1H4z"/><path fill="#efac4e" d="M3 10h9v2H3zM8 8h1v1H8zM8 13h1v2H8z"/><path fill="#fff4c5" d="M5 4h6v1H5zM5 5h2v1H5zM4 10h4v1H4z"/>',
+      info:'<path fill="#26353d" d="M2 3h12v1h1v9H1V4h1z"/><path fill="#fff7d2" d="M2 4h12v8H2z"/><path fill="#cf9258" d="M2 5h2v1H2zM4 6h2v1H4zM6 7h4v1H6zM10 6h2v1h-2zM12 5h2v1h-2zM2 11h2v1H2zM4 10h2v1H4zM10 10h2v1h-2zM12 11h2v1h-2z"/><path fill="#d45844" d="M7 7h2v2H7z"/>'
+    };
+    return '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">'+icon[kind]+'</svg>';
+  }
+
   const ui = (PP.ui = {
     init() {
       root = document.getElementById('ui');
@@ -18,16 +47,28 @@
     closeAll() { ui.closeMenu(); ui.closePanel(); },
     closePanel() { if (panelEl) { panelEl.remove(); panelEl = null; anims = []; PP.refreshInteractive(); } },
 
-    toast(text, kind = 'info') {
-      const el = $(`<div class="toast ${kind}">${kind === 'egg' ? '<b>★</b> ' : kind === 'gift' ? '<b>♥</b> ' : ''}${esc(text)}</div>`);
-      root.appendChild(el);
-      const olds = root.querySelectorAll('.toast'); if (olds.length > 4) olds[0].remove();
-      const all = root.querySelectorAll('.toast');
-      all.forEach((t, i) => (t.style.transform = `translate(-50%, ${(all.length - 1 - i) * 34}px)`));
-      // 短一点：一般 2 秒，彩蛋 / 礼物 3.5 秒；不接鼠标，不会挡操作
-      const dur = kind === 'egg' || kind === 'gift' ? 3500 : 2000;
-      setTimeout(() => el.classList.add('out'), dur);
-      setTimeout(() => el.remove(), dur + 400);
+    toast(text, kind = 'info', cancellable = false) {
+      const seconds=typeof kind==='number'?U.clamp(kind,.75,5):0;
+      if(!['arrival','egg','gift'].includes(kind))kind='info';
+      const line=String(text);
+      const active=[...root.querySelectorAll('.toast')];
+      for(const t of active){
+        if(G.isle||t.classList.contains('out')||t.dataset.layer==='3d'||
+           (kind==='arrival'&&t.classList.contains('arrival'))||t.textContent===line)discardToast(t);
+      }
+      const el=$('<div class="toast '+kind+'" role="status" aria-atomic="true">'+(G.isle?'':seal(kind))+'<span>'+esc(line)+'</span></div>');
+      el.dataset.layer=G.isle?'3d':'2d';
+      root.append(el);
+      const old=root.querySelectorAll('.toast');if(old.length>4)discardToast(old[0]);
+      if(typeof ResizeObserver==='function'){
+        if(!notices)notices=new ResizeObserver(arrangeToasts);
+        notices.observe(el);
+      }
+      arrangeToasts();
+      const duration=seconds?seconds*1000:kind==='egg'||kind==='gift'?3500:Math.min(4500,Math.max(2000,500+line.length*60));
+      el.hideTimer=setTimeout(()=>el.classList.add('out'),duration);
+      el.popTimer=setTimeout(()=>{discardToast(el);arrangeToasts();},duration+340);
+      if(cancellable)return ()=>{if(el.isConnected){discardToast(el);arrangeToasts();}};
     },
 
     // ---------- 菜单（托盘图标 / 左下角爪子 / 宠物右键 共用同一份菜单，可多级） ----------
@@ -110,7 +151,10 @@
       box.querySelector('.go').onclick = () => {
         const name = nameIn.value.trim() || PP.randomName();
         const p = PP.Pet.create(pick, PP.SPECIES[pick].coats[coatIdx], name);
+        if(!G.save.settings.mainId||!G.all.some(q=>q.d.id===G.save.settings.mainId&&!q.d.wild))G.save.settings.mainId=p.d.id;
+        if(!p.d.ownHome&&PP.canMoveIn?.(p))p.d.ownHome='castle';
         PP.addPet(p);
+        PP.onboard?.step('adopted',p);PP.syncTray?.(true);
         PP.petEmerge(p, U.rand(G.W * 0.3, G.W * 0.7));
         if (!G.save.flags.firstAdopt) G.save.flags.firstAdopt = Date.now();
         PP.diary.add(p, `来到了新家，名字叫${name}。`, 'love');
@@ -127,7 +171,13 @@
       const cv = box.querySelector('canvas');
       anims.push(() => {
         const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, 128, 128);
-        PP.SPR.blit(ctx, PP.SPR.drawPet({ species: p.d.species, pal: p.pal, coatKey: p.d.shiny ? 'shiny' : p.d.coat, facing: 1, anim: p.sleeping ? 'sleep' : 'idle', t: G.t, eyes: p.sleeping ? 'closed' : Math.floor(G.t * 0.4) % 6 === 0 ? 'closed' : 'open', look: [G.mouse.x > cv.getBoundingClientRect().left + 64 ? 1 : -1, G.mouse.y < cv.getBoundingClientRect().top + 30 ? -1 : 0], mouth: 'w', blush: p.affLevel >= 3, lop: p.d.lop }), 0, 0, 4);
+        const rect=cv.getBoundingClientRect();
+        const face=PP.SPR.drawPet({
+          species:p.d.species, pal:p.pal, coatKey:p.d.shiny?'shiny':p.d.coat, facing:1,
+          anim:p.sleeping?'sleep':'idle', t:G.t, eyes:p.sleeping?'closed':PP.SPR.blinkEyes('open',p.blinking),
+          look:[G.mouse.x>rect.left+64?1:-1,G.mouse.y<rect.top+30?-1:0], mouth:'w', blush:p.affLevel>=3, lop:p.d.lop
+        });
+        PP.SPR.blitProfile(ctx,face);
       });
       const render = () => {
         const days = U.daysBetween(new Date(U.dateKey(new Date(p.d.born))).getTime(), new Date(U.dateKey()).getTime()) + 1;
@@ -139,7 +189,7 @@
           <div>相伴第 <b>${days}</b> 天</div>
           <div class="tags">${traits.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
           <div>对你：<span class="hearts">${hearts}</span> ${p.affName}</div>
-          ${!p.d.wild && PP.econ ? `<div>等级：<b>Lv${PP.econ.lvOf(p)}</b> <small>${p.d.xp || 0}/${PP.econ.need(PP.econ.lvOf(p))} 经验${PP.econ.listless(p) ? ' · 饿得没精神' : (p.d.nourish || 0) > Date.now() ? ' · 吃得好（经验翻倍）' : ''}${p.d.trip ? ' · 在外面探险' : ''}</small> <button class="small grow">零食 / 探险</button></div>` : ''}
+          ${!p.d.wild && PP.econ ? `<div>成长足迹　<b>${esc(PP.econ.growth(p).title)}</b> <small>${esc(PP.econ.growth(p).detail)}${p.d.trip ? ' · 正在远行' : ''}</small> <button class="small grow">背包 / 远行</button></div>` : ''}
           <div>现在：${p.moodName}${p.action === 'eco' && p.ecoTask ? ` · ${esc(p.ecoTask.label || '')}` : p.action ? ` · ${actName(p.action)}` : ''}</div>`;
         const gb = box.querySelector('.grow'); if (gb) gb.onclick = () => PP.econ.openPanel('bag', { pet: p.d.id });
         box.querySelector('.rename').onclick = () => {
@@ -484,6 +534,17 @@
   // ---------- 声音（WebAudio 合成，默认关闭） ----------
   let ac = null;
   PP.audio = {
+    instrument(){
+      if(!G.save.settings.sound||G.save.settings.quiet||PP.sleepTime?.())return null;
+      PP.audio.unlock();
+      if(ac?.state==='suspended')ac.resume().catch(()=>{});
+      return ac;
+    },
+    coffee(verb,ms,iced=false){
+      PP.coffeeSound?.stop();
+      const ctx=PP.audio.instrument();
+      if(ctx)PP.coffeeSound?.play(ctx,verb,ms,iced);
+    },
     unlock() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } },
     chirp(p) {
       if (PP.sleepTime && PP.sleepTime()) return;

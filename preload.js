@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('petAPI', {
+  platform: process.platform,
   setInteractive: (v) => ipcRenderer.send('set-interactive', !!v),
   focusWin: () => ipcRenderer.send('focus-win'),
   blurWin: () => ipcRenderer.send('blur-win'),
@@ -19,6 +20,7 @@ contextBridge.exposeInMainWorld('petAPI', {
   onWheel: (fn) => ipcRenderer.on('wheel', (_e, d) => fn(d)),
   setTrayMenu: (json) => ipcRenderer.send('tray-menu', json),
   hideWindow: () => ipcRenderer.send('hide-window'),
+  onWindowHidden: (fn) => ipcRenderer.on('window-hidden', (_e, v) => fn(!!v)),
   onHotkey: (fn) => ipcRenderer.on('hotkey', (_e, k) => fn(k)),
   onGlobalDown: (fn) => ipcRenderer.on('gdown', () => fn()),
   setFullMode: (v) => ipcRenderer.send('full-mode', !!v),
@@ -30,7 +32,7 @@ contextBridge.exposeInMainWorld('petAPI', {
   updateStop: () => ipcRenderer.invoke('update-stop'),
   updateQuiet: (v) => ipcRenderer.send('update-quiet', !!v),
   onUpdate: (fn) => ipcRenderer.on('update', (_e, s) => fn(s)),
-  openExternal: (url) => ipcRenderer.send('open-external', url),
+  openRelease: () => ipcRenderer.invoke('update-page'),
   setAppIcon: (o) => ipcRenderer.invoke('set-app-icon', o),
   beat: () => ipcRenderer.send('beat'),
   log: (m) => ipcRenderer.send('log', String(m)),

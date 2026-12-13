@@ -1,111 +1,262 @@
-// 场景白噪音：和画面严格对应（看到下雨才有雨声，看到风才有风声）
-// 声音设计原则：只用柔和的粉噪 / 褐噪 + 平滑的音量变化，不用锯齿波、不出尖锐的咔哒声
-// 进到小屋里：外面的声音整体变闷、变小（像隔着墙和窗户），屋里有轻轻的炉火声
-(function () {
-  const PP = (window.PP = window.PP || {});
-  const U = PP.U, G = PP.G;
-  let ac = null, echo = null, echoBus = null, nextWave = 0, nextLap = 0, master = null, outBus = null, outLP = null, inBus = null, beds = null, pinkBuf = null, brownBuf = null;
+// 环境声。先根据当前镜头选择能听见的声音，再加载所需的噪声底和洞穴混响。
+// Web Audio 的长缓冲按音色共享。每层有独立的起点、速度、滤波和缓慢起伏。
+(function ambient(){
+  'use strict';
+  const PP=window.PP, G=PP.G, U=PP.U, clamp=x=>Math.max(0,Math.min(1,x));
+  const SOURCES=[
+    ['scene','场景本身','树叶、溪水、海浪、码头和洞穴回声'],
+    ['weather','天气','雨、雪、风和雷声，随当地天气改变'],
+    ['creature','小动物','鸟叫、虫鸣、蛙鸣、海鸥和牛铃'],
+    ['indoor','屋里','室内底声和地窖石炉里的柴火']
+  ];
+  const off=src=>!!G.save?.settings?.ambOff?.[src];
+  // 名称、分类、噪声颜色、主滤波器、频率、Q、可选的第二道滤波。
+  const sounds={
+    rain:['雨丝','weather','pink','highpass',500,.5,'lowpass',4200],
+    rainBody:['雨落地','weather','brown','lowpass',700,.6],
+    wind:['风','weather','brown','bandpass',420,.7],
+    snowHush:['落雪','weather','pink','lowpass',900,.4],
+    water:['水波','scene','brown','lowpass',520,.5],
+    leaves:['树叶沙沙','scene','pink','bandpass',2600,.6,'lowpass',5200],
+    grass:['风吹草','scene','pink','bandpass',1300,.5],
+    stream:['溪水','scene','pink','bandpass',1500,1.4,'highpass',600],
+    streamLow:['溪水低音','scene','brown','lowpass',380,.7],
+    under:['水下低鸣','scene','brown','lowpass',260,.8],
+    roomTone:['洞穴空气','scene','brown','lowpass',160,.7],
+    sand:['风卷细沙','scene','pink','highpass',3200,.4,'lowpass',7000],
+    whistle:['风哨','scene','pink','bandpass',700,6],
+    insects:['虫鸣','creature','pink','bandpass',5200,6],
+    surf:['海浪','scene','brown','lowpass',520,.6],
+    surfHiss:['浪退沙沙','scene','pink','highpass',1800,.5,'lowpass',6000],
+    city:['街巷远响','scene','brown','bandpass',235,.65,'lowpass',860],
+    launch:['补给艇引擎','scene','brown','bandpass',108,3,'lowpass',420],
+    bees:['蜂箱嗡鸣','creature','pink','bandpass',224,14,'lowpass',520],
+    room:['屋内微响','indoor','brown','bandpass',185,.6],
+    fire:['炉火','indoor','brown','lowpass',320,.6]
+  };
+  let ac=null, master, outBus, inBus, outLP, echo, echoBus;
+  let nextWave=0,nextLap=0,last=0,place='',pageAway=false,windowHidden=false;
+  const heard=new Map(), beds={}, buffers={}, playing=new Set();
+  let worker=null, currentJob=null, workerBlocked=false, sleeping=false;
 
-  // 粉噪（比白噪音柔和很多）/ 褐噪（低沉）
-  function makeNoise(kind) {
-    // 30 秒一段（以前 6 秒，循环太短能听出重复）
-    const len = ac.sampleRate * 30, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
-      else {
-        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
-        b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
-        d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
-      }
-    }
-    // 首尾交叉淡化，循环时听不出接缝
-    const f = Math.floor(ac.sampleRate * 1.5);
-    for (let i = 0; i < f; i++) { const a = i / f; d[i] = d[i] * a + d[len - f + i] * (1 - a); }
-    return b;
-  }
-  function bed(buf, bus, type, freq, q, type2, freq2) {
-    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = 0; src.loopEnd = buf.duration - 1.5;
-    src.playbackRate.value = 0.94 + Math.random() * 0.12;
-    // 慢慢起伏：音色和音量各有一个很慢的、互不同步的变化（几十秒一个周期），听起来像真的风雨而不是录音循环
-    const lfo = ac.createOscillator(); lfo.frequency.value = 0.013 + Math.random() * 0.03;
-    const lfoAmt = ac.createGain(); lfoAmt.gain.value = freq * 0.18;
-    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; if (q) f.Q.value = q;
-    let tail = f;
-    if (type2) { const f2 = ac.createBiquadFilter(); f2.type = type2; f2.frequency.value = freq2; f.connect(f2); tail = f2; }
-    const g = ac.createGain(); g.gain.value = 0;
-    const swell = ac.createGain(); swell.gain.value = 1;
-    const lfo2 = ac.createOscillator(); lfo2.frequency.value = 0.021 + Math.random() * 0.04;
-    const lfo2Amt = ac.createGain(); lfo2Amt.gain.value = 0.22;
-    lfo.connect(lfoAmt).connect(f.frequency); lfo2.connect(lfo2Amt).connect(swell.gain);
-    lfo.start(); lfo2.start();
-    src.connect(f); tail.connect(swell).connect(g).connect(bus); src.start(0, Math.random() * (buf.duration - 3));
-    return { src, f, g };
-  }
-  function init() {
-    if (ac) return true;
-    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return false; }
-    master = ac.createGain(); master.gain.value = 0;
-    // 整体：柔和的低通 + 轻压缩，避免任何刺耳的峰值
-    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500;
-    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -24; comp.ratio.value = 3; comp.attack.value = 0.05; comp.release.value = 0.4;
-    master.connect(lp).connect(comp).connect(ac.destination);
-    // 户外的声音都走 outBus：在屋里时被低通 + 压小
-    outLP = ac.createBiquadFilter(); outLP.type = 'lowpass'; outLP.frequency.value = 12000;
-    outBus = ac.createGain(); outBus.connect(outLP).connect(master);
-    inBus = ac.createGain(); inBus.connect(master);
-    // 每种声音用自己的一段噪声（不共用），从随机位置开始，互相之间不会“同步”重复
-    const P = () => makeNoise('pink'), B = () => makeNoise('brown');
-    pinkBuf = P(); brownBuf = B(); const brown2 = B(), brown3 = B(), pink2 = P();
-    beds = {
-      rain: bed(pinkBuf, outBus, 'highpass', 500, 0.5, 'lowpass', 4200),   // 雨丝：沙沙
-      rainBody: bed(brown2, outBus, 'lowpass', 700, 0.6),                // 雨落地：厚一点的底
-      wind: bed(brown3, outBus, 'bandpass', 420, 0.7),                    // 风：慢慢起伏
-      water: bed(brownBuf, outBus, 'lowpass', 520, 0.5),                   // 湖水
-      snowHush: bed(pink2, outBus, 'lowpass', 900, 0.4),                 // 下雪时很轻的“嘶——”
-      fire: bed(brownBuf, inBus, 'lowpass', 320, 0.6),                     // 炉火低低的呼呼声
-      // ---- 各个地方自己的底噪（都是随机生成的长噪声 + 慢慢起伏，不会听出循环） ----
-      leaves: bed(P(), outBus, 'bandpass', 2600, 0.6, 'lowpass', 5200),     // 树叶沙沙
-      grass: bed(P(), outBus, 'bandpass', 1300, 0.5),                       // 草被风吹
-      stream: bed(P(), outBus, 'bandpass', 1500, 1.4, 'highpass', 600),      // 溪水哗哗
-      streamLow: bed(B(), outBus, 'lowpass', 380, 0.7),                      // 溪水低沉的底
-      under: bed(B(), outBus, 'lowpass', 260, 0.8),                          // 水下嗡嗡的闷声
-      roomTone: bed(B(), outBus, 'lowpass', 160, 0.7),                       // 洞穴里低低的空气声
-      sand: bed(P(), outBus, 'highpass', 3200, 0.4, 'lowpass', 7000),        // 风卷细沙
-      whistle: bed(P(), outBus, 'bandpass', 700, 9),                         // 冰原上的风哨
-      insects: bed(P(), outBus, 'bandpass', 5200, 6),                        // 雨林 / 夏夜的虫鸣底
-      surf: bed(B(), outBus, 'lowpass', 520, 0.6),                           // 海浪（音量由下面的浪头一波一波推）
-      surfHiss: bed(P(), outBus, 'highpass', 1800, 0.5, 'lowpass', 6000),    // 浪退时的沙沙
+  // Worker 与无 Worker 时的分段回退共用生成器。种子只抽一次，不占用游戏里的事件随机流。
+  function noise(kind,hz,seed){
+    const ir=kind==='echo',len=Math.round(hz*(ir?2.8:30)),fade=Math.round(hz*1.5);
+    const channels=Array.from({length:ir?2:1},()=>new Float32Array(len)),d=channels[0];
+    let i=0,b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,last=0;
+    const white=()=>{
+      seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+      return (seed>>>0)/2147483648-1;
     };
-    for (const k in beds) beds[k].src = SRC_OF[k] || 'scene';
-    // 虫鸣：给音量加一个很快的颤动（像一大片知了 / 纺织娘）
-    { const b = beds.insects, tg = ac.createGain(); tg.gain.value = 0.75; b.g.disconnect(); b.g.connect(tg).connect(outBus); const o = ac.createOscillator(); o.frequency.value = 23; const a = ac.createGain(); a.gain.value = 0.25; o.connect(a).connect(tg.gain); o.start(); b.trem = o; }
-    // 洞穴回声：一段自己生成的衰减混响
-    { const len = ac.sampleRate * 2.8, ir = ac.createBuffer(2, len, ac.sampleRate);
-      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-      echo = ac.createConvolver(); echo.buffer = ir; echoBus = ac.createGain(); echoBus.gain.value = 0; echoBus.connect(echo).connect(outBus); }
+    return count=>{
+      const end=Math.min(len,i+count);
+      if(ir){
+        for(;i<end;i++){
+          const damp=Math.pow(1-i/len,3.2);
+          d[i]=white()*damp;channels[1][i]=white()*damp;
+        }
+      }else for(;i<end;i++){
+        const w=white();
+        if(kind==='brown'){last=(last+.02*w)/1.02;d[i]=last*3.2;}
+        else{
+          b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;
+          b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+          d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926;
+        }
+        const j=i-len+fade;
+        if(j>=0)d[j]=d[j]*(j/fade)+d[i]*(1-j/fade);
+      }
+      return i===len?channels:null;
+    };
+  }
+  function stopWorker(){
+    worker?.terminate();worker=null;
+  }
+  function cancelJob(){
+    if(currentJob)clearTimeout(currentJob.timer);
+    currentJob=null;
+    stopWorker();
+  }
+  function accept(job,channels){
+    if(job!==currentJob)return;
+    clearTimeout(job.timer);currentJob=null;
+    const p=listen();
+    if(!p||!ac||ac.state!=='running'){stopWorker();if(!p)stop();return;}
+    if(p.wanted.has(job.kind)){
+      const b=ac.createBuffer(channels.length,channels[0].length,job.hz);
+      channels.forEach((c,i)=>b.copyToChannel(c,i));
+      buffers[job.kind]=b;
+    }
+    tick();
+  }
+  function fallback(job){
+    if(job!==currentJob)return;
+    workerBlocked=true;
+    stopWorker();clearTimeout(job.timer);
+    let fill;
+    function chunk(){
+      if(job!==currentJob)return;
+      fill??=noise(job.kind,job.hz,job.seed);
+      const samples=fill(16384);
+      if(samples)accept(job,samples);
+      else job.timer=setTimeout(chunk,0);
+    }
+    job.timer=setTimeout(chunk,0);
+  }
+  function load(p){
+    if(currentJob&&!p.wanted.has(currentJob.kind))cancelJob();
+    if(currentJob)return;
+    const kind=[...p.wanted].find(k=>!buffers[k]);
+    if(!kind){stopWorker();return;}
+    const hz=kind==='echo'?ac.sampleRate:Math.min(48000,ac.sampleRate);
+    const seed=(Math.random()*4294967296)>>>0||1,job=currentJob={kind,hz,seed};
+    if(workerBlocked||typeof Worker==='undefined'){fallback(job);return;}
+    try{
+      if(!worker){
+        // 与城堡建模相同的本地 Blob Worker，可直接从桌面版的归档资源启动。
+        const source=noise.toString()+`
+          self.onmessage=({data:{kind,hz,seed}})=>{
+            const channels=noise(kind,hz,seed)(Infinity);
+            self.postMessage(channels,channels.map(c=>c.buffer));
+          };`;
+        const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+        try{worker=new Worker(url,{name:'Desktopia ambient'});}
+        finally{URL.revokeObjectURL(url);}
+      }
+      worker.onmessage=({data})=>accept(job,data);
+      worker.onmessageerror=()=>fallback(job);
+      worker.onerror=e=>{e.preventDefault?.();fallback(job);};
+      worker.postMessage({kind,hz,seed});
+      job.timer=setTimeout(()=>fallback(job),5000);
+    }catch{fallback(job);}
+  }
+
+  function resume(gesture=false){
+    if(!ac||ac.state==='running'||(sleeping&&!gesture))return;
+    sleeping=true;
+    const context=ac;
+    context.resume().then(()=>{
+      if(context!==ac||context.state!=='running')return;
+      sleeping=false;tick();
+    },()=>{ /* 浏览器需要一次真实按键或点击，等下一次手势。 */ });
+  }
+  function init(){
+    if(ac&&ac.state==='closed')stop(true);
+    if(!ac){
+      try{ac=new (window.AudioContext||window.webkitAudioContext)();}
+      catch{return false;}
+      const context=ac;
+      context.onstatechange=()=>{
+        if(ac!==context)return;
+        sleeping=false;
+        if(context.state==='running')tick();
+      };
+      master=ac.createGain();master.gain.value=0;
+      const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=6500;
+      const comp=ac.createDynamicsCompressor();
+      comp.threshold.value=-24;comp.ratio.value=3;comp.attack.value=.05;comp.release.value=.4;
+      master.connect(lp).connect(comp).connect(ac.destination);
+      outLP=ac.createBiquadFilter();outLP.type='lowpass';outLP.frequency.value=12000;
+      outBus=ac.createGain();outBus.connect(outLP).connect(master);
+      inBus=ac.createGain();inBus.connect(master);
+    }
+    if(ac.state!=='running'){resume();return false;}
     return true;
   }
-  // 每个声音属于哪个来源：天气 / 场景本身 / 小动物 / 室内（可以分别开关）
-  const SRC_OF = { rain: 'weather', rainBody: 'weather', wind: 'weather', snowHush: 'weather', fire: 'indoor', water: 'scene', leaves: 'scene', grass: 'scene', stream: 'scene', streamLow: 'scene', under: 'scene', roomTone: 'scene', sand: 'scene', whistle: 'scene', insects: 'creature', surf: 'scene', surfHiss: 'scene' };
-  const off = (src) => { const o = G.save && G.save.settings.ambOff; return !!(o && o[src]); };
-  const heard = {}; // 最近响过的点缀音：名字 → [来源, 时间]
-  const hear = (name, src) => { heard[name] = [src, performance.now()]; };
-  const set = (b, v, tc = 1.6) => { b.lv = Math.max(0, v); b.g.gain.setTargetAtTime(off(b.src) ? 0 : b.lv, ac.currentTime, tc); };
-
+  function fade(param,tc=.02){
+    const t=ac.currentTime;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(param.value,t);param.setTargetAtTime(0,t,tc);
+  }
+  function bed(k){
+    const [,src,color,type,freq,q,type2,freq2]=sounds[k],buffer=buffers[color];
+    const source=ac.createBufferSource(),osc=[];
+    source.buffer=buffer;source.loop=true;source.loopStart=0;source.loopEnd=buffer.duration-1.5;
+    source.playbackRate.value=U.rand(.94,1.06);
+    const f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;
+    let tail=f;
+    if(type2){
+      const f2=ac.createBiquadFilter();f2.type=type2;f2.frequency.value=freq2;
+      f.connect(f2);tail=f2;
+    }
+    const swell=ac.createGain(),g=ac.createGain();g.gain.value=0;
+    function modulate(target,hz,level){
+      const o=ac.createOscillator(),a=ac.createGain();o.frequency.value=hz;a.gain.value=level;
+      o.connect(a).connect(target);o.start();osc.push(o);
+    }
+    modulate(f.frequency,U.rand(.013,.043),freq*.18);
+    modulate(swell.gain,U.rand(.021,.061),.22);
+    if(k==='insects'){
+      swell.gain.value=.75;
+      modulate(swell.gain,23,.22);
+    }
+    if(k==='bees')modulate(swell.gain,5.6,.19);
+    if(k==='launch')modulate(swell.gain,12,.13);
+    // 只有具有世界坐标的声源做声像定位。环绕背景和雨幕仍然铺满双耳。
+    const pan=['bees','launch','stream','streamLow','water','fire'].includes(k)?ac.createStereoPanner?.():null;
+    source.connect(f);tail.connect(swell).connect(g);
+    (pan?g.connect(pan):g).connect(src==='indoor'?inBus:outBus);
+    source.start(0,U.rand(0,buffer.duration-3));
+    return {source,osc,g,f,pan};
+  }
+  function retire(k){
+    const b=beds[k];delete beds[k];
+    fade(b.g.gain,.04);
+    const t=ac.currentTime+.2;
+    b.source.stop(t);
+    for(const o of b.osc)o.stop(t);
+  }
+  function removeEcho(){
+    if(!echo)return;
+    echoBus.disconnect();echo.disconnect();
+    echoBus=echo=null;
+  }
+  function watch(node,g){
+    const entry={node,g};playing.add(entry);
+    node.onended=()=>playing.delete(entry);
+  }
+  function stopNotes(){
+    for(const {node,g} of playing){
+      fade(g.gain);node.stop(ac.currentTime+.1);
+    }
+    playing.clear();heard.clear();nextWave=nextLap=last=0;
+  }
+  function stop(immediate=false){
+    cancelJob();
+    if(!ac)return;
+    const context=ac;
+    context.onstatechange=null;
+    if(ac.state!=='closed'){
+      fade(master.gain);
+      stopNotes();
+      for(const k in beds)retire(k);
+    }else{
+      for(const k in beds)delete beds[k];
+      playing.clear();heard.clear();
+    }
+    removeEcho();
+    for(const k in buffers)delete buffers[k];
+    ac=master=outLP=outBus=inBus=null;
+    sleeping=false;place='';
+    if(context.state==='closed')return;
+    const close=()=>context.close().catch(()=>{});
+    if(immediate||context.state!=='running')close();
+    else setTimeout(close,100);
+  }
+  const hear=(name,src)=>heard.set(name,[src,performance.now()]);
   // ---------- 点缀音 ----------
   function tone(bus, f0, f1, dur, vol, type = 'sine', at = 0) {
     const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur * 0.25)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(bus); o.start(t); o.stop(t + dur + 0.02);
+    watch(o,g);o.connect(g).connect(bus); o.start(t); o.stop(t + dur + 0.02);
   }
   function burst(bus, buf, type, freq, q, vol, dur, at = 0) {
-    const t = ac.currentTime + at, src = ac.createBufferSource(); src.buffer = buf;
+    if(!buf)return;
+    const t = ac.currentTime + at, src = ac.createBufferSource();src.buffer=buf;
     const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.01, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(bus); src.start(t, Math.random() * 4); src.stop(t + dur + 0.05);
+    watch(src,g);src.connect(f).connect(g).connect(bus); src.start(t, Math.random() * 4); src.stop(t + dur + 0.05);
   }
   // 几种不同的鸟叫，轻轻的
   function bird() { if (off('creature')) return; hear('鸟叫', 'creature');
@@ -116,17 +267,17 @@
   }
   function owl() { if (off('creature')) return; hear('猫头鹰', 'creature'); tone(outBus, 390, 360, 0.35, 0.02); tone(outBus, 370, 340, 0.5, 0.018, 'sine', 0.55); }
   function cricket() { if (off('creature')) return; hear('蟋蟀', 'creature'); const f = U.rand(4300, 4700); for (let i = 0; i < 3; i++) tone(outBus, f, f, 0.04, 0.005, 'sine', i * 0.07); }
-  function frog() { if (off('creature')) return; hear('蛙鸣', 'creature'); for (let i = 0; i < 2; i++) burst(outBus, brownBuf, 'bandpass', U.rand(380, 520), 6, 0.05, 0.12, i * 0.16); }
+  function frog() { if (off('creature')) return; hear('蛙鸣', 'creature'); for (let i = 0; i < 2; i++) burst(outBus, buffers.brown, 'bandpass', U.rand(380, 520), 6, 0.05, 0.12, i * 0.16); }
   function drip() { if (off('scene')) return; hear('水滴', 'scene'); tone(outBus, U.rand(900, 1300), U.rand(1500, 1900), 0.07, 0.012); }
-  function rainTick() { if (off('weather')) return; hear('雨点', 'weather'); burst(outBus, pinkBuf, 'bandpass', U.rand(1800, 3200), 3, U.rand(0.008, 0.016), 0.04); }
-  function crackle() { if (off('indoor')) return; hear('柴火噼啪', 'indoor'); burst(inBus, pinkBuf, 'bandpass', U.rand(900, 1700), 1.6, U.rand(0.012, 0.028), U.rand(0.02, 0.05)); }
+  function rainTick() { if (off('weather')) return; hear('雨点', 'weather'); burst(outBus, buffers.pink, 'bandpass', U.rand(1800, 3200), 3, U.rand(0.008, 0.016), 0.04); }
+  function crackle() { if (off('indoor')) return; hear('柴火噼啪', 'indoor'); burst(inBus, buffers.pink, 'bandpass', U.rand(900, 1700), 1.6, U.rand(0.012, 0.028), U.rand(0.02, 0.05)); }
   function thunder(near) { if (off('weather')) return; hear('雷声', 'weather');
     const at = near ? 0.05 : U.rand(0.4, 1.4);
-    burst(outBus, brownBuf, 'lowpass', near ? 260 : 150, 0.7, near ? 0.32 : 0.2, U.rand(2.4, 3.6), at);
+    burst(outBus, buffers.brown, 'lowpass', near ? 260 : 150, 0.7, near ? 0.32 : 0.2, U.rand(2.4, 3.6), at);
   }
   // 洞里的水滴：清脆一声 + 长长的回声
-  function caveDrip() { if (off('scene')) return; hear('洞里滴水', 'scene'); const f = U.rand(1100, 1900), t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.05); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(g); g.connect(outBus); g.connect(echoBus); o.start(t); o.stop(t + 0.15); }
-  function batSqueak() { if (off('creature')) return; hear('蝙蝠', 'creature'); const f = U.rand(5200, 6800); for (let i = 0; i < U.randi(2, 4); i++) tone(echoBus, f, f * 0.8, 0.03, 0.006, 'sine', i * 0.05); }
+  function caveDrip() { if (off('scene')) return; hear('洞里滴水', 'scene'); const f = U.rand(1100, 1900), t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.05); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); watch(o,g);o.connect(g);g.connect(outBus);if(echoBus)g.connect(echoBus);o.start(t); o.stop(t + 0.15); }
+  function batSqueak() { if (off('creature')) return; hear('蝙蝠', 'creature'); const f = U.rand(5200, 6800); for (let i = 0; i < U.randi(2, 4); i++) tone(echoBus||outBus, f, f * 0.8, 0.03, 0.006, 'sine', i * 0.05); }
   // 一个浪头：慢慢涌上来、拍一下、再沙沙地退回去（每个浪的大小和间隔都不一样）
   function wave(big) {
     const t = ac.currentTime, up = U.rand(2.5, 4.5), hold = U.rand(0.3, 0.8), down = U.rand(3.5, 6.5), pk = (big ? 0.12 : 0.08) * U.rand(0.7, 1.15);
@@ -135,120 +286,273 @@
     return up + hold + down * U.rand(0.55, 0.95);
   }
   // 湖边：小小的水波拍岸
-  function lap() { if (off('scene')) return; hear('水拍岸', 'scene'); burst(outBus, brownBuf, 'lowpass', U.rand(380, 600), 0.8, U.rand(0.02, 0.04), U.rand(0.5, 1.1)); }
+  function lap() { if (off('scene')) return; hear('水拍岸', 'scene'); burst(outBus, buffers.brown, 'lowpass', U.rand(380, 600), 0.8, U.rand(0.02, 0.04), U.rand(0.5, 1.1)); }
   function gullCall() { if (off('creature')) return; hear('海鸥', 'creature'); const f = U.rand(1500, 1900); tone(outBus, f, f * 0.7, 0.28, 0.012); tone(outBus, f * 0.95, f * 0.65, 0.22, 0.01, 'sine', 0.32); }
   function cowbell() { if (off('creature')) return; hear('牛铃', 'creature'); const f = U.rand(560, 640); for (const [m, v] of [[1, 0.012], [2.7, 0.006], [5.4, 0.003]]) tone(outBus, f * m, f * m, 1.4, v, 'sine', 0); }
-  function hen() { if (off('creature')) return; hear('母鸡', 'creature'); for (let i = 0; i < U.randi(2, 4); i++) burst(outBus, pinkBuf, 'bandpass', U.rand(700, 900), 5, 0.02, 0.08, i * 0.14); }
+  function hen() { if (off('creature')) return; hear('母鸡', 'creature'); for (let i = 0; i < U.randi(2, 4); i++) burst(outBus, buffers.pink, 'bandpass', U.rand(700, 900), 5, 0.02, 0.08, i * 0.14); }
   function bubbles() { if (off('scene')) return; hear('水泡', 'scene'); for (let i = 0; i < U.randi(2, 5); i++) { const f = U.rand(300, 700); tone(outBus, f, f * 2.2, 0.08, 0.01, 'sine', i * U.rand(0.08, 0.2)); } }
-  function woodpecker() { if (off('creature')) return; hear('啄木鸟', 'creature'); for (let i = 0; i < U.randi(6, 12); i++) burst(outBus, pinkBuf, 'bandpass', 1400, 4, 0.03, 0.025, i * 0.06); }
+  function woodpecker() { if (off('creature')) return; hear('啄木鸟', 'creature'); for (let i = 0; i < U.randi(6, 12); i++) burst(outBus, buffers.pink, 'bandpass', 1400, 4, 0.03, 0.025, i * 0.06); }
   function parrotCall() { if (off('creature')) return; hear('鹦鹉', 'creature'); const f = U.rand(1800, 2600); tone(outBus, f, f * 1.4, 0.12, 0.012, 'triangle'); tone(outBus, f * 1.3, f * 0.9, 0.16, 0.01, 'triangle', 0.16); }
-  function iceCreak() { if (off('scene')) return; hear('冰裂声', 'scene'); burst(outBus, brownBuf, 'bandpass', U.rand(160, 260), 8, 0.04, U.rand(0.6, 1.2)); }
-  function penguinCall() { if (off('creature')) return; hear('企鹅', 'creature'); const f = U.rand(500, 700); for (let i = 0; i < 3; i++) tone(outBus, f, f * 1.15, 0.14, 0.012, 'sawtooth', i * 0.18); }
-  PP.ambientThunder = (near) => { if (ac && on()) thunder(near); };
+  function iceCreak() { if (off('scene')) return; hear('冰裂声', 'scene'); burst(outBus, buffers.brown, 'bandpass', U.rand(160, 260), 8, 0.04, U.rand(0.6, 1.2)); }
+  function penguinCall() { if (off('creature')) return; hear('企鹅', 'creature'); const f = U.rand(500, 700); for (let i = 0; i < 3; i++) tone(outBus, f, f * 1.15, 0.14, 0.012, 'triangle', i * 0.18); }
 
-  function on() {
-    const s = G.save && G.save.settings;
-    return !!(s && s.ambient && PP.scene && PP.scene.active() && !(PP.sleepTime && PP.sleepTime()));
-  }
-
-  let last = 0, wasInside = null, echoOn = false, wavesOn = false;
-  function tick() {
-    if (!G.save) return;
-    if (!on()) { if (ac && master) master.gain.setTargetAtTime(0, ac.currentTime, 0.6); return; }
-    if (!init()) return;
-    if (ac.state === 'suspended') ac.resume().catch(() => {});
-    const s = G.save.settings;
-    const scene = (PP.scene && PP.scene.view()) || 'forest', e = PP.scene && PP.scene.active() ? PP.env.at(scene) : PP.env.get(), under = scene === 'sea', inside = !!(PP.scene && PP.scene.inside && PP.scene.inside()) || under;
-    // 雪原在山上：下雨在这里是下雪（和画面一致）
-    const F = under ? Object.assign({}, e.fx, { rain: 0, snow: 0, storm: 0, wind: 0 }) : scene === 'snow' ? Object.assign({}, e.fx, { snow: Math.max(e.fx.snow, e.fx.rain), rain: 0, storm: 0 }) : e.fx;
-    // 你在打字工作的时候，环境声自动调小一些
-    const duck = PP.F && PP.F.working && PP.F.working() ? 0.45 : 1;
-    master.gain.setTargetAtTime(0.9 * (s.ambientVol != null ? s.ambientVol : 0.5) * duck, ac.currentTime, 0.8);
-    const night = e.time.phase === 'night', season = e.season;
-    // 屋里：外面的声音隔着墙，闷一点、小一点
-    if (inside !== wasInside) {
-      outLP.frequency.setTargetAtTime(inside ? 650 : 12000, ac.currentTime, 0.6);
-      outBus.gain.setTargetAtTime(inside ? 0.35 : 1, ac.currentTime, 0.6);
-      wasInside = inside;
+  // 门内的三维地点沿用渲染时的房间范围。二维珊瑚礁镜头在水下，三维海岸则须看实际入水状态。
+  function roomAt(id,fp){
+    const q=fp?.q;
+    if(id==='castle'){
+      if(q)return PP.FORT?.roomAt?.(q.u,q.v,q.lv)?.id||'';
+      return PP.isle.inside?.()?(PP.isle.focus?.()||'inside'):'';
     }
-    // 雨：雨量决定音量和亮度（毛毛雨是细细的沙沙声，大雨更厚）
-    set(beds.rain, F.rain * 0.075);
-    beds.rain.f.frequency.setTargetAtTime(700 - F.rain * 250, ac.currentTime, 2);
-    set(beds.rainBody, F.rain > 0.5 ? (F.rain - 0.4) * 0.09 : 0);
-    // 风：只有画面上有风（雨斜、叶子飘、风车转）才有风声，风越大越响
-    const wind = F.wind >= 1 ? [0, 0.018, 0.04, 0.065][F.wind] : 0;
-    set(beds.wind, wind * (1 + Math.sin(G.t * 0.21) * 0.35), 1.2);
-    beds.wind.f.frequency.setTargetAtTime(330 + Math.sin(G.t * 0.13) * 120 + F.wind * 40, ac.currentTime, 1.5);
-    // 湖水：结冰就没声音
-    set(beds.water, under ? 0.08 + Math.sin(G.t * 0.25) * 0.02 : scene === 'beach' ? 0.015 : scene === 'lake' && season !== 'winter' ? 0.05 + Math.sin(G.t * 0.35) * 0.015 : scene === 'forest' && season !== 'winter' ? 0.022 : 0, 0.8);
-    set(beds.snowHush, F.snow ? 0.008 + F.snow * 0.01 : 0);
-    const fireOn = inside && !under && (season === 'winter' || (e.weather.temp != null && e.weather.temp < 12) || night || F.rain > 0.6);
-    set(beds.fire, fireOn ? 0.035 : 0);
+    if(!q)return '';
+    const rooms=PP.DEST?.rooms?.(id)||[];
+    const i=rooms.findIndex(({a,b})=>{
+      const x=q.u-a[0],y=q.v-a[1];
+      return Math.abs(x*a[2]+y*a[3])<b[0]&&Math.abs(y*a[2]-x*a[3])<b[1]&&q.z+.5<b[3]&&q.z>=b[2]-1;
+    });
+    return i<0?'':'room'+i;
+  }
+  // 使用游戏里的交互点。镜头向右的世界方向与第一人称相机一致，转身时声像会随之翻转。
+  function closest(fp,points,radius){
+    const q=fp?.q;
+    if(!q||!points?.length)return null;
+    let best=Infinity,pan=0;
+    const yaw=fp.yaw||0;
+    for(const point of points){
+      const x=point.u-q.u,y=point.v-q.v;
+      const z=Number.isFinite(point.z)&&Number.isFinite(q.z)?(point.z-q.z)*1.155/2.83:0;
+      const d=Math.hypot(x,y,z);
+      if(d>=best)continue;
+      best=d;
+      pan=.78*(y*Math.cos(yaw)-x*Math.sin(yaw))/Math.max(1,d);
+    }
+    const strength=clamp(1-best/radius);
+    return {volume:strength*strength*(3-2*strength),pan};
+  }
+  const profiles={
+    castle:{grass:.012,leaves:.012},skyisle:{grass:.014,whistle:.005},
+    forest:{leaves:.02,stream:.012,streamLow:.02,water:.022},
+    jungle:{leaves:.024,stream:.016,streamLow:.03},
+    meadow:{grass:.018,leaves:.006},savanna:{grass:.022,sand:.004},
+    desert:{sand:.012},mountain:{stream:.014,streamLow:.03,whistle:.004},
+    cave:{roomTone:.05},undergrove:{roomTone:.035,stream:.006,streamLow:.016},
+    snow:{whistle:.008},antarctic:{whistle:.01},lake:{leaves:.006,stream:.004,water:.05},
+    beach:{grass:.004},sea:{},academy:{leaves:.01,grass:.006},
+    farm:{grass:.018,leaves:.006},garden:{leaves:.014,grass:.006},
+    orchard:{leaves:.026,grass:.008},pasture:{grass:.024,leaves:.004},
+    coffee:{leaves:.024,grass:.009},brook:{stream:.028,streamLow:.034,leaves:.015},
+    metro:{city:.024}
+  };
+  const songbirds=new Set(['castle','skyisle','forest','jungle','meadow','mountain','lake','garden','orchard',
+    'farm','pasture','coffee','brook','academy']);
+  const chirp=new Set([...songbirds,'savanna']);
+  function listen(){
+    const s=G.save?.settings;
+    if(!s?.ambient||s.quiet||pageAway||windowHidden||document.hidden||!PP.started||PP.sleepTime?.())return null;
+    const volume=clamp(Number(s.ambientVol??.5));
+    if(!volume||SOURCES.every(([k])=>off(k)))return null;
+    const island=!!G.isle;
+    if(!island&&(!PP.scene?.active?.()||PP.scene.hidden?.()))return null;
+    const id=island?(PP.isle.dest?.()||'castle'):PP.scene.view(), fp=island?PP.isle.fpState?.():null;
+    const room=island?roomAt(id,fp):PP.scene.inside?.();
+    const under=island?!!fp?.under:id==='sea'&&!room;
+    const cave=!under&&(id==='cave'||id==='undergrove'),inside=!under&&!cave&&!!room;
+    const e=island?PP.env.get():PP.env.at(id),raw=e.fx||{};
+    const local=island?PP.WEATHER3D?.climate?.(id,raw):null;
+    const air=!under&&!cave,ice=id==='snow'||id==='antarctic';
+    const rain=air&&!ice&&id!=='desert'?(local?.rain??raw.rain??0):0;
+    const snow=air&&id!=='desert'?(ice?Math.max(raw.rain||0,raw.snow||0):local?.flakes??raw.snow??0):0;
+    const storm=!!(rain&&raw.storm),wind=air?Math.min(3,raw.wind||0):0;
+    const phase=e.time.phase,night=phase==='night',season=e.season,temp=e.weather?.temp??18;
+    const tropical=id==='jungle'||id==='coffee',green=tropical||season!=='winter';
+    const calm=!rain&&!storm&&!snow,open=air&&!inside;
+    const t=Number.isFinite(G.t)?G.t:performance.now()/1000;
+    const levels={},pan={},wanted=new Set(),notes=[];
+    function level(key,value,point){
+      const gain=value*(point?.volume??1);
+      if(gain>.0001&&!off(sounds[key][1])){
+        levels[key]=gain;wanted.add(sounds[key][2]);
+        if(point)pan[key]=point.pan;
+      }
+    }
+    function note(category,perSecond,fn,color){
+      if(off(category))return;
+      notes.push([perSecond,fn,color]);
+      if(color)wanted.add(color);
+    }
+    level('rain',rain*.075);
+    level('rainBody',rain>.5?(rain-.4)*.09:0);
+    level('snowHush',snow ? .008+snow*.01 : 0);
+    level('wind',([0,.018,.04,.065][wind]||0)*(1+Math.sin(t*.21)*.35));
+    if(rain>0&&rain<.6)note('weather',4,rainTick,'pink');
+    if(storm&&island)note('weather',.03,()=>thunder(false),'brown');
+    if(under){
+      level('under',.09);
+      level('water',.08+Math.sin(t*.25)*.02);
+      note('scene',.25,bubbles);
+    }else if(inside){
+      level('room',.014);
+      const fuel=G.save.econ?.fort?.fuel||0;
+      // 圆形卧室和起居室没有旧图的壁炉。地窖石炉与 fort.dyn 的火焰用同一燃料阈值。
+      const boiler=id==='castle'&&PP.FORT?.FIX?.find(s=>s.do==='stoke'&&s.room===room);
+      if(boiler&&fuel>.2){
+        const source=closest(fp,[{u:boiler.at[0],v:boiler.at[1]}],14);
+        level('fire',.015+.024*clamp(fuel/100),source);
+        note('indoor',1.6,crackle,'pink');
+      }
+    }else{
+      const brook=id==='brook'?closest(fp,PP.BROOK?.spots,23):null;
+      for(const [k,value] of Object.entries(profiles[id]||{})){
+        let v=value;
+        if(k==='grass'||k==='leaves')v*=(green?1:.35)*(1+wind*.55);
+        if(k==='sand')v*=Math.max(id==='desert'?.25:0,wind);
+        if(k==='whistle')v*=wind;
+        if(k==='water'&&!green)v=0;
+        if((k==='stream'||k==='streamLow')&&!green&&!cave)v*=.3;
+        if(k==='city'&&night)v*=.35;
+        level(k,v,brook&&k.startsWith('stream')?{...brook,volume:.26+.74*brook.volume}:null);
+      }
+      if(id==='castle'&&fp?.q){
+        // 古城水面大部分在甲板下。只有北侧池口通向空气，东侧出水口冬季结冰。
+        const fall=PP.FORT?.FALL,pool=PP.CITY?.POND||PP.FORT?.POOL_L;
+        if(fall&&season!=='winter'&&snow<=.3){
+          const point=closest(fp,[{u:fall[0],v:fall[1],z:0}],18);
+          level('stream',.027,point);level('streamLow',.048,point);
+        }
+        if(pool){
+          const pond={u:(pool.u0+pool.u1)/2,v:(pool.v0+pool.v1)/2,z:PP.FORT?.LAKE?.z};
+          level('water',.05,closest(fp,[pond],14));
+        }
+      }
+      if(id==='metro'&&fp?.q){
+        const shore=PP.METRO3D?.spots,water=closest(fp,shore,12);
+        if(water)level('water',.052,water);
+        const m=G.save.econ?.metro,batch=Array.isArray(m?.road)&&PP.METRO?.activeBoat?.(m);
+        const dock=shore?.find(s=>s.id==='landing');
+        const now=Date.now();
+        if(dock&&batch?.sail<=now&&batch.until>now){
+          level('launch',.04,closest(fp,[dock],14));
+        }
+      }
+    }
+    if(cave){
+      note('scene',.55,caveDrip);
+      if(night)note('creature',.095,batSqueak);
+      if(!off('scene'))wanted.add('echo');
+    }
+    const waves=open&&['beach','sea','antarctic'].includes(id)&&!off('scene');
+    if(waves){level('surf',.08);level('surfHiss',.012);}
+    if(open&&ice){
+      note('scene',.01,iceCreak,'brown');
+      if(id==='antarctic'&&!night&&calm)note('creature',.03,penguinCall);
+    }
+    const lapOn=open&&green&&id==='lake'&&!off('scene');
+    if(lapOn)note('scene',.16,drip);
+    if(open&&calm){
+      if(!night&&green&&songbirds.has(id))note('creature',(id==='forest'||tropical ? .18 : .09)*(phase==='dawn'?2.5:1),bird);
+      if(!night&&green&&id==='forest')note('creature',.012,woodpecker,'pink');
+      if(!night&&id==='jungle')note('creature',.05,parrotCall);
+      if(night&&id==='forest')note('creature',.025,owl);
+      if(!night&&(id==='sea'||id==='beach'))note('creature',.03,gullCall);
+      if(!island&&!night&&id==='farm'){
+        const visible=id=>G.pets?.some(p=>p.d?.species===id&&!p.held&&!p.sleeping&&!p.inDen);
+        if(visible('cow'))note('creature',.025,cowbell);
+        if(visible('chick'))note('creature',.021,hen,'pink');
+      }
+      if(!night&&(id==='orchard'||id==='pasture')){
+        const spots=PP.COUNTRY3D?.sites?.(id)||[];
+        const by=(kind,r)=>closest(fp,spots.filter(s=>s.kind===kind),r);
+        if(id==='orchard'){
+          const hive=by('hive',8);
+          if(hive&&green&&temp>10)level('bees',.043,hive);
+        }else{
+          const cow=by('trough',19),nest=by('nest',16);
+          if(!cow||cow.volume>.04)note('creature',.025*(cow?.volume??1),cowbell);
+          if(!nest||nest.volume>.04)note('creature',.021*(nest?.volume??1),hen,'pink');
+        }
+      }
+      if(id==='academy')note('scene',.006,bell);
+      if(chirp.has(id)&&green&&(tropical||temp>12)){
+        const abundance=G.save.econ?.eco?.pop?.cricket??.6;
+        if(tropical||night)level('insects',(tropical ? .009 : .006)*(.35+abundance));
+        if(night)note('creature',.35+abundance,cricket);
+        if(night&&season==='summer'&&(id==='lake'||id==='brook'))note('creature',.15,frog,'brown');
+      }
+    }
+    if(!notes.length&&!Object.keys(levels).length)return null;
+    const key=[island,id,under,room,season,phase,rain,snow,storm,levels.fire>0,
+      ...SOURCES.map(([src])=>off(src)),...notes.map(n=>n[1].name)].join('|');
+    const duck=s.autoQuiet!==false&&PP.F?.working?.() ? .45 : 1;
+    return {key,levels,pan,wanted,notes,inside,under,waves,lapOn,t,wind,rain,storm,gain:.9*volume*duck};
+  }
+  function bell(){
+    hear('学院钟声','scene');
+    for(const [m,v] of [[1,.014],[2.4,.006],[3.9,.003]])tone(outBus,330*m,330*m,3,v);
+  }
 
-    // ---- 每个地方自己的声音景观 ----
-    const cave = scene === 'cave' || scene === 'undergrove', sea = under, calm = !F.rain && !F.storm;
-    const windK = 1 + (F.wind || 0) * 0.6, summerish = season === 'summer' || season === 'spring', green = season !== 'winter';
-    const SC = {
-      forest: { leaves: green ? 0.02 : 0.008, stream: 0.012, streamLow: 0.02 },
-      jungle: { leaves: 0.024, insects: night ? 0.012 : 0.008, stream: 0.016, streamLow: 0.03 },
-      meadow: { grass: 0.018, leaves: 0.006 },
-      savanna: { grass: 0.022, insects: summerish ? 0.004 : 0, sand: 0.004 },
-      desert: { sand: 0.012, grass: 0.006 },
-      mountain: { stream: 0.014, streamLow: 0.03, whistle: 0.004 },
-      cave: { roomTone: 0.05 },
-      snow: { whistle: 0.008, snowHush: 0.006 },
-      antarctic: { whistle: 0.01, snowHush: 0.005 },
-      farm: { grass: 0.012, leaves: 0.008 },
-      lake: { leaves: green ? 0.006 : 0, stream: 0.004 },
-      beach: { grass: 0.004 },
-      sea: { under: 0.09 },
-      skyisle: { grass: 0.014, whistle: 0.005 },
-      academy: { leaves: 0.01, grass: 0.006 },
-      undergrove: { roomTone: 0.035, stream: 0.006, streamLow: 0.016 },
-    }[scene] || {};
-    for (const k of ['leaves', 'grass', 'stream', 'streamLow', 'under', 'roomTone', 'sand', 'whistle', 'insects']) set(beds[k], (SC[k] || 0) * (k === 'leaves' || k === 'grass' || k === 'sand' || k === 'whistle' ? windK : 1) * (k === 'stream' || k === 'streamLow' ? (season === 'winter' && scene !== 'jungle' ? 0.3 : 1) : 1), 2.5);
-    if (night && summerish && !cave && !sea && calm) set(beds.insects, Math.max(SC.insects || 0, 0.006), 3);
-    beds.whistle.f.frequency.setTargetAtTime(600 + Math.sin(G.t * 0.07) * 260 + Math.sin(G.t * 0.19) * 90, ac.currentTime, 2);
-    echoOn = cave && !off('scene'); if (echoBus) echoBus.gain.setTargetAtTime(echoOn ? 0.9 : 0, ac.currentTime, 0.8);
-    // 海浪：海岸和南极冰架边一波一波地来
-    const waves = scene === 'beach' || scene === 'antarctic'; wavesOn = waves && !off('scene');
-    if (waves && !off('scene')) { if (ac.currentTime > nextWave) nextWave = ac.currentTime + wave(F.wind >= 2 || F.storm); }
-    else if (waves) { set(beds.surf, 0, 1.5); set(beds.surfHiss, 0, 1.5); nextWave = 0; }
-    else { set(beds.surf, 0, 1.5); set(beds.surfHiss, 0, 1.5); nextWave = 0; }
-    const now = performance.now(), dt = Math.min(1, (now - (last || now)) / 1000); last = now;
-    const quietWx = F.rain || F.snow || F.storm;
-    const dawn = e.time.phase === 'dawn';
-    if (!under && !cave && scene !== 'antarctic' && !quietWx && !night && season !== 'winter' && Math.random() < dt * (scene === 'forest' || scene === 'jungle' ? 0.18 : 0.1) * (dawn ? 2.5 : 1)) bird();
-    if (night && scene === 'forest' && !quietWx && Math.random() < dt * 0.025) owl();
-    if (!under && !cave && night && (season === 'summer' || season === 'autumn') && !F.rain && Math.random() < dt * 1.2) cricket();
-    if (night && season === 'summer' && scene === 'lake' && !F.rain && Math.random() < dt * 0.15) frog();
-    if ((scene === 'lake' || under) && Math.random() < dt * (under ? 0.5 : season !== 'winter' ? 0.2 : 0.08)) drip(); // 湖水 / 温泉咕嘟
-    if (F.rain && F.rain < 0.6 && Math.random() < dt * 6) rainTick();
-    if (fireOn && Math.random() < dt * 2.2) crackle();
-    if (cave) { if (Math.random() < dt * 0.6) caveDrip(); if (night && Math.random() < dt * 0.15) batSqueak(); }
-    if (scene === 'lake' && season !== 'winter' && ac.currentTime > nextLap) { lap(); nextLap = ac.currentTime + U.rand(1.2, 3.5); }
-    if ((scene === 'beach') && !night && calm && Math.random() < dt * 0.03) gullCall();
-    if (scene === 'farm' && !night && calm && Math.random() < dt * 0.02) (Math.random() < 0.5 ? cowbell : hen)();
-    if (scene === 'academy' && !off('scene') && Math.random() < dt * 0.006) { hear('学院钟声', 'scene'); const f = 330; for (const [m, v] of [[1, 0.014], [2.4, 0.006], [3.9, 0.003]]) tone(outBus, f * m, f * m, 3, v, 'sine', 0); }
-    if (sea && Math.random() < dt * 0.25) bubbles();
-    if (scene === 'forest' && !night && green && calm && Math.random() < dt * 0.012) woodpecker();
-    if (scene === 'jungle' && !night && calm && Math.random() < dt * 0.05) parrotCall();
-    if ((scene === 'snow' || scene === 'antarctic') && Math.random() < dt * 0.01) iceCreak();
-    if (scene === 'antarctic' && !night && Math.random() < dt * 0.03) penguinCall();
-    if (F.storm && Math.random() < dt * 0.03) thunder(false);
+  function tick(){
+    const p=listen();
+    if(!p){stop(document.hidden||pageAway||windowHidden);return;}
+    if(!init())return;
+    const t=ac.currentTime;
+    if(place!==p.key){
+      stopNotes();place=p.key;
+      outLP.frequency.setTargetAtTime(p.inside?650:p.under?550:12000,t,.12);
+      outBus.gain.setTargetAtTime(p.inside ? .3 : 1,t,.12);
+    }
+    master.gain.setTargetAtTime(p.gain,t,.22);
+    for(const k of Object.keys(beds))if(!p.levels[k])retire(k);
+    if(!p.wanted.has('echo'))removeEcho();
+    for(const k in buffers)if(!p.wanted.has(k))delete buffers[k];
+    for(const [k,v] of Object.entries(p.levels)){
+      if(!buffers[sounds[k][2]])continue;
+      const b=beds[k]??=bed(k);
+      if(k==='surf'||k==='surfHiss')continue;
+      b.g.gain.setTargetAtTime(v,t,k==='wind'?1.2:.28);
+      b.pan?.pan.setTargetAtTime(p.pan[k]??0,t,.11);
+      if(k==='rain')b.f.frequency.setTargetAtTime(700-p.rain*250,t,2);
+      if(k==='wind')b.f.frequency.setTargetAtTime(330+Math.sin(p.t*.13)*120+p.wind*40,t,1.5);
+      if(k==='whistle')b.f.frequency.setTargetAtTime(600+Math.sin(p.t*.07)*260+Math.sin(p.t*.19)*90,t,2);
+    }
+    if(buffers.echo&&!echo){
+      echo=ac.createConvolver();echo.buffer=buffers.echo;
+      echoBus=ac.createGain();echoBus.gain.value=.9;echoBus.connect(echo).connect(outBus);
+    }
+    if(p.waves&&beds.surf&&beds.surfHiss&&t>=nextWave)nextWave=t+wave(p.wind>=2||p.storm);
+    if(p.lapOn&&buffers.brown&&t>=nextLap){lap();nextLap=t+U.rand(1.2,3.5);}
+    const now=performance.now(),dt=last?clamp((now-last)/1000):0;
+    last=now;
+    for(const [rate,fn,color] of p.notes){
+      if(dt&&(!color||buffers[color])&&Math.random()<1-Math.exp(-dt*rate))fn();
+    }
+    load(p);
   }
-  setInterval(tick, 250);
-  const BED_NAME = { rain: '雨声', rainBody: '雨落地', wind: '风', water: '湖水', snowHush: '落雪', fire: '炉火', leaves: '树叶沙沙', grass: '风吹草', stream: '溪水', streamLow: '溪水低音', under: '水下闷声', roomTone: '洞穴空气', sand: '风卷沙', whistle: '风哨', insects: '虫鸣', surf: '海浪', surfHiss: '浪退沙沙' };
-  // 现在正在响的声音（给面板显示用）：[{ name, src }]，src = weather / scene / creature / indoor
-  function layers() {
-    if (!ac || !beds || !on()) return [];
-    const out = [];
-    for (const k in beds) { const b = beds[k]; const v = k === 'surf' || k === 'surfHiss' ? (wavesOn ? 1 : 0) : b.lv || 0; if (v > 0.0015 && !off(b.src)) out.push({ name: BED_NAME[k] || k, src: b.src }); }
-    if (echoOn) out.push({ name: '洞穴回声', src: 'scene' });
-    const now = performance.now();
-    for (const n in heard) if (now - heard[n][1] < 25000 && !off(heard[n][0])) out.push({ name: n + '（偶尔）', src: heard[n][0] });
-    return out;
+  function layers(){
+    if(ac?.state!=='running')return [];
+    const p=listen();
+    if(!p||p.key!==place)return [];
+    const result=[];
+    for(const k in beds){
+      if(k==='surf'&&!beds.surfHiss||k==='surfHiss'&&!beds.surf)continue;
+      if(p.levels[k])result.push({name:sounds[k][0],src:sounds[k][1]});
+    }
+    if(echo)result.push({name:'洞穴回声',src:'scene'});
+    const now=performance.now();
+    for(const [name,[src,at]] of heard){
+      if(now-at<25000&&!off(src))result.push({name:name+'（偶尔）',src});
+    }
+    return result;
   }
-  const SOURCES = [['scene', '场景本身', '这个地方自己的声音：树叶、溪水、海浪、洞里的回声……'], ['weather', '天气', '雨、雪、风、打雷（跟着画面上的天气）'], ['creature', '小动物', '鸟叫、虫鸣、蛙鸣、海鸥、牛铃……'], ['indoor', '屋里', '进到动物家里时的炉火声']];
-  PP.ambient = { tick, layers, SOURCES, stop() { if (ac && master) master.gain.setTargetAtTime(0, ac.currentTime, 0.2); } };
+  PP.ambientThunder=near=>{
+    if(ac?.state==='running'&&buffers.brown&&listen()?.storm)thunder(near);
+  };
+  PP.ambient={tick,layers,SOURCES,stop};
+  function gesture(){if(ac&&ac.state!=='running'&&listen())resume(true);}
+  window.addEventListener('pointerdown',gesture,true);
+  window.addEventListener('keydown',gesture,true);
+  window.addEventListener('pagehide',()=>{pageAway=true;stop(true);});
+  window.addEventListener('pageshow',()=>{pageAway=false;tick();});
+  // 桌面壳保持后台计时，托盘隐藏可在 document.hidden 仍为 false 时发生。
+  window.petAPI?.onWindowHidden?.(hidden=>{windowHidden=!!hidden;if(windowHidden)stop(true);else tick();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop(true);else tick();});
+  setInterval(tick,250);
 })();

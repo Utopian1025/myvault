@@ -1,6 +1,8 @@
 // Electron 主进程：一个覆盖整个工作区的透明、置顶、可点击穿透的窗口
 const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonitor, globalShortcut, desktopCapturer } = require('electron');
 const os = require('os');
+const isMac = process.platform === 'darwin';
+const macTrusted = () => !isMac || require('electron').systemPreferences.isTrustedAccessibilityClient(false);
 const path = require('path');
 // 原生验收必须显式指定绝对路径；测试存档、备份与恢复搜索全部隔离。
 const qaDir = process.env.DESKTOPIA_QA_DIR;
@@ -28,6 +30,11 @@ function plog(...a) {
 process.on('uncaughtException', (e) => { try { console.error('uncaught', e); plog('[main] uncaught', e); } catch {} });
 process.on('unhandledRejection', (e) => { try { console.error('unhandled', e); plog('[main] unhandled', e); } catch {} });
 
+// 显式使用 SwiftShader 时，2D 画布和 3D 资源上传共用软件图形队列。
+// Windows 上首屏画布会堵住 WebGL 约 19 秒，导致心跳超时。保留 WebGL，2D 单独交给 CPU。
+if (process.platform === 'win32' && app.commandLine.getSwitchValue('use-angle') === 'swiftshader') {
+  app.commandLine.appendSwitch('disable-accelerated-2d-canvas');
+}
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-transparent-visuals');
   app.disableHardwareAcceleration();
@@ -60,6 +67,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.on('did-finish-load', () => send('window-hidden', !!hidden));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!hidden) win.showInactive(); });
   // 有的显卡驱动下透明窗口等不到 ready-to-show：4 秒后不管怎样都显示出来
@@ -84,7 +92,12 @@ function reviveWin(why) {
 function resetWin(why) {
   if (!win || win.isDestroyed()) return;
   plog('[win] 窗口复位：', why);
-  try { scanning = false; win.setOpacity(1); fitToWorkArea(); hidden = false; win.showInactive(); win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver'); win.webContents.invalidate(); rebuildTray(); } catch (e) { plog('[win] 复位失败', e); }
+  try {
+    scanning = false; win.setOpacity(1); fitToWorkArea();
+    hidden = false; clearTimeout(hideTimer); send('window-hidden', !!hidden);
+    win.showInactive(); win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver');
+    win.webContents.invalidate(); rebuildTray();
+  } catch (e) { plog('[win] 复位失败', e); }
 }
 
 let barMode = false, barTimer = null;
@@ -104,7 +117,7 @@ function taskbarInfo() {
 ipcMain.handle('set-bar-mode', (_e, v) => {
   if (!win) return null;
   const info = taskbarInfo();
-  barMode = !!v && info.ok;
+  barMode = process.platform === 'win32' && !!v && info.ok;
   fitToWorkArea();
   clearInterval(barTimer);
   // 点了任务栏以后 Windows 会把任务栏提到最前面，隔一会儿把我们再放回它上面
@@ -182,6 +195,7 @@ let hideTimer = null;
 function setHidden(v) {
   hidden = v; clearTimeout(hideTimer);
   if (!win) return;
+  send('window-hidden', !!hidden);
   plog('[win]', v ? '暂时隐藏' : '显示');
   if (hidden) { win.hide(); hideTimer = setTimeout(() => setHidden(false), 30 * 60000); } // “暂时”隐藏：半小时后自己回来
   else { win.setOpacity(1); win.showInactive(); }
@@ -208,6 +222,10 @@ function rebuildTray() {
   if (!tray) return;
   const head = (hidden ? [{ label: '显示宠物', click: () => setHidden(false) }] : []).concat([{ label: '看不见宠物？点这里找回', click: () => { resetWin('托盘：找回'); send('rescue', 1); } }, { type: 'separator' }]);
   const body = trayModel ? toTemplate(trayModel) : [{ label: '退出', click: () => app.quit() }];
+  if (isMac && !macTrusted()) head.push({
+    label: '启用打字与滚轮互动（授权后重启）',
+    click: () => require('electron').systemPreferences.isTrustedAccessibilityClient(true)
+  });
   tray.setContextMenu(Menu.buildFromTemplate(head.concat(body)));
 }
 // ---------- 自定义软件图标（换成喜欢的动物） ----------
@@ -215,7 +233,9 @@ const iconPng = () => path.join(app.getPath('userData'), 'appicon.png');
 const iconIco = () => path.join(app.getPath('userData'), 'appicon.ico');
 function trayImage() {
   if (fs.existsSync(iconPng())) { const im = nativeImage.createFromPath(iconPng()); if (!im.isEmpty()) return im.resize({ width: process.platform === 'darwin' ? 18 : 16, height: process.platform === 'darwin' ? 18 : 16, quality: 'best' }); }
-  return nativeImage.createFromPath(path.join(__dirname, 'assets', process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png'));
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', isMac ? 'trayTemplate.png' : 'tray.png'));
+  if (isMac) icon.setTemplateImage(true);
+  return icon;
 }
 // 把几张 PNG 打包成 .ico（ICO 可以直接装 PNG 数据）
 function makeIco(img) {
@@ -276,7 +296,7 @@ app.whenReady().then(() => {
   setInterval(() => { if (win && !hidden) send('idle', powerMonitor.getSystemIdleTime()); }, 700);
 
   // 全局键盘 & 滚轮 → 猫拍键盘 / 过热 / 扒卷纸
-  if (uIOhook && !qaMode) {
+  if (uIOhook && !qaMode && macTrusted()) {
     try {
       let lastKey = 0;
       uIOhook.on('keydown', (e) => { const t = Date.now(); if (e && e.keycode === 1) send('hotkey', 'escTap'); if (t - lastKey > 30) { lastKey = t; send('key', 1); } }); // Esc：只“听”不拦截，别的软件照样收到
@@ -313,37 +333,50 @@ app.on('child-process-gone', (_e, d) => { plog('[app] 子进程退出', d && d.t
 
 // 又双击了一次图标：说明你在找它们——窗口复位、主角叫出来
 app.on('second-instance', () => { if (win) { resetWin('又打开了一次'); send('rescue', 1); } });
+app.on('activate', () => { if (isMac && !qaMode && win && hidden) setHidden(false); });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { keepCopy('quit'); try { uIOhook && uIOhook.stop(); } catch {} try { globalShortcut.unregisterAll(); } catch {} });
 
 // ---------- 检查更新 ----------
-if (!qaMode) updater.init((st) => { if (installing && st.status === 'error') unhide(); send('update', JSON.parse(JSON.stringify(st))); });
+if (!qaMode) updater.init((st) => { if (!isMac && installing && st.status === 'error') unhide(); send('update', JSON.parse(JSON.stringify(st))); });
 let installOnQuit = false;
 ipcMain.handle('app-version', () => app.getVersion());
 ipcMain.handle('changelog', () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'changelog.json'), 'utf8')); } catch (e) { return []; } });
 ipcMain.handle('update-check', () => qaMode ? {status:'idle'} : updater.check().then((s) => JSON.parse(JSON.stringify(s))));
 ipcMain.handle('update-download', () => updater.download().then((s) => JSON.parse(JSON.stringify(s))));
-ipcMain.handle('update-install', (_e, later) => { if (later) { installOnQuit = true; return true; } return installNow(true, '你点了立即更新'); });
+ipcMain.handle('update-install', (_e, later) => {
+  if (later) {
+    if (isMac) return false;
+    installOnQuit = true;
+    return true;
+  }
+  return installNow(true, isMac ? '打开磁盘映像' : '你点了立即更新');
+});
 ipcMain.handle('update-stop', () => { installOnQuit = false; return updater.stop().then((s) => JSON.parse(JSON.stringify(s))); });
-ipcMain.on('update-quiet', (_e, v) => { quietUpdate = !!v; });
+ipcMain.on('update-quiet', (_e, v) => { quietUpdate = !isMac && !!v; });
 // 装之前先把窗口瞬间藏起来，屏幕上不会留着东西等它慢慢退出
 function installNow(relaunch, why) {
   if (updater.state.status !== 'ready' || installing) return false;
   installing = true;
   plog('[update] 安装', updater.state.latest && updater.state.latest.version, why);
+  // Finder 打开磁盘映像后，由用户决定何时退出并拖入应用程序。留在当前窗口，失败也可重试。
+  if (isMac) return Promise.resolve().then(() => updater.install()).finally(() => { installing = false; });
   try { if (win && !win.isDestroyed()) { win.setOpacity && win.setOpacity(0); win.hide(); } } catch (e) {}
   const ok = updater.install(relaunch); if (!ok) unhide(); return ok;
 }
 // 安装程序没能启动：把宠物还回来
 function unhide() { installing = false; try { if (win && !win.isDestroyed() && !hidden) { win.setOpacity && win.setOpacity(1); win.showInactive(); } } catch (e) {} }
 // 无感更新：新版下好以后，等你锁屏、离开电脑 15 分钟、或者退出 / 关机时再悄悄装（装完自己打开，存档不动）
-let quietUpdate = true, installing = false;
+let quietUpdate = !isMac, installing = false;
 const quietOK = () => quietUpdate && updater.state.status === 'ready' && !updater.state.skip;
 app.whenReady().then(() => {
   powerMonitor.on('lock-screen', () => { setTimeout(() => { if (quietOK()) installNow(true, '锁屏'); }, 8000); });
   setInterval(() => { try { if (quietOK() && powerMonitor.getSystemIdleTime() >= 15 * 60) installNow(true, '离开 15 分钟'); } catch (e) {} }, 60000);
 });
-ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) require('electron').shell.openExternal(url); });
+ipcMain.handle('update-page', async () => {
+  try { await require('electron').shell.openExternal(updater.releasePage()); return true; }
+  catch { return false; }
+});
 app.on('will-quit', () => { if (!installing && (installOnQuit || quietOK()) && updater.state.status === 'ready' && !updater.state.skip) { installOnQuit = false; installing = true; updater.install(false); } });
 
 // ---------- IPC ----------

@@ -24,7 +24,7 @@ async function runGameplayRegression(page) {
     check(PP.CRAFT.make(recipe) && E.bag.corn === corn - 1 && E.bag.bait_dough === bait + 5, '加工鱼饵正确扣料和产出');
     const locked = PP.CRAFT.RECIPES.find(r => r.id === 'flour'); delete PP.CIV.st().know.mill;
     check(!PP.CRAFT.make(locked), '没有学会的工艺仍会拦截');
-    for (const tab of ['bag','shop','trip','book','fish','quest','mail','home','civ']) {
+    for (const tab of ['bag','shop','pet','cook','craft','gh','trip','book','fish','plant','eco','mail','home','civ']) {
       PP.econ.openPanel(tab); const panel = document.querySelector('.ecopanel');
       check(!!panel && panel.textContent.trim().length > 20 && !/undefined|NaN/.test(panel.textContent), '面板正常打开：'+tab);
       PP.ui.closePanel();
@@ -44,4 +44,4 @@ async function runGameplayRegression(page) {
   return report;
 }
 module.exports = {runGameplayRegression};
-if (require.main === module) require('./playtest-browser.cjs').runPlaytest(runGameplayRegression).catch(e => {console.error(e);process.exitCode=1;});
+if (require.main === module) require('./playtest-browser.cjs').runPlaytest(runGameplayRegression,{nativeGPU:true}).catch(e => {console.error(e);process.exitCode=1;});

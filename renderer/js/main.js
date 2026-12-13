@@ -47,17 +47,29 @@
     for (const p of G.all) { p.y = G.ground; if (p.d.lane != null) p.lane = p.d.lane; p.d.hidden = false; p.d.calm = false; p.d.headOnly = false; }
     G.save.settings.work = false; G.save.settings.headOnly = false;
     G.save.settings.allAway = false; // 每次打开大家都在（以前“都回电脑里”会被记住，下次打开就一只都看不见）
+    // 在场景预热、手记和离线照料之前，整个世界先走到同一刻。
+    safe(() => PP.worldTime.resume(), 'world.load');
+    // 入住时就备好材料，打开咖啡角只查看库存，已领过的存档不再发放。
+    safe(() => PP.COFFEE?.greet(), 'coffee.starter');
     safe(() => PP.wild.populate(), 'wild');
     safe(() => PP.eco && PP.eco.init(), 'eco.init');
     PP.syncPets();
+    if(s.settings.mode==='mini'&&s.settings.isle&&!s.settings.taskbar)
+      await PP.PET3DM?.startWarm?.(PP.mainPet?.(),s.settings.dest||null);
     PP.ui.init();
     PP.modes.init();
     safe(() => PP.update && PP.update.init(), 'update.init');
     PP.bindInput();
     let away = 0; safe(() => { away = PP.save.catchUp(); }, 'catchUp');
     PP.started = true;
+    // 只预备初次进入所用的场景材质。用户一直留在桌面时，不编译完整三维程序。
+    if(s.settings.mode!=='mini'||s.settings.isle) safe(()=>PP.g3?.primeWorld?.(),'world.prepare');
     // 打开时：极简模式下主角从小门里走出来；场景里大家本来就在各自的地方过日子
-    if (s.settings.mode === 'mini') G.pets.forEach((p, i) => PP.petEmerge(p, p.x, 300 + i * 650));
+    if (s.settings.mode === 'mini') {
+      // 存档就在浮岛时先恢复岛内站位，不让主角先在桌面走一次门，再由定时检查打断。
+      safe(()=>PP.isle?.sync(),'isle.resume');
+      if(!G.isle)G.pets.forEach((p,i)=>PP.petEmerge(p,p.x,300+i*650));
+    }
     else PP.eco && PP.eco.onView(PP.scene.view());
     const emergeT = 300 + G.pets.length * 650 + 2600;
     // 第一次玩：场景稍微放大一点（原来缩在右下角很小），再给一张引导卡片
@@ -69,13 +81,31 @@
       setTimeout(() => { G.mouse.onScreen = true; PP.events.onUserReturn(away); G.user.lastActive = Date.now(); }, emergeT);
     }
     G.user.activeSince = Date.now();
+    // 按下一分钟调度，设备休眠或窗口降频后按实际时间接着算。
+    const pulse = () => {
+      safe(() => PP.worldTime.advance(), 'world.minute');
+      setTimeout(pulse, 60000 - Date.now() % 60000);
+    };
+    setTimeout(pulse, 60000 - Date.now() % 60000);
+    const wake = () => safe(() => PP.worldTime.resume(), 'world.resume');
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     setInterval(() => PP.events.tick(), 5000);
     setInterval(() => PP.F.second(), 1000);
     setInterval(() => PP.save.write(), 20000);
-    window.addEventListener('beforeunload', () => PP.save.write());
+    window.addEventListener('beforeunload', () => {
+      safe(() => PP.worldTime.flush(), 'world.exit');
+      PP.save.write();
+    });
     PP.events.tick();
     setInterval(() => { try { guard(); } catch (e) { oops(e, 'guard'); } }, 1000);
     if (api && api.onRescue) api.onRescue((force) => { try { rescue(force); } catch (e) { oops(e, 'rescue'); } });
+    // 给已就绪的伙伴网格一次回填机会，加载慢或不支持 Worker 仍然直接进世界。
+    if(G.isle){
+      if(PP.firstWalk?.active())safe(PP.firstWalk.resume,'walk.resume');
+      else safe(()=>PP.isle?.primeView?.(),'isle.prime');
+      if(PP.PET3DM?.warm)await new Promise(resolve=>setTimeout(resolve,0));
+    }
     loop();
   }
 
@@ -128,10 +158,14 @@
     const now = performance.now();
     acc += Math.min(0.25, (now - last) / 1000); last = now;
     if (api && api.beat && now - lastBeat > 2000) { lastBeat = now; api.beat(); } // 报平安：主进程 15 秒收不到就重新载入页面
-    if (acc < STEP) return;
-    const dt = Math.min(acc, 0.1); acc = 0;
+    // 保留显示器刷新和游戏节拍的余数，避免 60Hz 下两帧、三帧交替。
+    if (acc + 0.0005 < STEP) return;
+    const elapsed = Math.floor((acc + 0.0005) / STEP) * STEP;
+    acc -= elapsed;
+    const dt = Math.min(elapsed, 0.1);
     try { update(dt); } catch (e) { oops(e, 'update'); }
     try { render(); } catch (e) { oops(e, 'render'); }
+    if(PP.firstWalk?.active())safe(PP.firstWalk.tick,'walk');
   }
   // 某一处出错不能让整个画面停掉：记下来、提示一次、接着跑
   const seen = {};

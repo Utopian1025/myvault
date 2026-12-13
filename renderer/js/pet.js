@@ -18,6 +18,79 @@
   const NAMES = ['团子', '豆包', '麻薯', '年糕', '布丁', '奶盖', '芝麻', '可乐', '土豆', '饭团', '咕噜', '橘子', '小满', '栗子', '雪球', '汤圆', '奶酪', '花卷', '馒头', '蛋挞', '西米', '糯米', '核桃', '芋圆'];
   PP.randomName = () => { const used = new Set(PP.G.pets.map((p) => p.d.name)); const free = NAMES.filter((n) => !used.has(n)); return U.pick(free.length ? free : NAMES); };
 
+  // 竖景的野生伙伴常和同伴去同一个草窝。起步时分配前后排，途中仍由原来的走路/跳跃动画走到那里。
+  function spaceHerd(dt) {
+    const scene=PP.scene;
+    if (G.isle || G.bar || G.save?.settings.mode!=='band' || G.pets.length<2 ||
+        !scene?.vzone || scene.inside?.() || !G.pets.some(p=>p._herdGoal)) return;
+    const lay=scene.layout(), zone=scene.vzone(), depth=scene.vdepth();
+    if (!lay?.L?.v || !zone || depth<1 || zone[1]>G.W) return;
+    const [lo,hi]=zone,S=G.S,view=scene.view(),rear=scene.vground()-depth,V=lay.L.v;
+    const taken=[],moving=[];
+    for (const p of G.pets) {
+      const task=p.ecoTask,spot=lay.L.spots[task?.spot];
+      // 指定互动、回巢、串门都有确切落点，只给它们留位置。
+      // 只接纳这一帧和上一帧发起的行动。伙伴中途加入时不能重排一个早已站好的队伍。
+      const mobile=p._herdGoal && p.taskStart>=G.t-dt-1e-6 && p.target!=null && p.d.wild && p.action==='eco' &&
+        task?.scene===view && !task.home && !task.friend && task.kind!=='visit' && task.jit==null &&
+        (!spot?.water || task.kind==='swim') && !spot?.hang && !p.surf && !p.transit && !p.sleeping &&
+        !p.busy && !p.frozen && !p.partner && !p.inDoor && !p.inDen && !p.sinkOut && !p.outing;
+      p._herdGoal=false;
+      if (mobile) moving.push(p);
+      else if (!p.held && !p.inDoor && !p.inDen && !p.outing) {
+        const y=p.surf ? p.y-rear : (p.tLane??p.lane??.75)*depth;
+        taken.push([p.target??p.x,y]);
+      }
+    }
+    // 从左到右保留原队形。距离按原画格子计算，换显示尺寸后仍能看见后排的脸。
+    moving.sort((a,b)=>a.target-b.target);
+    for (const p of moving) {
+      const task=p.ecoTask,spot=lay.L.spots[task.spot],fixedRow=spot?.water||spot?.perch;
+      const anchor=spot&&(fixedRow||task.kind==='soak')?spot.c*lay.g.u:p.target;
+      const cx=U.clamp(anchor,lo,hi),cy=(p.tLane??p.lane??.75)*depth;
+      let tx=cx,ty=cy,best=Infinity;
+      function consider(x,y,shade=0) {
+        if (x<lo || x>hi || y<0 || y>depth) return;
+        let score=((x-cx)/S)**2+((y-cy)/S)**2+shade*120;
+        for (const [ox,oy] of taken) {
+          const d=Math.max(Math.abs(x-ox)/(31*S),Math.abs(y-oy)/(23*S));
+          if (d<1) score+=54000*(1-d)**2;
+          if (score>=best) return;
+        }
+        if (score<best) { best=score; tx=x; ty=y; }
+      }
+      // 同一处下水的鸭子或上树的猴子只在原有水平范围内错开，不改水深和树枝高度。
+      if (fixedRow) {
+        const group=moving.filter(q=>q.ecoTask.spot===task.spot);
+        const offset=group.length>1?group.indexOf(p)/(group.length-1)*2-1:0;
+        tx=group.length>1?U.clamp(cx+offset*14*S,lo,hi):U.clamp(p.target,lo,hi);
+        best=0;
+      } else {
+        // 使用地图自己的可站立地面，避开树冠、栏杆和家具。没有采样点时沿用活动带。
+        for (const [x,y,shade] of V.banks||[]) {
+          const px=V.cx0+x*V.p;
+          if (Math.abs(px-cx)<=70*S) consider(px,lay.g.y0+y*V.p-rear,shade);
+        }
+      }
+      if (!Number.isFinite(best)) {
+        consider(cx,cy);
+        if (best>0) for (let x=cx-60*S;x<=cx+60*S;x+=4*S) {
+          consider(x,cy); consider(x,depth);
+          for (let y=0;y<depth;y+=4*S) consider(x,y);
+        }
+      }
+      p.target=tx; p.tLane=ty/depth;
+      // 仅首次现身可以改出生点。已在镜头里的一律自己走，不在靠近时把同伴推开。
+      if (p._herdSpawn) {
+        p.x=tx+U.clamp(p.x-tx,-4*S,4*S);
+        p.x=U.clamp(p.x,lo,hi);
+        p.lane=(ty+U.clamp((p.lane??.75)*depth-ty,-3*S,3*S))/depth;
+        p.y=p.floor;
+      }
+      taken.push([tx,ty]);
+    }
+  }
+
   class Pet {
     static create(species, coat, name, opts = {}) {
       const sp = PP.SPECIES[species];
@@ -106,7 +179,7 @@
     get headPos() {
       const S = G.S * (this.scaleMul || 1);
       // 侧身的四脚动物：头在前面，用画的时候记下来的位置
-      if (this._head && PP.QUAD && PP.QUAD.has(this.d.species)) return [this.x + (this._head[0] - 16) * S, this.y + (this._head[1] - 31) * S + this.sinkPx() + (this.wade || 0)];
+      if (this._head && ((!G.isle && this._headPose === this.anim && !this.transform) || PP.QUAD?.has(this.d.species))) return [this.x + (this._head[0] - 16) * S, this.y + (this._head[1] - 31) * S + this.sinkPx() + (this.wade || 0)];
       return [this.x + this.facing * S, this.y - (this.anim === 'sleep' || this.anim === 'lie' ? 13 : 19) * S + this.sinkPx() + (this.wade || 0)];
     }
     get busy() { return this.held || this.airborne; }
@@ -119,16 +192,30 @@
     // 只露个头：沉到屏幕底边以下的像素数
     sinkPx() { if (!this.peek) return 0; return (this.anim === 'sleep' || this.anim === 'lie' ? 8 : 15) * G.S; }
 
-    bodyH() { const S = G.S * (this.scaleMul || 1); return (this.anim === 'sleep' || this.anim === 'lie' ? 21 : 28) * S - this.sinkPx(); }
+    bodyH() {
+      const S=G.S*(this.scaleMul||1);
+      const h=this.anim==='sleep'||this.anim==='lie'?21:28;
+      return (G.isle ? h : Math.max(h,this._stamp?.extent?.top||0))*S-this.sinkPx();
+    }
     hit(mx, my) {
       if (this.inDoor || this.outing || this.inDen || this.isleHide) return false;
       const S = G.S * (this.scaleMul || 1);
       const top = (this.anim === 'sleep' || this.anim === 'lie' ? 21 : 28) * S - this.sinkPx();
       const half = ((PP.QUAD && PP.QUAD.has(this.d.species)) || (PP.VOX && PP.VOX.has(this.d.species)) ? 14 : 10) * S;
+      // 长耳朵、角尖、尾巴也可以点。只扩到这一帧真实画出的格子，不拦住其余桌面区域。
+      if (!G.isle && this._stamp && this._headPose===this.anim && !this.peek) {
+        const x=Math.floor((mx-Math.round(this.x-16*S))/S);
+        const y=Math.floor((my-Math.round(this.y-31*S+(this.wade||0)))/S);
+        if (this._stamp.get(x,y)) return true;
+      }
+      if (!G.isle && this._head && !this.peek) {
+        const [hx,hy] = this.headPos;
+        if (Math.abs(mx-hx) <= 4*S && Math.abs(my-hy) <= 4*S) return true;
+      }
       return mx > this.x - half && mx < this.x + half && my > this.y - top + (this.wade || 0) && my < this.y + G.S * 2;
     }
     hitHead(mx, my) {
-      const S = G.S; const [hx, hy] = this.headPos;
+      const S = G.S * (this.scaleMul || 1); const [hx, hy] = this.headPos;
       return Math.abs(mx - hx) < 9 * S && Math.abs(my - hy) < 8 * S;
     }
 
@@ -180,17 +267,31 @@
       this.gen = null; this.action = null; this.waitT = 0; this.waitFn = null; this.target = null;
     }
     cleanupAction() {
+      this._herdGoal=false;
+      if (!G.isle && (this.action==='trick'||this.action==='special')) this.finishTrick();
       this.sleeping = false; this.sinkOut = 0; this.transit = false; this.transform = null; this.scaleMul = 1; /* 伸大懒腰被打断时会一直保持两倍大，这里复原 */ this.cheeks = this.cheeks && this.action === 'stash';
       if (this.partner && this.partner.partner === this) this.partner.partner = null;
       this.partner = null;
       this.ears = 'up'; this.wag = null; this.blush = false;
       if (this.carry && this.carry.type !== 'ball') { this.carry.carriedBy = null; this.carry = null; }
     }
+    finishTrick() {
+      this.anim='idle'; this.eyes='open'; this.mouth='w'; this.transform=null;
+      this.flying=false; this.pawStep=0;
+    }
     step() {
       if (!this.gen) return;
       let r;
       try { r = this.gen.next(); } catch (e) { console.error(e); r = { done: true }; }
-      if (r.done) { this.gen = null; this.action = null; this.anim = this.anim === 'walk' || this.anim === 'run' ? 'idle' : this.anim; return; }
+      // 趴下泡澡时露出眼鼻，水线不能淹到耳尖。
+      if (!G.isle && this.ecoTask?.kind==='soak' && this.anim==='lie' && this.wade)
+        this.wade=Math.min(this.wade,5*G.S);
+      if (r.done) {
+        if (!G.isle && (this.action==='trick'||this.action==='special')) this.finishTrick();
+        this.gen = null; this.action = null;
+        if (this.anim === 'walk' || this.anim === 'run') this.anim = 'idle';
+        return;
+      }
       const v = r.value;
       if (typeof v === 'number') this.waitT = v;
       else if (typeof v === 'function') this.waitFn = v;
@@ -209,6 +310,8 @@
       const vz = !G.isle && !G.bar && PP.scene && PP.scene.vzone && G.pets.includes(this) ? PP.scene.vzone() : null;
       if (vz) { if (x < vz[0] || x > vz[1]) this.target = vz[0] + U.clamp(x / G.W, 0, 1) * (vz[1] - vz[0]); this.target = U.clamp(this.target, vz[0], vz[1]); if (lane == null && !this.surf && Math.random() < 0.85) lane = U.clamp((this.lane != null ? this.lane : 0.6) + U.rand(-0.45, 0.45), 0.04, 1); }
       if (lane != null) this.tLane = U.clamp(lane, 0, 1); else if (G.isle && !this.isleSpot && Math.random() < 0.5) this.tLane = U.clamp((this.lane != null ? this.lane : 0.3) + U.rand(-0.3, 0.3), 0.05, 0.95); else if (!this.surf && PP.scene && PP.scene.active() && Math.random() < 0.6) this.tLane = U.clamp((this.lane != null ? this.lane : 0.75) + U.rand(-0.35, 0.35), 0.15, 1);
+      this._herdGoal=!!vz && this.d.wild && this.action==='eco' && this.taskStart===G.t && G.pets.length>1 && !PP.scene.inside?.();
+      this._herdSpawn=this._herdGoal && (this._deskScene!==PP.scene.view() || G.t-this._deskSeen>.5);
       return () => this.target == null;
     }
 
@@ -220,6 +323,7 @@
     }
     // ---------- 每帧 ----------
     update(dt) {
+      if (this===G.pets[0]) spaceHerd(dt);
       this.t += dt;
       if (this.inDoor && !this.gen) { this.inDoorT = (this.inDoorT || 0) + dt; if (this.inDoorT > 3) { this.inDoorT = 0; PP.petEmerge(this, this.x); } return; } // 还在电脑里，等门开
       this.inDoorT = 0;
@@ -236,8 +340,11 @@
 
       // 眨眼（生命感的来源之一）
       this.blinkT -= dt;
-      if (this.blinkT <= 0) { this.blinking = 0.12; this.blinkT = U.rand(2.2, 6) * (Math.random() < 0.15 ? 0.15 : 1); }
-      if (this.blinking > 0) this.blinking -= dt;
+      if (this.blinkT <= 0) {
+        // 桌面每秒画 30 帧，触发帧先留给半闭眼。浮岛沿用原有的计时。
+        this.blinking = G.isle ? .12 - dt : .12;
+        this.blinkT = U.rand(2.2, 6) * (Math.random() < 0.15 ? 0.15 : 1);
+      } else if (this.blinking > 0) this.blinking = Math.max(0,this.blinking-dt);
 
       // 只露头：看视频模式里的那只，或者开了“只露头”的；提醒/AI 反应时会整只冒出来
       this.peek = !this.held && !this.airborne && (this.action === 'peekIdle' || (this.action === 'edgePeek' && this.edgePeek && this.edgePeek.side === 'bottom'));
@@ -247,8 +354,12 @@
       if (this.frozen) {
         if (this.target != null) this._resume = this.target;
         this.target = null; this.hopP = 0; this.hopY = 0; this.y = this.floor;
-        if (['walk', 'run', 'jump', 'land', 'fall'].includes(this.anim)) this.anim = 'idle';
-        if (!this.sleeping) this.facing = Math.sign(G.mouse.x - this.x) || this.facing;
+        const performing=!G.isle && this._resume==null && ['trick','special'].includes(this.action);
+        if (!performing && ['walk', 'run', 'jump', 'land', 'fall'].includes(this.anim)) this.anim = 'idle';
+        if (!this.sleeping && (G.isle || G.save.settings.mode !== 'mini') && Math.abs(G.mouse.x - this.x) > G.S * 3) this.facing = Math.sign(G.mouse.x - this.x);
+        // 悬停只暂停走动。摸完、敲完或松开滚轮后，收尾动作不等鼠标离开。
+        const stationary=['petted','knead','rollPaper','poked','landing'].includes(this.action);
+        if (!G.isle && this.gen && (stationary || performing)) this.tickAction(dt);
         this.updateLook(dt);
         return;
       }
@@ -294,18 +405,19 @@
       if (!this.transit && !this.hopY && !this.airborne && !(G.isle && this.iw)) this.y = this.target != null && this.sp.gait === 'hop' ? this.y : floor;
 
       // 行为生成器
-      if (this.gen) {
-        if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0) this.step(); }
-        else if (this.waitFn) { if (this.waitFn()) { this.waitFn = null; this.step(); } }
-        else this.step();
-      } else {
-        this.decide();
-      }
+      if (this.gen) this.tickAction(dt);
+      else this.decide();
 
       // 视线：看鼠标 / 看伙伴 / 看蝴蝶
       this.updateLook(dt);
       // 带着的东西
       if (this.carry) { const [hx, hy] = this.headPos; this.carry.x = hx + this.facing * 5 * G.S; this.carry.y = hy + 9 * G.S; }
+    }
+
+    tickAction(dt) {
+      if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0) this.step(); }
+      else if (this.waitFn) { if (this.waitFn()) { this.waitFn = null; this.step(); } }
+      else this.step();
     }
 
     decay(dt) {
@@ -410,12 +522,29 @@
       this.run(choice, A);
     }
 
+    // 只接收按键节拍。连续快打合并为可读的左右拍，停下时两爪离开键盘。
+    keyBeat(now) {
+      if (this.lastBeat != null && now >= this.lastBeat && now - this.lastBeat < 96) return;
+      this.lastBeat = now;
+      this.leftBeat = !this.leftBeat;
+      this.jolt(-.55, this.leftBeat ? -.95 : .95);
+    }
+    get keyPhase() {
+      if (this.anim !== 'type' || this.lastBeat == null) return undefined;
+      return (this.leftBeat ? 0 : 2) + (Date.now() - this.lastBeat < 86 ? 1 : 0);
+    }
     updateLook(dt) {
       // 目标：鼠标 > 伙伴 > 蝴蝶 > 自己随便看看（扫视）
       const S = G.S;
       let tx = null, ty = null;
       const [hx, hy] = this.headPos;
-      if (this.partner) { tx = this.partner.x; ty = this.partner.headPos[1]; }
+      const mini = !G.isle && G.save?.settings.mode === 'mini';
+      const now = Date.now();
+      const attending = mini && !this.sleeping && this.petting<=0 && G.mouse.onScreen && now - G.mouse.lastMove < 4200;
+      if (this.anim === 'type' && now - this.lastBeat < 320) {
+        tx = hx + (this.leftBeat ? -11 : 11) * S; ty = hy + 28 * S;
+      } else if (attending) { tx = G.mouse.x; ty = G.mouse.y; }
+      else if (this.partner) { tx = this.partner.x; ty = this.partner.headPos[1]; }
       else if (G.ambient.bug && Math.abs(G.ambient.bug.x - this.x) < 300 && this.tr.curious > 0.4) { tx = G.ambient.bug.x; ty = G.ambient.bug.y; }
       else if (G.mouse.onScreen && Date.now() - G.mouse.lastMove < 8000) {
         if (Math.hypot(G.mouse.x - hx, G.mouse.y - hy) < 900) { tx = G.mouse.x; ty = G.mouse.y; }
@@ -426,10 +555,28 @@
         // 离得越远眼珠越靠边；很近时几乎居中（像在盯着你看）
         const k = Math.min(1, d / (60 * S / 2));
         E.gx = (dx / d) * k * 1.15; E.gy = (dy / d) * k * 1.15;
-        if (!this.target && Math.abs(dx) > 60 * S && this.anim !== 'sleep' && Math.random() < dt * 0.5) this.facing = Math.sign(dx);
+        if (mini) {
+          // 先看、停半拍、再转身。掠过鼻尖或短暂折返不反复翻转。
+          if (attending && this.target == null && Math.abs(dx) > 13*S &&
+              this.facing !== Math.sign(dx) && ['sit','idle','lie'].includes(this.anim)) {
+            E.turn = (E.turn || 0) + dt;
+            if (E.turn >= .19) {
+              this.facing = Math.sign(dx);
+              this.jolt(-1.35, this.facing * 3);
+              E.turn = 0;
+            }
+          } else E.turn = 0;
+        } else if (!this.target && Math.abs(dx) > 60 * S && this.anim !== 'sleep' && Math.random() < dt * 0.5) this.facing = Math.sign(dx);
       } else {
         // 没东西可看：隔一会儿扫一眼别处
+        E.turn = 0;
         E.next -= dt;
+        if (mini && E.next <= 0 && !this.sleeping && this.anim === 'idle') {
+          // 待机短扫视后回正，与尾巴和眨眼错开。
+          if (E.glance) { E.gx = E.gy = 0; E.next = U.rand(1.6, 3.4); }
+          else { E.gx = Math.random() < .5 ? -1 : 1; E.gy = -.55; E.next = U.rand(.42, .85); this.tvs += E.gx * 4; }
+          E.glance = !E.glance;
+        }
         if (E.next <= 0) { E.next = U.rand(0.8, 3.5); const a = Math.random() * Math.PI * 2, r = Math.random() < 0.4 ? 0 : U.rand(0.5, 1.1); E.gx = Math.cos(a) * r; E.gy = Math.sin(a) * r * 0.7; }
       }
       // 眼球弹簧：快速但有一点点过冲，转动看起来是“滑”过去的
@@ -535,7 +682,7 @@
       const hat = this.hat || this.d.outfit || (hol && hol.hat) || null;
       const buf = PP.SPR.drawPet({
         species: this.d.species, pal: this.pal, coatKey: this.d.shiny ? 'shiny' : this.d.coat, facing: this.facing, anim: this.anim, t: this.t,
-        eyes, mouth, look: this.look, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
+        eyes, mouth, look: this.look, keyPhase: this.keyPhase, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
         hat, cheeks: this.cheeks, squash: this.squash, stretch: this.stretch, struggle: this.struggle,
         transform: this.transform, lop: this.d.lop,
         jelly: { sy: 1 + this.jy, sx: 1 - this.jy * 0.55, skew: this.jsk + (this.purr > 0 ? Math.sin(this.t * 55) * 0.25 : 0), sway: this.tsw },
@@ -553,20 +700,26 @@
       let eyes = this.eyes, mouth = this.mouth;
       if (this.expr) { eyes = this.expr.eyes || eyes; mouth = this.expr.mouth || mouth; }
       if (this.dizzy > 0 && !this.sleeping) eyes = 'dizzy';
-      if (this.blinking > 0 && (eyes === 'open' || eyes === 'wide' || eyes === 'angry')) eyes = this.blinking > 0.09 || this.blinking < 0.03 ? 'sleepy' : 'closed'; // 眨眼：半闭→闭→半闭
+      eyes = PP.SPR.blinkEyes(eyes,this.blinking);
       const hol = PP.holiday();
       const hat = this.hat || this.d.outfit || (hol && hol.hat) || null;
       const buf = PP.SPR.drawPet({
         species: this.d.species, pal: this.pal, coatKey: this.d.shiny ? 'shiny' : this.d.coat, facing: this.facing, anim: this.anim, t: this.t,
-        eyes, mouth, look: this.look, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
+        eyes, mouth, look: this.look, keyPhase: this.keyPhase, keyAge: this.lastBeat == null ? null : Date.now()-this.lastBeat, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
+        flying: !G.isle && this.flying && ['special','trick','play'].includes(this.action),
+        hang: !G.isle && (this.hang || this.surf?.hang),
+        rolling: !G.isle && this.anim==='roll' && this.action!=='rollPaper',
+        pawStep: this.pawStep || 0,
         hat, cheeks: this.cheeks, squash: this.squash, stretch: this.stretch, struggle: this.struggle,
         transform: this.transform, lop: this.d.lop,
-        jelly: { sy: 1 + this.jy, sx: 1 - this.jy * 0.55, skew: this.jsk + (this.purr > 0 ? Math.sin(this.t * 55) * 0.25 : 0), sway: this.tsw },
+        jelly: { sy: 1 + this.jy, sx: 1 - this.jy * 0.55, skew: this.jsk + (this.purr > 0 ? Math.sin(this.t * 7) * 0.11 : 0), sway: this.tsw },
         heat: this.heat || 0, hunting: this.hunting, custom: this.d.custom || null,
         scene: !this.held && G.save && (G.isle || (G.save.settings.mode === 'band' && !G.save.settings.sceneHidden)),
         vyaw: PP.VOX && PP.VOX.has(this.d.species) ? PP.VOX.yawFor(this) : null, petting: this.petting, back: !!this._backView,
       });
-      if (buf.head) this._head = buf.head;
+      this._head = buf.head || null; this._headPose = this.anim;
+      this._stamp = !G.isle && buf.inset ? buf : null;
+      if (this.d.wild && !G.isle) { this._deskScene=PP.scene?.view?.(); this._deskSeen=G.t; }
       const SS = S * (this.scaleMul || 1);
       // 只露头（沉到屏幕底下）/ 泡在水里（下半身在水下）/ 钻进洞里（慢慢沉下去）
       const sink = this.sinkPx() + (this.wade || 0) + (this.sinkOut ? this.sinkOut * 30 * SS : 0);
@@ -579,11 +732,28 @@
         const air = Math.max(0, gy - this.y), k = Math.max(0.25, 1 - air / (40 * SS)), wpx = Math.round((PP.SPR.STAND_WALK.has(this.d.species) ? 11 : 8) * SS * k), hpx = Math.max(1, Math.round(SS));
         ctx.fillStyle = `rgba(28,26,40,${(band ? 0.3 : 0.16) * k})`; ctx.fillRect(Math.round(this.x - wpx), Math.round(gy - hpx * 0.5), wpx * 2, hpx); ctx.fillRect(Math.round(this.x - wpx + 2 * SS), Math.round(gy - hpx * 0.5 - hpx), Math.max(0, wpx * 2 - 4 * SS), hpx); ctx.fillRect(Math.round(this.x - wpx + 2 * SS), Math.round(gy + hpx * 0.5), Math.max(0, wpx * 2 - 4 * SS), hpx);
       }
+      const mudBath=!G.isle && this.wade && this.anim==='lie' && this.ecoTask?.kind==='soak';
+      if (mudBath && !this.surf?.water) {
+        // 旱季的小泥塘没有独立水面图层，让趴着的河马有一圈浅水和湿泥。
+        const x=Math.round(this.x),y=Math.round(this.y);
+        for (const [row,half,color] of [[-3,11,'#92805c'],[-2,15,'#97744e'],[-1,16,'#669592'],[0,17,'#699d95'],[1,15,'#85b8a4'],[2,11,'#cfab79']]) {
+          ctx.fillStyle=color; ctx.fillRect(x-half*SS,y+row*SS,2*half*SS,SS);
+        }
+      }
       if (sink) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, G.W, clipY); ctx.clip(); }
-      PP.SPR.blit(ctx, buf, px, py, SS);
+      // 摸头时往掌心靠，顺背时先压低再回弹。变形以脚底为锚，像素对齐。
+      const pose = this.touchPose, age = pose ? this.t - pose.start : 1;
+      if (age >= 0 && age < 0.48 && !this.held && !this.sleeping && !G.isle) {
+        const k = Math.sin(age / 0.48 * Math.PI), h = Math.max(1, Math.round(SS * 22));
+        const lift = Math.round(k * SS * (pose.head ? 1 : -1.6));
+        ctx.save(); ctx.translate(this.x, this.y);
+        ctx.transform(1 - lift / (2*h), 0, -pose.dir * k * (pose.head ? .09 : .04), 1 + lift / h, 0, 0);
+        PP.SPR.blit(ctx, buf, px - this.x, py - this.y, SS);
+        ctx.restore();
+      } else PP.SPR.blit(ctx, buf, px, py, SS);
       if (sink) ctx.restore();
       // 水里：身边一圈小水纹
-      if (this.wade && this.surf && this.surf.water && Math.floor(this.t * 3) % 2 === 0) { ctx.fillStyle = 'rgba(230,246,255,.85)'; ctx.fillRect(Math.round(this.x - 12 * SS), Math.round(this.y), Math.round(6 * SS), Math.max(1, SS)); ctx.fillRect(Math.round(this.x + 6 * SS), Math.round(this.y), Math.round(6 * SS), Math.max(1, SS)); }
+      if (this.wade && (this.surf?.water || mudBath) && Math.floor(this.t * 3) % 2 === 0) { ctx.fillStyle = 'rgba(230,246,255,.85)'; ctx.fillRect(Math.round(this.x - 12 * SS), Math.round(this.y), Math.round(6 * SS), Math.max(1, SS)); ctx.fillRect(Math.round(this.x + 6 * SS), Math.round(this.y), Math.round(6 * SS), Math.max(1, SS)); }
       if (this.d.shiny && Math.random() < 0.03) PP.fx({ x: this.x + U.rand(-12, 12) * S, y: this.y - U.rand(4, 26) * S, vy: -10, icon: 'sparkle', life: 0.8, s: 1 });
     }
     renderOverlay(ctx) {
@@ -617,10 +787,13 @@
           ctx.font = PP.FONT(12);
           const lw = b.label ? Math.ceil(ctx.measureText(b.label).width) + 6 : 0;
           const w = iw * s + 14 + lw, h = Math.max(ih * s + 12, 26);
-          const x = Math.round(U.clamp(hx - w / 2, 4, G.W - w - 4)), y = Math.round(by - h);
-          bubbleBox(ctx, x, y, w, h, b.kind === 'think', hx);
-          PP.SPR.drawIcon(ctx, b.icon, x + 7, Math.round(y + (h - ih * s) / 2), s);
-          if (b.label) { ctx.fillStyle = '#2b2a33'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(b.label, x + 7 + iw * s + 5, y + h / 2 + 1); }
+          const pos=this.bubblePosition(hx,by,w,h,b.kind==='think');
+          if (pos) {
+            const [x,y]=pos;
+            bubbleBox(ctx, x, y, w, h, b.kind === 'think', hx);
+            PP.SPR.drawIcon(ctx, b.icon, x + 7, Math.round(y + (h - ih * s) / 2), s);
+            if (b.label) { ctx.fillStyle = '#2b2a33'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(b.label, x + 7 + iw * s + 5, y + h / 2 + 1); }
+          }
         } else if (b.text) {
           ctx.font = PP.FONT(13);
           ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -633,20 +806,46 @@
           }
           const tw = Math.max(...b.lines.map((l) => ctx.measureText(l).width));
           const w = Math.ceil(tw) + 18, h = 10 + b.lines.length * 17;
-          const x = Math.round(U.clamp(hx - w / 2, 4, G.W - w - 4)), y = Math.round(by - h);
-          bubbleBox(ctx, x, y, w, h, false, hx);
-          ctx.fillStyle = '#111';
-          b.lines.forEach((l, i) => ctx.fillText(l, x + 9, y + 5 + 8.5 + i * 17 + 1));
+          const pos=this.bubblePosition(hx,by,w,h,false);
+          if (pos) {
+            const [x,y]=pos;
+            bubbleBox(ctx, x, y, w, h, false, hx);
+            ctx.fillStyle = '#111';
+            b.lines.forEach((l, i) => ctx.fillText(l, x + 9, y + 5 + 8.5 + i * 17 + 1));
+          }
         }
         ctx.globalAlpha = 1;
       }
       const showName = G.save.settings.names === 'always' || (G.hoverPet === this && !this.held);
       if (showName) {
         // 脚下放不下（贴着屏幕底 / 任务栏）就写在头顶上；头顶有气泡时写在气泡旁边
-        let ly = this.y + 6;
-        if (ly + 18 > G.H) { const [, hy] = this.headPos; ly = hy - (this.bubble ? 40 : 16) * G.S; }
-        PP.drawPixelLabel(ctx, this.d.name, Math.round(this.x), Math.round(Math.max(4, ly)), { size: 12 });
+        let x=this.x, ly=this.y+6;
+        if (!G.isle) {
+          ctx.font=PP.FONT(12);
+          const pos=PP.F.labelPosition(this,x,Math.ceil(ctx.measureText(this.d.name).width)+12,22,true);
+          if (!pos) return;
+          [x,ly]=pos;
+        } else if (ly+18>G.H) ly=hy-(this.bubble?40:16)*G.S;
+        PP.drawPixelLabel(ctx,this.d.name,Math.round(x),Math.round(Math.max(4,ly)),{size:12});
       }
+      // 抚摸时的拟声词也要给操作环和名字让位。
+      if (this._purrText) {
+        const {text,born}=this._purrText,age=(performance.now()-born)/1000;
+        if (G.isle || age>=1 || age<0) { this._purrText=null; return; }
+        ctx.font=PP.FONT(10);
+        const pos=PP.F.labelPosition(this,hx,Math.ceil(ctx.measureText(text).width)+12,24);
+        if (pos) {
+          ctx.save();
+          ctx.globalAlpha*=Math.min(1,(1-age)*3);
+          PP.drawPixelLabel(ctx,text,pos[0],pos[1]+Math.round(6*(1-age)),{size:10,shadow:false});
+          ctx.restore();
+        }
+      }
+    }
+    bubblePosition(hx,by,w,h,think) {
+      if (G.isle) return [Math.round(U.clamp(hx-w/2,4,G.W-w-4)),Math.round(by-h)];
+      const pos=PP.F.labelPosition(this,hx,w,h+(think?14:9));
+      return pos && [Math.round(pos[0]-w/2),pos[1]];
     }
   }
 

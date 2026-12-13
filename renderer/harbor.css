@@ -1,0 +1,303 @@
+/* 澄湾。沿港装货用随船舱单，贝雕用与五个簧片同色的音键。 */
+#ui:has(>.harbor-life) :is(.cutbar,.petbar,.rtags,.sdock,.hud,.islebar,.fphot,.toast){visibility:hidden}
+#ui .harbor-life{
+  --ink:#173e50;--pale:#57747b;--green:#117369;--line:#d7dfd5;--paper:#fffcf3;--orange:#ad5029;
+  --pad:23px;--top:141px;--gap:16px;
+  display:grid;grid-template-rows:var(--top) 48px minmax(0,1fr);gap:0;
+  position:fixed;z-index:68;zoom:1;overflow:hidden;isolation:isolate;
+  width:min(791px,calc(100vw - 24px));height:min(604px,calc(100vh - 57px));max-width:none;
+  padding:0;background:#eef3ee;color:var(--ink);border:2px solid #fcf4de;border-radius:24px;
+  box-shadow:0 30px 90px #0c202b55,0 0 0 1.5px #14344778;
+  font:14px/1.46 "PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;
+  text-align:left;outline:none;cursor:default;user-select:none;-webkit-font-smoothing:antialiased
+}
+.harbor-life *{box-sizing:border-box;min-width:0}
+.harbor-life [hidden]{display:none!important}
+.harbor-life :is(p,h2,h3,h4,small,span,footer,output){margin:0;text-shadow:none;letter-spacing:0}
+.harbor-life :is(h2,h3,h4){font-weight:750;line-height:1.29}
+.harbor-life :is(svg,b,small,kbd){flex-shrink:0}
+.harbor-life svg{display:block}
+.harbor-life b{font-weight:700}
+.harbor-life :is(small,p){color:var(--pale);font-size:.91em}
+.harbor-life :is(button,output){font:inherit;letter-spacing:0;color:inherit}
+.harbor-life button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;border:0;
+  white-space:nowrap;background:transparent;outline:0;box-shadow:none;text-align:center;
+  margin:0;padding:0;min-height:0;text-shadow:none;border-radius:7px;font-weight:600;touch-action:manipulation;
+  transition:background-color .13s,color .13s,transform .12s
+}
+.harbor-life button:not(:disabled):active{transform:translateY(1px)}
+.harbor-life button:disabled{opacity:.51;cursor:default}
+.harbor-life button:focus-visible{outline:3px solid #ec9f3e;outline-offset:-3px}
+.harbor-life .hp-x{
+  position:absolute;top:14px;right:14px;width:33px;height:33px;padding:0;z-index:3;color:#fff4da;
+  border-radius:50%;border:1px solid #ffffff68;background:#103142b3
+}
+.harbor-life .hp-x:hover{background:#214553}
+.hp-head,.hp-instrument{position:relative;overflow:hidden;background:#174463;color:#fff4d7}
+.hp-head .hp-quay,.hp-instrument .hp-ocean{position:absolute;width:100%;height:auto;left:50%;top:50%;transform:translate(-50%,-50%)}
+.hp-head:after{content:"";position:absolute;inset:0;background:linear-gradient(93deg,#103d50e8,#103d50be 26%,#143d510a 60%,transparent);pointer-events:none}
+.hp-head>div,.hp-brand{position:absolute;top:50%;transform:translateY(-50%);left:calc(var(--pad) + 4px);z-index:1}
+.hp-head h2,.hp-brand h2{font-size:clamp(20px,3.2vw,31px);letter-spacing:.04em;margin:.08em 0 0;color:#fff7df;text-shadow:0 2px 4px #193c5266}
+.hp-head small,.hp-brand small{color:#ffdfa3;letter-spacing:.135em;font-size:.97em;font-weight:600}
+.hp-budget{display:flex;align-items:center;justify-content:flex-start;background:var(--paper);padding:0 var(--pad);border-bottom:1px solid var(--line);gap:1.55em}
+.hp-budget>span{display:flex;align-items:center;gap:.4em;color:var(--pale);font-size:.93em}
+.hp-budget>span:last-child{margin-left:auto}
+.hp-budget svg,.hp-rule svg{color:var(--green)}
+.hp-budget b{font-size:1.17em;color:var(--ink)}
+.hp-content{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;padding:var(--gap) var(--pad) 12px;gap:12px var(--gap)}
+.hp-cargo,.hp-ticket,.hp-flight{min-height:0}
+.hp-cargo{display:flex;flex-direction:column;gap:9px}
+.hp-filters{display:flex;gap:4px;padding:1px 0;flex-shrink:0}
+.hp-filters button{font-size:.92em;line-height:2.15;flex:1;color:#476166}
+.hp-filters button:hover{background:#dde7e1}
+.hp-filters button[aria-pressed=true]{background:#214d55;color:var(--paper)}
+.hp-list,.hp-paper,.hp-music,.hp-flight,.hp-empty{scrollbar-width:thin;scrollbar-color:#98b4aa transparent;overscroll-behavior:contain}
+.hp-list{overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:3px;scroll-padding:4px}
+.harbor-life .hp-goods{
+  flex:none;display:flex;justify-content:flex-start;gap:.73em;padding:.25em .86em .25em .29em;
+  width:100%;text-align:left;border:1.6px solid #cddcd2;border-radius:12px;background:#fffdf6;
+  color:var(--ink);min-height:4.59em
+}
+.harbor-life .hp-goods:hover{border-color:#70ada0;background:#fcfffa}
+.harbor-life .hp-goods[aria-pressed=true]{border-color:#167a70;box-shadow:inset 0 0 0 .6px #167a70;background:#ddf2e6}
+.hp-goods .hp-crop{width:3.72em;background:#f2edde;border-radius:9px;flex-shrink:0}
+.hp-goods[aria-pressed=true] .hp-crop{background:#f6f9e8}
+.hp-crop svg{display:block;width:100%;height:auto;aspect-ratio:1}
+.hp-goods>span:nth-child(2){flex:1;display:flex;flex-direction:column;gap:1px}
+.hp-goods b{font-size:1.024em;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.hp-goods small{font-size:.852em;font-weight:500;color:var(--pale)}
+.hp-goods .hp-qty{flex-shrink:0;font-size:1.11em;font-weight:700}
+.hp-qty.hp-low{color:var(--orange)}
+.hp-ticket{background:var(--paper);border:1px solid var(--line);box-shadow:0 2px 4px #29584a0a;display:grid;grid-template-rows:minmax(0,1fr) auto;position:relative;border-radius:15px;overflow:hidden}
+.hp-paper{overflow-y:auto;padding:var(--gap) calc(var(--gap) + 2px) 9px}
+.hp-batch,.hp-freight{display:flex;align-items:center;gap:14px}
+.hp-batch .hp-crop{flex:none;width:5em;position:relative;background:#f2eddf;border-radius:50%}
+.hp-batch h3,.hp-freight h3{font-size:1.27em;margin:2px 0 3px}
+.hp-batch small,.hp-freight small{color:var(--green);font-weight:600}
+.hp-batch em{font-style:normal;color:var(--orange);white-space:nowrap}
+.hp-meter{background:#e0e6df;display:flex;height:7px;overflow:hidden;border-radius:6px;margin:12px 0 14px}
+.hp-meter b{background:#399989}
+.hp-meter i{background:#a3c7b8}
+.hp-meter u{background:#ef9a46}
+.hp-paper h4,.hp-line,.hp-content>footer,.hp-harbors,.hp-music footer,.hp-readout,.hp-ready{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hp-paper h4{font-size:1.01em;padding-top:.66em;border-top:1px solid var(--line);margin-bottom:6px}
+.hp-paper h4 span{font-size:.82em;color:var(--pale);font-weight:500}
+.hp-line{color:#345c61;font-size:.945em;line-height:1.655}
+.hp-line small{margin-left:4px;color:var(--pale)}
+.hp-rule{font-size:.871em;margin-top:9px}
+.hp-confirm{position:relative;border-top:1px dashed #c0c9b9;padding:12px var(--gap)}
+.hp-confirm:after,.hp-confirm:before{content:"";width:14px;height:14px;background:#eef3ee;position:absolute;top:-8px;border-radius:50%;border:1px solid var(--line)}
+.hp-confirm:before{left:-9px}
+.hp-confirm:after{right:-9px}
+.harbor-life .hp-primary,.harbor-life .hp-outline{padding:.73em 1.18em;border-radius:11px;font-size:1.015em}
+.harbor-life .hp-primary{background:#116e66;color:#fffdf2;font-weight:700;box-shadow:inset 0 -2px 0 #0e514a}
+.hp-confirm .hp-primary{width:100%}
+.harbor-life .hp-primary:not(:disabled):hover{background:#098479}
+.harbor-life .hp-outline{border:1px solid #9cb9ae;color:#1a645b;background:var(--paper)}
+.harbor-life .hp-outline:not(:disabled):hover,.harbor-life .hp-link:not(:disabled):hover,.harbor-life .hp-volume:hover{background:#dcf1e5}
+.harbor-life .hp-link{border-radius:9px;color:#426364;padding:.57em .69em}
+.hp-content>footer{grid-column:1/-1;color:#496c71;font-size:.896em}
+.hp-content>footer>span{flex-shrink:0}
+.harbor-life .hp-recent{color:var(--green);font-weight:600;padding:2px;gap:4px}
+.harbor-life .hp-recent:hover{text-decoration:underline}
+.hp-sent .hp-content{grid-template-columns:1fr;grid-template-rows:1fr;padding:var(--pad)}
+.hp-flight,.hp-empty{width:min(100%,548px);margin:auto;position:relative;padding:var(--pad);background:var(--paper);border-radius:17px;border:1px solid var(--line);max-height:100%;overflow:auto;text-align:center}
+.hp-freight{text-align:left}
+.hp-freight .hp-crop{width:5em}
+.hp-freight .hp-clock{font-size:1.38em;white-space:nowrap;font-weight:700;color:var(--green);margin-left:auto}
+.hp-stage{position:relative;margin:31px 16px 18px;height:4px;background:#d1dfd7;border-radius:4px}
+.hp-stage b,.hp-stage i{position:absolute;left:0;background:var(--green)}
+.hp-stage b{top:0;bottom:0;border-radius:4px;width:var(--travel);transition:width .24s linear}
+.hp-stage i{left:var(--travel);color:#fff5db;width:38px;height:38px;border:3px solid var(--paper);display:grid;place-items:center;transform:translate(-50%,-50%);border-radius:50%;transition:left .24s linear}
+.hp-harbors{font-size:.94em;margin-bottom:14px}
+.hp-done{display:flex;gap:12px;justify-content:center;margin-top:21px}
+.hp-empty .hp-done{margin-top:10px}
+.hp-empty h3{font-size:1.44em;margin:.34em auto}
+.hp-empty>svg{margin:auto;color:var(--green)}
+.hp-empty p{margin-bottom:7px}
+.harbor-life .hp-msg{position:absolute;z-index:2;bottom:12px;left:50%;max-width:90%;width:max-content;transform:translateX(-50%);border-radius:20px;background:#173947f4;color:#fffbe6;padding:.64em 1.45em;box-shadow:0 3px 22px #00223129;text-align:center;pointer-events:none}
+@keyframes hp-bob{to{transform:translateY(-2px) rotate(-1deg)}}
+.hp-bob{transform-origin:center;transform-box:fill-box;animation:hp-bob 2s ease-in-out infinite alternate}
+.hp-sail{transition:transform .3s linear}
+
+/* 以插画中的五片贝壳为音阶，音符沿珍珠落下。 */
+#ui .harbor-life.hp-echo{width:min(650px,calc(100vw - 24px));height:min(501px,calc(100vh - 57px));grid-template-rows:min(49%,254px) minmax(0,1fr);background:var(--paper)}
+.hp-instrument{background:#123d50}
+.hp-brand{top:15%;transform:none}
+.hp-brand h2{font-size:1.58em}
+.hp-instrument .hp-bright{opacity:.39;transition:opacity .3s ease}
+.hp-instrument .hp-lit .hp-bright{opacity:1}
+.hp-instrument [data-rib]{transition:filter .22s ease}
+.hp-instrument [data-rib].hp-lit{filter:drop-shadow(0 0 13px #fff5bf) brightness(1.21)}
+.hp-pearls{position:absolute;display:flex;align-items:center;justify-content:center;bottom:9px;left:50%;width:max-content;transform:translateX(-50%);border-radius:26px;padding:6px 9px;gap:8px;background:#0e3d4ce6;box-shadow:inset 0 0 0 1px #dff7e74d}
+.hp-pearls b{width:2.08em;height:2.08em;display:grid;place-items:center;background:#072a3a7d;border:1px solid #a5cbcb6b;color:var(--ink);border-radius:50%;font-size:.96em;transition:transform .23s}
+.hp-pearls .full{background:radial-gradient(circle at 38% 18%,#fff9d9aa,transparent 65%),var(--hue);border-color:#fff6db;box-shadow:0 1px 0 #061d2b}
+.hp-pearls .hit{transform:translateY(-5px);box-shadow:0 0 13px #fff5cda1}
+.hp-music{display:flex;flex-direction:column;justify-content:space-between;padding:17px var(--pad) var(--pad);overflow:auto;gap:9px}
+.hp-readout p{font-size:.984em;font-weight:600;color:var(--ink)}
+.hp-mute,.hp-volume{display:inline-flex;align-items:center;gap:.5em;color:var(--green);font-size:.936em;flex-shrink:0}
+.harbor-life .hp-volume{padding:.39em .65em;border:1px solid #d5e2d8;border-radius:16px}
+.hp-keys{display:flex;justify-content:center;gap:12px}
+.harbor-life .hp-note{
+  flex:1;height:5.32em;display:flex;gap:1em;color:#183747;font-weight:700;
+  position:relative;background:linear-gradient(166deg,#fff6 5%,transparent 68%),var(--hue);
+  border-radius:44% 44% 16px 16px;border:1px solid var(--hue);
+  box-shadow:0 4px 0 color-mix(in srgb,var(--hue),#122e37 28%),inset 0 4px 0 #ffffff79
+}
+.hp-note span{font:700 1.55em/1.2 'Songti SC','STSong','SimSun',serif}
+.hp-note kbd{padding:3px 6px;font:600 .96em/1.1 system-ui,sans-serif;background:#fffbf0ad;border:1px solid #1e3d541a;border-bottom-width:2px;border-radius:6px;color:#29455a}
+.harbor-life .hp-note:hover{filter:brightness(1.035)}
+.harbor-life .hp-note.hp-lit,.harbor-life .hp-note:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 var(--hue),inset 0 0 20px #fff4c1;filter:brightness(1.08)}
+.hp-ready{justify-content:flex-start;color:var(--pale);margin-top:4px;font-size:.945em}
+.hp-count{font-weight:700;margin-right:4px}
+.hp-ready output{line-height:1.4}
+.hp-music footer{justify-content:flex-start;border-top:1px dashed #d3d7ca;padding-top:14px}
+.hp-music footer .hp-outline{margin-left:auto}
+@media(max-width:750px),(max-height:619px){
+  #ui .harbor-life{--pad:14px;--top:106px;--gap:10px;font-size:13px;grid-template-rows:var(--top) 39px minmax(0,1fr)}
+  .hp-content{gap:8px var(--gap);padding-bottom:9px}
+  .hp-list{gap:5px}
+  .harbor-life .hp-goods{min-height:4em}
+  .hp-goods .hp-crop{width:3.38em}
+  .hp-batch{gap:9px}
+  .hp-batch .hp-crop{width:4.25em}
+  .hp-meter{margin:8px 0}
+  .hp-paper h4{padding-top:.44em;margin-bottom:4px}
+  .hp-confirm{padding:8px var(--gap)}
+  .hp-line{line-height:1.5}
+  .hp-music{padding-top:12px;gap:8px}
+  .hp-music footer{padding-top:10px}
+  .hp-keys{gap:9px}
+  .hp-head .hp-quay{height:auto;width:100%}
+}
+@media(max-height:523px){
+  #ui .harbor-life{--top:78px;--gap:8px;--pad:11px;grid-template-rows:var(--top) 34px minmax(0,1fr)}
+  #ui .harbor-life.hp-echo{grid-template-rows:42% minmax(0,1fr)}
+  .hp-head .hp-quay{width:100%;height:auto}
+  .hp-goods .hp-crop{width:3em}
+  .hp-list{gap:3px}
+  .hp-paper{padding:7px 10px 9px}
+  .hp-confirm{padding:6px 9px}
+  .hp-paper h3,.hp-freight h3{font-size:1.13em}
+  .hp-rule{font-size:.86em}
+  .hp-paper .hp-crop{width:3.44em}
+  .hp-keys{gap:8px}
+  .harbor-life .hp-note{height:3.97em}
+  .hp-music footer{padding-top:7px}
+}
+@media(max-width:580px){
+  #ui .harbor-life{width:calc(100vw - 14px);border-radius:18px;--top:85px;--pad:11px;--gap:8px;font-size:12px;grid-template-rows:var(--top) 33px minmax(0,1fr)}
+  #ui .harbor-life.hp-echo{width:calc(100vw - 14px);height:min(458px,calc(100vh - 56px));grid-template-rows:min(41%,195px) minmax(0,1fr)}
+  .hp-instrument .hp-ocean{width:auto;height:100%;max-width:none}
+  .hp-brand{top:8%;left:11px}
+  .hp-brand h2{font-size:1.3em}
+  .hp-brand small{font-size:.91em}
+  .hp-content{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:7px 10px 8px}
+  .hp-sent .hp-content{grid-template-rows:1fr}
+  .hp-cargo{gap:4px}
+  .hp-list{padding:0 0 3px;gap:6px;overflow:auto hidden;flex-direction:row;scroll-snap-type:x proximity}
+  .harbor-life .hp-goods{position:relative;scroll-snap-align:start;display:grid;grid-template-columns:38px 1fr;grid-template-rows:1fr auto;width:12.9em;padding:.3em .38em;gap:0 .63em}
+  .hp-goods .hp-crop{grid-row:1/3}
+  .hp-goods .hp-qty{font-size:.94em;text-align:left}
+  .hp-goods .hp-qty:before{content:"在架 ";font-size:.86em}
+  .hp-goods>span:nth-child(2) small{display:none}
+  .hp-head>div{left:14px}
+  .hp-head .hp-quay{height:auto;width:max(100%,415px);left:auto;right:-18px;transform:translateY(-50%)}
+  .hp-head h2{font-size:1.52em}
+  .hp-budget{gap:.91em}
+  .hp-budget>span{gap:.28em}
+  .hp-budget b{font-size:1.053em}
+  .hp-budget svg{width:14px;height:14px}
+  .hp-cargo{min-height:0}
+  .hp-cargo .hp-filters button{font-size:1em;line-height:2.26}
+  .hp-content>footer{gap:4px}
+  .hp-content:has(.hp-recent)>footer>span{display:none}
+  .hp-recent{max-width:100%;overflow:hidden}
+  .hp-head .hp-x,.hp-instrument .hp-x{top:8px;right:8px;width:29px;height:29px}
+  .hp-pearls{gap:6px;padding:6px;bottom:5px}
+  .hp-keys{gap:6px}
+  .harbor-life .hp-note{height:5.66em;gap:.36em;flex-direction:column}
+  .hp-music{padding:12px 10px;gap:10px}
+  .hp-music footer{justify-content:space-between;gap:4px}
+  .hp-music footer button{padding:.8em .53em;gap:3px;font-size:1em}
+  .hp-music footer .hp-outline{margin:0 0 0 auto}
+  .hp-music footer button svg{width:14px}
+  .hp-readout p{max-width:63%;font-size:1.04em}
+  .hp-mute{font-size:1em;max-width:35%}
+  .hp-mute .hp-volume{padding:.52em .72em}
+  .hp-stage i{width:32px;height:32px}
+  .hp-flight,.hp-empty{padding:14px}
+  .hp-freight .hp-clock{font-size:1.13em}
+  .hp-freight .hp-crop{width:4em}
+  .hp-done{gap:.65em;margin-top:14px}
+}
+@media(max-height:420px){
+  #ui .harbor-life{--top:56px;font-size:12px}
+  .hp-head h2{font-size:1.38em}
+  .hp-head small{font-size:.87em}
+  .hp-content>footer{display:none}
+  .hp-content{padding-bottom:0}
+  .hp-music{gap:9px;padding-top:8px}
+  #ui .harbor-life.hp-echo{grid-template-rows:30% minmax(0,1fr)}
+  .hp-keys .hp-note{height:4.02em;flex-direction:row}
+  .hp-instrument .hp-ocean{height:148%;width:auto;left:72%;top:69%;opacity:.94}
+  .hp-instrument .hp-pearls{left:35%}
+  .hp-pearls{bottom:9px}
+  .hp-instrument .hp-brand{top:5px;left:12px}
+  .hp-instrument .hp-brand small{display:none}
+  .hp-pearls b{width:1.82em;height:1.82em}
+  .hp-pearls{gap:4px;bottom:6px}
+  .hp-readout p{font-size:.96em}
+  .hp-ready{margin:0}
+  .hp-music footer{padding-top:6px}
+}
+@media(max-height:540px),(max-width:580px) and (max-height:615px){
+  .hp-paper{padding:6px 11px 7px}
+  .hp-paper .hp-crop{width:3.32em}
+  .hp-batch h3{font-size:1.12em;margin:0}
+  .hp-batch small,.hp-batch p{font-size:.83em}
+  .hp-paper h4{display:none}
+  .hp-inputs{display:flex;flex-wrap:wrap;align-items:center;gap:0 11px}
+  .hp-inputs .hp-line{gap:3px}
+  .hp-line{line-height:1.49}
+  .hp-rule{font-size:.862em;margin-top:4px}
+  .hp-meter{margin:5px 0 6px;height:5px}
+  .hp-confirm{padding:5px 8px}
+  .hp-confirm .hp-primary{padding:.64em}
+  .hp-content{gap:6px 10px}
+  .hp-pearls{gap:4px}
+  .hp-sent .hp-content{padding:6px}
+}
+@media(max-width:580px) and (max-height:470px){
+  #ui .harbor-life{--top:56px;grid-template-rows:var(--top) 31px minmax(0,1fr)}
+  .hp-instrument .hp-pearls{left:50%;bottom:4px}
+  .hp-instrument .hp-ocean{height:100%;opacity:.44}
+  .hp-pearls b{width:1.63em;height:1.63em}
+  .hp-content>footer{display:none}
+  .hp-cargo{gap:2px}
+  .hp-cargo .hp-filters button{line-height:2em}
+  .hp-bill:not(.hp-sent) .hp-content{grid-template-rows:auto minmax(0,1fr)}
+  .hp-content{padding:5px 8px 0}
+  .hp-keys .hp-note{font-size:.92em;gap:3px}
+  .hp-music footer button{padding:.62em .42em}
+}
+@media(max-width:580px) and (max-height:428px){
+  #ui .harbor-life{--top:44px}
+  .hp-head small{display:none}
+  .hp-head .hp-x{top:6px}
+  .hp-paper .hp-batch{gap:6px}
+  .hp-batch>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .hp-batch small{display:none}
+  .hp-batch p{font-size:.86em}
+  .hp-paper .hp-crop{width:1.91em}
+  .hp-paper{padding:4px 10px}
+  .hp-line{line-height:1.35}
+  .hp-meter{margin:3px 0 4px}
+  .hp-paper .hp-rule{display:none}
+  .hp-keys .hp-note{height:3.43em}
+}
+@media(prefers-reduced-motion:reduce){
+  .harbor-life .hp-bob{animation:none}
+  .harbor-life *{transition:none!important}
+}

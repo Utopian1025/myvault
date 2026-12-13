@@ -3,7 +3,7 @@
 // 外挂楼梯、抬高的树台（底下吊着地窖舱）、下沉的石头露台（篝火、热气球）、挑出去的鱼塘台、高低不一的菜箱……
 // 植物和建筑长在一起：爬藤、垂下来的藤蔓、屋顶的苔藓、树篱代替栏杆。
 // 室内（room / green）的门、窗的位置和个数、长宽比例，都和外面看到的一样（同一份 SPEC）。
-(function () {
+(function loadIsleModels(){
   const PP = (window.PP = window.PP || {});
   const g3 = PP.g3, Mesh = g3.Mesh, M = g3.MAT;
   const H = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -221,7 +221,12 @@
     const T = (q) => { const x = q[0] - P[0], y = q[1] - P[1], z = (q[2] - P[2]) * ZS; const x1 = x * cy - y * sy, y1 = x * sy + y * cy; const x2 = x1 * cu + z * su, z2 = -x1 * su + z * cu; const y3 = y1 * cv + z2 * sv, z3 = -y1 * sv + z2 * cv; return [x2 + P[0], y3 + P[1], z3 / ZS + P[2]]; };
     const own = Object.prototype.hasOwnProperty.call(m, 'tri'), o = m.tri; m.tri = function (a, b, c, col, mat) { return o.call(this, T(a), T(b), T(c), col, mat); };
     /* 带法线的三角形（苔藓、光滑曲面）也跟着转：位置照转，法线只转方向 */
-    const ownN = Object.prototype.hasOwnProperty.call(m, 'triN'), oN = m.triN, Tn = (n) => { const q = T([P[0] + n[0], P[1] + n[1], P[2] + n[2]]); const d = [q[0] - P[0], q[1] - P[1], q[2] - P[2]], l = Math.hypot(...d) || 1; return d.map((x) => x / l); };
+    const ownN = Object.prototype.hasOwnProperty.call(m, 'triN'), oN = m.triN;
+    // 顶点法线是等比的世界方向，绕轴旋转时不可再次缩放竖直分量。
+    const Tn = ([x,y,z]) => {
+      const xx=x*cy-y*sy, yy=x*sy+y*cy, zz=-xx*su+z*cu;
+      return [xx*cu+z*su,yy*cv+zz*sv,-yy*sv+zz*cv];
+    };
     if (oN) m.triN = function (a, b, c, na, nb, nc, ca, cb, cc, mat) { return oN.call(this, T(a), T(b), T(c), Tn(na), Tn(nb), Tn(nc), ca, cb, cc, mat); };
     try { fn(); } finally { if (own) m.tri = o; else delete m.tri; if (oN) { if (ownN) m.triN = oN; else delete m.triN; } }
   }
@@ -734,4 +739,5 @@
     return m;
   }
   PP.isleModels = { K, deck, room, green, dyn, parts: { warp, hut, dome, stack, wheel, truss, fin, hull, crenel, pipeOut, crop, lifePlant, deco, lamp, shade, HW, bush, hedge } };
+  (window.PP.geometryModules ||= {}).isle_models=loadIsleModels;
 })();

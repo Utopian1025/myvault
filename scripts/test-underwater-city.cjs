@@ -13,6 +13,7 @@ async function runUnderwaterCityRegression(page) {
     const R = [[0, 0]]; for (let a = 0; a < 12; a++) R.push([Math.cos(a * Math.PI / 6) * 0.3, Math.sin(a * Math.PI / 6) * 0.3]);
     const free = (u, v, z) => {
       if (!C.inBasin(u, v, 0.7) || z < C.FLOOR + 0.35 || z > C.CEIL - 1.65) return false;
+      if (C.hitsTreasure(u,v,z,null,.3,-.15,1.5,null)) return false;
       for (const [du, dv] of R) for (let dz = -0.15; dz <= 1.5; dz += 0.2) if (V.solid(u + du, v + dv, z + dz)) return false;
       return true;
     };

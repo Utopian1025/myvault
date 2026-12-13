@@ -31,7 +31,7 @@
   PP.HOME_NAME = {
     cat: '谷仓阁楼', dog: '狗窝', chick: '鸡舍', pig: '猪圈', rabbit: '兔子洞', hamster: '向日葵下的地洞', fox: '大树根下的狐狸洞',
     hedgehog: '倒木下的落叶窝', dragon: '石头山洞', frog: '大荷叶下的泥窝', duck: '芦苇丛里的鸭窝', capybara: '湖边温泉', penguin: '鹅卵石巢',
-    turtle: '珊瑚礁下的海草窝', crab: '沙滩上的大海螺', octopus: '沉船里的陶罐',
+    turtle: '珊瑚礁下的海草窝', crab: '沙滩上的大海螺', octopus: '礁石边的陶罐',
     polarbear: '雪坡里的冰洞', arcticfox: '雪地里的小洞', yak: '石头垒的牛圈', alpaca: '山脚的小木棚', snowleopard: '岩壁上的山洞',
     deer: '灌木丛里的草窝', tiger: '大树板根下的阴凉', monkey: '大树上的树屋', parrot: '大树上的树洞', sheep: '羊圈',
     cow: '牛棚', lion: '大石台', zebra: '金合欢树下', antelope: '高草丛', hippo: '水塘', camel: '棕榈树下的帐篷',
@@ -240,22 +240,16 @@
     return { s: r.s.outline('#22202a'), door: { x: Math.round(r.cx) } };
   }
 
-  // 章鱼：半埋在沙里的小沉船，船肚子里有个陶罐
-  function wreck(h) {
-    // 精修沉船：一条条船板（有缝、有钉、颜色深浅不一）斜着半埋在沙里，龙骨和肋骨从破口里露出来，断桅杆上挂着海草和渔网，船身上长着藤壶
-    const { spr, hash, mix } = A(); const w = Math.round(h * 2.2), s = spr(w, h);
-    const WD = ['#2a1a10', '#4a3020', '#5e3e28', '#76503a', '#8a6448'];
-    const tilt = (x) => Math.round((x / w) * 4);
-    for (let x = 2; x < w; x++) { const top = Math.round(h * 0.38) + tilt(x), bot = h - Math.round(Math.abs(x - w / 2) / (w / 2) * h * 0.25); for (let y = top; y <= bot; y++) { const pl = (y - top) % 3; let c = pl === 0 ? WD[4] : pl === 2 ? WD[1] : WD[3]; if (hash(Math.floor(x / 9), Math.floor((y - top) / 3), 93) < 0.3) c = mix(c, '#3a5a4a', 0.35); if (pl === 1 && x % 9 === 0) c = '#5a5466'; if (hash(x, y, 94) < 0.04) c = '#d8d0c0'; s.set(x, y, c); } }
-    // 破口里的肋骨
-    const hx = Math.round(w * 0.36), hy = h - 4;
-    s.ell(hx, hy, 6, 4.5, '#120c08'); for (let k = -2; k <= 2; k++) for (let j = -3; j <= 2; j++) if (k % 2 === 0) s.set(hx + k * 2, hy + j, WD[2]);
-    s.ell(hx, hy + 1, 3, 3, (nx, ny) => (nx < -0.3 ? '#e09a6a' : '#c8784a')); s.rect(hx - 1, hy - 3, 3, 2, '#c8784a'); s.rect(hx - 1, hy - 3, 3, 1, '#2a1410');
-    // 断桅杆 + 海草 + 网
-    const mx = Math.round(w * 0.62); s.rect(mx, 1, 2, Math.round(h * 0.42), WD[2]); s.vl(mx, 1, Math.round(h * 0.42), WD[4]); s.rect(mx - 5, 4, 8, 1, WD[2]);
-    for (let k = 0; k < 7; k++) { s.set(mx + 2 + (k % 2), 5 + k * 2, '#3f8a54'); s.set(mx + 3, 6 + k * 2, '#5aa66e'); }
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) if ((i + j) % 2 === 0) s.set(mx - 7 + i, 5 + j, '#c8bca0');
-    return { s: s.outline('#1a100a'), door: { x: hx } };
+  // 礁石边侧卧的陶罐，入口朝向沙地
+  function clayJar(h) {
+    const { spr } = A(), w = Math.round(h * 1.42), s = spr(w, h);
+    const cx = Math.round(w * .3), cy = Math.round(h * .62);
+    s.ell(w * .57, h * .54, w * .35, h * .41, (x,y) => y < -.6 ? '#eca477' : y < .28 ? '#c57456' : '#8d4c42');
+    s.rect(cx, cy - 4, Math.round(w * .23), 9, '#ba6446');
+    s.ell(cx, cy, h * .25, h * .32, '#ec9d73');
+    s.ell(cx, cy + 1, h * .18, h * .245, '#312237');
+    for (let k=0;k<4;k++) s.ell(w * .6 + k * 2, h - 3 + k % 2, 1.1, 1.4, k % 2 ? '#e7bd9b' : '#fcf4da');
+    return { s: s.outline('#33253a'), door: { x: cx } };
   }
 
   // ---------- 新伙伴们的家 ----------
@@ -685,5 +679,5 @@
     return { s: s.outline('#120e16'), door: { x: cx } };
   }
 
-  PP.HOMES = { pebbleNest, breathingHole, tussockNest, batRoost, bearDen, caveMouth, barn, kennel, coop, sty, igloo, mound, foxDen, leafNest, cave, duckNest, hotSpring, lilyHome, reefArch, conch, wreck, iceCave, burrow, stoneShelter, shed, thicket, bigTree, pen, acacia, prideRock, gullPost, reefCave, sandHoles };
+  PP.HOMES = { pebbleNest, breathingHole, tussockNest, batRoost, bearDen, caveMouth, barn, kennel, coop, sty, igloo, mound, foxDen, leafNest, cave, duckNest, hotSpring, lilyHome, reefArch, conch, clayJar, iceCave, burrow, stoneShelter, shed, thicket, bigTree, pen, acacia, prideRock, gullPost, reefCave, sandHoles };
 })();

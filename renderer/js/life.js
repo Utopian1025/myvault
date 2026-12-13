@@ -1,15 +1,13 @@
-// 浮岛里的生活：更多作物（按季节）、花房里的稀有植物、植物图鉴（每种 4 个生长阶段的精细像素画）、
-// 厨房菜谱（用作物 / 鸡蛋 / 蜂蜜 / 小鱼干做菜）、便当（带去探险有加成）、工作间（用收成做摆设和装扮）、
-// 种子从哪儿来：探险带回当地的稀有种子、在风景里散步偶尔捡到。
+// 菜园、花房和城堡手作共用同一套种子、原料与产物。菜谱只扣真实食材。
 (function () {
   const PP = (window.PP = window.PP || {});
-  const U = PP.U, G = PP.G, A = PP.ACTIONS;
+  const G = PP.G;
   const EC = PP.econ, I = EC.ITEMS, C = EC.CROPS, E = () => EC.E();
   const save = () => PP.save && PP.save.soon();
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const SN = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
   const season = () => { try { return (PP.env && PP.env.at && PP.env.at('forest').season) || 'summer'; } catch (e) { return 'summer'; } };
-  const sceneName = (k) => (PP.SCENES && PP.SCENES[k] ? PP.SCENES[k].name : k);
+  const sceneName=EC.sceneName;
 
   // ---------- 植物：菜园作物 + 花房稀有植物 ----------
   // shape：root 根茎 / leafy 叶菜 / vine 爬藤 / stalk 高秆 / bush 灌木 / flower 花 / cactus 仙人掌 / fern 蕨 / shroom 蘑菇 / tree 小树
@@ -27,19 +25,19 @@
   pl('tulip', { name: '郁金香', shape: 'flower', c: ['#3f8a44', '#6ab85a', '#f2608a', '#c03a5a'], sea: ['spring'], about: '春天第一批开的花。' });
   pl('melon', { name: '西瓜', shape: 'vine', ground: true, c: ['#3f8a44', '#6ab85a', '#3f8a44', '#245a2a'], stripe: '#9ad070', sea: ['summer'], about: '夏天的味道，切开是红瓤。' });
   // 新增的 13 种
-  pl('potato', { name: '土豆', shape: 'root', round: true, c: ['#4c8a44', '#7cbc5a', '#d8b47a', '#a8844a'], sea: ['spring', 'autumn'], flw: '#e8d8f8', min: 50, n: [2, 4], sell: 5, xp: 30, hunger: 35, price: 3, about: '开淡紫色的小花，挖出来一串圆滚滚。' });
-  pl('radish', { name: '小萝卜', shape: 'root', round: true, c: ['#4c9a48', '#86cc6a', '#e8506a', '#ffffff'], sea: ['spring', 'autumn', 'winter'], min: 25, n: [2, 4], sell: 3, xp: 18, hunger: 15, price: 2, about: '长得最快的菜，红皮白肉，脆脆的。' });
-  pl('pea', { name: '豌豆', shape: 'vine', c: ['#4c9a48', '#a0dc78', '#7cc35a', '#4c8a3a'], sea: ['spring'], flw: '#f2b6d0', min: 50, n: [3, 5], sell: 4, xp: 22, hunger: 15, price: 2, about: '卷须会抓住架子往上爬，豆荚里排着一列小绿豆。' });
-  pl('eggplant', { name: '茄子', shape: 'bush', long: true, c: ['#3f7a44', '#6aa858', '#7a4ab0', '#4a2a78'], sea: ['summer'], flw: '#c8a0f0', min: 70, n: [2, 3], sell: 7, xp: 40, hunger: 35, price: 4, about: '紫得发亮，花也是紫色的。' });
-  pl('pepper', { name: '彩椒', shape: 'bush', c: ['#3f8a44', '#6ab85a', '#f0c030', '#e0602a'], sea: ['summer'], flw: '#ffffff', min: 80, n: [2, 4], sell: 7, xp: 35, hunger: 25, price: 4, about: '先绿后黄再变红，一株上三种颜色。' });
-  pl('onion', { name: '洋葱', shape: 'root', round: true, tall: true, c: ['#4c9a48', '#86cc6a', '#e8c8a8', '#b88a5a'], sea: ['autumn', 'winter'], min: 60, n: [2, 3], sell: 5, xp: 20, hunger: 20, price: 3, about: '叶子是空心的管子。切的时候会流眼泪。' });
-  pl('wheat', { name: '小麦', shape: 'stalk', head: 'ear', c: ['#6a9a48', '#a8c870', '#e8c860', '#c8a040'], sea: ['summer', 'autumn'], min: 100, n: [3, 5], sell: 6, xp: 20, hunger: 20, price: 3, about: '风一吹一片金浪。磨成面粉能做松饼。' });
-  pl('rice', { name: '稻子', shape: 'stalk', head: 'ear', droop: true, c: ['#5a9a48', '#9ac870', '#f0d878', '#c8a850'], sea: ['summer', 'autumn'], min: 130, n: [3, 5], sell: 7, xp: 25, hunger: 30, price: 4, about: '稻穗越饱满头垂得越低。' });
-  pl('blueberry', { name: '蓝莓', shape: 'bush', c: ['#3f7a50', '#6aa868', '#4a6ad0', '#2a3a90'], sea: ['summer'], flw: '#f4f0e6', min: 110, n: [3, 5], sell: 9, xp: 45, hunger: 15, aff: 1, price: 5, about: '小铃铛一样的白花，结一簇簇蓝果子。' });
-  pl('grape', { name: '葡萄', shape: 'vine', bunch: true, c: ['#4c8a44', '#7cbc5a', '#8a4ab0', '#5a2a80'], sea: ['autumn'], min: 150, n: [2, 3], sell: 12, xp: 60, thirst: 30, hunger: 15, price: 6, about: '爬满棚架，秋天一串串垂下来。' });
-  pl('lavender', { name: '薰衣草', shape: 'bush', spike: true, c: ['#5a8a6a', '#8ab890', '#a888d8', '#7a5ab0'], sea: ['summer'], min: 90, n: [2, 4], sell: 8, xp: 20, aff: 2, price: 4, about: '香香的紫色花穗，蜜蜂最喜欢。' });
-  pl('rose', { name: '玫瑰', shape: 'flower', bush: true, c: ['#3f7a44', '#6aa858', '#e0304a', '#a01a3a'], sea: ['spring', 'summer'], min: 120, n: [1, 3], sell: 12, xp: 25, aff: 4, price: 6, about: '有刺，但花开得特别好看。送给它好感大涨。' });
-  pl('tea', { name: '茶树', shape: 'bush', c: ['#2f6a3a', '#5aa64e', '#9ad070', '#5aa64e'], sea: ['spring'], flw: '#ffffff', min: 140, n: [2, 4], sell: 9, xp: 20, thirst: 30, price: 5, about: '摘最嫩的两片叶子泡茶。' });
+  pl('potato', { name: '土豆', shape: 'root', round: true, c: ['#4c8a44', '#7cbc5a', '#d8b47a', '#a8844a'], sea: ['spring', 'autumn'], flw: '#e8d8f8', min: 50, n: [2, 4], sell: 5, hunger: 35, price: 3, about: '开淡紫色的小花，挖出来一串圆滚滚。' });
+  pl('radish', { name: '小萝卜', shape: 'root', round: true, c: ['#4c9a48', '#86cc6a', '#e8506a', '#ffffff'], sea: ['spring', 'autumn', 'winter'], min: 25, n: [2, 4], sell: 3, hunger: 15, price: 2, about: '长得最快的菜，红皮白肉，脆脆的。' });
+  pl('pea', { name: '豌豆', shape: 'vine', c: ['#4c9a48', '#a0dc78', '#7cc35a', '#4c8a3a'], sea: ['spring'], flw: '#f2b6d0', min: 50, n: [3, 5], sell: 4, hunger: 15, price: 2, about: '卷须会抓住架子往上爬，豆荚里排着一列小绿豆。' });
+  pl('eggplant', { name: '茄子', shape: 'bush', long: true, c: ['#3f7a44', '#6aa858', '#7a4ab0', '#4a2a78'], sea: ['summer'], flw: '#c8a0f0', min: 70, n: [2, 3], sell: 7, hunger: 35, price: 4, about: '紫得发亮，花也是紫色的。' });
+  pl('pepper', { name: '彩椒', shape: 'bush', c: ['#3f8a44', '#6ab85a', '#f0c030', '#e0602a'], sea: ['summer'], flw: '#ffffff', min: 80, n: [2, 4], sell: 7, hunger: 25, price: 4, about: '先绿后黄再变红，一株上三种颜色。' });
+  pl('onion', { name: '洋葱', shape: 'root', round: true, tall: true, c: ['#4c9a48', '#86cc6a', '#e8c8a8', '#b88a5a'], sea: ['autumn', 'winter'], min: 60, n: [2, 3], sell: 5, hunger: 20, price: 3, about: '叶子是空心的管子。切的时候会流眼泪。' });
+  pl('wheat', { name: '小麦', shape: 'stalk', head: 'ear', c: ['#6a9a48', '#a8c870', '#e8c860', '#c8a040'], sea: ['summer', 'autumn'], min: 100, n: [3, 5], sell: 6, hunger: 20, price: 3, about: '风一吹一片金浪。磨成面粉能做松饼。' });
+  pl('rice', { name: '稻子', shape: 'stalk', head: 'ear', droop: true, c: ['#5a9a48', '#9ac870', '#f0d878', '#c8a850'], sea: ['summer', 'autumn'], min: 130, n: [3, 5], sell: 7, hunger: 30, price: 4, about: '稻穗越饱满头垂得越低。' });
+  pl('blueberry', { name: '蓝莓', shape: 'bush', c: ['#3f7a50', '#6aa868', '#4a6ad0', '#2a3a90'], sea: ['summer'], flw: '#f4f0e6', min: 110, n: [3, 5], sell: 9, hunger: 15, aff: 1, price: 5, about: '小铃铛一样的白花，结一簇簇蓝果子。' });
+  pl('grape', { name: '葡萄', shape: 'vine', bunch: true, c: ['#4c8a44', '#7cbc5a', '#8a4ab0', '#5a2a80'], sea: ['autumn'], min: 150, n: [2, 3], sell: 12, thirst: 30, hunger: 15, price: 6, about: '爬满棚架，秋天一串串垂下来。' });
+  pl('lavender', { name: '薰衣草', shape: 'bush', spike: true, c: ['#5a8a6a', '#8ab890', '#a888d8', '#7a5ab0'], sea: ['summer'], min: 90, n: [2, 4], sell: 8, aff: 2, price: 4, about: '香香的紫色花穗，蜜蜂最喜欢。' });
+  pl('rose', { name: '玫瑰', shape: 'flower', bush: true, c: ['#3f7a44', '#6aa858', '#e0304a', '#a01a3a'], sea: ['spring', 'summer'], min: 120, n: [1, 3], sell: 12, aff: 4, price: 6, about: '有刺，但花开得特别好看。送给它好感大涨。' });
+  pl('tea', { name: '茶树', shape: 'bush', c: ['#2f6a3a', '#5aa64e', '#9ad070', '#5aa64e'], sea: ['spring'], flw: '#ffffff', min: 140, n: [2, 4], sell: 9, thirst: 30, price: 5, about: '取嫩叶泡茶。' });
   // 花房里的稀有植物：只能从外面带回种子
   pl('moonfern', { name: '月光蕨', rare: true, shape: 'fern', c: ['#2f6a5a', '#5aa68e', '#cfeaff', '#8ac8e8'], from: 'forest', temp: 'cool', min: 120, about: '老林子深处的蕨，夜里叶尖会发微光。' });
   pl('bellflower', { name: '风铃草', rare: true, shape: 'flower', bell: true, c: ['#3f8a44', '#6ab85a', '#8a9af0', '#5a6ad0'], from: 'meadow', temp: 'mild', min: 90, about: '风一吹，像一串小铃铛在摇。' });
@@ -57,19 +55,20 @@
   const PLANTS = Object.keys(PL), CROPS_IDS = PLANTS.filter((k) => !PL[k].rare), RARE_IDS = PLANTS.filter((k) => PL[k].rare);
   const ICON_OF = { root: 'carrot', bush: 'berry', vine: 'melon', stalk: 'corn', leafy: 'leaf', flower: 'flower', cactus: 'leaf', fern: 'leaf', shroom: 'sparkle', tree: 'leaf' };
   // 把新作物登记进商店 / 背包 / 菜地
+  function timeText(min){return (min>=60?Math.floor(min/60)+' 小时':'')+(min%60?' '+min%60+' 分钟':'');}
   for (const id of CROPS_IDS) {
     const P = PL[id];
-    if (!I[id]) I[id] = { kind: 'crop', name: P.name, sell: P.sell, icon: ICON_OF[P.shape], xp: P.xp, hunger: P.hunger, thirst: P.thirst, aff: P.aff, desc: `自己种的${P.name}，+${P.xp} 经验` };
+    if (!I[id]) I[id] = { kind: 'crop', name: P.name, sell: P.sell, icon: ICON_OF[P.shape], hunger: P.hunger, thirst: P.thirst, aff: P.aff, desc: P.about };
     if (!C[id]) C[id] = { min: P.min, item: id, n: P.n };
     const sid = Object.keys(I).find((k) => I[k].kind === 'seed' && I[k].crop === id) || 's_' + id;
-    if (!I[sid]) I[sid] = { kind: 'seed', name: P.name + '种子', price: P.price, icon: 'seed', crop: id, desc: '' };
-    I[sid].desc = `${C[id].min >= 60 ? C[id].min / 60 + ' 小时' : C[id].min + ' 分钟'}成熟 · 当季：${P.sea.map((x) => SN[x]).join('')}`;
+    if (!I[sid]) I[sid] = { kind: 'seed', name: (id==='potato'?'马铃薯种薯':P.name+'种子'), price: P.price, icon: 'seed', crop: id, desc: '' };
+    I[sid].desc = `${timeText(C[id].min)}成熟 · 当季：${P.sea.map((x) => SN[x]).join('')}`;
     P.seed = sid;
   }
   for (const id of RARE_IDS) {
     const P = PL[id];
-    I['r_' + id] = { kind: 'rseed', name: P.name + '种子', icon: 'seed', plant: id, desc: `稀有：从${sceneName(P.from)}带回来的，要种在花房里` };
-    I['p_' + id] = { kind: 'crop', name: P.name, sell: 20, icon: 'flower', xp: 40, aff: 4, desc: `花房里种出来的${P.name}，送给它好感大涨，也能拿去做菜` };
+    I['r_' + id] = { kind: 'rseed', name: P.name + '种子', icon: 'seed', plant: id, desc: `来自${sceneName(P.from)}，种在城堡花房` };
+    I['p_' + id] = { kind: 'crop', name: P.name, sell: 20, icon: 'flower', aff: 4, desc: `花房收获的${P.name}，可以送给伙伴` };
     P.seed = 'r_' + id;
   }
   // 当季长得快一点，反季慢一点
@@ -79,127 +78,174 @@
   function L0() { const e = E(); e.pdex = e.pdex || {}; e.gh = e.gh || { pots: [null, null, null, null], temp: 'mild' }; while (e.gh.pots.length < 4) e.gh.pots.push(null); return e; }
   function seen(id, st) { const e = L0(), d = (e.pdex[id] = e.pdex[id] || { st: -1, n: 0 }); if (st > d.st) { d.st = st; save(); } }
   function harvested(id, n) { const e = L0(), d = (e.pdex[id] = e.pdex[id] || { st: -1, n: 0 }); d.st = 3; d.n += n || 1; save(); }
-  const baseHarvest = EC.harvest;
-  EC.harvest = function (i) { const inf = EC.plotInfo(i); const ok = baseHarvest(i); if (ok && inf) harvested(inf.crop); return ok; };
-  setInterval(() => { try { if (!PP.started || !E()) return; E().farm.forEach((_, i) => { const inf = EC.plotInfo(i); if (inf) seen(inf.crop, inf.stage); }); ghTick(); } catch (e) {} }, 20000);
-
-  // ---------- 花房：4 个大花盆、一个暖气阀门 ----------
-  const TEMPS = [['cool', '凉爽'], ['mild', '温和'], ['warm', '暖和']];
-  function ghTick() {
-    const e = L0(), now = Date.now();
-    e.gh.pots.forEach((pt) => {
-      if (!pt) return; const P = PL[pt.id]; const dt = Math.min(now - (pt.tl || now), 6 * 3600000); pt.tl = now;
-      const wet = now < (pt.wet || 0), tempOk = e.gh.temp === P.temp, sp = (wet ? 1 : 0.25) * (tempOk ? 1 : 0.5);
-      if (pt.g < 0.55 || pt.pol) pt.g = Math.min(1, pt.g + (dt * sp) / (P.min * 60000));
-      else if (!pt.pol && e.econBees !== false && Math.random() < dt / (40 * 60000)) pt.pol = 'bee'; // 蜜蜂飞进来帮忙授粉
-      seen(pt.id, potStage(pt));
+  setInterval(()=>{
+    if(!PP.started||!G.save)return;
+    E().farm.forEach((pl,i)=>{
+      if(!pl)return;
+      const inf=EC.plotInfo(i);if(inf)seen(inf.crop,inf.stage);
     });
-  }
-  const potStage = (pt) => (pt.g >= 1 ? 3 : pt.g >= 0.55 ? 2 : pt.g >= 0.15 ? 1 : 0);
-  function potInfo(i) { const e = L0(), pt = e.gh.pots[i]; if (!pt) return null; ghTick(); const P = PL[pt.id]; return { id: pt.id, name: P.name, stage: potStage(pt), g: pt.g, wet: Date.now() < (pt.wet || 0), pol: !!pt.pol, tempOk: e.gh.temp === P.temp, temp: P.temp }; }
-  function potSow(i, id) { const e = L0(); if (e.gh.pots[i] || !EC.has('r_' + id)) return false; EC.give('r_' + id, -1); e.gh.pots[i] = { id, g: 0, tl: Date.now(), wet: 0, pol: false }; seen(id, 0); save(); return true; }
-  function potWater(i) { const e = L0(), pt = e.gh.pots[i]; if (!pt) return false; ghTick(); pt.wet = Date.now() + 12 * 3600000; save(); return true; }
-  function potPollinate(i) { const pt = L0().gh.pots[i]; if (!pt || potStage(pt) !== 2 || pt.pol) return false; pt.pol = 'paw'; save(); return true; }
-  function potHarvest(i) {
-    const e = L0(), pt = e.gh.pots[i]; if (!pt || potStage(pt) < 3) return false;
-    const P = PL[pt.id], fl = 1 + (Math.random() < 0.5 ? 1 : 0), sd = 1 + (Math.random() < 0.4 ? 1 : 0);
-    EC.give('p_' + pt.id, fl); EC.give('r_' + pt.id, sd); e.gh.pots[i] = null; harvested(pt.id, fl);
-    PP.ui.toast(`花房收获：${fl} 朵${P.name}，还结了 ${sd} 颗种子！`, 'gift'); if (PP.quest) PP.quest.on('harvest'); save(); return true;
-  }
-  function setTemp(t) { L0().gh.temp = t; ghTick(); save(); }
-  const ghKey = () => { const e = L0(); return e.gh.temp + '|' + e.gh.pots.map((pt) => (pt ? pt.id + potStage(pt) + (Date.now() < (pt.wet || 0) ? 'w' : '') : '-')).join(','); };
+    ghTick();
+  },20000);
 
-  // ---------- 种子从哪儿来 ----------
-  const RARE_OF = {}; for (const id of RARE_IDS) RARE_OF[PL[id].from] = id;
-  function findSeed(scene, who, rareCh) {
-    const r = RARE_OF[scene] && Math.random() < rareCh ? RARE_OF[scene] : null;
-    const sid = r ? 'r_' + r : PL[U.pick(CROPS_IDS.filter((k) => PL[k].sea.includes(season())))].seed;
-    EC.give(sid, 1); return sid;
+  // 花房有四个花盆。按浇水时刻、花期和蜂访分段积分，离线重开也不会跳过授粉。
+  const TEMPS=[['cool','凉爽'],['mild','温和'],['warm','暖和']];
+  const potStage=pt=>pt.g>=1?3:pt.g>=.55?2:pt.g>=.15?1:0;
+  const slot=i=>Number.isInteger(i)&&i>=0&&i<4;
+  const inPot=i=>slot(i)&&L0().gh.pots[i];
+  function ghTick(){
+    const e=L0(),now=Date.now();
+    for(const pt of e.gh.pots){
+      if(!pt||!PL[pt.id]?.rare||pt.g>=1)continue;
+      const P=PL[pt.id];
+      let from=pt.tl??now;
+      if(now<=from)continue;
+      const speed=(P.temp===e.gh.temp?1:.5)/(P.min*60000);
+      const advance=(until,rate)=>{
+        if(from>=until)return;
+        if(pt.g<.55 && !pt.pol){
+          const opens=from+(.55-pt.g)/rate;
+          if(until<opens){pt.g+=(until-from)*rate;from=until;return;}
+          pt.g=.55;from=opens;
+        }
+        if(!pt.pol){
+          pt.visitor ??= from+40*60000;
+          if(e.econBees===false||until<pt.visitor){from=until;return;}
+          from=Math.max(from,pt.visitor);
+          pt.pol='bee';
+        }
+        pt.g=Math.min(1,pt.g+(until-from)*rate);
+        from=until;
+      };
+      advance(Math.min(pt.wet||0,now),speed);
+      advance(now,speed*.25);
+      pt.tl=now;
+      seen(pt.id,potStage(pt));
+    }
   }
-  // 便当的加成 + 带回当地的稀有种子
-  PP.tripBonus = (p, t, out) => {
-    out.extra = out.extra || [];
-    const b = t.bento && DISH[t.bento.replace(/^d_/, '')], eff = b ? b.trip : null;
-    if (eff === 'fish') { const add = Math.max(2, Math.round(out.fish * 0.6)); out.fish += add; out.extra.push(`（便当加成）多 ${add} 条小鱼干`); }
-    if (eff === 'souv') { const list = (EC.SOUV[t.to] || []); const s = U.pick(list); if (s) { out.souv.push(s); E().book[s[0]] = (E().book[s[0]] || 0) + 1; } }
-    if (eff === 'xp') { EC.addXp(p, Math.round(t.min * 0.8), true); out.extra.push('（便当加成）经验翻倍'); }
-    const rareCh = eff === 'seed' ? 1 : t.min >= 60 ? 0.6 : 0.35;
-    if (RARE_OF[t.to] && Math.random() < rareCh) { EC.give('r_' + RARE_OF[t.to], 1); out.extra.push(I['r_' + RARE_OF[t.to]].name + '（稀有，种在花房）'); }
-    else if (eff === 'seed') { const sid = findSeed(t.to, p, 0); out.extra.push(I[sid].name); }
-    if (eff === 'luck' && Math.random() < 0.5) { EC.give('egg', 1); out.extra.push('一颗神秘蛋（便当的好运）'); }
-    if (b) out.extra.push(`吃光了便当「${b.name}」`);
-  };
-  // 风景里散步：偶尔低头捡到一颗种子（每分钟看一次）
-  setInterval(() => {
-    try {
-      if (!PP.started || !G.save || !PP.scene || !PP.scene.active || !PP.scene.active()) return;
-      const p = PP.F && PP.F.main(); if (!p || !G.pets.includes(p) || p.held || p.sleeping) return;
-      const d = (L0().seedDay = L0().seedDay || { d: '', n: 0 }), today = new Date().toDateString(); if (d.d !== today) { d.d = today; d.n = 0; }
-      if (d.n >= 4 || Math.random() > 0.05) return;
-      const sc = PP.scene.view(), sid = findSeed(sc, p, 0.3); d.n++;
-      p.think('sparkle', 1.6); p._forceSay = true; p.say(`咦，捡到一颗${I[sid].name}！`, 3); p._forceSay = false;
-      PP.ui.toast(`${p.name}在${sceneName(sc)}散步，捡到一颗${I[sid].name}（在背包里）`, 'gift'); save();
-    } catch (e) {}
-  }, 60000);
+  function potInfo(i){
+    const pt=inPot(i);
+    if(!pt||!PL[pt.id]?.rare)return null;
+    ghTick();
+    const P=PL[pt.id];
+    return {id:pt.id,name:P.name,stage:potStage(pt),g:pt.g,wet:Date.now()<(pt.wet||0),pol:!!pt.pol,tempOk:L0().gh.temp===P.temp,temp:P.temp};
+  }
+  function potSow(i,id){
+    if(!slot(i)||inPot(i)||!RARE_IDS.includes(id)||!EC.give('r_'+id,-1))return false;
+    L0().gh.pots[i]={id,g:0,tl:Date.now(),wet:0,pol:false};
+    seen(id,0);EC.act('plant','r_'+id,EC.main(),'castle');save();return true;
+  }
+  function potWater(i,{auto=false,pet=EC.main()}={}){
+    const pt=inPot(i);
+    if(!pt)return false;
+    ghTick();
+    const now=Date.now();
+    if(pt.g>=1 || pt.wet>now)return false;
+    if(PP.CIV&&!PP.CIV.useWater(.5)){if(!auto)PP.ui.toast('水窖暂时没水，盆土仍会保持一点潮气。');return false;}
+    pt.wet=now+12*3600000;
+    if(!auto)EC.act('water','p_'+pt.id,pet,'castle');
+    save();return true;
+  }
+  function potPollinate(i){
+    const pt=inPot(i);
+    if(!pt)return false;
+    ghTick();
+    if(potStage(pt)!==2||pt.pol)return false;
+    pt.pol='paw';save();return true;
+  }
+  function potHarvest(i){
+    const pt=inPot(i);
+    if(!pt)return false;
+    ghTick();
+    if(potStage(pt)!==3||!pt.pol)return false;
+    const flowers=1+Number(Math.random()<.5),seeds=1+Number(Math.random()<.4);
+    const id='p_'+pt.id,seed='r_'+pt.id;
+    if(!EC.fits(id,flowers)||!EC.fits(seed,seeds))return false;
+    L0().gh.pots[i]=null;
+    EC.give(id,flowers);EC.give(seed,seeds);harvested(pt.id,1);
+    EC.act('harvest',id,EC.main(),'castle');
+    PP.ui.toast('花房收获 '+PL[pt.id].name+' × '+flowers+' · 留种 '+seeds,'gift');save();return true;
+  }
+  function setTemp(t){
+    if(!TEMPS.some(([id])=>id===t))return false;
+    ghTick();L0().gh.temp=t;save();return true;
+  }
+  const ghKey=()=>{const e=L0();return e.gh.temp+'|'+e.gh.pots.map(pt=>pt?pt.id+potStage(pt)+(Date.now()<(pt.wet||0)?'w':''):'-').join(',');};
+  const rareAt=place=>RARE_IDS.find(id=>PL[id].from===place);
+  // 一个人也可以带回当地的种子。采样只给一次，之后可在花房留种或让伙伴带种回来。
+  function takeSeed(place){
+    const id=rareAt(place),sid='r_'+id;
+    if(!id||!G.isle||PP.isle?.dest?.()!==place||!EC.main()||EC.main().d.wild||E().samples?.[id])return false;
+    if(!EC.give(sid))return false;
+    (E().samples ||= {})[id]=true;
+    EC.act('work',sid,EC.main(),place);
+    PP.ui.toast('带回 '+I[sid].name+' · 在城堡花房可以栽培','gift');save();return true;
+  }
 
-  // ---------- 菜谱 ----------
-  // need：{物品: 个数, fish: 小鱼干}；eff：吃了以后；trip：当便当带出门的加成
-  const DISH = {};
-  const dish = (id, o) => { DISH[id] = Object.assign({ id }, o); I['d_' + id] = { kind: 'dish', name: o.name, icon: o.icon, xp: o.xp, hunger: o.hunger, thirst: o.thirst, aff: o.aff, energy: o.energy, desc: o.desc }; };
-  const TRIPN = { fish: '多带回一半小鱼干', souv: '多一件特产', seed: '一定带回当地的稀有种子', xp: '经验翻倍', luck: '一半机会捡到神秘蛋' };
-  dish('carrotsoup', { name: '胡萝卜浓汤', icon: 'bowl', need: { carrot: 2 }, hunger: 50, xp: 70, trip: 'xp', desc: '暖暖的一碗，喝完浑身是劲' });
-  dish('tomatoegg', { name: '番茄炒蛋', icon: 'bowl', need: { tomato: 2, henegg: 1 }, hunger: 55, xp: 80, aff: 1, trip: 'fish', desc: '家常味道' });
-  dish('mash', { name: '土豆泥', icon: 'bowl', need: { potato: 2 }, hunger: 50, xp: 60, trip: 'souv', desc: '绵绵软软，配什么都好吃' });
-  dish('salad', { name: '田园沙拉', icon: 'leaf', need: { cabbage: 1, tomato: 1, radish: 1 }, hunger: 35, thirst: 20, xp: 70, trip: 'seed', desc: '三种菜拌在一起，清清爽爽' });
-  dish('grilledfish', { name: '烤鱼', icon: 'fish', need: { fish: 4 }, hunger: 60, xp: 90, trip: 'fish', desc: '用 4 条小鱼干烤的，香喷喷' });
-  dish('fishsoup', { name: '奶白鱼汤', icon: 'bowl', need: { fish: 3, cabbage: 1 }, hunger: 45, thirst: 30, xp: 85, trip: 'luck', desc: '熬得奶白奶白的' });
-  dish('pancake', { name: '蜂蜜松饼', icon: 'bread', need: { wheat: 2, henegg: 1, honeyjar: 1 }, hunger: 55, xp: 130, aff: 2, trip: 'luck', desc: '一层层叠起来，淋上自己岛上的蜂蜜' });
-  dish('onigiri', { name: '饭团', icon: 'bread', need: { rice: 2, fish: 1 }, hunger: 50, xp: 75, trip: 'souv', desc: '最适合带出门的便当' });
-  dish('pumpkinpie', { name: '南瓜派', icon: 'cake', need: { pumpkin: 1, henegg: 1, wheat: 1 }, hunger: 60, xp: 150, aff: 3, trip: 'xp', desc: '秋天限定的大餐' });
-  dish('berrycake', { name: '草莓蛋糕', icon: 'cake', need: { berry: 3, henegg: 1, wheat: 1 }, hunger: 45, xp: 160, aff: 5, trip: 'luck', desc: '特别的日子做一个' });
-  dish('cornsoup', { name: '玉米浓汤', icon: 'bowl', need: { corn: 2, potato: 1 }, hunger: 55, xp: 90, trip: 'fish', desc: '甜甜的，喝完暖和' });
-  dish('ratatouille', { name: '烤时蔬', icon: 'bowl', need: { eggplant: 1, pepper: 1, onion: 1 }, hunger: 50, xp: 100, trip: 'seed', desc: '茄子、彩椒、洋葱一起烤' });
-  dish('melonslush', { name: '西瓜冰沙', icon: 'drop', need: { melon: 1, honeyjar: 1 }, thirst: 80, xp: 90, aff: 2, trip: 'xp', desc: '夏天一口下去透心凉' });
-  dish('grapejuice', { name: '葡萄汁', icon: 'drop', need: { grape: 2 }, thirst: 70, xp: 70, trip: 'souv', desc: '鲜榨的，紫紫的' });
-  dish('blueberryjam', { name: '蓝莓果酱面包', icon: 'bread', need: { blueberry: 2, wheat: 1 }, hunger: 40, xp: 95, trip: 'seed', desc: '果酱是自己熬的' });
-  dish('lavendertea', { name: '薰衣草奶茶', icon: 'drop', need: { lavender: 1, tea: 1 }, thirst: 60, xp: 60, aff: 3, energy: 30, trip: 'luck', desc: '喝完心情很平静，困的时候提提神' });
-  dish('peasoup', { name: '豌豆汤', icon: 'bowl', need: { pea: 3 }, hunger: 40, xp: 65, trip: 'fish', desc: '绿油油的一碗' });
-  dish('flowerjelly', { name: '花瓣果冻', icon: 'cake', need: { rose: 1, honeyjar: 1 }, hunger: 20, xp: 120, aff: 6, trip: 'luck', desc: '玫瑰花瓣冻在里面，舍不得吃' });
-  dish('seagrapebowl', { name: '海葡萄盖饭', icon: 'bowl', need: { p_seagrape: 1, rice: 1 }, hunger: 60, xp: 180, aff: 3, trip: 'seed', desc: '用花房里种的海葡萄做的稀有料理' });
-  dish('glowstew', { name: '荧光蘑菇炖菜', icon: 'bowl', need: { p_glowshroom: 1, potato: 1, onion: 1 }, hunger: 65, xp: 200, energy: 40, trip: 'luck', desc: '吃完晚上身上会微微发光（？）' });
-  // 吃菜：多一个“体力”效果
-  const baseFeed = EC.feedItem;
-  EC.feedItem = function (p, id) { const it = I[id]; const ok = baseFeed(p, id); if (ok && it && it.energy && p) p.n.energy = Math.min(100, p.n.energy + it.energy); if (ok && it && it.kind === 'dish' && p) { (L0().ate = L0().ate || {})[id] = 1; } return ok; };
-  const have = (k) => (k === 'fish' ? E().fish : E().bag[k] || 0);
-  const canCook = (d) => Object.entries(d.need).every(([k, n]) => have(k) >= n);
-  const needTxt = (d) => Object.entries(d.need).map(([k, n]) => { const nm = k === 'fish' ? '小鱼干' : I[k] ? I[k].name : k, ok = have(k) >= n; return `<span class="${ok ? 'good' : 'warn'}">${esc(nm)} ${have(k)}/${n}</span>`; }).join(' ');
-  function cook(id) {
-    const d = DISH[id]; if (!d || !canCook(d)) { PP.ui.toast('材料不够'); return false; }
-    for (const [k, n] of Object.entries(d.need)) { if (k === 'fish') E().fish -= n; else EC.give(k, -n); }
-    EC.give('d_' + id, 1); const e = L0(); (e.cooked = e.cooked || {})[id] = (e.cooked[id] || 0) + 1;
-    if (PP.quest) PP.quest.on('cook');
-    const p = PP.F && PP.F.main();
-    if (p && G.isle && PP.isle && PP.isle.cookAnim) PP.isle.cookAnim(p, d.name);
-    PP.ui.toast(`做好了「${d.name}」，放进背包了（可以喂它，也可以当便当带出门）`, 'gift'); save(); return true;
+  const DISH={};
+  function dish(id,o){
+    DISH[id]={id,...o};
+    const {name,icon,hunger,thirst,aff,energy,desc}=o;
+    I['d_'+id]={kind:'dish',name,icon,hunger,thirst,aff,energy,desc};
+  }
+  const TRIPN={fish:'多带回 2 条小鱼干',souv:'多带一件纪念物',seed:'多带当地花种或两份菜种',supply:'顺路带两块饼干',luck:'有一半机会找到神秘蛋'};
+  dish('carrotsoup', { name: '胡萝卜浓汤', icon: 'bowl', need: { carrot: 2 }, hunger: 50, trip: 'supply', desc: '暖暖的一碗，喝完浑身是劲' });
+  dish('tomatoegg', { name: '番茄炒蛋', icon: 'bowl', need: { tomato: 2, henegg: 1 }, hunger: 55, aff: 1, trip: 'fish', desc: '家常味道' });
+  dish('mash', { name: '土豆泥', icon: 'bowl', need: { potato: 2 }, hunger: 50, trip: 'souv', desc: '绵绵软软，配什么都好吃' });
+  dish('salad', { name: '田园沙拉', icon: 'leaf', need: { cabbage: 1, tomato: 1, radish: 1 }, hunger: 35, thirst: 20, trip: 'seed', desc: '三种菜拌在一起，清清爽爽' });
+  dish('grilledfish', { name: '烤鱼', icon: 'fish', need: { fish_fresh: 1 }, hunger: 60, trip: 'fish', desc: '整条鲜鱼烤到外皮微焦，分一半装进便当' });
+  dish('fishsoup', { name: '奶白鱼汤', icon: 'bowl', need: { fish_fresh: 1, cabbage: 1 }, hunger: 45, thirst: 30, trip: 'luck', desc: '熬得奶白奶白的' });
+  dish('milkbread', { name: '牧场牛奶面包', icon: 'bread', need: { breadflour: 1, freshmilk: 1 }, hunger: 50, aff: 4, trip: 'supply', desc: '风车磨出的麦粉，揉进牧场的牛奶，烤成松软的小餐包' });
+  dish('fruitcup', { name: '桃梨蜜盏', icon: 'apple', need: { peach: 1, pear: 1, honeyjar: 1 }, hunger: 25, thirst: 40, aff: 5, trip: 'luck', desc: '熟桃、脆梨切成小瓣，浇一圈花蜜' });
+  dish('pancake', { name: '蜂蜜松饼', icon: 'bread', need: { wheat: 2, henegg: 1, honeyjar: 1 }, hunger: 55, aff: 2, trip: 'luck', desc: '一层层叠起来，淋上自己岛上的蜂蜜' });
+  dish('onigiri', { name: '烤鱼饭团', icon: 'bread', need: { rice: 2, fish_fresh: 1 }, hunger: 50, trip: 'souv', desc: '最适合带出门的便当' });
+  dish('pumpkinpie', { name: '南瓜派', icon: 'cake', need: { pumpkin: 1, henegg: 1, wheat: 1 }, hunger: 60, aff: 3, trip: 'supply', desc: '带着秋天甜香的一块南瓜派' });
+  dish('berrycake', { name: '草莓蛋糕', icon: 'cake', need: { berry: 3, henegg: 1, wheat: 1 }, hunger: 45, aff: 5, trip: 'luck', desc: '特别的日子做一个' });
+  dish('cornsoup', { name: '玉米浓汤', icon: 'bowl', need: { corn: 2, potato: 1 }, hunger: 55, trip: 'fish', desc: '甜甜的，喝完暖和' });
+  dish('ratatouille', { name: '烤时蔬', icon: 'bowl', need: { eggplant: 1, pepper: 1, onion: 1 }, hunger: 50, trip: 'seed', desc: '茄子、彩椒、洋葱一起烤' });
+  dish('melonslush', { name: '西瓜冰沙', icon: 'drop', need: { melon: 1, honeyjar: 1 }, thirst: 80, aff: 2, trip: 'supply', desc: '夏天一口下去透心凉' });
+  dish('grapejuice', { name: '葡萄汁', icon: 'drop', need: { grape: 2 }, thirst: 70, trip: 'souv', desc: '鲜榨的，紫紫的' });
+  dish('blueberryjam', { name: '蓝莓果酱面包', icon: 'bread', need: { blueberry: 2, wheat: 1 }, hunger: 40, trip: 'seed', desc: '果酱是自己熬的' });
+  dish('lavendertea', { name: '薰衣草奶茶', icon: 'drop', need: { lavender: 1, tea: 1, freshmilk: 1 }, thirst: 60, aff: 3, energy: 30, trip: 'luck', desc: '喝完心情很平静，困的时候提提神' });
+  dish('peasoup', { name: '豌豆汤', icon: 'bowl', need: { pea: 3 }, hunger: 40, trip: 'fish', desc: '绿油油的一碗' });
+  dish('flowerjelly', { name: '花瓣果冻', icon: 'cake', need: { rose: 1, honeyjar: 1 }, hunger: 20, aff: 6, trip: 'luck', desc: '玫瑰花瓣冻在里面，舍不得吃' });
+  dish('seagrapebowl', { name: '海葡萄盖饭', icon: 'bowl', need: { p_seagrape: 1, rice: 1 }, hunger: 60, aff: 3, trip: 'seed', desc: '用花房里种的海葡萄做的稀有料理' });
+  dish('glowstew', { name: '荧光蘑菇炖菜', icon: 'bowl', need: { p_glowshroom: 1, potato: 1, onion: 1 }, hunger: 65, energy: 40, trip: 'luck', desc: '一碗地底森林的热乎炖菜' });
+
+  function canCook(id){
+    return Object.hasOwn(DISH,id)&&EC.fits('d_'+id)&&Object.entries(DISH[id].need).every(([k,n])=>EC.has(k,n));
+  }
+  function cook(id){
+    if(!canCook(id))return false;
+    const d=DISH[id],out='d_'+id,p=EC.main();
+    if(!EC.make(d.need,out))return false;
+    const cooked=E().cooked ||= {};
+    cooked[id]=(cooked[id]||0)+1;
+    EC.act('cook',out,p,'castle');
+    if(p&&G.isle&&!PP.isle?.dest?.()&&!PP.fpOwns?.(p))PP.isle?.cookAnim?.(p,d.name);
+    PP.ui.toast('做好了「'+d.name+'」 · 可以分享、装进野餐篮或带去远行','gift');
+    save();return true;
   }
 
   // ---------- 工作间：用收成做东西 ----------
   const CRAFT = [
+    { id: 'beanie', need: { combedwool: 2 }, desc: '梳齐两束牧场羊毛，捻成线，给伙伴织一顶暖帽' },
     { id: 'straw', need: { wheat: 4 }, desc: '用麦秆编一顶草帽' },
     { id: 'wreath', need: { tulip: 2, rose: 1 }, desc: '郁金香和玫瑰编的花环' },
     { id: 'hay', need: { wheat: 3, rice: 2 }, desc: '晒干的麦秆和稻草堆成垛' },
     { id: 'lantern', need: { pumpkin: 1 }, desc: '把南瓜掏空刻个笑脸' },
     { id: 'flowers', need: { tulip: 2, lavender: 2 }, desc: '一圈小花坛' },
     { id: 'scarecrow', need: { wheat: 3, corn: 1 }, desc: '稻草人' },
-    { id: 'bench', need: { fish: 6, wheat: 2 }, desc: '木长椅（木料用小鱼干换）' },
+    { id: 'bench', need: { kit_oak: 2, wheat: 2 }, desc: '用两块蜡木板拼座面，麦秆编成坐垫' },
   ];
-  function craft(i) {
-    const c = CRAFT[i], it = I[c.id], e = E(); if (!c || !it) return;
-    if (e.owned[c.id]) { PP.ui.toast('已经有啦'); return; }
-    if (!Object.entries(c.need).every(([k, n]) => have(k) >= n)) { PP.ui.toast('材料不够'); return; }
-    for (const [k, n] of Object.entries(c.need)) { if (k === 'fish') e.fish -= n; else EC.give(k, -n); }
-    e.owned[c.id] = 1; if (it.kind === 'deco') { const k = e.isleDeco.indexOf(null); if (k >= 0) e.isleDeco[k] = c.id; PP.isle && PP.isle.dirty(); }
-    PP.ui.toast(`工作间里做好了「${it.name}」！`, 'gift'); save();
+
+  function craft(i){
+    const c=Number.isInteger(i)&&CRAFT[i],e=E();
+    if(!c||!I[c.id]||e.owned[c.id]||!EC.make(c.need))return false;
+    const it=I[c.id];
+    e.owned[c.id]=1;
+    EC.act('work',c.id,EC.main(),'castle');
+    PP.ui.toast('做好了「'+it.name+'」 · '+(it.kind==='hat'?'可以给伙伴戴上':'可在家居里摆放'),'gift');
+    save();return true;
   }
 
   // ---------- 植物的像素画：24×24，4 个阶段（种子 / 发芽 / 长大开花 / 结果） ----------
@@ -272,66 +318,60 @@
   const TEMPN = { cool: '凉爽', mild: '温和', warm: '暖和' };
   function plantHtml(open) {
     const e = L0(), got = PLANTS.filter((k) => e.pdex[k] && e.pdex[k].st >= 0).length, sel = open.plant && PL[open.plant] ? open.plant : null;
-    let h = `<div class="sec">植物图鉴 ${got}/${PLANTS.length}</div><p class="muted">种下去、长大、收获，每看到一个阶段图鉴就多画一格。菜园里的作物按季节长：当季长得快，反季慢一点。稀有植物只能从探险、风景里带回种子，种在花房。</p>`;
+    let h = `<div class="sec">植物图鉴 · 已观察 ${got} / ${PLANTS.length}</div><p class="muted">点开一株查看生长阶段和产地。当季作物长得快，稀有种子可以从地标带回，也能请远行的伙伴代劳。</p>`;
     if (sel) {
       const P = PL[sel], d = e.pdex[sel] || { st: -1, n: 0 }, uses = Object.values(DISH).filter((x) => x.need[sel] || x.need['p_' + sel]).map((x) => x.name);
       h += `<div class="pdetail"><div class="pstages">${[0, 1, 2, 3].map((st) => `<div class="pst ${d.st >= st ? '' : 'no'}"><canvas data-part="${sel}:${st}:4"></canvas><small>${['种子', '发芽', P.rare || P.shape === 'flower' ? '开花' : '长大', P.rare ? '结种' : '收获'][st]}</small></div>`).join('')}</div>
         <b>${esc(P.name)}</b> ${P.rare ? '<span class="tagr">稀有</span>' : ''}<p>${esc(P.about || '')}</p>
-        <p class="muted">${P.rare ? `来自：${esc(sceneName(P.from))} · 花房温度：${TEMPN[P.temp]} · 约 ${Math.round(P.min / 60 * 10) / 10} 小时（要浇水、要授粉）` : `当季：${P.sea.map((x) => SN[x]).join(' ')} · ${C[sel].min >= 60 ? C[sel].min / 60 + ' 小时' : C[sel].min + ' 分钟'}成熟`}${d.n ? ` · 收获过 ${d.n} 次` : ''}</p>
-        ${uses.length ? `<p class="muted">能做：${esc(uses.join('、'))}</p>` : ''}<button class="small" data-plant="">返回</button></div>`;
+        <p class="muted">${P.rare ? `来自：${esc(sceneName(P.from))} · 花房温度：${TEMPN[P.temp]} · 约 ${Math.round(P.min / 60 * 10) / 10} 小时（湿土和适温能长得更快，开花后可以帮它授粉）` : `当季：${P.sea.map((x) => SN[x]).join(' ')} · ${timeText(C[sel].min)}成熟`}${d.n ? ` · 收获过 ${d.n} 次` : ''}</p>
+        ${uses.length ? `<p class="muted">能做：${esc(uses.join('、'))}</p>` : ''}<div class="row"><button data-plant="">返回</button>${P.rare?'<button data-way="'+P.from+'" data-target="learn">去原产地</button><button data-tab="gh">看花房</button>':'<button data-way="garden" data-target="plant">去种植</button>'}</div></div>`;
     }
-    h += `<div class="pgrid">${PLANTS.map((k) => { const d = e.pdex[k]; const st = d ? d.st : -1; return `<button class="pcell ${st < 0 ? 'no' : ''} ${PL[k].rare ? 'rare' : ''}" data-plant="${k}"><canvas data-part="${k}:${st < 0 ? 3 : st}:2" ${st < 0 ? 'data-sil="1"' : ''}></canvas><small>${st < 0 ? '？？？' : esc(PL[k].name)}</small></button>`; }).join('')}</div>`;
+    h += `<div class="pgrid">${PLANTS.map((k) => { const d = e.pdex[k]; const st = d ? d.st : -1; return `<button class="pcell ${st < 0 ? 'no' : ''} ${PL[k].rare ? 'rare' : ''}" data-plant="${k}"><canvas data-part="${k}:${st < 0 ? 3 : st}:2" ${st < 0 ? 'data-sil="1"' : ''}></canvas><small>${esc(PL[k].name)}</small>${st<0?'':'<em>'+(['播种','发芽','长成','收获'][st])+'</em>'}</button>`; }).join('')}</div>`;
     return h;
   }
   function bindArt(body) {
-    body.querySelectorAll('canvas[data-part]').forEach((cv) => { const [id, st, s] = cv.dataset.part.split(':'); const a = art(id, +st); cv.width = a.width * +s; cv.height = a.height * +s; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; if (cv.dataset.sil) { c.globalAlpha = 0.28; c.filter = 'brightness(0)'; } c.drawImage(a, 0, 0, cv.width, cv.height); });
+    body.querySelectorAll('canvas[data-part]').forEach((cv) => { const [id, st, s] = cv.dataset.part.split(':'); const a = art(id, +st); cv.width = a.width * +s; cv.height = a.height * +s; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; if (cv.dataset.sil) { c.globalAlpha = .74; c.filter = 'saturate(.68)'; } c.drawImage(a, 0, 0, cv.width, cv.height); });
   }
-  function cookHtml(open) {
-    let h = `<div class="sec">厨房 · 菜谱</div><p class="muted">材料够了就能做。做好的菜放进背包：喂它（比生的菜经验多），或者在「探险」里选它当便当，出门有加成。小鱼干也能当材料。</p><div class="recipes">`;
-    for (const d of Object.values(DISH)) {
-      const ok = canCook(d), n = (L0().cooked || {})[d.id] || 0;
-      h += `<div class="rcp ${ok ? '' : 'dim'}"><i data-ico="${d.icon}"></i><div><b>${esc(d.name)}</b>${n ? `<small class="muted"> 做过 ${n} 次</small>` : ''}<small>${esc(d.desc)}</small><small>${needTxt(d)}</small><small class="muted">吃：${[d.hunger ? '饱 +' + d.hunger : '', d.thirst ? '解渴 +' + d.thirst : '', d.energy ? '体力 +' + d.energy : '', '经验 +' + d.xp].filter(Boolean).join(' ')} · 便当：${TRIPN[d.trip]}</small></div><button class="small" data-cook="${d.id}" ${ok ? '' : 'disabled'}>做</button></div>`;
-    }
-    return h + '</div>';
-  }
-  function craftHtml() {
-    const e = E();
-    return `<div class="sec">工作间</div><p class="muted">用菜园和花房的收成做装扮、摆设（做好的摆设会直接摆到岛上空着的位置）。</p><div class="recipes">${CRAFT.map((c, i) => { const it = I[c.id], ok = Object.entries(c.need).every(([k, n]) => have(k) >= n), own = e.owned[c.id]; return `<div class="rcp ${ok && !own ? '' : 'dim'}"><i data-ico="${it.icon}"></i><div><b>${esc(it.name)}</b><small>${esc(c.desc)}</small><small>${Object.entries(c.need).map(([k, n]) => `<span class="${have(k) >= n ? 'good' : 'warn'}">${esc(k === 'fish' ? '小鱼干' : I[k].name)} ${have(k)}/${n}</span>`).join(' ')}</small></div><button class="small" data-craft="${i}" ${ok && !own ? '' : 'disabled'}>${own ? '已有' : '做'}</button></div>`; }).join('')}</div>`;
-  }
-  function ghHtml(open) {
-    const e = L0(); ghTick();
-    let h = `<div class="sec">花房</div><p class="muted">四个大花盆专门种带回来的稀有植物。要：浇水（管 12 小时）、把暖气阀门调到它喜欢的温度、开花以后授粉（蜂箱的蜜蜂会飞进来，也可以让它帮忙），然后结出花和种子。</p>`;
-    h += `<div class="row"><span class="lab">暖气阀门</span>${TEMPS.map(([k, n]) => `<button class="chip ${e.gh.temp === k ? 'on' : ''}" data-ghtemp="${k}">${n}</button>`).join('')}</div><div class="pots">`;
-    e.gh.pots.forEach((pt, i) => {
-      if (!pt) { const seeds = RARE_IDS.filter((k) => EC.has('r_' + k)); h += `<div class="pot"><b>花盆 ${i + 1}</b><small class="muted">空着</small>${seeds.length ? seeds.map((k) => `<button class="small" data-ghsow="${i}:${k}">种${esc(PL[k].name)}（${E().bag['r_' + k]}）</button>`).join('') : '<small class="muted">还没有稀有种子：去探险，或者在风景里散步</small>'}</div>`; return; }
-      const f = potInfo(i), P = PL[f.id];
-      h += `<div class="pot"><canvas data-part="${f.id}:${f.stage}:2"></canvas><b>${esc(P.name)}</b><div class="xpbar"><i style="width:${Math.round(f.g * 100)}%"></i></div><small>${['种子', '发芽了', '开花了', '结种子了！'][f.stage]} · ${f.wet ? '<span class="good">土是湿的</span>' : '<span class="warn">该浇水了</span>'} · ${f.tempOk ? '<span class="good">温度刚好</span>' : `<span class="warn">想要${TEMPN[f.temp]}</span>`}${f.stage === 2 ? (f.pol ? ' · <span class="good">授粉了</span>' : ' · <span class="warn">等授粉</span>') : ''}</small>
-        <div class="row">${f.wet ? '' : `<button class="small" data-ghwater="${i}">浇水</button>`}${f.stage === 2 && !f.pol ? `<button class="small" data-ghpol="${i}">帮它授粉</button>` : ''}${f.stage === 3 ? `<button class="small primary" data-ghharv="${i}">收获</button>` : ''}</div></div>`;
+  function ghHtml(open={}){
+    const e=L0();
+    ghTick();
+    const seeds=RARE_IDS.filter(k=>EC.has('r_'+k));
+    const choice=seeds.includes(open.bloom)?open.bloom:seeds[0];
+    const next=RARE_IDS.find(id=>!e.samples?.[id]&&!seeds.includes(id))||RARE_IDS.find(id=>!e.samples?.[id]);
+    let h=`<div class="ex-summary"><b>城堡花房</b>
+      <button data-tab="plant">植物图鉴 ${RARE_IDS.filter(id=>e.pdex[id]).length} / ${RARE_IDS.length}</button></div>
+      <p class="muted">每盆浇半升水，保湿 12 小时。开花后可以用小刷子授粉，野蜂约 40 分钟后也会来帮忙。</p>
+      <div class="row"><span>室温</span>${TEMPS.map(([k,n])=>`<button aria-pressed="${e.gh.temp===k}" data-ghtemp="${k}">${n}</button>`).join('')}
+      ${choice?`<select aria-label="挑选花种" data-select="bloom">${seeds.map(k=>`<option value="${k}" ${choice===k?'selected':''}>${esc(PL[k].name)} × ${EC.count('r_'+k)} · ${TEMPN[PL[k].temp]}</option>`).join('')}</select>`:''}</div>
+      <div class="pots">`;
+    e.gh.pots.forEach((pt,i)=>{
+      if(!pt){
+        h+=`<div class="pot"><b>花盆 ${i+1}</b>
+          ${choice?`<canvas data-part="${choice}:3:3" data-sil="1"></canvas><button data-ghsow="${i}:${choice}">种${esc(PL[choice].name)}</button>`:
+          '<small>等一粒种子</small>'}</div>`;
+        return;
+      }
+      const f=potInfo(i),P=PL[f.id],ready=f.stage===3;
+      const wait=pt.visitor&&e.econBees!==false?Math.max(1,Math.ceil((pt.visitor-Date.now())/60000)):0;
+      const stage=f.stage===0?'刚种下':f.stage===1?'发芽了':ready?'可以收获':f.pol?'已经授粉':wait?'野蜂约 '+wait+' 分钟后来':'等你授粉';
+      h+=`<div class="pot"><b>${esc(P.name)}</b><canvas data-part="${f.id}:${f.stage}:3"></canvas>
+        <progress value="${f.g}" max="1" aria-label="生长进度"></progress>
+        <small>${stage}</small>
+        ${ready?'':`<small>${f.wet?'土壤湿润':'土壤偏干'} · ${f.tempOk?'温度刚好':'喜欢'+TEMPN[f.temp]}</small>`}
+        <div class="row">${f.wet||ready?'':`<button data-ghwater="${i}">浇水</button>`}
+        ${f.stage===2&&!f.pol?`<button data-ghpol="${i}">帮它授粉</button>`:''}
+        ${ready?`<button class="primary" data-ghharv="${i}">收获</button>`:''}</div></div>`;
     });
-    return h + '</div>';
+    h+='</div>';
+    if(next){
+      const P=PL[next],name=sceneName(P.from);
+      h+=`<article class="ex-sample"><figure><img src="art/routes/${esc(P.from)}.webp" alt="${esc(name)}"></figure>
+        <div><b>${esc(name)} · ${esc(P.name)}</b><p>${esc(P.about)}</p>
+        <button data-way="${esc(P.from)}" data-target="learn">到地标取种</button></div></article>`;
+    }else h+='<p>各地的种子都带回来过了。花房收获时会留种，伙伴远行也能带回种子。</p>';
+    return h;
   }
-  PP.econTabs = [
-    { k: 'plant', n: '植物', html: (open) => plantHtml(open), bind: bindArt },
-    { k: 'cook', n: '厨房', html: (open) => cookHtml(open) },
-    { k: 'craft', n: '工作间', html: () => craftHtml() },
-    { k: 'gh', n: '花房', html: (open) => ghHtml(open), bind: bindArt },
-  ];
-  PP.econClick = (d, open, p) => {
-    if (d.plant != null) { open.plant = d.plant || null; return 'done'; }
-    if (d.cook) { cook(d.cook); return 'done'; }
-    if (d.craft != null) { craft(+d.craft); return 'done'; }
-    if (d.ghtemp) { setTemp(d.ghtemp); PP.isle && PP.isle.dirty(); return 'done'; }
-    if (d.ghsow) { const [i, k] = d.ghsow.split(':'); if (potSow(+i, k)) { PP.ui.toast(`把${PL[k].name}种进了花盆`); PP.isle && PP.isle.dirty(); } return 'done'; }
-    if (d.ghwater) { potWater(+d.ghwater); PP.isle && PP.isle.dirty(); return 'done'; }
-    if (d.ghpol) { if (potPollinate(+d.ghpol)) PP.ui.toast('用毛茸茸的爪子帮它授了粉'); return 'done'; }
-    if (d.ghharv) { potHarvest(+d.ghharv); PP.isle && PP.isle.dirty(); return 'done'; }
-    if (d.bento != null) { open.bento = d.bento || null; return 'done'; }
-    return null;
-  };
-  PP.tripExtra = (open, p) => {
-    const ds = Object.keys(E().bag).filter((k) => I[k] && I[k].kind === 'dish' && E().bag[k] > 0);
-    if (!ds.length) return `<div class="sec">便当</div><p class="muted">背包里还没有做好的菜：去浮岛厨房做一份，带着出门有加成。</p>`;
-    return `<div class="sec">带一份便当</div><div class="row wrap"><button class="chip ${!open.bento ? 'on' : ''}" data-bento="">不带</button>${ds.map((k) => `<button class="chip ${open.bento === k ? 'on' : ''}" data-bento="${k}">${esc(I[k].name)}（${E().bag[k]}）<small>${TRIPN[DISH[k.slice(2)].trip]}</small></button>`).join('')}</div>`;
-  };
-  PP.LIFE = { PL, PLANTS, CROPS_IDS, RARE_IDS, DISH, CRAFT, art, artCanvas, cook, craft, potInfo, potSow, potWater, potPollinate, potHarvest, setTemp, ghKey, ghTick, seen, harvested, season, findSeed, TEMPN };
+  PP.LIFE={PL,PLANTS,CROPS_IDS,RARE_IDS,DISH,TRIPN,CRAFT,art,artCanvas,cook,canCook,craft,
+    potInfo,potSow,potWater,potPollinate,potHarvest,setTemp,ghKey,ghTick,seen,harvested,season,rareAt,takeSeed,TEMPN,
+    plantHtml,ghHtml,bindArt};
 })();

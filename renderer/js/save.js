@@ -1,7 +1,7 @@
 // 存档 + 离线推演（关掉电脑，它们的生活也在继续）
 (function () {
   const PP = (window.PP = window.PP || {});
-  const U = PP.U, G = PP.G;
+  const G = PP.G;
   const KEY = 'pixelpets.save.v1';
   const api = window.petAPI;
 
@@ -39,8 +39,10 @@
       return !!data;
     },
     write() {
-      const s = G.save;
-      s.savedAt = Date.now();
+      clearTimeout(timer);timer=null;
+      const s=G.save;
+      if(!s)return;
+      s.savedAt=Date.now();
       s.pets = G.all.map((p) => { p.d.x = Math.round(p.x); p.d.lane = p.lane; return p.d; });
       s.items = G.items.filter((i) => !i.dead && ['food', 'water', 'bed', 'litter', 'poop', 'ball', 'gift', 'cup', 'egg'].includes(i.type))
         .map((i) => ({ type: i.type, x: Math.round(i.x), level: i.level, data: i.data, scene: i.scene }));
@@ -51,61 +53,51 @@
       try { api ? api.save(json) : localStorage.setItem(KEY, json); } catch (e) { console.warn('save failed', e); }
     },
     soon() { clearTimeout(timer); timer = setTimeout(save.write, 800); },
-    reset() { try { api ? api.save('') : localStorage.removeItem(KEY); } catch (e) { } location.reload(); },
+    reset() { clearTimeout(timer); timer=null; try { api ? api.save('') : localStorage.removeItem(KEY); } catch (e) { } location.reload(); },
 
-    // 离线推演：按 10 分钟一步模拟，结果写进日记
-    catchUp() {
-      const s = G.save;
-      const away = Date.now() - (s.savedAt || Date.now());
-      const list = G.all.filter((p) => !p.d.wild);
-      if (away < 5 * 60000 || !list.length) return 0;
-      const nature = true; // 大家都自己找吃的（不用你添碗）
-      const steps = Math.min(Math.floor(away / 600000), 6 * 24 * 3); // 最多推演 3 天
-      const food = PP.findItem('food'), water = PP.findItem('water');
-      const summary = {};
-      for (const p of list) summary[p.d.id] = { ate: 0, slept: 0, starved: 0, poop: 0 };
-      for (let i = 0; i < steps; i++) {
-        const t = new Date((s.savedAt || Date.now()) + i * 600000);
-        const h = t.getHours();
-        for (const p of list) {
-          const n = p.n, m = 10 * (s.settings.pace || 1);
-          const sleepy = p.sp.chrono[h];
-          const sleeping = sleepy > 0.5 || n.energy < 30;
-          n.hunger -= m * 0.8; n.thirst -= m * 1.0; n.bladder -= m * 0.6;
-          n.energy += sleeping ? m * 2.4 : -m * 0.4;
-          n.fun -= m * 0.5; n.social -= m * 0.4; n.battery += m * 1.2;
-          if (sleeping) summary[p.d.id].slept++;
-          if (n.hunger < 50) {
-            if (nature) { n.hunger += 45; summary[p.d.id].ate++; }
-            else if (food && food.level > 0.05) { food.level = Math.max(0, food.level - 0.15); n.hunger += 48; summary[p.d.id].ate++; }
-            else if (p.d.stash > 0) { p.d.stash--; n.hunger += 35; }
-            else summary[p.d.id].starved++;
+    // 一段离开时间只推演一次。背包是玩家留给料理、出行和手作的物资，
+    // 自己觅食、喝水、和同伴玩都只改变需求。水窖和柴火另由生态时钟统一结算。
+    catchUp(){
+      const s=G.save,now=Date.now();
+      const last=Number.isFinite(s.savedAt)?s.savedAt:now;
+      const through=Math.max(last,Number.isFinite(s.restedThrough)?s.restedThrough:0);
+      const away=Math.max(0,now-through);
+      const pets=G.all.filter(p=>p.d && !p.d.wild && !p.d.trip);
+      if(away>=5*60000 && pets.length){
+        s.restedThrough=now;
+        // 久别重逢只推演最近一天的作息，避开无意义的多年逐时计算。
+        const since=Math.max(through,now-86400000);
+        const pace=Math.min(4,Math.max(.25,Number(s.settings.pace)||1));
+        for(const p of pets){
+          const n=p.n;
+          let naps=0,ate=0,drink=0;
+          for(let t=since;t<now;t+=600000){
+            const h=new Date(t).getHours(),m=Math.min(now-t,600000)/60000*pace;
+            const sleeping=(p.sp?.chrono?.[h]||0)>.5 || n.energy<40;
+            if(sleeping)naps++;
+            n.energy+=m*(sleeping?2.6:-.45);
+            n.hunger-=m*.9*(.8+(p.tr?.greedy??.5)*.5);
+            n.thirst-=m*1.2;
+            n.bladder-=m*.7;
+            n.battery+=m;
+            if(n.bladder<30)n.bladder=100;
+            const care=PP.CIV.selfCare(p);
+            if(care.food)ate++;
+            if(care.water)drink++;
+            // 自己玩、休息和串门，情绪回到日常水平，不扣亲密度。
+            n.fun+= (65-n.fun)*Math.min(1,m/180);
+            n.social+=(62-n.social)*Math.min(1,m/180);
+            for(const k in n)if(Number.isFinite(n[k]))n[k]=Math.max(0,Math.min(n[k],100));
           }
-          if (n.thirst < 50 && nature) n.thirst = 100;
-          else if (n.thirst < 50 && water && water.level > 0.05) { water.level = Math.max(0, water.level - 0.1); n.thirst = 100; }
-          if (n.bladder < 30) {
-            n.bladder = 100;
-            if (nature) continue;
-            const box = PP.findItem('litter');
-            if (box && (box.data.dirty || 0) < 4 && Math.random() < 0.7) box.data.dirty = (box.data.dirty || 0) + 1;
-            else if (G.items.filter((it) => it.type === 'poop').length < 4) { PP.addItem({ type: 'poop', x: U.rand(40, G.W - 40) }); summary[p.d.id].poop++; }
+          if(away>=5400000){
+            const bits=[naps&&'打过盹', ate&&'自己找了吃的', drink&&'喝了水'].filter(Boolean);
+            PP.diary?.add(p,(bits.length?'我'+bits.join('，')+'。':'')+'回来啦，一起玩吧。','away');
           }
-          // 不会因为你不在而“死掉”，但会想你
-          n.fun = Math.max(n.fun, 15); n.social = Math.max(n.social, 10); n.hunger = Math.max(n.hunger, 5); n.thirst = Math.max(n.thirst, 5);
-          for (const k in n) n[k] = U.clamp(n[k], 0, 100);
         }
+        save.soon();
       }
-      const owner = s.settings.ownerName || '主人';
-      for (const p of list) {
-        const su = summary[p.d.id];
-        const bits = [];
-        if (su.slept > steps * 0.5) bits.push('睡了很久');
-        if (su.ate) bits.push(nature ? `自己出门觅食了${su.ate}次` : `自己吃了${su.ate}顿饭`);
-        if (su.starved > 6) bits.push('后来碗空了，饿着肚子等你');
-        if (su.poop) bits.push('在地上留了点“礼物”');
-        PP.diary.add(p, `${owner}不在的${U.fmtDur(away)}里，我${bits.length ? bits.join('，') : '一直在等你'}。`, 'away');
-        if (away > 6 * 3600e3) p.d.affection = Math.max(0, p.d.affection - Math.min(5, away / 86400e3 * 2));
-      }
+      // d.trip 在重逢前仍是旅途中的伙伴。不能先套用家中作息，再结算旅途。
+      PP.econ?.settle?.();
       return away;
     },
   });

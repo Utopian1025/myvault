@@ -135,12 +135,12 @@
       fun: [{ scene: 'sea', spot: 'sandflat', kind: 'dig', label: '在沙里挖洞', w: 1.1 }, { scene: 'sea', spot: 'clam', kind: 'watch', label: '在大砗磲边捡亮晶晶的东西', w: 0.9 }, { scene: 'beach', spot: 'sand', kind: 'patrol', label: '在沙滩上横着散步', w: 0.8, season: ['summer', 'autumn'] }, { scene: 'sea', spot: 'coral', kind: 'sniff', label: '在珊瑚缝里钻来钻去', w: 0.7 }],
     },
     octopus: {
-      home: 'sea', sea: true, about: '住在沉船肚子里的一个陶罐里。夜里出门：在珊瑚和石头缝里伸触手摸小虾，顺便把好看的贝壳带回家摆在门口。很聪明也很怕生，高兴了会变成粉红色，受惊会喷一团墨溜走。白天窝在罐子里睡觉。',
+      home: 'sea', sea: true, about: '住在礁石边的一只陶罐里。夜里出门，在珊瑚和石头缝里伸触手摸小虾，顺便把好看的贝壳带回家摆在门口。很聪明也很怕生，高兴了会变成粉红色，受惊会喷一团墨溜走。白天窝在罐子里睡觉。',
       likes: '收集贝壳 · 小虾 · 钻罐子 · 变颜色', hates: '亮光 · 被盯着看', diet: '小虾、小螃蟹（嘘，别告诉螃蟹）',
       avoid: {}, cold: -99, heat: 99, underwater: 1,
       foods: [{ scene: 'sea', spot: 'coral', kind: 'forage', label: '把触手伸进珊瑚缝里摸小虾', w: 1.5 }, { scene: 'sea', spot: 'sandflat', kind: 'hunt', label: '在沙地上悄悄埋伏', w: 0.8 }],
       water: [{ scene: 'sea', spot: 'coral' }],
-      fun: [{ scene: 'sea', spot: 'clam', kind: 'watch', label: '在大砗磲边挑贝壳', w: 1.2 }, { scene: 'sea', spot: 'kelp', kind: 'zoom', label: '在海带林里喷水冲刺', w: 0.9 }, { scene: 'sea', spot: 'octopus_home', kind: 'groom', label: '在沉船门口整理收藏', w: 0.8 }],
+      fun: [{ scene: 'sea', spot: 'clam', kind: 'watch', label: '在大砗磲边挑贝壳', w: 1.2 }, { scene: 'sea', spot: 'kelp', kind: 'zoom', label: '在海带林里喷水冲刺', w: 0.9 }, { scene: 'sea', spot: 'octopus_home', kind: 'groom', label: '在陶罐门口整理贝壳', w: 0.8 }],
     },
   });
   // ---- 新伙伴们 ----
@@ -234,9 +234,9 @@
     gardeneel: { home: 'sea', sea: true, open: 1, range: ['sea'], about: '一大群住在海底沙地的小洞里，从不离开家。整天把身子从洞里探出来，随着水流摇摆，吃漂过来的浮游生物；一有动静就缩回去。', likes: '水流 · 一大群 · 安静', hates: '被盯着看', diet: '浮游生物',
       avoid: {}, cold: -99, heat: 99, foods: [F('sea', 'gardeneel_home', 'forage', '探出身子吃漂过来的浮游生物', 2)], water: [W('sea', 'gardeneel_home')],
       fun: [F('sea', 'gardeneel_home', 'watch', '随着水流摇摆', 1.6)] },
-    shark: { home: 'sea', sea: true, open: 1, about: '在礁石洞边睡觉（其实是慢慢游着睡）。傍晚出来巡游，绕着沉船和珊瑚转圈，是个爱巡游的老实人。', likes: '巡游 · 黄昏 · 沉船', hates: '被说凶', diet: '小鱼',
+    shark: { home: 'sea', sea: true, open: 1, about: '在礁石洞边睡觉（其实是慢慢游着睡）。傍晚出来巡游，沿着珊瑚外缘兜圈，是个爱巡游的老实人。', likes: '巡游 · 黄昏 · 礁石洞', hates: '被说凶', diet: '小鱼',
       avoid: {}, cold: -99, heat: 99, foods: [F('sea', 'coral', 'hunt', '在珊瑚边找小鱼', 1.2), F('sea', 'kelp', 'hunt', '在海带林里巡游找吃的', 1)], water: [W('sea', 'coral')],
-      fun: [F('sea', 'octopus_home', 'patrol', '绕着沉船转圈', 1.2), F('sea', 'sandflat', 'patrol', '在沙地上空巡游', 1)] },
+      fun: [F('sea', 'octopus_home', 'patrol', '绕着柳珊瑚转圈', 1.2), F('sea', 'sandflat', 'patrol', '在沙地上空巡游', 1)] },
   });
   // 一年四季各自的事（叠加到上面的日常里）
   const SEASONAL = {
@@ -630,7 +630,7 @@
     const bad = weatherBad(p, e);
     const hib = hibernating(p, e);
     if ((bad && !(h.rainLover && wet(e) && e.weather.kind !== 'storm')) || hib) {
-      p.say(U.pick(hib ? ['好冷…要去冬眠了', '困…（打哈欠）'] : bad === '太热了' ? ['好热…回家凉快凉快', '受不了了'] : ['下雨啦，回家！', '要淋湿了！', '快跑快跑']), 2);
+      if((G.save?.flags?.journalWelcome||PP.mine().length)&&!PP.firstWalk?.active())p.say(U.pick(hib ? ['好冷…要去冬眠了', '困…（打哈欠）'] : bad === '太热了' ? ['好热…回家凉快凉快', '受不了了'] : ['下雨啦，回家！', '要淋湿了！', '快跑快跑']), 2);
       p.run('eco', A.eco, { home: true, scene: h.home, spot: p.d.species + '_home', why: hib ? 'hibernate' : 'shelter', label: hib ? '在冬眠' : `${bad}，躲在家里`, dur: U.rand(60, 120), run: true });
     }
   }

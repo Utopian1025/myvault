@@ -1,0 +1,48 @@
+/* 与纸地图、生活手记共用的深松针与黄铜色。外层 HUD 缩小，书页字号按实际屏幕像素。 */
+body.fpon .cutbar.fphud .fpmenu{
+  --spruce:#173e38;--pine:#296057;--line:#dfd6be;--gold:#b17a38;--paper:#fffbef;
+  display:flex;flex-direction:column;position:absolute;left:auto;right:0;top:calc(100% + 7px);transform:scale(var(--roam-inverse,1));transform-origin:right top;
+  width:var(--roam-width,378px);max-height:var(--roam-height,72vh);overflow:hidden;
+  padding:0;gap:0;background:var(--paper);border:1px solid #d8c9a5;border-radius:17px;
+  box-shadow:0 14px 46px #0e231d4d,0 2px 4px #251d1629;
+  font:13px/1.46 'Segoe UI','Microsoft YaHei',sans-serif;font-weight:500;color:var(--spruce);
+  text-align:left;white-space:normal;text-shadow:none;letter-spacing:normal;user-select:none;pointer-events:auto;
+}
+.fpmenu *,.cutbar.fphud .fpmenu{box-sizing:border-box}
+.fpmenu :is(header,nav,.roam-companion,.roam-line,.roam-line>div,.roam-keys div,.roam-actions){display:flex;align-items:center}
+.fpmenu header{padding:13px 15px 12px 18px;gap:12px;flex:none;color:#fad898;background:radial-gradient(ellipse 54% 290% at 78% 86%,#49807459 45%,transparent 46%),linear-gradient(128deg,#183c37,#275d55);border-bottom:2px solid #d3ad70}
+.fpmenu header h3{margin:0 auto 0 0;color:#fff8e7;letter-spacing:.075em;font:700 17px/1.3 'Microsoft YaHei',sans-serif}
+body.fpon .cutbar.fphud .fpmenu button{box-sizing:border-box;cursor:pointer;padding:4px 11px;min-width:32px;width:auto;height:32px;border:1px solid #d8cbb0;background:#faf4e3;color:#365850;font:600 12px/1.35 'Segoe UI','Microsoft YaHei',sans-serif;border-radius:9px;box-shadow:none;text-shadow:none;letter-spacing:0}
+body.fpon .cutbar.fphud .fpmenu button:hover:not(:disabled){background:#eee2c4;border-color:#aa995f;transform:none}
+body.fpon .cutbar.fphud .fpmenu button:focus-visible{outline:2px solid #d09941;outline-offset:2px}
+body.fpon .cutbar.fphud .fpmenu button:disabled{opacity:.39;cursor:default}
+body.fpon .cutbar.fphud .fpmenu .roam-body :is(button[aria-pressed=true],button[data-a=leave]){background:var(--pine);border-color:var(--pine);color:#fffbef}
+body.fpon .cutbar.fphud .fpmenu .roam-body :is(button[aria-pressed=true],button[data-a=leave]):hover{background:var(--spruce);border-color:var(--spruce)}
+body.fpon .cutbar.fphud .fpmenu header button{border-color:#d2c99c66;color:#fff6de;background:#153c395c;font-size:21px;line-height:1;padding:0;border-radius:50%}
+body.fpon .cutbar.fphud .fpmenu header button:hover:not(:disabled){color:var(--spruce)}
+.fpmenu nav{padding:0 10px;background:#f4eedb;gap:2px;border-bottom:1px solid var(--line);flex:none}
+body.fpon .cutbar.fphud .fpmenu nav button[data-a]{flex:1;position:relative;border:0;border-radius:0;font-size:13px;height:42px;background:none;color:#696b58}
+body.fpon .cutbar.fphud .fpmenu nav button[aria-pressed=true],body.fpon .cutbar.fphud .fpmenu nav button[aria-pressed=true]:hover{background:#fffaf0;color:var(--spruce);font-weight:700}
+body.fpon .cutbar.fphud>button[data-a=map] small{color:#fff;text-shadow:0 1px 3px #0d2422,0 0 1px #071e19}
+.fpmenu nav button[aria-pressed=true]:after{content:'';height:3px;background:#b47e39;position:absolute;bottom:0;left:15%;right:15%;border-radius:2px}
+.fpmenu .roam-body{margin:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cbb894 transparent;padding:5px 17px 12px;min-height:0}
+.fpmenu .roam-companion{gap:12px;padding:10px 0 12px}
+.fpmenu .roam-companion canvas{width:52px;height:52px;flex:none;image-rendering:pixelated;border-radius:50%;border:2px solid #e3cf9e;background:linear-gradient(#deebdb,#f4ebcc);box-shadow:inset 0 0 0 2px #fff9e0}
+.fpmenu .roam-companion div{min-width:0;flex:1}
+.fpmenu .roam-companion b{display:block;margin-top:1px;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.fpmenu .roam-companion small,.fpmenu .roam-line small{font-size:12px;color:#786f56;text-align:left;font-weight:400}
+.fpmenu .roam-line{flex-wrap:wrap;justify-content:space-between;column-gap:6px;row-gap:5px;min-width:0;padding:9px 0}
+.fpmenu .roam-line:not(:first-child),.fpmenu .roam-actions{border-top:1px solid var(--line)}
+.fpmenu .roam-line>div{gap:5px;flex-wrap:wrap}
+.fpmenu .roam-line small{flex-basis:100%}
+.fpmenu .roam-line>span{font-size:13px;font-weight:650;min-width:55px}
+.fpmenu .roam-line strong{min-width:47px;text-align:center;font-variant-numeric:tabular-nums}
+body.fpon .cutbar.fphud .fpmenu .roam-line button[aria-label]:has(+strong),body.fpon .cutbar.fphud .fpmenu .roam-line strong+button{padding:0;font-size:17px}
+.fpmenu .roam-line button[aria-label] i{display:inline-block;background:#b9ae98;width:7px;height:7px;vertical-align:1px;border-radius:50%;margin-right:6px}
+.fpmenu .roam-line button[aria-pressed=true] i{background:#f7d899}
+.fpmenu .roam-actions{gap:10px;padding:13px 0 1px}
+body.fpon .cutbar.fphud .fpmenu .roam-actions button{flex:1;height:36px;font-size:13px}
+.fpmenu .roam-keys h4{font-size:12px;color:#8c5f2e;font-weight:700;margin:14px 0 3px;letter-spacing:.06em}
+.fpmenu .roam-keys div{gap:13px;border-bottom:1px solid #e9e0caaa;padding:5px 0}
+.fpmenu .roam-keys kbd{width:76px;text-align:center;font:600 12px/1.4 'Segoe UI',sans-serif;color:#406355;background:#f1ecdb;border:1px solid #e1d6ba;flex:none;border-radius:6px;padding:2px}
+@media (max-height:490px){.fpmenu header{padding-top:6px;padding-bottom:6px}body.fpon .cutbar.fphud .fpmenu nav button[data-a]{height:33px}}

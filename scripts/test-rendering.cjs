@@ -15,6 +15,15 @@ async function runRenderingRegression(page) {
     check(p[0]>p[2]*1.2 && p[3]>240,'贴墙门窗被后面的墙盖住：'+p);
     result.push({test:'近景贴墙面片保留真实深度顺序',pixel:p});
     g.release(a);g.release(b);
+    const ids=[171,180,200,255,PP.FURN.PICK0,PP.FURN.PICK0+79,400,500,551];
+    check(new Set(ids).size===ids.length,'拾取编号重复');
+    for(const id of ids){
+      const mesh=new g.Mesh(); mesh.pk(id);
+      mesh.quad([5,-3,0],[5,3,0],[5,3,8],[5,-3,8],'#ede0cb',M.plank);
+      const gpu=g.upload(mesh),read=g.draw([gpu],{...opts,pickAt:[128,128]});
+      g.release(gpu);check(read===id,'点击编号失真 '+id+' → '+read);
+    }
+    result.push({test:'固定物、家具和野外物件双通道拾取',ids});
     const water=new g.Mesh();water.quad([1,-8,0],[20,-8,0],[20,8,0],[1,8,0],'#678f99',M.lake);
     const c=g.upload(water),wp=pixel(g.draw([c],{...opts,lake:[5,0,30,0],fp:{...opts.fp,pitch:-0.3}}));
     check(wp[3]>30 && wp[3]<250,'水面透明度没有正确累积：'+wp);

@@ -4,6 +4,152 @@
   const PP = (window.PP = window.PP || {});
   const U = PP.U, G = PP.G, A = PP.ACTIONS;
 
+  // 一次只保留屏幕上这一枚键帽。外部键盘只有匿名节拍，不猜键位。
+  // 五列七行，最低位在右。不同系统、缩放和中文字体下，字母都落在相同的整格上。
+  const glyphs = [
+    [14,17,17,31,17,17,17], [30,17,17,30,17,17,30], [14,17,16,16,16,17,14], // ABC
+    [30,17,17,17,17,17,30], [31,16,16,30,16,16,31], [31,16,16,30,16,16,16],
+    [14,17,16,23,17,17,14], [17,17,17,31,17,17,17], [14,4,4,4,4,4,14],
+    [7,2,2,2,2,18,12], [17,18,20,24,20,18,17], [16,16,16,16,16,16,31],
+    [17,27,21,21,17,17,17], [17,17,25,21,19,17,17], [14,17,17,17,17,17,14],
+    [30,17,17,30,16,16,16], [14,17,17,17,21,18,13], [30,17,17,30,20,18,17],
+    [15,16,16,14,1,1,30], [31,4,4,4,4,4,4], [17,17,17,17,17,17,14],
+    [17,17,17,17,17,10,4], [17,17,17,21,21,21,10], [17,17,10,4,10,17,17],
+    [17,17,10,4,4,4,4], [31,1,2,4,8,16,31],
+  ];
+  const paw = [10,10,17,4,14,31,27];
+  const glyph = letter => /^[A-Z]$/.test(letter) ? glyphs[letter.charCodeAt(0)-65] : paw;
+  const capTime = 480;
+  let cap = null, expiry;
+  function clearCap() { cap = null; clearTimeout(expiry); }
+  window.addEventListener('blur', clearCap);
+  document.addEventListener('visibilitychange', clearCap);
+  document.addEventListener('focusin', clearCap);
+  function tap(p, now, letter) {
+    const prev = p.lastBeat;
+    p.keyBeat(now);
+    if (G.isle) return;
+    if (prev === p.lastBeat) {
+      // 过快的连打合成同一拍，留最后一个字形，抛物线不重播。
+      if (cap?.pet === p && letter) cap.glyph = glyph(letter);
+      return;
+    }
+    const born = performance.now(), side = p.leftBeat ? -1 : 1;
+    const fast = cap?.pet === p && born - cap.born < 180;
+    // 快速连打时留在同一侧，只让键面轻轻下沉，避免在脸的两边闪烁。
+    const dir = fast ? cap.dir : side;
+    clearCap();
+    cap = { pet:p, glyph:glyph(letter), born, fast, dir, side, mode:F.S().mode, bar:!!G.bar };
+    expiry = setTimeout(clearCap, capTime);
+  }
+  // 每帧在实际可见的伙伴周围留空。名字、便签、计时器和气泡只占用尚未被画过的位置。
+  const occupied=[];
+  function prepareLabels() {
+    occupied.length=0;
+    if (G.isle) return;
+    for (const p of G.pets) {
+      if (p.inDoor||p.inDen||p.outing||p.isleHide) continue;
+      const scale=G.S*(p.scaleMul||1), extent=p._stamp?.extent;
+      const l=Math.max(16,extent?.left||0), r=Math.max(16,extent?.right||0);
+      const bottom=Math.max(3,(extent?.foot||0)*scale);
+      occupied.push([p.x-l*scale,p.y-(p.bodyH?.()??38*G.S),p.x+r*scale,p.y+bottom]);
+    }
+    if (PP.ringPet) {
+      for (const btn of document.querySelectorAll('.petring.mbar, .petring:not(.mbar) button')) {
+        const {left,top,right,bottom}=btn.getBoundingClientRect();
+        occupied.push([left-2,top-2,right+4,bottom+4]);
+      }
+    }
+  }
+  function collision(x,y,w,h) {
+    return occupied.find(a=>a[0]<x+w && a[2]>x && a[1]<y+h && a[3]>y);
+  }
+  function above(y,x,w,h) {
+    let hit;
+    while (y>=2 && (hit=collision(x,y,w,h))) y=Math.floor(hit[1]-h-4);
+    return y;
+  }
+  function labelPosition(p,cx,w,h,below=false,pin=0) {
+    const bottom=G.H-(G.bar?.h||0)-3;
+    if (w>G.W-10 || h+pin>bottom-3) return null;
+    const left=Math.round(U.clamp(cx-w/2,4,G.W-w-6));
+    const feet=Math.round(p.y+Math.max(6,(p._stamp?.extent?.foot||0)*G.S*(p.scaleMul||1)+4));
+    const top=Math.min(bottom-h,Math.round(p.y-p.bodyH()-h-4));
+    const place=(x,y)=>{
+      if(y-pin<3 || y+h>bottom || collision(x-1,y-pin,w+4,h+pin)) return null;
+      occupied.push([x-1,y-pin,x+w+3,y+h]);
+      return [x+w/2,y];
+    };
+    const overhead=x=>place(x,above(top-pin,x-1,w+4,h+pin)+pin);
+    const first=below?place(left,feet)||overhead(left):overhead(left)||place(left,feet);
+    if(first) return first;
+    // 矮窗或一排伙伴都在说话时，从最近的空隙开始找。宁可暂时收起挤不下的牌子，也不盖住脸。
+    const sides=new Set([4,G.W-w-6]);
+    for(const [x0,,x1] of occupied) {
+      sides.add(Math.floor(x0-w-6)); sides.add(Math.ceil(x1+4));
+    }
+    const y=Math.round(U.clamp(p.y-p.bodyH()*.65-h/2,3+pin,bottom-h));
+    for(const x of [...sides].sort((a,b)=>Math.abs(a-left)-Math.abs(b-left))) {
+      if(x<4 || x+w>G.W-6) continue;
+      const open=place(x,y)||overhead(x)||place(x,feet)||place(x,above(bottom-h-pin,x-1,w+4,h+pin)+pin);
+      if(open) return open;
+    }
+    return null;
+  }
+  function capPosition(p,S,w,h,t) {
+    const free = G.bar?.free?.find(([a,b]) => p.x >= a && p.x <= b);
+    const [lo,hi] = free || (G.bar ? PP.barZone() : [0,G.W]);
+    const ceiling = G.bar ? G.H-G.bar.h : 0;
+    const lift = cap.fast ? 8 - Math.max(0,1-6*t) : 9*(1-Math.max(0,1-t*2.6)**2) - Math.max(0,4*t-1.6);
+    const y = Math.max(ceiling+1,Math.round(p.y - (1+lift)*S - h));
+    if (y+h>G.H || hi-lo<w+4) return;
+    const extent = p._stamp?.extent;
+    const dist = (Math.max(16,extent?.left||0,extent?.right||0) + (cap.fast ? 4 : 1+4*(1-(1-t)**3)))*S;
+    for (const dir of [cap.dir,-cap.dir]) {
+      const x = Math.round(U.clamp(p.x+dir*dist-(dir<0?w:0),lo+2,hi-w-2));
+      if (x<lo || x+w>hi || (dir<0 ? p.x-x-w : x-p.x) < 16*S) continue;
+      if (collision(x,y,w,h)) continue;
+      cap.dir=dir;
+      return [x,y];
+    }
+    // 两侧都有伙伴时举到头顶。窄任务栏放不下时只保留落键，不能挡系统图标。
+    const x=Math.round(U.clamp(p.x-w/2,lo+2,hi-w-2));
+    const top=above(Math.round(p.y-40*S-h),x,w,h);
+    if (top>=ceiling+1 && hi-lo>=w+4) return [x,top];
+  }
+  function renderKey(ctx,p,S) {
+    if (!cap) return;
+    const t = (performance.now()-cap.born)/capTime;
+    if (!p || cap.pet !== p || p.anim !== 'type' || p.held || p.inDoor || p.outing || p.inDen ||
+        p.isleHide || G.isle || cap.mode !== F.S().mode || cap.bar !== !!G.bar || t>=1) {
+      clearCap(); return;
+    }
+    S *= p.scaleMul || 1;
+    const k = U.clamp(Math.round(.9*S),1,4), pad = k===1 ? 1 : 0;
+    const w = k*11+2*pad, h = k*13+2*pad;
+    const pos = capPosition(p,S,w,h,t);
+    if (!pos) return;
+    const [x,y] = pos, left = cap.side<0;
+    occupied.push([x,y,x+w,y+h]);
+    const ink='#39293e', glaze=left?'#ffe3bc':'#cff6e2';
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1,(1-t)*3.4);
+    ctx.translate(x,y);
+    const fill = (col,x,y,w,h) => { ctx.fillStyle=col; ctx.fillRect(x,y,w,h); };
+    // 键帽的下沿保留对应实体键的颜色，侧边留一格反光。
+    fill(ink,k,0,w-2*k,h); fill(ink,0,k,w,h-2*k);
+    fill(left?'#f88f55':'#42c4b3',k,k,w-2*k,h-2*k);
+    fill(glaze,k,k,w-2*k,h-4*k);
+    fill('#fff9e8',2*k,k,w-4*k,k);
+    fill('#fff9e8',k,2*k,k,h-6*k);
+    fill('#fff9e8',2*k,h-3*k,2*k,k);
+    ctx.fillStyle=ink;
+    for (let j=0;j<7;j++) for (let i=0;i<5;i++) {
+      if (cap.glyph[j] & (16 >> i)) ctx.fillRect((3+i)*k+pad,(2+j)*k+pad,k,k);
+    }
+    ctx.restore();
+  }
+
   const F = (PP.F = {
     keys: [], heat: 0, heatSaid: false,
     roll: { len: 0, last: 0 },
@@ -30,31 +176,51 @@
       return F.keys.filter((t) => now - t < 40000).length >= 12 || (G.user.typing && now - G.user.typingSince > 3000);
     },
     // ---------- 输入 ----------
-    onKey() {
+    labelBeat(letter) {
+      // 同一次按键，匿名节拍先到时仅补字形，不重复计数。
+      if (cap?.glyph === paw && cap.pet === F.main() && performance.now()-cap.born < 40) cap.glyph = glyph(letter);
+      else F.onKey(letter,true); // 例如风景模式下，第一下匿名节拍尚未达到陪打阈值。
+    },
+    endTyping(p) { if (cap?.pet === p) clearCap(); },
+    onKey(letter = '', counted = false) {
       const now = Date.now();
-      F.keys.push(now);
-      if (F.keys.length > 80) F.keys.shift();
+      if (!counted) {
+        F.keys.push(now);
+        if (F.keys.length > 80) F.keys.shift();
+      }
       const s = F.S();
       // 全屏场景时开始打字：说明你要干活了，场景自动收起来
       if (s.mode === 'full' && s.autoQuiet !== false && F.keys.filter((t) => now - t < 4000).length >= 8) {
         PP.setMode('band', true); PP.ui.toast('开始打字了，全屏场景自动收起（Esc 也能退出）');
       }
-      if (F.working() && !s.quiet) return; // 工作中：不搬键盘过来陪打字（工作模式例外：只剩这种跟着你动的动画）
-      // 开始打字：猫过来拍键盘陪你
       const p = F.main();
+      if (!p || p.held || p.sleeping || p.peek || p.doorBusy() || p.petting > 0) return;
+      if (!G.isle && (p.inDoor || p.inDen || p.outing || p.isleHide || p.airborne || p.transit || p.wade || p.carry)) return;
+      if (p.action === 'knead' && p.anim === 'type') { tap(p,now,letter); return; }
+      if (!G.isle && (s.mode === 'mini' || (s.mode === 'band' && letter && !F.working()))) {
+        // 极简陪打或游戏内单键，只在空闲时响应。保留主动互动、行走和进出门。
+        if (p.target != null || (p.action && !['idle','cornerWalk','trail'].includes(p.action))) return;
+        p.run('knead', A.knead);
+        if (p.anim === 'type') tap(p,now,letter);
+        return;
+      }
+      if (F.working() && !s.quiet) return;
       if (p && !p.sleeping && !p.peek && p.action !== 'knead' && !F.busy(p) && !(p.cooldown.type > 0)) {
         const recent = F.keys.filter((t) => now - t < 1500).length;
-        if (recent >= 4) { p.cooldown.type = 20; p.run('knead', A.knead); }
+        if (!G.isle && (p.target != null || (p.action && p.action!=='idle'))) return;
+        if (recent >= 4) { p.cooldown.type = 20; p.run('knead', A.knead); if (p.anim === 'type') tap(p,now,letter); }
       }
     },
     onWheel(dy) {
       const p = F.main();
       if (!p || p.sleeping || p.peek) return;
+      if (!G.isle && F.S().mode === 'mini' && (G.hoverPet === p || p.petting > 0 || p.doorBusy() ||
+          (p.action && !['idle','cornerWalk','trail','rollPaper','knead'].includes(p.action)))) return;
       F.roll.len = Math.min(F.roll.max(), F.roll.len + Math.min(10, Math.abs(dy) * 0.06 + 2));
       F.roll.last = Date.now();
       if (p.action !== 'rollPaper' && !F.busy(p)) p.run('rollPaper', A.rollPaper);
     },
-    busy(p) { return ['bigStretch', 'remind', 'remindDrink', 'held', 'landing', 'hunt'].includes(p.action) || p.held || p.airborne; },
+    busy(p) { return ['bigStretch', 'remind', 'remindDrink', 'held', 'landing', 'hunt', 'fishDesk'].includes(p.action) || p.held || p.airborne; },
 
     // ---------- 每帧 ----------
     tick(dt) {
@@ -119,6 +285,7 @@
           { const t = F.call('专注结束！休息一下～'); remind(t, () => { p.peekPop = 1; p.run('bigStretch', A.bigStretch, t); }); }
           if (p) PP.diary.add(p, '陪主人专注了一个番茄钟。', 'love');
           PP.econ && PP.econ.onFocusDone(s.pomo.focus);
+          PP.journal?.note('focus',{pet:p,n:s.pomo.focus});
         } else {
           F.pomo = { phase: 'focus', start: now, end: now + s.pomo.focus * 60000 };
           { const t = F.call('休息结束，继续加油！'); remind(t, () => { p.peekPop = 1; p.run('remind', A.remind, t); }); }
@@ -129,11 +296,14 @@
     pomoStop() { F.pomo = { phase: 'off', end: 0, start: 0 }; },
 
     // ---------- 画 ----------
+    labelPosition,
     render(ctx) {
       const p = F.main();
       const S = G.S;
+      prepareLabels();
+      renderKey(ctx,p,S);
       // 卷纸
-      if (p && F.roll.len > 1) {
+      if (p && p.action === 'rollPaper' && F.roll.len > 1) {
         const dir = p.facing || 1;
         const rx = p.x + dir * 3 * S, ry = p.y - 7 * S;
         const len = F.roll.len;
@@ -160,21 +330,35 @@
         const left = Math.max(0, F.pomo.end - Date.now());
         const mm = String(Math.floor(left / 60000)).padStart(2, '0'), ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
         const label = (F.pomo.phase === 'focus' ? '专注 ' : '休息 ') + mm + ':' + ss;
-        const x = U.clamp(p.x + (p.x > G.W - 140 ? -60 : 60) * S / 2, 50, G.W - 50), y = p.y - 30 * S;
-        const [w] = PP.drawPixelLabel(ctx, label, x, y, { size: 12, bg: F.pomo.phase === 'focus' ? '#ff6b5a' : '#7be0a0', fg: '#111' });
-        const total = (F.pomo.phase === 'focus' ? F.S().pomo.focus : F.S().pomo.brk) * 60000;
-        const prog = 1 - left / total;
-        ctx.fillStyle = '#111'; ctx.fillRect(x - w / 2, y + 23, w, 4);
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(x - w / 2 + 1, y + 24, (w - 2) * prog, 2);
+        let x=U.clamp(p.x+(p.x>G.W-140?-60:60)*S/2,50,G.W-50), y=p.y-30*S;
+        if (!G.isle) {
+          ctx.font=PP.FONT(12);
+          const pos=labelPosition(p,x,Math.ceil(ctx.measureText(label).width)+12,28);
+          if (pos) [x,y]=pos;
+          else y=null;
+        }
+        if (y!==null) {
+          const [w] = PP.drawPixelLabel(ctx, label, x, y, { size: 12, bg: F.pomo.phase === 'focus' ? '#ff6b5a' : '#7be0a0', fg: '#111' });
+          const total = (F.pomo.phase === 'focus' ? F.S().pomo.focus : F.S().pomo.brk) * 60000;
+          const prog = U.clamp(1 - left / Math.max(1,total),0,1);
+          ctx.fillStyle = '#111'; ctx.fillRect(x - w / 2, y + 23, w, 4);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(x - w / 2 + 1, y + 24, Math.round((w - 2) * prog), 2);
+        }
       }
       // 头顶便签
       for (const q of G.pets) {
         if (!q.d.note) continue;
-        const [hx, hy] = q.headPos;
-        const top = q.y - (q.scaleMul || 1) * 37 * S - (q.bubble ? 34 : 0) + q.sinkPx();
-        PP.drawPixelLabel(ctx, q.d.note, Math.round(q.x), Math.round(top), { size: 12, bg: '#fff3a6' });
+        let x=Math.round(q.x), top=Math.round(q.y-(q.scaleMul||1)*37*S-(q.bubble?34:0)+q.sinkPx());
+        if (!G.isle) {
+          if (q.inDoor||q.outing||q.inDen||q.isleHide) continue;
+          ctx.font=PP.FONT(12);
+          const pos=labelPosition(q,x,Math.ceil(ctx.measureText(q.d.note).width)+12,22,false,3);
+          if (!pos) continue;
+          [x,top]=pos;
+        }
+        PP.drawPixelLabel(ctx,q.d.note,x,top,{size:12,bg:'#fff3a6'});
         // 小图钉
-        ctx.fillStyle = '#ff5a5a'; ctx.fillRect(Math.round(q.x) - 2, Math.round(top) - 3, 4, 4);
+        ctx.fillStyle='#ff5a5a'; ctx.fillRect(x-2,top-3,4,4);
       }
     },
   });
@@ -298,7 +482,9 @@
     if (!(p.cooldown.purrText > 0)) {
       p.cooldown.purrText = 1.2;
       const [hx, hy] = p.headPos;
-      PP.fx({ kind: 'text', text: U.pick(['呼噜', '咕噜噜', '呼噜噜']), x: hx + U.rand(-10, 10), y: hy - 18 * G.S, vy: -18, life: 1, style: { size: 10, shadow: false } });
+      const text=U.pick(['呼噜', '咕噜噜', '呼噜噜']);
+      if (G.isle) PP.fx({ kind: 'text', text, x: hx + U.rand(-10, 10), y: hy - 18 * G.S, vy: -18, life: 1, style: { size: 10, shadow: false } });
+      else p._purrText={text,born:performance.now()};
       PP.events.found('purr');
     }
     if (G.save.settings.sound) PP.audio.purr(p);

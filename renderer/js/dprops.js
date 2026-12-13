@@ -18,48 +18,119 @@
     return kind === 'birch' ? ['#80b84e', '#98c65a', '#6aa848'] : ['#386a37', '#46803c', '#579642', '#6aa848'];
   }
   const P = {
-    // 落叶树：粗树干 + 五六团叶子（上亮下暗、前后错开），冬天只剩枝杈
-    oak(W, u, v, s = 1, o = {}) {
-      const m = W.mesh, z = Z(W, u, v), M = T(), cols = o.cols || leafCols(W, o.kind || 'oak'), bare = W.snowy && !o.ever, seed = u * 7.3 + v * 3.1;
-      const th = (o.trunk || 11) * s, tr = 0.75 * s;
-      m.cyl(u, v, z - 0.5, z + th, tr * 1.25, tr * 0.8, o.bark || '#5e3e2c', M.pplank, 7);
-      // 根
-      for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(seed + i); m.box(u + Math.cos(a) * tr - 0.3, v + Math.sin(a) * tr - 0.3, z - 0.3, u + Math.cos(a) * tr * 1.7 + 0.3, v + Math.sin(a) * tr * 1.7 + 0.3, z + 1.2, '#4c3024', M.pplank); }
-      if (bare) { for (let i = 0; i < 5; i++) { const a = i * 1.26 + R(seed + i * 3), l = (2.6 + R(seed + i) * 1.5) * s; m.quad([u, v, z + th * 0.75], [u + 0.25, v, z + th * 0.75], [u + Math.cos(a) * l + 0.2, v + Math.sin(a) * l, z + th + 5 * s], [u + Math.cos(a) * l, v + Math.sin(a) * l, z + th + 5 * s], '#4c3024', 0); } if (W.snowy) m.blob(u, v, z + th + 3 * s, 1.6 * s, 2 * s, '#f4f8fc', M.psnow, seed, 3, 6); return; }
-      const r = (o.r || 3.6) * s, cz = z + th + r * 1.6;
-      // 树冠：七八团圆圆的叶簇（光滑的球，明暗分三档），下面、背光的深，上面、朝光的浅
-      const nb = o.nb || 8;
-      m.ball(u, v, cz + r * 0.5, r * 0.85, r * 1.9, cols[0], M.pleaf, 5, 10, 0.06, seed);
-      for (let i = 0; i < nb; i++) {
-        const t = 0.35 + R(seed + i * 3.1) * 1.05, f = (i / nb) * 6.283 + R(seed + i * 7.7) * 0.6, k = 0.48 + R(seed + i) * 0.16;
-        const du = Math.sin(t) * Math.cos(f) * 0.72, dv = Math.sin(t) * Math.sin(f) * 0.72, dz = Math.cos(t) * 0.72;
-        const ci = Math.max(0, Math.min(cols.length - 1, Math.round((dz * 0.9 + 0.25) * (cols.length - 1))));
-        m.ball(u + du * r, v + dv * r, cz + r * 0.5 + dz * r * 1.9, r * k, r * k * 1.9, cols[ci], M.pleaf, 5, 10, 0.07, seed + i);
+    // 真正分叉的树冠。落叶后，雪会积在向上的枝条，而不会悬在树顶。
+    oak(W,u,v,s=1,o={}){
+      const m=W.mesh,z=Z(W,u,v),M=T(),cols=o.cols||leafCols(W,o.kind||'oak'),bare=W.snowy&&!o.ever;
+      const seed=u*7.3+v*3.1,rand=PP.DIO.rng(seed*100),th=(o.trunk||11)*s,tr=.73*s,r=(o.r||3.65)*s;
+      const bark=o.bark||'#664134',dull=sh(bark,.81),bend=(rand()-.5)*s;
+      const core=[u+bend,v-bend*.45,z+th*.78];
+      m.stem([u,v,z-.35],core,tr*1.05,tr*.77,bark,M.bark,8);
+      for(let i=0;i<4;i++){
+        const a=i*1.57+rand()*.7;
+        m.stem([u,v,z+tr*3.4],[u+Math.cos(a)*tr*2.6,v+Math.sin(a)*tr*2.6,z+.13],tr*.48,tr*.15,dull,M.bark,5);
       }
-      m.ball(u - 0.15 * r, v + 0.1 * r, cz + r * 0.5 + r * 1.75, r * 0.45, r * 0.85, cols[cols.length - 1], M.pleaf, 5, 10, 0.05, seed + 99);
-      if (o.fruit && !W.snowy) for (let i = 0; i < 6; i++) { const a = i * 1.05 + R(seed + i), rr = r * 0.95; m.box(u + Math.cos(a) * rr - 0.25, v + Math.sin(a) * rr - 0.25, cz - 1 + R(seed + i * 5) * 4, u + Math.cos(a) * rr + 0.25, v + Math.sin(a) * rr + 0.25, cz + R(seed + i * 5) * 4, o.fruit, 0); }
-      if (W.snowy) m.blob(u, v, cz + r * 2.1, r * 0.8, r * 0.7, '#f4f8fc', M.psnow, seed, 3, 7);
-      W.claim(u, v, Math.max(1, r * 0.5));
+      const n=o.nb||7, blossom=W.season==='spring'&&(o.kind==='blossom'||o.fruit);
+      for(let i=0;i<n;i++){
+        const a=2.4*i+seed,ca=Math.cos(a),sa=Math.sin(a),k=.7+rand()*.29;
+        const near=i/(n-1),d=(.96-near*.65)*r*k;
+        const elbow=[core[0]+ca*d*.64,core[1]+sa*d*.64,z+th*(.93+near*.55)+rand()*s];
+        const end=[u+ca*d,v+sa*d,elbow[2]+s*(2.4+rand()*3.3)];
+        m.stem(core,elbow,.38*s,.22*s,bark,M.bark,5);
+        m.stem(elbow,end,.22*s,.12*s,dull,M.bark,5);
+        if(bare){
+          const off=[elbow[0]+Math.sin(a)*s,elbow[1]-Math.cos(a)*s,elbow[2]+s*(3.2+rand()*2.7)];
+          m.stem(elbow,off,.17*s,.05*s,dull,M.bark,4);
+          m.stem([core[0],core[1],core[2]+s*.4],[elbow[0],elbow[1],elbow[2]+s*.45],.35*s,.24*s,'#e9f2fc',M.psnow,5);
+          m.ball(end[0],end[1],end[2],.47*s,.87*s,'#f4f8fc',M.psnow,3,6);
+          if(i%2===0)m.ball(off[0],off[1],off[2],.32*s,.56*s,'#e5edf4',M.psnow,3,6);
+          continue;
+        }
+        const shade=cols[Math.min(cols.length-1,Math.floor(near*cols.length))],pale=mx(shade,blossom?'#fff2e2':'#f0f5a8',.24);
+        const [x,y,b]=end,rr=r*(.53+rand()*.23),h=rr*(1.55+rand()*.7);
+        m.ball(x,y,b,rr,h,shade,M.pleaf,4,8,.17,seed+i);
+        m.ball(x+rr*.19,y-.08*rr,b+h*.57,rr*.7,h*.55,near<.45?sh(shade,1.04):pale,M.pleaf,3,7,.17,seed-i);
+        for(let j=0;j<4;j++){
+          const t=a+j*1.45,d=.82*rr,at=[x+d*Math.cos(t),y+d*Math.sin(t),b+(rand()-.3)*h];
+          m.leaf(at,t,-.6+rand(),s*(.8+rand()*.63),j%3?shade:pale,0);
+          if(j===1&&(o.fruit||blossom)){
+            const fruit=blossom?'#ffd6db':W.season==='summer'?o.fruit:W.season==='autumn'?'#f5a245':null;
+            if(fruit)m.ball(at[0],at[1],at[2]-.45,.44*s,.86*s,fruit,0,3,6);
+          }
+        }
+      }
+      W.claim(u,v,Math.max(1,r*.55));
     },
     birch(W, u, v, s = 1, o = {}) { P.oak(W, u, v, s * 0.8, Object.assign({ bark: '#dcdae0', r: 2.8, trunk: 14, kind: 'birch' }, o)); const z = Z(W, u, v); for (let i = 0; i < 4; i++) W.mesh.box(u - 0.62 * s, v + 0.3 * s, z + 2 + i * 3 * s, u - 0.2 * s, v + 0.62 * s, z + 2.6 + i * 3 * s, '#2e2a38', 0); },
     blossom(W, u, v, s = 1, o = {}) { P.oak(W, u, v, s, Object.assign({ kind: 'blossom', cols: W.season === 'spring' ? ['#f0a2b8', '#f8c8d6', '#e07a98', '#f8c8d6'] : leafCols(W, 'oak'), bark: '#4c3024' }, o)); },
-    // 松树：一层层的圆锥，下大上小，冬天每层边上压着雪
-    pine(W, u, v, s = 1, o = {}) {
-      const m = W.mesh, z = Z(W, u, v), M = T(), cols = leafCols(W, 'pine'), n = o.n || 5, hgt = (o.h || 34) * s, r0 = (o.r || 3.3) * s;
-      m.cyl(u, v, z, z + hgt * 0.3, 0.55 * s, 0.4 * s, '#4c3024', M.pplank, 6);
-      for (let i = 0; i < n; i++) { const t = i / n, zb = z + hgt * (0.18 + t * 0.66), r = r0 * (1 - t * 0.72), hh = hgt * 0.32; m.cyl(u, v, zb, zb + hh, r, 0.05, cols[i % 2], M.pleaf, 9, false); m.cyl(u, v, zb - 0.6, zb, r * 0.92, r, sh(cols[0], 0.8), M.pleaf, 9, false); if (W.snowy) m.cyl(u, v, zb + hh * 0.42, zb + hh * 0.75, r * 0.62, r * 0.28, '#f4f8fc', M.psnow, 9, false); }
-      W.claim(u, v, Math.max(1, r0 * 0.4));
+    // 针叶树：一层层垂下的掌状枝片，冷青背光，向阳侧抽出新梢。积雪沿枝叉垂落。
+    pine(W,u,v,s=1,o={}){
+      const m=W.mesh,z=Z(W,u,v),M=T(),sn=W.snowy,n=o.n||5;
+      const rnd=PP.DIO.rng((u*17+v*66)*39),h=(o.h||31)*s,r=(o.r||3.65)*s;
+      const leaf=sn?['#294856','#325c60','#478070']:W.season==='spring'?['#205149','#307152','#529052']:['#21494a','#2a654e','#3a7d50'];
+      m.cyl(u,v,z,z+h*.88,.57*s,.23*s,'#634338',M.bark,7);
+      for(let i=0;i<n;i++){
+        const t=i/n,y=z+h*(.17+t*.71),rr=r*(1-t*.78),tip=[u,v,y+h*.28];
+        const a0=i*2.1+u,edges=[];
+        for(let j=0;j<20;j++){
+          const a=a0+j*Math.PI/10,d=rr*((j%2?.78:1.07)+.095*rnd());
+          const x=u+Math.cos(a)*d,vv=v+Math.sin(a)*d;
+          edges.push([x,vv,y+(j%2?1.4:-.9)*s+rnd()*s]);
+        }
+        for(let j=0;j<20;j++){
+          const a=edges[j],b=edges[(j+1)%20],lit=leaf[(i+j)%3];
+          m.tri([u,v,y+.7*s],b,a,leaf[0],0);
+          m.tri(a,b,tip,lit,M.pleaf);
+          if(sn||j%2===1) {
+            const high=p=>[p[0]+(u-p[0])*.13,p[1]+(v-p[1])*.13,p[2]+h*.058];
+            m.tri(high(a),high(b),[u,v,tip[2]+s],sn?(j%3?'#d9edf4':'#b3d4eb'):sh(lit,1.08),sn?M.psnow:M.pleaf);
+          }
+        }
+      }
+      W.claim(u,v,Math.max(1,r*.69));
     },
     palm(W, u, v, s = 1, o = {}) {
       const m = W.mesh, z = Z(W, u, v), M = T(), h = (o.h || 26) * s, lean = o.lean || [0.8, 0.4], cols = leafCols(W, 'palm');
-      for (let i = 0; i < 8; i++) { const t0 = i / 8, t1 = (i + 1) / 8, c = (t) => [u + lean[0] * t * t * 3 * s, v + lean[1] * t * t * 3 * s, z + h * t]; const a = c(t0), b = c(t1); m.box(Math.min(a[0], b[0]) - 0.55 * s, Math.min(a[1], b[1]) - 0.55 * s, a[2], Math.max(a[0], b[0]) + 0.55 * s, Math.max(a[1], b[1]) + 0.55 * s, b[2] + 0.4, i % 2 ? '#9e744c' : '#886040', M.pplank); }
+      const trunk=t=>[u+lean[0]*t*t*3*s,v+lean[1]*t*t*3*s,z+h*t];
+      for(let j=0;j<11;j++){
+        const a=trunk(j/11),b=trunk((j+1)/11),r=(.93-j*.042)*s;
+        m.stem(a,b,r,r-.055,j%2?'#966646':'#a6754d',M.bark,7);
+        m.stem(trunk((j+.88)/11),b,r+.09,r+.02,'#634830',0,7);
+      }
       const top = [u + lean[0] * 3 * s, v + lean[1] * 3 * s, z + h];
-      for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283 + 0.3, l = 5.5 * s; for (let j = 0; j < 4; j++) { const t = j / 4, t2 = (j + 1) / 4, P1 = [top[0] + Math.cos(a) * l * t, top[1] + Math.sin(a) * l * t, top[2] + 2 * s - t * t * 9 * s], P2 = [top[0] + Math.cos(a) * l * t2, top[1] + Math.sin(a) * l * t2, top[2] + 2 * s - t2 * t2 * 9 * s], w = 0.9 * s * (1 - t * 0.6), px = -Math.sin(a) * w, py = Math.cos(a) * w; m.quad([P1[0] - px, P1[1] - py, P1[2]], [P1[0] + px, P1[1] + py, P1[2]], [P2[0] + px, P2[1] + py, P2[2]], [P2[0] - px, P2[1] - py, P2[2]], cols[(i + j) % cols.length], M.pleaf); } }
-      for (let i = 0; i < 3; i++) m.blob(top[0] + Math.cos(i * 2.1) * 0.6, top[1] + Math.sin(i * 2.1) * 0.6, top[2] - 0.5, 0.45 * s, 1.1 * s, '#724e36', 0, i, 3, 5);
+      // 羽叶沿拱起的中脉成对垂下。内层新叶更直更亮，外层老叶在风里弯得更低。
+      for(let i=0;i<10;i++){
+        const a=i*2.4+u,dx=Math.cos(a),dy=Math.sin(a),l=(i<7?6.85:4.23)*s;
+        const at=t=>[top[0]+dx*l*t,top[1]+dy*l*t,top[2]+s*((i<7?12:18)*t-(i<7?17:12)*t*t)];
+        for(let j=0;j<8;j++){
+          const t=j/8,a0=at(t),b=at(t+.125),fold=(1.69-.83*t)*s;
+          m.stem(a0,b,.18*s,.14*s,i<7?'#437939':'#96b747',0,4);
+          for(const side of [-1,1]){
+            const w=side*fold*(.45+Math.sin(t*3.14)*.66);
+            const c=[b[0]-dy*w+dx*.64*s,b[1]+dx*w+dy*.64*s,b[2]-fold*(.81+R(i+j)*.58)];
+            const q=[a0[0]-dy*w*.78+dx*.95*s,a0[1]+dx*w*.78+dy*.95*s,a0[2]-fold*.77];
+            const col=i>=7?cols[2]:cols[(j%3?i:i+1)%3];
+            m.quad(a0,b,c,q,col,M.pleaf);
+          }
+        }
+      }
+      for(let i=0;i<5;i++)m.blob(top[0]+Math.cos(i*1.26)*.94,top[1]+Math.sin(i*1.26)*.94,top[2]-.5-(i%2),.72*s,1.59*s,i%2?'#896338':'#ad8946',0,i,3,5);
       W.claim(u, v, 1);
     },
     cactus(W, u, v, s = 1) { const m = W.mesh, z = Z(W, u, v), M = T(), c = '#46803c'; m.cyl(u, v, z, z + 15 * s, 0.9 * s, 0.85 * s, c, M.pleaf, 8); m.cyl(u, v, z + 15 * s, z + 16.5 * s, 0.85 * s, 0.3 * s, c, M.pleaf, 8); m.box(u, v - 0.4 * s, z + 6 * s, u + 2.2 * s, v + 0.4 * s, z + 7.6 * s, c, M.pleaf); m.cyl(u + 2.2 * s, v, z + 6 * s, z + 11 * s, 0.6 * s, 0.55 * s, c, M.pleaf, 7); m.box(u - 1.8 * s, v - 0.35 * s, z + 9 * s, u, v + 0.35 * s, z + 10.4 * s, c, M.pleaf); m.cyl(u - 1.8 * s, v, z + 9 * s, z + 13 * s, 0.5 * s, 0.45 * s, c, M.pleaf, 7); if (W.season !== 'winter') m.blob(u, v, z + 16.7 * s, 0.5, 0.9, '#e07a98', 0, 1, 3, 5); W.claim(u, v, 1); },
-    acacia(W, u, v, s = 1) { const m = W.mesh, z = Z(W, u, v), M = T(); m.cyl(u, v, z, z + 14 * s, 0.6 * s, 0.4 * s, '#5e3e2c', M.pplank, 6); for (const [a, b] of [[1.6, 1], [-1.4, -0.8]]) m.quad([u - 0.2, v, z + 12 * s], [u + 0.2, v, z + 12 * s], [u + a * s + 0.2, v + b * s, z + 19 * s], [u + a * s, v + b * s, z + 19 * s], '#5e3e2c', 0); const c = W.season === 'autumn' ? '#b4885a' : '#6a8a3a'; m.blob(u, v, z + 20 * s, 6.5 * s, 2.6 * s, c, M.pleaf, 3, 3, 9); m.blob(u + 1.5 * s, v - 1 * s, z + 21.5 * s, 4 * s, 1.8 * s, sh(c, 1.15), M.pleaf, 4, 3, 8); W.claim(u, v, 1); },
+    acacia(W,u,v,s=1) {
+      const m=W.mesh,z=Z(W,u,v),M=T(),r=PP.DIO.rng((u*36+v)*7),h=13*s;
+      const elbow=[u+s,v-.5*s,z+h*.52],top=[u,v,z+h];
+      m.stem([u,v,z-.25],elbow,.84*s,.58*s,'#725036',M.bark,6);
+      m.stem(elbow,top,.66*s,.38*s,'#644230',M.bark,7);
+      for(let i=0;i<8;i++){
+        const a=i*2.4+u,d=(i===7?0:2.1+r()*3.1)*s,end=[u+Math.cos(a)*d,v+Math.sin(a)*d,z+h+s*(4+r()*3)-d*.55];
+        m.stem(i%2?top:elbow,end,.39*s,.18*s,'#634336',M.bark,5);
+        const c=i%3===0?'#8eac4a':i%2?'#839542':'#658b49';
+        m.ball(...end,(2.1+r()*.96)*s,(1.65+r())*s,c,M.pleaf,3,8,.21,13+i);
+        m.ball(end[0],end[1],end[2]+1.25*s,(1.6+r())*s,1.76*s,sh(c,1.16),M.pleaf,3,7,.19,i);
+      }
+      W.claim(u,v,2.5*s);
+    },
     jungle(W, u, v, s = 1) { P.oak(W, u, v, s * 1.15, { kind: 'jungle', trunk: 18, r: 3.6, bark: '#4c3024', ever: true }); const m = W.mesh, z = Z(W, u, v); m.vine([[u + 0.8 * s, v + 0.8 * s, z + 18 * s], [u + 0.9 * s, v + 0.9 * s, z + 4 * s]], { seed: u, ls: 0.6, cols: ['#386a37', '#46803c', '#579642'] }); },
     // 灌木：两三团，有时候带浆果 / 花
     bush(W, u, v, s = 1, o = {}) { const m = W.mesh, z = Z(W, u, v), M = T(), cols = o.cols || leafCols(W, 'oak'), seed = u * 3.7 + v; if (W.snowy) { m.blob(u, v, z + 1.2 * s, 1.8 * s, 2.6 * s, '#e6eef6', M.psnow, seed, 3, 7); return; } [[0, 0, 1], [0.9, 0.5, 0.75], [-0.8, 0.6, 0.7], [0.1, 0.2, 0.6]].forEach(([a, b, k], i) => m.ball(u + a * s, v + b * s, z + 1.6 * s * k + (i === 3 ? 2 * s : 0), 1.7 * s * k, 3 * s * k, cols[[1, 0, 1, 2][i] % cols.length], M.pleaf, 4, 9, 0.08, seed + i)); if (o.berry) for (let i = 0; i < 6; i++) { const a = i * 1.1 + R(seed + i); m.box(u + Math.cos(a) * 1.4 * s - 0.2, v + Math.sin(a) * 1.4 * s - 0.2, z + 1.5 + R(seed + i * 3) * 2.5, u + Math.cos(a) * 1.4 * s + 0.2, v + Math.sin(a) * 1.4 * s + 0.2, z + 2.4 + R(seed + i * 3) * 2.5, o.berry, 0); } W.claim(u, v, 1); },
@@ -171,18 +242,74 @@
     sandburrow(W, u, v, o) { const m = W.mesh, M = T(), s = sz(o), z = Z(W, u, v); m.blob(u, v, z - 0.8, 3.6 * s, 5 * s, '#dab682', M.psand, u, 4, 10); holeDoor(m, u, v + 3.2 * s, z + 2.3 * s, 1.3 * s, o); P.rock(W, u + 3 * s, v + 1, 0.6, { moss: false, col: '#c89e6c' }); return { du: u, dv: v + 4, box: [[u - 3.6, v - 3.6, z], [u + 3.6, v + 3.6, z + 6]] }; },
     cave(W, u, v, o) { // 崖壁上的大洞口：先垒一座小石山，再挖一个黑洞
       const m = W.mesh, M = T(), s = (o.big || o.species === 'dragon' || o.species === 'brownbear' || o.species === 'polarbear') ? 1.3 : 1, z = Z(W, u, v), r = 6 * s;
-      m.blob(u, v - 1, z - 1, r, 16 * s, W.snowy ? '#b6c0c0' : '#8a8076', M.prock, u * 3, 4, 10); m.blob(u - 2, v - 2.5, z + 10 * s, r * 0.7, 9 * s, W.snowy ? '#e6eef6' : '#579642', W.snowy ? M.psnow : M.pgrass, u, 3, 9);
+      const cold=W.snowy||o.species==='snowleopard',cave=W.scene==='cave';
+      const cs=cold?['#67788d','#8092a4','#9cb6c4']:cave?['#4d455f','#514e6d','#786581']:['#786b60','#8e7965','#948677'];
+      for(let i=0;i<7;i++){
+        const a=-.6+i*.71,dx=Math.cos(a)*r*.53,dy=Math.sin(a)*r*.46;
+        const R=(i%2?.49:.57)*r,b=z+(i%3)*s*1.1;
+        m.ball(u+dx,v+dy-1,b,R,(10+(i%4))*s,cs[i%3],0,4,7,.24,13+i);
+      }
+      m.blob(u-1,v-.9,z+10*s,r*.75,6*s,cs[1],0,u,4,9);
+      for(let i=0;i<6;i++) {
+        const x=u+Math.sin(i*3.7)*r*.41,y=v+Math.cos(i*3.7)*r*.43-1.5;
+        m.blob(x,y,z+(12+(i%3))*s,r*(.32+.05*(i%4)),s*2.8,cold?'#e5f3fd':cave?'#6c6082':i%2?'#6fa445':'#4f8a48',cold?M.psnow:cave?0:M.pleaf,13+i,3,6);
+      }
+      if(cave)for(let i=0;i<3;i++)P.crystal(W,u+3+i,v+2-i,{col:['#99c8ed','#ab73dd','#699fd4'][i],s:.6});
+      else if(!cold)m.vine([[u-3,v+1.9,z+13],[u-3.1,v+3.5,z+6]],{seed:u,drop:4,bloom:'#dc728c'});
       holeDoor(m, u, v - 1 + r * 0.86, z + 3 * s, 2.6 * s, o); m.box(u - 2.6 * s, v - 1 + r * 0.86, z, u + 2.6 * s, v + r * 0.86, z + 3 * s, dcol(o), T().pplank);
       P.rock(W, u - 3.6 * s, v + r * 0.7, 0.7, {}); P.rock(W, u + 3.4 * s, v + r * 0.75, 0.55, {}); if (o.species === 'dragon') { P.lantern(W, u + 3 * s, v + r * 0.9, z + 7); for (let i = 0; i < 4; i++) W.mesh.box(u - 1.5 + i, v + r * 0.9, z, u - 1 + i, v + r * 0.9 + 0.5, z + 0.5, '#f0bc56', 0); }
       W.light(u, v + r * 0.8, z + 4, { r: 7, col: '#ffb070' }); return { du: u, dv: v + r, box: [[u - r, v - r, z], [u + r, v + r, z + 18 * s]] };
     },
     icecave(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v), r = 6.5; m.blob(u, v - 1, z - 1, r, 15, '#cfe6f4', M.pice, u, 4, 9); m.blob(u - 1, v - 2, z + 9, r * 0.7, 7, '#f4f8fc', M.psnow, u, 3, 8); holeDoor(m, u, v - 1 + r * 0.85, z + 3.4, 2.8, o); m.box(u - 2.8, v - 1 + r * 0.85, z, u + 2.8, v + r * 0.85, z + 3.4, dcol(o), T().pplank); return { du: u, dv: v + r, box: [[u - r, v - r, z], [u + r, v + r, z + 16]] }; },
     hollow(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 22, 2.6, 2.1, '#5e3e2c', M.pplank, 10); holeDoor(m, u, v + 2.3, z + 13, 1.0, o); m.blob(u, v, z + 26, 4, 7, leafCols(W, 'oak')[0], M.pleaf, u, 4, 8); m.blob(u + 1.5, v + 1, z + 23, 3, 5, leafCols(W, 'oak')[1], M.pleaf, u + 1, 4, 8); W.perches.push([u, v + 2.5, z + 14]); return { du: u, dv: v + 3, box: [[u - 3, v - 3, z], [u + 3, v + 3, z + 28]] }; },
-    leafhut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; m.quad([u + Math.cos(a) * 3.6, v + Math.sin(a) * 3.6, z], [u + Math.cos(a + 0.7) * 3.6, v + Math.sin(a + 0.7) * 3.6, z], [u, v, z + 14], [u, v, z + 14], i % 2 ? '#579642' : '#46803c', M.pleaf); } m.tri([u - 1.3, v + 3.3, z], [u + 1.3, v + 3.3, z], [u, v + 2.2, z + 8], '#22452c', 0); m.box(u - 0.2, v - 0.2, z + 13, u + 0.2, v + 0.2, z + 16, '#5e3e2c', 0); P.flowers(W, u + 3, v + 3, 3); return { du: u, dv: v + 4.3, box: [[u - 3.6, v - 3.6, z], [u + 3.6, v + 3.6, z + 15]] }; },
+    leafhut(W,u,v,o){
+      const m=W.mesh,M=T(),z=Z(W,u,v);
+      for(let i=0;i<11;i++){
+        const a=i*.571,b=a+.58,start=[u+Math.cos(a)*3.95,v+Math.sin(a)*3.95,z];
+        const end=[u+Math.cos(b)*3.95,v+Math.sin(b)*3.95,z];
+        const col=W.snowy?i%2?'#e4eef8':'#c5dbed':leafCols(W,'oak')[i%2];
+        m.tri(start,end,[u,v,z+14],col,W.snowy?M.psnow:M.pleaf);
+        m.stem(start,[u-Math.cos(a)*.72,v-Math.sin(a)*.72,z+15.25],.16,.18,'#705643',M.bark,5);
+        if(i%2)m.ball(u+Math.cos(a)*1.98,v+Math.sin(a)*1.98,z+7.95,1.22,2.82,col,W.snowy?M.psnow:M.pleaf,3,6);
+      }
+      m.tri([u-1.4,v+3.72,z],[u+1.4,v+3.72,z],[u,v+2.84,z+8],'#273331',0);
+      if(!W.snowy)P.flowers(W,u+3,v+3,3);
+      return {du:u,dv:v+4.3,box:[[u-3.6,v-3.6,z],[u+3.6,v+3.6,z+15]]};
+    },
     treehouse(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 30, 1.5, 1.1, '#5e3e2c', M.pplank, 8); m.box(u - 3.6, v - 3.6, z + 16, u + 3.6, v + 3.6, z + 17, '#886040', M.pplank); m.box(u - 2.6, v - 2.6, z + 17, u + 2.6, v + 2.6, z + 24, '#b4885a', M.pplank); m.gable(u - 2.6, v - 2.6, u + 2.6, v + 2.6, z + 24, 4.5, 'u', '#6a8a3a', M.pthatch, 0.7); m.box(u - 0.8, v + 2.55, z + 17, u + 0.8, v + 2.7, z + 21.5, '#3a241c', 0); m.win('u', v - 1, v + 1, z + 19.5, z + 22.5, u + 2.6, {}); for (let i = 0; i < 8; i++) m.box(u + 3.2, v + 3.2, z + i * 2, u + 3.6, v + 3.6, z + i * 2 + 0.4, '#886040', 0); m.box(u + 3.15, v + 3.15, z, u + 3.25, v + 3.25, z + 16, '#724e36', 0); m.box(u + 3.55, v + 3.55, z, u + 3.65, v + 3.65, z + 16, '#724e36', 0); m.blob(u, v - 1, z + 32, 5, 9, leafCols(W, 'jungle')[1], M.pleaf, u, 4, 8); W.perches.push([u, v + 3.4, z + 17]); P.lantern(W, u - 3.3, v + 3.3, z + 19); return { du: u + 3.4, dv: v + 4.5, box: [[u - 3.6, v - 3.6, z], [u + 3.6, v + 3.6, z + 30]] }; },
-    rockden(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.box(u - 5, v - 3.5, z, u + 5, v + 2.5, z + 10, '#b4885a', M.prock); m.box(u - 4, v - 3, z + 10, u + 3, v + 1, z + 14, '#c89e6c', M.prock); m.box(u - 1, v - 2, z + 14, u + 5.5, v + 0.5, z + 15.5, '#c89e6c', M.prock); holeDoor(m, u - 1, v + 2.55, z + 3.5, 2.2, o); m.box(u - 3.2, v + 2.5, z, u + 1.2, v + 2.6, z + 3.5, dcol(o), T().pplank); W.perches.push([u + 3, v - 0.5, z + 15.5]); return { du: u - 1, dv: v + 3.6, box: [[u - 5, v - 3.5, z], [u + 5.5, v + 2.5, z + 16]] }; },
+    rockden(W,u,v,o){
+      const m=W.mesh,M=T(),z=Z(W,u,v),jungle=W.scene==='jungle';
+      const cols=jungle?['#485442','#657063','#8d8d71']:W.scene==='cave'?['#4b405d','#5d5473','#71697f']:['#996648','#b07d58','#cc9c63'];
+      for(let i=0;i<6;i++){
+        const a=-.4+i*.78,h=8.5+R(i)*4.3;
+        m.ball(u+Math.cos(a)*3.6,v-Math.sin(a)*2,z,2.35,h,cols[i%3],0,4,7,.21,u+i,true);
+      }
+      m.blob(u,v-1.83,z+9.57,4.49,3.85,cols[2],0,u+7,4,7);
+      m.blob(u+1,v-1,z+12.4,3.15,2.35,cols[1],0,u,4,7);
+      if(jungle){
+        m.blob(u-.4,v+.23,z+12.23,3.48,1.48,'#527f3f',M.pleaf,5,3,7);
+        for(let i=0;i<5;i++){
+          const side=i%2?-1:1;
+          m.stem([u+side*.63,v-.82,z+14],[u+side*(3.24+R(i)*1.28),v-1+i*.93,z+.38],.58,.22,'#644a33',M.bark,6);
+        }
+        for(let i=0;i<10;i++){
+          const a=i*2.4;
+          m.leaf([u+Math.cos(a)*1.76,v+Math.sin(a)*1.67,z+14],a,.58,2.48,i%2?'#488242':'#649448',0);
+        }
+        m.vine([[u-2.5,v+1.3,z+13],[u-3.5,v+2.6,z+6]],{seed:u,drop:4,bloom:'#da7a66'});
+      }
+      m.disc(u,v+3.47,z+3.93,2.4,'v','#332236',0,12);
+      m.box(u-2.4,v+3.35,z,u+2.4,v+3.52,z+3.91,'#332236',0);
+      for(let i=0;i<7;i++){
+        const a=i*.524,x=u+Math.cos(a)*2.96,y=v+3.37+R(i)*.24,h=z+3.9+Math.sin(a)*4.39;
+        m.blob(x,y,h,1.14,1.71,cols[(i+1)%3],0,i,3,7);
+      }
+      for(const a of [-1,1])m.ball(u+3.6*a,v+2.6,z,1.57,6.6,cols[0],0,4,6,.14,u+a,true);
+      W.perches.push([u+1,v-1,z+14.5]);
+      return {du:u,dv:v+3.6,box:[[u-5,v-3.5,z],[u+5.5,v+2.5,z+16]]};
+    },
     grasshut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 6, 3.3, 3.3, '#b4885a', M.pthatch, 10); m.cyl(u, v, z + 6, z + 14, 4, 0.2, '#c8a85a', M.pthatch, 10); m.box(u - 1, v + 3.1, z, u + 1, v + 3.4, z + 5, '#3a241c', 0); return { du: u, dv: v + 4.2, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 14]] }; },
-    mudhut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); W.pool(['e', u + 1, v + 4.5, 4, 2.4, 0.3], { z: -0.6, deep: 1.5, bed: '#5e3e2c' }); m.blob(u, v, z, 4, 8, '#886040', M.pdirt, u, 4, 9); holeDoor(m, u, v + 3.6, z + 2.4, 1.5, o); W.wspots.push([u + 1, v + 4.5, -0.6]); return { du: u, dv: v + 4.5, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 9]] }; },
+    mudhut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.blob(u, v, z, 4, 8, '#886040', M.pdirt, u, 4, 9); holeDoor(m, u, v + 3.6, z + 2.4, 1.5, o); return { du: u, dv: v + 4.5, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 9]] }; },
     cottage(W, u, v, o) { return P.cabin(W, u - 4, v - 3, u + 4, v + 3, { wall: '#f4e2bc', roof: '#c66252', h: 11, rh: 7, chimney: [u + 2, v - 1.5] }); },
     kennel(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.box(u - 2.6, v - 2.2, z, u + 2.6, v + 2.2, z + 6.5, '#b4885a', M.pplank); m.gable(u - 2.6, v - 2.2, u + 2.6, v + 2.2, z + 6.5, 4, 'u', '#90363a', M.proof, 0.5, '#b4885a', M.pplank); holeDoor(m, u, v + 2.25, z + 2.6, 1.3, o); m.box(u - 1.3, v + 2.2, z, u + 1.3, v + 2.3, z + 2.6, dcol(o), T().pplank); m.box(u - 1.2, v + 2.3, z + 7, u + 1.2, v + 2.5, z + 8.4, '#f4e2bc', 0); m.cyl(u + 3.4, v + 2.8, z, z + 0.8, 0.9, 1.0, '#c66252', 0, 8); return { du: u, dv: v + 3.4, box: [[u - 2.6, v - 2.2, z], [u + 2.6, v + 2.2, z + 10]] }; },
     coop(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); for (const [a, b] of [[u - 2.5, v - 2], [u + 2.5, v - 2], [u - 2.5, v + 2], [u + 2.5, v + 2]]) m.box(a - 0.2, b - 0.2, z, a + 0.2, b + 0.2, z + 4, '#5e3e2c', 0); m.box(u - 2.8, v - 2.3, z + 4, u + 2.8, v + 2.3, z + 9, '#e8cc9c', M.pplank); m.gable(u - 2.8, v - 2.3, u + 2.8, v + 2.3, z + 9, 3.5, 'u', '#c66252', M.proof, 0.4, '#e8cc9c', M.pplank); m.box(u - 0.9, v + 2.25, z + 4.5, u + 0.9, v + 2.4, z + 7.6, '#3a241c', 0); m.quad([u - 0.7, v + 2.4, z + 4.5], [u + 0.7, v + 2.4, z + 4.5], [u + 0.7, v + 5, z], [u - 0.7, v + 5, z], '#9e744c', M.pplank); for (let i = 0; i < 3; i++) m.box(u - 1.5 + i * 1.2, v + 4, z, u - 1.0 + i * 1.2, v + 4.4, z + 0.3, '#f4e2bc', 0); return { du: u, dv: v + 5, box: [[u - 2.8, v - 2.3, z], [u + 2.8, v + 2.3, z + 12.5]] }; },
@@ -198,11 +325,78 @@
     lodge(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; m.quad([u + Math.cos(a) * 4, v + Math.sin(a) * 4, z], [u + Math.cos(a) * 4 + 0.6, v + Math.sin(a) * 4, z], [u + 0.2, v, z + 10], [u, v, z + 10], i % 2 ? '#886040' : '#724e36', M.pplank); } holeDoor(m, u, v + 3, z + 2.4, 1.3, o); return { du: u, dv: v + 4.4, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 10]] }; },
     sandmound(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.blob(u, v, z - 1, 4, 5, '#dab682', M.psand, u, 4, 10); holeDoor(m, u, v + 3.6, z + 1.6, 1.1, o); for (let i = 0; i < 3; i++) m.box(u - 2 + i * 1.6, v + 3, z + 0.1, u - 1.5 + i * 1.6, v + 3.5, z + 0.5, '#f8d4c4', 0); return { du: u, dv: v + 4.4, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 6]] }; },
     eelbed(W, u, v, o) { const m = W.mesh, z = Z(W, u, v); for (let i = 0; i < 7; i++) { const a = u + (R(i) - 0.5) * 6, b = v + (R(i + 9) - 0.5) * 5, h = 3 + R(i + 3) * 4; m.cyl(a, b, z, z + 0.3, 0.6, 0.6, '#5e5650', 0, 6); m.cyl(a, b, z, z + h, 0.22, 0.2, i % 2 ? '#f4f8fc' : '#e49a42', 0, 5); m.box(a - 0.12, b + 0.12, z + h - 0.6, a + 0.12, b + 0.25, z + h - 0.3, dcol(o), T().pplank); } return { du: u, dv: v + 3.5, box: [[u - 3.5, v - 3, z], [u + 3.5, v + 3, z + 8]] }; },
-    wreck(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); for (let i = 0; i < 10; i++) { const t = i / 9, w = Math.sin(t * Math.PI) * 4 + 0.6; m.box(u - 8 + t * 16 - 0.9, v - w, z, u - 8 + t * 16 + 0.9, v + w, z + 2 + Math.sin(t * Math.PI) * 4 + (i % 3) * 0.4, i % 2 ? '#5e3e2c' : '#4c3024', M.pplank); } m.box(u - 1, v - 0.4, z + 3, u - 0.2, v + 0.4, z + 20, '#4c3024', M.pplank); m.box(u - 5, v - 0.2, z + 15, u + 3, v + 0.2, z + 16, '#4c3024', 0); m.quad([u - 0.6, v, z + 19], [u - 0.6, v, z + 10], [u + 4, v + 0.3, z + 12], [u + 4, v + 0.3, z + 18], '#b8ae9e', M.cloth); holeDoor(m, u + 2, v + 3.6, z + 2.6, 1.5, o); W.perches.push([u - 0.6, v, z + 20]); return { du: u + 2, dv: v + 4.6, box: [[u - 8, v - 4.6, z], [u + 8, v + 4.6, z + 20]] }; },
-    jar(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 4, 1.6, 2.6, '#b45a2a', 0, 10); m.cyl(u, v, z + 4, z + 8, 2.6, 1.2, '#b45a2a', 0, 10); m.cyl(u, v, z + 8, z + 9.4, 1.2, 1.5, '#904222', 0, 10); for (const hh of [3.6, 6]) m.cyl(u, v, z + hh, z + hh + 0.4, hh === 3.6 ? 2.62 : 2.2, hh === 3.6 ? 2.62 : 2.0, '#e49a42', 0, 10, false); P.tufts(W, u + 2.4, v + 1, 3, { cols: ['#46803c', '#579642'], h: 5 }); return { du: u, dv: v + 3, box: [[u - 2.6, v - 2.6, z], [u + 2.6, v + 2.6, z + 9.5]] }; },
+    reef(W,u,v,o) {
+      const m=W.mesh,M=T(),z=Z(W,u,v);
+      // 礁洞的两片岩帽前后错开，海扇长在向阳面。入口留给巡游的小鲨鱼。
+      for(let i=0;i<7;i++){
+        const a=i*.83;
+        m.blob(u+Math.cos(a)*4.3,v+Math.sin(a)*2-1,z,2.5+(i%2)*.6,6+(i%4),
+          i%2?'#6f7287':'#798a93',M.flat,i+9,4,7);
+      }
+      m.blob(u-.4,v,z+6,4.4,3.8,'#8c9ea3',M.flat,13,3,9);
+      m.blob(u+2,v-1,z+7.4,3.1,3.4,'#a5b2ad',M.flat,7,3,8);
+      // 水下是有阴影的岩洞，不安木门。
+      m.disc(u,v+2.6,z+2.4,2.2,'v','#1e455d',0,12);
+      m.disc(u+.15,v+2.68,z+2.4,1.8,'v','#172f49',0,12);
+      P.fan(W,u-4,v-.5,{col:'#f58b79'});
+      P.anemone(W,u+4,v+3,'#ffbc65');
+      return {du:u,dv:v+3.3,box:[[u-6,v-4,z],[u+6,v+4,z+12]]};
+    },
+    jar(W,u,v,o){
+      const m=W.mesh,z=Z(W,u,v);
+      // 章鱼的陶罐有卷唇、釉色饰线与深色罐口，边上摆着它清晨收来的贝壳。
+      m.cyl(u,v,z-.3,z+4,2.3,3.3,'#c1764b',0,12);
+      m.cyl(u,v,z+4,z+8.5,3.3,1.7,'#d58a4f',0,12);
+      m.cyl(u,v,z+8.4,z+10,1.8,2.2,'#ac5547',0,12);
+      m.cyl(u,v,z+9.8,z+10.8,2.4,2.3,'#ffbf7a',0,12);
+      m.cyl(u,v,z+10.8,z+10.91,1.67,1.67,'#331f37',0,12);
+      for(const [h,r] of [[2.2,2.99],[4,3.35],[6.6,2.54]])m.cyl(u,v,z+h,z+h+.4,r,r-.07,'#ffca82',0,12,false);
+      for(let i=0;i<5;i++)P.shell(W,u-3+i*.74,v+3.4+(i%2)*.7,i%2?'#f9c0b7':'#ffe4c0');
+      return {du:u,dv:v+3.7,box:[[u-3.5,v-3.5,z],[u+3.5,v+3.5,z+11]]};
+    },
+    pebbleNest(W,u,v,o){
+      const m=W.mesh,z=Z(W,u,v);
+      m.cyl(u,v,z,z+.84,4.13,3.84,'#64788c',0,14);
+      m.cyl(u,v,z+.84,z+1.26,3.47,3.21,'#917e72',0,14);
+      m.cyl(u,v,z+1.26,z+1.37,2.33,2.33,'#4a4144',0,14);
+      for(let i=0;i<24;i++){
+        const a=i*.262,r=i%2?3.26:3.93;
+        m.blob(u+Math.sin(a)*r,v+Math.cos(a)*r,z+.9+R(i)*.42,.86,1.09+R(i+4)*.95,['#899aac','#667d94','#a4b2c0','#c2d4df'][i%4],0,i,3,6);
+      }
+      for(const i of [-1,1])m.ball(u+i*.94,v+.28*i,z+2.32,.93,1.91,'#fcf1cb',0,4,7);
+      return {du:u,dv:v+4.3,box:[[u-4,v-4,z],[u+4,v+4,z+5]]};
+    },
     igloo(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.blob(u, v, z - 0.5, 4, 9, '#f4f8fc', M.pice, u, 5, 12); for (let i = 1; i < 4; i++) m.cyl(u, v, z + i * 2.2, z + i * 2.2 + 0.18, 4 * Math.cos(Math.asin(Math.min(1, i * 2.2 / 9))) + 0.05, 4 * Math.cos(Math.asin(Math.min(1, i * 2.2 / 9))) + 0.05, '#b4cce0', 0, 12, false); m.box(u - 1.4, v + 3, z, u + 1.4, v + 5.5, z + 4.5, '#e6eef6', M.pice); holeDoor(m, u, v + 5.55, z + 2.3, 1.0, o); m.box(u - 1, v + 5.5, z, u + 1, v + 5.6, z + 2.3, dcol(o), T().pplank); return { du: u, dv: v + 6.4, box: [[u - 4, v - 4, z], [u + 4, v + 5.6, z + 9]] }; },
-    icehole(W, u, v, o) { const m = W.mesh, z = Z(W, u, v); m.cyl(u, v, z, z + 0.3, 2.4, 2.3, '#b4cce0', T().pice, 12); m.cyl(u, v, z + 0.3, z + 0.35, 1.7, 1.7, '#1a405c', T().pwater, 12); P.rock(W, u + 3, v - 1, 0.7, { col: '#d8e2ee', moss: false }); W.wspots.push([u, v, z]); return { du: u, dv: v + 2.8, box: [[u - 2.5, v - 2.5, z], [u + 2.5, v + 2.5, z + 3]] }; },
-    cliffnest(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.box(u - 3, v - 3, z, u + 3, v + 3, z + 14, '#8c8896', M.prock); m.cyl(u, v, z + 14, z + 15.6, 2.4, 2.8, '#b4885a', M.pthatch, 10); W.perches.push([u, v, z + 15.6]); return { du: u, dv: v + 3.5, box: [[u - 3, v - 3, z], [u + 3, v + 3, z + 16]] }; },
+    icehole(W,u,v,o){
+      const m=W.mesh,z=Z(W,u,v);
+      m.cyl(u,v,z,z+.42,3.17,2.64,'#88bad9',0,14);
+      m.cyl(u,v,z+.42,z+.46,2.28,2.26,'#337ca9',T().pwater,13);
+      m.cyl(u,v,z+.46,z+.49,1.88,1.88,'#174460',0,13);
+      for(let i=0;i<14;i++){
+        const a=i*.449,r=2.77+R(i)*.3;
+        m.blob(u+Math.cos(a)*r,v+Math.sin(a)*r,z+.66,.87,.7+R(i)*.78,i%2?'#d7e7f5':'#f8feff',0,i,3,6);
+      }
+      W.fx.push({k:'poolRings',u,v,z:z+.6});
+      return {du:u,dv:v+3.47,box:[[u-3.6,v-3.6,z],[u+3.6,v+3.6,z+3]]};
+    },
+    cliffnest(W,u,v,o){
+      const m=W.mesh,z=Z(W,u,v),M=T();
+      for(let i=0;i<6;i++){
+        const a=i*2.39;
+        m.blob(u+Math.cos(a)*2.8,v+Math.sin(a)*2.5,z-.65,2.6,9+(i%3)*2,'#71869a',0,8+i,4,7);
+      }
+      m.ball(u,v,z+9,4.5,4.3,'#aac7db',M.pice,4,9,.19,u);
+      m.ball(u,v,z+12.6,3.9,1.6,'#f7fbff',M.psnow,3,9,.1,v);
+      m.cyl(u,v,z+13.2,z+14.7,2.2,2.9,'#967c5f',M.pthatch,12);
+      m.cyl(u,v,z+14.7,z+14.97,2,1.9,'#65545a',0,10);
+      for(let i=0;i<18;i++){
+        const a=i*.35;
+        m.stem([u+Math.cos(a)*2.6,v+Math.sin(a)*2.6,z+14],[u+Math.cos(a+.72)*2.7,v+Math.sin(a+.72)*2.7,z+15.5],.28,.15,i%2?'#c69a5b':'#8c644a',0,4);
+      }
+      m.ball(u+.15,v+.28,z+15.35,.75,1.25,'#ffefe6',0,4,7);
+      W.perches.push([u,v,z+15.6]);
+      return {du:u,dv:v+3.5,dz:z+14.3,box:[[u-4,v-4,z],[u+4,v+4,z+17]]};
+    },
     tent(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.gable(u - 4, v - 3, u + 4, v + 3, z, 9, 'u', '#e8cc9c', M.cloth, 0.2, '#d8b682', M.cloth); m.tri([u - 4, v + 3.1, z], [u - 1.5, v + 3.1, z], [u - 2.8, v + 1.4, z + 4.6], '#3a241c', 0); for (let i = 0; i < 4; i++) m.box(u - 3 + i * 2, v - 3.2, z + 3.8, u - 2.6 + i * 2, v + 3.2, z + 4.3, '#c66252', 0); m.box(u + 4, v - 0.15, z, u + 4.3, v + 0.15, z + 12, '#5e3e2c', 0); W.fx.push({ k: 'flag', u: u + 4.2, v, z: z + 12, col: '#4c68b0' }); return { du: u - 2.8, dv: v + 4.2, box: [[u - 4, v - 3, z], [u + 4, v + 3, z + 12]] }; },
   };
   PP.DPROPS = Object.assign(P, { HOME, roundDoor, mound, leafCols });

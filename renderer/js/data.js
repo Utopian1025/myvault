@@ -224,7 +224,7 @@
       name: '章鱼', coats: ['pink', 'orange', 'purple'], fav: 'treat_shrimp', favName: '小虾', favIcon: 'shrimp',
       chrono: PP.SPECIES.hedgehog.chrono, roam: 0.5, speed: 28, run: 140, pitch: 700,
       bias: { extro: -0.15, playful: 0.3, lazy: 0.05, timid: 0.2, curious: 0.5, clingy: 0.05, greedy: 0.15, neat: 0.35 },
-      trick: '喷墨', desc: '海里最聪明的家伙，会变颜色、会开罐子，喜欢收集贝壳摆在家门口', sig: '变颜色 · 收集贝壳 · 住在沉船的罐子里 · 受惊会喷一团墨',
+      trick: '喷墨', desc: '海里最聪明的家伙，会变颜色、会开罐子，喜欢收集贝壳摆在家门口', sig: '变颜色 · 收集贝壳 · 住在礁石边的陶罐里 · 受惊会喷一团墨',
       lines: {
         greet: ['（八只手一起挥）', '咕噜～', '欢迎！'],
         hungry: ['想吃小虾', '（触手卷卷）', '咕…饿'],

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desktopia · 动物造型室</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#244844;background:#f6f4ec;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:auto;padding:24px}
+header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:15px}
+h1{font-size:22px;margin:0}
+small{letter-spacing:2px;color:#53736a;font-weight:600}
+button,select{font:inherit;color:inherit;border:1px solid #c6d4c9;border-radius:12px;background:#fffef8;padding:8px 15px;cursor:pointer}
+button:hover,select:hover{border-color:#488c7f}
+button[aria-pressed=true]{background:#245d53;border-color:#245d53;color:white}
+section{position:relative;background:radial-gradient(ellipse at 46% 36%,#fffef6,#dce9dc);border:1px solid #d1ded0;border-radius:26px;overflow:hidden}
+canvas{display:block;width:100%;height:clamp(340px,61vh,700px);cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+aside{position:absolute;left:24px;top:16px;pointer-events:none}
+h2{font-size:26px;margin:0}#code{font:13px monospace;color:#56776c}
+nav{margin:18px 0;justify-content:center}
+label{display:flex;align-items:center;gap:8px}
+input{width:110px;accent-color:#286656}
+footer{text-align:center;color:#517167;font-size:13px}
+@media(max-width:600px){main{padding:12px}button,select{padding:7px 10px}nav{gap:6px}aside{left:12px;top:8px}h2{font-size:18px}}
+</style>
+<main>
+<header><div><small>DESKTOPIA</small><h1>动物造型室</h1></div>
+<div class="row"><button id="prev" aria-label="上一种">←</button><select id="who" aria-label="物种"></select><button id="next" aria-label="下一种">→</button><select id="color" aria-label="毛色"></select></div></header>
+<section><canvas id="view" aria-label="拖动旋转动物，滚轮缩放"></canvas><aside><h2 id="title"></h2><span id="code"></span></aside></section>
+<nav><button data-pose="idle" aria-pressed="true">待机</button><button data-pose="walk">行走</button><button data-pose="sit">坐姿</button><button data-pose="sleep">休息</button>
+<button id="pause">暂停</button><button id="clay" aria-pressed="false">灰模</button><button id="side">侧面</button><button id="reset">复位</button>
+<label>转向<input id="angle" type="range" min="-180" max="180" value="0"></label>
+<label>倍率<input id="zoom" type="range" min="50" max="220" value="100"></label></nav>
+<footer>左右键切换物种，拖动旋转，滚轮缩放。使用游戏模型与固定棚灯，水族伙伴按各自动作习性展示。</footer>
+</main>
+<script src="../renderer/js/core.js"></script>
+<script src="../renderer/js/isle3d.js"></script>
+<script src="../renderer/js/atelier.js"></script>
+<script src="../renderer/art/meshes/faunaAuricles.js"></script>
+<script src="../renderer/js/sprites.js"></script>
+<script src="../renderer/js/data.js"></script>
+<script src="../renderer/js/beasts.js"></script>
+<script>PP.G={isle:true,W:1000,pets:[],ground:700};</script>
+<script src="../renderer/js/pet.js"></script>
+<script src="../renderer/js/fishdex.js"></script>
+<script src="../renderer/js/aqua3d.js"></script>
+<script src="../renderer/js/pets3dm.js"></script>
+<script>
+const el=id=>document.getElementById(id),g=PP.g3,view=el('view'),ctx=view.getContext('2d');
+const list=Object.keys(PP.PET3DM.SP),who=el('who'),color=el('color'),angle=el('angle'),zoom=el('zoom');
+let pet,pose='idle',pause=false,last=0,dirty=true,drag=null,radius,height;
+if(!g.init()){el('title').textContent='请使用支持 WebGL 2 的浏览器';throw Error('WebGL 2');}
+const option=(label,value)=>new Option(label,value);
+list.forEach((id,i)=>who.add(option(String(i+1).padStart(2,'0')+'  '+PP.SPECIES[id].name,id)));
+function model(yaw){
+  const m=new g.Mesh();PP.PET3DM.put(m,pet,0,0,0,yaw,5);return m;
+}
+function dress(){
+  pet=PP.Pet.create(who.value,color.value,'造型预览',{shiny:color.value==='shiny'});
+  pet.d.lop=false;pet.anim='idle';pet.t=0;
+  const p=model(0).p;radius=0;height=0;
+  for(let i=0;i<p.length;i+=3){radius=Math.max(radius,Math.hypot(p[i],p[i+1]));height=Math.max(height,p[i+2]);}
+  pet.anim=pose;dirty=true;
+}
+function select(){
+  const id=who.value,sp=PP.SPECIES[id];
+  color.replaceChildren(...sp.coats.map(c=>option(PP.Pet.create(id,c,'造型预览',{shiny:false}).pal.name||c,c)));
+  el('title').textContent=sp.name;el('code').textContent=id+'  /  '+list.length;
+  dress();
+}
+function move(dir){who.selectedIndex=(who.selectedIndex+dir+list.length)%list.length;select();}
+who.onchange=select;color.onchange=dress;
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);
+document.onkeydown=e=>{if(['SELECT','INPUT'].includes(e.target.tagName))return;if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1);};
+document.querySelectorAll('[data-pose]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-pose]').forEach(a=>a.setAttribute('aria-pressed',String(a===b)));
+  pet.anim=pose=b.dataset.pose;pet.t=0;dirty=true;
+});
+el('pause').onclick=()=>{pause=!pause;el('pause').textContent=pause?'播放':'暂停';};
+el('clay').onclick=()=>{el('clay').ariaPressed=String(el('clay').ariaPressed!=='true');dirty=true;};
+el('side').onclick=()=>{angle.value=-45;dirty=true;};
+el('reset').onclick=()=>{angle.value=0;zoom.value=100;el('clay').ariaPressed='false';dirty=true;};
+angle.oninput=zoom.oninput=()=>dirty=true;
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);drag=[e.clientX,+angle.value];};
+view.onpointermove=e=>{if(drag){angle.value=((drag[1]+(e.clientX-drag[0])*.55+3780)%360)-180;dirty=true;}};
+view.onlostpointercapture=()=>drag=null;
+view.onwheel=e=>{e.preventDefault();zoom.value=+zoom.value-Math.sign(e.deltaY)*8;dirty=true;};
+new ResizeObserver(()=>dirty=true).observe(view);
+function draw(ms){
+  if(!dirty&&(pause||ms-last<60||document.hidden)){requestAnimationFrame(draw);return;}
+  if(!pause)pet.t+=Math.min(.1,(ms-last)/1000);
+  last=ms;dirty=false;
+  const scale=Math.min(devicePixelRatio,1.5),w=Math.round(view.clientWidth*scale),h=Math.round(view.clientHeight*scale);
+  if(view.width!==w||view.height!==h){view.width=w;view.height=h;}
+  const m=model(+angle.value*Math.PI/180);
+  if(el('clay').ariaPressed==='true'){m.c.fill(.77);m.m.fill(g.MAT.flat);}
+  m.cyl(0,0,-.12,-.05,radius*1.14,radius*1.14,'#c9d8bf',g.MAT.flat,64);
+  const gpu=g.upload(m),k=Math.min(w/(radius*6.9),h/(1.48*height+1.22*radius))*zoom.value/100;
+  try{
+    const cv=g.draw([gpu],{w,h,k,ox:w*.5/k,oy:h*.5/k+height*.66,camC:[0,0],center:[0,0,2],radius:18,
+      yaw:0,pitch:[.32,1.34],sun:[.55,-.32,.8],sunCol:[.78,.74,.66],sky:[.65,.68,.75],gnd:[.48,.44,.42],shadow:false,msaa:true,vox:false});
+    ctx.clearRect(0,0,w,h);ctx.drawImage(cv,0,0);
+  }finally{g.release(gpu);}
+  requestAnimationFrame(draw);
+}
+select();requestAnimationFrame(draw);
+</script>
+</html>

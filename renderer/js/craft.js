@@ -7,7 +7,7 @@
   const PP = (window.PP = window.PP || {});
   const E = () => PP.econ.E();
   const ITEMS_ADD = {
-    bait_worm: { kind: 'bait', name: '蚯蚓', icon: 'seed', pic: 1, desc: '鱼饵：从堆肥箱、雨后的菜地里翻出来的；鲤鱼鲫鱼鲶鱼泥鳅都吃', bait: 'worm' },
+    bait_worm: { kind: 'bait', name: '蚯蚓', icon: 'seed', pic: 1, desc: '鱼饵：从四季菜园的堆肥箱里翻出来的；鲤鱼鲫鱼鲶鱼泥鳅都吃', bait: 'worm' },
     bait_blood: { kind: 'bait', name: '红虫', icon: 'seed', pic: 1, desc: '鱼饵：池底淤泥里用细网捞的摇蚊幼虫；小鱼最爱', bait: 'blood' },
     bait_shrimp: { kind: 'bait', name: '小河虾', icon: 'fish', pic: 1, desc: '鱼饵：虾笼里收的活虾；鳜鱼、黄颡、河豚爱吃', bait: 'shrimp' },
     bait_hopper: { kind: 'bait', name: '蚱蜢', icon: 'leaf', pic: 1, desc: '鱼饵：夏秋白天草地里扑的；虹鳟、草鱼会跳起来抢', bait: 'hopper' },
@@ -18,17 +18,17 @@
     bait_corn: { kind: 'bait', name: '蜜玉米粒', icon: 'corn', pic: 1, desc: '鱼饵：玉米粒泡自己岛上的蜂蜜；鲤鱼、锦鲤闻着就来', bait: 'sweetcorn' },
     bait_leaf: { kind: 'bait', name: '菜叶团', icon: 'leaf', pic: 1, desc: '鱼饵：卷心菜叶揉团；草鱼吃', bait: 'leaf' },
     bait_lure: { kind: 'bait', name: '木头小拟饵', icon: 'fish', pic: 1, desc: '鱼饵：用柴刻、用草莓汁涂色的小木鱼；追小鱼的鳜鱼、虹鳟会扑；一个能用 8 次', bait: 'lure' },
-    jam: { kind: 'snack', name: '草莓果酱', icon: 'berry', xp: 70, aff: 3, hunger: 30, desc: '自己熬的果酱，+70 经验，好感涨' },
-    seeds: { kind: 'snack', name: '炒瓜子', icon: 'seed', xp: 18, aff: 1, hunger: 10, desc: '向日葵籽炒的，嗑着玩，+18 经验' },
-    dryflower: { kind: 'crop', name: '干花束', icon: 'flower', xp: 30, aff: 4, desc: '郁金香晾的干花，送给它好感大涨' },
-    starstone: { kind: 'crop', name: '陨石碎片', icon: 'star', sell: 60, aff: 2, xp: 10, desc: '流星雨那天落在岛上的小陨石，摸着还有点温，发着淡淡的光' },
-    treefruit: { kind: 'snack', name: '神树的果子', icon: 'apple', xp: 200, aff: 6, hunger: 40, thirst: 20, desc: '好几年才结一次的金色果子，甜得很：+200 经验，好感大涨' },
-    mushroom: { kind: 'snack', name: '蘑菇', icon: 'leaf', xp: 25, hunger: 20, desc: '秋雨后树根边长出来的，+25 经验' },
+    jam: { kind: 'snack', name: '草莓果酱', icon: 'berry', aff: 3, hunger: 30, desc: '自己熬的果酱，酸味里透着甜' },
+    seeds: { kind: 'snack', name: '炒瓜子', icon: 'seed', aff: 1, hunger: 10, desc: '向日葵籽炒的，嗑着玩' },
+    dryflower: { kind: 'crop', name: '干花束', icon: 'flower', aff: 4, desc: '郁金香晾的干花，送给它好感大涨' },
+    starstone: { kind: 'crop', name: '陨石碎片', icon: 'star', sell: 60, aff: 2, desc: '流星雨那天落在岛上的小陨石，摸着还有点温，发着淡淡的光' },
+    treefruit: { kind: 'snack', name: '神树的果子', icon: 'apple', aff: 6, hunger: 40, thirst: 20, desc: '好几年才结一次的金色果子，甜得很' },
+    mushroom: { kind: 'snack', name: '蘑菇', icon: 'leaf', hunger: 20, desc: '从树根或段木上收下的鲜菇' },
   };
   /* 配方：in 用掉什么（背包里的东西；fuel 是石炉的柴），out 得到什么，cd 冷却（分钟，堆肥里的蚯蚓要等它们再钻出来），t 做多久（秒） */
   const RECIPES = [
     { id: 'prune', icon: '🪓', name: '修剪林子', act: () => { const n = PP.CIV ? PP.CIV.prune() : 0; return n ? `修下了一捆枝条，柴 +${n}（林子会慢一点长）` : '岛边还没有成材的树可以修'; }, in: {}, out: {}, cd: 24 * 60, t: 4, how: '把大树太密的侧枝锯下来当柴——砍得太勤，林子就长得慢' },
-    { id: 'compost', icon: '🟫', name: '翻堆肥养地', need: 'compost', act: () => { PP.CIV.compost(); return '堆肥翻进了菜地，地力养回来了'; }, in: {}, out: {}, cd: 3 * 24 * 60, t: 4, how: '堆肥箱里烂好的黑土翻出来撒进菜地' },
+    { id: 'compost', where: 'garden', icon: '🟫', name: '翻堆肥养地', need: 'compost', act: () => { PP.CIV.compost(); return '堆肥翻进了菜地，地力养回来了'; }, in: {}, out: {}, cd: 3 * 24 * 60, t: 4, how: '堆肥箱里烂好的黑土翻出来撒进菜地' },
     { id: 'smoke', icon: '🔥', name: '熏鱼', need: 'smoke', in: { fish_fresh: 2, fuel: 3 }, out: { smoked_fish: 2 }, t: 5, how: '鲜鱼挂在烟里熏一整天' },
     { id: 'dryfish', icon: '☀️', name: '晒鱼干', need: 'drying', cond: () => (/rain|drizzle|storm|snow/.test((PP.env && PP.env.get().weather.kind) || '') ? '下雨天晒不了' : ''), in: { fish_fresh: 2 }, out: { dried_fish: 2 }, t: 3, how: '剖开晾在竹架上，晴天才行' },
     { id: 'saltfish', icon: '🧂', name: '腌咸鱼', need: 'salt', in: { fish_fresh: 2, salt: 1 }, out: { salted_fish: 2 }, t: 3, how: '一层鱼一层盐码进坛子' },
@@ -47,9 +47,9 @@
     { id: 'dry', icon: '💐', name: '晾干花束', in: { tulip: 2 }, out: { dryflower: 1 }, t: 2, how: '郁金香倒挂在棚子梁上晾干' },
   ];
   /* 找鱼饵（不是做出来的，是从岛上的生态里找的）：能找到多少看现在这东西多不多（PP.ECO 的种群：季节、天气、土湿不湿），
-     where：在哪儿找（工坊 / 池边），when：只有白天 / 夜里才有；cd：找过一次要等它们再聚过来（分钟） */
+     where：在哪儿找（工坊 / 池边 / 菜园），when：只有白天 / 夜里才有；cd：找过一次要等它们再聚过来（分钟） */
   const FIND = [
-    { id: 'f_worm', icon: 'bait_worm', name: '翻堆肥找蚯蚓', where: 'work', pop: 'worm', item: 'bait_worm', max: 7, cd: 20, t: 2, how: '堆肥箱里是厨房的菜叶、收菜剩下的茎叶，蚯蚓就住在里面；下过雨、土湿的时候最多，冬天钻得很深', low: '土太干或太冷，蚯蚓都钻到深处去了' },
+    { id: 'f_worm', icon: 'bait_worm', name: '翻堆肥找蚯蚓', where: 'garden', pop: 'worm', item: 'bait_worm', max: 7, cd: 20, t: 2, how: '堆肥箱里是厨房的菜叶、收菜剩下的茎叶，蚯蚓就住在里面；下过雨、土湿的时候最多，冬天钻得很深', low: '土太干或太冷，蚯蚓都钻到深处去了' },
     { id: 'f_hopper', icon: 'bait_hopper', name: '去草地扑蚱蜢', where: 'work', pop: 'hopper', item: 'bait_hopper', max: 5, cd: 15, t: 3, when: 'day', how: '夏天秋天白天，岛边的长草里一蹦一蹦的', low: '这个季节草地里没什么蚱蜢' },
     { id: 'f_cricket', icon: 'bait_cricket', name: '夜里循着叫声捉蟋蟀', where: 'work', pop: 'cricket', item: 'bait_cricket', max: 4, cd: 15, t: 3, when: 'night', how: '夏末到秋天的夜里，听着叫声找到石头缝', low: '现在听不到蟋蟀叫' },
     { id: 'f_blood', icon: 'bait_blood', name: '用细网捞池底的红虫', where: 'pond', pop: 'blood', item: 'bait_blood', max: 8, cd: 30, t: 2, how: '古城之池边上的淤泥里住着摇蚊的幼虫，红红的一小条', low: '水太冷，红虫少' },
@@ -59,7 +59,7 @@
   const ECO = () => PP.ECO && PP.ECO.st();
   function night() { const h = new Date().getHours(); return h >= 19 || h < 5; }
   function findLack(f) { const out = [], t = ((E().craftT || {})[f.id] || 0) + f.cd * 60000 - Date.now(); if (t > 0) out.push(Math.ceil(t / 60000) + ' 分钟后再来'); if (f.when === 'day' && night()) out.push('天黑了，看不见'); if (f.when === 'night' && !night()) out.push('要等天黑'); return out; }
-  function findDo(f) { if (findLack(f).length) return null; const e = E(), s = ECO(), p = s ? s.pop[f.pop] : 0.5, n = Math.max(0, Math.round(f.max * p * (0.7 + Math.random() * 0.5))); e.craftT = e.craftT || {}; e.craftT[f.id] = Date.now(); if (s) s.pop[f.pop] = Math.max(0.02, s.pop[f.pop] - 0.08);
+  function findDo(f) { if ((f.where==='garden' && PP.isle?.dest()!=='garden') || findLack(f).length) return null; const e = E(), s = ECO(), p = s ? s.pop[f.pop] : 0.5, n = Math.max(0, Math.round(f.max * p * (0.7 + Math.random() * 0.5))); e.craftT = e.craftT || {}; e.craftT[f.id] = Date.now(); if (s) s.pop[f.pop] = Math.max(0.02, s.pop[f.pop] - 0.08);
     if (n) PP.econ.give(f.item, n); PP.save && PP.save.soon && PP.save.soon(); return n ? `${PP.econ.ITEMS[f.item].name} ×${n}` + (p < 0.3 ? `（${f.low}，只找到这些）` : '') : `一条都没找到——${f.low}`; }
   function trap() { const e = E(); return e.trap || null; }
   function trapSet() { E().trap = { t: Date.now() }; PP.save && PP.save.soon && PP.save.soon(); }
@@ -87,13 +87,16 @@
   const iconURL = (k) => { try { return icon(k, 64).toDataURL(); } catch (e) { return ''; } };
   const fuelNow = () => { const f = E().fort; return f ? f.fuel : 0; };
   const nameOf = (k) => (k === 'fuel' ? '柴' : (PP.econ.ITEMS[k] || {}).name || k);
-  function lack(r) { const e = E(), out = []; if (r.need && !(PP.CIV && PP.CIV.has(r.need))) return ['还不会「' + PP.CIV.KNOW[r.need].name + '」（去' + PP.CIV.KNOW[r.need].where.join('/') + '学）']; if (r.cond) { const c = r.cond(); if (c) out.push(c); } for (const k in r.in) { const n = r.in[k], have = k === 'fuel' ? fuelNow() : e.bag[k] || 0; if (have < n) out.push(nameOf(k) + (k === 'fuel' ? '' : ' ×' + (n - have))); } const cd = cdLeft(r); if (cd > 0) out.push(cd > 120 ? Math.ceil(cd / 60) + ' 小时后再来' : Math.ceil(cd) + ' 分钟后再来'); return out; }
+  function lack(r) { const e = E(), out = []; if (r.need && !(PP.CIV && PP.CIV.has(r.need))) return ['还不会「' + PP.CIV.KNOW[r.need].name + '」（去' + PP.CIV.KNOW[r.need].where.map(id=>PP.CIV.PLACE[id]||id).join('/') + '学）']; if (r.cond) { const c = r.cond(); if (c) out.push(c); } for (const k in r.in) { const n = r.in[k], have = k === 'fuel' ? fuelNow() : e.bag[k] || 0; if (have < n) out.push(nameOf(k) + (k === 'fuel' ? '' : ' ×' + (n - have))); } const cd = cdLeft(r); if (cd > 0) out.push(cd > 120 ? Math.ceil(cd / 60) + ' 小时后再来' : Math.ceil(cd) + ' 分钟后再来'); return out; }
   function cdLeft(r) { if (!r.cd) return 0; const t = (E().craftT || {})[r.id] || 0; return (t + r.cd * 60000 - Date.now()) / 60000; }
   function make(r) {
-    if (lack(r).length) return false; const e = E(); if (r.act) { e.craftT = e.craftT || {}; if (r.cd) e.craftT[r.id] = Date.now(); const msg = r.act(); PP.save && PP.save.soon && PP.save.soon(); return msg || true; }
+    PP.worldTime?.flush();
+    if ((r.where==='garden' && PP.isle?.dest()!=='garden') || lack(r).length) return false; const e = E(); if (r.act) { e.craftT = e.craftT || {}; if (r.cd) e.craftT[r.id] = Date.now(); const msg = r.act(); if(msg!==false)PP.journal?.note('work',{place:r.where||'castle',id:r.id,verb:'craft'}); PP.save && PP.save.soon && PP.save.soon(); return msg || true; }
     for (const k in r.in) { if (k === 'fuel') { if (e.fort) e.fort.fuel = Math.max(0, e.fort.fuel - r.in[k]); } else PP.econ.give(k, -r.in[k]); }
-    for (const k in r.out) { PP.econ.give(k, r.out[k]); if (k === 'bait_lure') e.lureUses = (e.lureUses || 0) + 8 * r.out[k]; }
+    for (const k in r.out) { PP.econ.give(k, r.out[k]); // 拟饵只在第一枚磨损时记录剩余次数，背包内未拆封的每枚都是八次。
+     }
     if (r.cd) { e.craftT = e.craftT || {}; e.craftT[r.id] = Date.now(); }
+    PP.journal?.note('work',{place:r.where||'castle',id:Object.keys(r.out)[0],verb:'craft'});
     PP.save && PP.save.soon && PP.save.soon(); return true;
   }
   const outText = (r) => r.act ? '' : Object.keys(r.out).map((k) => nameOf(k) + ' ×' + r.out[k]).join('、'), inText = (r) => r.act ? r.how : Object.keys(r.in).length ? Object.keys(r.in).map((k) => nameOf(k) + (k === 'fuel' ? ' ' + r.in[k] : ' ×' + r.in[k])).join(' + ') : '不用材料';

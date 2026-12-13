@@ -1,0 +1,88 @@
+.orb-pop.seedpick.tidepick{--tide-ink:#143e43;box-sizing:border-box;width:min(393px,92vw);font:14px/1.4 system-ui,"Microsoft YaHei",sans-serif;padding:0;border-radius:20px;background:#fcfaf1;border:1px solid #c0ccc2;overflow:hidden;color:var(--tide-ink);box-shadow:0 12px 48px #092c363d}
+/* 菜单使用屏幕坐标，拉近浮岛时仍能看清整张饵卡和底部操作。 */
+body.isle .orb-pop.seedpick.tidepick{zoom:1}
+.tidepick .tide-title{position:relative;display:flex;align-items:center;justify-content:space-between;padding:16px 20px 14px;color:#fff9e9;background:radial-gradient(ellipse at 110% 120%,#e1c47a22 35%,transparent 36%),linear-gradient(117deg,#174549,#287875)}
+.tide-title small,.tide-title b{display:block;color:inherit}
+.tide-title small{opacity:.87;font-size:12px}
+.tide-title b{font-size:19px;font-weight:650;letter-spacing:.03em;margin-top:3px}
+.tidepick .tide-title button{font-size:18px;color:#e4f2ee;background:#ffffff24;border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;padding:0}
+.tidepick .tide-title button:hover{background:#ffffff47}
+.orb-pop.tidepick .sp-list{display:grid;grid-template-columns:1fr;max-height:min(52vh,370px);padding:10px;gap:6px;overflow-y:auto;overscroll-behavior:contain}
+.orb-pop .tidepick .sp,.orb-pop.tidepick button.sp{box-sizing:border-box;display:flex;flex-direction:row;align-items:center;gap:11px;justify-content:flex-start;padding:10px 12px;min-height:60px;height:auto;width:100%;color:#284544;text-align:left;background:#fffefb;border:1px solid #e5dfcf;border-radius:13px}
+.orb-pop.tidepick .sp.kfocus,.orb-pop.tidepick .sp:hover,.orb-pop.tidepick .sp:focus-visible{outline:none;background:#e4f3eb;border-color:#45857e;box-shadow:inset 0 0 0 1px #45857e}
+.tidepick .sp img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
+.orb-pop.tidepick .sp b,.orb-pop.tidepick .sp em{display:block;font-style:normal;text-align:left;width:auto;max-width:none;white-space:normal}
+.orb-pop.tidepick .sp b{font-size:14px}
+.orb-pop.tidepick .sp em{font-size:11.5px;color:#536861;margin-top:3px}
+.orb-pop.tidepick .sp small{margin-left:auto;color:#32736a;white-space:nowrap;font-size:12px}
+.orb-pop.tidepick .sp .kn{position:static;margin:0;flex:0 0 auto}
+.tide-note{font-size:12px;color:#496f6b;text-align:center;padding:4px 8px 14px}
+
+.orb-pop.seedpick.creek-box{max-width:calc(100vw - 26px);width:min(426px,94vw);max-height:calc(100dvh - 52px);display:flex;flex-direction:column;gap:0;overflow:auto;overscroll-behavior:contain}
+.creek-box .tide-title,.creek-box .creek-offer,.creek-ways{flex-shrink:0}
+.creek-box .creek-offer{display:flex;align-items:baseline;justify-content:space-between;padding:12px 17px 2px;gap:7px;font-size:12px;color:#48645d}
+.creek-offer span:first-child{white-space:nowrap}
+.creek-offer span:last-child{text-align:right}
+.creek-offer strong{font-size:17px;font-family:Georgia,serif;color:#895324}
+.creek-box small i{display:block;text-align:right;color:#5d796b;font-size:11.5px;font-style:normal;margin-top:3px}
+.orb-pop.tidepick.creek-box .sp-list{min-height:60px;max-height:320px;grid-auto-rows:max-content;padding:9px 12px}
+.creek-box .sp[disabled]{opacity:.8;cursor:default}
+.creek-ways{border-top:1px solid #b0c2af70;margin:2px 13px 0;padding:10px 0 12px}
+.creek-ways small{font-size:12px;color:#47645e}
+.creek-ways div{display:flex;gap:6px;margin:8px 0}
+.orb-pop.tidepick .creek-ways button.sp{display:block;flex:1;min-height:32px;padding:7px 3px;text-align:center;color:#fcfae9;background:#22615c;border:1px solid #2b7064;border-radius:10px;font:600 13px/1.4 system-ui,"Microsoft YaHei",sans-serif}
+.orb-pop.tidepick .creek-ways button.sp:is(:hover,:focus-visible,.kfocus){outline:2px solid #529986;background:#174840}
+.orb-pop.tidepick .creek-ways .sp .kn{color:#ffe2a6;margin-right:4px}
+.creek-ways span.tide-note{display:block;font-size:12px;padding:0;min-height:18px}
+@media(max-height:515px),(max-width:380px){
+  .creek-box .tide-title{padding:6px 10px}
+  .creek-box .tide-title div{display:flex;align-items:center;gap:8px}
+  .creek-box .tide-title b{font-size:16px;margin:0}
+  .creek-box .creek-offer{padding:5px 10px 0;align-items:center}
+  .orb-pop.tidepick.creek-box .sp-list{padding:6px 7px;gap:4px}
+  .orb-pop.tidepick.creek-box button[data-stock]{padding:5px 8px;gap:5px;min-height:48px}
+  .creek-box .sp img{width:26px;height:26px}
+  .creek-ways{padding:4px 0 6px;margin:0 7px}
+  .creek-ways div{margin:4px 0;gap:4px}
+  .orb-pop.tidepick .creek-ways button.sp{font-size:12px;padding-inline:1px}
+}
+
+/* 鱼获可能增加新的饵种。只有背包里的饵滚动，空钩和提示始终可见。 */
+.orb-pop.seedpick.baitpick.tidepick{
+  --bait-pad:10px;
+  --bait-gap:6px;
+  max-height:calc(100dvh - 52px);
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  gap:0;
+}
+.orb-pop.baitpick.tidepick .sp-list{max-height:none;grid-auto-rows:max-content;gap:var(--bait-gap);padding:var(--bait-pad) var(--bait-pad) 0;scroll-padding:var(--bait-gap)}
+.orb-pop.baitpick.tidepick .sp-list:empty{padding:0}
+.baitpick .tide-cast{padding:var(--bait-gap) var(--bait-pad) 0}
+.baitpick .sp-list:empty + .tide-cast{padding-top:var(--bait-pad)}
+@media(min-width:690px){
+  .orb-pop.tidepick.baitpick:has(.sp-list .sp:nth-child(6)){width:min(728px,96vw)}
+  .orb-pop.tidepick.baitpick .sp-list:has(.sp:nth-child(6)){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.tidepick.baitpick .tide-title{
+  background:
+    radial-gradient(circle at 74% 50%,#ffdea9 0 9px,transparent 10px),
+    radial-gradient(ellipse 66px 31px at 78% 101%,#397e72 68%,transparent 70%),
+    radial-gradient(ellipse 68px 37px at 92% 107%,#72ac94 68%,transparent 70%),
+    linear-gradient(114deg,#153f46,#236967 66%,#46928b);
+}
+.tidepick.baitpick .tide-title button{color:#fff;background:#123e49a1}
+.tidepick.baitpick .tide-title button:hover{background:#123e49}
+.orb-pop.tidepick.baitpick .tide-note{padding:5px 12px 14px}
+.orb-pop.tidepick.baitpick .hook-art{flex:0 0 32px;width:32px;height:32px}
+@media(max-height:640px){
+  .orb-pop.seedpick.baitpick.tidepick{--bait-pad:7px;--bait-gap:4px}
+  .tidepick.baitpick .tide-title{padding:9px 15px}
+  .tidepick.baitpick .tide-title b{font-size:17px}
+  .orb-pop.tidepick.baitpick button.sp{min-height:47px;padding:5px 9px}
+  .orb-pop.tidepick.baitpick .tide-note{padding:2px 7px 9px}
+}
+@media(max-width:380px){
+  .tidepick.baitpick .tide-title{background:linear-gradient(114deg,#153f46,#236967 66%,#46928b)}
+  .orb-pop.tidepick.baitpick button.sp{gap:6px}
+}

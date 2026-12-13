@@ -2,9 +2,20 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com">
   <title>Desktopia 桌面乌托邦</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="routes.css">
+  <link rel="stylesheet" href="coffee.css">
+  <link rel="stylesheet" href="metro.css">
+  <link rel="stylesheet" href="harbor.css">
+  <link rel="stylesheet" href="angling.css">
+  <link rel="stylesheet" href="expedition.css">
+  <link rel="stylesheet" href="journal.css">
+  <link rel="stylesheet" href="souvenir.css">
+  <link rel="stylesheet" href="interior.css">
+  <link rel="stylesheet" href="roam.css">
+  <link rel="stylesheet" href="archive.css">
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -30,6 +41,7 @@
   <script src="js/dprops.js"></script>
   <script src="js/dprops2.js"></script>
   <script src="js/dmaps.js"></script>
+  <script src="js/dioramaSky.js"></script>
   <script src="js/dio.js"></script>
   <script src="js/dhomes.js"></script>
   <script src="js/scene.js"></script>
@@ -40,29 +52,96 @@
   <script src="js/events.js"></script>
   <script src="js/econ.js"></script>
   <script src="js/fishdex.js"></script>
+  <script src="js/angling.js"></script>
   <script src="js/craft.js"></script>
   <script src="js/ecology.js"></script>
   <script src="js/civ.js"></script>
   <script src="js/quest.js"></script>
   <script src="js/life.js"></script>
+  <script src="js/coffee.js"></script>
+  <script src="js/coffeeSound.js"></script>
+  <script src="js/country.js"></script>
+  <script src="js/metroGoods.js"></script>
+  <script src="js/metro.js"></script>
+  <script src="js/metroArt.js"></script>
+  <script src="js/metroUI.js"></script>
+  <script src="js/harborArt.js"></script>
+  <script src="js/harbor.js"></script>
+  <script src="js/expeditionArt.js"></script>
+  <script src="js/expeditionUI.js"></script>
+  <script src="js/horizons.js"></script>
+  <script src="js/contact3d.js"></script>
+  <script src="js/groundTracks.js"></script>
+  <script src="js/doorway.js"></script>
+  <script src="js/dioramaShader.js"></script>
   <script src="js/isle3d.js"></script>
+  <script src="js/weather3d.js"></script>
+  <script src="js/atelier.js"></script>
+  <script src="art/meshes/faunaAuricles.js"></script>
+  <script src="art/meshes/metroShell.js"></script>
+  <script src="art/meshes/metroFerry.js"></script>
+  <script src="art/meshes/metroBridge.js"></script>
+  <script src="art/meshes/metroSkiff.js"></script>
+  <script src="art/meshes/metroCrates.js"></script>
+  <script src="art/meshes/metroLettering.js"></script>
+  <script src="art/meshes/castleSouvenirs.js"></script>
+  <script src="art/meshes/cityTreasures.js"></script>
+  <script src="art/meshes/trailLights.js"></script>
+  <script src="js/coffee3d.js"></script>
   <script src="js/furn.js"></script>
   <script src="js/isle_models.js"></script>
   <script src="js/fort_city.js"></script>
   <script src="js/fort.js"></script>
   <script src="js/hands3d.js"></script>
+  <script src="js/coffeeHands3d.js"></script>
   <script src="js/aqua3d.js"></script>
   <script src="js/pets3d.js"></script>
   <script src="js/pets3dm.js"></script>
+  <script src="js/coffeeGarden3d.js"></script>
+  <script src="js/country3d.js"></script>
+  <script src="js/cottages.js"></script>
+  <script src="js/wildlands3d.js"></script>
+  <script src="js/metro3d.js"></script>
+  <script src="js/harbor3d.js"></script>
+  <script src="js/brook3d.js"></script>
   <script src="js/dest3d.js"></script>
+  <script src="js/gateBuilder.js"></script>
+  <script src="js/cartography.js"></script>
+  <script src="js/fieldAtlas.js"></script>
+  <script src="art/atlas/small.js"></script>
+  <script src="js/routes.js"></script>
+  <script src="js/coffeeIllustration.js"></script>
+  <script src="js/coffeeUI.js"></script>
+  <script src="art/walkableRooms.js"></script>
+  <script src="js/homeGrid.js"></script>
+  <script src="js/homePets.js"></script>
+  <script src="art/furniture.js"></script>
+  <script src="js/interior.js"></script>
+  <script src="js/roamSettings.js"></script>
+  <script src="js/renderPace.js"></script>
+  <script src="art/cityChannels.js"></script>
+  <script src="js/channelNav.js"></script>
+  <script src="js/bankGuide.js"></script>
+  <script src="js/channelHUD.js"></script>
+  <script src="js/archiveArt.js"></script>
+  <script src="js/archive.js"></script>
+  <script src="js/exhibit.js"></script>
   <script src="js/island.js"></script>
+  <script src="js/worldTime.js"></script>
   <script src="js/save.js"></script>
   <script src="js/interact.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/menu.js"></script>
+  <script src="art/meshes/terrestrial.js"></script>
   <script src="js/globe.js"></script>
   <script src="js/modes.js"></script>
   <script src="js/update.js"></script>
+  <script src="js/souvenir.js"></script>
+  <script src="js/journal.js"></script>
+  <script src="js/journalPlans.js"></script>
+  <script src="js/journalArt.js"></script>
+  <script src="js/journalUI.js"></script>
+  <script src="js/firstWalk.js"></script>
   <script src="js/onboard.js"></script>
   <script src="js/main.js"></script>
 </body>

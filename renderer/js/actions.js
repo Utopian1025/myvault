@@ -300,7 +300,30 @@
   // 新伙伴们的招牌动作（按习性来：鳗鱼缩回洞里、蝙蝠扑扇翅膀、骆驼慢慢嚼……）
   const say1 = (p, t) => PP.fx({ kind: 'text', text: t, x: p.x + p.facing * 12, y: p.y - 26 * S(), vy: -20, life: 0.9, style: { size: 11, shadow: false } });
   function* hopUp(p, v) { p.airborne = true; p.vy = -v; p.vx = 0; p.fallFrom = p.y; yield () => !p.airborne; }
+  // 桌面近景的三拍小动作。第 2 格才接触，回程短一点，再蓄力。
+  function* pawTrick(p,anim) {
+    p.anim=anim; p.eyes='open'; p.mouth='w';
+    try {
+      for (let i=0;i<3;i++) {
+        p.pawStep=0; yield .22;
+        p.pawStep=1; yield .09;
+        p.pawStep=2; yield .12;
+        p.pawStep=1; yield .09;
+      }
+      p.pawStep=0; p.eyes='happy'; p.mouth='smile'; yield .68;
+    } finally {
+      p.pawStep=0; p.anim='idle'; p.eyes='open'; p.mouth='w';
+    }
+  }
   function* specialMore(p, sp) {
+    if (!G.isle && (sp==='seal'||sp==='otter')) {
+      yield* pawTrick(p,sp==='seal'?'clap':'shell');
+      return;
+    }
+    if (!G.isle && sp==='crab') {
+      p.anim='dance'; yield 1.35; p.anim='idle'; p.eyes='happy'; yield .5;
+      return;
+    }
     switch (sp) {
       case 'arctichare': for (let i = 0; i < U.randi(1, 3); i++) { setTimeout(() => (p.facing = -p.facing), 150); yield* hopUp(p, 520); yield 0.3; } p.eyes = 'happy'; yield 1; break;
       case 'arcticfox': case 'fennec':
@@ -806,19 +829,28 @@
   };
 
   A.knead = function* () {
-    // 主人在打字时：猫会搬个小键盘过来一起“打字”，别的宠物就在旁边踩奶陪着
-    const p = this;
-    const typing = true; // 所有小伙伴都会搬键盘来陪你打字
-    p.anim = typing ? 'type' : 'knead'; p.eyes = typing ? 'open' : 'happy'; p.purr = 1;
-    if (typing) p.look = [0, 1];
-    let t = 0;
-    while (G.user.typing && t < 120) {
-      yield 0.5; t += 0.5;
-      if (typing && Math.random() < 0.3) PP.fx({ kind: 'text', text: U.pick(['哒', '嗒', '咔']), x: p.x + U.rand(-14, 14), y: p.y - 20 * G.S, vy: -20, life: 0.6, style: { size: 10, shadow: false } });
-      if (typing && Math.random() < 0.05) { p.setExpr('closed', 'w', 0.4); }
+    const p=this;
+    p.anim='type'; p.eyes='open'; p.purr=1; p.look=[0,1];
+    const mode=G.save.settings.mode, desktop=!G.isle;
+    try {
+      if (desktop) {
+        // 读键和画字由 features 统一完成。停手后留片刻悬爪再收键盘。
+        while (G.user.typing && !G.isle && mode===G.save.settings.mode) {
+          yield .1;
+          if (p.lastBeat == null || Date.now()-p.lastBeat>850 || PP.F.main()!==p) break;
+        }
+      } else {
+        for (let t=0; G.user.typing && t<120; t+=.5) {
+          yield .5;
+          if (Math.random()<.3) PP.fx({ kind:'text', text:U.pick(['哒','嗒','咔']), x:p.x+U.rand(-14,14), y:p.y-20*G.S, vy:-20, life:.6, style:{size:10,shadow:false} });
+          if (Math.random()<.05) p.setExpr('closed','w',.4);
+        }
+      }
+    } finally {
+      p.anim='idle'; p.eyes='open'; p.purr=0;
+      if (desktop) { p.lastBeat=null; PP.F.endTyping(p); }
     }
-    p.anim = 'idle'; p.eyes = 'open';
-    if (typing && Math.random() < 0.4) p.say(U.pick(['今天也辛苦了', '我也写完了！', '（伸懒腰）']));
+    if (mode!=='mini' && mode===G.save.settings.mode && Math.random()<.4) p.say(U.pick(['今天也辛苦了', '我也写完了！', '（伸懒腰）']));
   };
   // 偶尔自己踩奶（舒服的时候）
   A.kneadSolo = function* () { const p = this; p.anim = 'knead'; p.eyes = 'happy'; p.purr = 2; yield U.rand(3, 6); p.anim = 'idle'; p.eyes = 'open'; };
@@ -847,8 +879,17 @@
     const dur = U.rand(15, 35);
     if (Math.random() < 0.5) p.say(U.pick(['等等我！', '叽叽～', '我跟着你']), 1.6);
     while (t < dur && G.pets.includes(lead) && !lead.held) {
-      const tx = lead.x - (lead.facing || 1) * 20 * S();
-      if (Math.abs(tx - p.x) > 10) yield p.goto(tx, Math.abs(tx - p.x) > 200);
+      let tx = lead.x - (lead.facing || 1) * 20 * S(),lane;
+      // 同时跟上主角时，在身后排成小队。靠近场景边缘时，后面的伙伴换到另一侧。
+      const zone=p.d.wild && !G.isle && !G.bar && !p.surf && PP.scene?.vzone?.();
+      if (zone && !PP.scene.inside()) {
+        const [lo,hi]=zone,step=28*S(),dir=-(lead.facing||1);
+        const rank=G.pets.filter(q=>q.d.wild&&q.action==='eco'&&q.ecoTask?.kind==='follow').indexOf(p)+1;
+        const spaces=Math.floor((dir>0?hi-lead.x:lead.x-lo)/step),n=Math.max(1,rank);
+        tx=U.clamp(lead.x+dir*step*(n<=spaces?n:spaces-n),lo,hi);
+        lane=U.clamp((lead.lane??.65)+(n%2?.13:-.13),.04,1);
+      }
+      if (Math.abs(tx - p.x) > 10) yield p.goto(tx, Math.abs(tx - p.x) > 200,lane);
       else { p.anim = Math.random() < 0.3 ? 'eat' : 'idle'; p.facing = Math.sign(lead.x - p.x) || p.facing; yield 0.6; }
       t += 0.6;
     }

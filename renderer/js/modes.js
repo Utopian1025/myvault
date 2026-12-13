@@ -3,6 +3,7 @@
   const PP = (window.PP = window.PP || {});
   const U = PP.U, G = PP.G;
   const api = window.petAPI;
+  const mac = api?.platform === 'darwin';
   const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const S = () => G.save.settings;
@@ -71,6 +72,7 @@
   // 进 / 出任务栏视图：窗口要盖住任务栏那一条
   let barBusy = false;
   async function applyBar() {
+    if (mac) { S().taskbar = false; S().lastMini = 'top'; return; }
     const want = S().mode === 'mini' && !!S().taskbar;
     if (want === !!G.bar || barBusy || !api || !api.setBarMode) { if (want && !api) PP.ui.toast('任务栏视图只在桌面版里有'); return; }
     barBusy = true;
@@ -111,13 +113,16 @@
   PP.curView = curView;
   const isMini = () => { const v = curView(); return v === 'top' || v === 'in'; };
   function setView(v) {
+    if (mac && v === 'in') v = 'top';
     const s = S();
     if (v === 'top' || v === 'in') { s.taskbar = v === 'in'; s.isle = false; if (s.mode === 'mini') PP.setMode('mini', true, true); else PP.setMode('mini', true); s.lastMini = v; }
     else if (v === 'isle' || v === 'house') {
       s.isle = true; s.taskbar = false; if (s.mode === 'mini') PP.setMode('mini', true, true); else PP.setMode('mini', true);
       const want = v === 'house' ? 'house' : false;
       const t0 = performance.now(), go = () => { try { if (performance.now() - t0 < 1500 && G.isle && PP.isle.inside && (PP.isle.inside() === 'house' ? 'house' : false) !== want) PP.isle.setInside(want); } catch (e) {} };
-      go(); setTimeout(go, 60); s.lastScene = v;
+      // 首次初始化尚未同步视图时才补一次。已进入房间后再执行“回外景”会打断新开的家具编辑。
+      if(G.isle)go();else if(want==='house')setTimeout(go,60);
+      s.lastScene = v;
     } else { s.lastScene = 'band'; PP.setMode('band'); }
     PP.save.soon(); hudKey = ''; hideBar();
   }
@@ -141,6 +146,7 @@
   // 位置：小岛 → 岛的正上方；极简 / 任务栏 → 主角旁边；小场景 / 全屏 → 场景右上角（可以拖动换位置）
   let hud = null, pop = null, popKind = null, nearUntil = 0, lastNear = '';
   const HICON = {
+    journal:['..kkkkkkk.','.kggggggk.','kggkwgggk.','kggkwwwgk.','kggkwwggk.','kggkggggk.','kggkyyggk.','kkkkkkkkk.','kwwwwywwk.','.kkkkkkkk.'],
     view: ['..kkkkkk..', '..kyyyyk..', '..kyyyyk..', '..kygyyk..', '..kgggyk..', '..kggggk..', '..kggyok..', '..kggggk..', '..kggggk..', '.kkkkkkkk.'],
     bag: ['...kkkk...', '..k....k..', '.kkkkkkkk.', 'koooooooOk', 'koooyyooOk', 'kooykkyoOk', 'koooyyooOk', 'koooooooOk', '.kOOOOOOk.', '..kkkkkk..'],
     home: ['....kk....', '...krrk...', '..krrrrk..', '.krrrrrrk.', 'kkkkkkkkkk', '.kwwwwwwk.', '.kwbkkwwk.', '.kwwkykwk.', '.kwwkkkwk.', '.kkkkkkkk.'],
@@ -191,6 +197,7 @@
   PP.summonMain = summonMain;
   function hudClick(k, b) {
     if (k === 'call') { summonMain(); absentSince = 0; setNear(false); return; }
+    if (k === 'journal') { hidePop(); PP.journal.open(); return; }
     if (k === 'view' || k === 'map') { if (popKind === k) { hidePop(); return; } PP.ui.closeMenu(); k === 'view' ? showPop() : showScenePop(); return; }
     hidePop();
     if (k === 'bag') { PP.econ.openPanel('bag'); return; }
@@ -241,7 +248,8 @@
   function dockBtns() {
     const s = S(), isle = !!G.isle, inside = isle && PP.isle.inside(), n = PP.econ && PP.econ.unread(), p = PP.mainPet && PP.mainPet();
     return [
-      ['mini', '极简：只留主角（任务栏上 / 任务栏中）'],
+      ['mini', mac ? '极简：只留主角，避开程序坞' : '极简：只留主角（任务栏上 / 任务栏中）'],
+      ['journal', '生活手记 · 陪伴、采购、旅行与安家'],
       ['view', '换一种：小屋 / 浮岛'],
       ['bag', n ? `背包 · 商店（${n} 封新信）` : '背包 · 商店 · 探险'],
       ...(isle ? [[inside ? 'out' : 'home', inside ? '回到外面看整座浮岛' : '进屋（起居室）']] : []),
@@ -265,8 +273,11 @@
     }
     if (key !== dockKey) { dockKey = key; dock.innerHTML = btns.map(([k, tip]) => `<button data-h="${k}" title="${esc(tip)}" class="${k === 'mini' ? 'key' : ''} ${k === 'bag' && PP.econ && PP.econ.unread() ? 'new' : ''}"><canvas width="20" height="20"></canvas></button>`).join(''); dock.querySelectorAll('button').forEach((b) => hIcon(b.querySelector('canvas'), b.dataset.h)); }
     // 按钮跟着框一起放大缩小（小岛 / 小场景缩放时）
-    const zs = U.clamp((r.x1 - r.x0) / 420, 0.8, 1.7); dock.style.setProperty('--zs', zs);
-    const M = G.mouse, bw = 26 * zs, H2 = btns.length * 28 * zs, left = r.x0 - bw - 6 < 4 ? r.x1 + 6 : r.x0 - bw - 6, top = U.clamp(r.y1 - H2 - 6, 4, (PP.safeB ? PP.safeB() : G.H) - H2 - 4);
+    // 窗口比风景还窄时，把按钮贴在画面内侧。书签和最下方的进屋键都要能点到。
+    const bottom=PP.safeB ? PP.safeB() : G.H;
+    const zs=Math.min(U.clamp((r.x1-r.x0)/420,.8,1.7),(bottom-10)/(btns.length*28)); dock.style.setProperty('--zs', zs);
+    const M=G.mouse,bw=26*zs,H2=btns.length*28*zs;
+    const left=U.clamp(r.x0-bw-6>=4?r.x0-bw-6:r.x1+6,4,G.W-bw-4),top=U.clamp(r.y1-H2-6,4,bottom-H2-4);
     dock.style.left = Math.round(left) + 'px'; dock.style.top = Math.round(top) + 'px';
     const near = M.onScreen && M.x > Math.min(r.x0, left) - 24 && M.x < Math.max(r.x1, left + bw) + 24 && M.y > Math.min(r.y0, top) - 24 && M.y < r.y1 + 10;
     const now = performance.now(); if (near || pop || dock.matches(':hover')) dockUntil = now + 900;
@@ -289,8 +300,9 @@
     const s = S(), v = curView();
     const B = (on, attrs, txt, tip) => `<button class="small ${on ? 'on' : ''}" ${attrs} title="${tip || ''}">${txt}</button>`;
     pop = $(`<div class="orb-pop view-pop">
-      <div class="vrow"><span>极简</span>${B(v === 'top', 'data-v="top"', '任务栏上', '主角在任务栏上面溜达，别的都收起来')}${B(v === 'in', 'data-v="in"', '任务栏中', '主角住进任务栏里：只待在没有图标的空白处，点击都穿透给任务栏')}</div>
-      <div class="vrow"><span>场景</span>${B(v === 'house', 'data-v="house"', '小屋', '只看起居室：镜头推近，像以前的小屋')}${B(v === 'isle', 'data-v="isle"', '浮岛', '上帝视角：整座浮岛能转能剖开，进每个房间，种地、钓鱼')}${B(false, 'data-fp="1"', '第一人称', '用主角的眼睛在浮岛里走：方向键走，鼠标拖动转头，E 互动')}</div>
+      <div class="vrow"><span>极简</span>${mac ? B(v === 'top', 'data-v="top"', '桌面边缘', '主角在桌面边缘活动，避开程序坞') : B(v === 'top', 'data-v="top"', '任务栏上', '主角在任务栏上面溜达，别的都收起来') + B(v === 'in', 'data-v="in"', '任务栏中', '主角住进任务栏里：只待在没有图标的空白处，点击都穿透给任务栏')}</div>
+      <div class="vrow"><span>场景</span>${B(v === 'house', 'data-v="house"', '小屋', '只看起居室：镜头推近，像以前的小屋')}${B(v === 'isle', 'data-v="isle"', '浮岛', '上帝视角：整座浮岛能转能剖开，进每个房间，布置、钓鱼')}${B(false, 'data-fp="1"', '第一人称', '用主角的眼睛在浮岛里走：方向键走，鼠标拖动转头，E 互动')}</div>
+      <div class="vrow"><span>出门</span>${B(false,'data-routes="1"','传送门','田园生活、山海风光、奇境探索')}<span class="hint">田园生活 · 山海风光 · 奇境探索</span></div>
       ${s.isle && s.mode === 'mini' ? `<div class="vrow"><span>浮岛大小</span><button class="small" data-izo="-1" title="缩小">－</button>${[[1, '小'], [2, '中'], [3, '大']].map(([z, n]) => B(Math.abs((s.isleZ || PP.isle.Z0) - PP.isle.SIZES[z]) < 0.05, `data-isz="${z}"`, n)).join('')}<button class="small" data-izo="1" title="放大">＋</button><button class="small" data-ipos="1" title="拖动浮岛可以放到任何地方">放回右下角</button></div><div class="vrow"><span>朝向</span>${B(!s.isleMirror, 'data-imir="0"', '朝左', '放在屏幕右边时用')}${B(!!s.isleMirror, 'data-imir="1"', '朝右（镜像）', '放在屏幕左边时用')}<button class="small" data-icam="1" title="回到默认的斜上方视角">回到默认视角</button></div><div class="hint">滚轮缩放；按住按住 Ctrl + 左键拖动转视角；按住浮岛拖动可以挪位置</div>` : ''}
       ${v === 'band' ? `<div class="hint">在风景上滚滚轮可以放大缩小</div>` : ''}
       ${v === 'in' ? `<div class="vrow"><span>住在</span>${B(s.barSide !== 'right', 'data-side="left"', '左边')}${B(s.barSide === 'right', 'data-side="right"', '右边')}</div>` : ''}</div>`);
@@ -299,6 +311,7 @@
       const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset;
       if (d.v) { hidePop(); setView(d.v); return; }
+      if (d.routes) { hidePop(); PP.isle.gatePop(); return; }
       if (d.fp) { hidePop(); if (curView() !== 'isle') setView('isle'); setTimeout(() => PP.isle.fpStart(), 200); return; }
       if (d.side) { hidePop(); S().barSide = d.side; PP.save.soon(); for (const p of G.pets) { const [a, c] = barZone(); p.x = U.clamp(p.x, a, c); } return; }
       if (d.isz) { PP.isle.setSize(+d.isz); showPop(); return; }
@@ -318,7 +331,7 @@
     placePop(); hudKey = ''; buildHud(); PP.refreshInteractive();
   }
   function placePop() {
-    if (!pop) return;
+    if (!pop || pop.matches('.actor-book,.souvenir-book,.relic-book')) return;
     { const sb0 = PP.safeB ? PP.safeB() : G.H, zk0 = parseFloat(getComputedStyle(pop).zoom) || 1, lst = pop.querySelector('.sp-list'), r0 = pop.getBoundingClientRect(); if (lst && r0.height > sb0 - 8) { const lr = lst.getBoundingClientRect(); lst.style.maxHeight = Math.max(60, (lr.height - (r0.height - (sb0 - 8))) / zk0) + 'px'; lst.style.overflowY = 'auto'; } } // 窗口比屏幕还高：列表那一块变矮、可以滚动，整个窗口留在屏幕里
     const pr = pop.getBoundingClientRect(), sb = PP.safeB ? PP.safeB() : G.H, zk = parseFloat(getComputedStyle(pop).zoom) || 1; /* 0.38：弹窗跟着场景缩放（zoom）时，left/top 也要按缩放换算，不然会跑到屏幕外面、显示不全 */
     const setXY = (x, y) => { pop.style.left = Math.round(U.clamp(x, 4, Math.max(4, G.W - pr.width - 4)) / zk) + 'px'; pop.style.top = Math.round(U.clamp(y, 4, Math.max(4, sb - pr.height - 4)) / zk) + 'px'; };
@@ -333,12 +346,14 @@
   function popButtons() { return pop ? [...pop.querySelectorAll('button.sp')].filter((b) => !b.disabled && b.offsetParent) : []; }
   function popFocus(i) { const B = popButtons(); if (!B.length) return; i = (i + B.length) % B.length; B.forEach((b, k) => b.classList.toggle('kfocus', k === i)); B[i].scrollIntoView({ block: 'nearest' }); pop._ki = i; }
   window.addEventListener('keydown', (e) => {
-    if (!pop || !pop.querySelector('button.sp')) return; if (/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    if (e.defaultPrevented || !pop || !pop.querySelector('button.sp')) return; if (/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
     const B = popButtons(); if (!B.length) return; let i = pop._ki != null ? pop._ki : -1; const cols = Math.max(1, Math.round((pop.querySelector('.sp-list') || pop).getBoundingClientRect().width / Math.max(1, B[0].getBoundingClientRect().width + 5)));
     const k = e.key, hit = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    // 长按互动或数字键允许移动焦点，禁止连续结算和消费。
+    if(e.repeat&&/^(Enter| |[eEfF1-9])$/.test(k)){hit();return;}
     if (k === 'ArrowRight' || k === 'd' || k === 'D') { hit(); popFocus(i + 1); } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') { hit(); popFocus(i < 0 ? 0 : i - 1); }
     else if (k === 'ArrowDown' || k === 's' || k === 'S' || k === 'Tab') { hit(); popFocus(i < 0 ? 0 : i + cols); } else if (k === 'ArrowUp' || k === 'w' || k === 'W') { hit(); popFocus(i < 0 ? 0 : i - cols); }
-    else if (/^[1-9]$/.test(k) && B[+k - 1]) { hit(); popFocus(+k - 1); B[+k - 1].click(); }
+    else if (/^[1-9]$/.test(k)) { hit();const button=pop.querySelectorAll('button.sp')[+k-1];if(B.includes(button)){popFocus(B.indexOf(button));button.click();} }
     else if (k === 'Enter' || k === ' ' || k === 'e' || k === 'E' || k === 'f' || k === 'F') { hit(); if (i < 0) popFocus(0); else B[i] && B[i].click(); }
     else if (k === 'Escape') { hit(); hidePop(); }
   }, true);
@@ -486,7 +501,7 @@
       if (b.dataset.size) { S().popSize = b.dataset.size; S().popSizeSet = 1; PP.save.soon(); showScenePop(); return; }
       if (b.dataset.s === 'castle') { hidePop(); setView('isle'); return; }
       if (b.dataset.s) { S().sceneHidden = false; if (PP.scene.inside()) PP.scene.leave(); if (S().mode === 'mini') PP.setMode(S().lastMode && S().lastMode !== 'mini' ? S().lastMode : 'band'); PP.scene.go(b.dataset.s); hidePop(); return; }
-      if (b.dataset.season) { S().seasonFix = b.dataset.season === 'auto' ? null : b.dataset.season; PP.save.soon(); PP.syncTray && PP.syncTray(true); showScenePop(); return; }
+      if (b.dataset.season) { PP.worldTime.change(() => { S().seasonFix = b.dataset.season === 'auto' ? null : b.dataset.season; }); PP.save.soon(); PP.syncTray && PP.syncTray(true); showScenePop(); return; }
       if (b.dataset.off) { const o = S().ambOff = S().ambOff || {}; o[b.dataset.off] = !o[b.dataset.off]; PP.save.soon(); showScenePop(); return; }
       if (b.dataset.a === 'amb') { PP.menuRun('ambient'); showScenePop(); return; }
       if (b.dataset.a === 'top') { S().bandBehind = !S().bandBehind; PP.save.soon(); applyOnTop(); showScenePop(); return; }
@@ -543,11 +558,11 @@
     if (!(PP.mainPet && PP.mainPet() === p) || p.d.wild) return [];
     if (dockOn()) return []; // 小场景 / 小岛：这些按钮在框旁边那一条里
     const s = S(), isle = !!G.isle, inside = isle && PP.isle.inside(), n = PP.econ && PP.econ.unread();
-    // 极简：换场景放最前面（最常用），其余只留背包、视图、退出极简
-    if (miniBar(p)) return [['view', '换到：小屋 / 浮岛'], ['bag', n ? `背包（${n} 封新信）` : '背包 · 商店']];
+    // 桌面没有框旁按钮，把同一枚绿皮书放到外圈中央。
+    if (miniBar(p)) return [['view', '换到：小屋 / 浮岛'], ['journal','生活手记 · 陪伴、采购、旅行与安家'], ['bag', n ? `背包（${n} 封新信）` : '背包 · 商店']];
     return [
       [isPure() ? 'expand' : 'mini', isPure() ? '退出极简（回到刚才的样子）' : '极简：只留主角'],
-      ['view', '视图：任务栏上 / 任务栏中 · 小屋 / 浮岛 / 风景'],
+      ['view', mac ? '视图：桌面边缘 · 小屋 / 浮岛 / 风景' : '视图：任务栏上 / 任务栏中 · 小屋 / 浮岛 / 风景'],
       ['bag', n ? `背包 · 商店（${n} 封新信）` : '背包 · 商店 · 探险'],
       ...(isle ? [[inside ? 'out' : 'home', inside ? '回到外面' : '进屋']] : []),
     ];
@@ -581,7 +596,9 @@
       groups.forEach((btns, gi) => {
         const n = btns.length;
         // 弧的半径：保证按钮之间不挤在一起；外圈在里圈外面一个按钮远
-        R = Math.max(gi ? R + bs * 1.22 : (mini ? bh * 0.62 + bs * 0.7 : 12 * S + bs * 0.9), ((n - 1) * bs * 1.12) / span); // 极简：按着动物身子大小绕，不压到脸
+        // 趴下时四足动物的脸在侧面。保留脸颊和悬浮放大所需的空间，不跟着每次眨眼挪动按钮。
+        const inside=mini?Math.max(bh*.62,15.6*S)+bs*.7:12*S+bs*.9;
+        R = Math.max(gi ? R + bs * 1.22 : inside, ((n - 1) * bs * 1.12) / span);
         const nearL = cx < R + bs * 1.2, nearR = cx > G.W - R - bs * 1.2;
         if (mini && (nearL || nearR)) {
           // 极简贴着屏幕边：改成朝里的四分之一圈（从侧面绕到头顶），还是围着它
@@ -614,7 +631,7 @@
     hideBar();
     ringPet = p;
     if (miniBar(p)) {
-      // 极简：还是绕着动物一圈。里圈：喂 / 水 / 摸 / 更多；外圈：场景（最常用，高亮）/ 地图 / 背包
+      // 极简。里圈是喂、水、摸和更多，外圈是场景、手记和背包。
       const sys = sysFor(p), care = btnsFor(p);
       ring = $(`<div class="hoverbar petring">${care.slice(0, 4).map(([c, tip]) => `<button data-c="${c}" title="${esc(tip)}"><canvas width="20" height="20"></canvas></button>`).join('')}${sys.map(([c, tip]) => `<button class="sys ${c === 'view' ? 'key' : ''} ${c === 'bag' && PP.econ && PP.econ.unread() ? 'new' : ''}" data-h="${c}" title="${esc(tip)}"><canvas width="20" height="20"></canvas></button>`).join('')}</div>`);
     } else
@@ -704,10 +721,10 @@
       try {
         const list = await PP.env.searchCity(q.value.trim());
         res.innerHTML = list.length ? '' : '<p class="muted">没找到，试试只写城市名，比如「泰安」</p>';
-        list.forEach((c) => { const b = $(`<button class="small city-pick">${esc(c.name)} <span class="muted">${esc(c.area)}</span></button>`); b.onclick = async () => { s.city = c; s.weather = 'auto'; PP.save.soon(); res.innerHTML = '<p class="muted">获取天气…</p>'; await PP.env.refresh(); body.querySelector('.now').textContent = '现在：' + PP.env.label(); res.innerHTML = `<p>已设为 <b>${esc(c.name)}</b>${PP.env.liveError ? '（' + esc(PP.env.liveError) + '）' : ''}</p>`; PP.syncTray && PP.syncTray(true); }; res.appendChild(b); });
+        list.forEach((c) => { const b = $(`<button class="small city-pick">${esc(c.name)} <span class="muted">${esc(c.area)}</span></button>`); b.onclick = async () => { PP.worldTime.change(() => { s.city = c; s.weather = 'auto'; }); PP.save.soon(); res.innerHTML = '<p class="muted">获取天气…</p>'; await PP.env.refresh(); body.querySelector('.now').textContent = '现在：' + PP.env.label(); res.innerHTML = `<p>已设为 <b>${esc(c.name)}</b>${PP.env.liveError ? '（' + esc(PP.env.liveError) + '）' : ''}</p>`; PP.syncTray && PP.syncTray(true); }; res.appendChild(b); });
       } catch (e) { res.innerHTML = '<p class="muted">网络不通，稍后再试</p>'; }
     };
-    body.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 's') search(); if (b.dataset.a === 'clear') { s.city = null; PP.save.soon(); PP.ui.closePanel(); PP.ui.toast('天气改为按季节模拟'); } });
+    body.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 's') search(); if (b.dataset.a === 'clear') { PP.worldTime.change(() => { s.city = null; s.weather = 'auto'; }); PP.save.soon(); PP.ui.closePanel(); PP.ui.toast('天气改为按季节模拟'); } });
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
     PP.ui.panel('天气与位置', body);
     setTimeout(() => q.focus(), 50);
@@ -738,6 +755,6 @@
 
   PP.modes = {
     init() { applyMenuScale(); buildHud(); window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePop(); }); setInterval(barTick, 50); setInterval(menuWatch, 300); setFullFlag(); },
-    drawOrb, hideBar, placeOrb, showMap: () => { /* 0.42：去别的地方都从浮岛的传送门过去 */ if (!G.isle) PP.setView('isle'); setTimeout(() => PP.ui.toast('去别的地方：走到浮岛西北边的传送门之岛，点地球转到想去的地方（或拉一下旁边的拉杆随便去），再推开门走进去', 4), G.isle ? 0 : 600); },
+    drawOrb, hideBar, placeOrb, showMap: () => PP.isle.gatePop(),
   };
 })();

@@ -23,7 +23,7 @@ async function runPortalEdges(page) {
 }
 async function runPortalRegression(page) {
   await page.evaluate(() => { window.requestAnimationFrame=()=>0; PP.G.save.settings.fpMouse=false; PP.G.save.settings.fpSpeed=1; PP.setView('isle'); PP.isle.fpStart(); });
-  const boundary = await runPortalEdges(page), ids = await page.evaluate(() => PP.DEST.LIST), report = [];
+  const boundary = await runPortalEdges(page), ids = process.env.DESKTOPIA_PORTAL_TEST?.split(',')||await page.evaluate(() => PP.DEST.LIST), report = [];
   for (const id of ids) {
     const pair=[];
     for (const back of [false,true]) {
@@ -37,6 +37,9 @@ async function runPortalRegression(page) {
         f.keys.clear(); f.keys.add('f'); f.keys.add('run'); D.doorPush(back); D.doorWalk();
       },{id,back});
       await page.waitForFunction(() => {const s=PP.isle.fpDebug.portalStatus();if(s.error)throw Error(s.error);return s.ready;},null,{timeout:120000,polling:100});
+      const preparation=await page.evaluate(()=>PP.isle.fpDebug.portalStatus());
+      if(preparation.fallback)throw Error(id+' 后台建模失败 '+preparation.fallback);
+      if(!back&&!preparation.background&&process.env.DESKTOPIA_ASSERT_WORKER)throw Error(id+' 没有使用后台线程');
       await page.waitForTimeout(750);
       const row=await page.evaluate(({id,back}) => {
         const D=PP.isle.fpDebug,f=PP.isle.fpState(),from=PP.isle.dest(),target=back?null:id,a=D.portalFrame(from),b=D.portalFrame(target),yaw=f.yaw,pitch=f.pitch;
@@ -49,17 +52,35 @@ async function runPortalRegression(page) {
         const arrival={...f.q},lateral=D.portalLocal(f.q,b).side;check(Math.abs(lateral+(back?-.28:.32))<.45,'横向位置没有穿门对应');
         for(let n=0;n<(back?2:6);n++){D.tick(1/60);D.doorWalk();}
         check(PP.isle.dest()===target,'刚出门就被传回');check(Math.hypot(f.q.u-arrival.u,f.q.v-arrival.v)>.2,'跨门后没有继续走');check(!D.blocked(f.q.u,f.q.v,f.q.z)&&!D.bodyHits(f.q.u,f.q.v,f.q.z+.3,7.5),'出门继续走卡入模型 '+JSON.stringify({q:f.q,arrival,swim:f.swim,blocked:D.blocked(f.q.u,f.q.v,f.q.z),col:D.col(f.q.u,f.q.v,f.q.z-.5,f.q.z+1),why:D.why(f.q.u,f.q.v,f.q.z)}));
+        // 离开落地面后立即倒退，不重新摆放角色、不重置木门、也不快进时钟。
+        // 之前的固定冷却会让人物穿出回程门背后，再也等不到第二次过零。
+        const firstEnd={...f.q};
+        f.keys.delete('f');f.keys.add('b');
+        const reverse=expected=>{
+          let n=0;
+          for(;n<64&&PP.isle.dest()!==expected;n++){
+            D.tick(1/60);D.doorWalk();
+            check(!f.fade&&!f.swim&&!D.bodyHits(f.q.u,f.q.v,f.q.z,7.8),'连续折返时卡入门框');
+          }
+          check(PP.isle.dest()===expected,'倒退折返丢失跨门 '+JSON.stringify({expected,q:f.q}));
+          const p=D.portalFrame(expected);
+          check(D.portalLocal(f.q,p).depth<0,'在木门背后');
+          return n;
+        };
+        const revoke=reverse(from);
+        f.keys.delete('b');f.keys.add('f');
+        const redo=reverse(target);
         check(D.portalStatus().cached<=2,'场景缓存超过两份'); f.keys.clear();
-        return{back,speed:back?2.5:1,hz:back?20:60,frames,maxTickMs:Math.round(maxTick*100)/100,arrival,end:{...f.q},cached:D.portalStatus().cached};
+        return{back,speed:back?2.5:1,hz:back?20:60,frames,maxTickMs:Math.round(maxTick*100)/100,arrival,end:firstEnd,revoke,redo,cached:D.portalStatus().cached};
       },{id,back});
-      pair.push(row);
+      pair.push({...row,worker:preparation.background});
     }
     report.push({id,passed:true,pair,...(id===ids[0]?{boundary}:{})});
   }
   return report;
 }
 module.exports={runPortalRegression,runPortalEdges};
-if(require.main===module)runPlaytest(runPortalRegression).catch(e=>{console.error(e);process.exitCode=1;});
+if(require.main===module)runPlaytest(runPortalRegression,{nativeGPU:process.env.DESKTOPIA_GPU==='1'}).catch(e=>{console.error(e);process.exitCode=1;});
 
 
 

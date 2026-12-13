@@ -14,13 +14,13 @@
     const items = [
       { id: `pet:${id}:feed`, label: `喂${sp.favName}`, hint: full ? '最爱' : null },
       { id: `pet:${id}:water`, label: '喂水' },
-      ...(wild ? [] : [{ id: `pet:${id}:snack`, label: '喂零食 / 装扮…', hint: full && PP.econ ? `Lv${PP.econ.lvOf(p)}` : null }, { id: `pet:${id}:trip`, label: d.trip ? '在外面探险…' : '派它去探险…' }]),
+      ...(wild ? [] : [{ id: `pet:${id}:snack`, label: '喂零食 / 装扮…', hint: full && PP.econ ? PP.econ.growth(p).title : null }, { id: `pet:${id}:trip`, label: d.trip ? '查看远行…' : main ? '和它旅行…' : '安排远行…' }]),
       { id: `pet:${id}:pat`, label: '摸摸它', enabled: here },
       { id: `pet:${id}:ball`, label: '扔球给它', enabled: here },
       { id: `pet:${id}:sleep`, label: p.sleeping ? '叫醒它' : '哄它睡觉', enabled: here },
       { id: `pet:${id}:think`, label: '看看它在想什么', enabled: here },
       '-',
-      wild ? { id: `pet:${id}:adopt`, label: '认养它（取个名字）…' } : { id: `pet:${id}:main`, label: '让它陪着我（极简模式、提醒、陪打字）', type: 'radio', checked: main },
+      wild ? { id: `pet:${id}:adopt`, label: '认养它（取个名字）…' } : { id: `pet:${id}:main`, label: '设为主角（第一人称、极简模式、提醒与打字）', type: 'radio', checked: main },
       ...(wild ? [] : [{ id: `pet:${id}:note`, label: d.note ? '撕掉头顶便签' : '贴一张头顶便签' }, { id: `pet:${id}:coat`, label: '换花色' }, { id: `pet:${id}:rename`, label: '改名字…' }]),
       { id: `pet:${id}:goto`, label: `去它在的地方看看（${d.scene === 'castle' ? '浮岛' : PP.SCENES[d.scene] ? PP.SCENES[d.scene].name : ''}）`, enabled: !here },
       '-',
@@ -71,7 +71,7 @@
         ...[[22, 7], [23, 7], [0, 8], [12, 14]].map(([a, b]) => ({ id: `sleep:${a}:${b}`, label: `${a}:00 – ${b}:00${a === 12 ? '（午休）' : ''}`, type: 'radio', checked: !!(s.sleepMode && s.sleepMode.on && s.sleepMode.from === a && s.sleepMode.to === b) })),
         { id: 'sleepCustom', label: '自定义时间…' },
       ] },
-      '-', { id: 'toggleAll', label: s.allAway ? '把大家叫出来' : '让大家都回电脑里', hint: T('Ctrl+Alt+Shift+P') },
+      '-', { id: 'toggleAll', label: s.allAway ? '把大家叫出来' : '让大家都回电脑里', hint: T(window.petAPI?.platform === 'darwin' ? '⌘⌥⇧P' : 'Ctrl+Alt+Shift+P') },
     ] };
     const remind = { label: '提醒', sub: [
       { label: '喝水提醒', hint: T(s.rem.water ? `${s.rem.water} 分钟` : '关'), sub: intervalSub('water') },
@@ -90,10 +90,10 @@
     ] };
     const counts = (k) => (PP.eco ? PP.eco.countAt(k) : 0);
     const ec = PP.econ && PP.econ.E();
-    const econMenu = ec ? { label: '小鱼干 · 成长', hint: T(`${ec.fish} 条${PP.econ.unread() ? ' · 有信' : ''}`), sub: [
-      { id: 'econ:bag', label: '背包（零食、收成、装扮）' }, { id: 'econ:shop', label: '商店' }, { id: 'econ:trip', label: '探险' },
+    const econMenu = ec ? { label: '背包 / 采购 / 远行', hint: T(`${ec.fish} 条${PP.econ.unread() ? ' · 有信' : ''}`), sub: [
+      { id: 'econ:bag', label: '背包（零食、收成、装扮）' }, { id: 'econ:shop', label: '采购' }, { id: 'econ:trip', label: '远行' },
       { id: 'econ:book', label: '图鉴 & 明信片' }, { id: 'econ:plant', label: '植物图鉴' }, { id: 'econ:mail', label: `信箱${PP.econ.unread() ? `（${PP.econ.unread()} 封新信）` : ''}` }, { id: 'econ:home', label: '布置小屋和浮岛' },
-      '-', { id: 'mode:isle', label: '去浮岛（种地、进小屋）' },
+      '-', { id: 'mode:isle', label: '去浮岛（逛城堡、走传送门）' }, { id:'coffee', label:'去晨雾咖啡角' },
     ] } : null;
     const viewMenu = { label: '显示', hint: T(PP.scene.active() ? `${modeName} · ${PP.SCENES[PP.scene.view()].name}` : modeName), sub: [
         ...modes, '-',
@@ -135,13 +135,14 @@
         settings: settingsMenu, hide: api ? { id: 'hideWin', label: '暂时隐藏全部（30 分钟）' } : null,
       };
       const top = TRAY_ITEMS.filter(([k]) => on.has(k) && parts[k]).map(([k]) => parts[k]);
-      const more = [petsMenu, ...(econMenu ? [econMenu] : []), viewMenu, weatherMenu, soundMenu, quiet, remind, careMenu, settingsMenu];
+      const more = [{id:"journal",label:"生活手记"},petsMenu, ...(econMenu ? [econMenu] : []), viewMenu, weatherMenu, soundMenu, quiet, remind, careMenu, settingsMenu];
       return [...top, '-', { label: '更多', sub: more }, ...(api ? [{ id: 'quit', label: '退出' }] : [])];
     }
     // 第一层只放常用的；天气、声音、勿扰、提醒、照顾和回忆收进“更多”
     const pomoOn = PP.F && PP.F.pomo.phase !== 'off';
-    items.push(petsMenu, ...(econMenu ? [econMenu] : []),
+    items.push({id:'journal',label:'生活手记',hint:curMode==='isle'?T('N'):T('野餐与旅行')},petsMenu, ...(econMenu ? [econMenu] : []),
       { id: curMode === 'isle' ? 'mode:band' : 'mode:isle', label: curMode === 'isle' ? '离开浮岛（回风景）' : '去我的浮岛' },
+      { id:'coffee', label:'去咖啡角', hint:curMode==='isle'?'K':'' },
       viewMenu,
       { id: 'pomo', label: pomoOn ? '停止番茄钟' : `开始番茄钟（${s.pomo.focus} 分钟）` },
       { id: 'settings', label: '设置…' },
@@ -158,12 +159,14 @@
     if (a === 'pet') { petCmd(G.all.find((p) => p.d.id === b), c); PP.save.soon(); syncTray(true); return; }
     if (a === 'rem') { s.rem[b] = +c; if (b === 'water') PP.F.lastWater = Date.now(); else PP.F.lastStretch = Date.now(); ui.toast(+c ? `${b === 'water' ? '喝水' : '站立'}提醒：每 ${c} 分钟` : `${b === 'water' ? '喝水' : '站立'}提醒已关闭`); PP.save.soon(); syncTray(true); return; }
     if (a === 'size') { s.size = +b; G.pets.forEach((p) => { p.y = G.ground; }); PP.save.soon(); syncTray(true); return; }
+    if(a==='journal'){PP.journal?.open();return;}
+    if (a === 'coffee') { PP.isle.questGo('coffee'); return; }
     if (a === 'mode') { if (PP.setView) { PP.setView({ mini: 'top', bar: 'in', house: 'house', isle: 'isle', band: 'band', full: 'band' }[b] || 'band'); return; } PP.setMode(b); return; }
     if (a === 'econ') { PP.econ.openPanel(b); return; }
     if (a === 'isle') { PP.isle && PP.isle.cmd(b, c, id.split(':')[3]); return; }
     if (a === 'scene') { PP.scene.go(b); return; }
-    if (a === 'weather') { s.weather = b; if (b === 'auto' && !s.city) PP.ui.toast('还没设城市：天气会按季节模拟'); PP.save.soon(); syncTray(true); return; }
-    if (a === 'season') { s.seasonFix = b === 'auto' ? null : b; PP.save.soon(); syncTray(true); return; }
+    if (a === 'weather') { PP.worldTime.change(() => { s.weather = b; }); if (b === 'auto' && !s.city) PP.ui.toast('还没设城市：天气会按季节模拟'); PP.save.soon(); syncTray(true); return; }
+    if (a === 'season') { PP.worldTime.change(() => { s.seasonFix = b === 'auto' ? null : b; }); PP.save.soon(); syncTray(true); return; }
     if (a === 'avol') { s.ambientVol = +b; PP.save.soon(); syncTray(true); return; }
     if (a === 'ms') { s.menuScale = +b; PP.applyMenuScale(); PP.save.soon(); syncTray(true); return; }
     if (a === 'bgh') { s.bgH = +b; PP.save.soon(); syncTray(true); return; }
@@ -186,7 +189,12 @@
       case 'quiet': s.quiet = !s.quiet; ui.toast(s.quiet ? '工作模式：不说话、不找你、不乱动，只跟着你的打字和滚动动一动' : '下班啦，大家可以随便玩了'); if (s.quiet) G.pets.forEach((p) => { p.bubble = null; if (!['sleep', 'knead', 'rollPaper', 'held', 'landing'].includes(p.action) && !p.held && !p.airborne) p.interrupt(); }); break;
       case 'pomo': PP.F.pomo.phase === 'off' ? PP.F.pomoStart() : PP.F.pomoStop(); break;
       case 'reminders': ui.reminders(); break;
-      case 'feedAll': { const L2 = G.all.filter((p) => !p.d.wild); L2.forEach((p) => PP.feedPet(p, 'both')); ui.toast(L2.length ? `${L2.length} 只都吃饱喝足了` : '还没有认养的伙伴'); break; }
+      case 'feedAll': {
+        const home=G.all.filter(p=>!p.d.wild&&!p.d.trip);
+        const fed=home.filter(p=>PP.feedPet(p,'both')).length;
+        ui.toast(!home.length?'家里暂时没有伙伴':fed?'给 '+fed+' 位伙伴添了饭和水':'大家都吃饱喝足了');
+        break;
+      }
       case 'ball': PP.throwBall(G.W / 2, G.ground - 200); break;
       case 'diary': ui.diaryPanel(); break;
       case 'collection': ui.collectionPanel(); break;
@@ -203,12 +211,20 @@
     if (!p) return;
     const d = p.d, ui = PP.ui;
     switch (c) {
-      case 'main': G.save.settings.mainId = d.id; if (G.save.settings.mode === 'mini') { G.save.settings.miniMain = d.id; PP.syncPets(); } else if (PP.eco && PP.eco.onView && !PP.scene.inside()) PP.eco.onView(PP.scene.view()); ui.toast(`${p.name}会陪着你：极简模式里待在右下角，提醒、陪打字都由它来`); break;
+      case 'main': {
+        G.save.settings.mainId=d.id;
+        if(G.save.settings.mode==='mini'){G.save.settings.miniMain=d.id;PP.syncPets();}
+        else if(PP.eco?.onView && !PP.scene.inside())PP.eco.onView(PP.scene.view());
+        else PP.syncPets();
+        const changed=PP.isle?.fpRetarget?.();
+        ui.toast(changed?`现在由${p.name}带你探索`:`${p.name}是你的主角了，提醒、陪打字都由它来`);
+        break;
+      }
       case 'feed': case 'fav': PP.feedPet(p, 'food'); break;
       case 'snack': PP.econ.openPanel('bag', { pet: d.id }); break;
       case 'trip': PP.econ.openPanel('trip', { pet: d.id }); break;
       case 'water': PP.feedPet(p, 'water'); break;
-      case 'pat': if (G.pets.includes(p)) { p.run('petted', PP.ACTIONS.petted); if (PP.quest && !p.d.wild) PP.quest.on('pat'); } break;
+      case 'pat': if (G.pets.includes(p)) { p.run('petted', PP.ACTIONS.petted); if (PP.quest && !p.d.wild) PP.quest.on('pat',{pet:p}); } break;
       case 'adopt': PP.wild.adoptPanel(p); break;
       case 'move': PP.moveHome(p); break;
       case 'release': if (confirm(`让${p.name}回到野外吗？它还会在${PP.SCENES[PP.HAB[d.species].home].name}生活，只是不再是你认养的了。`)) PP.wild.release(p); break;
@@ -255,10 +271,20 @@
   };
   window.addEventListener('mousedown', () => { PP.lastUse = performance.now(); }, true);
   window.addEventListener('wheel', () => { PP.lastUse = performance.now(); }, { capture: true, passive: true });
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if (PP.panic()) e.preventDefault(); escT = 0; } }, true);
+  // 手册、选种等有明确取消动作的弹窗先收起，避免把整座岛切回桌面。
+  const dismissPrompt=()=>{
+    if(PP.onboard?.active() && !PP.ui.modalOpen()){PP.onboard.hide();return true;}
+    if(document.querySelector('.ecopanel')){PP.ui.closePanel();return true;}
+    const archive=document.querySelector('.relic-book');
+    if(archive?.dismiss){archive.dismiss();return true;}
+    if(document.querySelector('.journal-book')&&PP.journal?.dismiss){PP.journal.dismiss();return true;}
+    if(!document.querySelector('.routebook,.seedpick,.coffee-book,.actor-book,.metro-book,.souvenir-book,.journal-book,.relic-book'))return !!PP.isle?.dismissRoamPanel?.();
+    PP.hud.close();return true;
+  };
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if(dismissPrompt()){e.preventDefault();e.stopImmediatePropagation();escT=0;return;} if (PP.panic()) e.preventDefault(); escT = 0; } }, true);
   if (api && api.onHotkey) api.onHotkey((k) => {
     if (k === 'escTap') { PP.lastEscTap = performance.now(); if (document.hasFocus()) { if (PP.lookLostRecently && PP.lookLostRecently()) PP.panic(); return; } /* 窗口没拿到键盘焦点，但你刚刚还在点它（15 秒内）：单按一下也收起来 */ if (performance.now() - (PP.lastUse || -1e9) < 15000) { escT = 0; PP.panic(); return; } const t = performance.now(); if (t - escT < 450) { escT = 0; PP.panic(); } else escT = t; return; }
-    if (k === 'exitFull') { PP.panic() || (PP.exitFull && PP.exitFull()); return; }
+    if (k === 'exitFull') { dismissPrompt() || PP.panic() || (PP.exitFull && PP.exitFull()); return; }
     else PP.toggleAll(k === 'summon' ? 'summon' : null);
   });
 

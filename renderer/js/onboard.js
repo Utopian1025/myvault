@@ -1,55 +1,97 @@
-// 第一次玩的引导：一张一直挂着的小卡片（可以关掉），跟着你的进度走三步
-//   1. 指着一只野生动物：点它 → 认养
-//   2. 认养以后：它是你的伙伴了，摸摸它、拖着它走
-//   3. 它的新家是浮岛：带你去看看
-// 做完（或关掉）就不再出现；进度记在存档 flags.onboard 里
+// 初见只递一张可以收起的邀请。玩家点了出发，才开始散步。
 (function () {
-  const PP = (window.PP = window.PP || {});
-  const U = PP.U, G = PP.G;
-  let card = null, timer = 0, target = null, pet = null;
-  const F = () => G.save.flags || (G.save.flags = {});
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-  function show(html, buttons) {
-    if (!card) { card = document.createElement('div'); card.className = 'guide'; document.getElementById('ui').appendChild(card);
-      card.addEventListener('mousedown', (e) => e.stopPropagation());
-      card.addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const a = b.dataset.g; if (a === 'close') finish(true); else if (a === 'castle') { finish(); PP.setView && PP.setView('isle'); setTimeout(() => PP.ui.toast('这是你的浮岛：左上角那列小按钮能剖开看每一层、进房间；按 F 用主角的眼睛走进去', 6), 1500); } else if (a === 'next') go(3); }); }
-    card.innerHTML = `<button class="x" data-g="close" title="不用引导了">×</button><div class="t">${html}</div>${buttons || ''}<i class="arrow"></i>`;
-    place();
-  }
-  // 卡片跟着指着的那只动物（在它头顶上方）；没有就放在右下角场景上面
-  function place() {
-    if (!card) return;
-    const w = card.offsetWidth || 260, h = card.offsetHeight || 90;
-    let x, y, arrow = true;
-    const p = target && G.pets.includes(target) ? target : null;
-    if (p) { x = p.x - w / 2; y = p.y - 40 * G.S * (p.scaleMul || 1) - h - 14; }
-    else { x = G.W - w - 40; y = G.H * 0.45; arrow = false; }
-    x = U.clamp(x, 8, G.W - w - 8); y = U.clamp(y, 8, G.H - h - 60);
-    card.style.left = Math.round(x) + 'px'; card.style.top = Math.round(y) + 'px';
-    card.classList.toggle('noarrow', !arrow);
-    if (p) card.style.setProperty('--ax', Math.round(U.clamp(p.x - x, 16, w - 16)) + 'px');
-  }
-  function go(step) {
-    F().onboard = step; PP.save.soon();
-    if (step === 1) {
-      // 找一只看得见、离你近、性格温和的野生动物
-      const cand = G.pets.filter((p) => p.d.wild && !p.inDen && !p.isleHide && p.x > 0 && p.x < G.W);
-      target = cand.sort((a, b) => b.x - a.x)[0] || null;
-      show(`<b>欢迎来到桌面乌托邦！</b><br>这里住着很多野生动物。${target ? `右键点这只<b>${esc(target.sp.name)}</b>` : '右键点一只你喜欢的动物'}，选「❤ 认养」，给它取个名字吧。`);
-    } else if (step === 2) {
-      target = pet;
-      show(`<b>${esc(pet ? pet.name : '它')}现在是你的伙伴了！</b><br>它会一直陪着你。试试：鼠标在它身上来回蹭蹭（摸摸）、按住拖着它走、双击它。`, '<div class="row"><button class="primary small" data-g="next">知道了，下一步</button></div>');
-    } else if (step === 3) {
-      target = pet;
-      show(`<b>它的新家在浮岛</b><br>浮岛里有菜园、厨房、卧室……它会在家里过日子。右键它或者左下角的爪子，能打开所有功能（番茄钟、提醒、商店、地图）。`, '<div class="row"><button class="primary small" data-g="castle">带我去浮岛看看</button><button class="small" data-g="close">以后再说</button></div>');
+  'use strict';
+  const P=window.PP,G=P.G;
+  let card,timer;
+  function hide(){
+    clearTimeout(timer);
+    if(card) {
+      card.remove();card=null;
+      window.removeEventListener('resize',place);
+      observer.disconnect();
+      P.refreshInteractive?.();
+    }
+    if(G.save?.flags && !G.save.flags.journalWelcome){
+      G.save.flags.journalWelcome=1;
+      P.save.soon();
     }
   }
-  function finish(skipped) { F().onboard = 9; PP.save.soon(); clearInterval(timer); timer = 0; if (card) { card.remove(); card = null; } target = null; PP.refreshInteractive && PP.refreshInteractive(); if (skipped) PP.ui.toast('好的，有需要可以右键动物或者点左下角的爪子', 2.5); }
-  PP.onboard = {
-    // 开机时调用：还没认养过、没做完引导 → 从第 1 步开始
-    start() { const f = F(); if ((f.onboard || 0) >= 9 || PP.mine().length) { if (!f.onboard) f.onboard = 9; return; } setTimeout(() => { go(1); timer = setInterval(() => { if (F().onboard === 1 && (!target || !G.pets.includes(target))) go(1); else place(); }, 250); }, 1500); },
-    step(ev, p) { if ((F().onboard || 0) >= 9 || !card) return; if (ev === 'adopted') { pet = p; go(2); } },
-    active: () => !!card,
+  function place(){
+    if(!card)return;
+    const v=P.scene?.vrect?.(),w=card.offsetWidth,h=card.offsetHeight;
+    const above=(v?.y0||0)>h+18,aside=(v?.x0||0)>w+18;
+    const clamp=P.U.clamp,bottom=P.safeB?.()||G.H;
+    const leftSpace=v?.x0||0,rightSpace=G.W-(v?.x1||0);
+    const x=above?v.x1-w:aside?v.x0-w-10:leftSpace>rightSpace?12:G.W-w-14;
+    const y=above?v.y0-h-10:aside?v.y0:10;
+    card.style.left=Math.max(6,clamp(x,6,G.W-w-6))+'px';
+    card.style.top=Math.max(6,clamp(y,6,bottom-h-6))+'px';
+  }
+  const observer=new MutationObserver(()=>{
+    if(card && (G.isle || G.save.settings.quiet || P.ui.modalOpen()))hide();
+  });
+  function welcome(){
+    if(G.save.flags.journalWelcome || G.save.settings.quiet || P.mine().length || G.isle || P.ui.modalOpen())return;
+    const {icon,scene}=P.journal.art;
+    const walks=[['field','garden','去田园'],['fish','brook','去水边'],['city','metro','逛澄湾']];
+    card=document.createElement('aside');card.className='guide jr-welcome';
+    card.innerHTML=`<header>${icon('home',21)}云上的家</header>
+      <button data-start="close" class="jr-close" aria-label="收起邀请" title="先自己看看">${icon('close',18)}</button>
+      <figure class="jr-invite">${scene('forest')}</figure>
+      <p>你住在云上的城堡。第一次出门，去森林看看小鹿，带张照片回家吧。</p>
+      <nav class="jr-begin"><button data-start="walk" class="jr-primary">${icon('travel',18)}出发去看鹿</button>
+        <button data-start="more" aria-expanded="false" aria-controls="jr-other">自己探索</button></nav>
+      <div id="jr-other" hidden>
+        <nav><button data-start="castle">${icon('home',17)}进城堡</button>
+          <button data-start="adopt">${icon('desk',17)}挑伙伴</button>
+          <button data-start="desk">${icon('book',17)}生活手记</button></nav>
+        <nav class="jr-walks" aria-label="先去走走">${walks.map(([key,id,label])=>
+          `<button data-start="${key}"><span>${scene(id)}</span>${label}</button>`).join('')}</nav>
+      </div>`;
+    card.addEventListener('mousedown',e=>e.stopPropagation());
+    card.addEventListener('click',e=>{
+      const key=e.target.closest('[data-start]')?.dataset.start;
+      if(!key)return;
+      if(key==='more'){
+        const choices=card.querySelector('#jr-other'),toggle=card.querySelector('[data-start=more]');
+        choices.hidden=!choices.hidden;
+        toggle.setAttribute('aria-expanded',String(!choices.hidden));
+        toggle.textContent=choices.hidden?'自己探索':'收起选择';
+        card.querySelector('.jr-invite').hidden=!choices.hidden;
+        place();P.refreshInteractive?.();return;
+      }
+      hide();
+      if(key==='walk')return P.firstWalk.resume();
+      if(key==='castle')P.isle.journalGo('castle','home');
+      else if(key==='adopt')P.ui.adopt();
+      else if(key!=='close')P.journal.open(key,key==='field'?'garden':key==='fish'?'brook':undefined);
+    });
+    const ui=document.getElementById('ui');
+    ui.appendChild(card);place();P.refreshInteractive?.();
+    window.addEventListener('resize',place);
+    observer.observe(ui,{childList:true});
+  }
+  P.onboard={
+    start(){
+      if(card || G.save.flags.journalWelcome || P.mine().length)return;
+      clearTimeout(timer);timer=setTimeout(welcome,1250);
+    },
+    step(ev,p){
+      if(ev!=='adopted' || !p || p.d.wild)return;
+      hide();
+      // 空档先去田园或钓场时，漫游由一位野外访客带路。首位伙伴到家后，两套视角都跟它。
+      const first=P.mine().length===1,s=G.save.settings;
+      if(first && s.mode==='mini' && s.miniMain!==p.d.id){
+        s.miniMain=p.d.id;
+        P.syncPets();
+      }
+      P.journal.note('adopt',{pet:p});
+      if(first && !s.quiet){
+        const food=P.journal.picnic.basket().length;
+        const open=P.isle?.fpOn()?'按 N':G.isle?'点浮岛旁的绿皮书':'右键'+p.name;
+        P.ui.toast(open+'打开「生活手记」，'+(food?'篮子装好了，找个地方一起吃吧。':'可以一起回城堡，也能只在桌面玩。'),4);
+      }
+    },
+    active:()=>!!card,hide
   };
 })();

@@ -19,7 +19,12 @@
   const muzzle = (b, C, g, h, w = 3.6, hh = 2.4, dy = 3.2, col) => h.ell(b, g.hx + g.f * 0.8, g.hy + dy, w, hh, col || C.light, true);
   const thinTail = (b, C, g, h, tuft) => {
     const side = -g.f, w = Math.sin(g.t * g.wag) + (g.sway || 0);
-    if (g.tailMode === 'lie') { h.rect(b, Math.round(g.bx + side * 4), Math.round(g.by + 3), 7 * (side > 0 ? 1 : 1), 1, C.base); return; }
+    if (g.tailMode === 'lie') {
+      const x = Math.round(g.bx + side * 4), y = Math.round(g.by + 3);
+      h.rect(b, x + (side < 0 ? -6 : 0), y, 7, 1, C.base);
+      if (tuft) h.ell(b, x+side*6, y-.4, 1.8, 1.2, tuft);
+      return;
+    }
     const x0 = Math.round(g.bx + side * (g.brx - 0.5)), y0 = Math.round(g.by - 1);
     for (let k = 0; k < 6; k++) h.rect(b, x0 + side * Math.round(k * 0.6 + (k > 3 ? w * 0.5 : 0)), y0 + k, 1, 1, C.base);
     if (tuft) h.ell(b, x0 + side * (4 + w * 0.5), y0 + 6.5, 1.4, 1.8, tuft);
@@ -37,8 +42,18 @@
     behindHead(b, C, g, h, p) {
       if (!C.mane) return;
       const { hx, hy, hrx, hry, t } = g, sw = Math.sin(t * 1.3) * 0.3;
-      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, r = hrx + 2.6 + (k % 2) * 1.2; h.ell(b, hx + Math.cos(a) * r * 0.92 + sw, hy + 1 + Math.sin(a) * (hry + 2.4 + (k % 2)), 2.4, 2.4, k % 3 ? C.mane : C.mane2); }
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2, r = hrx + 2.6 + (k % 2) * 1.2;
+        const y = Math.min(27.5, hy + 1 + Math.sin(a) * (hry + 2.4 + (k % 2)));
+        h.ell(b, hx + Math.cos(a) * r * 0.92 + sw, y, 2.4, 2.4, k % 3 ? C.mane : C.mane2);
+      }
       h.ell(b, hx, hy + 1, hrx + 2.6, hry + 2.8, C.mane);
+      // 鬃毛分成错开的两层，内缘留暗部，外层挑亮。
+      for (let i=0;i<11;i++) {
+        const a=i*Math.PI*2/11, x=hx+Math.cos(a)*(hrx+1.5), y=hy+1+Math.sin(a)*(hry+1.55);
+        h.ell(b,x,y,1.65,1.6,C.mane2||C.base,true);
+        b.setOn(x-Math.sin(a),y+Math.cos(a),C.dark);
+      }
     },
     tail(b, C, g, h) { thinTail(b, C, g, h, C.dark); },
     coat(b, C, g, h) { bellyLight(b, C, g, h); muzzle(b, C, g, h, 3.6, 2.4, 3.2); },
@@ -73,6 +88,10 @@
       if (g.tailMode === 'lie') { h.ell(b, g.bx + side * 3.6, g.by + 2.8, 8, 2.2, C.base); return; }
       h.ell(b, g.bx + side * (g.brx + 1.5) + w * 0.4, g.by - 1.4, 2.4, 6, C.base);
       h.ell(b, g.bx + side * (g.brx + 1.8) + w * 0.6, g.by - 6.6, 2.2, 2, C.base);
+      for(const k of [-6,-3,0]){
+        const x=g.bx+side*(g.brx+1.5)+w*.4;
+        h.rect(b,x-1,g.by+k,3,1,C.dark,true); b.setOn(x+side,g.by+k+1,C.dark);
+      }
     },
     coat(b, C, g, h) {
       const { hx, hy, bx, by, brx, bry } = g, d = C.dark;
@@ -91,7 +110,34 @@
   };
 
   // ---------- 狐狸家族（借用狐狸的画法） ----------
-  X.arcticfox = { as: 'fox' };
+  X.arcticfox = {
+    as:'fox',
+    geo(g) { g.hry+=.6; g.brx+=.6; },
+    // 圆短耳和厚围脖。躺下时把蓬松的尾巴搭到下巴前。
+    ears(b,C,g,h) {
+      const fold=g.ear==='down'||g.ear==='relax'||g.lie;
+      for (const d of [-1,1]) {
+        const x=g.hx+d*(g.hrx-2.8), y=g.hy-(fold?4:6.8);
+        h.ell(b,x,y,2.5,3.1,C.base);
+        h.ell(b,x+d*.3,y,1.2,1.9,C.inner);
+      }
+    },
+    behindHead(b,C,g,h) {
+      for (const d of [-1,1]) h.ell(b,g.hx+d*5,g.hy+3.1,4,3.6,C.light);
+    },
+    coat(b,C,g,h) {
+      if (g.lie) {
+        h.ell(b,g.bx,g.by+2,9,2.1,C.dark,true);
+        h.ell(b,g.bx-g.f,g.by+1.6,8.8,1.8,C.base,true);
+        h.ell(b,g.bx+g.f*6,g.by+1.6,2.8,1.6,C.light,true);
+      } else if (!g.stand) {
+        for (const d of [-1,1]) {
+          h.ell(b,g.hx+3*d,g.hy+4.8,3,2.6,C.light,true);
+          b.setOn(g.hx+4*d,g.hy+7,C.dark); b.setOn(g.hx+3*d,g.hy+8,C.dark);
+        }
+      }
+    },
+  };
   X.fennec = {
     as: 'fox',
     ears(b, C, g, h) {
@@ -167,7 +213,10 @@
     behindHead(b, C, g, h) { const { hx, hy, hrx } = g; for (const s of [-1, 1]) { const x0 = hx + s * (hrx - 1); for (let k = 0; k < 6; k++) h.rect(b, Math.round(x0 + s * Math.min(k, 3)), Math.round(hy - 4 - Math.max(0, k - 2) * 1.2), 2, 1, C.horn); } },
     body(b, C, g, h) {
       const { bx, by, brx, bry } = g;
-      for (let x = Math.round(bx - brx - 1); x <= bx + brx + 1; x++) { const len = 3 + ((x * 7) % 3); h.rect(b, x, Math.round(by + bry - 2), 1, len, x % 2 ? C.base : C.dark); }
+      const y = Math.round(by + bry - 2), len = Math.max(1, Math.min(5, 30 + (g.extra || 0) - y));
+      for (let x = Math.round(bx - brx - 1); x <= bx + brx + 1; x++) {
+        h.rect(b, x, y, 1, len - Math.abs(x % 3), x % 2 ? C.base : C.dark);
+      }
     },
     head(b, C, g, h) { const { hx, hy, hry } = g; for (let k = -4; k <= 4; k++) h.rect(b, Math.round(hx + k), Math.round(hy - hry), 1, 2 + ((k * 5) & 1) + (Math.abs(k) < 2 ? 1 : 0), k % 2 ? C.base : C.dark); },
     coat(b, C, g, h) { muzzle(b, C, g, h, 3.4, 2.2, 3.4, C.light); },
@@ -186,7 +235,7 @@
     coat(b, C, g, h) { const { bx, by, brx, bry } = g; for (let y = Math.round(by - bry); y < by + bry; y += 2) for (let x = Math.round(bx - brx); x < bx + brx; x += 3) b.setOn(x + (y % 4 ? 1 : 0), y, C.dark); muzzle(b, C, g, h, 2.6, 1.8, 3, C.light); },
   };
   X.sheep = {
-    geo(g) { g.hrx -= 1.6; g.hry -= 0.4; g.brx += 1.6; g.bry += 0.6; },
+    geo(g) { g.hrx -= 1.6; g.hry -= 0.4; g.brx += 1.6; g.bry += 0.6; if (g.lie) g.by-=1; },
     ears(b, C, g, h) { const { hx, hy, hrx } = g, dn = g.lie || g.ear === 'down' ? 1 : 0; for (const s of [-1, 1]) h.ell(b, hx + s * (hrx + 1.6), hy - 1.6 + dn, 2.4, 1.2, C.base); },
     body(b, C, g, h) { const { bx, by, brx, bry } = g; h.ell(b, bx, by - 0.4, brx + 0.6, bry + 0.4, C.wool); for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; h.ell(b, bx + Math.cos(a) * (brx + 0.2), by - 0.4 + Math.sin(a) * (bry + 0.2), 2, 1.8, C.wool); } },
     head(b, C, g, h) { const { hx, hy, hry } = g; for (const [x, y, r] of [[-3.4, 0, 2.2], [0, -0.8, 2.6], [3.4, 0, 2.2]]) h.ell(b, hx + x, hy - hry + y, r, r * 0.8, C.wool); },
@@ -215,9 +264,9 @@
       const leg = (x, ph) => { const lift = walk && ph === st ? 1 : 0; h.rect(b, Math.round(x), Math.round(cy + 2), 2, Math.max(1, 29 - Math.round(cy + 2) - lift), C.base); h.rect(b, Math.round(x), 29 - lift, 2, 1, C.dark); h.rect(b, Math.round(x), Math.round(cy + 6), 2, 1, C.dark); };
       // 尾巴
       const tx = cx - f * 8.4; for (let k = 0; k < 5; k++) b.set(Math.round(tx - f * (k > 2 ? 1 : 0)), Math.round(cy - 1 + k), C.dark);
-      if (!lie) { leg(cx - f * 6, 0); leg(cx + f * 4, 1); }
+      if (!lie && !g.keys) { leg(cx - f * 6, 0); leg(cx + f * 4, 1); }
       h.ell(b, cx, cy, 8.4, lie ? 3.8 : 4.6, C.base);
-      if (!lie) { leg(cx - f * 4.4 - (f > 0 ? 0 : 1), 1); leg(cx + f * 5.6 - (f > 0 ? 1 : 0), 0); }
+      if (!lie && !g.keys) { leg(cx - f * 4.4 - (f > 0 ? 0 : 1), 1); leg(cx + f * 5.6 - (f > 0 ? 1 : 0), 0); }
       else { h.ell(b, cx - f * 4, cy + 3, 3, 1.4, C.base); h.ell(b, cx + f * 4, cy + 3, 3, 1.4, C.base); }
       // 驼峰（一个或两个）
       if (C.humps === 2) { h.ell(b, cx - f * 3.4, cy - 4, 3.2, 3.4, C.base); h.ell(b, cx + f * 2.2, cy - 4, 3, 3.2, C.base); h.ell(b, cx - f * 3.4, cy - 6.2, 2, 1, C.light, true); h.ell(b, cx + f * 2.2, cy - 6.2, 1.8, 1, C.light, true); }
@@ -235,11 +284,9 @@
     face(b, p, g, h) {
       const C = p.pal, q = p.__geo, eyes = p.eyes || 'open', f = q.f;
       const ex = Math.round(q.hx + f * 0.6), ey = Math.round(q.hy - 0.6);
-      const closed = ['closed', 'sleepy', 'happy'].includes(eyes);
-      if (closed) { b.set(ex - 1, ey, h.K); b.set(ex, ey + (eyes === 'happy' ? -1 : 0), h.K); b.set(ex + 1, ey, h.K); }
-      else { h.rect(b, ex - 1, ey - 1, 2, 3, h.K); b.set(ex - (f > 0 ? 1 : 0), ey - 1, '#ffffff'); h.rect(b, ex - 1, ey - 2, 3, 1, C.dark); }
+      h.drawEye(b, ex, ey, eyes, p.look || [0, 0], f > 0, C, C.base);
       // 长睫毛
-      b.set(ex + f * 2, ey - 2, h.K);
+      if (eyes === 'open') b.set(ex - f * 2, ey - 2, h.K);
       const mx = Math.round(q.hx + f * 5.2), my = Math.round(q.hy + 1.4);
       b.set(mx, my - 1, C.dark); // 鼻孔
       if (p.mouth === 'chew' && Math.floor((p.t || 0) * 8) % 2) h.rect(b, mx - f * 2, my + 1, 2, 1, h.K); else b.set(mx - f, my + 1, h.K);
@@ -274,9 +321,12 @@
     custom(b, p, g, h) {
       const C = p.pal, f = g.f, t = g.t, anim = g.anim, lie = anim === 'sleep' || anim === 'lie';
       let [cy, ry, rx] = h.blobFit(g, p, lie ? 23.6 : 21.4, lie ? 5.6 : 7.2, lie ? 11 : 9.4);
-      const cx = 16 + (g.jsk || 0) * 0.5, flap = ['walk', 'run'].includes(anim) ? Math.floor(t * 6) % 2 : 0;
-      h.ell(b, cx - f * (rx + 1), cy + ry - 1.6, 3, 1.4, C.dark);
-      h.ell(b, cx - rx + 1, cy + 3 - flap, 1.6, 3, C.dark); h.ell(b, cx + rx - 1, cy + 3 - (1 - flap), 1.6, 3, C.dark);
+      if (g.keys) cy -= 1.2;
+      const cx=16+(g.jsk||0)*.5, flap=['walk','run'].includes(anim)?Math.sin(t*8):0;
+      const tx=cx-f*(rx+.4), ty=cy+ry-1.6;
+      h.ell(b,tx,ty,3.2,1.5,C.dark);
+      if(!lie) h.ell(b,tx-f*.9,ty-1.6-.6*Math.sin(t*2.2),1.5,1.9,C.dark);
+      if (!g.keys && anim!=='clap') for(const d of [-1,1]) h.ell(b,cx+d*(rx-1),cy+3-d*flap,1.6,3,C.dark);
       h.ell(b, cx, cy, rx, ry, C.base);
       g.hx = cx + f * 0.6; g.hy = cy - ry * 0.4; g.hrx = rx - 1; g.hry = 4;
       p.__geo = { kind: 'seal', cx, cy, rx, ry, hatX: cx, hatY: cy - ry + 5.5 };
@@ -285,43 +335,115 @@
       const C = p.pal, q = p.__geo, lx = h.lookX(p), eyes = p.eyes || 'open', look = p.look || [0, 0];
       h.ell(b, q.cx, q.cy + 2.4, q.rx - 3, q.ry - 2.6, C.light, true);
       for (const [x, y] of [[-3, -2], [3.4, -3], [-5, 1.4], [5, 2]]) b.setOn(q.cx + x, q.cy + y, C.dark);
+      if(g.anim==='clap') {
+        const k=p.pawStep||0;
+        for(const d of [-1,1]) {
+          const x=q.cx+d*(5.5-1.9*k), y=q.cy+4-.4*k;
+          h.ell(b,x,y,2.4,2.6,C.dark);
+          h.ell(b,x+.2,y-.6,1.5,1.7,C.base,true);
+          b.setOn(x-d,y-1,C.light);
+          if(k===2) h.rect(b,x+d*3,y+1,1,2,C.light,true);
+        }
+      }
       const ey = Math.round(g.hy), mx = Math.round(g.hx) + lx;
       h.drawEye(b, mx - 3, ey, eyes, look, true, C, C.base); h.drawEye(b, mx + 3, ey, eyes, look, false, C, C.base);
       b.set(mx, ey + 2, C.nose); b.set(mx - 1, ey + 2, C.nose); b.set(mx, ey + 3, h.K);
-      for (const s of [-1, 1]) for (const dy of [2, 3]) { b.setOn(mx + s * 2, ey + dy, '#ffffff'); b.setOn(mx + s * 3, ey + dy + (dy === 3 ? 0 : -0), '#ffffff'); }
+      for (const s of [-1, 1]) {
+        h.ell(b,mx+s*2,ey+3.6,1.6,1.15,'#fff9eb',true);
+        for(let i=0;i<3;i++)b.setOn(mx+s*(3+i),ey+3+(i===2?1:0),C.dark);
+        b.setOn(mx+s*5,ey+1,C.light);b.setOn(mx+s*6,ey,C.light);
+      }
       return true;
     },
   };
-  // 鸟：借用小鸡的脸（眼睛 + 小嘴），身体自己画（翅膀、尾巴）
-  function bird(opt) {
+  // 海鸥弯翼，信天翁长翼滑翔，鹦鹉收起蓝色长尾羽。翅尖比肩关节晚半拍。
+  function bird(kind) {
+    const glider=kind==='albatross', macaw=kind==='parrot';
     return {
-      custom(b, p, g, h) {
-        const C = p.pal, f = g.f, t = g.t, anim = g.anim, lie = anim === 'sleep' || anim === 'lie';
-        let [cy, ry, rx] = h.blobFit(g, p, lie ? 22.6 : 20.4, lie ? 6.4 : 7.6, lie ? 8.6 : 7.4);
-        const cx = 16 + (g.jsk || 0) * 0.5, fly = ['jump', 'fall'].includes(anim) || p.struggle || p.flying;
-        const flap = fly || ['walk', 'run', 'dance'].includes(anim) ? Math.floor(t * 10) % 2 : 0;
-        // 尾羽
-        const side = -f;
-        for (let k = 0; k < opt.tail; k++) h.rect(b, Math.round(cx + side * (rx - 2 + k * 0.6)), Math.round(cy + ry - 3 + k), 2, 1, k % 2 ? C.tail || C.dark : C.tail2 || C.tail || C.dark);
-        // 翅膀
-        if (fly) { h.poly(b, [[cx - rx + 1, cy - 1], [cx - rx - 6, cy - 6 + flap * 5], [cx - rx + 1, cy + 3]], C.dark); h.poly(b, [[cx + rx - 1, cy - 1], [cx + rx + 6, cy - 6 + flap * 5], [cx + rx - 1, cy + 3]], C.dark); }
-        h.ell(b, cx, cy, rx, ry, C.base);
-        if (opt.wing && !fly) for (const sd of [-1, 1]) h.ell(b, cx + sd * (rx - 1.4), cy + 1.2, 2.4, ry * 0.62, C.wing || C.dark, true);
-        if (opt.crest) for (let k = 0; k < 3; k++) h.rect(b, Math.round(cx - 1 + k), Math.round(cy - ry - 1 - (k === 1 ? 1 : 0)), 1, 2, C.crest || C.base);
-        if (!lie) { const fy = Math.round(Math.min(cy + ry + 1, 28)); h.rect(b, Math.round(cx - 3), fy - 1, 1, 2, C.paw); h.rect(b, Math.round(cx - 4), fy + 1, 3, 1, C.paw); h.rect(b, Math.round(cx + 2), fy - 1, 1, 2, C.paw); h.rect(b, Math.round(cx + 1), fy + 1, 3, 1, C.paw); }
-        p.__geo = { kind: 'chick', cx, cy, rx, ry, hx: cx + f * 0.6, hy: cy - 1.8, lie, hatX: cx, hatY: cy - ry + 5 };
+      custom(b,p,g,h) {
+        const C=p.pal, {f,t,anim,lie,keys}=g;
+        let [cy,ry,rx]=h.blobFit(g,p,lie?23:glider?19.2:20.4,lie?6:glider?8.6:7.6,lie?9:glider?8:7.2);
+        const cx=16+(g.jsk||0)*.5;
+        const fly=!keys && !lie && (['jump','fall','dance'].includes(anim) || p.struggle || p.flying);
+        const phase=t*(glider?4.8:macaw?12:9);
+        if (keys) cy-=1.4;
+        if (fly) cy-=1+Math.round(.7*Math.sin(phase));
+        if (anim==='eat') cy+=1.2;
+        const wing=C.wing||C.dark, tip=C.tail||wing;
+        // 尾羽从背后探出来，蹲下时收起。
+        if (macaw) {
+          for (let j=0;j<2;j++) {
+            const y=cy+ry-2-j*2;
+            h.poly(b,[[cx-f*3,y-2],[cx-f*(11-j),Math.min(30,y+4)],[cx-f*8,y],[cx-f*6,y-2]],j?(C.tail2||C.light):tip);
+          }
+        } else h.poly(b,[[cx-f*4,cy+2],[cx-f*(glider?12:10),cy+4],[cx-f*5,cy+6]],tip);
+        if (fly) for (const d of [-1,1]) {
+          const X=i=>cx+d*i;
+          const wrist=Math.round(Math.sin(phase+.7)*(glider?1:2))-3;
+          const reach=glider?17:macaw?13:14;
+          const lift=Math.round(Math.sin(phase)*(glider?2:5))-3;
+          h.poly(b,[[X(3),cy-1],[X(9),cy+wrist],[X(reach),cy+lift],
+            [X(reach-1),cy+lift+3],[X(reach-2),cy+lift+2],[X(10),cy+wrist+5],[X(5),cy+4]],wing);
+          h.poly(b,[[X(6),cy-1],[X(9),cy+wrist],[X(reach),cy+lift],
+            [X(10),cy+wrist+2],[X(8),cy+1]],macaw?C.light:C.base);
+          // 翼尖张开的两根长飞羽，滑翔时在暗色外翼上露出一线浅边。
+          h.poly(b,[[X(11),cy+wrist+1],[X(reach),cy+lift],[X(reach-1),cy+lift+3]],tip);
+          if (glider) {
+            h.poly(b,[[X(10),cy+wrist+2],[X(16),cy+lift+2],[X(13),cy+lift+4],[X(11),cy+wrist+3]],tip);
+            b.setOn(X(13),cy+lift+1,'#9391a0');
+          } else {
+            b.setOn(X(11),cy+wrist+1,macaw?C.light:'#e5ebf2');
+            b.setOn(X(12),cy+lift+1,tip);
+          }
+        }
+        h.ell(b,cx,cy,rx,ry,C.base);
+        const hx=cx+f*(glider?1.3:.55), hy=cy-(glider?3.6:1.9);
+        if (glider) h.ell(b,hx,hy,6.8,6.6,C.base);
+        if (!fly && !keys) for (const d of [-1,1]) {
+          const x=cx+d*(rx-1.1), y=cy+(glider?2.6:1.8);
+          h.ell(b,x,y,glider?2.6:2,ry*.58,wing);
+          h.ell(b,x,y-2,.95,1.8,macaw?C.light:C.base,true);
+          for(let i=0;i<2;i++) b.setOn(x-i*d,y+1+i,tip);
+          if (glider) {
+            for(let i=0;i<3;i++) b.setOn(x+d,y+i,i===0?'#aba7b2':'#737184');
+          } else if (!macaw) b.setOn(x+d,y+1,'#d4ddea');
+        }
+        if (macaw) {
+          const y=cy-ry+1, c=C.crest||C.base;
+          h.poly(b,[[cx-3,y+1],[cx-f*4,y-3],[cx+f,y],[cx+f*2,y-2],[cx+3,y+1]],c);
+          b.setOn(cx-f*2,y-1,C.light);
+        }
+        if (!lie && !fly && !keys) for (const d of [-1,1]) {
+          const x=cx-.5+d*2.6,y=Math.min(cy+ry,28+(g.extra||0))-(d<0?g.pawL:g.pawR);
+          h.rect(b,x,y-1,1,2,C.paw);
+          h.rect(b,x-1,y+1,3,1,C.paw);
+        }
+        p.__geo={kind:'chick',bird:kind,cx,cy,rx,ry,hx,hy,lie,hatX:hx,hatY:hy-.2};
       },
     };
   }
-  X.seagull = bird({ tail: 3, wing: true });
-  X.parrot = bird({ tail: 6, crest: true });
-  // 花园鳗：从沙子的小洞里探出细细的身体，随水流左右摆
+  X.seagull = bird('seagull');
+  X.parrot = bird('parrot');
   // 花园鳗：从沙洞里探出一截弯弯的身子，脸朝着水流，随水摇摆；睡觉 / 害羞时缩回洞里只露个头
   X.gardeneel = {
     custom(b, p, g, h) {
       const C = p.pal, t = g.t, anim = g.anim, f = g.f, lie = anim === 'sleep' || anim === 'lie';
+      if (g.keys) {
+        // 从沙窝探出，脖子弯成倒钩。左右敲击只转头，根部仍在同一处。
+        const {side,down,x,y} = g.keys, hx = x-side*2.6, hy = down ? 23.6 : y-4.1;
+        h.ell(b,16,26,5,1.8,C.sand);
+        for (let k=0;k<=22;k++) {
+          const a=k/22, px=16-side*Math.sin(2*a*Math.PI)*2.8+(hx-16)*a, py=26+(hy-26)*a-11*Math.sin(a*Math.PI);
+          h.ell(b,px,py,1.7,1.45,C.base);
+          if (k%5===2) b.setOn(px,py,C.dark);
+        }
+        h.ell(b,hx,hy-1,3.4,3.1,C.base);
+        h.ell(b,hx+side*2.4,hy+1.3,1.9,1.8,C.base);
+        p.__geo = {kind:'eel',hx,hy:hy-.7,f:side,hatX:16,hatY:16.7};
+        return;
+      }
       const len = lie ? 4 : anim === 'held' ? 22 : anim === 'eat' ? 17 : 15 + Math.sin(t * 0.7) * 1.2;
-      const base = 29, pts = [];
+      const base = 27.5, pts = [];
       for (let k = 0; k <= len; k += 0.5) {
         const a = k / len, sw = Math.sin(t * 1.7 - k * 0.22) * a * (lie ? 0.4 : 2.2);
         // 上半截向着脸的方向弯（问号形）
@@ -341,30 +463,40 @@
       p.__geo = { kind: 'eel', hx, hy, f, hatX: hx, hatY: hy + 3 };
     },
     face(b, p, g, h) {
-      const q = p.__geo, f = q.f || 1, ex = Math.round(q.hx + f * 0.6), ey = Math.round(q.hy - 0.6), closed = ['closed', 'sleepy', 'happy'].includes(p.eyes) || g.anim === 'sleep';
-      if (closed) { b.set(ex - 1, ey, h.K); b.set(ex, ey + 0.4, h.K); b.set(ex + 1, ey, h.K); }
-      else { h.rect(b, ex - 1, ey - 1, 3, 3, '#ffffff'); h.rect(b, ex - (f > 0 ? 0 : 1), ey - 1, 2, 2, h.K); b.set(ex + (f > 0 ? 1 : -1), ey - 1, '#ffffff'); }
-      const mx = Math.round(q.hx + f * 3.4), my = Math.round(q.hy + 1.2);
+      const q = p.__geo, f = q.f || 1, ex = Math.round(q.hx + f * 0.6), ey = Math.round(q.hy - 0.6);
+      h.drawEye(b, ex, ey, g.anim === 'sleep' ? 'closed' : p.eyes || 'open', p.look || [0, 0], f > 0, p.pal, p.pal.base);
+      // 随水摆动时，嘴和下眼皮不能被各自的四舍五入压在同一格。
+      const mx = Math.round(q.hx + f * 3.4), my = Math.max(ey+2,Math.round(q.hy+1.2));
       b.set(mx, my, p.mouth === 'open' || p.mouth === 'chew' ? '#6e2434' : h.K); b.set(mx - f, my, h.K);
       return true;
     },
   };
-  // 鲨鱼：圆滚滚的灰团子，头顶一片背鳍，浮在水里上下飘
+  // 小鲨鱼的镰形尾鳍与鲸鲨的宽头、斑点。游动时先摆尾柄，尾尖再跟上。
   X.shark = {
     custom(b, p, g, h) {
       const C = p.pal, f = g.f, t = g.t, anim = g.anim, lie = anim === 'sleep' || anim === 'lie';
-      const bob = anim === 'held' ? 0 : Math.round(Math.sin(t * 1.6) * 1.2) - 2;
-      let [cy, ry, rx] = h.blobFit(g, p, (lie ? 22 : 18.4) + bob, lie ? 6.4 : 7.6, lie ? 11 : 10);
-      const cx = 16 + (g.jsk || 0) * 0.5, side = -f, sw = Math.sin(t * 3) * 1.2;
-      // 尾鳍
-      h.poly(b, [[cx + side * (rx - 2), cy + 1], [cx + side * (rx + 5), cy - 4 + sw], [cx + side * (rx + 3.4), cy + 2], [cx + side * (rx + 5), cy + 6 + sw]], C.dark);
-      // 胸鳍
-      h.poly(b, [[cx - rx + 2, cy + 2], [cx - rx - 3, cy + 6], [cx - rx + 3, cy + 5]], C.dark); h.poly(b, [[cx + rx - 2, cy + 2], [cx + rx + 3, cy + 6], [cx + rx - 3, cy + 5]], C.dark);
-      // 背鳍
-      h.poly(b, [[cx - 2.6 - f, cy - ry + 1.6], [cx + side * 1.4, cy - ry - 5], [cx + 2.6 - f, cy - ry + 1.4]], C.dark);
+      const whale=p.coatKey==='whale', cruise=['walk','run','jump','fall'].includes(anim);
+      const phase=t*(cruise?7:lie?1.25:3), bob=lie||anim==='held'?0:Math.round(Math.sin(t*1.6)*1.2)-2;
+      const [cy,ry,rx]=h.blobFit(g,p,(lie?22.6:18.4)+bob,lie?6.4:whale?7:7.6,whale?11.25:10);
+      const cx=16+(g.jsk||0)*.5, x=k=>cx-f*k;
+      const sway=(cruise?2:lie?.3:1)*Math.sin(phase), tip=sway+(cruise?2:1)*Math.sin(phase-.75);
+      const end=(whale?16.5:16)-Math.abs(tip)*.32;
+      h.poly(b,[[x(6),cy-2],[x(12),cy-1+sway],[x(end),cy-6+tip],[x(end-1.1),cy+tip],
+        [x(end-.2),cy+5+tip],[x(12),cy+2+sway],[x(6),cy+4]],C.dark);
+      h.poly(b,[[x(8),cy-2],[x(12),cy+sway],[x(end-.7),cy-5+tip],[x(13),cy+1+sway],[x(8),cy+2]],C.base);
+      if (!g.keys) for(const d of [-1,1]) {
+        const lift=lie?0:Math.round(Math.sin(phase+.9)*d*(cruise?1.7:.6));
+        h.poly(b,[[cx+d*(rx-2),cy+1],[cx+d*(rx+3),cy+5+lift],[cx+d*(rx+.5),cy+5.5+lift],[cx+d*(rx-4),cy+4]],C.dark);
+      }
+      const root=cy-ry, high=root-(whale||lie?3:5.4);
+      h.poly(b,[[x(-2),root+2],[x(1),root-2],[x(4.4),high],[x(3.4),root-1],[x(5),root+2]],C.dark);
+      h.poly(b,[[x(-1),root+1],[x(1.8),root-2.6],[x(3.4),high+1],[x(2),root+1]],C.base);
       h.ell(b, cx, cy, rx, ry, C.base);
+      if(whale) for(const [dx,dy] of [[0,-6],[3,-5],[-4,-5],[-7,-4],[7,-4],[-9,-1],[8,-1],[-8,2],[8,2],[1,-4]]) {
+        b.setOn(cx+dx,cy+dy,'#ccdae4');
+      }
       g.hx = cx + f * 0.8; g.hy = cy - 1.4;
-      p.__geo = { kind: 'shark', cx, cy, rx, ry, hatX: cx, hatY: cy - ry + 4 };
+      p.__geo = { kind: 'shark', cx, cy, rx, ry, whale, hatX: cx, hatY: cy - ry + 4 };
     },
     face(b, p, g, h) {
       const C = p.pal, q = p.__geo, lx = h.lookX(p), eyes = p.eyes || 'open', look = p.look || [0, 0];
@@ -372,7 +504,7 @@
       const ey = Math.round(g.hy), mx = Math.round(g.hx) + lx;
       h.drawEye(b, mx - 4, ey, eyes, look, true, C, C.base); h.drawEye(b, mx + 4, ey, eyes, look, false, C, C.base);
       const my = ey + 3;
-      if (p.mouth === 'open' || p.mouth === 'yawn') { h.rect(b, mx - 3, my, 7, 2, '#6e2434'); for (let x = -3; x <= 3; x += 2) b.set(mx + x, my, '#ffffff'); }
+      if (p.mouth === 'open' || p.mouth === 'yawn' || (p.mouth==='chew'&&Math.sin(g.t*10)>0)) { h.rect(b, mx - 3, my, 7, 2, '#6e2434'); if(!q.whale) for (let x = -3; x <= 3; x += 2) b.set(mx + x, my, '#ffffff'); }
       else { for (let x = -3; x <= 3; x++) b.set(mx + x, my + (Math.abs(x) === 3 ? -1 : 0), h.K); b.set(mx - 1, my + 1, '#ffffff'); b.set(mx + 1, my + 1, '#ffffff'); }
       for (const s of [-1, 1]) { b.setOn(mx + s * 6, ey + 1, C.dark); b.setOn(mx + s * 6, ey + 2, C.dark); }
       return true;
@@ -380,43 +512,141 @@
   };
 
   // ---------- 新来的：借用相近的画法 ----------
-  X.arctichare = { as: 'rabbit' };
-  X.marmot = { as: 'hamster', geo(g) { if (!g.lie) { g.hy -= 1.2; g.by -= 0.4; g.bry += 0.8; } } };
+  X.arctichare = {
+    as:'rabbit',
+    geo(g) { g.hrx-=.45; g.brx+=.35; g.pawSpread+=.6; },
+    ears(b,C,g,h) {
+      // 黑色只在耳尖。迎风的那只耳朵随跑跳稍稍向外撇。
+      for (const d of [-1,1]) {
+        if (g.lie || g.ear==='relax') {
+          const x=g.hx-7*g.f, y=g.hy-5+d*1.5;
+          h.ell(b,x,y,6.1,1.9,C.base);
+          h.ell(b,x-1.5*g.f,y,3.4,.8,C.dark);
+          h.ell(b,x-5*g.f,y,1.6,1.4,C.inner,true);
+          continue;
+        }
+        const tilt=g.ear==='back'?3:g.ear==='down'?5:d===g.f?0:1;
+        const lift=d===g.f && g.t%6.6<.33 ? 1 : 0;
+        const len=12-Math.floor(tilt*.7)-lift;
+        for (let i=0;i<len;i++) {
+          const x=g.hx-.5+d*(3.2+i/len*(tilt+1)), y=g.hy-4.3-i;
+          const tip=i>=len-2;
+          h.rect(b,x-1,y,3,1,tip?C.inner:C.base);
+          if (!tip) b.set(x,y,C.dark);
+          if (i===len-1) b.set(x,y-1,C.inner);
+        }
+      }
+    },
+    coat(b,C,g,h) {
+      if (!g.lie) {
+        h.ell(b,g.hx,g.hy+4.4,5.2,2.3,C.light,true);
+        for (const d of [-1,1]) {
+          b.setOn(g.hx+d*3,g.hy+6,C.dark); b.setOn(g.hx+d*2,g.hy+7,C.dark);
+        }
+      }
+    },
+  };
+  X.marmot = {
+    as:'hamster',
+    mouth(b,p,g,h,mx,my) {
+      const C=p.pal;
+      h.rect(b,mx-1,my-1,3,1,C.nose); b.set(mx,my,C.nose);
+      if (['none','open','yawn','smile','tongue','o'].includes(p.mouth)) return false;
+      const y=my+(p.mouth==='chew' && Math.sin(g.t*15)>0?0:1);
+      h.rect(b,mx-2,y,5,1,C.dark);
+      h.rect(b,mx-1,y+1,2,1,'#fff8df'); b.set(mx,y+1,'#e3cfc5');
+      return true;
+    },
+  };
   // 豪猪：刺猬的身体，背上竖着又长又粗的黑白长刺
   X.porcupine = { as: 'hedgehog' };
-  X.brownbear = X.polarbear;
-  X.albatross = bird({ tail: 3, wing: true });
+  X.brownbear = {
+    ...X.polarbear,
+    geo(g) { g.hrx+=1; g.brx+=1.4; g.bry+=.8; g.hx+=g.f*.3; },
+    ears(b,C,g,h) { roundEars(b,C,g,h,2.8,6.1,5.4); },
+    back(b,C,g,h) {
+      if (g.stand) h.ell(b,g.bx-g.f*2.6,g.by-3.2,5.4,4,C.base);
+    },
+    coat(b,C,g,h) {
+      muzzle(b,C,g,h,4,2.9,3.2,C.light);
+      if (g.lie) return;
+      for (const d of [-1,1]) {
+        h.rect(b,g.hx-1+d*3.6,g.hy-3.7,2,1,C.light,true);
+        h.rect(b,g.bx+d*2,g.by+g.bry-1,2,1,C.dark,true);
+      }
+      if(g.stand) for(let i=0;i<3;i++) b.setOn(g.bx-g.f*(3+i),g.by-5+i%2,C.light);
+    },
+  };
+  X.albatross = bird('albatross');
   // 海獭：小圆耳朵、白白的脸、粗尾巴
   X.otter = {
-    geo(g) { g.hrx -= 0.4; },
+    geo(g) {
+      g.hrx-=.4;
+      if(g.anim==='shell') Object.assign(g,{hx:16+g.f*5,hy:13.6,hrx:7.6,hry:6.2,bx:16-g.f*2,by:23,brx:9.4,bry:5.6,tailMode:'lie',paws:false});
+    },
     ears(b, C, g, h) { roundEars(b, C, g, h, 1.4, 6, 4.6, false); },
     tail(b, C, g, h) { const side = -g.f; if (g.tailMode === 'lie') { h.ell(b, g.bx + side * 6, g.by + 3, 5, 1.4, C.base); return; } h.ell(b, g.bx + side * (g.brx + 2), g.by + 2.4, 4, 1.8, C.base); },
-    coat(b, C, g, h) { const { hx, hy, f } = g; h.ell(b, hx + f * 0.6, hy + 1.4, g.hrx - 1.6, g.hry - 1.8, C.light, true); bellyLight(b, C, g, h, 0.8); for (const s2 of [-1, 1]) { b.setOn(hx + f * 0.8 + s2 * 4, hy + 3, C.dark); b.setOn(hx + f * 0.8 + s2 * 5, hy + 3.6, C.dark); } },
+    coat(b,C,g,h,p) {
+      const {hx,hy,f}=g;
+      h.ell(b,hx+f*.6,hy+1.4,g.hrx-1.6,g.hry-1.8,C.light,true);
+      bellyLight(b,C,g,h,.8);
+      for (const d of [-1,1]) {
+        b.setOn(hx+f*.8+d*4,hy+3,C.dark); b.setOn(hx+f*.8+d*5,hy+3.6,C.dark);
+      }
+      if (g.anim!=='shell') return;
+      // 仰着把扇贝放在肚子上，一只爪扶稳，另一只举小石头轻敲。
+      const k=p.pawStep||0, cx=16-f*3, cy=24, x=cx+f*(1-k*.5),y=cy-7+k*1.5;
+      h.ell(b,cx-f*4,cy,2.5,2,C.dark);
+      h.ell(b,cx+f*4,cy-1,2.2,2,C.dark);
+      h.ell(b,cx,cy,4,3,h.K);
+      h.ell(b,cx,cy-.3,3.4,2.2,'#ffb989');
+      for(const i of [-2,0,2]) { b.set(cx+i,cy-2,'#ffe0b2'); b.set(cx+i/2,cy-1,'#cf6f5c'); }
+      h.ell(b,x+f*2,y+1,2.6,2.1,C.paw);
+      h.ell(b,x,y,2.5,1.9,h.K); h.ell(b,x,y-.2,1.8,1.3,'#788795'); b.set(x-1,y-1,'#c0d0d2');
+      if(k===2) { b.set(cx-f*4,cy-4,'#ffe07a'); b.set(cx-f*5,cy-5,'#ffe07a'); }
+    },
   };
   // 蝙蝠：一团小毛球 + 两只尖耳朵；飞的时候张开翅膀，在家里倒挂着、用翅膀裹住自己
   X.bat = {
     custom(b, p, g, h) {
-      const C = p.pal, t = g.t, anim = g.anim, hang = !p.held && (p.hang || anim === 'hang' || !!(p.surf && p.surf.perch));
-      const fly = !hang && (['jump', 'fall', 'walk', 'run'].includes(anim) || p.struggle || p.flying);
-      const flap = Math.floor(t * 12) % 2;
-      const cx = 16, cy = hang ? 12 : fly ? 17 + flap : 22, rx = 5.6, ry = 5.4;
-      if (fly) {
-        for (const s2 of [-1, 1]) { h.poly(b, [[cx + s2 * 3, cy - 2], [cx + s2 * 14, cy - 6 + flap * 6], [cx + s2 * 12, cy + 2 + flap * 3], [cx + s2 * 8, cy + 1], [cx + s2 * 5, cy + 3]], C.wing); for (let k = 0; k < 3; k++) h.rect(b, Math.round(cx + s2 * (5 + k * 3)), Math.round(cy - 2 + (flap ? k : -k) * 0.6), 1, 3, C.dark); }
-      } else {
-        // 收起来的翅膀裹在身体两边
-        h.ell(b, cx - rx + 0.6, cy + 0.6, 2.2, ry, C.wing); h.ell(b, cx + rx - 0.6, cy + 0.6, 2.2, ry, C.wing);
+      const C=p.pal,{t,anim,keys}=g;
+      const hang=!keys && anim!=='held' && (p.hang||anim==='hang');
+      const fly=!keys && !hang && (['jump','fall','walk','run'].includes(anim)||p.struggle||p.flying);
+      const phase=t*11.8, flap=Math.round(4*Math.sin(phase));
+      const cx=16, cy=hang?13:fly?17+Math.round(Math.sin(phase+.8)):keys?19:g.lie?23:21.6;
+      const rx=6.4, ry=5.8;
+      for (const d of [-1,1]) {
+        const X=x=>cx+d*x;
+        if (fly) {
+          const wrist=cy-4+Math.round(1.8*Math.sin(phase+.9)), tip=cy-3+flap;
+          // 两个小凹口留出翼膜的轮廓，腕骨先动，翅尖随后。
+          h.poly(b,[[X(4),cy-2],[X(9),wrist-1],[X(14.7),tip-2],[X(13),tip+5],
+            [X(11),tip+3],[X(9.5),tip+6],[X(8),cy+1],[X(6),cy+4],[X(4),cy+2]],C.wing);
+          h.poly(b,[[X(6),cy-2],[X(9),wrist-1],[X(14),tip-2],[X(11),tip],[X(9),wrist+1]],C.base);
+          h.poly(b,[[X(9),wrist],[X(10),wrist+1],[X(10),tip+4]],C.dark);
+        } else if (!keys) {
+          h.ell(b,X(rx-1),cy+1,2.7,ry,C.wing);
+          h.ell(b,X(rx+.5),cy+.7,.8,ry-2,C.base,true);
+        }
       }
-      h.ell(b, cx, cy, rx, ry, C.base);
-      const ed = hang ? 1 : -1; // 倒挂时耳朵朝下
-      for (const s2 of [-1, 1]) { h.poly(b, [[cx + s2 * 1.2, cy + ed * 3.6], [cx + s2 * 5, cy + ed * 10], [cx + s2 * 5.2, cy + ed * 2.4]], C.base); h.poly(b, [[cx + s2 * 2.4, cy + ed * 4], [cx + s2 * 4.6, cy + ed * 8.4], [cx + s2 * 4.6, cy + ed * 3.6]], C.inner); }
-      if (hang) { h.rect(b, cx - 2, cy - ry - 3, 1, 3, C.dark); h.rect(b, cx + 1, cy - ry - 3, 1, 3, C.dark); }
-      g.hx = cx; g.hy = cy + (hang ? 1 : -0.6);
-      p.__geo = { kind: 'bat', cx, cy, rx, ry, hang, hatX: cx, hatY: hang ? cy + ry : cy - ry + 3 };
+      h.ell(b,cx,cy,rx,ry,C.base);
+      const ed=hang?1:-1;
+      for (const d of [-1,1]) {
+        const fold=g.ear==='relax'||g.lie ? 3 : 0;
+        h.poly(b,[[cx+d,cy+ed*3.6],[cx+d*(5.8+fold),cy+ed*(11-fold)],[cx+d*5.2,cy+ed*2.4]],C.base);
+        h.poly(b,[[cx+d*2.3,cy+ed*4],[cx+d*(5+fold),cy+ed*(9-fold)],[cx+d*4.8,cy+ed*3.4]],C.inner);
+      }
+      if (hang) { h.rect(b,cx-2,cy-ry-3,1,3,C.dark); h.rect(b,cx+1,cy-ry-3,1,3,C.dark); }
+      g.hx=cx; g.hy=cy+(hang?1:-.6);
+      p.__geo={kind:'bat',cx,cy,rx,ry,hang,hatX:cx,hatY:cy-ry+4};
     },
-    face(b, p, g, h) {
-      const C = p.pal, q = p.__geo, eyes = p.eyes || 'open', look = p.look || [0, 0], ey = Math.round(g.hy), mx = Math.round(g.hx);
-      h.drawEye(b, mx - 2, ey, eyes, look, true, C, C.base); h.drawEye(b, mx + 2, ey, eyes, look, false, C, C.base);
-      const my = q.hang ? ey - 2 : ey + 2; b.set(mx, my, C.nose); b.set(mx + 1, my + (q.hang ? -1 : 1), '#ffffff');
+    face(b,p,g,h) {
+      const C=p.pal, q=p.__geo, eyes=p.eyes||'open', look=p.look||[0,0], ey=Math.round(g.hy), mx=Math.round(g.hx);
+      const dir=q.hang?-1:1, my=ey+dir*2;
+      h.ell(b,mx+.4,my+.5*dir,2.2,1.6,C.light,true);
+      h.drawEye(b,mx-3,ey,eyes,look,true,C,C.base); h.drawEye(b,mx+3,ey,eyes,look,false,C,C.base);
+      b.set(mx,my,C.nose); h.rect(b,mx-1,my+dir,3,1,C.dark);
+      for (const d of [-1,1]) b.setOn(mx+d,my+2*dir,'#fff9e8');
       return true;
     },
   };
@@ -491,7 +721,7 @@
     brownbear: S('棕熊', ['brown', 'honey'], 'treat_berry', '浆果', 'berry', CH.diurnal, 26, '冬天在洞里睡一整个冬天，春天醒来饿坏了', '在溪里等鱼 · 摘浆果 · 冬眠', '站起来', L(['（站起来看你）', '嗷～'], ['饿……'], ['（蹭蹭树）'], ['浆果在哪', '（嗅嗅）', '好困'], ['让我再睡会儿']), { pitch: 180, bias: { lazy: 0.4 } }),
     porcupine: S('豪猪', ['crested'], 'treat_berry', '果子', 'berry', CH.noctur, 22, '满身长刺，一紧张就竖起来沙沙响', '夜里出去啃树皮 · 在石缝里睡觉', '竖刺', L(['（抖抖刺）', '沙沙'], ['饿了'], ['（刺放下来）'], ['别摸我的刺', '（啃啃）', '洞里好凉快'], ['（竖起刺）']), { pitch: 900, bias: { timid: 0.4, extro: -0.2 } }),
     otter: S('海獭', ['sea'], 'treat_shrimp', '贝壳', 'shrimp', CH.diurnal, 34, '仰面漂在海上，用石头敲贝壳吃', '在浪里漂着 · 敲贝壳 · 抓着海带睡觉', '敲贝壳', L(['（漂过来）', '嘿～'], ['想吃贝壳'], ['（拍肚子）'], ['这块石头是我的', '（梳毛）', '浪好舒服'], ['（抓着海带睡）']), { pitch: 1100, bias: { playful: 0.5, extro: 0.3 } }),
-    shark: S('鲨鱼', ['reef', 'whale'], 'treat_fish', '鱼', 'fish', CH.crepus, 36, '看起来凶，其实是个爱巡游的老实人', '在礁石边巡游 · 傍晚出来找吃的 · 绕着沉船转圈', '露背鳍', L(['（游过来）', '嗨～'], ['饿了…'], ['（转个圈）'], ['我不咬人的', '游一圈去', '（露出背鳍）'], ['我去深一点的地方']), { pitch: 260, bias: { curious: 0.3 } }),
+    shark: S('鲨鱼', ['reef', 'whale'], 'treat_fish', '鱼', 'fish', CH.crepus, 36, '看起来凶，其实是个爱巡游的老实人', '在礁石边巡游 · 傍晚出来找吃的 · 绕着柳珊瑚转圈', '露背鳍', L(['（游过来）', '嗨～'], ['饿了…'], ['（转个圈）'], ['我不咬人的', '游一圈去', '（露出背鳍）'], ['我去深一点的地方']), { pitch: 260, bias: { curious: 0.3 } }),
   });
   const extra = ['lion', 'tiger', 'snowleopard', 'polarbear', 'arcticfox', 'fennec', 'zebra', 'antelope', 'hippo', 'cow', 'yak', 'alpaca', 'deer', 'sheep', 'camel', 'monkey', 'parrot', 'meerkat', 'seal', 'seagull', 'gardeneel', 'shark', 'arctichare', 'albatross', 'marmot', 'bat', 'brownbear', 'porcupine', 'otter'];
   for (const k of extra) if (!PP.SPECIES_LIST.includes(k)) PP.SPECIES_LIST.push(k);

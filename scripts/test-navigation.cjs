@@ -40,13 +40,45 @@ async function runNavigationRegression(page) {
     for (const r of rooms.filter(r => r.id !== 'hall')) { walk('门厅 → ' + r.name, hall, r.stand); walk(r.name + ' → 门厅', r.stand, hall); }
     const living = F.RM.living, table = stand(living.c[0], living.c[1], F.Z[living.lv] + 2);
     if (table && table.z > F.Z[living.lv] + 0.6) walk('起居室矮桌 → 门厅', table, hall);
-    for (let i = 0; i < F.PLOTS.length; i++) { const p = F.plotStand(i), q = stand(p[0], p[1], 4); walk('门厅 → 菜地 ' + (i + 1), hall, q); walk('菜地 ' + (i + 1) + ' → 门厅', q, hall); }
+    // 岸边新设施逐个双向走，避免清空菜地数组后把庭院回归一并跳过。
+    const station = id => {
+      const item = F.FIX.find(obj => obj.id === id);
+      check(item, '固定互动缺失 ' + id);
+      return stand(...item.at, F.Z[item.lv] + 0.6);
+    };
+    const bower = station(168), view = station(169), dock = stand(24, 49.52, 0.6);
+    const corner = stand(36.24, 49.45, 0.6), dining = rooms.find(r => r.id === 'dining').stand;
+    const kitchen = rooms.find(r => r.id === 'kitchen').stand;
+    for (const [a, p, b, q] of [
+      ['门厅', hall, '临水花廊', bower], ['门厅', hall, '看海露台', view],
+      ['门厅', hall, '观鸟平台', station(F.PK.nest)], ['门厅', hall, '平台长椅', station(159)],
+      ['码头', dock, '栈道转角', corner], ['栈道转角', corner, '看海露台', view],
+      ['看海露台', view, '临水花廊', bower], ['临水花廊', bower, '餐厅', dining],
+      ['看海露台', view, '厨房', kitchen],
+    ]) { walk(a + ' → ' + b, p, q); walk(b + ' → ' + a, q, p); }
     const G = F.GATEI, gd = [Math.cos(235 * Math.PI / 180), Math.sin(235 * Math.PI / 180)];
     const bridge = stand(G.c[0] - gd[0] * 10, G.c[1] - gd[1] * 10, 2), front = stand(...G.front, 2);
-    const door = stand(G.door[0] - gd[0] * 0.9, G.door[1] - gd[1] * 0.9, 2), lu = G.c[0] - gd[1] * 1.6, lv = G.c[1] + gd[0] * 1.6;
+    const door = stand(G.door[0] - gd[0] * 0.9, G.door[1] - gd[1] * 0.9, 2), [lu,lv] = G.lever;
     let lever = null; for (let rad = 1; rad <= 2.2 && !lever; rad += 0.3) for (let a = 0; a < Math.PI * 2 && !lever; a += Math.PI / 8) lever = stand(lu + Math.cos(a) * rad, lv + Math.sin(a) * rad, 2);
     for (const [name, a, b] of [['门厅 → 长桥', hall, bridge], ['长桥 → 门前', bridge, front], ['门前 → 传送门', front, door], ['门前 → 拉杆', front, lever], ['传送门 → 长桥', door, bridge]]) walk(name, a, b);
-    const lift = []; for (const lv of [1, 2, 3]) { D.liftGo(lv); for (let i = 0; i < 60; i++) D.tick(1 / 30); check(f.q.lv === lv && !f.swim && !D.blocked(f.q.u, f.q.v, f.q.z), '吊篮第 ' + lv + ' 层下客点卡住'); lift.push({lv, q:{...f.q}}); }
+    const lift=[];
+    const gondolaFirst=stand(F.LIFT.u,F.LIFT.v,F.Z[1]+.76);
+    check(gondolaFirst?.lv===1,'吊篮首站没有地面');
+    set(gondolaFirst);
+    for(const lv of [3,2,1,2,3,1]){
+      check(D.liftGo(lv),'无法叫到 '+lv+' 层');
+      let moving=0;
+      for(let i=0;f.lift&&i<540;i++){
+        const z=f.q.z;
+        D.tick(1/30);
+        if(f.lift?.phase==='carry')moving++;
+        check(!f.air&&!f.swim&&!f.fade&&!D.blocked(f.q.u,f.q.v,f.q.z)&&Math.abs(f.q.z-z)<.55,
+          '吊篮行驶异常 '+JSON.stringify({lv,i,phase:f.lift?.phase,q:f.q}));
+      }
+      for(let i=0;i<30;i++)D.tick(1/30);
+      check(!f.lift&&moving>30&&f.q.lv===lv&&!f.swim&&!D.blocked(f.q.u,f.q.v,f.q.z),'吊篮第 '+lv+' 层下客点卡住');
+      lift.push({lv,q:{...f.q},moving});
+    }
     const failures = walks.filter(w => !w.passed); check(!failures.length, '未通过路线：' + JSON.stringify(failures));
     return {roomCount:rooms.length, routeCount:walks.length, walks, lift};
   });

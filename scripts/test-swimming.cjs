@@ -54,6 +54,14 @@ async function runWaterRegression(page) {
     check(Math.abs(up30 - up120) < 0.35, '游速明显依赖帧率');
     report.push({test:'独立上下键、Shift 加速、30/60/120 帧率', passed:true, column, up, upFast, down, ctrl, downFast, up30, up120});
 
+    const drifts=[];
+    for(const hz of [15,30,60,120]){
+      put(...column,-18,['up']);ticks(.26,hz);f.keys.clear();
+      const at=f.q.z;ticks(.5,hz);const stop=f.q.z;ticks(12,hz);
+      check(Math.abs(at-stop)<.84&&Math.abs(stop-f.q.z)<.001&&f.swim&&!D.bodyHits(f.q.u,f.q.v,f.q.z),'深水无法悬停 '+hz);
+      drifts.push({hz,coast:stop-at,drift:f.q.z-stop});
+    }
+    report.push({test:'松开竖直游动，停稳后保持观察深度',passed:true,drifts});
     // 非池口位置始终被洞顶挡住；加速下潜不能穿过海底。
     put(...column, -8, ['up', 'run']); ticks(3, 30);
     check(f.q.z <= PP.CITY.CEIL - 1.3 + 0.01 && !D.bodyHits(f.q.u, f.q.v, f.q.z), '从水洞顶穿上了地面');

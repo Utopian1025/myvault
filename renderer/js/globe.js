@@ -3,8 +3,8 @@
 (function () {
   const PP = (window.PP = window.PP || {});
   // 每个地方的 [纬度, 经度]
-  const GEO = { antarctic: [-76, 30], snow: [74, -42], mountain: [31, 86], cave: [27, 92], forest: [50, 12], meadow: [47, 42], farm: [41, -92], lake: [54, -104],
-    beach: [19, -74], sea: [-17, 148], desert: [23, 12], savanna: [-3, 36], jungle: [-5, -62], academy: [57, -4], undergrove: [44, 138] };
+  const GEO = { antarctic: [-76, 30], snow: [74, -42], mountain: [31, 86], cave: [27, 92], forest: [50, 12], meadow: [47, 42], farm: [41, -92], garden: [45, 7], orchard:[38, 117], pasture:[-39,175], lake: [54, -104],
+    beach: [19, -74], sea: [-17, 148], desert: [23, 12], savanna: [-3, 36], jungle: [-5, -62], academy: [57, -4], undergrove: [44, 138], coffee: [9, 38], metro: [23, 114], brook: [47, -121] };
   // 大陆（粗略的经纬度多边形）
   const LAND = [
     [[-168, 66], [-140, 70], [-100, 72], [-80, 66], [-62, 58], [-55, 50], [-66, 44], [-76, 35], [-81, 26], [-97, 26], [-97, 18], [-88, 15], [-80, 8], [-78, 9], [-92, 15], [-105, 21], [-117, 32], [-124, 40], [-124, 48], [-133, 56], [-150, 60], [-165, 60]], // 北美
@@ -50,7 +50,7 @@
     tex = new Array(TW * TH);
     for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const lon = (x / TW) * 360 - 180, lat = 90 - (y / TH) * 180; tex[y * TW + x] = hex(biome(lon, lat)); }
     // 每个地方周围涂上它自己的样子（保证地图上一眼对得上）
-    const OWN = { forest: '#386a37', meadow: '#98c65a', farm: '#c8b060', lake: '#4892ae', mountain: '#f4f8fc', cave: '#74707e', desert: '#e8c890', savanna: '#c8b060', jungle: '#22452c', beach: '#f0d8a0', snow: '#f4f8fc', antarctic: '#f4f8fc', academy: '#579642', undergrove: '#2c5a4a' };
+    const OWN = { forest: '#386a37', meadow: '#98c65a', farm: '#c8b060', garden:'#82a560', orchard:'#aa8d62', pasture:'#9aaa65', lake: '#4892ae', mountain: '#f4f8fc', cave: '#74707e', desert: '#e8c890', savanna: '#c8b060', jungle: '#22452c', beach: '#f0d8a0', snow: '#f4f8fc', antarctic: '#f4f8fc', academy: '#579642', undergrove: '#2c5a4a', coffee: '#aa6745', metro: '#539593', brook: '#739da5' };
     for (const [k, [la, lo]] of Object.entries(GEO)) { const c = OWN[k]; if (!c) continue; const cx = ((lo + 180) / 360) * TW, cy = ((90 - la) / 180) * TH; for (let y = -3; y <= 3; y++) for (let x = -4; x <= 4; x++) if ((x * x) / 16 + (y * y) / 9 <= 1 + (NZ(x, y, k.length) - 0.5)) { const xx = (Math.round(cx + x) + TW) % TW, yy = Math.max(0, Math.min(TH - 1, Math.round(cy + y))); tex[yy * TW + xx] = hex(c); } }
     return tex;
   }
@@ -131,5 +131,75 @@
     }
     requestAnimationFrame(frame);
   }
-  PP.GLOBE = { mount, GEO, biome };
+  // 星环亭的转盘和手册共用经纬度。珐琅陆地、深浅海和细金线放在同一张索引网格上。
+  let shell=null;
+  function makeShell(){
+    const ink=PP.ORB_TINT,rows=ink?.rows,h=rows?rows.length-1:32,w=rows?rows[0].length:64;
+    const p=[],n=[],c=[],idx=[],tau=Math.PI*2;
+    function vertex(a,b,r,rgb){
+      const u=Math.cos(a)*Math.cos(b),v=Math.sin(a)*Math.cos(b),z=Math.sin(b);
+      n.push(u,v,z);p.push(u*r,v*r,z*r);c.push(rgb[0],rgb[1],rgb[2]);return p.length/3-1;
+    }
+    const sea={'#2a6688':[.102,.279,.379],'#2f7898':[.109,.332,.421],'#4892ae':[.226,.553,.59],'#c8e0ec':[.657,.795,.783]};
+    const groups=new Map();
+    function color(code){
+      if(groups.has(code))return groups.get(code);
+      const i=parseInt(code.slice(1),16);
+      const rgb=sea[code]||[.188+.753*(i>>>16)/255,.107+.783*((i>>>8)&255)/255,.073+.691*(i&255)/255];
+      groups.set(code,rgb);return rgb;
+    }
+    for(let j=0;j<=h;j++){
+      const phi=Math.PI*(.5-j/h);
+      for(let i=0;i<w;i++){
+        const a=tau*(i/w-.5);
+        const code=rows?ink.palette[rows[j].charCodeAt(i)-65]:biome(i*360/w-180,90-j*180/h);
+        vertex(a,phi,sea[code]?1:1.003,color(code));
+        if(j){
+          const x=j*w+i,y=j*w+(i+1)%w;
+          if(j>1)idx.push(x-w,x,y-w);
+          if(j<h)idx.push(y-w,x,y);
+        }
+      }
+    }
+    // 镀金经纬线在球面上贴合，极区略收细。独立抬高，避免与表面共面闪动。
+    function filament(count,point,tone){
+      let a,b;
+      for(let i=0;i<=count;i++){
+        const e=vertex(...point(i/count,-1),1.006,tone),f=vertex(...point(i/count,1),1.006,tone);
+        if(i)idx.push(a,b,e,b,f,e);
+        a=e;b=f;
+      }
+    }
+    const pale=[.707,.622,.416],gold=[.842,.706,.413];
+    for(let i=0;i<12;i++){
+      const a=i*tau/12;
+      filament(48,(t,s)=>[a+s*.0028,(t-.5)*2.844],pale);
+    }
+    for(let j=-3;j<=3;j++){
+      const f=j*Math.PI/9;
+      filament(112,(t,s)=>[t*tau,f+s*(j?.00191:.00373)],j?pale:gold);
+    }
+    shell={P:new Float32Array(p),N:new Float32Array(n),C:new Float32Array(c),I:new Uint16Array(idx),M:new Uint8Array(idx.length/3),
+      posedP:new Float32Array(p.length),posedN:new Float32Array(n.length),rotation:NaN};
+    return shell;
+  }
+  function putOrb(m,u,v,z,rot){
+    const t=shell||makeShell(),{P,N,C,I,posedP:p,posedN:n}=t;
+    if(t.rotation!==rot||t.u!==u||t.v!==v||t.z!==z){
+      t.rotation=rot;t.u=u;t.v=v;t.z=z;
+      const cs=Math.cos(rot),sn=Math.sin(rot);
+      for(let j=0;j<P.length;j+=3){
+        p[j]=u+P[j]*cs-P[j+1]*sn;p[j+1]=v+P[j]*sn+P[j+1]*cs;p[j+2]=z+P[j+2]*2.45;
+        n[j]=N[j]*cs-N[j+1]*sn;n[j+1]=N[j]*sn+N[j+1]*cs;n[j+2]=N[j+2];
+      }
+    }
+    const pk=m.pick*32;
+    if(m.capturePet?.(t,p,n,pk))return;
+    for(let k=0;k<I.length;k++){
+      const j=3*I[k];
+      m.p.push(p[j],p[j+1],p[j+2]);m.n.push(n[j],n[j+1],n[j+2]);
+      m.c.push(C[j],C[j+1],C[j+2]);m.m.push(pk);m.w.push(0);
+    }
+  }
+  PP.GLOBE = { mount, GEO, biome, putOrb };
 })();

@@ -5,16 +5,15 @@
 桌面底部的一整个像素动物园：按真实的生态分成七个主场景（极地、山地、森林、草原、荒漠、农场、水域），每个主场景下面有自己的次场景，住着 44 种动物。
 它们默认是**野生的**，各自在自己的家附近过日子：吃饭、喝水、睡觉、串门、躲雨。看中哪只，就**认养**它、给它取名字；它会跟着你的鼠标转眼珠、陪你打字、提醒你喝水伸懒腰。
 
-## 下载
+## 下载 Desktopia 0.44.0
 
-| | Windows | macOS |
+| 设备 | GitHub | 国内备用线路 |
 |---|---|---|
-| GitHub | [Desktopia-Setup.exe](https://github.com/Utopian1025/myvault/releases/latest/download/Desktopia-Setup.exe) | [Desktopia.dmg](https://github.com/Utopian1025/myvault/releases/latest/download/Desktopia.dmg) |
-| 国内加速 1 | [Desktopia-Setup.exe](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/latest/download/Desktopia-Setup.exe) | [Desktopia.dmg](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/latest/download/Desktopia.dmg) |
-| 国内加速 2 | [Desktopia-Setup.exe](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/latest/download/Desktopia-Setup.exe) | [Desktopia.dmg](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/latest/download/Desktopia.dmg) |
+| Windows 64 位 | [安装包](https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-Setup-0.44.0.exe) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-Setup-0.44.0.exe) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-Setup-0.44.0.exe) |
+| Mac 体验版，Apple 芯片（M 系列） | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-arm64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-arm64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-arm64.dmg) |
+| Mac 体验版，Intel 芯片 | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-x64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-x64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-x64.dmg) |
 
-所有版本和更新内容：[Releases](https://github.com/Utopian1025/myvault/releases)。
-**装过一次以后就不用再手动下载了**：程序会自动检查新版（国内走 jsDelivr 线路），下载好会告诉你更新了什么，点一下就换成新版，宠物和存档都保留。也可以在菜单 →「关于 & 检查更新」里手动检查。
+查看 [0.44.0 更新说明](https://github.com/Utopian1025/myvault/releases/tag/v0.44.0)。打开菜单里的「关于 & 检查更新」可以检查新版，也可以开启自动下载。Windows 支持静默安装，Mac 需要手动替换应用。
 
 ## 安装
 
@@ -23,7 +22,7 @@ Windows：双击安装包 → 选择安装位置 → 完成。桌面和开始菜
 
 卸载：「设置 → 应用 → Desktopia 桌面乌托邦 → 卸载」。会一并删除存档、缓存和开机自启项，不留残留。
 
-macOS：打开 dmg，把图标拖进「应用程序」。第一次打开请右键 →「打开」。
+macOS 体验版采用临时签名，未经 Apple 公证，系统可能会阻止打开。可在苹果菜单的「关于本机」查看芯片类型。选择对应的磁盘映像，打开后退出正在运行的 Desktopia，再把新版拖入「应用程序」。
 想让猫陪你打字、扒卷纸，需要在「系统设置 → 隐私与安全性 → 辅助功能」里允许它（只知道“按了键”，不会记录按了什么）。
 
 ## 发布新版本（维护者）

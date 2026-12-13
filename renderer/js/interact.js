@@ -10,7 +10,7 @@
   const circ = { pet: null, ang: null, total: 0, t: 0 };
   let interactive = null;
   const vel = [];
-  let konami = [];
+  let konami = 0, lastLocalBeat = -Infinity, lastDesktopBeat = -Infinity;
   const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
 
   let barK = null, barSince = 0;
@@ -38,7 +38,7 @@
   }
   PP.refreshInteractive = () => {
     // 只有鼠标真的在宠物 / 东西 / 面板上时才接住点击；其他地方一律穿透到你的窗口
-    const overUI = [...document.querySelectorAll('.panel:hover, .menu:hover, .hud:hover, .sdock:hover, .orb-pop:hover, .homepop:hover, .hoverbar:hover, .editbar:hover, .updchip:hover, .furnbar:hover, .rtags button:hover, .cutbar:hover, .guide:hover, .fphot:hover')].some((e) => PP.seen(e))
+    const overUI = [...document.querySelectorAll('.panel:hover, .menu:hover, .hud:hover, .sdock:hover, .orb-pop:hover, .homepop:hover, .hoverbar:hover, .editbar:hover, .updchip:hover, .furnbar:hover, .rtags button:hover, .cutbar:hover, .guide:hover, .walk-card:hover, .fphot:hover')].some((e) => PP.seen(e))
       || !!(PP.ringZone && G.mouse.onScreen !== false && PP.ringZone(G.mouse.x, G.mouse.y));
     // 任务栏视图：鼠标得在某只动物身上停一小会儿（0.45 秒）才接住点击，平时一律穿透给任务栏
     let petHot = !!(G.hoverPet || G.hoverItem || G.hoverHot);
@@ -157,9 +157,14 @@
     p.n.fun = Math.min(100, p.n.fun + 0.8);
     p.n.battery = Math.max(0, p.n.battery - 0.5 * (1.3 - p.tr.extro));
     p.purr = 1.2;
-    if (p.hitHead(G.mouse.x, G.mouse.y) && PP.F) PP.F.purr(p); // 摸头 → 呼噜
+    const head = p.hitHead(G.mouse.x, G.mouse.y);
+    if (head && PP.F) PP.F.purr(p);
+    if (!p.sleeping && !p.dizzy) p.touchPose = { head, dir: rub.dir, start: p.t };
     p.jolt(-0.9, rub.dir * 2.2); // 被摸的方向，身体跟着软软地歪一下
-    if (!wasPetting && !['petted', 'landing', 'greet', 'handNap'].includes(p.action)) { p.run('petted', PP.ACTIONS.petted); if (PP.quest && !p.d.wild) PP.quest.on('pat'); }
+    if (!wasPetting && !['petted', 'landing', 'greet', 'handNap'].includes(p.action)) {
+      if (G.isle || !p.sleeping) p.run('petted', PP.ACTIONS.petted);
+      if (PP.quest && !p.d.wild) PP.quest.on('pat',{pet:p});
+    }
     if (Math.random() < 0.35) { const [hx, hy] = p.headPos; PP.hearts(hx, hy - 6 * G.S, 1); }
     if (p.d.stats.pets % 100 === 0) { p.log(`主人已经摸了我 ${p.d.stats.pets} 次了。`, 'love'); }
     if (Math.random() < 0.04) p.line('happy');
@@ -181,7 +186,8 @@
     let da = ang - circ.ang;
     if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
     circ.total += da; circ.ang = ang; circ.t = now;
-    near.facing = x > hx ? 1 : -1; // 视线跟着转
+    // 极简模式统一在 updateLook 里先看再转，掠过鼻尖时不会被这里立即翻面。
+    if (G.isle || G.save.settings.mode !== 'mini') near.facing = x > hx ? 1 : -1;
     if (Math.abs(circ.total) > Math.PI * 2 * 3) {
       circ.total = 0;
       near.dizzy = 4; near.say(U.pick(PP.LINES.dizzy));
@@ -244,7 +250,15 @@
       if (lastClick.pet === pr.pet && now - lastClick.t < 320) {
         lastClick.pet = null;
         pr.pet.pokeTimes.pop(); // 双击不算两次戳
-        if (!pr.pet.sleeping && pr.pet.sulk <= 0) pr.pet.run('trick', PP.ACTIONS.trick);
+        if (!pr.pet.sleeping && pr.pet.sulk <= 0) {
+          const p=pr.pet;
+          // 第一点击的小跳仍在途中时，先落回脚边。否则下一帧的下落会盖掉双击表演。
+          if (!G.isle && p.action==='poked' && !p.thrown) {
+            if (p.airborne) { p.airborne=false; p.y=p.floor; p.vx=p.vy=0; }
+            p.expr=null; p.anim='idle'; p.eyes='open'; p.mouth='w';
+          }
+          p.run('trick',PP.ACTIONS.trick);
+        }
         return;
       }
       lastClick = { pet: pr.pet, t: now };
@@ -334,19 +348,33 @@
     window.addEventListener('blur', () => { if (dragPet) { dragPet.drop(0, 0); dragPet = null; } press = null; });
     window.addEventListener('keydown', (e) => {
       markActive();
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.target?.isContentEditable || e.target?.closest?.('input,textarea,select,[role="textbox"]')) return;
       G.user.lastKey = Date.now();
       if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); }
-      if (!api && PP.F) PP.F.onKey();
-      konami.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-      konami = konami.slice(-10);
-      if (konami.join(',') === KONAMI.join(',')) { konami = []; PP.events.konami(); }
+      const letter = e.isTrusted && document.hasFocus() && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey &&
+        !e.shiftKey && /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : '';
+      if (PP.F && (!api || letter)) {
+        lastLocalBeat = performance.now();
+        if (api && lastLocalBeat-lastDesktopBeat < 40) PP.F.labelBeat(letter);
+        else PP.F.onKey(letter);
+      }
+      // 仅追踪彩蛋匹配进度，不保留此前的输入字符。
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (key === KONAMI[konami]) konami++;
+      else konami = key === 'ArrowUp' ? (konami === 2 ? 2 : 1) : 0;
+      if (konami === KONAMI.length) { konami = 0; PP.events.konami(); }
       if (e.key === 'Escape') { PP.ui.closeAll(); PP.exitFull && PP.exitFull(); if (G.editing) PP.scene.edit(false); }
     });
     // 桌面版：主进程转发全局鼠标位置、系统空闲时间（推测是否在打字）
     if (api) {
       api.onCursor((pt) => { if (!press && !dragPet) onMove(pt.x, pt.y); });
-      if (api.onKey) api.onKey(() => { markActive(); G.user.lastKey = Date.now(); if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); } PP.F && PP.F.onKey(); });
+      if (api.onKey) api.onKey(() => {
+        lastDesktopBeat = performance.now();
+        if (lastDesktopBeat-lastLocalBeat < 40) return;
+        markActive(); G.user.lastKey = Date.now();
+        if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); }
+        PP.F && PP.F.onKey();
+      });
       if (api.onWheel) api.onWheel((dy) => { markActive(); PP.F && PP.F.onWheel(dy); });
       api.onIdle((sec) => {
         const now = Date.now();
