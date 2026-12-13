@@ -44,7 +44,8 @@ runPlaytest(async page=>{
           if(D.blocked(f.q.u,f.q.v,f.q.z))hits++;
         }
         for(let k=0;k<12;k++)D.tick(1/30);
-        const [u,v]=p.kind==='gate'?F.GATEI.front:p.t==='古城入口'?[25,9.6]:[p.u,p.v];
+        const door=D.portalFrame(null);
+        const [u,v]=p.kind==='gate'?[door.u-2.62*door.nx,door.v-2.62*door.ny]:p.t==='古城入口'?[25,9.6]:[p.u,p.v];
         const distance=Math.hypot(f.q.u-u,f.q.v-v);
         const room=F.roomAt(f.q.u,f.q.v,f.q.lv)?.id;
         const arrived=p.room?room===p.room:distance<1.72;

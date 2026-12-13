@@ -43,13 +43,19 @@ runPlaytest(async page=>{
       if(f.mapGoal||f.auto||f.swim||PP.isle.dest())throw Error('地图步行中断或误入水');
     }
     finish();
+    window.assertAtDoor=id=>{
+      const p=D.portalFrame(id),l=D.portalLocal(f.q,p),err=Math.atan2(p.v-f.q.v,p.u-f.q.u)-f.yaw;
+      if(Math.abs(l.side)>.49||l.depth< -3.42||l.depth>-.36||f.swim||f.air||Math.abs(Math.atan2(Math.sin(err),Math.cos(err)))>.005)
+        throw Error((id||'城堡')+' 未站稳并面向门心 '+JSON.stringify({l,err}));
+    };
     for(const t of ['古城入口','传送门','古城入口']){
       D.mapToggle();render();
       const link=D.mapState().links.find(l=>l.p.t===t);
       D.mapClick(link.x+10,link.y+10);
       if(!f.auto&&!f.mapGoal)throw Error('无路线 '+t);
       finish();
-      const [u,v]=t==='传送门'?PP.FORT.GATEI.front:[25,9.6];
+      if(t==='传送门'){window.assertAtDoor(null);continue;}
+      const [u,v]=[25,9.6];
       if(Math.hypot(f.q.u-u,f.q.v-v)>1.6)throw Error(t+' 未抵达 '+JSON.stringify(f.q));
     }
     if(D.blocked(f.q.u,f.q.v,f.q.z))throw Error('读档位置卡住');
@@ -85,15 +91,22 @@ runPlaytest(async page=>{
         click();if(e.trailLights?.[id]!==1<<i)throw Error(id+' 关灯失败 '+i);
         click();if(e.trailLights[id]!==0)throw Error(id+' 开灯失败 '+i);
       }
-      walk({...dest.GATE,t:'回程门'},-2.5);
+      walk({...dest.GATE,t:'回程门'},-2.62);
+      window.assertAtDoor(id);
       const at=dest.trees(id)[0];
       if(at){
         const [u,v]=at;
-        // 重置燃料基准时同步其计时起点，长时间回归不应混入按分钟扣除的消耗。
-        e.fort.fuel=50;e.fort.t=Date.now();
-        Object.assign(f.q,{u,v,z:dest.surfZ(id,u,v)});
-        for(let j=0;j<2;j++)PP.isle.click({k:'trail',id,lamp:false,i:0,at});
-        if(e.fort.fuel!==54)throw Error(id+' 捡柴或冷却异常');
+        // 同一游戏时刻连点两次，只计入一份干枝。先结算真实世界时钟积累的消耗。
+        const clock=Date.now,now=clock();
+        Date.now=()=>now;
+        try{
+          PP.worldTime.flush();e.fort.fuel=50;
+          Object.assign(f.q,{u,v,z:dest.surfZ(id,u,v)});
+          const take=()=>PP.isle.click({k:'trail',id,lamp:false,i:0,at});
+          take();const first=e.fort.fuel;take();
+          if(first!==54||e.fort.fuel!==54||e.branchTimes[id+'.0']!==now)
+            throw Error(id+' 捡柴或冷却异常 '+JSON.stringify({first,end:e.fort.fuel,time:e.branchTimes[id+'.0'],now}));
+        }finally{Date.now=clock;}
       }
       return {id,walks:1+Number(!dest.local(id))+dest.lamps(id).length+sites.length,wood:!!at};
     },id));

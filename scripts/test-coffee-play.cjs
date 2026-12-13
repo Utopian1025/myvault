@@ -50,8 +50,9 @@ runPlaytest(async page=>{
     PP.season=()=>'summer';Object.assign(PP.G.save.settings,{fpDist:0,fpHands:true,fpKeysHide:true,fpQ:'fine',fpFull:true,fpMouse:false});
     PP.setView('top');
     const e=PP.econ.E();
-    delete e.coffee;
-    e.bag={};e.fish=50;
+    // 入住时领到的三份材料必须已在背包里。开面板不补发，也不清掉保鲜批次。
+    if(!e.coffee?.welcome||e.bag.beansMedium!==3||e.bag.coffeeDairy!==3)throw Error('入住材料缺失');
+    e.fish=50;
     PP.menuRun('coffee');
     return {f:!!PP.isle.fpState(),v:PP.G.save.settings.mode};
   });
