@@ -162,24 +162,27 @@
     else PP.ECO?.advance?.(Date.now(),true);
     if(!site||PP.isle.dest()!==id||byPk(id,site.pk)!==site||action(site,verb).verb!==verb||verb==='wait')return false;
     if(id==='coffee')return PP.COFFEE.tend(site,verb);
-    const e=EC.E(), {i,pk}=site, now=worldNow(), life=e.country ||= {}, day=today();
+    const e=EC.E(), {i,pk}=site, now=worldNow(), life=verb==='sow'?null:(e.country||={}), day=today();
     const toast=t=>PP.ui.toast(t,2.4);
     let produce;
     const award=(item,count,text)=>{produce=item;EC.give(item,count);toast(text||EC.ITEMS[item].name+' × '+count+' 已放进背包');};
     switch(verb){
       case 'sow':{
-        const it=EC.ITEMS[seed];
+        const offered=seed&&typeof seed==='object',key=offered?seed.id:seed,it=EC.ITEMS[key];
         if(!it || it.kind!=='seed'|| !EC.CROPS[it.crop] || e.farm[i])return false;
-        const buy=!EC.has(seed);
-        if(buy){
-          if(!Number.isFinite(it.price)||e.fish<it.price){toast('小鱼干不够了');return false;}
-          e.fish-=it.price; EC.give(seed);
+        if(offered&&!seed.own&&EC.has(key)){toast('背包里已有种子，请重新选种');return false;}
+        if(EC.has(key)||seed.own){
+          // 选的是自留种，途中背包变化也不能改成收费。
+          if(!EC.plant(i,key)){toast('自留种已用完，请重新选种');return false;}
+          toast('种下了'+EC.ITEMS[it.crop].name+' · 再次对准田垄可以浇水');
+        }else{
+          const q=offered?seed:PP.METRO?.quickQuote('garden',key);
+          if(q?.channel!=='garden')return false;
+          const result=PP.METRO.quickBuy(q,i);
+          if(!result.ok){toast(result.why);return false;}
+          toast('种下了'+EC.ITEMS[it.crop].name+' · 买种花了 '+result.total+' 小鱼干');
         }
-        if(!EC.plant(i,seed)){
-          if(buy){e.fish+=it.price;EC.give(seed,-1);}
-          return false;
-        }
-        toast('种下了'+EC.ITEMS[it.crop].name+' · 再次对准田垄可以浇水'); break;
+        break;
       }
       case 'pump':{
         const p=state(site);

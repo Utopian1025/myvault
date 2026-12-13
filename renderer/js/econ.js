@@ -289,12 +289,17 @@
     e.fish-=it.price;
     toast('买了'+it.name+' · 剩 '+e.fish+' 小鱼干');save();return true;
   }
-  // 溪湾钓场只备常用鱼饵。码头的品种与货量仍由城市经营，饵箱不消耗城市库存。
+  // 蟋蟀由溪湾本地提供，另三种常用饵同澄湾码头共用货架。
   const BAIT_PRICES={bait_worm:2,bait_dough:2,bait_cricket:3,bait_lure:6};
-  const baitQuote=id=>own(BAIT_PRICES,id)?BAIT_PRICES[id]:0;
-  function buyBait(id){
-    const price=baitQuote(id);
+  const baitQuote=id=>own(BAIT_PRICES,id)?PP.METRO?.quickQuote?.('brook',id)?.unit??BAIT_PRICES[id]:0;
+  function buyBait(id,offer){
+    const price=own(BAIT_PRICES,id)&&BAIT_PRICES[id];
     if(!price||!G.isle||PP.isle?.dest?.()!=='brook')return false;
+    if(id!=='bait_cricket'){
+      const q=offer||PP.METRO?.quickQuote?.('brook',id);
+      return !!(q&&q.channel==='brook'&&q.id===id&&PP.METRO.quickBuy(q).ok);
+    }
+    if(offer)return false;
     const e=E();
     if(!Number.isSafeInteger(e.fish)||e.fish<price||!give(id,1))return false;
     return addFish(-price,'买了'+ITEMS[id].name);

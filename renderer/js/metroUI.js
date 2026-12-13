@@ -35,8 +35,10 @@
   };
   const recipeNote='手记展示一种常见的制作路线。地点为虚构，库存按批次而非真实配方比例变化。';
   const districts={market:'南街西侧',bakery:'南街东侧',works:'中街西侧',pier:'中街东侧',garden:'北街西侧',civic:'北端钟塔下'};
-  const orderIcons={launch:'truck',buy:'bag',drop:'truck',take:'box',order:'heart',stamp:'mark',boxes:'box',grounds:'leaf',sponsor:'city',feed:'heart',gift:'gift'};
-  const orderNames={launch:'补给出港',buy:'采购',drop:'签收',take:'接单',order:'街坊采购',stamp:'手记盖章',boxes:'归还周转箱',grounds:'回收咖啡渣',sponsor:'社区共建',feed:'喂伙伴',gift:'送给伙伴'};
+  const orderIcons={launch:'truck',buy:'bag',drop:'truck',take:'box',order:'heart',stamp:'mark',boxes:'box',grounds:'leaf',sponsor:'city',
+    feed:'heart',gift:'gift',garden:'leaf',coffee:'bag',brook:'box'};
+  const orderNames={launch:'补给出港',buy:'采购',drop:'签收',take:'接单',order:'街坊采购',stamp:'手记盖章',boxes:'归还周转箱',grounds:'回收咖啡渣',
+    sponsor:'社区共建',feed:'喂伙伴',gift:'送给伙伴',garden:'田边买种',coffee:'咖啡补给',brook:'溪湾买饵'};
   const details={
     solar:['sun','屋顶光伏'],water:['drop','集雨系统'],ferry:['sail','渡船快线']
   };

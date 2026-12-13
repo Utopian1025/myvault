@@ -28,6 +28,16 @@
     const close=()=>PP.hud.close();
     const act=(name,body,off)=>btn(name,body,'cf-primary',disabled(off));
     const qty=id=>C.amount(id);
+    const offers=new Map();
+    function stock(id){
+      if(!offers.has(id))offers.set(id,PP.METRO.quickQuote('coffee',id));
+      return offers.get(id);
+    }
+    function stockHint(id){
+      const s=stock(id);
+      if(!s.ok)return s.why+(s.stock||s.eta||s.first?'':id==='coffeeDairy'?'，也可去牧场取奶':'，也可去咖啡园采果');
+      return s.first?'首箱还可任选 '+s.stock+' 份，用完去澄湾市补货':s.source+'还剩 '+s.stock+' 份';
+    }
     const isFav=()=>C.same(st.favorite,q);
     function setting(title,k,dict){
       return `<div class="cf-row"><b>${title}</b><div>${Object.keys(dict).map(value=>{
@@ -78,11 +88,12 @@
       const r=qty('coffeeCherry'),d=qty('coffeeDried'),g=qty('coffeeGreen'),p=C.field({kind:'coffeeBed'});
       const where=d?'coffeeMill':p.stage||r?'coffeeBed':'cpick',todo=d?'脱壳':p.stage===3?'收干果':p.canTurn?'翻果':p.stage?'看日晒':r?'铺晒':'摘红果';
       const supplyRows=Object.keys(C.prices).map((item,i)=>{
-        const isMilk=item==='coffeeDairy',roast=Object.keys(C.degree)[i];
+        const isMilk=item==='coffeeDairy',roast=Object.keys(C.degree)[i],s=stock(item);
         const title=isMilk?'鲜奶':C.degree[roast]+'豆';
-        return `<div><i class="cf-${roast||'milk'}">${icon(isMilk?'drop':'bean',16)}</i><b>${title}</b>
-          <span>${isMilk?C.milk():qty(item)} 份</span>
-          ${btn('buy:'+item,'补一份 '+icon('fish',15)+C.prices[item],'cf-buy',disabled((PP.econ.E().fish||0)<C.prices[item]))}</div>`;
+        const price=s.stock?'补 1 '+icon('fish',15)+s.unit:s.eta?'待到货':'暂无货';
+        return `<div title="${stockHint(item)}"><i class="cf-${roast||'milk'}">${icon(isMilk?'drop':'bean',16)}</i><b>${title}</b>
+          <span>有 ${isMilk?C.milk():qty(item)}${s.first?'':'<br>店余 '+s.stock}</span>
+          ${btn('buy:'+item,price,'cf-buy',disabled(!s.ok)+' aria-label="'+title+'，'+s.short+'"')}</div>`;
       }).join('');
       return `<div class="cf-supplies"><div class="cf-section"><b>原料柜</b><span>${icon('fish',18)} 小鱼干 ${PP.econ.E().fish||0}</span></div>
         <div class="cf-trays">${supplyRows}</div>
@@ -115,7 +126,11 @@
         note||=c?'喝完这一杯，就能重做旧配方':b?'还有一杯正在制作':'最近 21 杯保留做法和时间';
         controls=act('tab:0',icon('back')+'回咖啡角');
       }else if(tab===1){
-        note||=c?'喝完后再烘新豆':b?'柜台有未完成的步骤':qty('coffeeGreen')?C.degree[q.roast]+'，有'+C.body[q.roast]+'的香气':'采红果，晒干后脱壳，就有了生豆';
+        const wanted=!qty(C.beans[q.roast])&&!qty('coffeeGreen')?C.beans[q.roast]:'coffeeDairy';
+        const lacking=Object.keys(C.prices).find(k=>!stock(k).stock);
+        const item=lacking&&!stock(lacking).first?PP.econ.ITEMS[lacking].name+' · ':'';
+        note||=c?'喝完后再烘新豆':b?'柜台有未完成的步骤':lacking?item+stockHint(lacking):
+          stock(wanted).first?stockHint(wanted):'从澄湾的麦灯烘焙补货，也可采红果自己烘豆';
         controls=btn('tab:0',icon('back')+'返回')+act('roastOnly','烘一批'+C.degree[q.roast]+'豆',!!(c||b||!qty('coffeeGreen')));
       }else if(b){
         note||=confirm?'已完成的烘焙会保留':'步骤 '+(b.at+1)+' / '+b.todo.length+' · '+C.pending().label;
@@ -126,20 +141,22 @@
       }else {
         const missing=C.lack(q),has=qty(C.beans[q.roast]),enough=qty('coffeeGreen');
         if(!note&&missing)note=missing;
-        if(!note&&fresh)note='初次来访，送你 3 份中烘豆和 3 份鲜奶';
+        if(!note&&fresh&&st.welcome)note='初始备有 3 份中烘豆和 3 份鲜奶';
         const extra=!has&&enough;
         if(!note)note=(!has&&enough?'从生豆开始，先烘 5 份':C.degree[q.roast]+'豆 '+has+' 份')+(D[q.drink].milk?' · 鲜奶 '+C.milk()+' 份':'');
         const same=C.same(st.last,q),title=manual?'开始第一步':extra?'烘豆并冲煮':same?'再做一杯':'开始制作';
         if(missing){
-          const item=!has&&!enough?C.beans[q.roast]:'coffeeDairy',canPay=PP.econ.E().fish>=C.prices[item];
-          controls=btn('tab:1',icon('map')+'去采集')+(canPay?
-            act('buy:'+item,'补一份 '+icon('fish',17)+C.prices[item]):act('tab:1','查看补给'));
+          const item=!has&&!enough?C.beans[q.roast]:'coffeeDairy',offer=stock(item);
+          if(!msg)note=missing+' · '+stockHint(item);
+          controls=offer.ok?btn('tab:1',icon('map')+'去采集')+
+            act('buy:'+item,'补一份 '+icon('fish',17)+offer.unit):act('tab:1','看补给和采集');
         }else controls=btn('manual',`<i>${manual?icon('check',14):''}</i>分步做`,'cf-manual',yes(manual)+' title="每做完一步，按 E 开始下一步"')+
           act('start',icon('cup',20)+title);
       }
       return `<div role="status" class="cf-info">${note}</div><div class="cf-ctrl">${controls}</div>`;
     }
     function paint(focus){
+      offers.clear();
       const sc=$('.cf-page'),sy=sc?.scrollTop||0;
       const aside=tab===2?journal():tab===1?supply():st.cup?serving():st.brew?unfinished():order();
       el.dataset.tab=tab;
@@ -176,8 +193,13 @@
           if(st.cup||st.brew)return;
           q=C.recipe(a==='load'?st.history[Number(b)]:st.favorite);tab=0;msg='已选好配方，可以调整口味';break;
         case 'go':close();go(b,c);return;
-        case 'buy':
-          msg=C.restock(b)?'补了 1 份'+PP.econ.ITEMS[b].name+' · 余 '+PP.econ.E().fish+' 条小鱼干':'小鱼干不够，试试去田园采集';break;
+        case 'buy':{
+          const offer=offers.get(b);
+          if(!offer)return;
+          if(C.restock(b,offer))msg='补了 1 份'+PP.econ.ITEMS[b].name+' · 花了 '+offer.unit+' 小鱼干';
+          else{offers.clear();msg=stock(b).why||'货架有变化，请重新确认';}
+          break;
+        }
         case 'roastOnly':case 'start':
           if(C.start(q,{manual,roastOnly:a==='roastOnly'})){close();begin();return;}
           msg=C.lack(q)||'这一杯还没完成';break;
@@ -186,6 +208,7 @@
         case 'stay':break;
         case 'discard':
           if(C.cancel()){msg='已取消，原料已归还';tab=0;}
+          else msg='原料尚未放回，请检查背包';
           break;
         case 'put':case 'take':
           if(C.hold(a==='take')){carry();close();PP.ui.toast(a==='take'?'按 J 喝一口':'放好啦，按 K 随时来取',1.7);return;}
@@ -198,6 +221,7 @@
     }
     el.addEventListener('click',ev=>{
       const b=ev.target.closest('[data-cf]');
+      if(ev.detail>1&&b?.dataset.cf.startsWith('buy:'))return;
       if(b&&!b.disabled)use(b.dataset.cf,ev.detail===0);
     });
     el.addEventListener('keydown',e=>{
@@ -218,6 +242,14 @@
       }
     });
     paint();PP.hud.pop(el,null);el.focus({preventScroll:true});
+    function refresh(){
+      if(!el.isConnected||!canUse())return;
+      if([...offers.values()].some(PP.METRO.quickChanged)){
+        msg='';paint(document.activeElement?.dataset?.cf);
+      }
+      setTimeout(refresh,1000);
+    }
+    setTimeout(refresh,1000);
     return el;
   }
   PP.COFFEE_UI={open};

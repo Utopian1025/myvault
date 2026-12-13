@@ -49,6 +49,8 @@
     G.save.settings.allAway = false; // 每次打开大家都在（以前“都回电脑里”会被记住，下次打开就一只都看不见）
     // 在场景预热、手记和离线照料之前，整个世界先走到同一刻。
     safe(() => PP.worldTime.resume(), 'world.load');
+    // 入住时就备好材料，打开咖啡角只查看库存，已领过的存档不再发放。
+    safe(() => PP.COFFEE?.greet(), 'coffee.starter');
     safe(() => PP.wild.populate(), 'wild');
     safe(() => PP.eco && PP.eco.init(), 'eco.init');
     PP.syncPets();

@@ -204,6 +204,10 @@
     const list=trail[g.id]=sort(g.id);
     g.resources=[...new Set(list.filter(n=>!n.from.length).map(n=>n.resource))];
     g.freight=services[g.transport];
+    // 田边、咖啡角和饵箱只代售下列柜台商品。手作和采集仍按各自的原料结算。
+    if(g.plant)g.pickup='garden';
+    else if(Object.hasOwn(PP.COFFEE.prices,g.id))g.pickup='coffee';
+    else if(['bait_worm','bait_dough','bait_lure'].includes(g.id))g.pickup='brook';
   }
   PP.METRO_GOODS={goods,nodes,chain:id=>trail[id]||[],services};
 })();

@@ -23,6 +23,9 @@
   };
   for(const [id,[name,desc]] of Object.entries(batch))
     EC.ITEMS[id]={kind:'material',coffee:true,name,desc,icon:'seed'};
+  // 小瓶奶和厨房的牧场奶同样保留入库、冻藏时间。
+  if(PP.CIV?.FOOD)PP.CIV.FOOD.coffeeDairy=PP.CIV.FOOD.freshmilk;
+  const fits=(id,n=1)=>EC.fits?.(id,n)??Number.isSafeInteger(amount(id)+n);
   function clock(ms){
     const s=Math.max(1,Math.ceil(ms/1000));
     if(s<60)return s+' 秒';
@@ -141,16 +144,25 @@
   }
   function greet() {
     const st=edit();
-    if(st.welcome)return false;
+    if(st.welcome||!fits(beans.medium,3)||!fits('coffeeDairy',3))return false;
     st.welcome=1;
     EC.give(beans.medium,3);EC.give('coffeeDairy',3);save();
     return true;
   }
   const prices={beansLight:2,beansMedium:2,beansDark:2,coffeeDairy:2};
-  function restock(item){
+  function restock(item,offer){
+    if(!owns(prices,item))return false;
+    if(PP.METRO){
+      const q=offer||PP.METRO.quickQuote('coffee',item);
+      return !!(q&&q.id===item&&q.channel==='coffee'&&PP.METRO.quickBuy(q).ok);
+    }
+    // 单独运行咖啡角时也只使用同一个首箱。已有城市却未加载货架时不得另买。
     const e=EC.E();
-    if(!owns(prices,item)||!Number.isFinite(e.fish)||e.fish<prices[item])return false;
-    e.fish-=prices[item];EC.give(item);PP.CIV?.tally('buy',1);save();return true;
+    const used=e.firstBox?.coffee??0;
+    if(offer||e.metro||!Number.isSafeInteger(used)||used<0||used>=6||!fits(item)||
+      !Number.isSafeInteger(e.fish)||e.fish<prices[item]||EC.give(item)===false)return false;
+    (e.firstBox||={}).coffee=used+1;
+    e.fish-=prices[item];PP.CIV?.tally('buy',1);save();return true;
   }
   const milk=()=>amount('coffeeDairy')+amount('freshmilk');
   function lack(q,fromGreen=false) {
@@ -203,16 +215,18 @@
   function cancel(){
     const st=edit(),r=st.brew;
     if(!r)return false;
+    if(!r.held.every(item=>fits(item)))return false;
+    for(const item of r.held)EC.give(item,1,r.chill?.[item]);
     delete st.brew;
-    for(const item of r.held)EC.give(item);
     save();return true;
   }
   function finish(token) {
     const st=edit(),r=st.brew;
     if(!r||!token||r.id!==token.id||r.at!==token.at||token.verb!==r.todo[r.at])return false;
     const q=r.q;
+    if(!r.only&&r.at===r.todo.length-1&&!fits('coffeeGrounds'))return false;
     if(token.verb==='roastBeans'){
-      if(!EC.has('coffeeGreen'))return false;
+      if(!EC.has('coffeeGreen')||!fits(beans[q.roast],5))return false;
       EC.give('coffeeGreen',-1);EC.give(beans[q.roast],5);
     }
     if(token.verb==='grindBeans'){
@@ -220,7 +234,12 @@
       if(!EC.has(dry)||(drinks[q.drink].milk&&!milk()))return false;
       const required=[dry];
       if(drinks[q.drink].milk)required.push(amount('coffeeDairy')?'coffeeDairy':'freshmilk');
-      for(const item of required){EC.give(item,-1);r.held.push(item);}
+      if(!required.every(item=>EC.has(item)))return false;
+      for(const item of required){
+        const chill=PP.CIV?.batch?.(item);
+        if(chill)(r.chill||={})[item]=chill;
+        EC.give(item,-1,chill);r.held.push(item);
+      }
     }
     r.at++;
     if(r.at===r.todo.length){

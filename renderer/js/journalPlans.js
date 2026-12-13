@@ -181,7 +181,9 @@
           if(!empty) return {body:'六块地都有作物，收一茬再种吧。',action:topic('看菜园','field','garden')};
           const stocked=count(crop.seed)>0;
           const minutes=Math.ceil(P.econ.CROPS[id].min*(P.cropSpeed?.(id)||1));
-          return {body:(stocked?'有'+item(crop.seed):'播种时可用 '+P.econ.ITEMS[crop.seed].price+' 小鱼干买种')+'，约 '+minutes+' 分钟成熟，浇水会更快。',
+          const supply=stocked?null:P.METRO?.quickQuote?.('garden',crop.seed);
+          const source=stocked?'有'+item(crop.seed):supply?(supply.ok?supply.short:supply.why||supply.short):'播种时可用 '+P.econ.ITEMS[crop.seed].price+' 小鱼干买种';
+          return {body:source.replace(/[，。]$/,'')+'。通常约 '+minutes+' 分钟成熟，雨水和浇灌能让它长得更快。',
             action:{...go('去'+(empty.site.i+1)+'号地','garden',empty.site.pk),crop:id}};
         }
         if(id.startsWith('p_')&&P.LIFE.PL[id.slice(2)]?.rare){
@@ -271,7 +273,7 @@
       if(empty.length){
         const first=empty[0].site;
         const seeds=Object.keys(econ().bag||{}).filter(k=>count(k)&&P.econ.ITEMS[k]?.kind==='seed');
-        rows.push(row('field','选一颗种子',seeds.length?'带着'+seeds.slice(0,2).map(item).join('、')+'。还能去花房买别的品种。':'地里可以直接买种，也能去澄湾市挑选。',
+        rows.push(row('field','选一颗种子',seeds.length?'带着'+seeds.slice(0,2).map(item).join('、')+'。还能去花房买别的品种。':'田边有少量种子可买，也能去澄湾市挑选。',
           at('去'+(first.i+1)+'号地',first),go('叶舟花房','metro',7402)));
       }
       const pile=econ().country?.brewCompost;

@@ -68,17 +68,25 @@
     el.className='seedpick tidepick creek-box';
     el.setAttribute('role','dialog');el.setAttribute('aria-label','听瀑亭自助饵箱');
     const lore={worm:'沉入水底',cricket:'溪面轻点',dough:'揉成小团',lure:'每枚能用八次'};
+    const offers=new Map(),owner=G.save;
     const render=()=>{
       const pool=D.pool('river','brook').map(([fish])=>fish).filter(f=>!['junk','letter'].includes(f.eff));
+      for(const key of keys)offers.set(key,P.METRO.quickQuote('brook',D.BAIT[key].item));
+      const worm=offers.get('worm');
+      const source=worm.first?(worm.stock?'首箱可混选 '+worm.stock+' 份':'首箱已空，去澄湾补货'):'蓝港驿站供货';
       el.innerHTML='<div class="tide-title"><div><small>溪湾钓场　/　听瀑亭</small><b>挑一盒鱼饵</b></div><button data-dismiss aria-label="关上饵箱">×</button></div>'+
-        '<div class="creek-offer"><span>小鱼干 <strong>'+E().fish+'</strong></span><span>本时段有 '+pool.length+' 种水生动物</span></div>'+
+        '<div class="creek-offer"><span>小鱼干 <strong>'+E().fish+'</strong></span><span>'+source+' · 蟋蟀取自溪湾</span></div>'+
         '<div class="sp-list">'+keys.map(key=>{
-          const item=D.BAIT[key].item,price=P.econ.baitQuote(item),art=P.CRAFT?.iconURL(item);
+          const item=D.BAIT[key].item,q=offers.get(key),price=q?.unit||P.econ.baitQuote(item),art=P.CRAFT?.iconURL(item);
           const lovers=pool.filter(f=>D.PREF[f.id]?.includes(key)).sort((a,b)=>D.PREF[a.id].indexOf(key)-D.PREF[b.id].indexOf(key));
           const detail=lovers.length?'可试 '+lovers.slice(0,3).map(f=>f.name).join('、'):'平时用得上，眼下较少有鱼喜欢';
-          return '<button class="sp" data-stock="'+key+'" '+(!price||price>E().fish?'disabled':'')+'>'+(art?'<img src="'+art+'" alt="">':'')+
-            '<span><b>'+D.BAIT[key].name+'</b><em>'+lore[key]+' · '+detail+'</em></span>'+
-            '<small>买一份 · '+price+'<i>余 '+uses(key)+(key==='lure'?' 次':' 个')+'</i></small></button>';
+          const disabled=q?!q.ok:!price||price>E().fish;
+          const info=q?.first&&!q.stock?'可以先用自制饵或空钩':q?.why||lore[key]+' · '+detail;
+          const left=q&&!q.first?' · 店余 '+q.stock:'';
+          const pay=q&&!q.stock?(q.first?'已售完':'等补货'):'买一份 · '+price;
+          return '<button class="sp" data-stock="'+key+'" '+(disabled?'disabled':'')+'>'+(art?'<img src="'+art+'" alt="">':'')+
+            '<span><b>'+D.BAIT[key].name+left+'</b><em>'+info+'</em></span>'+
+            '<small>'+pay+'<i>余 '+uses(key)+(key==='lure'?' 次':' 个')+'</i></small></button>';
         }).join('')+'</div>'+
         '<div class="creek-ways"><small>选一处钓位，走到岸边按 L 抛竿</small><div>'+
         bank.spots.map(s=>'<button class="sp" data-spot="'+s.id+'">'+s.name+'</button>').join('')+
@@ -87,13 +95,13 @@
     el.addEventListener('click',e=>{
       const b=e.target.closest('button');
       if(!b||b.disabled||!el.isConnected)return;
-      if(!nearby()||b.hasAttribute('data-dismiss'))return P.hud.close();
+      if(owner!==G.save||!nearby()||b.hasAttribute('data-dismiss'))return P.hud.close();
       const spot=bank.spots.find(p=>p.id===b.dataset.spot);
       if(spot){P.hud.close();go(spot);return;}
       const key=b.dataset.stock;
-      if(!keys.includes(key))return;
-      const id=D.BAIT[key].item,old=el.querySelector('.sp-list').scrollTop,paid=P.econ.baitQuote(id);
-      const ok=P.econ.buyBait(id);
+      if(!keys.includes(key)||e.detail>1)return;
+      const id=D.BAIT[key].item,old=el.querySelector('.sp-list').scrollTop,q=offers.get(key);
+      const paid=q?.unit||P.econ.baitQuote(id),ok=P.econ.buyBait(id,q);
       if(ok){G.save.settings.bait=key;P.save.soon();}
       render();
       const stock=el.querySelector('button[data-stock="'+key+'"]:enabled');
@@ -102,10 +110,20 @@
       if(stock)stock.classList.add('kfocus');
       el.querySelectorAll('button.sp').forEach((b,i)=>{const kn=document.createElement('i');kn.className='kn';kn.textContent=i+1;b.prepend(kn);});
       el.querySelector('.sp-list').scrollTop=old;
-      el.querySelector('.tide-note').textContent=ok?'已放进背包 · '+D.BAIT[key].name+' × 1　花了 '+paid+' 个小鱼干':'没有扣款，看看余额和背包吧。';
+      el.querySelector('.tide-note').textContent=ok?'已放进背包 · '+D.BAIT[key].name+' × 1　花了 '+paid+' 个小鱼干':
+        offers.get(key)?.why||'没有扣款，确认新价格后再选一次';
       if(!e.detail)stock?.focus({preventScroll:true});
     });
-    render();P.hud.pop(el,null);return true;
+    function refresh(){
+      if(!el.isConnected||owner!==G.save||!nearby())return;
+      if([...offers.values()].some(q=>q&&P.METRO.quickChanged(q))){
+        const active=document.activeElement?.dataset.stock,top=el.querySelector('.sp-list').scrollTop;
+        render();el.querySelector('.sp-list').scrollTop=top;
+        if(keys.includes(active))el.querySelector('[data-stock="'+active+'"]:enabled')?.focus({preventScroll:true});
+      }
+      setTimeout(refresh,1000);
+    }
+    render();P.hud.pop(el,null);setTimeout(refresh,1000);return true;
   }
   const random=(a,b)=>a+(b-a)*Math.random();
   function next(f,from){

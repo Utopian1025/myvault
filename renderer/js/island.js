@@ -3111,7 +3111,8 @@
     if(!cafeClose(st,.55)||!PP.COFFEE_UI)return;
     if(document.querySelector('.coffee-book'))return;
     ppCloseModes();
-    const frame=fp,record=E(),C=PP.COFFEE,fresh=C.greet();
+    const frame=fp,record=E(),C=PP.COFFEE,fresh=!C.record().introduced;
+    if(fresh){C.record().introduced=1; PP.save.soon();}
     PP.COFFEE_UI.open({fresh,
       canUse:()=>fp===frame&&record===E()&&cafeClose(st,.55),
       go:(id,goal)=>depart(id,goal),
@@ -5827,27 +5828,34 @@
     if(!actual || !fp || fpRange(countryTarget(actual.pk)) || PP.econ.plotInfo(i))return;
     const e=E(),I=PP.econ.ITEMS,J=PP.journal,requested=J.seedAt(actual.pk);
     const needs=new Map(J.shopping()?.missing.map(q=>[q.id,q.n]));
+    const offers=new Map();
     const seeds=Object.keys(I).filter(k=>I[k].kind==='seed').map(k=>{
       const it=I[k],c=PP.econ.CROPS[it.crop],crop=I[c.item],have=e.bag[k]||0;
       const speed=PP.cropSpeed?.(it.crop)||1,minutes=Math.ceil(c.min*speed);
       const due=needs.get(c.item),time=minutes%60===0?minutes/60+' 小时':minutes+' 分钟';
       const priority=(k===requested?8:0)+(due?4:0)+(have?2:0)+(speed<1?1:0);
-      return {priority,due,html:`<button class="sp" data-k="${k}" ${!have && e.fish<it.price?'disabled':''}>
+      // 自带种子和当面买种是两种不同的操作。走开取消或货架变化时不能另买一袋。
+      const quote=have?null:PP.METRO.quickQuote?.('garden',k);
+      offers.set(k,quote||(have?{id:k,own:true}:k));
+      const disabled=quote?!quote.ok:!have&&e.fish<it.price;
+      const label=have?'背包有 '+have+' 份':quote?.short||'买种 '+it.price+' 小鱼干';
+      return {priority,due,html:`<button class="sp" data-k="${k}" ${disabled?'disabled':''} title="${esc(quote?.why||label)}">
         ${PP.METRO_ART.item(k)}
         <b>${crop.name}${due?'<span>缺 '+due+'</span>':''}</b>
-        <small>${time} · 卖 ${crop.sell}</small>
-        <em>${have?'背包有 '+have+' 份':'买种 '+it.price+' 小鱼干'}</em></button>`};
+        <small>约 ${time} · 卖 ${crop.sell}</small>
+        <em>${esc(label)}</em></button>`};
     }).sort((a,b)=>b.priority-a.priority);
     const el=document.createElement('div');el.className='seedpick jr-seeds';
     el.setAttribute('role','dialog');el.setAttribute('aria-label','第 '+(i+1)+' 块菜地播种');
     el.innerHTML=`<div class="sp-head">${J.art.icon('field',22)}<b>${i+1} 号地 · 播种</b><small>共 ${seeds.length} 种 ${J.art.icon('down',15)}</small><span>小鱼干 ${e.fish}</span><button data-seed-close aria-label="关闭">×</button></div>
-      <p>点选播种，背包里没有就按标价买种。${seeds.some(s=>s.due)?'「缺」为清单差额。':''}</p>
+      <p>${e.metro?'先用背包的种子，缺种可从澄湾买一份。':(e.firstBox?.garden||0)<6?'首箱可混选 6 袋，先用自留种。':'先用自留种，缺种可去澄湾市进货。'}天气和水分会改变成熟时间。${seeds.some(s=>s.due)?'「缺」为清单差额。':''}</p>
       <div class="sp-list">${seeds.map(s=>s.html).join('')}</div>`;
     el.addEventListener('click', (ev) => {
       if(ev.target.closest('[data-seed-close]'))return PP.hud.close();
       const b=ev.target.closest('button.sp');if(!el.isConnected || !b || b.disabled)return;
       const k = b.dataset.k;
-      PP.hud && PP.hud.close(); cmd('plant', i, k);
+      if(!offers.has(k))return;
+      PP.hud.close();cmd('plant',i,offers.get(k));
     });
     if (PP.hud) PP.hud.pop(el, { x, y });
     popCheck();

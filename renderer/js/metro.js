@@ -439,18 +439,118 @@
   }
   function buy(v,id,n=1){
     const q=quote(v,id,n);if(!q.ok)return q;
-    const {m}=v,g=goods[id],e=EC.E();
-    e.fish-=q.total;m.stock[id]-=n;m.day.sold+=n;
-    if(id===CUP)m.day.bought+=n;
+    return sellAt(EC.E(),v.m,id,n,q.total);
+  }
+  // 首访前各地商贩各带一箱，可在同类货物中混选。进城后统一从实际货架取货，
+  // 不再另发首箱。售罄必须等货抵店，商贩不截走途中或玩家手里的货。
+  const firstBoxes={
+    garden:{size:6,name:'田边种箱',hint:'去澄湾市补货，也可用自留种'},
+    coffee:{size:6,name:'咖啡角首箱',hint:'去澄湾市补货，或去咖啡园、牧场取材'},
+    brook:{size:6,name:'听瀑亭首箱',hint:'去澄湾市补货，也能用空钩'}
+  };
+  const offers=new WeakMap();
+  const hhmm=ms=>{
+    const d=new Date(ms);
+    return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  };
+  function arriveAt(m,id){
+    const next=nextAt(m);
+    let eta=Infinity;
+    for(const b of m.road)if(b.id===id)eta=Math.min(eta,b.sail?b.until:next);
+    for(let j=0;j<m.work.length;j++)if(m.work[j].id===id)
+      eta=Math.min(eta,j<m.projects.ferry?next:next+STEP);
+    return Number.isFinite(eta)?eta:null;
+  }
+  // 只读报价不会创建背包、城市、首箱或触发时钟。手记在远处也可以查价。
+  function quickQuote(channel,id){
+    const e=PP.G?.save?.econ,m=e?.metro,g=goods[id];
+    if(typeof id!=='string'||!g||g.pickup!==channel||!Object.hasOwn(firstBoxes,channel))return null;
+    const first=firstBoxes[channel],used=e?.firstBox?.[channel]??0;
+    const cityReady=m?.v===1&&m.stock&&m.want&&m.pool&&m.road&&m.work;
+    const waiting=!!m&&(!cityReady||pending()>0);
+    const supply=cityReady&&!waiting?trade(m,id):null;
+    const unit=supply?.unit??g.price;
+    const arriving=Number.isSafeInteger(supply?.arriving)&&supply.arriving>0?supply.arriving:0;
+    const validBox=!e?.firstBox||typeof e.firstBox==='object'&&!Array.isArray(e.firstBox);
+    const initial=validBox&&Number.isSafeInteger(used)&&used>=0?Math.max(0,first.size-used):0;
+    const validStock=!supply||Number.isSafeInteger(supply.stock)&&supply.stock>=0&&supply.stock<=g.cap;
+    const stock=m?(validStock&&supply?supply.stock:0):initial;
+    const eta=arriving?arriveAt(m,id):null;
+    const source=m?site(g.shop).name:first.name;
+    const amount=e?.bag?.[id]??0;
+    let why='',short=unit+' 小鱼干 · '+(m?'余 ':'箱余 ')+stock;
+    if(waiting){
+      why=cityReady?'等澄湾核完到货再买':'暂时读不到澄湾货架';
+      short='等澄湾核货';
+    }else if(!Number.isSafeInteger(unit)||unit<1||!validStock){
+      why=short='库存待核对';
+    }else if(!stock){
+      if(!m){why='首箱已用完，'+first.hint;short='首箱已空，去澄湾';}
+      else if(eta){why=source+'有 '+arriving+' 份在途，首批约 '+hhmm(eta)+' 抵店';short=hhmm(eta)+' 到货';}
+      else if(arriving){why='先把手里的货送到'+source;short='等你送货';}
+      else{why=source+'暂时售罄，'+hhmm(nextAt(m))+' 再看补货';short='售罄，稍后再看';}
+    }else if(!Number.isSafeInteger(e?.fish)||e.fish<0){
+      why=short='余额不可用';
+    }else if(e.fish<unit){
+      why='还差 '+(unit-e.fish)+' 小鱼干，可卖出多余收成';short='还差 '+(unit-e.fish)+' 小鱼干';
+    }else if(!Number.isSafeInteger(amount)||amount<0||!Number.isSafeInteger(amount+1)){
+      why=short='背包数量异常';
+    }
+    const q=Object.freeze({id,channel,ok:!why,why,short,source,first:!m,stock,arriving,eta,unit});
+    offers.set(q,{owner:PP.G?.save,e,m,seq:m?.seq,slot:slot(),used,amount,cash:e?.fish});
+    return q;
+  }
+  function quickChanged(q){
+    const a=offers.get(q),e=PP.G?.save?.econ;
+    return !a||a.owner!==PP.G?.save||a.e!==e||a.m!==e?.metro||a.seq!==e?.metro?.seq||
+      a.used!==(e?.firstBox?.[q.channel]??0)||a.slot!==slot()||a.cash!==e?.fish||
+      a.amount!==(e?.bag?.[q.id]??0);
+  }
+  function quickBuy(q,plot){
+    const a=offers.get(q),changed='货架已更新，请再选一次';
+    if(!a)return failure(changed);
+    // 一张报价只允许确认一次。失败也须重新检查物品、余额和到货时间。
+    const {channel,id}=q,dest=PP.isle?.dest?.();
+    if(!PP.G?.isle||dest!==(channel==='coffee'?null:channel)){
+      offers.delete(q);return failure('请回到取货处');
+    }
+    if(a.m===currentCity()&&a.m)advance();
+    const stale=quickChanged(q);offers.delete(q);
+    if(stale)return failure(changed);
+    if(!q.ok)return failure(q.why);
+    const live=quickQuote(channel,id);
+    if(!live?.ok)return failure(live?.why||changed);
+    if(live.unit!==q.unit||live.stock!==q.stock)return failure(changed);
+    if(channel==='garden'&&(!Number.isInteger(plot)||plot<0||plot>=6||a.e.farm[plot]||EC.has(id)))
+      return failure('菜地或背包变了，请重新选种');
+    return sellAt(a.e,a.m,id,1,q.unit,channel,plot);
+  }
+  function sellAt(e,m,id,n,total,channel,plot){
+    const g=goods[id];
+    // 先确认收货，种子直接落地。扣款、出库、借箱与交易记录只在成功后发生。
     if(g.own)e.owned[id]=1;
-    else EC.give(id,n);
+    else if(!EC.give(id,n))return failure('背包未能收下，未扣款');
+    if(channel==='garden'&&!EC.plant(plot,id)){
+      EC.give(id,-1);
+      return failure('播种未完成，未扣款');
+    }
+    e.fish-=total;
     if(!g.own&&g.shop!=='pier')PP.CIV?.tally('buy',n);
-    // 只借外层周转箱，不改变货物和背包的计数。缺箱或借满后自动用自备袋。
-    const loan=m.boxes>8&&m.totes<MAX_LOAN;
-    if(loan){m.totes++;m.boxes--;}
-    log(m,'buy',id,n,-q.total);
-    const where=g.own?EC.ITEMS[id].kind==='hat'?'装扮栏':'城堡布置目录':'背包';
-    return {ok:true,id,n,total:q.total,loan,text:g.name+' × '+n+' 已收进'+where};
+    let loan=false;
+    if(m){
+      m.stock[id]-=n;m.day.sold+=n;
+      if(id===CUP)m.day.bought+=n;
+      // 当地商贩自带容器，进店批买才能借港口周转箱。
+      loan=!channel&&m.boxes>8&&m.totes<MAX_LOAN;
+      if(loan){m.totes++;m.boxes--;}
+      log(m,channel||'buy',id,n,-total);
+    }else{
+      const box=e.firstBox||={};
+      box[channel]=(box[channel]||0)+n;
+      save();
+    }
+    const where=channel==='garden'?'菜地':g.own?EC.ITEMS[id].kind==='hat'?'装扮栏':'城堡布置目录':'背包';
+    return {ok:true,id,n,total,loan,text:g.name+' × '+n+' 已收进'+where};
   }
   function quickUse(v,id){
     const why=expired(v);if(why)return failure(why);
@@ -596,5 +696,5 @@
     return ok;
   }
   PP.METRO={manifest,launch,setChime,activeBoat,sites,shops,ids,goods,nodes,chain,site,staffed,label,trade,tick,view,quote,buy,job,tasks,lesson,practice,
-    open,source,preselect,quickUse,resources,projects,sponsor,nextAt,advance,pending,fruitStatus,STEP,CRATES,MAX_STEPS};
+    open,source,preselect,quickUse,quickQuote,quickBuy,quickChanged,resources,projects,sponsor,nextAt,advance,pending,fruitStatus,STEP,CRATES,MAX_STEPS};
 })();
