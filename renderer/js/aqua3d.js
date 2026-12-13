@@ -2,7 +2,7 @@
 // 还有虾、螃蟹、田螺、河蚌、乌龟、青蛙、蝌蚪、桃花水母；以及钓上来的靴子、漂流瓶。
 // 按物种、远近和外观缓存模板。古城鱼群走 GPU 实例，伙伴、目的地水域和碰撞检查也支持 CPU 展开。
 // 坐标：x 朝前（头），y 朝左，z 朝上；鱼的模板身长 1。
-(function () {
+(function loadAqua3d() {
   const PP = (window.PP = window.PP || {});
   const pigments = new Map();
   const hex = h => {
@@ -1318,8 +1318,37 @@
     shrimp:()=>shrimpT(['#c8d0c0','#e8ece0','#a8b4a8'],false),
     boot:bootT,bottle:bottleT
   };
+  const templateKey=(id,lod,coat='',rest=false,avatar=false)=>id+':'+lod+':'+coat+(rest?':rest':avatar?':avatar':'');
+  // 只接收伙伴模板。已在本帧同步生成的网格继续沿用，图鉴和水中鱼群的缓存独立。
+  function avatar(id,coat,rest,ready){
+    const key=templateKey(id,1,coat,rest,true);
+    if(ready&&!cache[key])cache[key]=ready;
+    return cache[key];
+  }
+  function releaseAvatars(){
+    for(const k in cache)if(k.endsWith(':avatar')||k.endsWith(':rest'))delete cache[k];
+    positions=new Float32Array(0);normals=new Float32Array(0);
+  }
+  // 伙伴常态沿用三角形顺序与分裂法线。材质或花色不同的接缝仍走完整展开。
+  function actorShape(t){
+    const count=t.src.length,Index=count<=65536?Uint16Array:Uint32Array;
+    const P=new Float32Array(count*3),N=new Float32Array(count*3),C=new Float32Array(count*3);
+    const unique=new Index(t.n),I=new Index(t.n);
+    for(let i=0;i<count;i++){
+      const b=t.src[i];unique[b/3]=i;
+      for(let j=0;j<3;j++){
+        P[i*3+j]=t.P[b+j];N[i*3+j]=t.N[b+j];C[i*3+j]=t.C[b+j];
+      }
+    }
+    for(let i=0;i<t.n;i++){
+      const b=t.index[i],c=i*3;
+      if(t.M[(i/3)|0]!==t.M[(b/9)|0]||t.C[c]!==t.C[b]||t.C[c+1]!==t.C[b+1]||t.C[c+2]!==t.C[b+2])return null;
+      I[i]=unique[b/3];
+    }
+    return {P,N,C,I,M:t.M};
+  }
   function tpl(id,lod=1,coat='',rest=false,avatar=false){
-    const k=id+':'+lod+':'+coat+(rest?':rest':avatar?':avatar':'');
+    const k=templateKey(id,lod,coat,rest,avatar);
     if(cache[k])return cache[k];
     const look=PP.FISHDEX?.BY?.[id]?.look;
     let t;
@@ -1352,7 +1381,9 @@
       if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[2]<base)base=p[2];
     }
     Mt.set(t.m);
-    return (cache[k] = { P, N, C:Cc,M:Mt,n,x0,x1,base,joints,lids:t.lids,src:Index.from(src),index });
+    const model={P,N,C:Cc,M:Mt,n,x0,x1,base,joints,lids:t.lids,src:Index.from(src),index};
+    if(avatar)model.actor=actorShape(model);
+    return cache[k]=model;
   }
   // 同一姿态直接交给实例绘制和 CPU 碰撞复核。相位为 phase - k*x，
   // 鱼头在 +x，故 k 取负值让体波从头流向尾。利用平滑的滑行间隔错开一群鱼的摆尾。
@@ -1432,6 +1463,9 @@
     const throat=grounded&&id==='frog'&&!o.walking?(.011+.009*breath)*(o.rest?.56:1):0;
     const nod=grounded&&id==='turtle'?breath*(o.rest?.005:.012):0;
     const blink=T0.lids?1-sm(.018,.132,Math.abs((now+offset)%4.07-1.67)):0;
+    // 闭眼过渡时虹膜和高光逐点变色，交给原来的逐顶点颜色路径。
+    const closing=blink?sm(.28,.95,blink):0;
+    const actor=o.avatar&&m.capturePet&&!closing&&!tint&&sw===-1&&T0.actor;
     let lidIndex=0,lid=blink?T0.lids[0]:null;
     const tuck=id==='turtle'&&o.rest;
     for(let j=0;j<src.length;j++){
@@ -1501,16 +1535,17 @@
       }
       if(sq){const sz=1+sq*(h>0?1:.3);h*=sz;x*=sx;nx/=sx;nz/=sz;}
       const yl=y*cr-h*sr,hl=y*sr+h*cr,xl=x*cp-hl*sp;
-      positions[b]=u+(xl*cy-yl*sy)*s+ox;
-      positions[b+1]=v+(xl*sy+yl*cy)*s+oy;
-      positions[b+2]=z+(x*sp+hl*cp)*s*ZK+oz;
+      const dst=actor?j*3:b;
+      positions[dst]=u+(xl*cy-yl*sy)*s+ox;
+      positions[dst+1]=v+(xl*sy+yl*cy)*s+oy;
+      positions[dst+2]=z+(x*sp+hl*cp)*s*ZK+oz;
       const nn=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1),l=ny*cr-nz*sr,h0=ny*sr+nz*cr,x0=nx*cp-h0*sp;
-      normals[b]=(x0*cy-l*sy)*nn;normals[b+1]=(x0*sy+l*cy)*nn;normals[b+2]=(nx*sp+h0*cp)*nn;
+      normals[dst]=(x0*cy-l*sy)*nn;normals[dst+1]=(x0*sy+l*cy)*nn;normals[dst+2]=(nx*sp+h0*cp)*nn;
     }
+    if(actor&&m.capturePet(actor,positions,normals,pk))return;
     lidIndex=0;lid=blink?T0.lids[0]:null;
-    const closing=blink?sm(.28,.95,blink):0;
     for(let i=0;i<T0.n;i++){
-      const b=index[i],c=i*3;
+      const b=actor?actor.I[i]*3:index[i],c=i*3;
       m.p.push(positions[b],positions[b+1],positions[b+2]);m.n.push(normals[b],normals[b+1],normals[b+2]);
       if(lid&&i>=lid.end)lid=T0.lids[++lidIndex];
       if(lid&&i>=lid.start){
@@ -1603,5 +1638,6 @@
     return cv;
   }
   PP.previewModel=previewModel;
-  PP.AQUA = { tpl, put, paint, swim, bitePose };
+  PP.AQUA = { tpl, put, paint, swim, bitePose, avatar, releaseAvatars };
+  (PP.geometryModules||={}).aqua3d=loadAqua3d;
 })();

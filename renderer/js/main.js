@@ -50,7 +50,8 @@
     safe(() => PP.wild.populate(), 'wild');
     safe(() => PP.eco && PP.eco.init(), 'eco.init');
     PP.syncPets();
-    if(s.settings.mode==='mini'&&s.settings.isle&&!s.settings.taskbar)PP.PET3DM?.warm?.(PP.mainPet?.(),s.settings.dest||null);
+    if(s.settings.mode==='mini'&&s.settings.isle&&!s.settings.taskbar)
+      await PP.PET3DM?.startWarm?.(PP.mainPet?.(),s.settings.dest||null);
     PP.ui.init();
     PP.modes.init();
     safe(() => PP.update && PP.update.init(), 'update.init');
@@ -83,7 +84,6 @@
     if (api && api.onRescue) api.onRescue((force) => { try { rescue(force); } catch (e) { oops(e, 'rescue'); } });
     // 给已就绪的伙伴网格一次回填机会，加载慢或不支持 Worker 仍然直接进世界。
     if(G.isle){
-      // 静态世界和动物姿态中间交还一次事件循环，让在建岛期间结束的线程能提交网格。
       safe(()=>PP.isle?.primeView?.(),'isle.prime');
       if(PP.PET3DM?.warm)await new Promise(resolve=>setTimeout(resolve,0));
     }

@@ -1,6 +1,6 @@
 // 浮岛与野外的动物。局部坐标 +X 朝鼻、Z 朝上，模板按实际品种、毛色和姿势生成。
 // 颅骨、肋弓和腿根放样后加上肌肉、卷毛和色带。走路直接驱动共边顶点，斜坡按足底取样。
-(function () {
+(function loadPets3dm(inWorker=false) {
   const PP = (window.PP = window.PP || {});
   const palette = new Map();
   const hex = (h) => { if (palette.has(h)) return palette.get(h); const n = parseInt(String(h || '#888888').slice(1), 16); const rgb = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; if (palette.size < 512) palette.set(h, rgb); return rgb; };
@@ -2904,7 +2904,14 @@
     }
     rig.parts=[];
     const Index=t.P.length*3<65536?Uint16Array:Uint32Array;
-    for(const [part,ids] of parts)rig.parts.push({...part,ids:new Index(ids)});
+    // 几百块骨骼区间共用一块连续内存。跨线程只转移一次，顺序和精度不变。
+    const indices=new Index(t.P.length);
+    let start=0;
+    for(const [part,ids] of parts){
+      indices.set(ids,start);
+      rig.parts.push({...part,ids:indices.subarray(start,start+ids.length)});
+      start+=ids.length;
+    }
     return rig;
   }
   // 共享暂存区只供当次 put 使用。缓存中的静态网格不会被修改。
@@ -3035,9 +3042,12 @@
   }
 
   /* ---------- 模板（按物种、毛色、基础姿态缓存） ---------- */
-  const cache = new Map(), heights = new Map();
-  function spec(species) { if (PP.SPR && PP.SPR.HUMAN && PP.SPR.HUMAN.has(species) && PP.G && PP.G.isle) return Object.assign({}, SP[species] || {}, { plan: 'upright', quills: species === 'hedgehog' ? 1 : 0 }); return SP[species] || SP.cat; }
-  function poseOf(p,sp) {
+  const cache = new Map(), heights = new Map(), prepared = new Map();
+  function spec(species,human=PP.G?.isle&&PP.SPR?.HUMAN?.has(species)) {
+    if(human)return Object.assign({}, SP[species] || {}, { plan: 'upright', quills: species === 'hedgehog' ? 1 : 0 });
+    return SP[species] || SP.cat;
+  }
+  function poseOf(p,sp,atFrame) {
     const a=p.anim||'idle',sleep=/sleep|nap|lie|dream/.test(a)||!!p.sleeping,sit=!sleep&&/sit|groom|knead|eat|drink|type|think|beg|wash|purr/.test(a),walk=!sleep&&!sit&&(/walk|run|trot|hop|zoom|chase|fetch/.test(a)||sp.ear==='long'&&/jump|fall|land/.test(a));
     // pet.update 可能把剩余眨眼时间减到负数。负值代表上一次眨眼已结束。
     const blink=p.blinking>0,eyes=p.expr?.eyes||p.eyes;
@@ -3054,7 +3064,7 @@
     const pace=flying?(sp===SP.albatross?.584:sp===SP.seagull?.816:sp===SP.parrot?1.488:sp===SP.bat?1.87:1.117):
       walk?(a==='run'?1.317:sp===SP.chick?1.123:sp===SP.penguin?.744:sp===SP.monkey?.887:.812):
       sp===SP.parrot?.394:sp===SP.meerkat?.289:sp===SP.monkey?.334:sp===SP.octopus?.461:.357;
-    const pos=sleep?0:((p.t||0)*4*pace%4+4)%4,frame=Math.floor(pos);
+    const pos=sleep?0:atFrame??((p.t||0)*4*pace%4+4)%4,frame=Math.floor(pos);
     const keyframe=i=>{
       const phase=i*Math.PI*.5;
       return {key:(sleep?'s':sit?'i':flying?'f':walk?'w':'d')+i+(closed?'b':''),f:{sleep,sit,walk:walk&&!flying,flying,closed,phase,breath:walk||flying?0:Math.sin(phase),tt:phase/2}};
@@ -3075,44 +3085,65 @@
     if(f.sleep&&(plan==='round'||plan==='bird')){const k=plan==='bird'?(sp===SP.penguin?.64:.843):.72;for(const q of vertices)q[2]*=k;for(let i=0;i<t.N.length;i++)t.N[i]=nrm([t.N[i][0],t.N[i][1],t.N[i][2]/k]);}
     let floor=0;for(const q of t.ids.keys())floor=Math.min(floor,q[2]);if(floor<0)for(const q of t.ids.keys())q[2]-=floor;
   };
-  function tpl(p,sp,po) {
+  function appearance(p,sp) {
     const P=Object.assign({base:'#c49a76',dark:'#6d5144',light:'#eee0cd'},p.pal);
     if(sp===SP.rabbit&&p.d.lop)P.lop=true;
     // 以品种确定骨点，改肤色不应改变轮廓。无存档的野生居民也带有同一字段。
     P.breed=p.d.shiny?'shiny':p.d.coat;
-    const kind=p.d.species+'|'+(sp.plan||'quad')+(P.lop?'|lop':'')+'|'+(P.breed||''),key=kind+'|'+JSON.stringify(P)+'|'+po.key;
-    if(sp.aqua)return null;
-    const hit=cache.get(key);if(hit){cache.delete(key);cache.set(key,hit);return hit;}
-    if(cache.size>=96)cache.delete(cache.keys().next().value);
-    const t=T();buildModel(t,sp,P,po.f);
+    const kind=p.d.species+'|'+(sp.plan||'quad')+(P.lop?'|lop':'')+'|'+(P.breed||'');
+    return {P,kind,prefix:kind+'|'+JSON.stringify(P)+'|'};
+  }
+  function compile(sp,P,f,zmax,reference) {
+    const t=T();buildModel(t,sp,P,f);
     // 所有动作沿用站立时的尺寸，躺下不会被放大，走路不会一高一矮。
-    if(!heights.has(kind)){
-      const standing=!po.f.sit&&!po.f.sleep&&!po.f.flying&&(t.rig||!po.f.walk&&!po.f.phase)&&
+    if(!zmax){
+      const standing=!f.sit&&!f.sleep&&!f.flying&&(t.rig||!f.walk&&!f.phase)&&
         (sp!==SP.lion||P.mane)&&(sp.horns!=='antler'||P.antler);
-      const neutral=standing?t:T();
-      if(!standing)buildModel(neutral,sp,Object.assign({},P,{antler:'#ecdcb8',humps:2,mane:'#a8582a'}),{phase:0,tt:0});
-      let zmax=.3;for(const q of neutral.P)zmax=Math.max(zmax,q[2]);heights.set(kind,zmax);
+      if(!standing&&reference?.neutral)zmax=reference.neutral;
+      else{
+        const neutral=standing?t:T();
+        if(!standing)buildModel(neutral,sp,Object.assign({},P,{antler:'#ecdcb8',humps:2,mane:'#a8582a'}),{phase:0,tt:0});
+        zmax=.3;for(const q of neutral.P)zmax=Math.max(zmax,q[2]);
+        if(!standing&&reference)reference.neutral=zmax;
+      }
     }
     // 缓存压成连续数组，避免每个动作帧保留成千上万个小数组。
     const packed={P:new Float32Array(t.P.length*3),N:new Float32Array(t.N.length*3),C:new Float32Array(t.C.length*3),M:new Uint8Array(t.M),I:t.P.length<=65536?new Uint16Array(t.I):new Uint32Array(t.I)};
     for(let i=0;i<t.P.length;i++){packed.P.set(t.P[i],i*3);packed.N.set(t.N[i],i*3);packed.C.set(t.C[i],i*3);}
-    const result={t:packed,zmax:heights.get(kind),rig:t.rig?packRig(t):null};
+    const result={t:packed,zmax,rig:t.rig?packRig(t):null};
+    return result;
+  }
+  function tpl(p,sp,po,look) {
+    if(sp.aqua)return null;
+    const {P,kind,prefix}=look||appearance(p,sp),key=prefix+po.key;
+    const hit=cache.get(key);if(hit){cache.delete(key);cache.set(key,hit);return hit;}
+    const zmax=heights.get(kind);
+    let result=prepared.get(key);
+    if(result){
+      prepared.delete(key);
+      // 物种判断用的是本线程的对象身份。站高仍由真正上屏的首帧确定。
+      if(result.rig)result.rig.sp=sp;
+      if(zmax&&result.zmax!==zmax){result.zmax=zmax;result.soles=null;}
+    }else result=compile(sp,P,po.f,zmax);
+    if(!zmax)heights.set(kind,result.zmax);
+    if(cache.size>=96)cache.delete(cache.keys().next().value);
     cache.set(key,result);return result;
   }
   // 野外坡面和岛上实际三角面共用一条对角线。只在首次遇到低位顶点时取所在格的高度，
   // 同一帧的四脚、足尖、尾尖共用邻角，前掌承重时即使身子移动脚下的高度也不变。
   const terrainSamples=new Float64Array(144);
+  function solesOf(model){
+    const ids=[],weights=[],P=model.t.P;
+    for(let j=0;j<P.length;j+=3){
+      const low=P[j+2]/model.zmax;
+      if(low>=.523)continue;
+      ids.push(j);weights.push(1-ramp(low,.061,.523));
+    }
+    return {ids:new Uint32Array(ids),weights:new Float32Array(weights)};
+  }
   function fitGround(model,p,u,v,z,height){
     if(!p.groundAt||p.airborne||p.held||p.inBed||!height)return;
-    if(!model.soles){
-      const ids=[],weights=[],P=model.t.P;
-      for(let j=0;j<P.length;j+=3){
-        const low=P[j+2]/model.zmax;
-        if(low>=.523)continue;
-        ids.push(j);weights.push(1-ramp(low,.061,.523));
-      }
-      model.soles={ids:new Uint32Array(ids),weights:new Float32Array(weights)};
-    }
+    if(!model.soles)model.soles=solesOf(model);
     const {ids,weights}=model.soles,ox=Math.floor(u)-6,oy=Math.floor(v)-6;
     const temp=terrainSamples.fill(NaN),limit=height*.264;
     const sample=(x,y)=>{
@@ -3138,6 +3169,169 @@
       posedN[j]=nx*len;posedN[j+1]=ny*len;posedN[j+2]=nz*len;
     }
   }
+  // 只预造静态模板。走过的距离、眨眼、转身、插值和当前地形始终取渲染时的实值。
+  const aquaKey=(id,coat='',rest)=>'water|'+id+'|'+coat+'|'+Number(!!rest);
+  const aquaRest=p=>/sleep|nap|lie/.test(p.anim)||!!p.sleeping;
+  if(inWorker){
+    self.onmessage=({data:{actors,jobs,assets,announce}})=>{
+      if(announce)self.postMessage({started:true},[]);
+      for(const asset of assets)PP.ATELIER.register(asset);
+      for(let index=0;index<jobs.length;index++){
+        const {actor,f}=jobs[index],a=actors[actor],sp=spec(a.species,a.human);
+        const model=sp.aqua?PP.AQUA.tpl(sp.aqua,1,a.coat,f.sleep,true):compile(sp,a.P,f,a.zmax,a);
+        if(a.ground&&!sp.aqua)model.soles=solesOf(model);
+        // 传递原始浮点数、共边索引、眼睑和各段骨骼。结构化克隆只复制少量元数据。
+        const buffers=new Set();
+        const collect=o=>{
+          if(ArrayBuffer.isView(o))buffers.add(o.buffer);
+          else if(o&&typeof o==='object')for(const v of Object.values(o))collect(v);
+        };
+        collect(model);
+        self.postMessage({index,model},[...buffers]);
+      }
+    };
+    return;
+  }
+  let pending=null,unavailable=false;
+  function releaseWarm(){
+    pending?.finish(false);
+    unavailable=false;
+    prepared.clear();cache.clear();PP.AQUA?.releaseAvatars?.();
+    posedP=new Float32Array(0);posedN=new Float32Array(0);
+  }
+  function launch(stamp,actors,jobs,onStart){
+    let thread,url,timer,index=0,resolve;
+    const task={stamp,promise:new Promise(r=>{resolve=r;}),finish(ok){
+      if(task!==pending)return;
+      pending=null;
+      if(thread){thread.onmessage=thread.onerror=thread.onmessageerror=null;thread.terminate();}
+      if(url)URL.revokeObjectURL(url);
+      if(timer)clearTimeout(timer);
+      resolve(ok);
+    }};
+    pending=task;
+    const fail=event=>{
+      event?.preventDefault?.();
+      if(pending!==task)return;
+      unavailable=true;
+      task.finish(false);
+    };
+    try{
+      // 与门后地形相同，file: 只用本程序固定模块构建 Blob。外观和姿势只走消息通道。
+      const needed=[...new Set(jobs.map(j=>actors[j.actor]))];
+      const names=new Set(needed.filter(a=>!a.P?.lop).map(a=>'fauna_'+a.species));
+      const assets=PP.ATELIER?.collect('fauna').filter(x=>names.has(x.name))||[];
+      const source=["'use strict';const window=self,PP=self.PP={g3:{MAT:"+JSON.stringify(PP.g3.MAT)+"}};"];
+      if(assets.length)source.push('('+PP.geometryModules.atelier.toString()+')();');
+      if(needed.some(a=>a.aqua))source.push('('+PP.geometryModules.aqua3d.toString()+')();');
+      source.push('('+loadPets3dm.toString()+')(true);');
+      url=URL.createObjectURL(new Blob(source,{type:'text/javascript'}));
+      thread=new Worker(url,{name:'Desktopia fauna'});
+      thread.onerror=thread.onmessageerror=fail;
+      thread.onmessage=({data})=>{
+        if(pending!==task)return;
+        if(onStart&&data?.started===true){onStart(true);return;}
+        const job=jobs[index],a=actors[job.actor],model=data?.model,mesh=model?.t||model;
+        if(data?.index!==index||!mesh?.P?.length||!mesh.M?.length||
+          mesh.N?.length!==mesh.P.length||mesh.C?.length!==mesh.P.length)return fail();
+        if(a.aqua){
+          if(!mesh.src?.length||mesh.index?.length!==mesh.n)return fail();
+        }else if(mesh.I?.length!==mesh.M.length*3||!(model.zmax>0))return fail();
+        // 如果首次绘制赶在预热前，同步结果已经在用，不能用迟到的消息顶替它。
+        if(!available(job,a))prepared.set(job.key,model);
+        if(++index===jobs.length)task.finish(true);
+      };
+      timer=setTimeout(()=>fail(),15000);
+      thread.postMessage({actors,jobs:jobs.map(({actor,f})=>({actor,f})),assets,announce:!!onStart});
+    }catch(e){fail();}
+    return task.promise;
+  }
+  function available(job,a){
+    return prepared.has(job.key)||(a.aqua?PP.AQUA.avatar(a.aqua,a.coat,job.f.sleep):cache.has(job.key));
+  }
+  // 从浮岛存档启动时，主线程第一次建岛可能持续一秒以上。先让 Worker 接到消息，
+  // 随即并行建岛。若没有线程、建模失败或接单过慢，仍按正常流程进入首帧。
+  async function startWarm(p,id){
+    let signal;
+    const accepted=new Promise(resolve=>{signal=resolve;});
+    const timer=setTimeout(()=>signal(false),80);
+    try{return await Promise.race([warm(p,id,signal),accepted]);}
+    finally{clearTimeout(timer);}
+  }
+  function warm(p,id,onStart){
+    const settings=PP.G?.save?.settings;
+    const starting=settings?.mode==='mini'&&settings.isle&&!settings.taskbar;
+    if(unavailable||PP.noWarm||!window.Worker||!window.Blob||!window.URL?.createObjectURL||(!PP.G?.isle&&!starting)){
+      pending?.finish(false);prepared.clear();return Promise.resolve(false);
+    }
+    const actors=[],poses=[];
+    function include(p,resident=false){
+      const species=p?.d?.species;
+      if(!Object.hasOwn(SP,species))return;
+      const human=!!PP.SPR?.HUMAN?.has(species),sp=spec(species,human),actor=actors.length;
+      if(sp.aqua){
+        const coat=p.d.shiny?'shiny':p.d.coat;
+        actors.push({species,aqua:sp.aqua,coat});
+        poses.push({actor,sp,prefix:aquaKey(sp.aqua,coat,false),po:{f:{sleep:aquaRest(p)}}});
+      }else{
+        const {P,kind,prefix}=appearance(p,sp);
+        actors.push({species,human,P,zmax:heights.get(kind),ground:resident||!!p.groundAt});
+        poses.push({actor,sp,prefix,resident,po:poseOf(p,sp)});
+      }
+    }
+    if(settings?.pet3d!==false)include(p);
+    // 旅行抵达的第一帧就会检查反向门。准备回城时，眼前居民还没有画过，不能先清掉。
+    if(!id&&PP.G?.isle)id=PP.isle?.dest?.()||null;
+    if(id&&PP.DEST?.LIST?.includes(id)){
+      // 牧场的第三只小鸡与牛、绵羊同帧入镜，其余路线只预取两位常住动物。
+      for(const {species,coat} of PP.DEST.wildPositions(id).slice(0,id==='pasture'?3:2)){
+        const palette=PP.SPR?.PAL?.[species],pal=palette?.[coat]||(palette&&Object.values(palette)[0]);
+        include({d:{species,coat},pal},true);
+      }
+    }
+    const stamp=JSON.stringify([id,...poses.map(({prefix,po})=>[prefix,po.f.sleep,po.f.sit,po.f.flying])]);
+    if(pending?.stamp===stamp)return pending.promise;
+    pending?.finish(false);
+    // 先交付每只的当前姿势，再补齐待机与移动的循环，野外行走时不会闭眼。
+    const wanted=new Map();
+    function offer({actor,prefix},po){
+      const a=actors[actor],key=a.aqua?aquaKey(a.aqua,a.coat,po.f.sleep):prefix+po.key;
+      if(!wanted.has(key))wanted.set(key,{key,actor,f:po.f});
+    }
+    for(const slot of poses){
+      offer(slot,slot.po);
+      if(slot.po.next)offer(slot,slot.po.next);
+    }
+    function cycle(slot,anim,blinking=0){
+      const count=sculpted.has(slot.sp)?1:4;
+      for(let i=0;i<count;i++)offer(slot,poseOf({anim,blinking},slot.sp,i));
+    }
+    for(const slot of poses){
+      const {sp,po}=slot;
+      if(sp.aqua){if(po.f.sleep)offer(slot,{f:{sleep:false}});continue;}
+      if(po.f.sit||po.f.flying)cycle(slot,po.f.sit?'sit':'fly');
+      cycle(slot,'idle');
+    }
+    for(const slot of poses)if(!slot.sp.aqua&&!sculpted.has(slot.sp))cycle(slot,'walk');
+    for(const slot of poses){
+      const {sp,resident,po}=slot;
+      if(sp.aqua)continue;
+      cycle(slot,'idle',.06);
+      if(resident)continue;
+      if(sculpted.has(sp))cycle(slot,'idle',.11);
+      else cycle(slot,'walk',.06);
+      if(po.f.sit||po.f.flying)cycle(slot,po.f.sit?'sit':'fly',.06);
+      if(po.f.sit&&sculpted.has(sp))cycle(slot,'sit',.11);
+      if(po.f.sleep&&!sculpted.has(sp)){
+        cycle(slot,'sleep');
+        cycle(slot,'sleep',.06);
+      }
+    }
+    // 未上屏的候选只属于本次选择，切换时删掉。已上屏的仍走原来的 96 项 LRU。
+    for(const key of prepared.keys())if(!wanted.has(key))prepared.delete(key);
+    const jobs=[...wanted.values()].filter(job=>!available(job,actors[job.actor]));
+    return jobs.length?launch(stamp,actors,jobs,onStart):Promise.resolve(actors.length>0);
+  }
   /* 放进当帧的网格：脚在 (u,v,z)，面朝 yaw；height 是它在场景里有多高（竖直格数） */
   const ZK = 2.83 / 1.155;
   function put(m, p, u, v, z, yaw, height) {
@@ -3146,18 +3340,20 @@
       if(!PP.AQUA)return;
       const id=sp.aqua,coat=p.d.shiny?'shiny':p.d.coat;
       const size=height*({frog:.35,crab:.31,turtle:.27,shark:.285,gardeneel:.34}[id]||.22);
-      const walking=/walk|run/.test(p.anim),rest=/sleep|nap|lie/.test(p.anim)||p.sleeping;
+      const walking=/walk|run/.test(p.anim),rest=aquaRest(p);
+      const key=aquaKey(id,coat,rest),ready=prepared.get(key);
+      if(ready){prepared.delete(key);PP.AQUA.avatar(id,coat,rest,ready);}
       const phase=(p.t||0)*(walking?7:rest?1:3);
       const lift=id==='shark'?((coat==='whale'?.316:.26)+.018*Math.sin(phase)):id==='frog'&&walking?.125*Math.max(0,Math.sin(phase)):0;
-      PP.AQUA.put(m,id,u,v,z+lift*size*2.45,yaw,size,{lod:1,coat,grounded:true,phase,walking,rest,
+      PP.AQUA.put(m,id,u,v,z+lift*size*2.45,yaw,size,{lod:1,coat,avatar:true,grounded:true,phase,walking,rest,
         wag:id==='shark' ? (rest ? .023 : .085) : 0});
       return;
     }
-    const po=poseOf(p,sp),T0=tpl(p,sp,po);
+    const po=poseOf(p,sp),look=appearance(p,sp),T0=tpl(p,sp,po,look);
     const s = (height / ZK) / T0.zmax, cy = Math.cos(yaw), sy = Math.sin(yaw), pk = 32 * (m.pick || 0), t = T0.t;
     if(posedP.length<t.P.length){posedP=new Float32Array(t.P.length);posedN=new Float32Array(t.P.length);}
     if(T0.rig)poseMesh(T0,po.f,p,s);
-    const blend=po.next&&!T0.rig?tpl(p,sp,po.next).t:null;
+    const blend=po.next&&!T0.rig?tpl(p,sp,po.next,look).t:null;
     if(blend&&blend.P.length===t.P.length){
       const h=po.weight;
       for(let j=0;j<t.P.length;j+=3){
@@ -3205,5 +3401,5 @@
     polarbear:.76,brownbear:.96,tiger:.92,snowleopard:.94,cow:.96,yak:.93,albatross:.96
   }));
   function homeScale(species){return homeSizes.get(species)||1;}
-  PP.PET3DM = { put, SP, homeScale, has: (sp) => !!SP[sp] };
+  PP.PET3DM = { put, SP, homeScale, warm, startWarm, releaseWarm, has: (sp) => !!SP[sp] };
 })();
