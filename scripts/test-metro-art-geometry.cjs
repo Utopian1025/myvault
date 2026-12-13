@@ -5,7 +5,7 @@ class TestDate extends Date { static now(){return epoch;} }
 const ctx=vm.createContext({window:{},console,performance,Date:TestDate});
 const PP=require('./load-landscapes.cjs')(ctx);
 const D=PP.DEST,C=PP.METRO3D,A=PP.ATELIER;
-for(const name of ['metroFerry','metroLettering','metroShell']){
+for(const name of ['metroFerry','metroLettering','metroShell','metroBridge']){
   assert(A.has(name),name+' 未从正式页面导入');
   const {v,f}=A.model(name);
   for(let i=0;i<v.length;i+=6)assert(Math.abs(Math.hypot(v[i+3],v[i+4],v[i+5])-1)<.0001,name+' 法线长度');

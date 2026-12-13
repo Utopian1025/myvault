@@ -223,6 +223,26 @@
     }
     m.pk(0);
   }
-  function draw(m,o,dusk){boat(m,o,dusk);bells(m,dusk);}
+  // 舵台倾角、原点和投影比例与 scripts/blender/metro_bridge.py 对齐。按真实存量和船位读表。
+  function panelPoint(x,y,d){
+    const s=.602,c=Math.sqrt(1-s*s);
+    return [41.15+x,19.47+.112+s*y+c*d,5.272+H*(.259-c*y+s*d)];
+  }
+  function instruments(m,t){
+    if(!PP.ATELIER?.has('metroBridge'))return;
+    const M=PP.g3.MAT,data=city(),power=clamp((data?.pool?.power??40)/80);
+    const angle=(-.793+.58*power)*PI;
+    m.pk(7420);
+    const a=panelPoint(-.599,.027,.184),b=panelPoint(-.599+.138*cos(angle),.027+.138*sin(angle),.184);
+    m.stem(a,b,.008,.004,'#ad4727',M.metal,6);
+    m.ball(...a,.014,.03,'#846433',M.metal,4,9);
+    const p=pose(),x=.907+.028*(p.u-mid),y=-.013+.028*(p.v-23.175);
+    const marker=panelPoint(x,y,.219),to=panelPoint(x+sin(p.yaw)*.032,y-cos(p.yaw)*.032,.22);
+    const signal=state?.waiting?'#ff7049':active(data)?'#ffd463':'#9ef5e4';
+    m.stem(marker,to,.009,.002,'#fff5c2',M.glow,6);
+    m.ball(...marker,.0145+.002*sin(4*t),.035,signal,M.glow,4,9);
+    m.pk(0);
+  }
+  function draw(m,o,dusk){boat(m,o,dusk);bells(m,dusk);instruments(m,o.t||0);}
   PP.HARBOR3D={advance,draw,cruise,clearance,pose,hit,reset,detail,phase,waiting:()=>!!state?.waiting};
 })();

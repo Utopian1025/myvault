@@ -1022,18 +1022,7 @@
       m.pk(0);
       A.draw(m,'metroFerry',41.15,21.8,0);
       m.pk(7420);
-      const f=at(41.15,19.47,0);
-      box(m,f,-1.16,-.294,5.26,1.142,.322,6.017,SLATE,M.metal);
-      box(m,f,-.82,.309,5.418,.781,.325,5.979,'#6ab1c7',M.glow);
-      for(const x of [-.64,-.32,.19,.36,.58])box(m,f,x-.06,.325,5.485,x+.061,.336,5.63+random(x,4)*.287,IVORY,M.flat);
-      const spokes=Array.from({length:17},(_,j)=>[cos(j*TAU/16)*.426,.504,5.73+sin(j*TAU/16)*1.044]);
-      strip(m,f,spokes,.038,DARK,M.metal);
-      for(const j of [0,5,10])tube(m,f,[0,.36,5.725],spokes[j],.047,.026,STEEL);
-      disc(m,f,0,.548,5.73,.091,.226,BRASS,M.metal);
-      for(const x of [-1.13,1.13]){
-        tube(m,f,[x,0,5.68],[x,.124,6.37],.027,.027,STEEL);
-        oval(m,f,x,.124,6.43,.068,.068,.17,x<0?'#cf573b':'#4cbf94',M.flat,7,3);
-      }
+      if(A.has('metroBridge'))A.draw(m,'metroBridge',41.15,19.47,5.272,2.83/(4*1.155));
     }
     m.pk(0);
   }
