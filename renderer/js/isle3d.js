@@ -1670,7 +1670,7 @@
     }
     if(lightSlots.length===2){
       const idx=lightSlots[0]===voxT?1:0;
-      const old=lightSlots.splice(idx,1)[0];gl.deleteTexture(old.tex);old.tex=null;
+      const old=lightSlots.splice(idx,1)[0];gl.deleteTexture(old.tex);old.tex=null;old.cpu=null;
     }
     state.tex=gl.createTexture();
     gl.activeTexture(gl.TEXTURE1);
@@ -1681,15 +1681,86 @@
     for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE);
     gl.bindTexture(gl.TEXTURE_3D,null);
     gl.activeTexture(gl.TEXTURE0);
+    if(V.m?.fitting)state.cpu=d;
     state.data=null;
     lightSlots.push(state);
     return true;
+  }
+  // 家具重新摆放只改变很少的受光格。原始格子两两合并，天空遮蔽从上往下扩散，
+  // 每层只跟随上一层有实际变化的矩形。量化结果不再变化时停止，保留天空与水底。
+  function reviseLight(V,d,nx,ny,nz,old,next){
+    const ax=V.nx,ay=V.ny,az=V.nz,g=V.g,layer=ax*ay,stride=nx*ny*2;
+    const table=[0,51,23];
+    let loX=nx,loY=ny,loZ=nz,hiX=-1,hiY=-1,hiZ=-1;
+    const extent=Array(nz);
+    function mark(i,j,z) {
+      if(i<loX)loX=i;if(i>hiX)hiX=i;
+      if(j<loY)loY=j;if(j>hiY)hiY=j;
+      if(z<loZ)loZ=z;if(z>hiZ)hiZ=z;
+      if(z===0)return;
+      let e=extent[z-1];
+      if(!e){extent[z-1]=[i,j,i,j];return;}
+      if(i<e[0])e[0]=i;if(j<e[1])e[1]=j;
+      if(i>e[2])e[2]=i;if(j>e[3])e[3]=j;
+    }
+    for(const a of [old,next])for(let t=0;t<a.length;t++){
+      const n=a[t]<0?~a[t]:a[t],i=(n%ax)>>1,j=((n/ax)%ay)>>1,z=(n/layer)>>1;
+      const p=z*stride+(j*nx+i)*2;
+      let occ=0;
+      for(let c=0;c<8;c++){
+        const x=i*2+(c&1),y=j*2+((c>>1)&1),k=z*2+(c>>2);
+        if(x<ax&&y<ay&&k<az)occ+=table[g[k*layer+y*ax+x]];
+      }
+      occ=Math.min(255,occ);
+      if(d[p]===occ)continue;
+      d[p]=occ;mark(i,j,z);
+    }
+    for(let k=hiZ-1;k>=0;k--){
+      const e=extent[k];
+      if(!e)continue;
+      const left=Math.max(0,e[0]-1),right=Math.min(nx-1,e[2]+1);
+      for(let j=Math.max(0,e[1]-1);j<=Math.min(ny-1,e[3]+1);j++){
+        for(let i=left;i<=right;i++){
+          const p=k*stride+(j*nx+i)*2,hi=p+stride,prev=d[hi+1];
+          const sides=(i>0?d[hi-1]:prev)+(i+1<nx?d[hi+3]:prev)
+                     +(j>0?d[hi-2*nx+1]:prev)+(j+1<ny?d[hi+2*nx+1]:prev);
+          const b=.64*prev+.082*sides;
+          const value=Math.min(255,Math.round(b+(255-b)*d[hi]/255));
+          if(d[p+1]===value)continue;
+          d[p+1]=value;mark(i,j,k);
+        }
+      }
+    }
+    if(hiX<0)return null;
+    return [loX,loY,loZ,hiX-loX+1,hiY-loY+1,hiZ-loZ+1];
+  }
+  function updateVox(V,old,next){
+    const state=lightingData.get(V);
+    if(!state)return;
+    if(!state.tex){state.data=null;return;}
+    if(!state.cpu)return;
+    const nx=Math.ceil(V.nx/2),ny=Math.ceil(V.ny/2),nz=Math.ceil(V.nz/2);
+    const box=reviseLight(V,state.cpu,nx,ny,nz,old,next);
+    if(!box)return;
+    const [x,y,z,w,h,d]=box;
+    gl.activeTexture(gl.TEXTURE1);
+    try{
+      gl.bindTexture(gl.TEXTURE_3D,state.tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH,nx);
+      gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT,ny);
+      gl.texSubImage3D(gl.TEXTURE_3D,0,x,y,z,w,h,d,gl.RG,gl.UNSIGNED_BYTE,state.cpu,((z*ny+y)*nx+x)*2);
+    }finally{
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);
+      gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT,0);
+      gl.activeTexture(gl.TEXTURE0);
+    }
   }
   function setVox(V,vx,vz) {
     if(!init()||!V)return;
     prepareVox(V,vx,vz,null);
     voxT=lightingData.get(V);
   }
-  PP.g3 = { staticIndex,stageUpload,releaseWindow:()=>{if(gl)PP.DOORWAY?.drop(gl);},actorBatch, cancelHover, readHover, prepareVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
+  PP.g3 = { staticIndex,stageUpload,releaseWindow:()=>{if(gl)PP.DOORWAY?.drop(gl);},actorBatch, cancelHover, readHover, prepareVox, updateVox, setVox, Mesh, MAT, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
   (PP.geometryModules ||= {}).isle3d = loadIsle3d;
 })();

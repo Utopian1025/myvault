@@ -435,7 +435,7 @@
     const id=destId(),k=[id,season(),snowy()?1:0,id?0:tripping()?1:0].join('|');
     if(extPos&&extKey===k)return;
     const key=sceneKey(id,true),keep=meshes.main?.key===key;
-    const m=keep?meshes.main.cpu:id?PP.DEST.build(id,{season:season(),snow:snowy()}):F.build(opts(null)),pos=[];
+    const m=keep?meshes.main.cpu:id?PP.DEST.build(id,{season:season(),snow:snowy()}):F.build(castleShell()),pos=[];
     // 每格保留最高和最低的点，旋转时只需投影外包络。
     if(!keep&&cut==null)stagedHome={key,mesh:m};
     const lo=new Float32Array(65536),hi=new Float32Array(65536);
@@ -468,7 +468,8 @@
     if(entry.gpu&&entry.gpu!==meshes.main?.gpu)g3.release(entry.gpu);
   }
   function portalBuild(entry,ms=null) {
-    if(!entry.cpu)entry.cpu=entry.id?PP.DEST.build(entry.id,{season:season(),snow:snowy()}):F.build(opts(null));
+    if(!entry.cpu)entry.cpu=entry.id?PP.DEST.build(entry.id,{season:season(),snow:snowy()}):F.build(castleShell());
+    if(!entry.id&&!entry.cpu.shell)furnish(entry.cpu);
     if(!entry.gpu) {
       if(entry.upload){
         const start=performance.now();
@@ -494,7 +495,7 @@
           setTimeout(()=>portalPump(entry),0);
         };
         const options=entry.id?{id:entry.id,season:season(),snow:snowy()}:
-          {id:null,house:opts(null),colors:{keepsakes:E().keepsakes}};
+          {id:null,house:castleShell(),colors:{keepsakes:E().keepsakes}};
         entry.stop=PP.GATE_BUILDER.start(options,
           {voxStart,fillVox,VX,VZ,MAT_SKIP},data=>{
             entry.stop=null;
@@ -545,16 +546,55 @@
     }
     return entry;
   }
+  // 只有能改变建筑形状和颜色的项目才使整座城堡失效。切到单间时保留一次完整视图，
+  // 看完再回来只替换这次动过的陈设。已打开的传送门和正面画面共用同一批陈设。
+  let parkedCastle=null, furnitureLayer=null;
+  function castleShell(){
+    const o=opts(null);
+    o.furn=[];delete o.skip;delete o.pinkBed;
+    return o;
+  }
+  function furnish(m,o=opts(null)) {
+    if(PP.CITY_ONLY||!F.furnitureMesh)return;
+    const key=JSON.stringify([o.furn,o.skip,o.pinkBed,E().keepsakes]);
+    if(furnitureLayer?.key!==key){
+      const mesh=F.furnitureMesh(o);
+      const gpu=mesh.p.length?g3.upload(mesh,furnitureLayer?.gpu||null):null;
+      if(!gpu&&furnitureLayer?.gpu)g3.release(furnitureLayer.gpu);
+      furnitureLayer={key,mesh,gpu};
+    }
+    m.fitting=furnitureLayer;
+    if(!m.shell)m.shell=JSON.stringify(castleShell());
+  }
   function scene() {
     ensureExt();
-    const key = sceneKey(); // 详细视图：边转边换（每 15° 重算一次哪几面墙朝着你）
-    const s = meshes.main;
-    if (s && s.key === key) return s;
+    const key=sceneKey();
+    let s=meshes.main;
+    if(s?.key===key)return s;
+    const id=destId(),slice=cutO(),full=!id&&!slice;
+    if(!id&&slice&&s?.cpu.shell) {
+      parkedCastle=s;
+      s=null;
+    }else if(parkedCastle){
+      if(full){
+        if(s?.gpu&&s!==parkedCastle)g3.release(s.gpu);
+        s=parkedCastle;
+        parkedCastle=null;
+      }else if(id){
+        g3.release(parkedCastle.gpu);
+        parkedCastle=null;
+      }
+    }
     const prepared=stagedHome;
     stagedHome=null;
-    const m = prepared?.key===key ? prepared.mesh : destId() ? PP.DEST.build(destId(), { season: season(), snow: snowy() }) : F.build(opts(cutO()));
-    const r = (meshes.main = { key, gpu: g3.upload(m, s && s.gpu), cpu: m }); // cpu：第一人称拿它当碰撞（看得见的才挡）
-    return r;
+    const shell=full?castleShell():null;
+    if(full&&s?.cpu.shell===JSON.stringify(shell)){
+      furnish(s.cpu);
+      return meshes.main={...s,key};
+    }
+    const m=prepared?.key===key ? prepared.mesh : id ? PP.DEST.build(id,{season:season(),snow:snowy()}) : F.build(shell||opts(slice));
+    if(full)furnish(m);
+    return meshes.main={key,gpu:g3.upload(m,s&&s.gpu),cpu:m};
   }
   // ---------- 屋里的灯 ----------
   /* 设置：S().lightMode = 'auto'（天一暗就开，默认）/ 'time'（S().lightFrom～S().lightTo 点）/ 'on' / 'off'。
@@ -682,7 +722,7 @@
     const key = [vo.w, vo.h, vo.ox.toFixed(2), vo.oy.toFixed(2), vo.k.toFixed(3), vo.yaw, vo.pitch.join(','), vo.mirror, s.key].join('|');
     if (key === edgeKey) return edgeCv;
     edgeKey = key;
-    const ic = g3.draw([s.gpu], Object.assign({}, vo, { mode: 2, shadow: false })); if (!ic) return null;
+    const ic = g3.draw(s.cpu.fitting?.gpu?[s.gpu,s.cpu.fitting.gpu]:[s.gpu], Object.assign({}, vo, { mode: 2, shadow: false })); if (!ic) return null;
     const w = ic.width, h = ic.height, tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h; const tx = tmp.getContext('2d'); tx.drawImage(ic, 0, 0);
     const f = tx.getImageData(0, 0, w, h).data, N = w * h, dep = new Float32Array(N), has = new Uint8Array(N);
     for (let i = 0; i < N; i++) if (f[i * 4 + 3] > 128) { has[i] = 1; dep[i] = f[i * 4] / 255 + f[i * 4 + 1] / 65025; }
@@ -1724,7 +1764,7 @@
   // 看得见的才挡人，看不见的不挡；会随风摆的（树叶、草丛、灌木）和水面能穿过去
   const VX = 0.25, VZ = 0.25, MAT_SKIP = new Set([g3.MAT.water, g3.MAT.pwater, g3.MAT.glow, g3.MAT.lake]); // 水面不算实心（湖里能游泳、潜水）
   let vox = null, voxB = null;
-  // 第一次当场生成（约一秒）；之后浮岛有变化（菜长了、挪了家具……）就在后台一点点生成新的，生成好之前继续用旧的
+  // 建筑和季节变化分片生成，室内摆设单独覆盖并在首次移动检查前生效
   // 同一帧的头顶、脚底和镜头沿线使用同一组碰撞数据。不为每个采样点重新序列化家具。
   // 跨门替换 meshes.main，物件变化增加 dirtyK，导航切片完成或异常都要释放临时引用。
   let frameMesh=null,frameRevision=-1,inViewFrame=false,routeVox=null;
@@ -1735,6 +1775,7 @@
     if(inViewFrame){frameMesh=sc;frameRevision=dirtyK;}
     if(!m)return vox;
     if(vox?.m===m){
+      stampFurniture(vox);
       // 预热时切入漫游，或撤销编辑使场景回到已完成的网格，不再等旧任务。
       voxB=null;
       return vox;
@@ -1755,7 +1796,7 @@
     if (!vox) { if (!voxB||voxB.m!==m) voxB = voxStart(m); voxStep(voxB, 6); if (voxB.res) { vox = voxB.res; voxB = null; } return true; }
     return !navReady();
   }
-  /* 每 20 毫秒算 6 毫秒，算好就停；浮岛变了（菜长了、挪了家具）下次进来再接着算 */
+  /* 每 20 毫秒算 6 毫秒，算好就停；季节变化后继续分片重建 */
   function warmLoop() { let more = false; try { more = G.isle && !fp && cut==null && !fedit && warm(); } catch (e) { more = false; } if (more) setTimeout(warmLoop, 20); else warm.on = false; }
   function voxStart(m, destination = destId()) {
     const P = m.p; let u0 = 1e9, v0 = 1e9, z0 = 1e9, u1 = -1e9, v1 = -1e9, z1 = -1e9;
@@ -1769,7 +1810,11 @@
   function fillVox(B, budget) {
     const { m, V } = B, P = m.p, W = m.w, MT = m.m, { g, u0, v0, z0, nx, ny, nz } = V, t0 = performance.now(), sp = VX * 0.6;
     let val = 1; // 1 = 实心（挡人也挡镜头）；2 = 软的（树叶、草丛：人能穿过，镜头不往里钻）
-    const put = (u, v, z) => { const i = Math.floor((u - u0) / VX), j = Math.floor((v - v0) / VX), k = Math.floor((z - z0) / VZ); if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz) { const n = (k * ny + j) * nx + i; if (g[n] !== 1) g[n] = val; } };
+    const undo=B.undo;
+    const put = (u, v, z) => { const i = Math.floor((u - u0) / VX), j = Math.floor((v - v0) / VX), k = Math.floor((z - z0) / VZ); if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz) { const n = (k * ny + j) * nx + i; if (g[n] !== 1 && g[n] !== val) {
+        if(undo)undo.push(g[n]===2?~n:n);
+        g[n]=val;
+      } } };
     for (let t = B.t; t < P.length; t += 9) {
       if (budget != null && ((t / 9) & 255) === 0 && performance.now() - t0 > budget) { B.t = t; return; }
       const vi = t / 3; if (MT && MAT_SKIP.has(MT[vi] % 32)) continue; val = W && (W[vi] > 0 || W[vi + 1] > 0 || W[vi + 2] > 0) ? 2 : 1;
@@ -1780,11 +1825,31 @@
     }
     B.t=P.length;
   }
+  // 只记录覆盖掉的格子。负数表示原来是枝叶，墙面、地板和下方所有水域均保留。
+  // 逆序回放能正确撤销多件物品和桌底封口反复覆盖同一个格子的情况。
+  function stampFurniture(V){
+    const layer=V.m.fitting;
+    if(!layer||V.fitting===layer)return;
+    const old=V.undo,g=V.g,undo=[];
+    if(old)for(let i=old.length-1;i>=0;i--){
+      const v=old[i];if(v<0)g[~v]=2;else g[v]=0;
+    }
+    fillVox({m:layer.mesh,t:0,V,undo},null);
+    stampUnder(V,undo);
+    V.undo=Int32Array.from(undo);V.fitting=layer;
+    if(old){
+      if(navC?.V===V)navC=null;
+      if(navB?.V===V)navB=null;
+      g3.updateVox?.(V,old,V.undo);
+    }
+  }
   function voxStep(B,budget){
     const t0=performance.now(),V=B.V;
     if(B.t<B.m.p.length)fillVox(B,budget);
     if(B.t<B.m.p.length)return;
-    if(!B.stamped){stampUnder(V);B.stamped=true;}
+    if(V.m.fitting)stampFurniture(V);
+    else if(!B.stamped)stampUnder(V);
+    B.stamped=true;
     if(g3.prepareVox && !g3.prepareVox(V,VX,VZ,budget==null?null:Math.max(.1,budget-performance.now()+t0)))return;
     B.res = V;
     if(!V.dest&&PP.GATE_BUILDER?.primePond){
@@ -1794,7 +1859,7 @@
   /* 桌子、工作台、柜子这些东西底下是空的：身子矮（3.6）能钻进去，可眼睛在 7.2，一钻镜头就穿进桌面。
      把它们占的地方从离地 1 格往上、到碰到它自己为止填实，第一人称就钻不进去了（跟伙伴们找路时的规矩一样） */
   const UNDER_F = new Set(['desk', 'table', 'longtable', 'coffeetable', 'sidetable', 'teacart', 'vise', 'washstand', 'bench', 'piano']); // 底下是空的、人能钻进去的那些
-  function stampUnder(V) {
+  function stampUnder(V,undo) {
     if (V.dest) return; // 按体素所属场景判断：后台准备门另一头时，玩家还在原场景。
     const { g, u0, v0, z0, nx, ny, nz } = V, list = [];
     try { for (const f of F.FIX) if (f.id === 143 || f.id === 147) for (const b of f.ob) /* 固定摆设里只有餐桌、工作台底下是空的 */ list.push(Object.assign([f.lv, ...b], { src: 'FIX' + f.id })); for (const it of FURN.layout(E())) { if (!UNDER_F.has(it.f)) continue; list.push(...F.rectObs(F.frameOf(it.room || 'living'), F.roomLv(it.room || 'living'), FURN.rect(it, 0)).map((q) => Object.assign(q, { src: it.f }))); } } catch (e) { return; }
@@ -1802,7 +1867,7 @@
       const ta = Math.floor((Z[lv] + 3.5 - z0) / VZ), tb = Math.floor((Z[lv] + 6 - z0) / VZ); let over = false; for (let k = Math.max(0, ta); k <= tb && k < nz; k++) if (g[(k * ny + j) * nx + i] === 1) { over = true; break; }
       if (!over) return; // 头顶 3.5～6 高处没有桌面一类的东西（细的灯杆、地球仪旁边的空当）：不填，照样能走
       if (window.__stampDbg) window.__stampDbg.push([lv, +u.toFixed(2), +v.toFixed(2), col.src]);
-      for (let k = Math.max(0, ka); k <= kb && k < nz; k++) { const n = (k * ny + j) * nx + i; if (g[n] === 1) break; g[n] = 1; } };
+      for (let k = Math.max(0, ka); k <= kb && k < nz; k++) { const n = (k * ny + j) * nx + i; if (g[n] === 1) break; if(undo)undo.push(g[n]===2?~n:n); g[n] = 1; } };
     for (const o of list) { const lv = o[0]; if (Z[lv] == null) continue; col.src = o.src;
       if (o[1] === 'c') { const [, , cu, cv, r0] = o, r = r0 - 0.3; if (r <= 0) continue; for (let u = cu - r; u <= cu + r; u += VX) for (let v = cv - r; v <= cv + r; v += VX) if (Math.hypot(u - cu, v - cv) <= r) col(u, v, lv); }
       else { const [, a0, b0, c0, d0] = o, a = a0 + 0.3, b = b0 + 0.3, c = c0 - 0.3, d = d0 - 0.3; for (let u = a + VX / 2; u < c; u += VX) for (let v = b + VX / 2; v < d; v += VX) col(u, v, lv); } } // 外框往里收一点：外框通常比看得见的东西大一圈
@@ -2908,6 +2973,8 @@
     const scenes=[base,dynamic], plants=produceScene(destId());
     if(plants)scenes.push(plants);
     if (destId() || PP.CITY_ONLY) return scenes;
+    const fit=meshes.main?.cpu.fitting?.gpu;
+    if(fit)scenes.push(fit);
     const slice=cutO(), room=slice && focus, state=E().fixtures || {};
     const key=JSON.stringify([slice?.lv,slice?.vu,slice?.vv,room,state]);
     if (fixtureKey!==key) {
@@ -4063,6 +4130,7 @@
     return {from,to,pk:src?PP.DEST.PK.gate:F.PK.gate,key:entry.gpu.serial,
       frame:(cam,t,depth)=>{
         const opts=Object.assign(lightOpts(target),worldWater(target),{portLight:entry.vox}),meshes=[entry.gpu];
+        if(entry.cpu?.fitting?.gpu)meshes.push(entry.cpu.fitting.gpu);
         // 门外居民和门内机械都使用独立流缓冲，镜面场景省略门扇，沿用主画面的铰链。
         if(windowOwner!==entry.gpu.serial||t-windowStamp>(depth<-8?110:35)){
           windowBatch=windowBatch||g3.actorBatch?.();
@@ -4186,6 +4254,7 @@
     PP.coffeeSound?.stop();
     if(fp && !from)fpRemember();
     if(fp){withdrawRod();fp.tracks=null;fp.catchShow=null;fp.work=null;fp.glide=false;fp.pose=null;fp.crouch=false;fp.crouchT=false;bigMap=null;}
+    if(parkedCastle){g3.release(parkedCastle.gpu);parkedCastle=null;}
     const oldScene = meshes.main, oldVox = oldScene && vox && vox.m===oldScene.cpu ? vox : null;
     const previous = oldScene ? {id:from, key:oldScene.key, cpu:oldScene.cpu, gpu:oldScene.gpu, vox:oldVox, ready:!!oldVox, nav:navC} : null;
     const editing=editHome&&!fp&&!id&&!crossing;
@@ -5943,7 +6012,7 @@
     slice: (u0, v0, u1, v1, z) => { const V = voxels(), o = []; for (let v = v0; v < v1; v += VX) { let r = ''; for (let u = u0; u < u1; u += VX) r += vAt(V, u + 0.01, v + 0.01, z) ? '#' : '.'; o.push(r); } return o; },
     why: (u, v, z) => { const V = voxels(), o = []; for (const [du, dv] of BODYC) for (let zz = z + STEP; zz <= z + BODYH; zz += VZ) if (vAt(V, u + du, v + dv, zz)) { o.push([+du.toFixed(2), +dv.toFixed(2), +zz.toFixed(2)]); break; } return o; },
     tris: (u, v, z, r = 0.3) => { const m = scene().cpu, P = m.p, out = {}; for (let t = 0; t < P.length; t += 9) { let hit = false; const cu = (P[t] + P[t + 3] + P[t + 6]) / 3, cv = (P[t + 1] + P[t + 4] + P[t + 7]) / 3, cz = (P[t + 2] + P[t + 5] + P[t + 8]) / 3; if (Math.abs(cu - u) < r + 1 && Math.abs(cv - v) < r + 1 && Math.abs(cz - z) < 1.5) hit = true; if (!hit) continue; const vi = t / 3, k = m.c.slice(vi * 3, vi * 3 + 3).map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('') + ' 材质' + m.m[vi] + ' 摆' + (m.w ? m.w[vi] : 0); out[k] = (out[k] || 0) + 1; } return out; },
-    who: (u0, v0, u1, v1, z0, z1) => { const cpu = scene().cpu, proto = Object.getPrototypeOf(cpu), orig = proto.tri, hits = new Map(); proto.tri = function (a, b, c, ...r) { for (let fa = 0; fa <= 1.001; fa += 0.1) for (let fb = 0; fb <= 1.001 - fa; fb += 0.1) { const x = a[0] + (b[0] - a[0]) * fa + (c[0] - a[0]) * fb + this.ox, y = a[1] + (b[1] - a[1]) * fa + (c[1] - a[1]) * fb + this.oy, z = a[2] + (b[2] - a[2]) * fa + (c[2] - a[2]) * fb + this.oz; if (x > u0 && x < u1 && y > v0 && y < v1 && z > z0 && z < z1) { const st = new Error().stack.split('\n').slice(2, 9).map((l) => l.trim().replace(/^at /, '').replace(/\(?file:.*\/js\//, '(').replace(/\)$/, '')).join(' < '); hits.set(st, (hits.get(st) || 0) + 1); fa = 9; break; } } return orig.call(this, a, b, c, ...r); }; try { F.build(opts(null)); } finally { proto.tri = orig; } return [...hits.entries()].map(([k, n]) => n + '× ' + k); },
+    who: (u0, v0, u1, v1, z0, z1) => { const cpu = scene().cpu, proto = Object.getPrototypeOf(cpu), orig = proto.tri, hits = new Map(); proto.tri = function (a, b, c, ...r) { for (let fa = 0; fa <= 1.001; fa += 0.1) for (let fb = 0; fb <= 1.001 - fa; fb += 0.1) { const x = a[0] + (b[0] - a[0]) * fa + (c[0] - a[0]) * fb + this.ox, y = a[1] + (b[1] - a[1]) * fa + (c[1] - a[1]) * fb + this.oy, z = a[2] + (b[2] - a[2]) * fa + (c[2] - a[2]) * fb + this.oz; if (x > u0 && x < u1 && y > v0 && y < v1 && z > z0 && z < z1) { const st = new Error().stack.split('\n').slice(2, 9).map((l) => l.trim().replace(/^at /, '').replace(/\(?file:.*\/js\//, '(').replace(/\)$/, '')).join(' < '); hits.set(st, (hits.get(st) || 0) + 1); fa = 9; break; } } return orig.call(this, a, b, c, ...r); }; try { F.build(castleShell()); } finally { proto.tri = orig; } return [...hits.entries()].map(([k, n]) => n + '× ' + k); },
     triIn: (u0, v0, u1, v1, z0, z1) => { const m = scene().cpu, P = m.p, out = {}; for (let t = 0; t < P.length; t += 9) { let hit = false; for (let fa = 0; fa <= 1.001 && !hit; fa += 0.1) for (let fb = 0; fb <= 1.001 - fa; fb += 0.1) { const x = P[t] + (P[t + 3] - P[t]) * fa + (P[t + 6] - P[t]) * fb, y = P[t + 1] + (P[t + 4] - P[t + 1]) * fa + (P[t + 7] - P[t + 1]) * fb, z = P[t + 2] + (P[t + 5] - P[t + 2]) * fa + (P[t + 8] - P[t + 2]) * fb; if (x > u0 && x < u1 && y > v0 && y < v1 && z > z0 && z < z1) { hit = true; break; } } if (!hit) continue; const vi = t / 3, k = m.c.slice(vi * 3, vi * 3 + 3).map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('') + ' 材质' + (m.m[vi] % 32) + ' 点选' + Math.floor(m.m[vi] / 32) + ' 摆' + m.w[vi] + ' 三角[' + [0, 1, 2].map((q) => P.slice(t + q * 3, t + q * 3 + 3).map((x) => x.toFixed(1)).join(',')).join(' ') + ']'; out[k] = (out[k] || 0) + 1; } return out; },
     rebuild: () => { vox = null; voxB = null; navC = null; navB = null; const t0 = performance.now(); voxels(); const t1 = performance.now(); return [Math.round(t1 - t0)]; },
     col: (u, v, z0, z1) => { const V = voxels(), o = []; for (let z = z0; z <= z1; z += VZ) if (vAt(V, u, v, z + 0.01)) o.push(+z.toFixed(2)); return o; },
