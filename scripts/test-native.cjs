@@ -38,8 +38,11 @@ const track=(phase,n)=>{if(trace)console.error(phase,Date.now()-n);};
  track('settled',t0);
  const prev=await page.evaluate(()=>PP.G.save.flags.nativeQA||null);
  if(pass)assert.equal(prev,'persisted');
+ // 默认显卡测试第二次直接从浮岛存档启动，避免仅验证桌面档切换。
+ const resumed=await page.evaluate(()=>!!(PP.G.save.settings.isle&&PP.G.isle));
+ if(live&&pass)assert(resumed,'原生浮岛档重开没有回到岛上');
  const enter=await page.evaluate(()=>{
-   const now=performance.now();PP.setView('isle');const view=performance.now();
+   const now=performance.now();if(!PP.G.isle)PP.setView('isle');const view=performance.now();
    PP.isle.fpStart();return [view-now,performance.now()-view,PP.g3.worldStage()];
  });
  if(trace)console.error('setView, fpStart, stage',enter);
@@ -64,17 +67,20 @@ const track=(phase,n)=>{if(trace)console.error(phase,Date.now()-n);};
    frames.push(await frame());assert(!frames.some(f=>f.errors||!f.q));
    track('rendered',t0);
  }
- const state=await page.evaluate(async()=>{
-   const e=PP.econ.E();PP.G.save.flags.nativeQA='persisted';PP.G.save.settings.isle=false;PP.save.write();
+ const state=await page.evaluate(async stay=>{
+   const e=PP.econ.E();PP.G.save.flags.nativeQA='persisted';
+   if(!stay)PP.G.save.settings.isle=false;
+   PP.save.write();
    const disk=JSON.parse(await petAPI.load());
    return{version:await petAPI.appVersion(),layoutV:e.layoutV,owned:e.owned,layout:e.layout,
-     marker:disk.flags.nativeQA,pets:disk.pets.map(p=>p.id),diskOwned:disk.econ.owned};
- });
+     onIsland:!!disk.settings.isle,marker:disk.flags.nativeQA,pets:disk.pets.map(p=>p.id),diskOwned:disk.econ.owned};
+ },live);
+ assert.equal(state.onIsland,live);
  track('read',t0);
  assert.equal(state.version,require('../package.json').version);
  assert.equal(state.marker,'persisted');assert(state.pets.includes('qa-cat'));assert.equal(state.layoutV,10);assert.deepEqual(state.owned,state.diskOwned);
  if(baseline){assert.deepEqual(state.owned,baseline.owned);assert.deepEqual(state.layout,baseline.layout);}else baseline=state;
- assert.deepEqual(errors,[]);report.push({pass,runtime,driver,live,frames,elapsed:Date.now()-t0,version:state.version,layoutV:state.layoutV,furniture:state.layout.length,errors});
+ assert.deepEqual(errors,[]);report.push({pass,runtime,driver,live,resumed,frames,elapsed:Date.now()-t0,version:state.version,layoutV:state.layoutV,furniture:state.layout.length,errors});
  }finally{await app.close();}
  }
  const log=path.join(out,'PixelNest/desktopia.log');

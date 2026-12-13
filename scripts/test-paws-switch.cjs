@@ -210,7 +210,8 @@ async function checkGame(page){
   fresh.on('pageerror',error=>errors.push(error.message));
   try{
     await setup(fresh);await fresh.goto(page.url());
-    await fresh.waitForFunction(()=>window.PP?.started);
+    // setup 冻结了动画帧，重开时存档解码若还没结束，需要用独立时钟继续等。
+    await fresh.waitForFunction(()=>window.PP?.started,null,{polling:40});
     const state=await fresh.evaluate(()=>{
       const I=PP.isle,S=PP.G.save.settings;
       if(!PP.g3.init())throw Error('重启后 WebGL 初始化失败');

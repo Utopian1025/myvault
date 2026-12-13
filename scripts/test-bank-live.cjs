@@ -22,6 +22,7 @@ function observe({id,start}){
   const p=()=>[f.q.u,f.q.v,f.q.z];
   const dist=(a,b)=>Math.hypot(...a.map((n,i)=>n-b[i]));
   const rows=[],events=[],t0=performance.now();
+  let previousLinks=null;
   let pending,phase='start',problem,last=f.last,land=null,walked=false;
   function status(){
     const q=f.q,local=D.portalLocal(q,door),yaw=Math.atan2(door.v-q.v,door.u-q.u)-f.yaw;
@@ -58,7 +59,8 @@ function observe({id,start}){
     if(kind==='route')return r.path>0;
     if(kind==='moving')return r.pilot&&b?.path&&b.here&&dist(b.here,b.path[0])>.016;
     if(kind==='paused')return rows.length>=n+4;
-    if(kind==='map')return m?.r&&m.stops&&m.links&&(n==null||m.page===n);
+    // 点击时页码立即改变，链接和它们的可点矩形要等实际绘制后才属于新页。
+    if(kind==='map')return m?.r&&m.stops&&m.links?.length&&(n==null||m.page===n&&m.links!==previousLinks);
     if(kind==='selected')return !m&&(r.goal||r.gate||walked);
     if(kind==='land')return !!land;
     if(kind==='end')return walked&&!r.auto&&r.resting&&r.gateDistance<.005&&r.yawError<.001;
@@ -74,6 +76,7 @@ function observe({id,start}){
   function gateLink(){
     const m=D.mapState(),b=m.links.find(l=>l.p.kind==='gate');
     if(b)return {x:b.x+b.w/2,y:b.y+b.h/2,gate:true,name:b.p.t};
+    previousLinks=m.links;
     const c=m.controls.find(v=>v[4]==='next');
     if(c&&m.page+1<m.pages)return {x:c[0]+c[2]/2,y:c[1]+c[3]/2,next:m.page+1};
     throw Error('实际地图目录中未找到回程传送门');
@@ -99,7 +102,7 @@ async function test(page){
     const renderer=gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL||gl.RENDERER);
     if(hardware&&/swiftshader|warp|basic render|software|llvmpipe/i.test(renderer))throw Error(renderer);
     Object.assign(P.G.save.settings,{seasonFix:season,weather:'clear',fpFull:true,fpSpeed:1,fpDist:0,
-      fpMouse:false,fpMap:true,fpHands:true,fpKeysHide:true,fpQ:'fine',fpAdaptive:false,islePix:false});
+      fpMouse:false,fpMap:true,fpHands:true,fpKeysHide:false,fpQ:'fine',fpAdaptive:false,islePix:false});
     P.setView('isle');I.sync();I.fpStart();
     return renderer;
   },{season,hardware});

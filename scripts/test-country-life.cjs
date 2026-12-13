@@ -15,7 +15,10 @@ runPlaytest(async page=>{
     PP.CIV.st().soil[2]=.63;PP.CIV.st().last[2]='pumpkin';
     delete E.country;
     PP.save.write();
-    return localStorage.getItem('pixelpets.save.v1');
+    // 旧档只有当天的领取记录，不能夹带测试机当日的新世界时钟。后者会把 7 月的读档当成回拨。
+    const raw=JSON.parse(localStorage.getItem('pixelpets.save.v1'));
+    raw.savedAt=+t;delete raw.econ.eco;delete raw.econ.metro;
+    return JSON.stringify(raw);
   });
   const reopen=async({raw,now})=>{
     const p=await page.context().browser().newPage({viewport});
@@ -30,8 +33,11 @@ runPlaytest(async page=>{
       window.requestAnimationFrame=()=>0;
       localStorage.setItem('pixelpets.save.v1',raw);
     },{raw,now});
-    await p.goto(page.url());
-    await p.waitForFunction(()=>window.PP?.started,null,{polling:50});
+    // 重开时先等脚本可用，记录游戏自身就绪时间，另行检查模型和拾取。
+    const start=Date.now();
+    await p.goto(page.url(),{waitUntil:'domcontentloaded',timeout:90000});
+    await p.waitForFunction(()=>window.PP?.started,null,{polling:50,timeout:90000});
+    console.log('PLAYTEST',now?'回访':'旧档',Date.now()-start,'ms');
     await p.evaluate(()=>{
       const env=PP.env.get();PP.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
       PP.season=()=>'summer';
@@ -215,6 +221,13 @@ runPlaytest(async page=>{
       for(const s of [...C.sites('pasture'),...C.sites('orchard').filter(s=>s.kind==='hive')]){
         if(C.action(s).verb!=='wait')throw Error('重启后可重复领取 '+s.nm);
       }
+      const savedNow=Date.now();
+      try{
+        window.testDate=savedNow-86400e3;PP.worldTime.flush();
+        for(const site of [C.byPk('orchard',7123),C.byPk('orchard',7124),C.byPk('pasture',7130)]){
+          if(C.action(site).verb!=='wait')throw Error('回拨后可重复领取 '+site.nm);
+        }
+      }finally{window.testDate=savedNow;}
       return {farm:E.farm,country:E.country,places:PP.journal.places().sort(),journal:PP.journal.read(),hat:E.owned.beanie,
         recipes:[E.bag.d_fruitcup,E.bag.d_milkbread],bag:E.bag,soil:PP.CIV.st().soil[2]};
     });
