@@ -27,7 +27,7 @@ async function runAquaRegression(page) {
           if (z<-18&&PP.CITY.hitsTreasure(u,v,z,null,0,0,0,null)) throw new Error(p.id+' 穿过器物 '+JSON.stringify([u,v,z]));
           if (collision.solid(u, v, z)) throw new Error(p.id + ' 穿过静态模型，t=' + t);
           const trunk = 8 + Math.min(4, Math.max(0, (-2-z)*.16));
-          if (Math.hypot(u-PP.CITY.CEN[0], v-PP.CITY.CEN[1]) < trunk) throw new Error(p.id + ' 出生在树干内部');
+          if (Math.hypot(u-PP.CITY.CEN[0], v-PP.CITY.CEN[1]) < trunk) throw new Error(p.id + ' 出生在树干内部 '+JSON.stringify({u,v,z,t,trunk,p}));
           if (z < PP.CITY.FLOOR) throw new Error(p.id + ' 出生在水底以下');
         }
       }
@@ -45,7 +45,14 @@ async function runAquaRegression(page) {
         throw Error('池畔季节不符 '+JSON.stringify({season,frog,tadpole}));
       shores.push([season,frog,tadpole]);
     }
-    return {poses, vertices, species:[...species].sort(), shores,frames};
+    // 鱼群来自缓存时也要能画咬钩。检查鱼在水中出现，抛到空中或实体内不会穿模。
+    const opts={t:11,eye:[25,4,-4],season:'spring',under:true,schoolGPU:true};
+    const baseline=PP.FORT.dyn(opts).p.length;
+    const bite={id:'minnow',len:.3,u:25,v:4,z:-4,yaw:0,wag:.15};
+    const count=b=>PP.FORT.dyn({...opts,bite:b}).p.length-baseline;
+    const bites=[count(bite),count({...bite,z:4}),count({...bite,u:PP.CITY.CEN[0],v:PP.CITY.CEN[1],z:-12})];
+    if(!(bites[0]>0&&bites[1]===0&&bites[2]===0))throw Error('咬钩模型可见性 '+JSON.stringify(bites));
+    return {poses, vertices, species:[...species].sort(), shores,bites,frames};
   });
 }
 module.exports = {runAquaRegression};

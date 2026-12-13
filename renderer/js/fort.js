@@ -5271,6 +5271,9 @@
     }}
     const box=(u,v,z,r,down,up,orbit=0,vertical=0,surface=false)=>{
       const rx=r+orbit,ry=r+orbit*.72,zlo=z-down-vertical,zhi=z+up+vertical;
+      // 树根往下逐渐变宽。只采半格中心会漏掉掠过圆弧边缘的小螺和蟹脚。
+      const dx=Math.max(0,Math.abs(u-CITY.CEN[0])-rx),dy=Math.max(0,Math.abs(v-CITY.CEN[1])-ry);
+      if(Math.hypot(dx,dy)<8+Math.min(4,Math.max(0,(-2-zlo)*.16)))return false;
       // 把未拾取的器物计进整条游动轨迹，拾走后不强制重置居民的位置。
       if(zlo<-18&&CITY.hitsTreasure(u,v,z,null,rx,zlo-z,zhi-z,null))return false;
       if(!CITY.inBasin(u-rx,v-ry,.5)||!CITY.inBasin(u+rx,v+ry,.5)||!CITY.inBasin(u-rx,v+ry,.5)||!CITY.inBasin(u+rx,v-ry,.5))return false;
@@ -5409,7 +5412,12 @@
         aquaFrame.push(animal);
       }
     }
-    if(o.bite){const b=o.bite,shape=aquaBounds(b.id,b.len,b.wag||.2,Math.abs(b.pitch||0));if(space.box(b.u,b.v,b.z,shape.r,shape.down,shape.up))A.put(m,b.id,b.u,b.v,b.z,b.yaw,b.len,A.bitePose?A.bitePose(b,t):{lod:1,wag:b.wag||.2,phase:t*10,pitch:b.pitch||0});}
+    if(o.bite){
+      // 栖地可能由工作线程预先解出，咬钩时仍要用当前水域的碰撞体检验鱼身。
+      const b=o.bite,shape=aquaBounds(b.id,b.len,b.wag||.2,Math.abs(b.pitch||0));
+      if(aquaSpace(collision).box(b.u,b.v,b.z,shape.r,shape.down,shape.up))
+        A.put(m,b.id,b.u,b.v,b.z,b.yaw,b.len,A.bitePose?A.bitePose(b,t):{lod:1,wag:b.wag||.2,phase:t*10,pitch:b.pitch||0});
+    }
   }
   function dyn(o) {
     const m = new Mesh(), t = o.t, cut = o.cut, focus=cut?.focus;

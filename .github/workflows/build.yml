@@ -52,7 +52,7 @@ jobs:
   publish:
     needs: [build, mac]
     # 构建与几何检查全部成功后才发布。
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.mac.result == 'success' && (inputs.release || startsWith(github.ref, 'refs/tags/v')) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.mac.result == 'success' && ((inputs.release && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -91,7 +91,8 @@ jobs:
             gh release upload "v$V" $ASSETS --clobber
             gh release edit "v$V" --notes-file notes.md
           else
-            gh release create "v$V" $ASSETS --title "Desktopia v$V" --notes-file notes.md --latest
+            # 共享仓库还有其他产品。正式版使用独立标签与 version.json，保留全仓原有的 latest 指向。
+            gh release create "v$V" $ASSETS --target "$GITHUB_SHA" --title "Desktopia v$V" --notes-file notes.md --latest=false
           fi
       - name: 国内线路：每一块放进单独的 dist-N 分支（jsDelivr 加速）
         run: |

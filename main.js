@@ -30,6 +30,11 @@ function plog(...a) {
 process.on('uncaughtException', (e) => { try { console.error('uncaught', e); plog('[main] uncaught', e); } catch {} });
 process.on('unhandledRejection', (e) => { try { console.error('unhandled', e); plog('[main] unhandled', e); } catch {} });
 
+// 显式使用 SwiftShader 时，2D 画布和 3D 资源上传共用软件图形队列。
+// Windows 上首屏画布会堵住 WebGL 约 19 秒，导致心跳超时。保留 WebGL，2D 单独交给 CPU。
+if (process.platform === 'win32' && app.commandLine.getSwitchValue('use-angle') === 'swiftshader') {
+  app.commandLine.appendSwitch('disable-accelerated-2d-canvas');
+}
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-transparent-visuals');
   app.disableHardwareAcceleration();
