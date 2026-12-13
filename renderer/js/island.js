@@ -659,7 +659,7 @@
     return [c[0], c[1], Math.cos(a), Math.sin(a), (x1 - x0) / 2 + 0.9, (y1 - y0) / 2 + 0.9, top, 0, lo];
   }
   let voxSent = null;
-  function worldWater(id){ return { snow: id ? !!PP.DEST.B[id].snowy : snowy(), lake: id ? PP.DEST.waterBounds(id) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !id && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !id && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }; }
+  function worldWater(id){ return { coast:id==='sea'?1:id==='beach'?2:0, snow: id ? !!PP.DEST.B[id].snowy : snowy(), lake: id ? PP.DEST.waterBounds(id) : F.LAKE ? [F.LAKE.u, F.LAKE.v, Math.max(F.LAKE.rx, F.LAKE.ry) * (PP.CITY && PP.CITY.POND ? 0.99 : 1.12), F.LAKE.z] : null, /* 0.36：水下的光只在水洞里，岛外面的岩壁不算 */ pond: !id && PP.CITY && PP.CITY.POND ? [PP.CITY.POND.u0, PP.CITY.POND.v0, PP.CITY.POND.u1, PP.CITY.POND.v1] : null, day: phase() === 'night' ? 0 : phase() === 'day' ? 1 : 0.5, stone: !id && PP.CITY ? [PP.CITY.CEN[0] + Math.cos(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.CEN[1] + Math.sin(PP.CITY.CRACK.t) * PP.CITY.CRACK.r, PP.CITY.STONE.z] : null }; }
   function viewOpts() { if (vox && vox !== voxSent && g3.setVox) { voxSent = vox; try { g3.setVox(vox, VX, VZ); } catch (e) { console.warn(e); } }
     const k = cam(), q = pixK(), W = Math.ceil(L.w / q), Wv = Math.ceil(L.vw / q), dx = L.vx0 - L.x0, dy = L.vy0 - L.y0, kk = L.u / q;
     const ox = mir() ? org()[0] - (W - Wv) / kk + dx / L.u : org()[0] - dx / L.u;
@@ -1788,6 +1788,9 @@
     if(!B.stamped){stampUnder(V);B.stamped=true;}
     if(g3.prepareVox && !g3.prepareVox(V,VX,VZ,budget==null?null:Math.max(.1,budget-performance.now()+t0)))return;
     B.res = V;
+    if(!V.dest&&PP.GATE_BUILDER?.primePond){
+      PP.GATE_BUILDER.primePond(V,{season:season(),snow:snowy()},{voxStart,fillVox,VX,VZ,MAT_SKIP});
+    }
   }
   /* 桌子、工作台、柜子这些东西底下是空的：身子矮（3.6）能钻进去，可眼睛在 7.2，一钻镜头就穿进桌面。
      把它们占的地方从离地 1 格往上、到碰到它自己为止填实，第一人称就钻不进去了（跟伙伴们找路时的规矩一样） */

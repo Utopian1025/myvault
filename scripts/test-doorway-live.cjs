@@ -63,6 +63,7 @@ async function test(page){
       }
       return cv;
     };
+    function pondState(){const {poses,...stats}=P.FORT.aquaState();return {...stats,seen:poses.length};}
     function newCapture(from){
       capture={from,frames:[],arrived:false,index:-1};
       if(kind!=='timing')store=new Map();
@@ -104,7 +105,7 @@ async function test(page){
         if(!latest.beyond)throw Error('门未打开 '+JSON.stringify([D.hot()?.k,from,latest.fp,signed(),D.portalStatus()]));
         const stats=W.stats(),view={...latest.fp},hot=D.hot()?.k;
         if(!stats.draws)throw Error('门内没有绘制对岸');
-        const state={from,view,stats,hot,ready:D.portalStatus(),q:{...f.q}};
+        const state={from,view,stats,hot,aquatic:pondState(),ready:D.portalStatus(),q:{...f.q}};
         if(kind!=='timing'){store=new Map();shot('open',G.canvas());
           await this.saveShot('open',store.get('open'));store=null;}
         newCapture(from);return state;
@@ -134,7 +135,7 @@ async function test(page){
             z:b.eye[2]-f.eye[2],xy:Math.hypot(b.eye[0]-f.eye[0],b.eye[1]-f.eye[1]),ms:b.time-a.time};
         }
         return {summary:{n:rows.length,j,change,max:Math.max(...dt),p95:percentile(dt,.95),maxDraw:Math.max(...rows.map(r=>r.submit)),fade:rows.filter(r=>r.fade).length,blocked:rows.filter(r=>r.blocked).length,
-          shots:images,state:W.stats(),end:signed()},frames:rows};
+          shots:images,state:W.stats(),aquatic:pondState(),end:signed()},frames:rows};
       }
     };
     return driver;
@@ -171,6 +172,10 @@ async function test(page){
       assert.equal(r.end.id,back?null:id);
       assert.equal(r.blocked+r.fade,0,'穿模或淡出 '+prefix);
       assert(r.j>0&&r.change&&r.change.xy<1.3&&Math.abs(r.change.yaw)<.015&&Math.abs(r.change.pitch)<.02,'过门视角跳变 '+prefix);
+      if(back){
+        assert(r.aquatic.ready&&r.aquatic.habitats>26,'栖息地未就绪 '+JSON.stringify(r.aquatic));
+        assert.equal(r.aquatic.calculated,ready.aquatic.calculated,'行走时同步重算了栖息地');
+      }
       if(photos){
         assert(r.shots.some(s=>s.name==='step')&&r.shots.some(s=>s.name==='approach'));
         for(const s of r.shots)assert(s.visible>.884&&s.max-s.min>32,prefix+' '+JSON.stringify(s));

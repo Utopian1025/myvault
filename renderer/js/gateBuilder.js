@@ -5,6 +5,7 @@
   // 不给页面放开 eval，也不向 worker 发送存档、游戏对象或可执行的用户输入。
   const names=['isle3d','atelier','coffeeGarden3d','country3d','cottages','wildlands3d','metro3d','brook3d','dest3d'];
   // 只为回程带上构图需要的家具坐标、釉色、盆栽和季节状态。既不克隆整个存档也不访问界面。
+  const fishShapes=()=>PP.FISHDEX.FISH.map(({id,look,size,waters,rare})=>({id,look,size,waters,rare}));
   function houseInput(o,e) {
     const dyes={},models=[],known=new Set(),plants={};
     const furn=(o.furn||[]).map(({f,room,u,v,r,lv,tone})=>{
@@ -23,7 +24,7 @@
     const {season,snow,eco,deco,tripping,finishes,skip,pinkBed,pots}=o;
     const atlas=furn.some(it=>it.f==='globe')?PP.FURN.globeAtlas():null;
     const input=PP.FORT.waterStock?.(o);
-    const pond=input&&{input,fish:PP.FISHDEX.FISH.map(({id,look,size,waters,rare})=>({id,look,size,waters,rare}))};
+    const pond=input&&{input,fish:fishShapes()};
     return {models,home:{dyes,plants,atlas,pond,opts:{season,snow,eco,deco,tripping,finishes,furn,skip,pinkBed,pots,cut:null,focus:null}}};
   }
   function restoreHouse(meta) {
@@ -46,6 +47,13 @@
     self.onmessage=event=>{
       const {id,season,snow}=event.data;
       try{
+        if(event.data.pondOnly){
+          const {grid,homes,fish,input}=event.data;
+          PP.CITY.HOMES.length=0;PP.CITY.HOMES.push(...homes);
+          PP.FISHDEX={FISH:fish,BY:Object.fromEntries(fish.map(f=>[f.id,f]))};
+          self.postMessage({aquatic:planPond(grid,input,VX,VZ)});
+          return;
+        }
         for(const asset of event.data.models||[])PP.ATELIER.register(asset);
         const t0=performance.now();
         let mesh,castle;
@@ -98,6 +106,58 @@
       voxStart.toString(),fillVox.toString(),planPond.toString(),'('+workerMain.toString()+')();'].join('\n');
     return source;
   }
+  // 从城堡开始玩时并没有去程工作线程。单独复制池区的静态切片，绝不能转移玩家脚下的原碰撞数组。
+  function pondSlice(V,dx,dz){
+    const lim=(a,d,n,u,v)=>[Math.max(0,Math.floor((u-a)/d)),Math.min(n,Math.ceil((v-a)/d))];
+    const [x,r]=lim(V.u0,dx,V.nx,-6,54),[y,b]=lim(V.v0,dx,V.ny,-6,54);
+    const [z,t]=lim(V.z0,dz,V.nz,PP.CITY.FLOOR-3,3.5),nx=r-x,ny=b-y,nz=t-z;
+    if(nx<1||ny<1||nz<1)return null;
+    const g=new Uint8Array(nx*ny*nz);
+    if(nx===V.nx&&ny===V.ny)g.set(V.g.subarray(z*nx*ny,t*nx*ny));
+    else for(let k=z,off=0;k<t;k++)for(let j=y;j<b;j++,off+=nx){
+      const src=(k*V.ny+j)*V.nx+x;
+      g.set(V.g.subarray(src,src+nx),off);
+    }
+    return {nx,ny,nz,u0:V.u0+x*dx,v0:V.v0+y*dx,z0:V.z0+z*dz,g};
+  }
+  const inProgress=new WeakMap();
+  const preparing=v=>inProgress.has(v);
+  let pondBlocked=false;
+  function primePond(V,o,model){
+    if(!V||V.dest||pondBlocked||!window.Worker||!window.Blob||!window.URL?.createObjectURL||
+      !PP.geometryModules?.aqua3d||!PP.FORT||!PP.CITY||!PP.CITY.HOMES?.length||
+      PP.FORT.hasHabitats?.(V)||inProgress.has(V))return;
+    const input=PP.FORT.waterStock(o);
+    if(!input)return;
+    let thread,url,timer;
+    const close=()=>{
+      if(thread){thread.onerror=thread.onmessage=thread.onmessageerror=null;thread.terminate();thread=null;}
+      if(timer)clearTimeout(timer);
+      if(url)URL.revokeObjectURL(url);
+      inProgress.delete(V);
+    };
+    const fallback=e=>{
+      close();pondBlocked=true;
+      console.warn('池区改为本地生成',e?.message||e);
+    };
+    try{
+      url=URL.createObjectURL(new Blob([script(model,true)],{type:'text/javascript'}));
+      thread=new Worker(url,{name:'Desktopia pond'});
+      inProgress.set(V,true);
+      thread.onmessage=({data})=>{
+        if(!data?.aquatic)return fallback(data?.error||'栖息地没有生成');
+        close();
+        if(!PP.FORT.hasHabitats(V))PP.FORT.retainHabitats(V,data.aquatic);
+      };
+      thread.onerror=e=>{e.preventDefault();fallback(e);};
+      thread.onmessageerror=fallback;
+      const fish=fishShapes(),homes=PP.CITY.HOMES;
+      const grid=pondSlice(V,model.VX,model.VZ);
+      if(!grid)return close();
+      thread.postMessage({pondOnly:true,grid,homes,fish,input},[grid.g.buffer]);
+      timer=setTimeout(()=>fallback('池区准备超时'),15000);
+    }catch(e){fallback(e);}
+  }
   const unavailable=[false,false];
   function start(options,model,done,fail){
     const home=options.id===null,k=home?1:0;
@@ -128,5 +188,5 @@
       return close;
     }catch(e){close();unavailable[k]=true;console.warn('使用兼容方式准备场景',e);return null;}
   }
-  PP.GATE_BUILDER={start,script,houseInput,restoreHouse,planPond};
+  PP.GATE_BUILDER={start,script,houseInput,restoreHouse,planPond,primePond,preparing,pondSlice};
 })();

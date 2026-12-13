@@ -4755,6 +4755,10 @@
     const nearPond=eye&&Math.hypot(eye[0]-pc[0],eye[1]-pc[1])<26,under=!!o.under,iso=!eye;
     if(!under&&!nearPond&&!iso)return;
     const collision=PP.isle&&PP.isle.aquaCollision&&PP.isle.aquaCollision();if(!collision){aquaFrame=[];return;}
+    // 玩家在地面、还看不见池面的远处，等本轮预热即可。近岸或水下始终给出可玩的完整场景。
+    if(!under&&!iso&&Math.hypot(eye[0]-pc[0],eye[1]-pc[1])>13&&PP.GATE_BUILDER?.preparing?.(collision.version)){
+      aquaFrame=[];return;
+    }
     habitats(collision,waterStock(o));
     const groups={bottom:[],room:[],school:[],fish:[],shore:[]};
     for(const c of aquaPaths){const n=c.school||1;for(let i=0;i<n;i++){
@@ -4899,6 +4903,6 @@
     }
     return m;
   }
-  PP.FORT = { CAFE, outdoorFixtures, fixtureMesh, finishes, waterStock, solveHabitats, retainHabitats, aquaReset, aquaState: () => ({...habitatStats,ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, gateVista, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, mailStand, tapStand, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
+  PP.FORT = { CAFE, outdoorFixtures, fixtureMesh, finishes, waterStock, solveHabitats, hasHabitats:v=>habitatCache.has(v), retainHabitats, aquaReset, aquaState: () => ({...habitatStats,ready:!!aquaPaths,habitats:aquaPaths?aquaPaths.length:0,poses:aquaFrame.map(q=>({...q}))}), GATEI, gateVista, WORKSHOP, SHRINE, GAL_LAMPS, RELICS, LIFT, LAKE, inLake, wallSpans, HEARTH, POOL_L, pondFrame: () => null, lightBoxes, switches, SW_PK, _tree: (m, o, u, v, z, h, seed, l) => tree(m, o, u, v, z, h, seed, l), roomH, joinRuns, FALL, MODS, MD, inMod, mailStand, tapStand, toW, toL, frameOf, rectObs, wBox, Z, NAME, WH, FS, DECK, CEN, inDeck, ROOMS, RM, OPEN, PASS, ENTRIES, RAMPS, PLOTS, PS, POOL, FISH, BOB, HIVES, MAILB, TAP, LAMPS, SLOTS, BALLOON, NEST, GPOTS, FIX, PK, AREA, WING_ROOTS, build, dyn, roomAt, roomLv, floorAt, inRoom, bbox, C, shade };
   (window.PP.geometryModules ||= {}).fort=loadFort;
 })();

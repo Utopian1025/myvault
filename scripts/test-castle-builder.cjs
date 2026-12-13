@@ -45,7 +45,17 @@ async function compare(o){
   const expected=B.planPond(V.V,house.home.pond.input,model.VX,model.VZ);
   assert(expected.paths.length>26);
   assert.equal(JSON.stringify(msg.castle.aquatic),JSON.stringify(expected));
-  F.retainHabitats(V.V,msg.castle.aquatic);
+  const partial=new Worker(prep+source,{eval:true});
+  const grid=B.pondSlice(V.V,model.VX,model.VZ);
+  const partialResult=await new Promise((resolve,reject)=>{
+    partial.once('error',reject);partial.once('message',resolve);
+    partial.postMessage({pondOnly:true,grid,homes:C.HOMES,...house.home.pond},[grid.g.buffer]);
+  }).finally(()=>partial.terminate());
+  assert(!partialResult.error,partialResult.error);
+  assert.equal(grid.g.byteLength,0);
+  assert(buffer(msg.grid.g).equals(buffer(V.V.g)));
+  assert.equal(JSON.stringify(partialResult.aquatic),JSON.stringify(expected));
+  F.retainHabitats(V.V,msg.castle.aquatic);assert(F.hasHabitats(V.V));
   const meta=['HOMES','HOUSES','HABITATS','lights','FLAT','BUSY'],saved=JSON.stringify(meta.map(k=>C[k]));
   assert.equal(saved,JSON.stringify(meta.map(k=>msg.castle[k])));
   const ref=C.HOMES;C.HOMES.length=0;C.HOUSES.length=0;B.restoreHouse(msg.castle);
