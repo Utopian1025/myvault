@@ -68,8 +68,9 @@
   const DAY=86400000;
   const shelf=id=>FOOD[id] || (PP.econ.ITEMS[id]?.kind==='dish'?2:0);
   const validStamp=pair=>Array.isArray(pair) && Number.isSafeInteger(pair[0]) && Number.isSafeInteger(pair[1]) && pair[0]<=pair[1];
-  function stamp(id){
-    const at=Math.floor(Date.now()/60000)*60000,s=st();
+  const worldNow=()=>Math.max(Date.now(),G().save?.econ?.eco?.last||0);
+  function stamp(id,atTime=worldNow()){
+    const at=Math.floor(atTime/60000)*60000,s=st();
     const span=shelf(id)*(s.know.pottery?1.5:1)*(s.know.icehouse&&s.ice>=5?2:1);
     return [at,at+Math.round(span*DAY)];
   }
@@ -113,7 +114,7 @@
   function storage(id){
     if(!shelf(id)||!PP.econ.has(id))return null;
     const n=PP.econ.count(id), lots=st().batches?.[id]||[[...stamp(id),n]];
-    const now=Date.now(), result={fresh:0,soon:0,frozen:0,next:null};
+    const now=worldNow(), result={fresh:0,soon:0,frozen:0,next:null};
     for(const [start,end,q] of lots){
       if(now>=end)result.frozen+=q;
       else{
@@ -125,7 +126,7 @@
     return result;
   }
   // 七天账本按本地日历分格。翻日历、空档与夏令时都不会让旧数字一直停留。
-  const today=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY;};
+  const today=()=>{const d=new Date(worldNow());return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY;};
   function tally(kind,n){
     if(!['made','ate','buy'].includes(kind)||!Number.isFinite(n)||n<=0)return;
     const s=st(),d=today(),log=s[kind]=s[kind].filter(([k])=>k>d-7&&k<=d);
@@ -137,19 +138,152 @@
     const d=today();return st()[k].reduce((a,[day,n])=>day>d-7&&day<=d?a+n:a,0);
   }
 
-  function day(dt,T,rain,snow,m,live,mm){
+  // 一畦按一平方米计，毫米降水与升等量。根层水量和肥力分开，采收后土仍然在。
+  const ROOT=3.6, DOSE=1.2;
+  const clamp=(n,max=1)=>Math.max(0,Math.min(max,n));
+  const seasonAt=t=>PP.season?.(new Date(t))||'summer';
+  function beds(s,e){
+    // 旧田只记浇过几次。只在第一次建立水账时把这部分折成根层存量。
+    if(!s.beds){
+      s.beds=Array.from({length:6},(_,i)=>clamp((e.farm[i]?.water||0)*DOSE,ROOT));
+      s.bedBudget={initial:s.beds.reduce((n,x)=>n+x,0),natural:0,irrigation:0,runoff:0,evaporation:0,uptake:0};
+    }
+    return s.beds;
+  }
+  function field(i){
+    if(!Number.isInteger(i)||i<0||i>=6)return null;
+    const s=st(),litres=s.beds?.[i]??clamp((E().farm[i]?.water||0)*DOSE,ROOT);
+    return {litres,capacity:ROOT,moisture:litres/ROOT,wet:litres>=ROOT*.2,soil:s.soil[i]??1};
+  }
+  // 水分效应随根层含水量变化。一份水先润透表层，深层蓄水可以延缓晴天失水。
+  const moistureEffect=x=>.6*clamp(x/DOSE)+.4*clamp(x/ROOT);
+  function meanEffect(a,b){
+    if(Math.abs(b-a)<1e-8)return moistureEffect((a+b)/2);
+    // 线性增减到上下限后的积分，在任意时点拆段都得到相同的湿润时长。
+    const area=(x,cap)=>x<=0?0:x>=cap?x-cap/2:x*x/(2*cap);
+    const mean=cap=>(area(b,cap)-area(a,cap))/(b-a);
+    return .6*mean(DOSE)+.4*mean(ROOT);
+  }
+  const duration=pl=>pl.duration||PP.econ.CROPS[pl.crop].min*60000;
+  function rate(pl,T,season){
+    const seasons=PP.LIFE?.PL[pl.crop]?.sea;
+    const factor=seasons?(seasons.includes(season) ? .85 : 1.25):1;
+    const thermal=T<1 ? .5 : T<8 ? .75 : T>36 ? .8 : 1;
+    return thermal*duration(pl)/(PP.econ.CROPS[pl.crop].min*60000*factor);
+  }
+  // through 是这茬已经历的真实时间终点，bonus 是在不同天气下多长或少长的等效毫秒。
+  function accrued(pl,from){
+    if(pl.ripeAt)return 1;
+    if(Number.isFinite(pl.through))return clamp((pl.through-pl.t0+pl.bonus)/duration(pl));
+    const elapsed=Math.max(0,from-pl.t0);
+    return clamp(elapsed/(duration(pl)*(1-Math.min(3,pl.water||0)*.1)));
+  }
+  const evaporation=T=>Math.max(.25,1.2+.075*(T-15));
+  const rootUse=.8;
+  function growthCurve(pl,T,season,water,net){
+    const speed=rate(pl,T,season)/duration(pl);
+    const effect=t=>meanEffect(water,water+net*t/DAY);
+    const amount=t=>speed*t*(1+3/7*effect(t));
+    function until(remaining){
+      let lo=0,hi=remaining/speed;
+      if(remaining<=0)return 0;
+      if((water<=0&&net<=0)||(water>=ROOT&&net>=0)||!net)return hi/(1+3/7*moistureEffect(water));
+      // 单调分段二次曲线。以无水分加速的时长为上界，求到达成熟的同一时刻。
+      while(hi-lo>1){
+        const t=(lo+hi)/2;
+        if(amount(t)<remaining)lo=t;
+        else hi=t;
+      }
+      return hi;
+    }
+    return {speed,effect,amount,until};
+  }
+  function grow(pl,from,to,T,season,initial,net,mm){
+    if(pl.ripeAt||to<=pl.t0||!PP.econ.CROPS[pl.crop])return;
+    const start=Math.max(from,pl.t0,pl.through||0);
+    if(start>=to)return;
+    const before=accrued(pl,start),water=clamp(initial+net*(start-from)/DAY,ROOT);
+    const curve=growthCurve(pl,T,season,water,net);
+    let time=to-start;
+    if(before+curve.amount(time)>=1-1e-12){
+      // 只累计成熟前的用水，收成不能因为过几天才来采摘而改变。
+      time=Math.min(time,curve.until(1-before));
+      pl.ripeAt=start+time;
+      pl.ripeSeason=season;
+    }
+    pl.through=start+time;
+    pl.bonus=(pl.ripeAt?1:before+curve.amount(time))*duration(pl)-(pl.through-pl.t0);
+    pl.hydrated=(pl.hydrated||0)+curve.speed*time*curve.effect(time);
+    pl.rainWater=(pl.rainWater||0)+Math.max(0,mm*time/DAY-Math.max(0,water+net*time/DAY-ROOT));
+  }
+  function plotState(i,pl){
+    const bed=field(i), now=Date.now(), from=pl.through??Math.max(pl.t0,E().eco?.last||now);
+    const weather=PP.env?.get?.()?.weather||{},T=weather.temp??18,season=seasonAt(now);
+    const {kind}=weather,mm=PP.env?.rainMM?.(kind)||0;
+    const liquid=/snow/.test(kind)?0:kind==='sleet'?mm*.5:mm;
+    const growthRate=rate(pl,T,season)*(1+3/7*moistureEffect(bed.litres));
+    const before=accrued(pl,from),elapsed=Math.max(0,now-from);
+    const curve=growthCurve(pl,T,season,bed.litres,liquid-evaporation(T)-rootUse);
+    const k=clamp(before+curve.amount(elapsed));
+    const left=k>=1?0:Math.max(1,Math.ceil(curve.until(1-before)-elapsed));
+    const y=yieldK(i,pl.crop,pl.ripeSeason||season)*(1+.5*(pl.hydrated||0));
+    return {...bed,k,crop:pl.crop,stage:k>=1?3:k>.55?2:k>.15?1:0,
+      left,growthRate,yieldK:y,rainWater:pl.rainWater||0,
+      water:pl.water||0,canWater:k<1&&(pl.water||0)<3&&bed.litres<ROOT-.01};
+  }
+  function irrigate(i){
+    const s=st(),water=beds(s,E()),amount=waterCost();
+    const retained=Math.min(DOSE,ROOT-water[i]);
+    if(!(retained>0)||!takeWater(amount))return false;
+    water[i]+=retained;
+    s.bedBudget.irrigation+=amount;
+    s.bedBudget.runoff+=amount-retained;
+    return true;
+  }
+  function fields(s,e,dt,T,mm,slice){
+    const water=beds(s,e),ledger=s.bedBudget;
+    const evap=evaporation(T);
+    for(let i=0;i<6;i++){
+      const pl=e.farm[i], root=pl ? rootUse : 0;
+      const net=mm-evap-root,available=water[i]+mm*dt;
+      const losses=Math.min(available,(evap+root)*dt);
+      if(pl&&slice)grow(pl,slice.from,slice.to,T,slice.season,water[i],net,mm);
+      ledger.natural+=mm*dt;
+      ledger.evaporation+=losses*evap/(evap+root);
+      ledger.uptake+=losses*root/(evap+root);
+      ledger.runoff+=Math.max(0,available-losses-ROOT);
+      water[i]=clamp(available-losses,ROOT);
+      if(!pl && (s.soil[i]??1)<1)s.soil[i]=Math.min(1,s.soil[i]+.008*dt);
+    }
+  }
+
+  // t 只记录常规炉火，降温额外用柴走生态时刻。老档两只时钟常常相差数分钟甚至数天。
+  function boiler(to){
+    const f=E().fort||={fuel:70,t:to,egg:''};
+    if(!Number.isFinite(f.fuel))f.fuel=70;
+    if(!Number.isFinite(f.t))f.t=to;
+    if(to>f.t){
+      f.fuel=Math.max(0,f.fuel-(to-f.t)*.12/60000);
+      f.t=to;
+    }
+    return f;
+  }
+  function day(dt,T,rain,snow,m,live,mm,slice){
     if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(T))return;
     const s=st(),e=E(),n=residents().length;
     // 饮水和做饭用水统一按居住日计量，liveTick 不再另扣一遍。
     const rainMM=mm??(snow?4:rain?10:0);
-    s.water=Math.max(0,Math.min(cap(),s.water+rainMM*40*.8*dt-n*2*dt-(T>25?s.water*.005*dt:0)));
-    const f=e.fort;
+    const net=rainMM*40*.8-n*2, evap=T>25 ? .005 : 0;
+    // dW/dt = 入水 - 日常用水 - 蒸发率 × 存量。短时多次结算与一次跨过同一时段一致。
+    const change=evap?(net-evap*s.water)*(-Math.expm1(-evap*dt))/evap:net*dt;
+    s.water=clamp(s.water+change,cap());
+    const f=slice?boiler(slice.to):e.fort;
     if(f && Number.isFinite(f.fuel) && T<12)f.fuel=Math.max(0,f.fuel-(12-T)*.5*dt);
     if(has('icehouse')){
       if(T<-2)s.ice=Math.min(100,s.ice+8*dt);
       if(T>10)s.ice=Math.max(0,s.ice-(T-10)*.25*dt);
     }
-    for(let i=0;i<6;i++)if(!e.farm[i] && soil(i)<1)s.soil[i]=Math.min(1,soil(i)+.008*dt);
+    fields(s,e,dt,T,rainMM,slice);
     // 段木出菇只在场景里存下成熟状态，不往长期离线的背包里囤几千份鲜货。
     if(has('logshroom') && PP.ECO){
       const dead=(PP.ECO.st().grove||[]).filter(g=>g.dead).length;
@@ -201,10 +335,19 @@
   }
   /* 菜地：地力、轮作、节气 → 收成倍数 */
   function soil(i) { const v = st().soil[i]; return v == null ? 1 : v; }
-  function yieldK(i, crop) { const s = st(), k = 0.45 + 0.55 * soil(i), rot = has('rotation') && s.last[i] && FAMILY[s.last[i]] !== FAMILY[crop] ? 1.2 : 1, se = PP.ECO ? PP.ECO.seasonOf(new Date().getMonth()) : 'summer', alm = has('almanac') && ((SEASONAL[se] || []).includes(crop)||PP.LIFE?.PL[crop]?.sea?.includes(se)) ? 1.15 : 1; return k * rot * alm; }
+  function yieldK(i,crop,season=seasonAt(Date.now())){
+    const prior=st().last[i];
+    const rot=has('rotation')&&prior&&FAMILY[prior]!==FAMILY[crop]?1.2:1;
+    const inSeason=(SEASONAL[season]||[]).includes(crop)||PP.LIFE?.PL[crop]?.sea?.includes(season);
+    return (.45+.55*soil(i))*rot*(has('almanac')&&inSeason?1.15:1);
+  }
   function onHarvest(i, crop, n) { const s = st(); s.soil[i] = Math.max(0.1, soil(i) - (DEP[crop] || 0.15)); s.last[i] = crop; tally('made', n); }
   function waterCost() { return has('drip') ? 1.5 : 5; }
-  function useWater(L) { const s = st(); if (!Number.isFinite(L)||L<=0||s.water < L) return false; s.water -= L; return true; }
+  function useWater(L) {
+    PP.worldTime?.flush?.();
+    return takeWater(L);
+  }
+  function takeWater(L) { const s = st(); if (!Number.isFinite(L)||L<=0||s.water < L) return false; s.water -= L; return true; }
   function compost() { const s = st(); for (let i = 0; i < 6; i++) s.soil[i] = Math.min(1.15, soil(i) + 0.35); note('翻好堆肥，给每块菜地补了些黑土'); }
   function prune() { const eco = PP.ECO && PP.ECO.st(), G2 = (eco && eco.grove) || [], big = G2.filter((g) => g.on && g.age > 6); if (!big.length) return 0; const g = big[Math.floor(Math.random() * big.length)]; g.age = Math.max(4, g.age - 0.4); const n = Math.round(4 + big.length * 0.6); const f = E().fort; if (f) f.fuel = Math.min(100, f.fuel + n); return n; }
 
@@ -235,6 +378,6 @@
       '<div class="row">'+K.where.map(id=>'<button data-way="'+id+'" data-target="learn">'+esc(PLACE[id])+'</button>').join('')+'</div></article>').join('')+'</div>';
   }
   setInterval(liveTick,60000);
-  PP.CIV={PLACE,KNOW,FOOD,st,has,learn,day,onTrip,yieldK,onHarvest,waterCost,useWater,compost,prune,soil,
-    selfRate,tally,html,residents,selfCare,liveTick,served,batch,changeStock,storage,pickMushrooms};
+  PP.CIV={PLACE,KNOW,FOOD,st,has,learn,day,boiler,field,plotState,irrigate,onTrip,yieldK,onHarvest,waterCost,useWater,compost,prune,soil,
+    selfRate,tally,html,residents,selfCare,liveTick,served,stamp,batch,changeStock,storage,pickMushrooms};
 })();

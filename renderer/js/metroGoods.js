@@ -115,7 +115,13 @@
   root('nectar','花蜜','orchard','蜜源花田','养蜂人','花期记录本','花朵的蜜腺分泌含糖的花蜜，吸引蜜蜂访花。');
   node('comb','封盖蜜脾',['nectar'],'果园蜂场','养蜂人','活动巢框','蜜蜂采回花蜜，加工并降低水分，把成熟的蜂蜜贮存在巢房中封盖。');
   sell('market','honeyjar','蜂蜜',5,['comb'],'蜂房取蜜间','取蜜员','摇蜜机','保留蜂群所需的蜜，取出剩余成熟蜜脾，去蜡盖、离心取蜜、过滤后装罐。','做桃梨蜜盏、松饼，或在工坊泡蜜玉米。','dry',{seasons:['spring','summer']});
-  sell('market','d_fruitcup','鲜果',16,['pear','peach','honeyjar'],'鲜切台','甜品师','水果分切器','清洗鲜果、去核切块，摆进小盏，淋上蜂蜜。','从背包喂给伙伴，或在远行时选作便当。','chill');
+  // 先给果园和鲜切台写可结算的产率。鲜切料来自已送达的城市库存，和家用配方同量。
+  for(const id of ['pear','peach','honeyjar'])goods[id].perUnit={orchard:1};
+  const fruitCup={...PP.LIFE.DISH.fruitcup.need};
+  sell('market','d_fruitcup','鲜果',16,Object.keys(fruitCup),'鲜切台','甜品师','水果分切器','清洗鲜果、去核切块，摆进小盏，淋上蜂蜜。','从背包喂给伙伴，或在远行时选作便当。','chill',{
+    recipe:{take:fruitCup,reserve:1,batch:{power:3,water:1}},
+    note:'每盏用一份脆梨、一份水蜜桃和一份蜂蜜。鲜切台从到货的原料中取用，每样为街坊留一份。果皮留给果园做肥。'
+  });
   sell('market','rice','粮食',8,['s_rice'],'河口稻田','稻农','联合收割机','稻株分蘖、抽穗、扬花、灌浆，成熟后收割、脱粒、干燥。','在城堡厨房做饭团，也可以送去工作间。','dry',{seasons:['summer','autumn'],note:'游戏将稻谷作为做饭材料。现实还要去壳、碾米，才有常见的白米。'});
   // 面粉和面包共用同一条制粉路线，支线追到糖源、奶源和天然发酵原料。
   sell('bakery','wheat','粮食',7,['s_wheat'],'风车农场','麦农','收割机','麦苗分蘖、抽穗后结出麦粒。收割、脱粒、清理后留下食用麦。','到风车农场磨粉，或在厨房做松饼。','dry',{seasons:['summer','autumn']});

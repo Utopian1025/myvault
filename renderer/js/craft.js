@@ -90,6 +90,7 @@
   function lack(r) { const e = E(), out = []; if (r.need && !(PP.CIV && PP.CIV.has(r.need))) return ['还不会「' + PP.CIV.KNOW[r.need].name + '」（去' + PP.CIV.KNOW[r.need].where.map(id=>PP.CIV.PLACE[id]||id).join('/') + '学）']; if (r.cond) { const c = r.cond(); if (c) out.push(c); } for (const k in r.in) { const n = r.in[k], have = k === 'fuel' ? fuelNow() : e.bag[k] || 0; if (have < n) out.push(nameOf(k) + (k === 'fuel' ? '' : ' ×' + (n - have))); } const cd = cdLeft(r); if (cd > 0) out.push(cd > 120 ? Math.ceil(cd / 60) + ' 小时后再来' : Math.ceil(cd) + ' 分钟后再来'); return out; }
   function cdLeft(r) { if (!r.cd) return 0; const t = (E().craftT || {})[r.id] || 0; return (t + r.cd * 60000 - Date.now()) / 60000; }
   function make(r) {
+    PP.worldTime?.flush();
     if ((r.where==='garden' && PP.isle?.dest()!=='garden') || lack(r).length) return false; const e = E(); if (r.act) { e.craftT = e.craftT || {}; if (r.cd) e.craftT[r.id] = Date.now(); const msg = r.act(); if(msg!==false)PP.journal?.note('work',{place:r.where||'castle',id:r.id,verb:'craft'}); PP.save && PP.save.soon && PP.save.soon(); return msg || true; }
     for (const k in r.in) { if (k === 'fuel') { if (e.fort) e.fort.fuel = Math.max(0, e.fort.fuel - r.in[k]); } else PP.econ.give(k, -r.in[k]); }
     for (const k in r.out) { PP.econ.give(k, r.out[k]); // 拟饵只在第一枚磨损时记录剩余次数，背包内未拆封的每枚都是八次。

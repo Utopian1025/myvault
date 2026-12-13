@@ -136,11 +136,33 @@
     }
     function checkout(){
       const g=M.goods[current],q=M.quote(v,current,qty);
-      if(!q.unit)return '<div class="mb-note">报价已过期，重新打开柜台再试。</div>';
+      if(!q.unit)return '<div class="mb-note">'+esc(q.why||'请重新核对报价')+'</div>';
       return '<div class="mb-note">'+small('truck','下次调拨 '+clock(M.nextAt(v.m)))+'</div><div class="mb-amount">'+
         (g.own?'':btn('minus',i('minus'),'mb-n','aria-label="减少数量" '+disabled(qty<=1))+'<b>'+qty+'</b>'+
         btn('plus',i('plus'),'mb-n','aria-label="增加数量" '+disabled(qty>=q.stock)))+'</div>'+
         btn('buy',q.ok?i('bag',19)+'购买 · '+fish(q.total,19):q.why,'mb-primary',disabled(!q.ok));
+    }
+    function cutState(a){
+      if(a.making)return '鲜切台正做 '+a.making+' 盏';
+      if(a.shipping)return '有 '+a.shipping+' 盏在路上';
+      if(!a.space)return '已经备齐';
+      if(a.missing.length)return '鲜切台在等'+a.missing.join('、');
+      return '备料够做 '+a.n+' 盏';
+    }
+    function orchardNote(m){
+      const g=m.grove,a=M.fruitStatus(m),today=m.day;
+      const moisture=g.wet<4?'果园土偏干':g.wet>=9?'果园的土还湿着':'果园土里有水分';
+      const flowers=g.bees<4?'近来蜂访少，坐果慢':'近来蜂访多，坐果好';
+      const delivery=g.lastDelivery;
+      const arrival=delivery?new Date(delivery.at*M.STEP):null;
+      const latest=arrival?'最近一趟在 '+(arrival.getMonth()+1)+' 月 '+arrival.getDate()+' 日 '+clock(arrival)+' 送来 '+delivery.n+' 盏。':'开市的第一批已陈列。';
+      const row=(icon,title,copy)=>'<div class="mb-service">'+i(icon,20)+'<div><b>'+esc(title)+'</b><small>'+esc(copy)+'</small></div></div>';
+      return '<section class="mb-services" aria-label="鲜切台实况">'+
+        row('leaf',moisture+'，'+flowers,'今日浇灌 '+today.watered+' 次，采收果蜜 '+today.picked+' 份。')+
+        row('machine',cutState(a),a.inputs.map(q=>q.name+' '+q.stock+(q.arriving?'（在途 '+q.arriving+'）':'')).join(' · '))+
+        row('truck','今天做好 '+today.cut+' 盏，抵店 '+today.landed+' 盏',latest+'居民取走 '+today.eaten+' 盏，你买走 '+today.bought+' 盏。')+
+        row('leaf','四份果皮拌一堆肥','攒下 '+g.scraps+' 份果皮，'+a.curing+' 堆熟化中，'+g.mulch+' 堆可施用。今天还田 '+today.spread+' 堆。')+
+        '</section>';
     }
     function chainPanel(){
       const g=M.goods[current],list=M.chain(current),s=M.site(g.shop),stamped=v.m.stamps[current];
@@ -151,6 +173,7 @@
         '<div><small>'+s.name+' · '+g.group+'</small><h2>'+g.name+'</h2></div>'+
         (stamped?'<span class="mb-stamped">'+i('mark',20)+'已盖章</span>':'')+'</div>'+
         '<p class="mb-aside-note">'+(g.note||recipeNote)+'</p>'+
+        (current==='d_fruitcup'?orchardNote(v.m):'')+
         list.map((n,idx)=>line(n.from.length?'machine':'leaf',idx+1,n.name,
           [n.place,n.role,n.tool].join(' · '),n.how,n.from.length?'原料 '+n.from.map(k=>M.nodes[k].name).join('、'):'',n.from.length?'':'from')).join('')+
         line('truck',list.length+1,'从港口到店里',['港区集散仓','调度员',g.freight[0]].join(' · '),g.freight[1],'','to')+
@@ -244,16 +267,20 @@
           return '<div class="mb-shipment">'+cover(a.id)+'<span><b>'+g.name+' × '+a.n+'</b><small>'+to.name+' · '+(a.sail?'潮光号补给艇 · '+clock(a.until)+' 到货':n<m.road.length?'运输中':'制作中')+'</small></span>'+
             (p.id===to.id?small('pin','本店'):move(to.id,'带路'+i('right',15)))+'</div>';
         }).join('');
+        const cups=M.fruitStatus(m);
         body='<div class="mb-supply">'+
           '<div class="mb-grid">'+stat('power','街区储能',m.pool.power,80)+stat('drop','蓄水',m.pool.water,70)+stat('box','洁净周转箱',m.boxes,M.CRATES)+'</div>'+
           '<div class="mb-stats">'+figure(m.day.produced,'今日产出')+figure(m.day.served,'市民用量')+figure(m.day.missed,'缺货需求')+
           figure(m.day.sold,'你的采购')+figure(m.day.reused,'周转箱清洗')+'</div>'+
-          '</div><div class="mb-split"><div><h3>'+i('truck')+' 港口调拨</h3>'+
+          '</div><div class="mb-shipment">'+cover('d_fruitcup')+'<span><b>桃梨蜜盏 · '+esc(cutState(cups))+'</b>'+
+          '<small>今天抵店 '+m.day.landed+' 盏，市民取走 '+m.day.eaten+' 盏。果皮还田 '+m.day.spread+' 堆。</small></span>'+
+          btn('trace:d_fruitcup','看鲜切台'+i('right',15),'mb-go')+'</div>'+
+          '<div class="mb-split"><div><h3>'+i('truck')+' 港口调拨</h3>'+
           (goods||'<p class="mb-plain">暂时没有在途货物。居民购物后，货少的店先补货。</p>')+
           '</div><div><h3>'+i('leaf')+' 物资储备</h3><div class="mb-stores">'+
           Object.entries(M.resources).filter(([k])=>!['water','power'].includes(k)).map(([k,[n,a]])=>stat('leaf',n,m.pool[k],a)).join('')+
           '</div></div></div><p class="mb-aside-note">市民按三餐和作息采购。生产消耗原料和储能，成品经驿站送到货架。下次结算 '+clock(M.nextAt(m))+
-          '。离城后再来，最多补算最近三天。历史天气用上次观测近似。</p>';
+          '。离城后供货照常。没有实况时，按当地时段和季节推演天气。</p>';
       }else if(sub==='build'){
         body='<p class="mb-aside-note">首次学会一项手艺、交付一次委托或捐一份咖啡渣，各得 1 点贡献。每归还 3 只箱也得 1 点。到澄湾公所决定先建哪一项。</p><div class="mb-projects">'+
           Object.entries(M.projects).map(([k,[title,copy,to]])=>{
@@ -357,7 +384,7 @@
         case 'sel':current=key;if(tab==='shop')hereId=key;qty=1;break;
         case 'chat':topic=Number(key);break;
         case 'findStory':district='';search='';current=p.story;tab='book';break;
-        case 'trace':district='';search='';tab='book';break;
+        case 'trace':if(key&&M.goods[key])current=key;district='';search='';tab='book';break;
         case 'district':district=key;current=filtered()[0]?.id||current;break;
         case 'back':if(!shop||M.goods[current].shop!==p.id)return;filter='全部';hereId=current;qty=1;tab='shop';break;
         case 'minus':case 'plus':qty=Math.min(Math.max(1,v.m.stock[current]),Math.max(1,qty+(act==='minus'?-1:1)));reset=false;break;
@@ -423,7 +450,7 @@
       // 结算后换报价。输入法选字时保留焦点，真正购买时还有一次时段与版本检查。
       if(!document.activeElement?.matches('input')&&(v.seq!==v.m.seq||Date.now()>=M.nextAt(v.m))){
         render(document.activeElement?.dataset?.bay||'');
-        notice('港口刚完成一次调拨，已更新货架');
+        notice(M.pending()?'港口还在核对离开期间的到货':'港口刚完成一次调拨，已更新货架');
       }
       setTimeout(pulse,950);
     }

@@ -74,7 +74,8 @@
   const snowy = () => season() === 'winter' || wfx().snow > 0.3, tripping = () => G.all.some((p) => p.d.trip);
   const today = () => new Date().toDateString();
   // 浮岛的“身体”：锅炉的柴（0~100）。柴够，翅膀扇得有劲、有热水、花房暖和；没柴了慢慢扇，洗澡水是凉的
-  const fort = () => { const e = E(); if (!e.fort) e.fort = { fuel: 70, t: Date.now(), egg: '' }; const f = e.fort, now = Date.now(); if (now - f.t > 60000) { f.fuel = Math.max(0, f.fuel - ((now - f.t) / 60000) * 0.12); f.t = now; } return f; };
+  // 时间消耗在 ECO.advance 统一结算，看灯、靠近房间和换镜头不会再烧一份柴。
+  const fort = () => E().fort ||= {fuel:70,t:Date.now(),egg:''};
   const power = () => { const f = fort().fuel; return f <= 0 ? 0.08 : 0.25 + 0.75 * Math.min(1, f / 60); };
 
   // ---------- 地面：每层的地板、墙（门洞）、陈设、家具 ----------
@@ -2970,6 +2971,7 @@
       e.trailLights[h.id]=lampMask()^(1<<h.i);
       PP.ui.toast(lampMask()&(1<<h.i)?'路灯已熄灭':'路灯已点亮',1.2);
     } else {
+      PP.worldTime?.flush();
       const f=fort(), key=h.id+'.'+h.i, now=Date.now();
       e.branchTimes ||= {};
       if(now-(e.branchTimes[key] || 0)<1800000){PP.ui.toast('这里的干枝已经捡过了，稍后再来');return;}
@@ -2993,7 +2995,7 @@
     const key=[id,season(),snowy(),C.key(id),work?.verb||''].join('|');
     if(key===produceKey)return produceGPU;
     const m=new g3.Mesh();
-    model.products(m,id,(u,v)=>PP.DEST.surfZ(id,u,v),{state:C.state,work,season:season(),snow:snowy(),snowy:snowy()});
+    model.products(m,id,(u,v)=>PP.DEST.surfZ(id,u,v),{state:C.state,field:PP.CIV?.field,work,season:season(),snow:snowy(),snowy:snowy()});
     if(m.p.length) produceGPU=g3.upload(m,produceGPU);
     else{if(produceGPU)g3.release(produceGPU);produceGPU=null;}
     produceKey=key;
@@ -6009,7 +6011,7 @@
       const near = (pr) => pr && Math.hypot(fp.q.u - pr.at[0], fp.q.v - pr.at[1]) < REACH + 1;
       if (near(boiler)) { if (!fp.wood) { PP.ui.toast('手里没有柴：先去柴堆（甲板层）抱一捆', 2.2); return false; }
         fp.wood = false; p.tool = null; for (let i = 0; i < 4; i++) { p.jolt(0, i % 2 ? -2 : 2); yield 0.3; }
-        const f = fort(); f.fuel = Math.min(100, f.fuel + 35); say(p, ['火旺起来了！', '屋里要暖和了', '热水马上就好'], 2); PP.ui.toast(`锅炉 ${Math.round(f.fuel)}%`, 1.6); yield 1; return true; }
+        PP.worldTime?.flush(); const f = fort(); f.fuel = Math.min(100, f.fuel + 35); PP.save.soon(); say(p, ['火旺起来了！', '屋里要暖和了', '热水马上就好'], 2); PP.ui.toast(`锅炉 ${Math.round(f.fuel)}%`, 1.6); yield 1; return true; }
       if (near(wood)) { p.anim = 'eat'; for (let i = 0; i < 3; i++) { p.jolt(i % 2 ? 1.5 : -1.5, 1); yield 0.3; } p.anim = 'idle'; fp.wood = true; say(p, ['抱一捆柴！拿去地窖的石炉', '嘿咻'], 2); yield 0.4; return true; }
       PP.ui.toast('离得有点远，走近一些再用', 1.4); return false;
     }
@@ -6017,7 +6019,7 @@
     face(p, wood.at[0], wood.at[1]); p.anim = 'eat'; for (let i = 0; i < 3; i++) { p.jolt(i % 2 ? 1.5 : -1.5, 1); yield 0.3; } p.anim = 'idle'; p.tool = { k: 'wood', t0: performance.now() }; say(p, ['抱一捆柴！', '嘿咻'], 1.4); yield 0.4;
     if (!(yield* walkTo(p, boiler.at[0], boiler.at[1], null, boiler.lv != null ? boiler.lv : 1))) { stuck(p); return false; }
     face(p, boiler.at[0], boiler.at[1]); p.tool = null; for (let i = 0; i < 4; i++) { p.jolt(0, i % 2 ? -2 : 2); fxAt(boiler.at[0] + U.rand(-1, 1), boiler.at[1], Z[1] + 3, { vy: -40, icon: 'sparkle', life: 0.5 }); yield 0.3; }
-    const f = fort(); f.fuel = Math.min(100, f.fuel + 35); gain(p, `石炉 ${Math.round(f.fuel)}%`); say(p, ['火旺起来了！', '屋里要暖和了', '热水马上就好'], 2); yield 1;
+    PP.worldTime?.flush(); const f = fort(); f.fuel = Math.min(100, f.fuel + 35); PP.save.soon(); gain(p, `石炉 ${Math.round(f.fuel)}%`); say(p, ['火旺起来了！', '屋里要暖和了', '热水马上就好'], 2); yield 1;
     return true;
   }
   A.isleStoke = function* () { yield* fetchWood(this); };
@@ -6180,7 +6182,6 @@
     }
     return baseDecide.call(this);
   };
-  setInterval(() => { try { if (!G.save || !PP.econ) return; if (env().fx.rain > 0.3) (E().farm || []).forEach((pl) => { if (pl && (pl.water || 0) < 3) pl.water = (pl.water || 0) + 1; }); } catch (err) {} }, 10 * 60000);
 
   function dirty() { dirtyK++; propKey = ''; }
   setInterval(() => { if (PP.started && G.save) sync(); if (G.isle) for (const p of G.pets) if (p.action === 'sleep' && !p._bedSleep && !p.held && !p.d.trip) { p.interrupt(true); p.run('sleep', A.sleep); } }, 1500);

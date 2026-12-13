@@ -926,15 +926,19 @@
       }
     }
   }
-  harvest.plot = (m, site, state) => {
-    const wet = !!state?.wet, crop = state?.crop;
+  const earth=['#b68452','#97643d','#7e4e34','#62402c','#462f24'];
+  harvest.plot = (m, site, state,o) => {
+    // 雨后空畦也会吸水。与 COUNTRY.key 使用同一含水档，只在变档时重绘。
+    const water=state?.moisture??o.field?.(site.i)?.moisture;
+    const grade=Number.isFinite(water)?Math.max(0,Math.min(4,Math.floor(water*5))):state?.wet?3:0;
+    const wet=grade>=3,crop=state?.crop;
     for (const side of [-1, 1]) {
-      furrow(m, 0, .52 * side, 2.269, .519, .257, .271, wet ? '#533727' : '#97643d');
+      furrow(m, 0, .52 * side, 2.269, .519, .257, .271, earth[grade]);
       // 撒开的细土、秸秆和种穴沿垄起伏。浇水后的沟色较深，低处留小片水光。
       for (let i=0;i<23;i++) {
         const key=site.i+side*38, x=-1.947+3.884*rand(key,i), t=rand(i,key+4)-.5;
         const y=side*(.509+t*.776), z=.528-.067*Math.max(Math.abs(x)/1.982,Math.abs(t)*1.769);
-        const c=wet ? i%2?'#422c21':'#604334' : i%3?'#714832':'#c38e57';
+        const c=shade(earth[grade],i%3?.785:1.233);
         if (i%5 === 1) m.tri([x-.089,y,z+.013],[x+.107,y+.071,z+.021],[x+.047,y+.024,z+.034],
           wet ? '#876b49' : '#cfa46f', M.flat);
         else {
@@ -945,7 +949,7 @@
       for (let j=0;j<4;j++) {
         const x=(j-1.5)*.983,y=side*.533;
         if (!state) patch(m,x,y,.529-.038*Math.abs(x),.147,.101,'#67452d',site.i+j);
-        if (wet) patch(m,x+.096*side,side*.133,.489,.252,.069,'#66807a',site.i+j,M.water);
+        if (wet&&(grade===4||j%2===site.i%2)) patch(m,x+.096*side,side*.133,.489,grade===4?.338:.18,.063,'#66807a',site.i+j,M.water);
       }
     }
     if (!state) return;

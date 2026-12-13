@@ -47,6 +47,8 @@
     for (const p of G.all) { p.y = G.ground; if (p.d.lane != null) p.lane = p.d.lane; p.d.hidden = false; p.d.calm = false; p.d.headOnly = false; }
     G.save.settings.work = false; G.save.settings.headOnly = false;
     G.save.settings.allAway = false; // 每次打开大家都在（以前“都回电脑里”会被记住，下次打开就一只都看不见）
+    // 在场景预热、手记和离线照料之前，整个世界先走到同一刻。
+    safe(() => PP.worldTime.resume(), 'world.load');
     safe(() => PP.wild.populate(), 'wild');
     safe(() => PP.eco && PP.eco.init(), 'eco.init');
     PP.syncPets();
@@ -75,10 +77,22 @@
       setTimeout(() => { G.mouse.onScreen = true; PP.events.onUserReturn(away); G.user.lastActive = Date.now(); }, emergeT);
     }
     G.user.activeSince = Date.now();
+    // 按下一分钟调度，设备休眠或窗口降频后按实际时间接着算。
+    const pulse = () => {
+      safe(() => PP.worldTime.advance(), 'world.minute');
+      setTimeout(pulse, 60000 - Date.now() % 60000);
+    };
+    setTimeout(pulse, 60000 - Date.now() % 60000);
+    const wake = () => safe(() => PP.worldTime.resume(), 'world.resume');
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     setInterval(() => PP.events.tick(), 5000);
     setInterval(() => PP.F.second(), 1000);
     setInterval(() => PP.save.write(), 20000);
-    window.addEventListener('beforeunload', () => PP.save.write());
+    window.addEventListener('beforeunload', () => {
+      safe(() => PP.worldTime.flush(), 'world.exit');
+      PP.save.write();
+    });
     PP.events.tick();
     setInterval(() => { try { guard(); } catch (e) { oops(e, 'guard'); } }, 1000);
     if (api && api.onRescue) api.onRescue((force) => { try { rescue(force); } catch (e) { oops(e, 'rescue'); } });

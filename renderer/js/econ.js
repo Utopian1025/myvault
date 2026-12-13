@@ -461,27 +461,35 @@
     return settled;
   }
 
-  // 四季菜园。种植当时确定季节所需时长，跨季节或回拨时钟不倒长、不多收。
+  // 先按旧条件走完上个时段，再播种、浇水或收获。没有自然时钟时仍可单独使用背包。
+  function syncFields(){
+    if(PP.worldTime?.flush)PP.worldTime.flush();
+    else PP.ECO?.advance?.(Date.now(),true);
+  }
   const plot=i=>Number.isInteger(i)&&i>=0&&i<6;
   function plant(i,seedId){
+    syncFields();
     const e=E(),it=known(seedId)&&ITEMS[seedId];
     if(!plot(i)||!it||it.kind!=='seed'||!own(CROPS,it.crop)||e.farm[i]||!give(seedId,-1))return false;
     const duration=Math.round(CROPS[it.crop].min*MIN*(PP.cropSpeed?.(it.crop)||1));
-    e.farm[i]={crop:it.crop,t0:Date.now(),water:0,duration};
+    const t0=Math.max(Date.now(),e.eco?.last||0);
+    e.farm[i]={crop:it.crop,t0,water:0,duration,through:t0,bonus:0};
     PP.LIFE?.seen(it.crop,0);
     act('plant',seedId);save();return true;
   }
   function plotInfo(i){
     const pl=plot(i)&&E().farm[i];
     if(!pl||!own(CROPS,pl.crop)||!Number.isFinite(pl.t0))return null;
+    if(PP.ECO?.advance&&PP.CIV?.plotState)return PP.CIV.plotState(i,pl);
     const dur=(pl.duration||CROPS[pl.crop].min*MIN)*(1-Math.min(3,pl.water||0)*.1);
     const elapsed=Math.max(0,Date.now()-pl.t0),k=Math.min(1,elapsed/dur);
     return {crop:pl.crop,k,stage:k>=1?3:k>.55?2:k>.15?1:0,left:Math.max(0,dur-elapsed)};
   }
   function harvest(i){
+    syncFields();
     const e=E(),inf=plotInfo(i);
     if(!inf||inf.stage<3)return false;
-    const c=CROPS[inf.crop],n=Math.max(1,Math.round(U.rand(c.n[0],c.n[1])*(PP.CIV?.yieldK(i,inf.crop)??1)));
+    const c=CROPS[inf.crop],n=Math.max(1,Math.round(U.rand(c.n[0],c.n[1])*(inf.yieldK??PP.CIV?.yieldK(i,inf.crop)??1)));
     if(!fits(c.item,n))return false;
     e.farm[i]=null;give(c.item,n);
     PP.CIV?.onHarvest(i,inf.crop,n);
@@ -495,9 +503,11 @@
     save();refresh();return true;
   }
   function waterPlot(i){
+    syncFields();
     const info=plotInfo(i),pl=info&&E().farm[i];
-    if(!info || info.stage>=3 || (pl.water||0)>=3)return false;
-    if(PP.CIV&&!PP.CIV.useWater(PP.CIV.waterCost())){
+    if(!info||info.stage>=3||info.canWater===false||(pl.water||0)>=3)return false;
+    const paid=PP.ECO?.advance&&PP.CIV?.irrigate ? PP.CIV.irrigate(i) : !PP.CIV||PP.CIV.useWater(PP.CIV.waterCost());
+    if(!paid){
       toast('水窖暂时不够。作物仍会慢慢长，下雨后再来浇水吧。');return false;
     }
     pl.water=(pl.water||0)+1;

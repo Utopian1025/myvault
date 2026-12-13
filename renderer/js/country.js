@@ -11,28 +11,55 @@
     combedwool:{kind:'material',name:'梳好的羊毛',icon:'cloud',sell:7,desc:'在工作间用两束羊毛织毛线帽'}
   });
   // 鸟巢和蜂箱曾按本地日结算。跨版本当日已领过的份额不可重复获得。
-  const today=()=>new Date().toDateString();
+  const worldNow=()=>Math.max(Date.now(),EC.E()?.eco?.last||0);
+  const today=()=>new Date(worldNow()).toDateString();
   const season=()=>PP.season?.() || 'summer';
-  const prime=i=>(i===2?'summer':'autumn')===season();
+  const prime=(i,se=season())=>(i===2?'summer':'autumn')===se;
   const fmt=(ms)=>{const m=Math.max(1,Math.ceil(ms/60000));return m>=60?Math.floor(m/60)+' 小时'+(m%60?' '+m%60+' 分':''):ms<60000?Math.max(1,Math.ceil(ms/1000))+' 秒':m+' 分钟';};
   const sites=id=>PP.COUNTRY3D?.sites(id)||[];
   const byPk=(id,pk)=>sites(id).find(s=>s.pk===pk);
+  function period(site,se){
+    if(site.kind==='fruit')return HOUR*(prime(site.i,se)?4:8);
+    const wheat=PP.LIFE?.PL.wheat;
+    return HOUR*2*(wheat?.sea?(wheat.sea.includes(se) ? .85 : 1.25):(PP.cropSpeed?.('wheat')||1));
+  }
+  // 仍保留每棵果树、每块麦田上次采收的时间。新季节只改变之后一段的速度。
+  function advance(from,to,se){
+    const life=EC.E().country;
+    if(!life||to<=from)return;
+    for(const place of ['orchard','farm'])for(const site of sites(place)){
+      const {kind,pk}=site, since=life[pk];
+      if((kind!=='fruit'&&kind!=='wheat')||!Number.isFinite(since)||since>=to)continue;
+      const cycles=life.cycles||={};
+      if(cycles[pk]?.since!==since)cycles[pk]={since,through:since,g:0};
+      const c=cycles[pk];
+      if(c.g>=1||c.through>=to)continue;
+      c.g+=(to-c.through)/period(site,se);
+      c.through=to;
+      if(c.g>=1-1e-12){c.g=1;c.ripeSeason=se;}
+    }
+  }
   function state(site) {
     const e=EC.E(), {kind,i,pk}=site;
     if (!e) return null;
     if (kind.startsWith('coffee'))return PP.COFFEE.field(site);
     if (kind==='plot') {
       const info=EC.plotInfo(i);
-      return info ? {...info,wet:(e.farm[i].water||0)>0,water:e.farm[i].water||0} : null;
+      return info&&info.wet==null?{...info,wet:(e.farm[i].water||0)>0,water:e.farm[i].water||0}:info;
     }
-    const life=e.country||{}, day=today(), now=Date.now(), last=life[pk];
+    const life=e.country||{}, day=today(), now=worldNow(), last=life[pk];
+    const claimed=d=>d===day||typeof d==='string'&&Date.parse(d)>Date.parse(day);
     const cycle=(crop,duration)=>{
-      const left=last?Math.max(0,last+duration-now):0, k=Math.max(0,1-left/duration);
-      return {crop,left,k,stage:k>=1?3:k>=.54?2:k>=.13?1:0};
+      const c=life.cycles?.[pk], known=c&&c.since===last;
+      const elapsed=Math.max(0,now-(known?c.through:last));
+      const k=last?Math.min(1,(known?c.g:0)+elapsed/duration):1;
+      return {crop,left:Math.round((1-k)*duration),k,stage:k>=1?3:k>=.54?2:k>=.13?1:0,
+        ripeSeason:known?c.ripeSeason:undefined};
     };
     if(kind==='pump'){
       const fields=sites('garden').filter(s=>s.kind==='plot').map(s=>({i:s.i,p:state(s)}))
-        .filter(({p})=>p&&p.stage<3&&p.water<3).sort((a,b)=>a.p.water-b.p.water||a.i-b.i);
+        .filter(({p})=>p&&p.stage<3&&p.water<3&&p.canWater!==false)
+        .sort((a,b)=>(a.p.moisture??a.p.water)-(b.p.moisture??b.p.water)||a.i-b.i);
       const cost=PP.CIV.waterCost(), amount=Math.min(fields.length,Math.floor(PP.CIV.st().water/cost));
       return {stage:amount?1:0,amount,cost:amount*cost,fields};
     }
@@ -40,17 +67,16 @@
       const options=soilJobs();
       return {stage:options.some(a=>!a.lack)?1:0,options};
     }
-    if(kind==='fruit')return cycle(F[i],HOUR*(prime(i)?4:8));
-    if(kind==='wheat')return cycle('wheat',HOUR*(PP.cropSpeed?.('wheat')||1)*2);
+    if(kind==='fruit'||kind==='wheat')return cycle(kind==='fruit'?F[i]:'wheat',period(site,season()));
     if(kind==='fleece')return cycle('combedwool',24*HOUR);
     if(kind==='mill')return {stage:EC.has('wheat')?3:0,crop:'breadflour'};
     if(kind==='trough'){
       const left=Math.max(0,(life.fed||0)+12500-now), fed=life.feedDay===day;
-      return {stage:last===day?0:fed?(left>0?2:3):1,crop:'freshmilk',left,fed};
+      return {stage:claimed(last)?0:fed?(left>0?2:3):1,crop:'freshmilk',left,fed};
     }
-    const egg=kind==='nest', legacy=egg?e.fort?.egg===day:e.isleDay?.d===day && !!e.isleDay?.honey && !life.hivesSplit;
-    const dawn=egg && new Date().getHours()<6;
-    return {stage:legacy||last===day||dawn?0:3,dawn,crop:egg?'henegg':'honeyjar'};
+    const egg=kind==='nest', legacy=egg?claimed(e.fort?.egg):claimed(e.isleDay?.d) && !!e.isleDay?.honey && !life.hivesSplit;
+    const dawn=egg && new Date(now).getHours()<6;
+    return {stage:legacy||claimed(last)||dawn?0:3,dawn,crop:egg?'henegg':'honeyjar'};
   }
   // 咖啡渣与落叶先在小格里熟化。时间存在当前档，防止重进菜园跳过等待。
   function coffeeCompost(){
@@ -97,7 +123,7 @@
       if(!p)return task('sow','播种','sow',900);
       const nm=EC.ITEMS[EC.CROPS[p.crop].item].name;
       if(p.stage===3)return task('pick','收获'+nm);
-      if(p.water>=3)return busy(nm+' · 已浇透，还需 '+fmt(p.left));
+      if(p.canWater===false||p.water>=3)return busy(nm+(p.rainWater>0?' · 雨水已润透田垄，还需 ':' · 已浇透，还需 ')+fmt(p.left));
       return task('water','浇水 '+p.water+'/3 · '+nm+'还需 '+fmt(p.left),'water',1100);
     }
     if(kind==='pump'){
@@ -125,9 +151,11 @@
   }
   // 结束动作时重新检查存档、当前物产和数量。多次触发同一按键无法重复领取。
   function perform(id,site,verb,seed){
+    if(PP.worldTime?.flush)PP.worldTime.flush();
+    else PP.ECO?.advance?.(Date.now(),true);
     if(!site||PP.isle.dest()!==id||byPk(id,site.pk)!==site||action(site,verb).verb!==verb||verb==='wait')return false;
     if(id==='coffee')return PP.COFFEE.tend(site,verb);
-    const e=EC.E(), {i,pk}=site, now=Date.now(), life=e.country ||= {}, day=today();
+    const e=EC.E(), {i,pk}=site, now=worldNow(), life=e.country ||= {}, day=today();
     const toast=t=>PP.ui.toast(t,2.4);
     let produce;
     const award=(item,count,text)=>{produce=item;EC.give(item,count);toast(text||EC.ITEMS[item].name+' × '+count+' 已放进背包');};
@@ -168,7 +196,11 @@
       }
       case 'wheat':life[pk]=now;award('wheat',2,'小麦 × 2 · 已留种复播，去风车下的石磨磨粉');break;
       case 'grind':if(!EC.has('wheat'))return false;EC.give('wheat',-1);award('breadflour',1);break;
-      case 'fruit':life[pk]=now;award(F[i],1+Number(prime(i))+(prime(i)&&PP.CIV?.has('grafting')?1:0));break;
+      case 'fruit':{
+        const ripe=prime(i,state(site).ripeSeason);
+        life[pk]=now;
+        award(F[i],1+Number(ripe)+(ripe&&PP.CIV?.has('grafting')?1:0));break;
+      }
       case 'hive':
         if(!life.hivesSplit && e.isleDay?.d===day && e.isleDay.honey)return false;
         life.hivesSplit=true;life[pk]=day;award('honeyjar',1);PP.quest?.on('honey',{place:id,id:'honeyjar'});break;
@@ -201,6 +233,12 @@
     if(id==='coffee')return eligible||list.find(s=>action(s).verb!=='wait')||list[0];
     return eligible||list.find(s=>goal==='honey'?s.kind==='hive':goal==='egg'?s.kind==='nest':action(s).verb==='sow')||list[0];
   }
-  const key=id=>sites(id).map(s=>{const p=state(s);return p?(p.crop||s.kind)+p.stage+(p.wet?'w':'')+(p.planted?'p':'')+(p.sapling?'s':''):'-';}).join('/');
-  PP.COUNTRY={sites,byPk,state,action,perform,suggest,key};
+  const key=id=>sites(id).map(s=>{
+    const p=state(s);
+    const base=p?(p.crop||s.kind)+p.stage+(p.wet?'w':'')+(p.planted?'p':'')+(p.sapling?'s':''):'-';
+    if(s.kind!=='plot')return base;
+    const moisture=p?.moisture??PP.CIV.field?.(s.i)?.moisture??0;
+    return base+'m'+Math.min(4,Math.floor(moisture*5));
+  }).join('/');
+  PP.COUNTRY={advance,sites,byPk,state,action,perform,suggest,key};
 })();

@@ -42,7 +42,7 @@
   const RISE = [7.6, 7.3, 6.7, 6.0, 5.4, 5.1, 5.3, 5.7, 6.1, 6.5, 7.0, 7.5];
   const SET = [17.4, 18.0, 18.4, 18.8, 19.2, 19.5, 19.5, 19.1, 18.4, 17.8, 17.2, 17.0];
   function sunTimes(d) {
-    const w = live && live.rise != null ? live : null;
+    const sample = liveAtDate(+d), w = sample && sample.rise != null && sample.set != null ? sample : null;
     return w ? [w.rise, w.set] : [RISE[d.getMonth()], SET[d.getMonth()]];
   }
   // 时刻：dawn 清晨 / day 白天 / dusk 傍晚 / night 夜里；light 0~1 用来给画面调色
@@ -79,19 +79,60 @@
   }
   // 风力：0 无风 / 1 微风 / 2 有风 / 3 大风（km/h）
   const windLevel = (v) => (v == null ? null : v < 12 ? 0 : v < 24 ? 1 : v < 38 ? 2 : 3);
-  let live = null, liveAt = 0, liveErr = '';
+  // 观测仅代表这座城市收到数据后的三小时，不把刚打开时的雨带回昨天。
+  const LIVE_MS = 3 * 3600000;
+  let requestedAt = -Infinity, requestId = 0, liveErr = '';
+  const cityKey = c => c && [c.lat, c.lon].join(',');
+  function activeSample() {
+    const s = G.save?.settings, w = G.save?.weatherSample;
+    return s?.city && (!s.weather || s.weather === 'auto') && w?.cityKey === cityKey(s.city)
+      && WNAME[w.kind] && Number.isFinite(w.at) && Number.isFinite(w.temp) ? w : null;
+  }
+  function liveAtDate(t) {
+    const w = activeSample();
+    return w && t >= w.at && t < w.at + LIVE_MS ? w : null;
+  }
+  function weatherBoundary(from, end) {
+    const w = activeSample();
+    if (!w) return end;
+    const boundary = from < w.at ? w.at : w.at + LIVE_MS;
+    return boundary > from ? Math.min(boundary, end) : end;
+  }
+  function invalidate() {
+    requestId++;
+    requestedAt = -Infinity;
+    cur = null;
+    liveErr = '';
+    if (G.save && !activeSample()) delete G.save.weatherSample;
+  }
   async function fetchLive(force) {
-    const c = G.save && G.save.settings.city;
-    if (!c) return;
-    if (!force && Date.now() - liveAt < 25 * 60000) return;
-    liveAt = Date.now();
+    const save = G.save, s = save?.settings, c = s?.city;
+    if (!c || (s.weather && s.weather !== 'auto')) return;
+    const now = Date.now();
+    if (!force && now >= requestedAt && now - requestedAt < 25 * 60000) return;
+    requestedAt = now;
+    const id = ++requestId, key = cityKey(c);
+    const valid = () => id === requestId && G.save === save && cityKey(s.city) === key
+      && (!s.weather || s.weather === 'auto');
+    let sample;
     try {
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=auto`;
       const j = await fetch(url).then((r) => r.json());
       const hr = (s) => { const m = /T(\d+):(\d+)/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; };
-      live = { kind: fromWMO(j.current && j.current.weather_code), temp: j.current && Math.round(j.current.temperature_2m), wind: windLevel(j.current && j.current.wind_speed_10m), rise: hr(j.daily && j.daily.sunrise && j.daily.sunrise[0]), set: hr(j.daily && j.daily.sunset && j.daily.sunset[0]), at: Date.now() };
-      liveErr = '';
-    } catch (e) { liveErr = '天气获取失败（网络不通？）'; console.warn('weather', e); }
+      if (!valid()) return;
+      const data = j.current;
+      if (!Number.isFinite(data?.temperature_2m) || !Number.isFinite(data?.weather_code)) throw Error('缺少实况');
+      sample = {cityKey:key, kind:fromWMO(data.weather_code), temp:Math.round(data.temperature_2m),
+        wind:windLevel(data.wind_speed_10m), rise:hr(j.daily?.sunrise?.[0]), set:hr(j.daily?.sunset?.[0]), at:Date.now()};
+    } catch (e) {
+      if (valid()) { liveErr = '天气获取失败，沿用有效观测或按季节模拟'; console.warn('weather', e); }
+      return;
+    }
+    PP.worldTime?.flush?.();
+    save.weatherSample = sample;
+    liveErr = '';
+    cur = null;
+    PP.save?.soon?.();
   }
   // 先查内置城市表（中文地名准、离线也能用），再用 Open-Meteo 补充县 / 区 / 国外城市
   const RANK = { PPLC: 0, PPLA: 1, PPLA2: 2, PPLA3: 3, PPLA4: 4 };
@@ -143,7 +184,9 @@
     }[season];
     let x = r() * 100, kind = 'clear';
     for (const [k, w] of table) { if ((x -= w) <= 0) { kind = k; break; } }
-    const base = [3, 6, 11, 17, 22, 26, 29, 28, 24, 18, 12, 6][d.getMonth()]; // 按月份的大致气温
+    const fixed = G.save?.settings.seasonFix;
+    const base = ({spring:17,summer:28,autumn:18,winter:3})[fixed]
+      ?? [3, 6, 11, 17, 22, 26, 29, 28, 24, 18, 12, 6][d.getMonth()];
     const wet = /rain|snow|sleet|drizzle|storm/.test(kind);
     let temp = Math.round(base + (r() - 0.5) * 8 - (wet ? 3 : 0));
     if (/snow|sleet/.test(kind)) temp = Math.min(temp, 1);
@@ -158,7 +201,8 @@
       const wind = mode === 'windy' || mode === 'storm' ? 3 : mode === 'heavyrain' || mode === 'heavysnow' ? 2 : 0;
       return { kind: mode, temp: /snow|sleet/.test(mode) ? Math.min(sim.temp, 0) : sim.temp, wind, source: 'manual' };
     }
-    if (s.city && live && live.kind && Date.now() - live.at < 3 * 3600000) {
+    const live = liveAtDate(+d);
+    if (live) {
       let kind = live.kind;
       if ((kind === 'clear' || kind === 'partly' || kind === 'cloudy') && live.wind >= 3) kind = 'windy';
       return { kind, temp: live.temp, wind: live.wind || 0, source: 'live', city: s.city.name };
@@ -184,7 +228,8 @@
   let cur = null, curAt = 0;
   function get() {
     const fixNow = G.save && G.save.settings.seasonFix;
-    if (cur && performance.now() - curAt < 1000 && cur.fix === fixNow) return cur;
+    const age = performance.now() - curAt;
+    if (cur && age >= 0 && age < 1000 && cur.fix === fixNow && Math.abs(Date.now() - cur.date) < 1000) return cur;
     const d = new Date();
     const hol = PP.holiday(d);
     const w = weather(d);
@@ -280,29 +325,34 @@
   CLIMATE.coffee=CLIMATE.jungle;
   CLIMATE.antarctic=CLIMATE.snow;
   CLIMATE.cave={...CLIMATE.undergrove,temp:()=>14};
-  const atCache = {};
+  function localWeather(scene, w, ms) {
+    const c = CLIMATE[scene];
+    if (!c) return w;
+    let kind = w.kind;
+    if (!c.allow.includes(kind)) {
+      let h = 0; for (const ch of scene + Math.floor(ms / 7200000)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      kind = c.allow[h % c.allow.length];
+    }
+    return {kind, temp:w.temp != null ? Math.round(c.temp(w.temp)) : null,
+      wind:kind === 'windy' ? Math.max(3, w.wind) : Math.min(w.wind, kind === 'clear' ? 1 : 9),
+      source:kind === w.kind ? w.source : 'local'};
+  }
+  function weatherAt(ms = Date.now(), scene) {
+    return localWeather(scene, weather(new Date(ms)), ms);
+  }
+  // 每天的等效水深（毫米），雨夹雪各半。画面强度 fx 不参加计量。
+  const precipitation = {drizzle:3, rain:10, heavyrain:25, storm:30, sleet:6, snow:4, heavysnow:8};
+  const rainMM = kind => precipitation[kind] || 0;
   function at(scene) {
     const e = get(), c = CLIMATE[scene];
-    if (!c) return Object.assign({}, e, { realSeason: e.season });
-    const k0 = e.weather.kind, slot = Math.floor(Date.now() / 7200000);
-    const key = scene + '|' + k0 + '|' + slot + '|' + e.season;
-    let w = atCache[key];
-    if (!w) {
-      let kind = k0;
-      if (!c.allow.includes(kind)) {
-        let h = 0; for (const ch of scene + slot) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-        kind = c.allow[h % c.allow.length];
-      }
-      w = { kind, temp: e.weather.temp != null ? Math.round(c.temp(e.weather.temp)) : null, wind: kind === 'windy' ? Math.max(3, e.weather.wind) : Math.min(e.weather.wind, kind === 'clear' ? 1 : 9), source: kind === k0 ? e.weather.source : 'local' };
-      for (const k in atCache) delete atCache[k];
-      atCache[key] = w;
-    }
-    return Object.assign({}, e, { season: c.season(e.season), realSeason: e.season, weather: w, fx: fx(w) });
+    if (!c) return Object.assign({}, e, {realSeason:e.season});
+    const w = localWeather(scene, e.weather, +e.date);
+    return Object.assign({}, e, {season:c.season(e.season), realSeason:e.season, weather:w, fx:fx(w)});
   }
   PP.CLIMATE = CLIMATE;
 
   PP.env = {
-    get, at, label, tick, searchCity, refresh: () => fetchLive(true),
+    get, at, weatherAt, weatherBoundary, rainMM, invalidate, label, tick, searchCity, refresh: () => fetchLive(true),
     weatherName: (k) => WNAME[k] || k, seasonName: (s) => SEASON_NAME[s],
     get liveError() { return liveErr; },
     TERMS,

@@ -165,8 +165,8 @@
     if (a === 'econ') { PP.econ.openPanel(b); return; }
     if (a === 'isle') { PP.isle && PP.isle.cmd(b, c, id.split(':')[3]); return; }
     if (a === 'scene') { PP.scene.go(b); return; }
-    if (a === 'weather') { s.weather = b; if (b === 'auto' && !s.city) PP.ui.toast('还没设城市：天气会按季节模拟'); PP.save.soon(); syncTray(true); return; }
-    if (a === 'season') { s.seasonFix = b === 'auto' ? null : b; PP.save.soon(); syncTray(true); return; }
+    if (a === 'weather') { PP.worldTime.change(() => { s.weather = b; }); if (b === 'auto' && !s.city) PP.ui.toast('还没设城市：天气会按季节模拟'); PP.save.soon(); syncTray(true); return; }
+    if (a === 'season') { PP.worldTime.change(() => { s.seasonFix = b === 'auto' ? null : b; }); PP.save.soon(); syncTray(true); return; }
     if (a === 'avol') { s.ambientVol = +b; PP.save.soon(); syncTray(true); return; }
     if (a === 'ms') { s.menuScale = +b; PP.applyMenuScale(); PP.save.soon(); syncTray(true); return; }
     if (a === 'bgh') { s.bgH = +b; PP.save.soon(); syncTray(true); return; }

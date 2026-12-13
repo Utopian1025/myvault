@@ -253,17 +253,20 @@
     if(id==='garden'){
       const fields=plots(),ripe=fields.filter(x=>x.info?.stage===3),empty=fields.filter(x=>!x.info);
       const growing=fields.filter(x=>x.info&&x.info.stage!==3).sort((a,b)=>a.info.left-b.info.left);
-      const cost=known('drip')?1.5:5,water=econ().civ?.water??300;
+      const cost=P.CIV.waterCost?.()??(known('drip')?1.5:5),water=econ().civ?.water??300;
       body=ripe.length+' 块可以收，'+growing.length+' 块在长，'+empty.length+' 块空地。水窖还有 '+Math.floor(water)+' 升。';
       if(ripe.length) {
         const a=ripe[0],d=Object.values(P.LIFE.DISH).find(x=>Object.hasOwn(x.need,a.info.crop));
         rows.push(row('field',a.label+'成熟了','收菜会带走地力，下一茬可以换一种作物。',at('去收获',a.site),d&&topic('做'+d.name,'meal',d.id)));
       }
       if(growing.length) {
-        const a=growing[0],wet=growing.some(x=>econ().farm[x.site.i].water<3);
-        const text=!wet?'已经浇透，离开也会继续长。':water<cost?'水窖见底，等场雨再浇。':'也能用压水泵一起浇灌，每块 '+cost+' 升。';
-        rows.push(row('time',a.label+'约 '+wait(a.info.left)+' 成熟',text,at('看这块地',a.site),
-          wet&&water>=cost&&at('去压水泵',sites.find(x=>x.kind==='pump'))));
+        const thirsty=growing.filter(x=>x.info.canWater??((x.info.water??econ().farm[x.site.i].water??0)<3));
+        const a=thirsty[0]||growing[0],f=a.info;
+        const rain=f.rainWater>=.05?'这茬接过 '+f.rainWater.toFixed(1)+' 升雨。':'';
+        const damp=Number.isFinite(f.moisture)?'根边的土'+['偏干','微潮','湿润','很湿','已浸透'][Math.min(4,Math.floor(f.moisture*5))]+'。':'';
+        const tip=!thirsty.length?'暂时不用再浇。':water<cost?'水窖不够，等雨给它补水。':'水泵能浇 '+Math.min(thirsty.length,Math.floor(water/cost))+' 块地，每块 '+cost+' 升。';
+        rows.push(row('time',a.label+'约 '+wait(f.left)+' 成熟',rain+damp+tip,at('看这块地',a.site),
+          thirsty.length>0&&water>=cost&&at('去压水泵',sites.find(x=>x.kind==='pump'))));
       }
       if(empty.length){
         const first=empty[0].site;

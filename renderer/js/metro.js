@@ -1,9 +1,9 @@
-// 澄湾的物资、居民和码头使用城内独立的账。每次进城从上一个真实时刻结算。
+// 澄湾的物资、居民和码头使用同一份城市账。世界时钟按刻推进，离城后照常运转。
 // 交易和委托同时修改原有的小鱼干、物品或家具所有权。游戏存档仍只有一份。
 (function(){
   'use strict';
   const PP=window.PP, EC=PP.econ, {goods,nodes,chain}=PP.METRO_GOODS;
-  const STEP=15*60*1000, MAX_STEPS=3*24*4, CRATES=32, MAX_LOAN=6;
+  const STEP=15*60*1000, MAX_STEPS=96, CRATES=32, MAX_LOAN=6, CUP='d_fruitcup';
   const save=()=>PP.save?.soon(), here=()=>PP.isle?.dest?.()==='metro';
   const clamp=(n,max)=>Math.min(max,Math.max(0,n));
   const day=d=>d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
@@ -59,17 +59,23 @@
     water:['花房集雨罐','叶舟花房分流屋面雨水，用于园艺灌溉。降雨时，每级每刻额外储 2 格水。','garden'],
     ferry:['潮光号快线','把部分货运交给电动渡船，每级每刻可让 1 箱货提前一刻抵店，补给艇航程缩短 7 秒，二级后还省 1 格电。','pier']
   };
-  // 可再生物资只按整批调拨，工具不作为消耗品。每批扣除来源图涉及的各类材料和动力。
+  // 分清一次开工用的水电、按产量消耗的原料和从架上取用的半成品。
+  // 已经从到货批次领过料的配方不再扣来源图的根资源。其他工艺仍用整批估算。
   const cost=Object.create(null);
   for(const g of paths){
-    const need={power:chain(g.id).length>7?3:2};
-    for(const r of g.resources)need[r]=1;
-    cost[g.id]=need;
+    const fixed=g.recipe?.batch||{power:chain(g.id).length>7?3:2};
+    if(!g.recipe)for(const r of g.resources)if(!g.perUnit?.[r])fixed[r]=1;
+    cost[g.id]={fixed:Object.entries(fixed),units:Object.entries(g.perUnit||{}),
+      take:Object.entries(g.recipe?.take||{}),reserve:g.recipe?.reserve||0,power:fixed.power};
   }
-  const weather=()=>PP.env?.get?.()?.weather?.kind||'clear';
+  const weatherAt=at=>PP.env?.weatherAt?.(at,'metro')||PP.env?.get?.()?.weather||{kind:'clear'};
   const raining=w=>/rain|storm|sleet|drizzle/.test(w);
   const initMap=f=>Object.fromEntries(ids.map((k,i)=>[k,f(k,i)]));
-  const newStats=date=>({date,produced:0,served:0,missed:0,sold:0,reused:0,paid:0});
+  const newStats=date=>({date,produced:0,served:0,missed:0,sold:0,reused:0,paid:0,
+    processed:0,picked:0,watered:0,cut:0,landed:0,eaten:0,bought:0,spread:0});
+  // 公共果园的地块与玩家自留地独立。下列计数只跟踪实际到货、领料、鲜切和还田。
+  const newGrove=()=>({wet:8,bees:4,growth:0,ripe:0,picked:0,used:0,cut:0,
+    scraps:0,curing:[],mulch:0,spread:0,lastCut:null,lastDelivery:null});
   const needs=['wheat','carrot','pear','freshmilk','breadflour','corn','combedwool','berry','tomato','potato'];
   function request(m){
     const b=Math.floor(m.slot/16);
@@ -80,7 +86,7 @@
   }
   function fresh(s){
     const d=new Date(s*STEP);
-    const m={v:1,slot:s,seq:1,season:toSeason(d),sky:weather(),day:newStats(day(d)),
+    const m={v:1,slot:s,seq:1,season:toSeason(d),sky:weatherAt(s*STEP).kind,day:newStats(day(d)),grove:newGrove(),
       stock:initMap((k,i)=>goods[k].cap-2-(i%3)),want:initMap(()=>0),
       pool:Object.fromEntries(Object.keys(resources).map(k=>[k,Math.ceil(cap(k)*.67)])),
       work:[],road:[],dirty:0,boxes:CRATES,totes:0,compost:0,humus:0,
@@ -91,25 +97,85 @@
     return m;
   }
   function put(m,k,n){m.pool[k]=clamp(m.pool[k]+n,cap(k));}
-  function canMake(m,id){
-    return m.boxes>0&&Object.entries(cost[id]).every(([k,n])=>m.pool[k]>=n);
+  function quantity(m,id,limit){
+    if(!m.boxes||limit<=0)return 0;
+    const {fixed,units,take,reserve}=cost[id];
+    for(const [k,n] of fixed)if(m.pool[k]<n)return 0;
+    for(const [k,n] of units)limit=Math.min(limit,Math.floor(m.pool[k]/n));
+    for(const [k,n] of take)limit=Math.min(limit,Math.floor((m.stock[k]-reserve)/n));
+    return Math.max(0,limit);
   }
   function incoming(m,id){
     return m.work.concat(m.road).reduce((sum,b)=>sum+(b.id===id?b.n:0),m.carry?.id===id?m.carry.n:0);
   }
   function room(m,id){return goods[id].cap-m.stock[id]-incoming(m,id);}
   function produce(m,id,size){
-    const n=Math.min(size,room(m,id));if(n<1||!canMake(m,id))return null;
-    for(const [k,amount] of Object.entries(cost[id]))put(m,k,-amount);
+    const n=quantity(m,id,Math.min(size,room(m,id)));if(!n)return null;
+    const {fixed,units,take}=cost[id],g=m.grove;
+    for(const [k,v] of fixed){m.pool[k]-=v;if(k==='orchard')g.used+=v;}
+    for(const [k,v] of units){m.pool[k]-=v*n;if(k==='orchard')g.used+=v*n;}
+    for(const [k,v] of take){m.stock[k]-=v*n;m.day.processed+=v*n;}
     m.boxes--;m.day.produced+=n;
-    return {id,n};
+    if(id!==CUP)return {id,n};
+    g.cut+=n;m.day.cut+=n;
+    // 四份果皮拌成一堆，在有盖的堆肥箱里熟化。与取走成品的时刻无关。
+    g.scraps+=n;
+    if(g.scraps>=4){
+      g.curing.push({ready:m.slot+4,n:Math.floor(g.scraps/4)});
+      g.scraps%=4;
+    }
+    g.lastCut={at:m.slot,n};
+    return {id,n,cut:m.slot};
   }
   function unload(m,b){
     m.stock[b.id]+=b.n;
     m.want[b.id]=Math.max(0,m.want[b.id]-b.n);
+    if(b.id===CUP){
+      m.day.landed+=b.n;
+      m.grove.lastDelivery={at:m.slot,n:b.n,cut:b.cut};
+    }
     m.dirty++;
   }
-  function renew(m,h,w){
+  // 半小时一轮。露地和温棚共同供应居民，原料先在枝上成熟，有库容时才采收。
+  // wet、bees 是土壤蓄水和近来授粉活跃度的相对刻度。果蜜池按可分装份数计。
+  function orchard(m,h,weather,soil){
+    const g=m.grove,{kind:w,temp=18,wind=0}=weather;
+    const light=h>=7&&h<18;
+    const rain=(PP.env?.rainMM?.(w)??(raining(w)?10:0))*(w==='sleet'?0.5:1);
+    const wet=rain>0&&!/snow/.test(w);
+    if(wet)g.wet=Math.min(12,g.wet+(rain>=10?2:1));
+    else if(light)g.wet=Math.max(0,g.wet-(temp>28||wind>=2?2:1));
+    if(light&&g.wet<4&&m.pool.water>2){
+      m.pool.water--;m.day.watered++;g.wet+=3;
+    }
+    if(light){
+      const flying=!wet&&!/snow|storm/.test(w)&&temp>=10&&temp<=34&&wind<3;
+      g.bees=clamp(g.bees+(flying?1:-1),8);
+    }
+    while(g.curing.length&&g.curing[0].ready<=m.slot)g.mulch+=g.curing.shift().n;
+    // 光照、温度、前期蜂访决定下一批果实的成熟速度。霜冻或酷暑时温棚需要额外供电。
+    if(light&&g.ripe<16){
+      const shelter=temp<6||temp>36;
+      const canGrow=!shelter||m.pool.power>=3;
+      if(canGrow){
+        if(shelter)m.pool.power--;
+        const feed=Math.min(1,g.mulch);
+        g.mulch-=feed;g.spread+=feed;m.day.spread+=feed;
+        const pace=5+(m.season==='autumn'?2:m.season==='winter'?0:1)+(g.bees>=4?2:0);
+        g.growth+=g.wet<3?1:pace+3*soil;
+        g.growth+=4*feed;
+        const ripe=Math.min(16-g.ripe,Math.floor(g.growth/4));
+        g.ripe+=ripe;g.growth-=ripe*4;
+      }
+    }
+    if(h>=6&&h<20){
+      const n=Math.min(g.ripe,4,cap('orchard')-m.pool.orchard);
+      g.ripe-=n;g.picked+=n;m.day.picked+=n;
+      m.pool.orchard+=n;
+    }
+  }
+  function renew(m,h,weather){
+    const w=weather.kind;
     // 屋顶日照、城市电网、上游来水。阴雨天发电少，水库补给多。
     const light=h>=7&&h<18, wet=raining(w);
     const peak=h>=17&&h<21;
@@ -124,7 +190,7 @@
     if(m.slot%2===0){
       const soil=Math.min(2,m.humus);m.humus-=soil;
       put(m,'seed',(m.season==='winter'?2:3)+soil);
-      put(m,'orchard',(m.season==='autumn'?2:1)+soil);
+      orchard(m,h,weather,soil);
       put(m,'herd',1);
     }
     if(m.slot%4===0){
@@ -140,7 +206,9 @@
     const g=goods[id];
     if(m.stock[id]){
       m.stock[id]--;m.day.served++;
-      if(g.shop==='market'||g.shop==='bakery')m.compost=Math.min(12,m.compost+1);
+      // 蜜盏的果皮在鲜切时已经收集。吃掉或买回成品时不再重复获得一份。
+      if(id===CUP)m.day.eaten++;
+      else if(g.shop==='market'||g.shop==='bakery')m.compost=Math.min(12,m.compost+1);
     }else{
       m.want[id]=Math.min(6,m.want[id]+1);m.day.missed++;
     }
@@ -176,7 +244,7 @@
   const activeBoat=m=>m.road.find(batch=>batch.sail);
   function landBoat(m,b){
     unload(m,b);
-    if(b.sail)m.lastBoat={id:b.id,n:b.n,at:b.until};
+    if(b.sail){m.lastBoat={id:b.id,n:b.n,at:b.until};m.seq++;}
   }
   function berth(pk){
     const f=PP.isle?.fpState?.(),s=PP.METRO3D?.find(pk);
@@ -186,16 +254,20 @@
   const sailingTime=m=>1000*(46-7*Math.min(2,m.projects.ferry));
   function manifest(){
     if(!berth(7420))return null;
-    const m=tick();if(!m)return null;
+    const m=tick();if(!m||pending())return null;
     const boat=activeBoat(m),charge=boatCost(m),seconds=sailingTime(m)/1000;
     const items=[];
     if(!boat){
       for(const id of ids){
         const g=goods[id],available=room(m,id);
-        if(g.own||available<=0||!canMake(m,id)||(cost[id].power||0)+charge>m.pool.power)continue;
-        items.push({id,name:g.name,n:Math.min(available,3),amount:m.stock[id],capacity:g.cap,
+        const n=quantity(m,id,Math.min(available,3)),plan=cost[id];
+        if(g.own||!n||plan.power+charge>m.pool.power)continue;
+        const parts=plan.fixed.map(([k,v])=>[resources[k][0],v]);
+        for(const [k,v] of plan.units)parts.push([resources[k][0],v*n]);
+        for(const [k,v] of plan.take)parts.push([goods[k].name,v*n]);
+        items.push({id,name:g.name,n,amount:m.stock[id],capacity:g.cap,
           to:named[g.shop].name,pk:named[g.shop].pk,priority:available/g.cap+m.want[id]*.2,
-          parts:Object.entries(cost[id]).map(([k,n])=>[resources[k][0],n])});
+          parts});
       }
       items.sort((a,b)=>b.priority-a.priority||a.amount-b.amount);
     }
@@ -223,16 +295,16 @@
   function setChime(notes){
     if(!berth(7421)||!Array.isArray(notes)||notes.length>8)return false;
     for(const n of notes)if(!Number.isInteger(n)||n<0||n>4)return false;
-    const m=tick();if(!m)return false;
+    const m=tick();if(!m||pending())return false;
     if(notes.length)m.chime=notes.slice();
     else delete m.chime;
     save();return true;
   }
 
-  function step(m,s,w){
-    const d=new Date(s*STEP), date=day(d),h=d.getHours();
+  function step(m,s){
+    const at=s*STEP,d=new Date(at),date=day(d),h=d.getHours(),climate=weatherAt(at);
     if(date>m.day.date)m.day=newStats(date);
-    m.slot=s;m.season=toSeason(d);m.sky=w;
+    m.slot=s;m.season=toSeason(d);m.sky=climate.kind;m.seq++;
     const ships=[];
     for(const batch of m.road){
       if(batch.sail&&batch.until>s*STEP)ships.push(batch);
@@ -241,27 +313,69 @@
     m.road=m.work;m.work=[];
     for(let i=0;i<m.projects.ferry&&m.road.length;i++)unload(m,m.road.shift());
     if(ships.length)m.road.push(...ships);
-    renew(m,h,w);demand(m,h);restock(m,h);request(m);
+    renew(m,h,climate);demand(m,h);restock(m,h);request(m);
+  }
+  // 追时任务只存在内存中，存档始终停在一个完整时刻。关档时完成旧时段，
+  // 意外中断则从已保存的 slot 续算。换档、重复唤醒都不会让旧回调再发一次货。
+  const jobs=new WeakMap(),currentCity=()=>PP.G?.save?.econ?.metro;
+  function pending(){
+    const m=currentCity(),job=jobs.get(m);
+    return job?Math.max(0,Math.floor(job.at/STEP)-m.slot):0;
+  }
+  function run(m,job,flush){
+    if(jobs.get(m)!==job)return;
+    if(m!==currentCity()){jobs.delete(m);return;}
+    const target=Math.floor(job.at/STEP);
+    const split=!flush&&typeof window.setTimeout==='function'&&window.performance?.now;
+    const started=split&&window.performance.now();
+    let n=0;
+    while(m.slot<target){
+      step(m,m.slot+1);n++;
+      if(split&&m.slot<target&&(n>=MAX_STEPS||n%8===0&&window.performance.now()-started>=4)){
+        window.setTimeout(()=>run(m,job,false),0);
+        return;
+      }
+    }
+    jobs.delete(m);
+    const boat=activeBoat(m);
+    if(boat&&job.at>=boat.until){
+      m.road.splice(m.road.indexOf(boat),1);landBoat(m,boat);
+    }
+    save();
+  }
+  function advance(at=Date.now(),flush=false){
+    // 预览、后台时钟和空白档不能创建城市。保留未来版本数据。
+    const m=currentCity();
+    if(m?.v!==1||!Number.isSafeInteger(m.slot)||!Number.isFinite(at)||
+        !Number.isFinite(+new Date(at))||!m.day||!m.stock||!m.pool||!Array.isArray(m.road))return null;
+    const active=jobs.get(m);
+    if(active){
+      active.at=Math.max(active.at,at);
+      if(flush)run(m,active,true);
+      return m;
+    }
+    const s=Math.floor(at/STEP);
+    let changed=false;
+    if(!m.grove){
+      m.grove=newGrove();m.day={...newStats(m.day.date),...m.day};changed=true;
+    }
+    // 早期坏档里的负值、零和 1970 年时间原点不代表离线了几十年。
+    // 只重新锚定时钟，保留现有库存和在途批次。正常的系统回拨则原样等待。
+    if(m.slot*STEP<Date.UTC(1971,0,1)&&at>=Date.UTC(1971,0,1)){
+      const d=new Date(at);
+      m.slot=s;m.day=newStats(day(d));m.sky=weatherAt(at).kind;m.season=toSeason(d);
+      m.seq++;request(m);changed=true;
+    }
+    if(s>m.slot||activeBoat(m)?.until<=at){
+      const job={at};jobs.set(m,job);run(m,job,flush);
+    }else if(changed)save();
+    return m;
   }
   function tick(){
     if(!here())return null;
     const e=EC.E();if(!e)return null;
-    const s=slot();
-    if(!e.metro){e.metro=fresh(s);save();}
-    const m=e.metro;
-    // 未来版本的数据保持原样，不因回退软件而覆盖已有的城市。
-    if(m.v!==1||!Number.isSafeInteger(m.slot))return null;
-    if(s>m.slot){
-      const w=weather();
-      // 与主世界一致，至多模拟近三天。历史天气不可查时，沿用上次观测，最后一刻取实况。
-      for(let i=Math.max(m.slot+1,s-MAX_STEPS+1);i<=s;i++)step(m,i,i===s?w:m.sky);
-      m.seq++;save();
-    }
-    const boat=activeBoat(m);
-    if(boat&&Date.now()>=boat.until){
-      m.road.splice(m.road.indexOf(boat),1);landBoat(m,boat);m.seq++;save();
-    }
-    return m;
+    if(!e.metro){e.metro=fresh(slot());save();}
+    return advance();
   }
   // 价格以小鱼干为单位，售后在旧背包卖回不可套利。
   function trade(m,id){
@@ -272,6 +386,18 @@
     const unit=Math.max(1,EC.ITEMS[id].sell||0,g.price+delta);
     return {unit,trend:unit-g.price,inSeason:!!inSeason,stock:p,arriving:incoming(m,id)};
   }
+  // 供货手记读同一笔账。当前可开工数量已经扣除了货架预留和所有在途占位。
+  function fruitStatus(m){
+    const {take,fixed,reserve}=cost[CUP];
+    const space=room(m,CUP),n=quantity(m,CUP,Math.min(4,space));
+    const inputs=take.map(([id,unit])=>({id,name:goods[id].name,unit,stock:m.stock[id],arriving:incoming(m,id)}));
+    const missing=inputs.filter(a=>a.stock<reserve+a.unit).map(a=>a.name);
+    for(const [k,v] of fixed)if(m.pool[k]<v)missing.push(k==='water'?'清水':'电力');
+    if(!m.boxes)missing.push('干净的周转箱');
+    const making=m.work.reduce((sum,b)=>sum+(b.id===CUP?b.n:0),0);
+    const curing=m.grove.curing.reduce((sum,b)=>sum+b.n,0);
+    return {n,inputs,missing,making,curing,shipping:incoming(m,CUP)-making,stock:m.stock[CUP],space};
+  }
   // UI 只拿到本次访问的报价。跨时段、换档、快速连按或离城后旧报价失效。
   const tickets=new WeakSet();
   function view(pk){
@@ -281,7 +407,9 @@
   }
   function expired(v){
     if(!here())return '回到澄湾市再办理吧';
-    if(!tickets.has(v)||v.m!==tick()||v.seq!==v.m.seq||v.slot!==v.m.slot)return '柜台已更新，请核对后再操作';
+    if(!tickets.has(v)||v.m!==tick())return '柜台已更新，请核对后再操作';
+    if(pending())return '港口正在核对离开期间的到货，请稍候';
+    if(v.seq!==v.m.seq||v.slot!==v.m.slot)return '柜台已更新，请核对后再操作';
     return '';
   }
   const failure=why=>({ok:false,why});
@@ -313,6 +441,7 @@
     const q=quote(v,id,n);if(!q.ok)return q;
     const {m}=v,g=goods[id],e=EC.E();
     e.fish-=q.total;m.stock[id]-=n;m.day.sold+=n;
+    if(id===CUP)m.day.bought+=n;
     if(g.own)e.owned[id]=1;
     else EC.give(id,n);
     if(!g.own&&g.shop!=='pier')PP.CIV?.tally('buy',n);
@@ -342,9 +471,9 @@
     const list=groups.slice(offset).concat(groups.slice(0,offset)).flatMap(k=>named[k].items);
     const roomRate=g=>room(m,g.id)/g.cap;
     const item=list.filter(g=>['fruit','dry','seed','fragile'].includes(g.transport)
-        &&room(m,g.id)>0&&canMake(m,g.id))
+        &&quantity(m,g.id,room(m,g.id))>0)
       .sort((a,b)=>roomRate(b)-roomRate(a))[0];
-    return item?{id:item.id,n:Math.min(2,room(m,item.id)),active:false}:{after:m.slot+1};
+    return item?{id:item.id,n:quantity(m,item.id,Math.min(2,room(m,item.id))),active:false}:{after:m.slot+1};
   }
   function tasks(v){
     const {p,m}=v,e=EC.E(),k=p.id,r=m.request,run=freight(m),receive=goods[r.id].shop;
@@ -450,7 +579,7 @@
   function source(id){
     const g=goods[id];if(!g)return null;
     const {pk,name}=site(g.shop),e=PP.G?.save?.econ,m=e?.metro;
-    const q=m?.v===1&&m.stock&&m.want?trade(m,id):null;
+    const q=m?.v===1&&m.stock&&m.want&&!pending()?trade(m,id):null;
     return {id,pk,shop:g.shop,name,owned:g.own?Number(!!e?.owned?.[id]):(e?.bag?.[id]||0),
       price:q?.unit??g.price,available:q?.stock??null,use:g.use};
   }
@@ -467,5 +596,5 @@
     return ok;
   }
   PP.METRO={manifest,launch,setChime,activeBoat,sites,shops,ids,goods,nodes,chain,site,staffed,label,trade,tick,view,quote,buy,job,tasks,lesson,practice,
-    open,source,preselect,quickUse,resources,projects,sponsor,nextAt,STEP,CRATES,MAX_STEPS};
+    open,source,preselect,quickUse,resources,projects,sponsor,nextAt,advance,pending,fruitStatus,STEP,CRATES,MAX_STEPS};
 })();
