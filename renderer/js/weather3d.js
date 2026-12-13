@@ -18,7 +18,7 @@
     uniform vec3 uEye;
     uniform vec4 uProjection; // yaw, pitch, focal, aspect
     uniform vec4 uAir;        // local time, wind, light, snow
-    uniform vec2 uDrift;
+    uniform vec4 uDrift; // 横向位移、同一时刻的速度
     uniform vec2 uPixel;
     uniform vec2 uScale;
     uniform float uStrength;
@@ -46,7 +46,7 @@
       // 周期与盒子边长相配。长时间开着时，雨丝不会因浮点误差卡成一层层横线。
       float drag=.74+.01*floor(c*40.);
       float down=.1*floor(mix(37.+14.*d,2.48+2.92*d,snow)*10.+.5);
-      vec3 speed=vec3((.45+2.36*wind)*drag,.32-.64*wind,-down);
+      vec3 speed=vec3(uDrift.z*drag,uDrift.w,-down);
       vec3 center=vec3(a,b,c)*bounds+vec3(uDrift.x*drag,uDrift.y,-down*t);
       float phase=t*.011635528;
       if(snow>.5)center.xy+=vec2(sin(phase*138.+41.*b),cos(phase*76.+10.*a))*(.16+.37*e);
@@ -85,7 +85,7 @@
       vec2 ofs=corner.x*norm*halfwidth+dir*(corner.y*halflen+(1.-snow)*halflen);
       gl_Position=now;gl_Position.xy+=ofs*uPixel*now.w;
       vLocal=corner;
-      float opacity=mix(.226+.131*c,.718+.237*b,snow);
+      float opacity=mix((.226+.131*c)*(1.+.104*wind),.718+.237*b,snow);
       vAlpha=opacity*(.61+.39*uStrength)*nearFade*farFade*smoothstep(.16,mix(.67,.38,snow),clearance);
       vCool=e;
     }`;
@@ -189,7 +189,13 @@
       if(state.last==null||t<state.last)state.windDistance=t*wind;
       else state.windDistance+=(t-state.last)*wind;
       state.last=t;
-      gl.uniform2f(u.uDrift,(.45*t+2.36*state.windDistance)%4300,(.32*t-.64*state.windDistance)%43);
+      // 两阵长短不同的风叠加。雨丝沿位移曲线的切线倾斜，变风时只改变速度。
+      const d=state.windDistance,a=.675*d,b=1.87*d,c=.787*d;
+      const x=.45*t+3.24*d+.64*Math.sin(a)+.27*Math.sin(b);
+      const y=.32*t-.56*d+.67*Math.sin(c);
+      const vx=.45+wind*(3.24+.64*.675*Math.cos(a)+.27*1.87*Math.cos(b));
+      const vy=.32+wind*(-.56+.67*.787*Math.cos(c));
+      gl.uniform4f(u.uDrift,x%4300,y%43,vx,vy);
       const light=o.skyBot||[1,1,1],k=.17+.12*(o.horizon?.solar?.twi||0);
       gl.uniform3f(u.uLitSky,1-k+k*light[0],1-k+k*light[1],1-k+k*light[2]);
       gl.depthMask(false);

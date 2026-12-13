@@ -285,7 +285,7 @@
   const fragment = `#version 300 es
     precision highp float;
     uniform sampler2D uImage,uFields,uRidge;
-    uniform vec4 uLayout; // 中心、地平线、岩洞、极地
+    uniform vec4 uLayout; // 中心、地平线、岩洞、极地（北 1 南 2）
     uniform vec4 uLight;  // 天光、星光、暮色、月光
     uniform vec4 uWind;   // 风、雨虹、降水（雪为负）、像素
     uniform vec4 uAir;    // 云量、雾、阴天程度、季节
@@ -345,6 +345,8 @@
       // 两片褶皱的光幕有各自的高度和透明度，向天顶收光。
       float time=uMotion.z;
       vec2 p=r.xy/(.26+max(.0,r.z));
+      float south=step(1.5,uLayout.w);
+      if(south>.5)p=mat2(-.866,.5,.5,.866)*p;
       float u=.62*p.x+.48*p.y;
       float fold=.048*sin(11.*u+.098*time)+.027*cos(16.*p.y-.11*time);
       float root=.462+.112*sin(4.6*p.x+.064*time)+.056*p.y+fold;
@@ -353,7 +355,9 @@
       drape+=.41*smoothstep(.077,.113,h)*exp(-15.*max(h-.096,0.));
       vec3 strand=airAt(vec2(u*.66+.013*time,h*.082-.001*time)).rgb;
       float grain=.37+.32*strand.g+.42*strand.b+.19*strand.r;
-      vec3 silk=mix(vec3(.098,.522,.383),vec3(.39,.178,.614),smoothstep(-.023,.179,h));
+      vec3 rootColor=mix(vec3(.067,.573,.349),vec3(.098,.462,.447),south);
+      vec3 crown=mix(vec3(.302,.229,.589),vec3(.523,.145,.578),south);
+      vec3 silk=mix(rootColor,crown,smoothstep(-.023,.179,h));
       return silk*drape*grain*(.72+.24*strand.b)*smoothstep(.11,.44,r.z)*(1.-smoothstep(.75,.96,r.z));
     }
 
@@ -416,7 +420,8 @@
         vec3 rain=mix(vec3(.287,.359,.465),vec3(.717,.784,.849),.25+.33*shine+.3*f.b);
         rain+=ice*vec3(.08,.081,.072);
         rain*=1.-.239*wet*(1.-ice);
-        rain=mix(vec3(.044,.081,.142)*(.71+.57*f.b),rain,day);
+        float pockets=.48+.674*f.b+.54*shine+.197*curl.g;
+        rain=mix(vec3(.043,.082,.154)*pockets,rain,day);
         lit=mix(lit,rain,cover*.91);
       }
       float veil=smoothstep(.465,.971,.64*curl.b+.21*curl.g+.15*f.g);
@@ -437,15 +442,36 @@
       float occupied=smoothstep(.0,.019,y)*(1.-smoothstep(roof-.009,roof+.012,y));
       float lit=hash3(vec3(floor(grid),.67)).x;
       float window=(1.-smoothstep(.09,.46,length(fract(grid)-.5)))*step(.65,lit);
-      float walk=1.-smoothstep(.0011,.0036,abs(y-.0047));
+      float walk=1.-smoothstep(.0005,.0025,abs(y-.0047));
       float bridge=1.-smoothstep(.0006,.0019,abs(y-.025));
       float edge=smoothstep(.031,.115,u)*(1.-smoothstep(.772,.841,u));
       float row=walk*edge+bridge*smoothstep(.811,.838,u);
-      float shoreLights=row*(.12+.44*section.x);
-      float path=smoothstep(-.153,.0,y)*(1.-smoothstep(-.024,.0,y));
+      float lamp=1.-smoothstep(.025,.229,abs(fract(grid.x)-.5));
+      float shoreLights=row*(.036+lamp*smoothstep(.32,.7,section.x)*(.33+.42*section.y));
+      float path=smoothstep(-.146,-.014,y)*(1.-smoothstep(-.007,.002,y));
       float streak=path*edge*smoothstep(.62,.94,section.x)*smoothstep(.49,.79,wave);
       vec3 tone=mix(vec3(1.,.688,.351),vec3(.429,.832,.931),smoothstep(.57,.77,section.y));
-      return tone*(shoreLights+.83*window*occupied*facade+.47*streak);
+      vec3 port=tone*(shoreLights+.73*window*occupied*facade+.404*streak);
+      // 玻璃塔原画偏蓝，不能用暖色屋面筛选。沿着斜顶和邻楼立面安排间断的办公室灯。
+      if(u>.404 && u<.487 && y>.019) {
+        vec2 p=vec2(u,uv.y)*vec2(2021.,778.);
+        vec2 tile=p*vec2(.437,.306);
+        vec2 spot=1.-smoothstep(vec2(.07,.05),vec2(.44,.34),abs(fract(tile)-.5));
+        vec3 key=hash3(vec3(floor(tile),.361));
+        float rim=mix(945.,923.,smoothstep(291.,312.,p.y))-5.*smoothstep(312.,365.,p.y);
+        bool central=p.x>rim&&p.x<946.&&p.y>293.&&p.y<401.;
+        bool west=(p.x>831.&&p.x<850.&&p.y>333.&&p.y<398.)||
+                  (p.x>880.&&p.x<900.&&p.y>336.&&p.y<397.);
+        if(central||west){
+          float windowLight=spot.x*spot.y*smoothstep(.518,.706,key.r);
+          vec3 lightColor=mix(vec3(.996,.797,.493),vec3(.406,.776,.997),smoothstep(.275,.42,key.g));
+          port+=lightColor*(.032+.686*windowLight*(.576+.424*key.b));
+          if(central)port+=vec3(.144,.279,.427)*(1.-smoothstep(.21,1.714,abs(p.x-rim-1.721)));
+        }
+        float pulse=.77+.23*sin(uMotion.z*1.707);
+        port+=vec3(.983,.292,.135)*pulse*(1.-smoothstep(.36,1.52,distance(p,vec2(944.,292.))));
+      }
+      return port;
     }
 
     float reflection(vec3 r,vec3 source,float below) {
@@ -469,9 +495,19 @@
       vec3 cool=mix(vec3(.064,.176,.239),vec3(.018,.049,.117),night);
       float deep=smoothstep(.263,.64,-r.z);
       col=mix(col,mix(cool*1.6,uTop,.42),.15*below+.85*deep);
+      col=mix(col,mix(uHaze,uTop,.612),weather*weather*(.346+.133*below));
+      // 低角度只把朝向太阳的海面染成金色，背光水面仍能辨认出原画的浅滩与波峰。
+      if(twi>.001){
+        float towards=max(.0,dot(r.xy,uSolar.xy));
+        towards*=towards;towards*=towards;
+        vec3 reflectedColor=mix(vec3(.357,.391,.563),vec3(1.,.627,.327),towards);
+        float lum=dot(col,vec3(.24,.61,.15));
+        float warm=twi*(.765-.577*deep)*(.304+.696*towards)*(1.-.86*weather);
+        col=mix(col,reflectedColor*(.44+.86*lum),warm);
+      }
       if(deep>.01)wave=mix(wave,airAt(r.xy*vec2(3.315,4.224)+vec2(.014,-.023)*t).g,deep);
       col+=(wave-.5)*vec3(.039,.071,.089)*(.52+.48*day);
-      vec3 tint=mix(vec3(1.,.971,.827),vec3(1.,.62,.302),twi)*reflection(r,uSolar,below);
+      vec3 tint=mix(vec3(1.,.971,.827),vec3(1.,.612,.182),twi)*reflection(r,uSolar,below);
       if(day<.99)tint+=vec3(.646,.812,1.)*reflection(r,uLuna,below)*uLight.w*(1.-day);
       col+=tint*(.044+.86*glitter)*(1.-.94*weather);
       return col;
@@ -525,39 +561,46 @@
         col=mix(moonlit,daylight,day);
         if(twi>.001) {
           float heat=clamp(.21+.59*broad+.26*nearSun,0.,1.);
-          vec3 skyline=mix(mix(vec3(.626,.512,.708),uHaze,heat),uTop,smoothstep(-.144,.657,r.z));
-          vec3 sunward=mix(vec3(.776,.569,.739),vec3(1.,.833,.579),heat);
+          float east=smoothstep(-.08,.08,uSolar.x);
+          vec3 horizon=mix(vec3(1.,.529,.232),vec3(1.,.729,.483),east);
+          vec3 dusk=mix(vec3(.655,.516,.717),mix(horizon,uHaze,.29),heat);
+          vec3 skyline=mix(dusk,uTop,smoothstep(.024,.695,r.z));
+          vec3 sunward=mix(vec3(.798,.568,.727),vec3(1.,.828,.558),heat);
           vec3 cloudlight=mix(skyline,sunward,painted*(.38+.39*nearSun));
           vec3 land=plate.rgb*mix(vec3(.543,.501,.632),vec3(.71,.529,.495),heat);
           land+=mix(vec3(.126,.081,.217),uHaze,.28*heat)*(.41+.57*luma);
-          col=mix(col,mix(mix(air,land,span),cloudlight,sky),twi);
+          col=mix(col,mix(mix(air,land,span),cloudlight,sky),twi*(1.28-.28*twi));
         }
         // 雨夜沿用冷色的夜雾，不叠白日的灰。远处先失去反差，再看到近处的云底。
         vec3 gray=air*clamp(.63+.46*luma,.62,1.08);
         col=mix(col,gray,thick*(.53+.34*sky));
         float visible=clear*(1.-.76*painted)*(1.-.972*thick);
+        float orb=clear*(1.-.422*painted)*(1.-.977*thick);
         if(night>.001 && r.z>.002) {
           float freedom=smoothstep(.038,.288,r.z);
           col+=firmament(r,px)*visible*night*freedom;
           if(uLayout.w>.5)col+=aurora(r)*visible*night;
-          col=moonFace(col,r,px,visible);
+          col=moonFace(col,r,px,orb);
         }
         if(uSolar.z>-.15 && r.z>-.13) {
-          vec3 gold=mix(vec3(1.,.592,.29),vec3(1.,.958,.789),smoothstep(-.044,.31,uSolar.z));
+          vec3 gold=mix(vec3(1.,.665,.317),vec3(1.,.979,.912),smoothstep(.047,.394,uSolar.z));
           float haze=smoothstep(-.15,.032,uSolar.z)*(1.-thick);
           float ray=length(r-uSolar);
-          float corona=.135*nearSun+.366*exp(-98.*ray*ray);
-          col+=gold*corona*haze*(.129+.871*sky);
+          // 从外晕到日轮递增，不能先把云边过曝成白色、再把轮心涂成更暗的黄点。
+          float corona=.23*nearSun+.56*exp(-33.*ray*ray);
+          col=mix(col,gold,corona*haze*(.084+.916*sky));
+          col=mix(col,vec3(1.,.957,.752),.693*exp(-212.*ray*ray)*sky*haze);
           float disc=1.-smoothstep(.033-px,.033+px,ray);
-          col=mix(col,vec3(1.,.982,.849),disc*visible);
+          col=mix(col,vec3(1.,1.,.954),disc*orb);
         }
         col=banks(col,r,sky,painted,span);
         if(uWind.y>.0 && uSolar.z>0. && r.z>0.) {
           float d=length(r+uSolar)-.703;
-          vec3 spectrum=.56+.44*cos(d*137.+vec3(-1.99,.0,1.99));
-          col+=spectrum*(1.-smoothstep(.011,.029,abs(d)))*uWind.y*.241*visible;
+          vec3 spectrum=.65+.35*cos(d*96.+vec3(-1.86,.0,1.73));
+          float bow=(1.-smoothstep(.014,.032,abs(d)))*uWind.y*visible;
+          col=mix(col,spectrum,bow*.364)+bow*.044;
         }
-        if(uBasin.x>0. && uv.y>uBasin.x-.13) {
+        if(uBasin.x>0. && uv.y>uBasin.x-.184) {
           float sea=smoothstep(.0,.014,uv.y-uBasin.x);
           float wave=airAt(vec2(az*9.+.011*t,r.z*9.-.025*t)).g;
           if(sea>.0)col=mix(col,ocean(col,r,az,smoothstep(.0,.52,-r.z),wave),sea);
@@ -572,7 +615,14 @@
         if(fog>.01||fall>.01) {
           float bank=airAt(vec2(az*2.-uMotion.x,r.z*.841-uMotion.y)).b;
           float ground=exp(-3.45*abs(r.z-.036));
-          float dust=clamp((fog*.86+fall*.175)*(.58+.428*bank)*(.37+.66*ground),0.,.887);
+          float dust=(fog*.86+fall*.175)*(.58+.428*bank)*(.37+.66*ground);
+          if(fall>.01 && r.z>-.091 && r.z<.465) {
+            // 云底的降水随风斜向落在山前。相机附近另由世界坐标中的粒子处理。
+            vec3 shaft=airAt(vec2(az*3.+.036*r.z*uWind.x,.102*r.z)-uMotion.xy*.68).rgb;
+            float base=smoothstep(-.091,.026,r.z)*(1.-smoothstep(.152,.465,r.z));
+            dust+=base*smoothstep(.398,.759,shaft.r)*(.139+.202*shaft.g)*fall;
+          }
+          dust=clamp(dust,0.,.887);
           col=mix(col,mix(uHaze,uTop,.184),dust);
         }
       }
@@ -644,7 +694,7 @@
     bindImage(gl,data,b,h);
     gl.uniform1i(u.uImage,4);gl.uniform1i(u.uFields,5);gl.uniform1i(u.uRidge,10);
     gl.uniform4f(u.uView,c.yaw,c.pitch,Math.tan((c.fov||1.15)/2),o.w/o.h);
-    gl.uniform4f(u.uLayout,b.m,b.v,b.rock||0,b.polar?1:0);
+    gl.uniform4f(u.uLayout,b.m,b.v,b.rock||0,h.id==='antarctic'?2:b.polar?1:0);
     gl.uniform4f(u.uLight,s.day,s.night,s.twi,s.moonlight);
     gl.uniform4f(u.uWind,o.wind||0,h.rainbow||0,o.rain||-(o.flakes||0),o.posterize||0);
     gl.uniform4f(u.uAir,s.cloud,s.fog,h.overcast||0,s.season);
@@ -677,27 +727,87 @@
     const s=sky.solar||lighting({time:{phase:sky.phase}}, {},sky.overcast,'summer',sky.id).solar;
     const gray=clamp((sky.overcast||0)+.24*s.fog);
     const style=(a,k)=>'rgb('+a.map(v=>Math.round(255*clamp(v*k))).join(',')+')';
-    const shade=clamp(1-s.day+.41*s.twi+.39*gray);
+    // 原画是晴天的颜色。让晚霞先压住青蓝，再把云底和远岸染暖。
+    const shade=clamp(1-s.day+.85*s.twi+.47*gray);
     if(shade>0){
       const g=ctx.createLinearGradient(0,y,0,y+h);
+      const warm=s.twi*(1-gray);
       g.addColorStop(0,style(o.skyTop,1.13));
+      g.addColorStop(.27,style(mix(mix(o.skyTop,o.skyBot,.5),s.morning?[.87,.63,.68]:[.83,.46,.59],warm),1.12));
       g.addColorStop(.53,style(o.skyBot,1.16));
-      g.addColorStop(1,style(o.skyTop,1.57));
+      g.addColorStop(1,style(mix(o.skyTop,[.32,.254,.508],warm),1.57));
       ctx.globalAlpha=shade;ctx.globalCompositeOperation='multiply';
       ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
       ctx.globalCompositeOperation='source-over';
-      ctx.globalAlpha=shade*(.153+.11*s.twi)+gray*.274;
+      ctx.globalAlpha=shade*(.153+.273*s.twi)+gray*.274;
       ctx.fillRect(x,y,w,h);
     }
     const ridge=ridgeLine(sky.id);
     const gap=u=>((ridge[Math.floor((left+u*sw)*ridge.length/im.naturalWidth)]/255)*im.naturalHeight-top)/sh;
-    const K=Math.min(w,h)/500;
+    const K=Math.min(w,h)/500,t=o.time||0;
+    const clear=(1-gray)*(1-smooth(.52,.93,s.cloud))*(1-s.fog);
     if(s.night>.001&&gray<.97) {
-      for(let i=1;i<176;i++){
+      if(b.polar&&clear>.002){
+        // 同一条光带的高低、褶皱和明暗一起沿水平方向走，山口以下不落光。
+        ctx.save();ctx.globalCompositeOperation='lighter';
+        const line=ridges[sky.id];
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+gap(0)*h);
+        for(let i=0;i<line.length;i+=2){
+          if(line[i]<=left||line[i]>=left+sw)continue;
+          ctx.lineTo(x+w*(line[i]-left)/sw,y+h*(line[i+1]-top)/sh);
+        }
+        ctx.lineTo(x+w,y+h*gap(.999999));ctx.lineTo(x+w,y);ctx.closePath();ctx.clip();
+        const south=sky.id==='antarctic',n=176;
+        const ribbon=ctx.createLinearGradient(0,0,0,1);
+        ribbon.addColorStop(0,'rgba(104,87,202,0)');
+        ribbon.addColorStop(.51,south?'rgba(128,100,214,.46)':'rgba(73,175,197,.37)');
+        ribbon.addColorStop(.88,south?'rgba(64,193,213,.86)':'rgba(83,230,175,.85)');
+        ribbon.addColorStop(1,'rgba(66,187,179,0)');
+        ctx.fillStyle=ribbon;
+        const power=s.night*clear*.47;
+        const wave=u=>u*8.4+t*.074+(south?1.7:0);
+        const edge=p=>.241+.064*Math.sin(p+.61*Math.cos(p*1.5))+.023*Math.sin(2.63*p-.149*t);
+        let y0=edge(wave(0));
+        for(let i=0;i<n;i++){
+          const x0=Math.floor(w*i/n),x1=Math.floor(w*(i+1)/n);
+          const p=wave((i+.5)/n),y1=edge(wave(x1/w));
+          const len=.184+.058*Math.cos(p*1.13)+.018*Math.sin(13*p);
+          ctx.globalAlpha=power*(.74+.18*Math.cos(2.9*p)+.08*Math.cos(19*p))*(.8+.2*Math.sin(1.4*p));
+          ctx.save();
+          ctx.transform(x1-x0,h*(y1-y0),0,h*len,x+x0,y+h*(y0-len));
+          ctx.fillRect(0,0,1,1);
+          ctx.restore();
+          y0=y1;
+        }
+        ctx.restore();
+      }
+      if(sky.id==='metro'){
+        // 灯的位置随原画一起裁切，水面只留断续的暖色倒影。
+        const power=s.night*(1-gray*.88);
+        for(let i=1;i<=428;i++){
+          const px=156+unit(Math.sin(i*92.61)*16681)*1480;
+          if(px<left||px>=left+sw)continue;
+          const tall=px>827&&px<981;
+          const height=unit(Math.sin(i*31.89)*937);
+          const ax=x+w*(px-left)/sw,ay=y+h*(422-top)/sh;
+          const size=(.8+.96*unit(i*.146))*K;
+          ctx.fillStyle=i%7<2?'#8dbfe9':i%3?'#ffc682':'#ffefc1';
+          ctx.globalAlpha=power*(.34+.45*unit(i*.723));
+          ctx.fillRect(ax,ay-(3+height*height*(tall?67:21))*h/sh,size,.96*K);
+          if(i%3)continue;
+          for(let j=1;j<=4;j++){
+            const tilt=Math.sin(1.04*t+1.17*j+i);
+            const glint=j*j*(.7+.81*unit(i*.379))+1.5+4*unit(i*.238+j*.37);
+            ctx.globalAlpha=power*(.39+.08*tilt)*(1-j*.18);
+            ctx.fillRect(ax+tilt*2*K,ay+glint*h/sh,size*(1.47+.44*tilt),K);
+          }
+        }
+      }
+      for(let i=1;clear>.002&&i<176;i++){
         const a=unit(Math.sin(i*17.76)*8807),v=unit(Math.cos(i*8.371)*1711)*.5;
         if(v>gap(a)-.04)continue;
-        const pulse=.71+.17*Math.sin(o.time*.96+i);
-        ctx.globalAlpha=clamp(s.night*pulse*(1-gray)*(.48+.46*unit(i*.781)));
+        const pulse=.71+.17*Math.sin(t*.96+i);
+        ctx.globalAlpha=clamp(s.night*pulse*clear*(.48+.46*unit(i*.781)));
         ctx.fillStyle=i%5?'#d6e6ff':'#fff0cc';
         const r=(i%9?1.1:1.97)*K;
         ctx.fillRect(x+w*a,y+h*v,r,r);
@@ -708,15 +818,16 @@
       const u=.5+.341*(body[0]*Math.cos(yaw+.56)-body[1]*Math.sin(yaw+.56));
       const v=.443-.402*body[2];
       const ax=x+u*w,ay=y+v*h,r=(lunar?16:13)*K;
-      const k=(lunar?s.night:s.day)*(1-gray*.984);
+      const k=(lunar?s.night:s.day)*clear;
       if(k<.002||v>gap(u)+.058)return;
-      const halo=ctx.createRadialGradient(ax,ay,.83*r,ax,ay,(lunar?5.7:8.9)*r);
+      const halo=ctx.createRadialGradient(ax,ay,.83*r,ax,ay,(lunar?5.7:8.9+5.9*s.twi)*r);
       halo.addColorStop(0,lunar?'rgba(198,217,255,.48)':'rgba(255,246,197,.75)');
+      if(!lunar)halo.addColorStop(.41,'rgba(255,171,86,'+(.095+.33*s.twi)+')');
       halo.addColorStop(1,lunar?'rgba(178,194,255,0)':'rgba(255,224,188,0)');
       ctx.globalAlpha=clamp(k*(lunar?s.lunar:1));ctx.fillStyle=halo;ctx.fillRect(x,y,w,h);
       ctx.globalAlpha=k*smooth(-.029,.029,gap(u)-v);
       ctx.translate(ax,ay);
-      ctx.fillStyle=lunar?'#344368':'#fffae1';
+      ctx.fillStyle=lunar?'#344368':'#fffef0';
       ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();
       if(lunar){
         ctx.rotate(-.23);
@@ -725,7 +836,11 @@
         ctx.beginPath();ctx.arc(0,0,r,-Math.PI*.5,Math.PI*.5);
         const edge=1-2*s.lunar;
         if(Math.abs(edge)>.001)ctx.ellipse(0,0,Math.abs(edge)*r,r,0,Math.PI*.5,-Math.PI*.5,edge>0);
-        ctx.closePath();ctx.fill();
+        ctx.closePath();ctx.fill();ctx.clip();
+        ctx.fillStyle='rgba(154,138,142,.15)';
+        for(const [cx,cy,rx,ry] of [[-.43,-.29,.29,.22],[-.171,-.34,.25,.27],[.32,-.16,.171,.245],[.611,.09,.178,.137],[-.17,.36,.18,.119]]){
+          ctx.beginPath();ctx.ellipse(cx*r,cy*r,rx*r,ry*r,-.49,0,TAU);ctx.fill();
+        }
       }
     }
     disc(s.night>.45?s.moon:s.sun,s.night>.45);

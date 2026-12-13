@@ -1,6 +1,6 @@
 // 独立浏览器上下文。临时档、真 WebGL、完整游戏取景。只做本地模拟天气与时钟。
-// node scripts/test-skylight-gpu.cjs [目录] [all 或 castle,sea,...] [tour,walk,lab,iso,season,compare,bench] [960x600] [旧 horizons.js]
-// tour 为出生镜头实景，walk 用角色物理步进后回看，iso 为等距小窗。
+// node scripts/test-skylight-gpu.cjs [目录] [all 或 castle,sea,...] [tour,walk,third,lab,iso,season,compare,bench] [960x600] [旧 horizons.js]
+// tour 为出生镜头实景，walk 用角色物理步进后回看，third 追加第三人称多时段，iso 为等距小窗。
 // lab 为同一着色器不画近景的天球特写，compare 只替换旧远景着色器，保留当前的场景、日照和天气。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -11,7 +11,7 @@ const [width,height]=size.split('x').map(Number);
 assert(out&&width>=380&&height>=280);
 fs.mkdirSync(out,{recursive:true});
 const flags=modes.split(',');
-assert(flags.every(key=>['tour','walk','lab','iso','season','compare','bench'].includes(key)));
+assert(flags.every(key=>['tour','walk','third','lab','iso','season','compare','bench'].includes(key)));
 const baseline=flags.includes('compare')||flags.includes('bench');
 if(baseline)assert(oldFile&&fs.statSync(oldFile).isFile(),'对照需指定旧 horizons.js');
 const setup=async page=>{
@@ -122,6 +122,12 @@ async function main(page){
     const orient=(yaw,pitch)=>{
       Object.assign(hit(),{aimT:-Infinity,camZ:null,eyeH:null,_cam:null,_camT:null,last:performance.now(),fade:0,yaw,pitch});
     };
+    const settle=()=>{
+      // 跟随相机通过每一帧实际的取景函数靠近目标距离。仅推进步行的 tick 不会把相机往后拉。
+      const f=hit();
+      for(let k=0;k<32;k++){f._cam=null;D.cam();}
+      return D.cam();
+    };
     const switchView=(old,scenes,opts)=>{
       const current=H.draw;
       try{
@@ -140,10 +146,10 @@ async function main(page){
       for(let i=0;i<14;i++)D.tick(1/30);
       if((I.dest()||null)!==id)throw Error('抵达地点错误 '+name);
       await sleep(70);initial=pose();
-      orient(initial.yaw,initial.pitch);render();
+      orient(initial.yaw,initial.pitch);settle();render();
       await sleep(16);return initial;
     }
-    function overview(kind){
+    function overview(kind,third){
       const f=hit(),q=pose();
       if(kind==='walk'){
         setTime(15.5,'partly');S.fpDist=7;
@@ -152,15 +158,27 @@ async function main(page){
         for(let k=0;k<15;k++)D.tick(1/30);
         f.keys.clear();
         for(let k=0;k<16;k++)D.tick(1/30);
-        orient(initial.yaw+.15,Math.min(.15,initial.pitch));render();
+        orient(initial.yaw+.15,Math.min(.15,initial.pitch));settle();render();
         const end=pose(),moved=Math.hypot(end.u-q.u,end.v-q.v);
         if(!Number.isFinite(moved)||D.blocked(end.u,end.v,end.z))throw Error('步行后碰撞或坐标异常 '+JSON.stringify(end));
         return {...snap(),moved:round(moved),end,dist:shot.opts.fp.third};
       }
-      orient(initial.yaw,kind==='spawn'?initial.pitch:.14);
+      if(third){
+        S.fpDist=10;
+        let best=null;
+        for(const delta of [0,.38,-.38,.87,-.87,1.6,-1.6,Math.PI]){
+          orient(initial.yaw+delta,-.073);
+          const cam=settle();
+          if(!best||cam.third>best.third)best=cam;
+          if(cam.third>4)break;
+        }
+        if(best.third<.6)throw Error('当前位置无法使用第三人称');
+        orient(best.yaw,best.pitch);
+      }else orient(initial.yaw,kind==='spawn'?initial.pitch:.14);
       render();
       const o=shot.opts;
-      return {...snap(),day:o.day,rain:o.rain,snow:o.flakes,angle:o.fp.yaw,pitch:o.fp.pitch,solar:o.horizon.solar};
+      if(third&&o.fp.third<.6||!third&&o.fp.third>=.6)throw Error('第一或第三人称切换未生效');
+      return {...snap(),day:o.day,rain:o.rain,snow:o.flakes,angle:o.fp.yaw,pitch:o.fp.pitch,dist:o.fp.third,solar:o.horizon.solar};
     }
     function compare(){
       const {scenes,opts}=shot;
@@ -219,7 +237,7 @@ async function main(page){
         if(hit())I.fpStop(true);
         render();return snap();
       }
-      const frame=overview(key);
+      const frame=overview(key,kind==='third');
       if(compareOld){
         const c=compare();
         frame.legacy=c.legacy;frame.current=c.jpg;frame.delta=c.delta;
@@ -296,6 +314,7 @@ async function main(page){
     }
     if(flags.includes('season'))await set('lab',seasons);
     if(flags.includes('walk'))await snap('tour','walk',[15.5,'partly']);
+    if(flags.includes('third'))await set('third',{day:[13],dusk:[17.5],night:[22],rain:[22,'storm']});
     if(flags.includes('iso'))await set('iso',{day:[13],dusk:[17.54],night:[22],storm:[22,'storm']});
     report.worlds.push({name,start,shots,timing});
     console.error('PLAYTEST sky',name,Object.keys(shots).length,shots['tour-walk']?.moved??'');

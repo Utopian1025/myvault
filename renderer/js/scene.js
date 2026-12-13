@@ -406,7 +406,7 @@
       ctx.drawImage(cv,g.x0,y0,g.W,g.H);ctx.restore();
     }
     // 雾在天色之后盖上，雷光只在场景里生效。
-    if (out && F.fog) drawFog(ctx, g, F, t);
+    if (out && F.fog) drawFog(ctx, g, F, t, ph);
     ctx.save(); ctx.globalCompositeOperation = 'source-atop';
     if (flash > 0 && out) { ctx.globalAlpha = Math.min(0.55, flash); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, G.H); }
     ctx.restore();
@@ -436,21 +436,28 @@
   }
 
   // 雾：低分辨率画布上画柔和的圆团，放大后自然就是软的
-  function drawFog(ctx, g, F, t) {
+  function drawFog(ctx, g, F, t, ph) {
     const fw = Math.max(32, Math.round(g.W / 8)), fh = Math.max(12, Math.round(g.H / 8));
     if (!fogCv || fogCv.width !== fw || fogCv.height !== fh) { fogCv = document.createElement('canvas'); fogCv.width = fw; fogCv.height = fh; }
     const c = fogCv.getContext('2d'); c.clearRect(0, 0, fw, fh);
-    const r = rng(19), sp = 1.2 + F.wind * 1.5;
-    for (let i = 0; i < 14; i++) {
-      const rad = fh * (0.35 + r() * 0.45), y = fh * (0.25 + r() * 0.75), x = ((r() * (fw + rad * 2) + t * sp * (0.5 + r())) % (fw + rad * 2)) - rad;
-      const gr = c.createRadialGradient(x, y, 0, x, y, rad);
-      gr.addColorStop(0, 'rgba(236,240,246,0.55)'); gr.addColorStop(1, 'rgba(236,240,246,0)');
-      c.fillStyle = gr; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    // 雾带横过后山和树腰，留下近处的小路、门牌和伙伴。夜里只反射冷色天光。
+    const tint = {dawn:'238,217,213', dusk:'226,173,166', night:'102,133,180'}[ph] || '211,231,239';
+    const haze = a => 'rgba(' + tint + ',' + a + ')';
+    const r = rng(19), sp = .86 + (F.wind || 0) * 1.12;
+    for (let i = 0; i < 12; i++) {
+      const rad = fh * (.28 + r() * .51), y = fh * (.21 + r() * .42);
+      const x = ((r() * (fw + rad * 2) + t * sp * (.55 + r())) % (fw + rad * 2)) - rad;
+      c.save(); c.translate(x, y); c.scale(1, .172 + r() * .25);
+      const gr = c.createRadialGradient(0, 0, 0, 0, 0, rad);
+      gr.addColorStop(0, haze(.175 + r() * .133)); gr.addColorStop(1, haze(0));
+      c.fillStyle = gr; c.fillRect(-rad, -rad, rad * 2, rad * 2); c.restore();
     }
-    const lg = c.createLinearGradient(0, fh * 0.55, 0, fh); lg.addColorStop(0, 'rgba(236,240,246,0)'); lg.addColorStop(1, 'rgba(236,240,246,0.45)');
+    const lg = c.createLinearGradient(0, 0, 0, fh);
+    for (const [y,a] of [[0,0],[.19,.052],[.39,.214],[.53,.168],[.74,.062],[1,.012]]) lg.addColorStop(y,haze(a));
     c.fillStyle = lg; c.fillRect(0, 0, fw, fh);
     ctx.save(); ctx.globalCompositeOperation = g.m === 'full' ? 'source-over' : 'source-atop'; ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(fogCv, g.x0, g.y0, g.W, g.H); ctx.restore(); ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = Math.max(0, Math.min(1, F.fog));
+    ctx.drawImage(fogCv, g.x0, g.y0, g.W, g.H); ctx.restore();
   }
 
   function glow(ctx, x, y, r, col, a) {

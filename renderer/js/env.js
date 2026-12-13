@@ -199,7 +199,30 @@
   }
 
   // ---------- 变化时让主角说一声 ----------
-  let lastKind = null, lastTermDay = '', lastPhase = null;
+  let lastKind = null, lastTermDay = '', lastPhase = null, lastPlace = '';
+  // 只聊眼前的天气。浮岛用实际降水，桌面用当地气候，换场时先记下新地点。
+  function nearbyWeather(e) {
+    const k=e.weather.kind;
+    if(G.isle){
+      const id=PP.isle?.dest?.(),place='isle/'+(id||'home');
+      if(id==='cave'||id==='undergrove')return [place,null];
+      if(!id)return [place,k];
+      const fall=PP.WEATHER3D?.climate?.(id,e.fx);
+      if(id==='desert')return [place,e.fx.wind>=2?'windy':e.fx.cloud>.2?'partly':'clear'];
+      if(fall&&(e.fx.rain||e.fx.snow)){
+        if(fall.flakes&&!fall.rain)return [place,fall.flakes>.8?'heavysnow':'snow'];
+        if(fall.rain&&!fall.flakes&&e.fx.snow)return [place,fall.rain>.8?'heavyrain':'rain'];
+      }
+      return [place,k];
+    }
+    const scene=PP.scene;
+    if(scene?.active?.()&&!scene.hidden?.()){
+      const id=scene.view?.(),place='scene/'+id;
+      if(scene.inside?.()||id==='cave'||id==='undergrove')return [place,null];
+      return [place,at(id).weather.kind];
+    }
+    return ['desktop',k];
+  }
   function say(text, mood) {
     const p = PP.F && PP.F.main();
     if (!p || p.sleeping || G.save.settings.quiet) return;
@@ -217,20 +240,23 @@
       if (!G.save.flags['term:' + dk]) { G.save.flags['term:' + dk] = 1; PP.ui && PP.ui.toast(`今天${e.term.today.name}`); }
       lastTermDay = dk;
     }
-    const k = e.weather.kind;
-    if (lastKind && k !== lastKind) {
+    const [place,k]=nearbyWeather(e), ph=e.time.phase;
+    if (k && lastKind && place===lastPlace && k !== lastKind) {
+      const clear=/snow/.test(lastKind)?'雪停了！':/rain|storm|drizzle|sleet/.test(lastKind)?'雨停了！':
+        ph==='day'?'出太阳了～':'天放晴了～';
       const lines = {
         drizzle: ['飘小雨了', '毛毛雨～'], rain: ['下雨了…', '雨声好好听', '要不要进屋躲躲雨？'], heavyrain: ['好大的雨！', '快进屋！'], sleet: ['雨里夹着雪粒子'],
         snow: ['下雪了！！', '雪！是雪！'], heavysnow: ['好大的雪，可以堆雪人了'], storm: ['打雷了…有点怕', '轰隆隆——'], windy: ['风好大，毛都吹乱了'],
-        fog: ['起雾了，看不清远处', '雾蒙蒙的'], cloudy: ['天阴下来了'], partly: ['云飘过来了'], clear: [/rain|storm|drizzle/.test(lastKind) ? '雨停了！' : '出太阳了～'],
+        fog: ['起雾了，看不清远处', '雾蒙蒙的'], cloudy: ['天阴下来了'], partly: ['云飘过来了'], clear: [clear],
       }[k];
       if (lines) say(U.pick(lines), /snow|clear/.test(k) ? 'happy' : null);
       // 鸭子最喜欢下雨
       if (/rain|drizzle/.test(k)) for (const p of G.pets) if (p.d.species === 'duck' && !p.sleeping) { PP.hearts && PP.hearts(p.x, p.y - 30 * G.S, 2); }
     }
+    else if (k && lastKind && place===lastPlace && lastPhase && ph !== lastPhase && ph === 'dusk' && Math.random() < 0.6)
+      say(U.pick(k==='clear'||k==='partly'?['天快黑了','晚霞好漂亮']:['天快黑了','小屋的灯要亮了']));
     lastKind = k;
-    const ph = e.time.phase;
-    if (lastPhase && ph !== lastPhase && ph === 'dusk' && Math.random() < 0.6) say(U.pick(['天快黑了', '晚霞好漂亮', '小屋的灯要亮了']));
+    lastPlace = place;
     lastPhase = ph;
   }
   setInterval(tick, 5000);

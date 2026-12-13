@@ -149,16 +149,18 @@ function precip(){
     assert.equal(records.at(-2).air[3],0);
     assert.equal(gl.unit,0);assert.equal(open.size,1);
     assert(uniforms.uLitSky.every(x=>x>0&&x<1));
-    return [...uniforms.uDrift,uniforms.uAir[0]];
+    const [x,y,vx,vy]=uniforms.uDrift;
+    return [x,y,uniforms.uAir[0],vx,vy];
   };
   const periodic=(a,b,n)=>Math.abs(a-b-Math.round((a-b)/n)*n);
   let driftPeak=0,dropPeak=0;
   const dt=.0125;
   for(const t of [540,5400,86400,259200,2592000]){
     const a=step(t-dt,.8),b=step(t-dt,.15),c=step(t,.15);
-    assert.deepEqual(a,b);
-    close(periodic(c[0],b[0],4300),dt*(.45+2.36*.15));
-    close(periodic(c[1],b[1],43),dt*(.32-.64*.15));
+    assert.deepEqual(a.slice(0,3),b.slice(0,3));
+    assert(a[3]>b[3]);
+    close(periodic(c[0],b[0],4300),dt*(b[3]+c[3])*.5,1e-7);
+    close(periodic(c[1],b[1],43),dt*(b[4]+c[4])*.5,1e-7);
     for(let k=74;k<=113;k++)driftPeak=Math.max(driftPeak,periodic(c[0]*k/100,a[0]*k/100,43));
     for(let m=25;m<=510;m++){
       if(m>54&&m<370)continue;
@@ -166,14 +168,51 @@ function precip(){
       dropPeak=Math.max(dropPeak,Math.abs(periodic(c[2]*v,a[2]*v,54)-dt*v));
     }
   }
-  assert(dropPeak<1e-7&&driftPeak<.012);
+  assert(dropPeak<1e-7&&driftPeak<.016);
   for(const prop of ['cave','immersed'])W.draw(gl,[],{...view,[prop]:true},compile,{},null,962,668,1,.407);
   assert.equal(records.length,30);
   assert.equal(typeof hooks.webglcontextlost,'function');
   report.precipitation={passes:records.length,periods:5,driftPeak,dropPeak,example:records.slice(-2)};
 }
+// 等距小窗独立走 2D 裁切。宽矮和高窄窗口都要保住色值、变换和裁剪栈。
+function isoSamples(){
+  const audit=report.iso={rows:0,auroras:0,moons:0,images:0,ridgeClips:0};
+  const valid=(...items)=>assert(items.every(Number.isFinite));
+  const stack=[],gradient={addColorStop(at,color){assert(at>=0&&at<=1&&!color.includes('NaN'));}};
+  const context={
+    save(){stack.push(this.globalCompositeOperation);},
+    restore(){assert(stack.length);this.globalCompositeOperation=stack.pop();},
+    set globalAlpha(v){assert(v>=0&&v<=1);},
+    globalCompositeOperation:'source-over',
+    drawImage(im,x,y,w,h,...dims){
+      valid(x,y,w,h,...dims);assert(x>=0&&y>=0&&w>0&&h>0);
+      assert(x+w<=im.naturalWidth+1e-7&&y+h<=im.naturalHeight+1e-7);audit.images++;
+    },
+    createLinearGradient(...args){valid(...args);if(this.globalCompositeOperation==='lighter')audit.auroras++;return gradient;},
+    createRadialGradient(...args){valid(...args);return gradient;},
+    fillRect:valid,moveTo:valid,lineTo:valid,transform:valid,
+    translate:valid,rotate:valid,scale:valid,arc:valid,
+    ellipse(x,y,rx,ry,rot,a,b){valid(x,y,rx,ry,rot,a,b);assert(rx>=0&&ry>=0);},
+    beginPath(){},fill(){},closePath(){},
+    clip(){if(this.globalCompositeOperation==='lighter')audit.ridgeClips++;else audit.moons++;}
+  };
+  assert.equal(H.paint(context,0,0,12,12,{},0),false);
+  return (view,weather,w,h)=>{
+    const {id,phase}=view.horizon,b=H.profile(id);
+    const before=audit.auroras,moon=audit.moons;
+    assert(H.paint(context,31,22,w,h,view,.873*audit.rows));
+    audit.rows++;
+    assert.equal(audit.images,audit.rows);
+    assert.equal(stack.length,0);
+    assert.equal(context.globalCompositeOperation,'source-over');
+    if(!b.polar||phase!=='night'||view.horizon.solar.cloud>=.93)assert.equal(audit.auroras,before);
+    if(b.polar&&phase==='night'&&weather==='clear')assert.equal(audit.auroras,before+1);
+    if(b.rock||phase!=='night'||view.horizon.solar.cloud>=.93)assert.equal(audit.moons,moon);
+  };
+}
 function assets(){
   const {gl,compile,open,uniforms,hooks}=mockContext();
+  const iso=isoSamples();
   let rows=0,t=0;
   const names=new Set();
   assert.equal(H.prepare('forest'),null);
@@ -204,6 +243,7 @@ function assets(){
       const view={horizon,time:t+=.032,wind:.34,w:971,h:611,fp:{yaw:-1,pitch:.09,fov:1.1},
         skyTop:result.top,skyBot:result.bot,...climate};
       assert(H.draw(gl,view,compile));rows++;
+      iso(view,weather,1409,283);iso(view,weather,253,611);
       assert(open.size<=7&&gl.unit===0);
       if(phase==='night'&&weather==='windy'){
         const motion=uniforms.uMotion;
@@ -222,6 +262,7 @@ function assets(){
   const field=[...open].find(q=>q.bytes?.length===262144);
   assert(field);
   report.cloudBytes=field.bytes.length;report.cases=rows;
+  assert(report.iso.auroras>0&&report.iso.auroras===report.iso.ridgeClips&&report.iso.moons>0&&report.iso.rows===rows*2);
   report.cacheTextures=open.size;
   assert.equal(typeof hooks.webglcontextlost,'function');
 }
@@ -253,10 +294,54 @@ function terrain(){
     report.pixel.push({id,sets,clear,storm,strokes:operations.length});
   }
 }
-clocks();assets();precip();terrain();
+// 复现游戏中雷雨在南极变成雪后，晴天仍被说成“雨停了”的情况。
+function dialogue(){
+  const lines=[],checks=report.localWeather=[];
+  let id=null,scene=null,inside=false,sleeping=false,hearts=0;
+  P.isle={dest:()=>id};
+  P.scene={active:()=>!!scene,view:()=>scene,inside:()=>inside};
+  P.U.dateKey=d=>d.toDateString();P.U.pick=a=>a[0];
+  P.hearts=()=>hearts++;
+  P.F={main:()=>({sleeping,say(msg){lines.push(msg);}})};
+  P.G.pets=[{d:{species:'duck'},sleeping:false,x:12,y:16}];P.G.S=1;
+  P.G.save.flags={};P.G.isle=true;
+  settings.seasonFix='summer';
+  now=new Date(2027,6,13,22).getTime();
+  function tick(weather,expected){
+    settings.weather=weather;now+=5000;
+    const count=lines.length,prev=hearts;
+    P.env.tick();
+    const speech=lines.slice(count);
+    if(expected){assert.equal(speech.length,1);assert.match(speech[0],expected);}
+    else assert.deepEqual(speech,[]);
+    checks.push({id:P.G.isle?id||'castle':scene||'desktop',weather,speech,hearts:hearts-prev});
+  }
+  id='antarctic';tick('clear');tick('storm',/雪/);tick('clear',/雪停/);
+  id='snow';tick('rain');tick('clear',/雪停/);
+  id='cave';tick('storm');tick('clear');
+  id='undergrove';tick('rain');tick('heavysnow');
+  id='desert';tick('clear');tick('storm',/风/);tick('snow',/云/);
+  assert.equal(hearts,0);
+  id='sea';tick('clear');tick('heavysnow',/雨/);tick('clear',/雨停/);
+  assert.equal(hearts,1);
+  id='forest';tick('rain');tick('snow',/雪/);tick('windy',/风/);tick('clear',/放晴/);
+  settings.quiet=true;tick('fog');settings.quiet=false;
+  sleeping=true;tick('storm');sleeping=false;
+  P.G.isle=false;scene='sea';tick('rain');tick('snow');
+  scene='forest';tick('clear');tick('fog',/雾/);
+  inside=true;tick('snow');tick('rain');inside=false;tick('rain');
+  scene='cave';tick('clear');tick('rain');
+  scene=null;tick('clear');tick('drizzle',/小雨/);tick('clear',/雨停/);
+  now=new Date(2027,6,14,12).getTime();
+  tick('cloudy',/阴/);tick('clear',/太阳/);
+  P.G.isle=true;id='forest';delete P.WEATHER3D;
+  tick('clear');tick('snow',/雪/);
+  assert.equal(hearts,2);
+}
+clocks();assets();precip();terrain();dialogue();
 if(out){
   fs.mkdirSync(out,{recursive:true});
   fs.writeFileSync(path.join(out,'clock.json'),JSON.stringify(report,null,2));
 }
-console.log(JSON.stringify({passed:true,simulatedMinutes:report.sky.length*1441,places:report.profiles.length,weatherCases:report.cases,coastLines:7,
+console.log(JSON.stringify({passed:true,simulatedMinutes:report.sky.length*1441,places:report.profiles.length,weatherCases:report.cases,iso:report.iso.rows,speech:report.localWeather.length,coastLines:7,
   maxMinuteDelta:Math.max(...report.sky.map(q=>q.largest)),cache:report.cacheTextures,pixelCases:report.pixel.reduce((n,p)=>n+p.sets,0)},null,2));
