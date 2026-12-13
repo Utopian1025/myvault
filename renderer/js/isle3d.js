@@ -237,6 +237,8 @@
   uniform bool uSchool;
   uniform float uTime; uniform float uWind; uniform float uMir;
   uniform float uDoorSurface;
+  uniform vec4 uLake;
+  uniform float uCoast;
   uniform vec4 uView; uniform mat3 uL; uniform vec3 uLs; uniform vec3 uLo; uniform vec4 uCam; uniform vec2 uPit; uniform vec4 uFP; uniform vec4 uFP2;
   out vec3 vW; out vec3 vN; out vec3 vC; out float vM; out vec3 vS; out float vD;
   // 与 AQUA.put 等价的尾波、鳍摆、呼吸及法线修正；静态模板只上传一次。
@@ -261,6 +263,16 @@
       vN=normalize(poseRotate(n/scale));
       vM+=aSpecies.y;vC*=aTint;
     }
+    // 水面以上将断面向外展开。潜入水下时保留礁盘断面，低于海面的岩缝后仍有水体。
+    bool tide=uCoast>.5 && abs(aM-29.)<.1 && aW<=-19.;
+    if(tide && uFP.w>.5){
+      float off=-aW-32.;
+      if(off>0. && uFP.z/${MZ}>=uLake.w){
+        vW.xy+=normalize(aP.xy-uLake.xy)*off;
+        vW.z=uLake.w;
+      }
+      vN=vec3(off,0.,1.);
+    }
     vec3 m=vec3(vW.xy*${MU}, vW.z*${MZ}); vec3 l=(uL*m-uLo)*uLs; vS=vec3(l.xy,-l.z)*0.5+0.5;
     vec3 P=vW; if(aW>0.0){ float ph=uTime*(1.5+uWind)+aP.x*0.45+aP.y*0.33; float a=aW*(0.07+0.16*uWind); P.x+=sin(ph)*a; P.y+=cos(ph*0.83+1.3)*a*0.8; P.z+=sin(ph*1.31+aP.z*0.5)*a*1.2; }
     vec2 d=P.xy-uCam.zw, r=vec2(d.x*uCam.x-d.y*uCam.y, d.x*uCam.y+d.y*uCam.x)+uCam.zw; // 相机绕岛中心转
@@ -276,7 +288,7 @@
       gl_Position.z=max(gl_Position.z,-gl_Position.w*.99999);
     // 叠在同一个平面上的两块（墙的断面和门框、地板和下层屋顶的积雪……）：按每块自带的先后号挪一丁点深度，谁在前面就固定了，不会两张面轮流抢着显示（闪烁）
     // 只消除重合面的深度争抢。旧偏移比门窗离墙的距离还大，导致近景门窗被后墙盖住。
-    if(aW<0.0){ if(uFP.w>0.0){ float st=max(0.000002, gl_Position.w*1.0e-7); gl_Position.z-=(-aW)*st; } else gl_Position.z-=(-aW)*0.7e-6*gl_Position.w; } }`;
+    if(aW<0.0 && !tide){ if(uFP.w>0.0){ float st=max(0.000002, gl_Position.w*1.0e-7); gl_Position.z-=(-aW)*st; } else gl_Position.z-=(-aW)*0.7e-6*gl_Position.w; } }`;
   const VSS = `#version 300 es
   in vec3 aP; uniform mat3 uL; uniform vec3 uLs; uniform vec3 uLo;
   void main(){ vec3 m=vec3(aP.xy*${MU}, aP.z*${MZ}); vec3 s=(uL*m-uLo)*uLs; gl_Position=vec4(s.xy, -s.z, 1.0); }`;
@@ -287,6 +299,7 @@
   uniform highp sampler2D uThrough, uWaterDepth;
   uniform vec4 uFP2; uniform vec4 uPond; uniform float uDay; uniform vec3 uStone; uniform float uSnow;
   uniform float uSkyMist;
+  uniform float uCoast;
   uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxS; uniform float uVoxOn;
   float vd(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,t).r; }
   uniform vec3 uVd; uniform sampler2DShadow uSh; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGndCol;
@@ -438,13 +451,104 @@
     }
     return min(.95,shine);
   }
+  // 潮线由同一组陆地三角面导出，俯视、贴水和转头时浪尖仍落在同一处沙上。
+  // vN.x 是到外礁的有符号格距。外礁以外的海面与本帧实际天空和远岸叠合。
+  vec4 seaInk(vec3 ray,vec3 wave,float c,float sw,float e,float crest,vec4 ink,float path){
+    bool reef=uCoast<1.5;
+    vec2 p=vW.xy;
+    float t=uTime,edge=vN.x;
+    float chart=max(0.,(.424-vC.r)/.042);
+    float crossed=max(0.,dot(p-uLake.xy,ray.xy)/max(.1,length(p-uLake.xy)));
+    float shoal=edge+crossed*min(path*.394,17.);
+    float towards=smoothstep(-5.9,-.66,shoal)*(.78-.34*smoothstep(.39,.83,c))*smoothstep(.31,3.79,path);
+    float beyond=mix(towards,1.,smoothstep(-1.74,-.046,edge));
+    float sea=smoothstep(-5.65,5.2,edge),far=smoothstep(1.25,22.7,edge);
+    float water=1.-exp(-.102*min(path,43.));
+    float distanceV=length(p-uFP.xy/${MU});
+    float cut=1.-smoothstep(.092,.64,length(fwidth(p)));
+    // 贝砂偏暖，珊瑚礁的清水偏蓝。长水道降低透射，鱼、浅礁和投在水底的光仍能穿透。
+    float deep=smoothstep(.22,6.6,chart);
+    float heat=clamp((uSkyBot.r-uSkyBot.b)*1.85,0.,1.);
+    float haze=clamp(.54*uRain+uSkyMist*14.,0.,.83);
+    vec3 saline=mix(reef?vec3(.244,.817,.78):vec3(.282,.812,.73),
+                    reef?vec3(.028,.513,.654):vec3(.031,.548,.649),deep);
+    vec3 blue=mix(vec3(.048,.586,.706),vec3(.038,.444,.634),.62*sw+.38*e);
+    blue=mix(blue,vec3(.032,.383,.608),smoothstep(3.,23.,edge));
+    vec3 tint=mix(saline,blue,sea);
+    tint=mix(tint,vec3(.072,.342,.409),.46*heat);
+    tint=mix(tint,vec3(.203,.394,.472),haze);
+    tint=mix(vec3(.012,.094,.164)+vec3(.016,.05,.071)*(1.-deep),tint,uDay);
+    tint*=.946+.094*sw+.063*crest;
+    float veil=smoothstep(.018,.39,chart);
+    float seen=.242*water+.071*deep+.046;
+    vec3 through=ink.rgb*mix(vec3(1.),vec3(.768,.983,1.02),veil);
+    vec3 base=mix(through,tint,seen*veil);
+    base=mix(base,tint,beyond);
+    vec3 bounce=reflect(ray,wave),light=normalize(uSun);
+    float look=clamp(.18+.826*bounce.z,0.,1.);
+    vec3 sky=mix(uSkyBot,uSkyTop,look);
+    float silver=mix(.881,.99,sw);
+    float fres=.031+.626*pow(1.-c,4.36);
+    float sheen=fres*mix(.49,1.,veil)*(1.-.44*sea);
+    vec3 reflection=sky*silver;
+    float beam=max(0.,dot(bounce,light));
+    float lightDisk=pow(beam,123.);
+    float glitter=(.68*lightDisk+.14*pow(beam,11.))*(.416+.854*crest);
+    vec3 sun=uSunCol*glitter*(1.-.83*haze)*(.48+.52*uDay);
+    // 两道潮水交替推进，涌线按深度与风向分叉。浪花在回卷中散开，没有白色描边。
+    float aa=.36*fwidth(chart);
+    float gust=dot(p,vec2(.54,.24))+1.61*sw;
+    float lift=.5+.5*cos(gust+t*1.296+.61*e);
+    float bar=.053+.147*lift+.057*(sw-.48);
+    float froth=ns(p*vec2(6.45,4.23)+vec2(.066*t,-.112*t)+.381*crest);
+    float lip=abs(chart-bar+.047*(e-.5)+.029*(froth-.5));
+    float comb=1.-smoothstep(.004,.019+aa+.016*sw,lip);
+    float wash=1.-smoothstep(.004,.24+.12*lift,lip);
+    float lace=comb*(.34+.43*lift)*smoothstep(.17,.81,.657*froth+.343*sw);
+    float foamlet=ns(p*14.79+vec2(.19*t,-.21*t));
+    lace+=wash*smoothstep(.535,.835,froth*.56+e*.44)*smoothstep(.31,.652,foamlet)*.584;
+    float eddy=1.-smoothstep(.039,.62,path);
+    lace+=.26*eddy*veil*smoothstep(.33,.88,crest);
+    // 迎风坡上的破浪先于浪尖起沫，多个窄浪头沿礁架外侧错开。
+    float burst=ns(p*.327+vec2(.037*t+.429*sw,-.069*t-.287*e));
+    float run=dot(p,vec2(.821,1.519))+t*1.32+sw*1.168+e*.817+burst*2.718+crest*.376;
+    float line=abs(cos(run));
+    float tip=(1.-smoothstep(.041,.374+.116*sw,line))*smoothstep(.368,.737,burst);
+    float crestMask=tip*smoothstep(.382,.681,.381*crest+.384*froth+.235*foamlet)*(.386+.227*foamlet);
+    float outside=smoothstep(-1.87,.61,edge)*(1.-smoothstep(3.38,10.14,edge));
+    lace=lace*(1.-sea)+outside*crestMask;
+    float foam=clamp(lace*(.53+.47*cut),0.,.92);
+    vec3 white=mix(vec3(.137,.286,.401),vec3(.954,.995,.949),uDay);
+    white=mix(white,uSkyBot,.137+.265*heat);
+    vec3 col=mix(base,reflection,sheen)+sun;
+    float glints=smoothstep(.747,.93,crest)*(.018+.035*uDay);
+    col+=vec3(.46,.922,.917)*glints;
+    col=mix(col,white,foam);
+    float fog=(1.-exp(-max(0.,distanceV-6.)*(uSkyMist+.009*uRain)))*.659;
+    col=mix(col,mix(uSkyBot,uSkyTop,.39),fog);
+    float alpha=1.;
+    if(!uWetFrame){
+      // 低配、像素和门内视图：保留相同潮线，直接同已绘场景作透明混合。
+      float trans=mix(.22*veil+.091*deep+.35*water,1.,beyond);
+      float clear=(1.-trans)*(1.-sheen)*(1.-foam)*(1.-fog);
+      alpha=1.-clear;
+      vec3 premul=mix(tint*trans,reflection,sheen)+sun;
+      premul=mix(premul,white,foam);
+      col=mix(premul,mix(uSkyBot,uSkyTop,.39),fog)/max(.03,alpha);
+    }
+    float peak=max(col.r,max(col.g,col.b));
+    if(peak>.869)col*=(.869+.127*(1.-exp(-7.87*(peak-.869))))/peak;
+    return vec4(col,alpha*(1.-far));
+  }
   // 与相机共用透视比例，波法线与岸边的观察角一起决定看见的水上范围。
   // 折射只读取当前帧未画水的颜色与深度，避免把前面的鱼、石头或岸边的手扭进水里。
   vec4 liquid(){
     vec3 ray=normalize(vec3(vW.xy*${MU},vW.z*${MZ})-uFP.xyz);
     bool below=uFP.z/${MZ}<uLake.w;
     float t=uTime,q=uPond.z>uPond.x?.65:1.;
+    float drop=uCoast>.5?max(0.,uLake.w-vW.z):0.;
     vec2 P=vW.xy;
+    if(drop>0.)P+=normalize(P-uLake.xy)*(drop*3.719);
     float sw=ns(P*.77+vec2(.11,-.125)*t),e=ns(P*1.9-sw+vec2(.25,.113)*t);
     vec2 ripple=.5*cos(dot(P,vec2(2.34,1.57))+t*.98+2.43*sw)*vec2(.89,.57)
       +.39*cos(dot(P,vec2(-1.34,3.214))-t*1.31+1.37*e)*vec2(-.39,.91)
@@ -455,17 +559,26 @@
       vec2 offset=P-uRip[i].xy;float d=length(offset);
       ripple+=offset/max(d,.01)*sin(d*7.5-age*9.)*exp(-.64*d-.74*age)*smoothstep(.0,.37,age*2.79-d+.48)*1.89;
     }
+    if(uCoast>.5){
+      float mini=ns(P*vec2(4.57,3.06)+vec2(-.31*t,.22*t))-.5;
+      float swell=cos(dot(P,vec2(.74,1.08))+t*.783+1.88*sw);
+      ripple=ripple*.777+vec2(.347,.646)*(.31*swell+.372*mini)+vec2(mini,-mini)*(.327+.229*uWind);
+    }
     vec3 wave=normalize(vec3(ripple*.137*q,1.));
     float c=clamp(abs(dot(ray,wave)),0.,1.);
-    vec2 screen=vec2(textureSize(uThrough,0)),uv=gl_FragCoord.xy/screen;
-    float across=texture(uWaterDepth,uv).r,nearZ=150./(600.-gl_FragCoord.z*599.75);
-    float thickness=max(0.,150./(600.-across*599.75)-nearZ);
+    float thickness=1.155*max(0.,(.424-vC.r)/.042)/max(.19,c);
+    vec4 ink=vec4(0.);
     vec2 cameraR=vec2(-sin(uFP2.x),cos(uFP2.x));
     vec2 turn=vec2(dot(cameraR,ripple),dot(vec2(cameraR.y,-cameraR.x),ripple));
-    vec2 delta=turn*vec2(screen.y/screen.x,1.)*q*(below?.034:.019)*smoothstep(.2,4.7,thickness);
-    vec2 refr=uv+delta;
-    if(texture(uWaterDepth,refr).r<=gl_FragCoord.z+.00003)refr=uv;
-    vec4 ink=texture(uThrough,refr);
+    if(uWetFrame){
+      vec2 screen=vec2(textureSize(uThrough,0)),uv=gl_FragCoord.xy/screen;
+      float across=texture(uWaterDepth,uv).r,nearZ=150./(600.-gl_FragCoord.z*599.75);
+      thickness=max(0.,150./(600.-across*599.75)-nearZ);
+      vec2 delta=turn*vec2(screen.y/screen.x,1.)*q*(below?.034:.019)*smoothstep(.2,4.7,thickness);
+      vec2 refr=uv+delta;
+      if(texture(uWaterDepth,refr).r<=gl_FragCoord.z+.00003)refr=uv;
+      ink=texture(uThrough,refr);
+    }
     float crest=ns(P*vec2(3.6,1.72)+ripple*.52-vec2(.17*t,.29*t));
     vec3 light=normalize(uSun);
     if(below){
@@ -478,12 +591,27 @@
       vec3 underside=mix(vec3(.014,.124,.204),vec3(.119,.646,.719),uDay*.42+.38*sw*sw);
       underside*=.811+.25*e+.22*crest;
       underside+=vec3(.087,.31,.29)*thread*(.53+.47*c)*(.23+.77*uDay);
+      if(uCoast>.5){
+        // 水下仰望时，水面的折射窗随视角消失，水色向深处过渡。
+        float shelf=smoothstep(-.91,.0,vN.x);
+        windowK*=1.-shelf;
+        rim*=1.-shelf;
+        float detail=1.-smoothstep(.043,.347,length(fwidth(P)));
+        float grain=ns(P*vec2(5.17,3.23)+ripple+vec2(-.184,.23)*t);
+        float surf=smoothstep(.113,.932,.46*sw+.37*e+.17*crest);
+        float lace=1.-smoothstep(.009,.093,abs(e-.477*sw-.523*crest-.247*(grain-.5)));
+        underside=mix(vec3(.011,.185,.293),vec3(.148,.612,.687),surf);
+        underside+=vec3(.121,.255,.267)*detail*(.697*lace+.19*thread+.119*grain);
+        underside=mix(underside,vec3(.025,.219,.327),smoothstep(0.,2.3,drop));
+        underside*=.354+.646*uDay;
+      }
       vec3 col=mix(underside,blue,.84*windowK);
       col+=vec3(.38,.77,.73)*rim*(.092+.25*uDay);
       float glint=max(dot(refract(ray,-wave,1.333),light),0.);
       col+=vec3(1.,.93,.74)*pow(glint,31.)*uDay*.74;
-      return vec4(col,1.);
+      return vec4(col,uWetFrame?1.:1.-.68*windowK);
     }
+    if(uCoast>.5)return seaInk(ray,wave,c,sw,e,crest,ink,thickness);
     vec3 bounce=reflect(ray,wave);
     vec3 sky=mix(uSkyBot,uSkyTop,clamp(.22+.91*bounce.z,0.,1.));
     vec3 reflected=sky*(.86+.19*crest)+uSunCol*(.85*pow(max(dot(bounce,light),0.),89.)+.14*pow(max(dot(bounce,light),0.),6.))*(1.-uLit);
@@ -532,7 +660,20 @@
       // 湖水：第二遍才画，真半透明（看得见水底的古城）；点选时照样能点到水面（钓鱼）
       if(lk){ if(uMode>0.5 || (uPick<0.5 && uGP<0.5)) discard; } else if(uGP>0.5) discard; }
     if(uDepthOnly){o=vec4(0.);return;}
-    if(uWetFrame && int(mod(vM+.5,32.))==29 && uGP>.5){o=liquid();return;}
+    if(int(mod(vM+.5,32.))==29){
+      if(uCoast>.5 && uFP.w>.5 && vN.x>.0 && (uPick>.5||uMode>.5))discard;
+      if(uGP>.5 && (uWetFrame||(uCoast>.5&&uFP.w>.5))){o=liquid();return;}
+      if(uCoast>.5 && uFP.w<.5 && vN.z<.5){
+        if(vN.z<-.5)discard;
+        if(uGP>.5){
+          float depth=uLake.w-vW.z;
+          float grain=ns(vec2(vW.x+vW.y+depth*.072,.35*depth)+.036*uTime);
+          vec3 side=mix(vec3(.117,.684,.689),vec3(.026,.218,.309),smoothstep(.04,5.28,depth));
+          side*=.79+.29*grain;
+          o=vec4(side*mix(.394,1.,uDay),.885);return;
+        }
+      }
+    }
     if(uPick>0.5){ float id=floor(vM/32.0+0.01); o=vec4(mod(id,256.0)/255.0,floor(id/256.0)/255.0,0.0,1.0); return; }
     // 使用同一像素的视线，不能将整个透视画面缩小贴到四边形上。点击仍由原来的门处理。
     if(uDoorSurface>0. && abs(vM-uDoorSurface)<.25) {
@@ -656,6 +797,10 @@
         }
         if(uLake.z>.0&&length(vW.xy-uLake.xy)<uLake.z&&shingle>.0){
           float lip=vW.z-uLake.w+.141*(a-.5)+.06*(b-.5);
+          if(uCoast>.5){
+            float surge=sin(uTime*1.296+dot(q,vec2(.54,.24))+1.61*a);
+            lip+=.046*surge-.038*b;
+          }
           float wet=(1.-smoothstep(.035,.52,lip))*shingle;
           float rim=smoothstep(.04,.11,lip)*(1.-smoothstep(.11,.22,lip));
           c*=mix(vec3(1.),vec3(.869,.819,.784),wet);
@@ -664,6 +809,7 @@
       }else{
         // 沿水流分级沉积的浅色沙脊、细粒和被碎贝阻挡的背流暗痕。向远处按像素宽度淡出。
         float depth=uLake.w-vW.z;
+        if(uCoast>.5)c*=mix(vec3(.882,.835,.812),vec3(1.),smoothstep(.05,.51,depth));
         float loose=smoothstep(.53,.957,n.z)*smoothstep(.08,1.35,depth);
         float bar=dot(q,vec2(4.56,-8.83))+a*6.87+b*.529+sin(q.x*2.13+q.y*.65)*.74;
         float furrow=(sin(bar)+.361*sin(bar*2.03+1.57))*loose;
@@ -868,6 +1014,7 @@
       float cst=mix(.31,1.,lens.x)*(.35*broad+(.59*bright+.24*branch)*fall);
       float optical=exp(-depth*.055)*(.175+.825*max(dot(n,normalize(vec3(.315,-.298,.904))),.0));
       c=mix(c,c*vec3(.745,.935,1.)+vec3(.01,.016,.024),clamp(depth/19.,.18,.53));
+      if(uCoast>.5)optical*=smoothstep(.088,1.12,depth)*(.935-.344*uRain);
       c+=cst*vec3(.38,.60,.53)*optical*(.36+.64*uDay);
       emis=max(emis,.044);
     }
@@ -1010,6 +1157,7 @@
     /* 水下古城（0.36）：古城在地面底下的水洞里，不吃太阳的阴影，自己有一套光——
        白天阳光从池口透进来（池口正下方一道道光柱更亮）、晚上是淡淡的月光；城中央的浮石发蓝光；人潜下去时头上的探照灯照亮看着的地方；
        远处慢慢融进水色（以前从上面往下看大半被压成深蓝绿，现在看得清） */
+    vec3 airLit=lit;
     if(inWater){ vec3 eyeW=uFP.xyz/vec3(${MU},${MU},${MZ}); bool under=uFP.w>0.0 && eyeW.z<uLake.w;
       vec3 sunUW=mix(vec3(0.17,0.23,0.31), vec3(0.43,0.57,0.59), uDay);
       vec2 pc=clamp(vW.xy, uPond.xy, uPond.zw); float dP=length(vW.xy-pc), shaft=uPond.z>uPond.x ? exp(-dP*0.112) : .83;
@@ -1049,6 +1197,13 @@
       vec3 deepC=mix(vec3(0.035,0.09,0.15), vec3(.046,.274,.348), uDay); float k=under? smoothstep(9.0,43.0,length((vW-eyeW)*vec3(1.,1.,.73))) : smoothstep(3.0,30.0,uLake.w-vW.z)*0.68; lit*=mix(1.0,0.82,smoothstep(2.0,24.0,uLake.w-vW.z));
       lit=mix(lit, deepC, k*(1.0-clamp(emis,0.0,1.0)*0.5));
       float peakUW=max(lit.r,max(lit.g,lit.b)); if(peakUW>0.78) lit*=(0.78+0.2*(1.0-exp(-(peakUW-0.78)/0.2)))/peakUW; }
+    if(uCoast>.5 && inWater){
+      float sunset=clamp((uSkyBot.r-uSkyBot.b)*1.85,0.,1.);
+      lit*=mix(vec3(1.),vec3(1.173,.681,.784),sunset);
+      lit*=mix(vec3(.681,.754,.932),vec3(1.),uDay)*(1.-.217*uRain);
+      if(uFP.w>.5 && uFP.z/${MZ}>uLake.w)
+        lit=mix(airLit,lit,smoothstep(.054,.63,uLake.w-vW.z));
+    }
     if(lakeW){
       // 像素模式、俯瞰和关闭接触阴影时走普通混合通道。
       vec3 eye=uFP.xyz/vec3(${MU},${MU},${MZ});
@@ -1527,6 +1682,7 @@
     bindLightCells(u,o);
     if (u.uGP) gl.uniform1f(u.uGP, 0);
     if (u.uSnow) gl.uniform1f(u.uSnow, o.snow ? 1 : 0);
+    if(u.uCoast)gl.uniform1f(u.uCoast,o.coast??(o.horizon?.id==='sea'?1:o.horizon?.id==='beach'?2:0));
     if (u.uLake) gl.uniform4fv(u.uLake, o.lake || [0, 0, 0, 0]); if (u.uPond) gl.uniform4fv(u.uPond, o.pond || [0, 0, 0, 0]); if (u.uDay) gl.uniform1f(u.uDay, o.day != null ? o.day : 1); if (u.uStone) gl.uniform3fv(u.uStone, o.stone || [0, 0, -999]); // 湖：圆心、半径、水面高度（水下光斑、发蓝）
     const planes=o.fp&&!o.fullMesh?frustum(o.fp,W,H,o.pickAt,o.portTarget&&o.scissor):null;
     // 密集实景先仅写静态深度，避免花费体素照明和材质采样去绘制被墙或地面挡住的古城。

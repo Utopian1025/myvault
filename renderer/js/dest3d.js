@@ -32,39 +32,45 @@
   const local=id=>id==='metro'?PP.METRO3D:id==='brook'?PP.BROOK:null;
   // 每座岛共用南侧过门空间。离开门廊后，沿山势、水线或林缘走到朝南的工坊。
   // 测绘点同时控制铺路、地形、遮挡、灯座、动物活动区、地图和自动带路。
-  const survey=(u,v,bends,lamps,dens,look=0)=>({
+  // facing 记录刚抵达时动物留意的方向。开始散步后由步伐、警戒和互动控制。
+  const survey=(u,v,bends,lamps,dens,look=0,facing)=>({
     landmark:{u,v},roads:[[24,46],[24,43.5],...bends,[u,v+5.55]],
-    lamps,dens,look
+    lamps,dens,look,facing
   });
+  const court=[24,34.45],instrument=[15,23];
+  const forestEdge=[[23.31,35.51,'birch'],[12.99,35.57,'oak'],[17.82,42.45,'oak'],[30.27,41.63,'oak']];
   const surveys={
-    forest:survey(15.8,24.4,[[23.6,41],[21.4,38.9],[18.5,37.6],[16.2,35.3],[15.3,32.9]],
-      [[26.77,38.64],[19.12,35.4],[13.28,31.62]],[[24.1,32.55],[12.55,37.2]],-.361),
+    // 西行林径绕过桦树根台。右侧草洼留给鹿和狐狸，转过第二个弯才正对屋门。
+    forest:survey(15.8,24.4,[[23.14,41.65],[21.27,40.6],[19.28,40.08],[17.52,38.43],[17.09,35.6],[15.53,32.87]],
+      [[20.19,42.44],[13.25,33.19],[21.64,29.05]],[[26.77,30.48],[29.92,34.64]],.045,[2.49,2.71]),
     jungle:survey(33.05,34.56,[[25.3,41.69],[27.57,40.73],[30.32,41.01],[31.62,41.04]],
-      [[21.08,40.08],[27.71,38.65],[35.45,39.57]],[[18.85,31.55],[24.36,35.6]],.075),
-    meadow:survey(17.9,22.75,[[24.74,40.06],[24.05,37.91],[21.61,36.51],[17.98,35.92],[16.68,33.1],[17.5,30.74]],
-      [[26.5,39.63],[20.18,34.2],[14.38,32.96]],[[28.74,32.32],[13.1,36.65]],-.26),
+      [[19.51,40.93],[27.71,38.65],[35.45,39.57]],[[18.85,31.55],[23.28,35.03]],.075,[.24,1.01]),
+    // 轮作圃在东侧，长草坡向西展开。从门向北直走与直接到访时，都能看清坡上两只动物。
+    meadow:survey(17.9,22.75,[[23.81,41.37],[23.36,39.13],[22.64,37.39],[21.24,35.42],[20.95,32.56],[19.68,30.62]],
+      [[25.43,38.82],[12.48,36.84],[21.37,28.66]],[[15.47,32.92],[19.08,34.41]],-.189,[.418,1.29]),
     savanna:survey(32.7,25.65,[[25.28,41.62],[28.63,40.35],[31.89,38.51],[32.9,36.26]],
-      [[22.75,41.15],[29.2,37.55],[35.1,35.02]],[[20.51,33.22],[24.41,27.84]],.17),
+      [[18.79,39.43],[29.2,37.55],[35.1,35.02]],[[20.51,33.22],[24.82,30.07]],.222,[.45,2.39]),
     desert:survey(29.4,20.4,[[22.88,41.5],[22.33,38.66],[23.25,35.3],[26.67,31.28],[29.22,29.02]],
-      [[20.29,39.42],[26.87,34.8],[31.15,28.95]],[[21.57,30.65],[32.87,34.48]],.098),
+      [[20.29,39.42],[26.87,34.8],[31.15,28.95]],[[21.57,30.65],[30.86,35.36]],.098,[2.39,2.88]),
     lake:survey(33.05,23.9,[[25.5,40.6],[28.23,38.75],[31.12,37.32],[33.06,34.47]],
-      [[27.66,41.62],[29.1,35.42],[35.05,32.83]],[[18.44,31.4],[22.62,35.85]],.12),
+      [[27.66,41.62],[29.1,35.42],[35.05,32.83]],[[21.84,33.42],[18.17,34.87]],.067,[2.736,.32]),
     beach:survey(15.55,25.66,[[22.44,40.82],[19.77,39.32],[16.27,38.33],[14.53,36.37],[14.64,33.57]],
-      [[25.78,40.82],[19.44,37.04],[12.53,35.71]],[[28.52,30.48],[23.64,34.55]],-.15),
+      [[29.56,35.16],[17.9,36.85],[12.53,35.71]],[[26.14,36.4],[21.72,36.04]],-.15),
     sea:survey(28.12,28.45,[[24.19,41.13],[25.16,39.28],[27.11,37.82],[28.02,36.4]],
-      [[20.83,36.07],[28.42,38.02],[32.03,34.26]],[[20.11,31.6],[19.3,26.87]],-.045),
+      [[23.95,34.96],[28.87,38.62],[32.03,34.26]],[[21.04,32.58],[16.91,29.49]],-.045),
     mountain:survey(32.2,22.55,[[26.35,41.31],[30.81,39.6],[34.34,38.09],[35.12,35.62],[34.43,33.11],[32.56,30.79]],
-      [[28.6,42.87],[31.56,36.93],[36.69,32.75]],[[21.11,34.47],[24.92,28.77]],.174),
+      [[28.6,42.87],[31.56,36.93],[36.69,32.75]],[[19.85,33.09],[25.29,36.87]],.114,[.43,2.45]),
     cave:survey(29.25,27.18,[[24.22,41.04],[26.17,38.92],[28.83,36.61],[29.13,35.38]],
-      [[23.33,39.68],[29.33,39.03],[31.2,34.66]],[[17.84,30.97],[19.84,36.7]],.056),
+      [[17.44,39.66],[27.98,42.47],[31.49,35.62]],[[16.89,31.31],[21.68,36.55]],.056,[.31,1.04]),
     snow:survey(15.96,25.88,[[23.11,41.47],[20.34,40.82],[17.98,39.16],[16.33,36.76],[15.76,34.37]],
-      [[26.76,40.28],[18.21,36.4],[13.7,34.19]],[[26.46,34.71],[31.52,31.57]],-.099),
+      [[27.48,42.28],[22.29,35.17],[13.7,34.19]],[[26.46,34.71],[30.78,31.71]],-.099,[2.7,2.95]),
     antarctic:survey(31.94,22.22,[[26.06,40.43],[30.91,33.88],[31.86,31.67]],
-      [[24.68,38.57],[31.4,36.65],[29.64,31.37]],[[18.1,31.74],[21.25,35.9]],.113),
-    academy:survey(24,20,[[24,39.51],[21.92,37.28],[21.33,34.1],[22.25,31.42],[24,30.29]],
-      [[26.14,39.13],[19.35,34.24],[26.1,29.48]],[[30.76,33.15],[16.58,32.52]],0),
+      [[18.71,40.33],[31.4,36.65],[23.86,31.18]],[[17.47,31.17],[22.27,35.44]],.113,[1.74,2.72]),
+    // 学院入口、观星盘与塔门共用一条子午线。东西两盏灯在星盘后弧对称收口。
+    academy:survey(24,20,[[24,40.3],[24,37.8],court,[24,30.9],[24,28.3]],
+      [[19.83,42.1],[20.4,30.31],[27.6,30.31]],[[31.05,32.93],[16.15,33]],0),
     undergrove:survey(18.77,26.25,[[24.35,41.27],[23.53,39.52],[20.7,38.86],[18.62,36.79],[18.07,34.53]],
-      [[26.2,41.07],[22.59,37.37],[15.97,35.13]],[[27.33,32.74],[31.45,29.5]],-.081)
+      [[28.84,42.27],[17.08,39.07],[15.97,35.13]],[[26.2,34.1],[30.61,33.18]],-.081,[2.44,2.92])
   };
   const spawn=id=>surveys[id]?{...SPAWN,yaw:SPAWN.yaw+surveys[id].look}:SPAWN;
   const landmark=id=>local(id)?.landmark||surveys[id]?.landmark||LMK;
@@ -148,7 +154,7 @@
       lmk:urban?'hall':'pavilion',fauna:[],special:true,urban};
   }
   const LIST = Object.keys(B);
-  // 入岛后，主路左侧留出一块林缘空地。沿地形散步，停下观察后再转身。
+  // 动物在各自的林缘或水岸空地沿地形散步，停下观察后再转身。
   // 不写入认养、背包和城堡住户，离岛时也不留下计时器。
   const residents = {
     forest: [['deer',6.2,'buck'],['fox',2.8]], jungle: [['tiger',4.4],['parrot',2.1]],
@@ -201,6 +207,26 @@
       return {species,height,coat,u:a?.u??u,v:a?.v??v,pk:7200+i};
     });
   }
+  // 一处视廊由两段渐宽的线组成。后退到门前的越肩镜头和站立视点都要看得见动物，
+  // 远端留出散步半径。只在生成岛屿时测净距，草茎可以压低，树根则避开整条线。
+  function clearing(id,dens){
+    const a=spawn(id),c=Math.cos(a.yaw),s=Math.sin(a.yaw),rays=[];
+    for(const [i,[x,y]] of dens.entries()){
+      const width=1.32+residents[id][i][1]*.224;
+      for(const k of [0,3.56]){
+        const u=a.u-k*c,v=a.v-k*s,dx=x-u,dy=y-v;
+        rays.push({u,v,dx,dy,inv:1/(dx*dx+dy*dy),width});
+      }
+    }
+    return (x,y)=>{
+      let gap=Infinity;
+      for(const r of rays){
+        const dx=x-r.u,dy=y-r.v,t=Math.max(0,Math.min(1,(dx*r.dx+dy*r.dy)*r.inv));
+        gap=Math.min(gap,Math.sqrt((dx-t*r.dx)**2+(dy-t*r.dy)**2)-(.312+(r.width-.312)*t));
+      }
+      return gap;
+    };
+  }
   function newResident(id,i,species,height) {
     const [x,y]=den(id,i),seed=LIST.indexOf(id)*7+i+1;
     const timid=['deer','fox','rabbit','arctichare','arcticfox','antelope','marmot','fennec'].includes(species);
@@ -211,7 +237,8 @@
       if(!samples.has(key)) samples.set(key,hAt(id,u,v));
       return samples.get(key);
     };
-    return {u:x,v:y,x,y,hen:id==='pasture'&&i===2,country:B[id].country?id:null,yaw:i?.33:2.68,goal:null,seed,visit:0,step:0,rest:i?.7:1.65,
+    const yaw=surveys[id]?.facing?.[i]??(i?.33:2.68);
+    return {u:x,v:y,x,y,hen:id==='pasture'&&i===2,country:B[id].country?id:null,yaw,goal:null,seed,visit:0,step:0,rest:i?.7:1.65,
       pace:slow?.37:timid?.59:.49,panic:timid?3.15:slow?1.95:2.45,
       stride:Math.max(.49,height*.18),floor:(u,v)=>meshFloor(u,v,ground)};
   }
@@ -322,6 +349,11 @@
   const inside = (u, v, pad = 0, id = 'forest') => { const du = u - C0[0], dv = v - C0[1]; return Math.hypot(du, dv) < coastRadius(Math.atan2(dv, du), id) - pad; };
   // 地表三角形、导航及测绘共享定点高程，同一座岛回访不重算基础噪声。
   const fieldGrids=new Map();
+  // 可行走的缓坡。让山脊收在动物身后，低洼处露出动物足迹，基础网格和寻路共用。
+  function knoll(x,y,u,v,w,d,h){
+    const t=1-((x-u)/w)**2-((y-v)/d)**2;
+    return t>0?h*t*t:0;
+  }
   function hAt(id,u,v) {
     const site=local(id);if(site)return site.height(u,v);
     if(!Number.isInteger(u)||!Number.isInteger(v)||u< -8||v< -8||u>55||v>55)return reliefAt(id,u,v);
@@ -340,6 +372,19 @@
       const ridge={forest:4.2,meadow:2.2,savanna:2.6,farm:5.8,garden:3.6,orchard:4.8,pasture:6.5,mountain:7,cave:4.5,academy:3.4,undergrove:3.8}[id]||0;
       const r=Math.hypot((x-11)/1.1,y-17)/13;
       if(r<1)z+=ridge*Math.pow(1-r*r,2);
+      if(id==='forest'){
+        z+=knoll(x,y,9.3,32.6,8.8,9.7,4.7)+knoll(x,y,32.1,31.3,10.7,9.4,4.18)
+          +knoll(x,y,21.92,35.26,3.82,4.42,1.45)-knoll(x,y,24.92,35.11,4.2,6.1,.67);
+      }else if(id==='meadow'){
+        z+=knoll(x,y,10.56,31.41,9.64,11,4.31)+knoll(x,y,29.89,24.61,11.92,13.36,5.54)
+          +knoll(x,y,18.31,33.65,8.22,6.77,1.42)+knoll(x,y,30.88,40.47,6.85,6.31,2.46);
+      }else if(id==='mountain'){
+        z-=knoll(x,y,21.23,39.42,4.62,4.39,2.77);
+      }else if(id==='savanna'){
+        // 金合欢下的坡沿着红砂岩向东走低，食草兽在两条坡肩之间经过。
+        z+=knoll(x,y,15.18,28.96,8.97,8.61,2.64)+knoll(x,y,25.26,28.27,6.83,6.36,2.19)
+          +knoll(x,y,34.06,34.89,7.34,4.74,1.53);
+      }
       const flatten = (cx, cy, inner, outer, top) => {
         const d = Math.hypot(x - cx, y - cy);
         if (d < outer) z = top + (z - top) * sm(Math.max(0, (d - inner) / (outer - inner)));
@@ -350,8 +395,11 @@
         if(bank<6)z=floor+(z-floor)*sm(bank/6);
       }
       flatten(GATE.u, GATE.v - 1.5, 2.8, 6.5, floor);
+      if(id==='academy')flatten(court[0],court[1],5.8,8.84,.85);
       const bankZ=z;
       flatten(bench.u,bench.v,b.country?5.4:5.92,8.8,floor);
+      // 露天浑仪原来横跨坡面，北侧土壤会盖过台基，圆台外留一圈水平的观测位置。
+      if(id==='academy')flatten(instrument[0],instrument[1],3.71,5.43,2.18);
       if(id==='jungle'){
         // 平整工坊的缓坡止于河岸。水道的最低线由同一条曲线贯穿两侧跌水。
         const dist=Math.abs(y-24-Math.sin(x*.25)*4);
@@ -758,21 +806,78 @@
   // 为洄游线选取有足够深度的水域，坐标仅供自然生境、鱼群与潜水巡检定位。
   const HABITATS={lake:[22,20],beach:[26,5],sea:[10,10]};
   const habitat=id=>local(id)?.habitat||HABITATS[id];
+  // 礁盘保留每块沙底的真实水深。等距视图看到潮带断面，漫游时着色器将断面沿径向展开，
+  // 在同一帧的海天远景上淡出。平面范围仍是实际海岸，地图、碰撞和钓点不往外延伸。
+  function lagoon(m,id,wl){
+    const reef=id==='sea',lip=new Map(),chart=new Map(),up=[0,0,1];
+    const key=([u,v])=>u*128+v;
+    // 图册的红色分量随水深线性衰减。片段着色反推原深度，不能在顶点提前截断深槽。
+    const color=d=>[.424-.042*d,.79-(reef?.034:.037)*d,.751-(reef?.011:.019)*d];
+    const border=([u,v])=>lip.has(u+','+v);
+    function sample([u,v,z],rim=false){
+      const k=key([u,v]),fixed=Number.isInteger(u)&&Number.isInteger(v);
+      if(fixed&&chart.has(k))return chart.get(k);
+      const angle=Math.atan2(v-C0[1],u-C0[0]);
+      const offset=rim||(!fixed&&border([u,v]))?0:Math.hypot(u-C0[0],v-C0[1])-coastRadius(angle,id);
+      const depth=Math.max(0,wl-z);
+      const q={p:[u,v,wl],n:up,c:color(depth),edge:Math.max(-12,Math.min(0,offset)),angle,depth};
+      if(fixed)chart.set(k,q);
+      return q;
+    }
+    function face(a,b,c){
+      m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,M.lake);
+      // 海面不参加草木摆动或重面偏移。在空闲的 w 通道传递距礁坡的有符号格距。
+      const i=m.w.length-3;
+      m.w[i]=-32-a.edge;m.w[i+1]=-32-b.edge;m.w[i+2]=-32-c.edge;
+    }
+    function add(points){
+      // 边界使用与岩底同一组二分交点。在潮线跨过海岛边缘时再补一个共用交点。
+      for(const point of points){
+        if(!Number.isInteger(point[0])||!Number.isInteger(point[1]))lip.set(point[0]+','+point[1],point);
+      }
+    }
+    function seal(){
+      const ordered=[...lip.values()].sort((a,b)=>Math.atan2(a[1]-C0[1],a[0]-C0[0])-Math.atan2(b[1]-C0[1],b[0]-C0[0]));
+      function slice(a,b,wet){
+        const start=p=>{
+          const q=sample(p),side=wet?[Math.cos(q.angle),Math.sin(q.angle),0]:[0,0,-1];
+          const base={...q,n:side,edge:0};
+          return [base,{p:[p[0],p[1],wl-Math.max(.078,q.depth+.02)],n:side,edge:28,c:color(7.1)}];
+        };
+        const [A,C]=start(a),[B,D]=start(b);
+        face(A,C,D);face(A,D,B);
+      }
+      for(let i=0;i<ordered.length;i++){
+        const a=ordered[i],b=ordered[(i+1)%ordered.length],wet=a[2]<wl;
+        if(wet!==(b[2]<wl)){
+          const t=(wl-a[2])/(b[2]-a[2]),p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,wl];
+          if(t>0)slice(a,p,wet);
+          if(t<1)slice(p,b,!wet);
+        }else slice(a,b,wet);
+      }
+    }
+    return {add,seal,face,sample,border};
+  }
   /* 水面裁到地形三角形的水线，不让整块方格水片铺上岸。 */
-  function waterTri(m, points, level, color, mat) {
+  function waterTri(m, points, level, color, mat, bay) {
     const clipped=[],depths=[],ice=mat===M.pice;
     // 冰面顶点共享同一水位。用湖床的实际深度决定蓝冰、浅滩和薄雪交界。
     for(let i=0;i<points.length;i++){
       const a=points[i],b=points[(i+1)%points.length],ain=a[2]<level,bin=b[2]<level;
       if(ain){
-        clipped.push([a[0],a[1],level]);
+        clipped.push(bay?bay.sample(a):[a[0],a[1],level]);
         if(ice)depths.push(level-a[2]);
       }
       if(ain!==bin){
         const t=(level-a[2])/(b[2]-a[2]);
-        clipped.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,level]);
+        const p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,level];
+        clipped.push(bay?bay.sample(p,bay.border(a)&&bay.border(b)):p);
         if(ice)depths.push(0);
       }
+    }
+    if(bay){
+      for(let i=1;i+1<clipped.length;i++)bay.face(clipped[0],clipped[i],clipped[i+1]);
+      return;
     }
     if(!ice){
       for(let i=1;i+1<clipped.length;i++)m.tri(clipped[0],clipped[i],clipped[i+1],color,mat);
@@ -900,6 +1005,7 @@
     const snowy = !!b.snowy || !!(o.snow && temperate), leaf = (o.season === 'autumn' && temperate && !snowy) ? ['#b99364', '#bd8262', '#c7ad72', '#929775'] : ['#729266', '#89a576', '#a1b789', '#68895f'];
     const oo = { view:SPAWN, season: temperate ? o.season : 'summer', snow: snowy, leaf, snowy, dry: id === 'savanna' || id === 'desert' };
     const surfaces=new Map();
+    const bay=id==='beach'||id==='sea'?lagoon(m,id,b.wl):null;
     const h = (u,v)=>hAt(id,u,v), col = (u, v, z) => {
       if (snowy || (b.snowAbove && z >= b.snowAbove)) return mix('#dde7ed', '#f2f5f4', vn(u * 0.16, v * 0.16, 77));
       if (b.snowAbove && z > b.snowAbove - 3) {
@@ -908,9 +1014,39 @@
       }
       // 大块渐变的草色和泥土，避免每格一种颜色的棋盘。
       const values=vn(u*.19,v*.19,63)*.66+vn(u*.51,v*.51,77)*.34;
-      if(id==='cave')return mix('#5c5660','#aa8c76',sm(values));
-      if(id==='undergrove')return mix('#304350','#74977d',sm(values));
+      if(bay){
+        const shell=id==='beach',sun=.5+.5*Math.sin(.741*u+.57*v+4.18*values);
+        const sand=mix(shell?'#cb9766':'#c8997c',shell?'#ffe6ae':'#ffe7c5',sm(.764*values+.236*sun));
+        const moss=PP.WILDLANDS.duneTint(id,u,v);
+        const dry=sm(Math.min(1,Math.max(0,(z-b.wl-.145)*1.961)));
+        const mulch=mix('#a57b50',shell?'#a3bd61':'#99bc74',sm(.69*values+.31*sun));
+        return mix(sand,mulch,sm(moss)*dry*(.64+.29*values));
+      }
+      if(id==='cave'){
+        const drip=knoll(u,v,13.4,21.8,6.73,6.481,1)+knoll(u,v,29,12.6,5.562,5.513,1);
+        const stone=mix('#514f65','#a7866c',sm(values));
+        return mix(stone,mix('#415666','#789792',sm(values)),drip*.821);
+      }
+      if(id==='undergrove'){
+        const shadow=knoll(u,v,26.72,40.07,3.29,4.11,1)+knoll(u,v,20.44,41.71,3.29,3.46,1);
+        return mix(mix('#304350','#74977d',sm(values)),'#393650',shadow*.562);
+      }
       if(id==='desert')return mix('#cd8b59','#f0d198',sm(values*.64+.18+.16*Math.sin(.9*u+.37*v+2*values)));
+      if(id==='forest'){
+        // 林下阴坡偏青，根盘向阳的一面被苔藓和枯叶染黄。
+        const mound=Math.min(1,Math.max(0,(z-.3)*.267)),fall=oo.season==='autumn';
+        return mix(fall?'#665d40':'#315f54',fall?'#dda652':'#abc456',sm(.73*values+.27*mound));
+      }
+      if(id==='meadow'){
+        const streak=.5+.5*Math.sin(v*.75+.36*u+1.52*Math.sin(u*.36)+2.55*values);
+        const light=oo.season==='autumn'?'#edbb65':oo.season==='spring'?'#c0db76':'#d2da6c';
+        return mix(oo.season==='autumn'?'#8e7941':'#568857',light,sm(.65*values+.22*streak+.13*Math.min(1,z*.233)));
+      }
+      if(id==='academy')return mix('#386766',oo.season==='autumn'?'#c69a66':'#8faf7b',sm(values));
+      if(id==='savanna'){
+        const streak=.5+.5*Math.sin(.961*v-.397*u+2.591*values);
+        return mix('#a67245','#e4c96c',sm(.593*values+.315*streak+.092*Math.min(1,z*.411)));
+      }
       const c=mix(b.top[1],b.top[2],values),arid=['beach','sea','desert'].includes(id);
       const sunlit=arid?'#f4d79c':oo.dry?'#eac075':oo.season==='autumn'?'#eab968':'#bed379';
       const low=arid?'#b99472':oo.dry?'#a6844d':b.dark?'#34493f':'#476e4e';
@@ -922,7 +1058,8 @@
       const dx=(h(x+.15,y)-h(x-.15,y))/.3,dy=(h(x,y+.15)-h(x,y-.15))/.3;
       const n=[-dx*1.155/2.83,-dy*1.155/2.83,1],len=Math.hypot(...n);
       const distance=Math.min(trailAt(x,y,id).d,Math.hypot(x-landmark(id).u,y-landmark(id).v)-4.3);
-      const blend=1-sm(Math.max(0,Math.min(1,(distance-.56+vn(x*.7,y*.7,9)*.53)/1.65)));
+      const spread=id==='meadow'?1.04:id==='forest'?1.37:1.65;
+      const blend=1-sm(Math.max(0,Math.min(1,(distance-.56+vn(x*.7,y*.7,9)*.53)/spread)));
       const shades=PP.WILDLANDS.pathTints[id];
       const road=shades?mix(shades[0],shades[1],.27+.48*vn(x*.57,y*.57,38)):mix(b.soil,'#e0c496',.38+.34*vn(x*.57,y*.57,38));
       const rock=sm(Math.min(1,Math.max(0,(Math.hypot(dx,dy)-.64)/1.35)));
@@ -944,6 +1081,7 @@
       // 使用整个网格一致的基材，顶点涂色、沉积与节理由真实高度、坡度和水线控制。
       const mt=snowy?M.snow:['desert','beach','sea','cave'].includes(id)?M.soil:M.grass;
       const points = edgeClip([[u, v, z00], [u + STEP, v, z10], [u + STEP, v + STEP, z11], [u, v + STEP, z01]], h, inside);
+      if(bay)bay.add(points);
       for (let j = 1; j + 1 < points.length; j++) {
         const verts=[points[0],points[j],points[j+1]];
         const samples=verts.map(surface);
@@ -951,17 +1089,17 @@
         const normals=samples.map(s=>s.normal);
         m.triN(...verts,...normals,...colors,mt);
       }
-      if (b.wl != null && Math.min(z00, z10, z11, z01) < b.wl && (!b.wet || b.wet(cu, cv))) {
-        const marine=id==='beach'||id==='sea',depth=Math.min(1,Math.max(0,b.wl-zc)/2.8);
-        const wc=b.ice?'#c9dfe8':marine?mix('#61c6bf','#248ba9',depth):mix('#8ab5ad','#578e9c',depth);
+      if (b.wl != null && (bay?points.some(p=>p[2]<b.wl):Math.min(z00,z10,z11,z01)<b.wl) && (!b.wet || b.wet(cu, cv))) {
+        const depth=Math.min(1,Math.max(0,b.wl-zc)/2.8);
+        const wc=bay?null:b.ice?'#c9dfe8':mix('#8ab5ad','#578e9c',depth);
         const wm=b.ice?M.pice:M.lake;
-        for (let j = 1; j + 1 < points.length; j++) waterTri(m, [points[0], points[j], points[j + 1]], b.wl, wc, wm);
+        for (let j = 1; j + 1 < points.length; j++) waterTri(m, [points[0], points[j], points[j + 1]], b.wl, wc, wm,bay);
       } }
+    if(bay)bay.seal();
     const NR = 144; for (let k = 0; k < NR; k++) { const t0 = (k / NR) * 6.2832, t1 = ((k + 1) / NR) * 6.2832, r0 = coastRadius(t0,id), r1 = coastRadius(t1,id), P = (t, r, z) => [C0[0] + Math.cos(t) * r, C0[1] + Math.sin(t) * r, z], e0 = h(...P(t0, r0, 0).slice(0, 2)), e1 = h(...P(t1, r1, 0).slice(0, 2));
       const rings = [[1, 0], [0.98, -4], [0.92, -11], [0.78, -20], [0.52, -32], [0.14, -44]]; for (let i = 0; i + 1 < rings.length; i++) { const [a, za] = rings[i], [bb, zb] = rings[i + 1]; m.quad(P(t0, r0 * a, e0 + za), P(t1, r1 * a, e1 + za), P(t1, r1 * bb, e1 + zb), P(t0, r0 * bb, e0 + zb), mix(b.soil, '#aaa69a', 0.25 + vn(k * 0.15, i * 0.7, 2) * 0.3), ROCK); }
-      if(b.wl!=null&&e0<b.wl&&e1<b.wl&&(!b.wet||b.wet(...P((t0+t1)/2,(r0+r1)/2,0).slice(0,2)))){
-        const marine=id==='beach'||id==='sea';
-        m.quad(P(t0,r0,e0),P(t1,r1,e1),P(t1,r1,b.wl),P(t0,r0,b.wl),marine?'#388995':'#82a9af',b.ice?M.pice:marine?M.water:M.flat);
+      if(!bay&&b.wl!=null&&e0<b.wl&&e1<b.wl&&(!b.wet||b.wet(...P((t0+t1)/2,(r0+r1)/2,0).slice(0,2)))){
+        m.quad(P(t0,r0,e0),P(t1,r1,e1),P(t1,r1,b.wl),P(t0,r0,b.wl),'#82a9af',b.ice?M.pice:M.flat);
       }
       if (k % 7 === 0 && !snowy && !b.dark && !['desert', 'beach', 'sea'].includes(id)) {
         const sw0 = m.sway; m.sway = 0.35; let p = P(t0, r0 * 0.995, e0 - 0.2);
@@ -978,6 +1116,7 @@
     }
     // 地标
     const bench=landmark(id),dens=(residents[id]||[]).map((_,i)=>den(id,i));
+    const open=!b.country&&!['beach','sea','lake'].includes(id)?clearing(id,dens):null;
     const lz=h(bench.u,bench.v),workOptions={z0:lz,...oo};
     if(b.country)countryWorkshop(m,workOptions,b.lmk,id);
     else PP.WILDLANDS.workshop(m,id,workOptions,bench,PK,(x,y)=>meshFloor(x,y,h));
@@ -988,28 +1127,39 @@
     // 成群的高树与幼树间留空地；最多 36 棵，避免重新生成碰撞时暴涨。
     const nT = Math.min(id === 'jungle' || id === 'forest' ? 32 : id === 'lake' ? 34 : 36, Math.round(Math.PI * RAD * RAD * b.dens)), planted = [];
     woods.set(id,planted);
+    let glade=-1;
     for (let i = 0; i < nT * 22 && planted.length < nT; i++) {
       const group = i % 7, a = group * 0.89 + 0.15, radius = 14 + H(group, 49) * 6;
-      const u = 24 + Math.cos(a) * radius + (H(i, 51) - 0.5) * 14, v = 24 + Math.sin(a) * radius + (H(i, 52) - 0.5) * 14;
+      // 两株栎树框住入口，转弯后露出桦树根台。西侧栎树贴近林径，留出根系净宽。
+      const stand=id==='forest'?forestEdge[i]:null,birch=stand?.[2]==='birch';
+      const u=stand?stand[0]:24+Math.cos(a)*radius+(H(i,51)-.5)*14;
+      const v=stand?stand[1]:24+Math.sin(a)*radius+(H(i,52)-.5)*14;
       if(!b.country){
         // 门口至工坊、驻留动物分别留出视廊，截掉挡住主体的树干，树冠仍可垂入构图。
-        const obscures=(x,y,r)=>{
+        const obscures=(x,y,r,far=1.02)=>{
           const dx=x-SPAWN.u,dy=y-SPAWN.v,d=dx*dx+dy*dy;
           const t=((u-SPAWN.u)*dx+(v-SPAWN.v)*dy)/d;
-          return t>-.05&&t<1.02&&Math.hypot(SPAWN.u+t*dx-u,SPAWN.v+t*dy-v)<r;
+          return t>-.05&&t<far&&Math.hypot(SPAWN.u+t*dx-u,SPAWN.v+t*dy-v)<r;
         };
-        if(obscures(bench.u,bench.v,2.15)||dens.some(([x,y])=>obscures(x,y,1.51)))continue;
+        // 花坡上的幼鹿、沙丘的驼峰和草原上的角都要有完整轮廓。也要避开头顶正后方的树干。
+        if(id==='meadow'&&obscures(dens[0][0],dens[0][1],2.06,2.33))continue;
+        if(id==='academy'&&obscures(instrument[0],instrument[1],2.341,2.1))continue;
+        if(id==='desert'&&obscures(dens[0][0]-1.076,dens[0][1],2.3,3.41))continue;
+        if(id==='savanna'&&dens.some(([x,y],j)=>obscures(x+(j?-.27:1.76),y,j?3.47:3.23,4.54)))continue;
+        if(obscures(bench.u,bench.v,2.15)||(open?open(u,v)<(birch?.54:.82):dens.some(([x,y])=>obscures(x,y,1.51))))continue;
       }
-      if (!okAt(u,v,1.9) || lamps(id).some(([x,y])=>Math.hypot(x-u,y-v)<1.65) || Math.hypot(u-bench.u,v-bench.v) < 11.5 || planted.some((p) => Math.hypot(p[0] - u, p[1] - v) < 2.8)) continue;
+      if (!okAt(u,v,stand&&i===2?1.08:1.9) || lamps(id).some(([x,y])=>Math.hypot(x-u,y-v)<1.65) || Math.hypot(u-bench.u,v-bench.v) < 11.5 || planted.some((p) => Math.hypot(p[0] - u, p[1] - v) < 2.8)) continue;
       const r = H(i, 53); let acc = 0, sp = b.trees[0][0];
       for (const [s, w] of b.trees) { acc += w; if (r <= acc) { sp = s; break; } }
       if (id === 'desert') sp = Math.hypot(u - 15, v - 18) < 7 ? 'palm' : 'cactus';
+      if(stand)sp=stand[2];
+      if(birch)glade=planted.length;
       const height = (planted.length % 4 === 0 ? 6 : 9) + H(i, 54) * 7;
       m.pk(PK.tree+planted.length);
       // 路边幼树给行人和灯笼留出视线，树干位置与拾取编号保持原样。
       const clearance=Math.min(trailAt(u,v,id).d-1.6,...lamps(id).map(([x,y])=>Math.hypot(x-u,y-v)-.53));
       const floor=(x,y)=>meshFloor(x,y,h);
-      PP.WILDLANDS.tree(m,id,sp,[u,v,floor(u,v)],height,clearance,i*7+3,oo,floor);
+      PP.WILDLANDS.tree(m,id,sp,[u,v,floor(u,v)],height,clearance,i*7+3,birch?{...oo,glade:true}:oo,floor);
       planted.push([u,v,sp,h(u,v)]);
       m.pk(0);
     }
@@ -1032,7 +1182,8 @@
     } else {
       PP.WILDLANDS.ground(m,id,oo,{
         floor:(x,y)=>meshFloor(x,y,h),inside,landmark:bench,dens,valid:okAt,dist:(x,y)=>trailAt(x,y,id).d,wl:b.wl,
-        seed:LIST.indexOf(id)+1,trees:planted,treePK:PK.tree,way:roads(id),lamps:lamps(id)
+        seed:LIST.indexOf(id)+1,trees:planted,treePK:PK.tree,way:roads(id),lamps:lamps(id),open,glade,
+        court:id==='academy'?court:null,instrument:id==='academy'?instrument:null,swatch:(x,y)=>surface([x,y,h(x,y)])
       });
       if(habitat(id))PP.WILDLANDS.dive(m,id,{center:habitat(id),inside,radius:a=>coastRadius(a,id),floor:(x,y)=>meshFloor(x,y,h),wl:b.wl,season:oo.season,snowy:oo.snowy});
     }
