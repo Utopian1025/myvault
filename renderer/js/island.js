@@ -2749,11 +2749,15 @@
       }else PP.ui.toast('到啦', 1); }
       else { const du = t.u - q.u, dv = t.v - q.v, d = Math.hypot(du, dv);
         if (d < 0.08) au.i++; // 到达已检查的转角再转弯，不能提前半格抄近路擦进门框/桌边
-        else { const want = Math.atan2(dv, du); let dy = Math.atan2(Math.sin(want - fp.yaw), Math.cos(want - fp.yaw)); fp.yaw += U.clamp(dy, -6 * dt, 6 * dt);
+        else {
+          const gate=au.address?.gate&&au.i===au.pts.length-1&&d<1.75?au.address:null;
+          const want=gate?Math.atan2(gate.v-q.v,gate.u-q.u):Math.atan2(dv,du);
+          const dy=Math.atan2(Math.sin(want-fp.yaw),Math.cos(want-fp.yaw));
+          fp.yaw+=U.clamp(dy,-6*dt,6*dt);
           const sp = RUN * 0.8 * fpSpd() * dt, k = Math.min(1, sp / d), u0 = q.u, v0 = q.v; fpMove(du * k, dv * k); fp.bob += dt * 10;
           // 自动跳：被矮东西（低于 3 格，比如花廊的木框、箱子）挡住走不动，就跳过去（像我的世界）
           if (!fp.air && Math.hypot(q.u - u0, q.v - v0) < sp * 0.3) { const nu = q.u + du / d * 0.45, nv = q.v + dv / d * 0.45, g2 = surf(nu, nv, q.z + 3.2); if (isFinite(g2.z) && g2.z > q.z + STEP && !blocked(nu, nv, g2.z) && wideTop(nu, nv, g2.z, du / d, dv / d)) fpJump(); }
-          au.prog = (au.prog || 0) + Math.hypot(q.u - u0, q.v - v0); au.t = (au.t || 0) + dt; if (au.t > 1.2) { if (au.prog < 0.6) { /* 卡住了：先往左或右让开半步（擦着家具边的时候），再重新找路 */ { const tt = au.pts[au.i] || au.pts[au.pts.length - 1], ddu = tt.u - q.u, ddv = tt.v - q.v, dl = Math.hypot(ddu, ddv) || 1; for (const sd of [1, -1]) { const nu = q.u - ddv / dl * 0.6 * sd, nv = q.v + ddu / dl * 0.6 * sd, gg = surf(nu, nv, q.z + STEP); if (isFinite(gg.z) && Math.abs(gg.z - q.z) <= STEP && !blocked(nu, nv, gg.z)) { const ou = q.u, ov = q.v; fpMove(nu - ou, nv - ov); if (Math.hypot(q.u - ou, q.v - ov) > 0.01) break; } } } const last = au.pts[au.pts.length - 1], np = (au.retry || 0) < 3 && fpPlan(q, last.u, last.v, last.lv); if (np && np.length) fp.auto = { pts: np, i: 0, site:au.site, animal:au.animal, retry: (au.retry || 0) + 1 }; else { fp.auto = null; PP.ui.toast('前面过不去了，换个地方试试', 1.6); } } else { au.t = 0; au.prog = 0; } } } }
+          au.prog = (au.prog || 0) + Math.hypot(q.u - u0, q.v - v0); au.t = (au.t || 0) + dt; if (au.t > 1.2) { if (au.prog < 0.6) { /* 卡住了：先往左或右让开半步（擦着家具边的时候），再重新找路 */ { const tt = au.pts[au.i] || au.pts[au.pts.length - 1], ddu = tt.u - q.u, ddv = tt.v - q.v, dl = Math.hypot(ddu, ddv) || 1; for (const sd of [1, -1]) { const nu = q.u - ddv / dl * 0.6 * sd, nv = q.v + ddu / dl * 0.6 * sd, gg = surf(nu, nv, q.z + STEP); if (isFinite(gg.z) && Math.abs(gg.z - q.z) <= STEP && !blocked(nu, nv, gg.z)) { const ou = q.u, ov = q.v; fpMove(nu - ou, nv - ov); if (Math.hypot(q.u - ou, q.v - ov) > 0.01) break; } } } const last = au.pts[au.pts.length - 1], np = (au.retry || 0) < 3 && fpPlan(q, last.u, last.v, last.lv); if (np && np.length) fp.auto = { ...au, pts: np, i: 0, prog:0, t:0, retry: (au.retry || 0) + 1 }; else { fp.auto = null; PP.ui.toast('前面过不去了，换个地方试试', 1.6); } } else { au.t = 0; au.prog = 0; } } } }
     }
     if (mv || st) {
       const sp = (fp.swim ? (K.has('run') ? RUN : SPEED) : fp.glide ? 6.5 : fp.crouch ? SPEED * 0.4 : K.has('run') ? RUN : SPEED * 0.8) * fpSpd() * dt, c = Math.cos(fp.yaw), s2 = Math.sin(fp.yaw), n = Math.hypot(mv, st) || 1;
@@ -3359,14 +3363,35 @@
     else PP.METRO?.open(s.pk,go);
     popCheck();
   }
+  // 地图和手记都只领到门前，最后两步交给玩家。站位、朝向和判定沿用同一个门平面。
+  function gateAddress(){
+    const id=destId(),p=portalFrame(id),stand=[p.u-2.62*p.nx,p.v-2.62*p.ny];
+    return {gate:true,id,u:p.u,v:p.v,stand,name:id?'回程传送门':'星环亭'};
+  }
+  function faceGate(s){
+    if(s.id!==destId())return;
+    const q=fp.q,local=portalLocal(q,portalFrame(s.id));
+    if(Math.abs(local.side)>.49||local.depth< -3.42||local.depth>-.36||fp.air||fp.swim){
+      return PP.ui.toast('门前有遮挡，请沿路走到门槛前。',1.8);
+    }
+    fp.yaw=Math.atan2(s.v-q.v,s.u-q.u);
+    fp.pitch=-.157;
+    fp._cam=fp._camT=fp.aim=fp.aimAt=fp.waitPick=null;fp.aimT=-Infinity;
+    g3.cancelHover?.();
+    const open=s.id?gs.dOpening:gs.opening;
+    const verb=open?'向前走':s.id||S().gateSel?'按 E 推门，再向前走':'按 E 选择去处';
+    PP.ui.toast(s.name+' · '+verb,2.3);
+  }
   function walkAddress(s){
     if(!fp||!s||fp.swim)return;
     fp.bankAim=null;
     const point=s.stand||[s.u,s.v];
-    fp.auto=null;fp.mapGoal={id:destId(),u:point[0],v:point[1],lv:1,address:s};
+    fp.auto=null;fp.mapGoal={id:destId(),u:point[0],v:point[1],lv:s.lv??1,address:s};
+    fp.mx=fp.my=null;
     bigMap=null;fpBar();
   }
   function faceAddress(s){
+    if(s.gate)return faceGate(s);
     const q=fp.q,site=s.pk?PP.METRO3D.find(s.pk)||s:s;
     if(site.bank&&Math.hypot(site.u-q.u,site.v-q.v)>.86)return PP.ui.toast('到岸的路被挡住了，试试另一处钓位',2);
     fp.yaw=site.yaw??Math.atan2(site.v-q.v,site.u-q.u);
@@ -4274,7 +4299,8 @@
       departure=null;
       if(!id&&goal?.lamp){if(fp)fpStop(true);return placeVoyage(goal.lamp,goal.room);}
       if(!fp && (id || !['furn','cook'].includes(goal)))fpStart();
-      if(fp && goal?.site)countryGo(goal.site);
+      if(fp && goal==='gate')walkAddress(gateAddress());
+      else if(fp && goal?.site)countryGo(goal.site);
       else if(!id && goal==='furn'){if(fp)fpStop(true);furnEdit(true);}
       else if(!id && goal==='cook'){if(fp)fpStop(true);questGo('cook');}
       else if(fp && !id && goal==='workshop'){
@@ -4360,11 +4386,7 @@
     camChanged();
   }
   // 同一地有多种手艺时，优先展示还没学过的那一门。停留观察和走访用同一个知识库。
-  function localLesson(id){
-    const first=PP.DEST.B[id]?.know,C=PP.CIV;
-    if(!first||!C||!C.has(first))return first;
-    return Object.keys(C.KNOW).find(k=>C.KNOW[k].where.includes(id)&&!C.has(k))||first;
-  }
+  function localLesson(id){return PP.ROUTES.lesson(id)?.key;}
   function lmkUse(){
     const id=destId(),C=PP.CIV;
     if(!id||!C)return;
@@ -4907,8 +4929,9 @@
     }
     const tag=A.labelAt(r,x,y);
     const nearest=!tag&&!side?A.nearest(r,m.stops,x,y):null;
-    const pin=(destId()||nearest?.address?.bank||nearest?.kind==='lift')&&nearest;
+    const pin=(destId()||nearest?.address?.bank||nearest?.kind==='lift'||nearest?.kind==='gate')&&nearest;
     const link=side||tag&&{p:tag}||pin&&{p:pin};
+    if(link?.p?.kind==='gate'&&!fp.swim)return walkAddress(gateAddress());
     if(link?.p?.address?.bank){
       if(fp.swim)return PP.ui.toast('请先游到岸边');
       return walkAddress(link.p.address);
@@ -4935,7 +4958,7 @@
       const lamp=PP.DEST.lamps(destId()).find(([u,v])=>Math.hypot(x-r.X(u),y-r.Y(v))<(link ? .01 : 6.5));
       if(lamp)[u,v]=lamp;
       else if(!local&&Math.hypot(x-r.X(at.u),y-r.Y(at.v))<14){u=at.u;v=at.v+6;}
-      else if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14){u=GATE.u;v=GATE.v-2.5;}
+      else if(Math.hypot(x-r.X(GATE.u),y-r.Y(GATE.v))<14)return walkAddress(gateAddress());
     }
     if(!destId() && m.lv===0){
       const treasure=r.treasure?.find(m=>Math.hypot(x-m.px,y-m.py)<=m.r+2)?.p;
@@ -4950,7 +4973,7 @@
     if(!destId() && m.lv===1 && F.GATEI && PP.CITY){
       const [dx,dy]=F.GATEI.door, P=PP.CITY.POND;
       if(Math.hypot(x-r.X(dx),y-r.Y(dy))<=15 || (Math.abs(x-r.X(dx+7))<22&&Math.abs(y-r.Y(dy))<11)){
-        [u,v]=F.GATEI.front;entry=true;
+        return walkAddress(gateAddress());
       }else if(u>=P.u0&&u<=P.u1&&v>=P.v0&&v<=P.v1){
         u=(P.u0+P.u1)/2;v=P.v1+1.6;entry=true;
       }

@@ -45,6 +45,16 @@
   };
   const svg=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`;
   const groupOf=id=>groups.findIndex(g=>g.ids.includes(id));
+  // 门口、手记和真正对话都读同一张手艺表，翻书不触发学习或初始化存档。
+  function lesson(id){
+    const first=PP.DEST.B[id]?.know,table=PP.CIV?.KNOW;
+    if(!first||!table?.[first])return null;
+    const learned=PP.G.save?.econ?.civ?.know||{};
+    const order=[first,...Object.keys(table).filter(k=>k!==first&&table[k].where.includes(id))];
+    const todo=order.filter(k=>!learned[k]);
+    const key=todo[0]||first;
+    return {key,skill:table[key],more:todo.slice(1),done:!todo.length,total:order.length};
+  }
   function summary(id){
     if(id==='metro')return '六处商铺与公共设施 · 滨海栈桥';
     if(id==='brook')return '听瀑栈桥 · 柳荫石 · 枫叶滩';
@@ -59,8 +69,8 @@
       const todo=sites.map(s=>labels[C.action(s).verb]).filter(Boolean);
       return todo.length?'可'+todo.join('、'):'动物们在休息';
     }
-    const k=PP.DEST.B[id].know;
-    return (PP.CIV.has(k)?'已学会':'可以学习')+' · '+PP.CIV.KNOW[k].name;
+    const local=lesson(id);
+    return !local?stories[id][0]:(local.done?'已学会':'可以学习')+' · '+local.skill.name;
   }
   function open({current,selected,go,choose,preview}){
     let pick=current||selected||'farm',group=groupOf(pick);
@@ -143,5 +153,5 @@
     list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
     return root;
   }
-  PP.ROUTES={groups,groupOf,open,stories,summary};
+  PP.ROUTES={groups,groupOf,open,stories,summary,lesson};
 })();

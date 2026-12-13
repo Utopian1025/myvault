@@ -27,11 +27,9 @@
   const fieldIds=()=>places().filter(id=>P.DEST.B[id]?.country);
   const workshop={garden:'育苗房',farm:'风车磨坊',orchard:'蜂蜜亭',pasture:'牧草谷仓',coffee:'品鉴屋'};
   function lesson(id){
-    const first=P.DEST.B[id]?.know;
-    if(!first)return null;
-    const local=Object.keys(P.CIV.KNOW).filter(key=>P.CIV.KNOW[key].where.includes(id));
-    const k=!known(first)?first:P.isle?.localLesson?.(id)||local.find(key=>!known(key))||first;
-    const skill=P.CIV.KNOW[k],other=local.filter(key=>key!==k&&!known(key));
+    const lesson=P.ROUTES.lesson(id);
+    if(!lesson)return null;
+    const {key:k,skill,more:other}=lesson;
     const more=other.length?' 再聊聊还能学'+other.map(key=>P.CIV.KNOW[key].name).join('、')+'。':'';
     const tip=known(k)?'这里的手艺都学会了。':'走近后按 E。';
     return row('travel',(known(k)?'已经学会':'可以学到')+' · '+skill.name,tip+skill.does.replace(/。$/,'')+'。'+more,
