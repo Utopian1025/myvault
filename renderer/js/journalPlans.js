@@ -37,7 +37,9 @@
   }
   const desk=()=> {
     const p=activePet(),pet=p || mine().find(q=>q===main()) || mine()[0],title=p?J.picName(p)+'在身边':pet?'等它回来':'从一声招呼开始';
-    const rows=[];
+    const rows=[homeRow()];
+    const journey=p&&memoryRow(p);
+    if(journey)rows.push(journey);
     if(!pet) {
       const wild=G.pets.find(q=>q.d.wild && !q.inDen && !q.inDoor && !q.isleHide);
       rows.push(row('desk','认识一位伙伴','野外的动物会自己生活。想靠近谁，就右键点它，给它取个名字。',
@@ -82,7 +84,6 @@
       choice(P.isMinimal?.()?'回到风景':'在桌面陪我','view',P.isMinimal?.()?'band':'top')));
     rows.push(row('time','日子按你的节奏来',G.save.settings.quiet?'工作模式中，伙伴会安静陪着你。':'可以给自己设个喝水、起身或自定义提醒。工作模式让伙伴安静下来。',
       menu('设提醒','reminders'),menu(G.save.settings.quiet?'结束工作模式':'安静陪我','quiet')));
-    rows.push(row('home','回家，或是出发','家里能自由布置。去别处时，经过的故事都会留在手记里。',go('去城堡','castle'),topic('选一处风景','travel')));
     return group(title,near(),p?(p.moodName||'在你身边')+' · '+(p.affName||'伙伴')+'。'+picnic.appetite(p).cue :
       pet?'趁这会儿看看菜地、做顿饭，或者独自去转转。':'在桌上待一会儿，或者去风车脚下看看。随时能换个打算。',rows,{pet:p,companions:companions()});
   };
@@ -322,15 +323,47 @@
     if(id!=='castle' && J.has(id))rows.push(row('home','把水岸留在家里','这里已经有属于你们的经历了。',topic('看纪念手作','home',id)));
     return group(id==='castle'?D.WATERS.pond:name(id),id,desc,rows,{select:select('垂钓水域',id,ids,k=>k==='castle'?D.WATERS.pond:name(k)+' · '+D.WATERS[J.water(k)])});
   }
-  function home() {
-    const list=P.SOUVENIR.catalog();
-    const saved=pick('home',here()), entry=list.find(x=>x.place===saved)||list.find(x=>J.has(x.place)&&!x.owned)||list[0];
+  function homeRow(){
+    const where=here(),home=where==='castle';
+    return row('home',home?'古树上的家':'家在云海上',
+      home?'沿回廊到厨房和花房，过长桥去星环亭。':'门厅通向各个房间。想出去走走，可以从星环亭挑个去处。',
+      go(home?(P.isle?.fpOn?.()?'继续漫游':'进屋走走'):where==='desktop'?'进城堡':'回城堡','castle','home'),
+      go('自由布置','castle','furn'),go('去星环亭','castle','gate'));
+  }
+  const seeLamp=q=>q?.placed&&go('去'+room(q.room),'castle',{visit:q.id});
+  function memoryRow(p){
+    const saved=J.memories(p);
+    if(!saved.length)return null;
+    const e=saved[0],q=P.SOUVENIR.catalog().find(q=>q.place===e.place);
+    const selected=J.moment(e.place);
+    const placed=q?.placed && selected?.pet===e.pet && selected?.at===e.at;
+    return row('history',J.picName(p)+'的回忆',e.text+(placed?'。那天的灯放在'+room(q.room)+'。':''),
+      placed&&seeLamp(q),choice('一起回想','memories',p.d.id),!placed&&topic('带回家','home',e.place));
+  }
+  function home(){
+    const list=P.SOUVENIR.catalog(),saved=pick('home');
+    const entry=list.find(x=>x.place===saved);
+    if(!entry){
+      const p=activePet(),rows=[homeRow()],journey=p&&memoryRow(p);
+      if(journey)rows.push(journey);
+      const latest=list.filter(q=>q.placed).sort((a,b)=>(econ().keepsakes?.[b.place]?.at||0)-(econ().keepsakes?.[a.place]?.at||0))[0];
+      if(latest)rows.push(row('home',latest.name+' · '+room(latest.room),J.memory(latest.place),
+        seeLamp(latest),topic('看看这盏灯','home',latest.place)));
+      const rare=Object.keys(P.LIFE.PL).find(k=>count('r_'+k)>0);
+      rows.push(row('leaf','花房与厨房',rare?'带回的'+P.LIFE.PL[rare].name+'种子可以种在花房。':'试试用手头的食材做饭。带回的花种可以种到花房里。',
+        panel('去花房','gh'),topic('挑道菜','meal'),go('去咖啡角','castle','coffeeHome')));
+      rows.push(row('craft','回廊与工坊','做一张大家都能坐的长椅，摆在回廊上。也可以在工坊加工食材。',
+        panel('看工作间','craft'),panel('布置回廊','home'),go('去工坊','castle','workshop')));
+      const places=list.slice().sort((a,b)=>(read().atlas?.[b.place]?.stamp?.at||0)-(read().atlas?.[a.place]?.stamp?.at||0));
+      const select={label:'旅行灯',id:'',values:[['','选一段旅行'],...places.map(v=>[v.place,name(v.place)+' · '+v.name])]};
+      return group('浮岛城堡','castle',p?'和'+J.picName(p)+'一起生活。房间可以随时重排。':'屋子已经收拾好了。认养前就可以进来，随意挪动家具。',rows,{select});
+    }
     const edit=go('自由布置','castle','furn');
     if(!entry)return group('今天住成什么样？','castle','先给伙伴留个舒服的角落。',[row('home','回家看看','选好家具就能摆，之后也能收起来或换个位置。',edit)]);
     const {place,id,materials,owned,placed}=entry;
     const rows=[],stamp=read().atlas?.[place]?.stamp;
     const choose=choice(placed?'看旅行灯':owned?'去安放':'挑选颜色','build',place);
-    if(owned)rows.push(row('home',placed?'摆在'+room(entry.room):'已经做好了',placed?'回到房间，走近它就能用。也能在布置里换个位置。':'这盏灯已经收入家居目录。',choose));
+    if(owned)rows.push(row('home',placed?'摆在'+room(entry.room):'已经做好了',placed?'走近按 E 看这盏灯，也能在布置里换个位置。':'这盏灯已经收入家居目录。',seeLamp(entry),choose));
     else{
       if(!stamp)rows.push(row('travel','给旅行灯留一段回忆','在'+name(place)+'劳动、探访地标、野餐，或等伙伴带回当地见闻。',topic('去看看','travel',place),topic('带上野餐篮','picnic',place)));
       let total=0;
@@ -348,7 +381,8 @@
       const kept=read().atlas[place].kept,photos=read().photos?.filter(x=>x.place===place);
       const photo=photos?.find(x=>x.key===(kept||stamp).photo)||photos?.[0];
       const newer=kept&&stamp.at>kept.at;
-      rows.push(row('album',kept?'这盏灯记得':'想留在灯里的那一天',J.memory(place),
+      const actor=mine().find(p=>p.d.id===J.moment(place)?.pet);
+      rows.push(row('album',actor?J.picName(actor)+'那天的经历':kept?'这盏灯记得':'留在灯里的那一天',J.memory(place),
         photo&&choice('看野餐照','openPhoto',photo.key),
         newer&&choice('换成最近经历','remember',place),
         !photo&&topic('在这里野餐','picnic',place)));

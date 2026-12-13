@@ -85,7 +85,7 @@
       <div class="rt-copy"><strong></strong><p></p><span></span></div></article>
       <div class="rt-list" aria-label="选择目的地"></div></div>
       <footer><button data-cmd="rand" title="在这类地点里抽选一个，预览后再出发">${svg('shuffle')}随机看看</button>
-      <span></span>${current?`<button data-cmd="home">${svg('home')}回城堡</button>`:'<button data-cmd="choose" title="之后从城堡的传送门走过去">设为门的去向</button>'}
+      <span></span>${current?`<button data-cmd="home">${svg('home')}回城堡</button>`:'<button data-cmd="choose" title="设为门的去向，走到门口后按 E 推门">走到门前</button>'}
       <button data-cmd="go">直接前往 ${svg('arrow')}</button></footer>`;
     const $=s=>root.querySelector(s), list=$('.rt-list'), name=id=>PP.DEST.N(id);
     const card=id=>'art/routes/'+id+'.webp';

@@ -1,5 +1,5 @@
 // 从空白浏览器档按玩家界面操作。模拟夏季中午起步，跨夜只推进重开页面的时钟。
-// DESKTOPIA_GPU=1 node scripts/test-whole-life.cjs ../Desktopia-evidence/B8director-run [--hat|--fish|--garden|--menu|--ring|--market] [--natural] [--small]
+// DESKTOPIA_GPU=1 node scripts/test-whole-life.cjs ../Desktopia-evidence/B8director-run [--hat|--fish|--garden|--menu|--ring|--market|--home|--guest] [--natural] [--small]
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
@@ -295,6 +295,116 @@ async function run(){
     const colored=await stable();assert.equal(colored.lamp.finish,1);assert.deepEqual(colored.bag,stableNow.bag);
     await shot('21-turn');check('旅行灯熄灭再点亮，转向后撤销并重做，换釉色不再扣材料',{first:stableNow.spot,rotated,final:colored.lamp});
   }
+  // 城堡出发、靠自己的双脚走过门再回来。只读位置和取景，输入用真实鼠标、键盘。
+  async function mapPin(kind){
+    await press('Tab');await wait(()=>PP.isle.fpDebug.mapState()?.r?.X instanceof Function);
+    const pin=await js(kind=>{
+      const m=PP.isle.fpDebug.mapState(),p=m.stops.find(s=>kind==='deer'?s.animal&&PP.DEST.wildPositions('forest').some(a=>a.pk===s.animal&&a.species==='deer'):s.kind===kind);
+      if(!p)return null;
+      const row=m.links?.find(b=>b.p===p);
+      const [x,y]=row?[row.x+row.w/2,row.y+row.h/2]:[m.r.X(p.u),m.r.Y(p.v)];
+      return {x,y,name:p.t,pk:p.animal};
+    },kind);
+    assert(pin,'地图上找不到 '+kind);
+    await shot('map-'+kind);
+    await page.mouse.click(pin.x,pin.y);
+    await wait(()=>!PP.isle.fpDebug.mapState());
+    return pin;
+  }
+  async function passDoor(dest,first){
+    if(first)await press('e');
+    await wait(id=>{const s=PP.isle.fpDebug.portalStatus();return s.ready&&s.id===id;},dest,70000);
+    if(first)await pause(980);
+    await shot(dest?'03-open':'07-come-home');
+    await page.keyboard.down('w');
+    try{await wait(id=>PP.isle.dest()===id,dest,7500);}
+    finally{await page.keyboard.up('w');}
+    await pause(280);
+    const f=await js(()=>{const I=PP.isle,f=I.fpState();return {id:I.dest(),at:f.q,fade:f.fade,actor:f.p.d.id,swim:f.swim,blocked:I.fpDebug.bodyHits(f.q.u,f.q.v,f.q.z,7.78)};});
+    assert.equal(f.id,dest);assert(!f.fade&&!f.blocked&&!f.swim,JSON.stringify(f));
+    check(dest?'亲手推门出发':'从已开的门走回家',f);
+    return f;
+  }
+  async function firstHome(guest){
+    let author;
+    if(guest)await click('[data-start=castle]');
+    else{
+      await click('[data-start=adopt]');author=await adopt('秋橘','cat');
+      await openBook();await shot('01-together');await layout('桌面伙伴');
+      await action('go','进城堡');
+    }
+    await wait(()=>PP.isle.fpOn()&&!PP.isle.dest(),null,70000);
+    await pause(420);
+    await shot('02-castle');await openBook();await sidebar('home');await shot('02-home');
+    assert.equal(await one('.jr-hero h2').innerText(),'浮岛城堡');
+    assert.equal(await one('.jr-hero [data-pick]').inputValue(),'');
+    await sizes('02-home');
+    if(guest){
+      assert.equal(await js(()=>PP.mine().length),0);
+      await action('go','自由布置');await one('.furnbar [data-a=done]').waitFor();
+      await shot('03-room');
+      const items=await js(()=>PP.FURN.layout(PP.econ.E()).length);
+      assert(items>0);await click('.furnbar [data-a=done]');
+      assert.equal(await js(()=>PP.mine().length),0);
+      await openBook();await sidebar('desk');await action('view','在桌面陪我');
+      await wait(()=>PP.isMinimal());await verifyLeftIsland('未认养');
+      check('不认养即可进家、开自由布置、回桌面',{items});return;
+    }
+    assert.equal(await js(()=>PP.isle.fpState().p.d.id),author);
+    await click('[data-jr=close]');await press('g');
+    await click('.routebook [data-group="1"]');await click('.routebook [data-dest=forest]');
+    await click('.routebook [data-cmd=choose]');
+    await walk(null,'gate');await shot('03-gate');
+    assert.equal((await passDoor('forest',true)).actor,author);
+    assert(!await js(()=>PP.journal.has('forest')));
+    await shot('04-forest');
+    const animal=await mapPin('deer');
+    await walk('forest','resident',animal.pk);await shot('05-animal');
+    assert(!await js(()=>PP.journal.has('forest')));
+    await press('e');
+    await wait(a=>PP.journal.memories(a).some(e=>e.id==='deer'),author);
+    await press('e');await openBook();await sidebar('desk');
+    assert.equal(await js(a=>PP.journal.memories(a).filter(e=>e.id==='deer').length,author),1);
+    await action('memories','一起回想');await action('keep','留给旅行灯');
+    const event=await js(()=>PP.journal.moment('forest'));
+    assert.equal(event.id,'deer');assert.equal(event.pet,author);await shot('06-remember');
+    await sizes('06-remember');await click('[data-jr=close]');
+    await mapPin('gate');
+    await wait(()=>{const i=PP.isle,f=i.fpState(),d=i.fpDebug;return !f.auto&&!f.mapGoal&&Math.abs(d.portalLocal(f.q,d.portalFrame('forest')).depth+2.62)<.33;},null,37000);
+    assert.equal((await passDoor(null,false)).actor,author);
+    await shot('08-return');
+    await openBook();await sidebar('desk');await action('view','在桌面陪我');await ring('09-ring');
+    await sidebar('desk');await action('view','回到风景');await wait(()=>PP.curView()==='band');
+    await openBook();await sidebar('desk');await click('.jr-company [data-kind=adopt]');const maker=await adopt('松子','dog');
+    await openBook();await sidebar('desk');await select('[data-main]',maker);
+    await wait(k=>PP.journal.activePet()?.d.id===k,maker);
+    assert.equal(await js(k=>PP.journal.memories(k).length,maker),0);
+    await sidebar('home');await pick('forest');await click('[data-kind=addProject]');
+    const materials=await js(()=>PP.journal.shopping().missing.map(m=>m.id));assert.equal(materials.length,2);
+    await click('[data-part='+materials[0]+']');await walk('metro','harbor',7403);await press('e');
+    for(const [index,id] of materials.entries()){
+      if(index)await bay('listed:'+id);
+      await one('.metro-book [data-bay="sel:'+id+'"][aria-pressed=true]').waitFor();
+      await bay('buy');await wait(k=>PP.econ.count(k)===1,id);
+    }
+    await bay('checklist');await shot('10-ingredients');await furniture();await click('.furnbar [data-a=done]');
+    const made=await stable();assert.equal(made.lamp.owner,maker);
+    assert.deepEqual(await js(()=>PP.journal.moment('forest')),event);
+    await reload(1);await openBook();await click('[data-page=history]');await select('[data-actor]',author);
+    assert.equal(await one('.jr-visit b').innerText(),event.text);await shot('11-tomorrow');
+    await action('go','去起居室');
+    await walk(null,'prop');
+    assert.equal(await js(()=>PP.isle.fpDebug.hot().pr.f),'voyage_forest');
+    await shot('12-at-lamp');await press('e');
+    await one('.souvenir-book [data-do=lamp]').waitFor();await shot('13-visit');
+    const witness=await one('.sv-makers').innerText();assert(witness.includes('秋橘')&&witness.includes('松子'),witness);
+    await click('[data-do=lamp]');assert((await stable()).lamp.off);
+    await wait(()=>!document.querySelector('.souvenir-book'));await reload(1);
+    const after=await stable();assert.equal(after.lamp.off,true);
+    assert.deepEqual(made.bag,after.bag);assert.equal(made.fish,after.fish);assert.deepEqual(made.spot,after.spot);
+    assert.deepEqual(await js(()=>PP.journal.moment('forest')),event);
+    check('甲在森林遇见鹿，乙进城购料制灯，隔日从甲的经历走到起居室点灯',{author,maker,event,witness,spot:after.spot});
+  }
   async function journey(){
     await click('[data-start=adopt]');const a=await adopt('秋橘','cat');
     await openBook();await shot('01-first');await sidebar('meal');
@@ -548,7 +658,8 @@ async function run(){
     },option('natural'));
     assert(report.gpu&&!/swiftshader|llvmpipe|software|basic render/i.test(report.gpu),report.gpu);
     check('隔离浏览器从无存档、未认养、初次欢迎开始',{...empty,driver:report.gpu});
-    if(option('fish'))await fish();
+    if(option('home')||option('guest'))await firstHome(option('guest'));
+    else if(option('fish'))await fish();
     else if(option('garden'))await garden();
     else if(option('ring'))await corner();
     else if(option('market'))await market();

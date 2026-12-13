@@ -74,7 +74,7 @@
     const v=byPlace(place),e=E();
     if(!v||piece(place)||check(v))return false;
     const record={finish:valid(opts.finish,finishes),glaze:valid(opts.glaze,glazes),off:false,
-      at:Date.now(),room:F.RM[opts.room]?opts.room:v.room,owner:P.F?.main?.()?.d?.id||null};
+      at:Date.now(),room:F.RM[opts.room]?opts.room:v.room,owner:(P.journal?.main?.()||P.F?.main?.())?.d?.id||null};
     (e.keepsakes||={})[place]=record;
     for(const [id,n]of Object.entries(v.materials))P.econ.give(id,-n);
     P.journal?.note('build',{place,id:v.id,room:record.room});
@@ -148,6 +148,9 @@
       ).join('')+'<small>'+items[opts[key]][0]+'</small></div>';
       const rooms=F.ROOMS.filter(r=>r.pod||r.id===room).map(r=>'<option value="'+r.id+'" '+(r.id===room?'selected':'')+'>'+esc(r.nm)+'</option>').join('');
       const todo=check(v);
+      const people=P.journal?.mine?.()||[],moment=P.journal?.moment?.(v.place);
+      const witness=people.find(a=>a.d.id===moment?.pet),maker=people.find(a=>a.d.id===p?.owner);
+      const names=[witness&&('同行 · '+witness.name),maker&&('制作 · '+maker.name)].filter(Boolean);
       const primary=(what,label,disabled=false)=>'<button class="sv-action" data-do="'+what+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
       const back='<button data-do="revisit">'+(can?'重访':'前往')+esc(localTitle(v.place))+'</button>';
       const form='<label class="sv-room"><span>放在哪儿</span><select aria-label="选择房间">'+rooms+'</select></label>';
@@ -156,6 +159,7 @@
         '<div class="sv-body"><section class="sv-model '+(opts.off?'dull':'')+'"><span>NO. '+idx+'</span><canvas aria-label="'+v.name+' 立体预览"></canvas><div><button data-do="left" aria-label="向左转">‹</button><small>拖动旋转</small><button data-do="right" aria-label="向右转">›</button></div></section>'+
         '<section class="sv-spec"><small>'+esc(localTitle(v.place))+(it?'　·　已放在'+esc(F.RM[it.room]?.nm||'城堡'):p?'　·　已制成':can?'　·　有旅行回忆':'　·　还没留下回忆')+'</small>'+
         '<h3>'+v.name+'</h3><p>'+esc(p&&P.journal?.memory?.(v.place)||v.desc)+'</p>'+
+        (p&&names.length?'<small class="sv-makers">'+esc(names.join('　'))+'</small>':'')+
         (p&&it&&state==='use'?'<div class="sv-use">'+primary('lamp',p.off?'点亮这盏灯':'关灯')+'<button data-do="diy">换釉色与灯光</button>'+back+'</div>':
         swatch(finishes,'finish','釉色')+swatch(glazes,'glaze','灯光')+
         (!p?'<div class="sv-kits">'+materials+'</div>':'')+form+

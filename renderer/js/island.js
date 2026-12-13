@@ -3297,10 +3297,12 @@
   function observe(h){
     if(!destId()||destId()!==h.id)return;
     const a=animalTarget(h.pk);
-    if(!a)return;
+    if(!a||fp&&fpRange(a))return;
     const info=PP.DEST.observe(a.id,a.pk,fp?.q);
+    const first=!!info&&!PP.journal?.memories(fp?.p).some(e=>e.kind==='observe'&&e.place===a.id&&e.pk===a.pk);
+    const saved=info&&PP.journal?.note('observe',{place:a.id,id:a.a.species,pk:a.pk,pet:fp?.p});
     const hint=a.id==='pasture'?({cow:'在谷仓西侧的食槽添草，就能让它过来吃。',sheep:'木台上有梳子，可以收集羊毛。',chick:'早晨六点后看看鸡窝里的蛋。'})[a.a.species]:'';
-    PP.ui.toast(a.name+' · '+(info || '它正在散步。')+(hint||''),2.7);
+    PP.ui.toast(a.name+' · '+(info || '它正在散步。')+(hint||'')+(first&&saved?'  已记在足迹里。':''),first&&saved?3.15:2.7);
   }
   function countryTarget(pk) {
     const id=destId(), site=PP.COUNTRY.byPk(id,pk);
@@ -3368,6 +3370,9 @@
     const id=destId(),p=portalFrame(id),stand=[p.u-2.62*p.nx,p.v-2.62*p.ny];
     return {gate:true,id,u:p.u,v:p.v,stand,name:id?'回程传送门':'星环亭'};
   }
+  function gatePassage(id){
+    return id?'穿过门洞回家':'穿过门洞去'+PP.DEST.N(gSel());
+  }
   function faceGate(s){
     if(s.id!==destId())return;
     const q=fp.q,local=portalLocal(q,portalFrame(s.id));
@@ -3398,8 +3403,8 @@
     const d=Math.hypot(site.u-q.u,site.v-q.v);
     fp.pitch=site.pitch??(site.pk?Math.atan2((site.z??q.z)+4.48-q.z-EYE,Math.max(1,d*2.45)):-.47);
     if(site.exhibit){
-      if(Math.abs(q.z-Z[site.lv])>2||d>4.3)return PP.ui.toast('展台前的路被挡住了，可以在布置里留出空间',2);
-      fp.pitch=Math.atan2((Z[site.lv]+2.95-q.z-(fp.crouch?3.6:EYE))*1.155,d*2.83);
+      if(Math.abs(q.z-Z[site.lv])>2||d>4.3)return PP.ui.toast('前面的路被挡住了，可以在布置里留出空间',2);
+      fp.pitch=Math.atan2((Z[site.lv]+site.height-q.z-(fp.crouch?3.6:EYE))*1.155,d*2.83);
     }
     if(site.aim){
       const [x,y]=site.aim,z=destId()?PP.DEST.B[destId()].wl:F.LAKE.z;
@@ -3442,9 +3447,9 @@
     if (id == null || id < 0) return null;
     if(!destId()&&id===PP.CITY?.ARCHIVE?.pk)return {k:'archive',label:E().chartRead?'翻阅旧水道图':'拓印旧水道图'};
     if (F.RELICS && id >= PK.relic && id < PK.relic + F.RELICS.length) { const r = F.RELICS[id - PK.relic]; return (E().relics || {})[r.id] ? null : { k: 'relic', r, label: `古城遗物：${r.nm}（游过去点一下捡起来）` }; }
-    if (destId()) { if (id === PP.DEST.PK.gate) return { k: 'dgate', label: '门：推开，回浮岛', cur: 'use' }; if (id === PP.DEST.PK.lmk) { const lesson=localLesson(destId()),K=PP.CIV?.KNOW[lesson]; return { k: 'lmk', label: K ? (PP.CIV.has(lesson) ? `${PP.DEST.N(destId())}的人：「${K.name}」你已经会了` : `走近看看当地人怎么做：能学会「${K.name}」`) : '当地人的地方', cur: 'use' }; } return null; }
+    if (destId()) { if (id === PP.DEST.PK.gate) return { k: 'dgate', label: fp&&gs.dOpening?gatePassage(destId()):'推门回浮岛', cur: 'use' }; if (id === PP.DEST.PK.lmk) { const lesson=localLesson(destId()),K=PP.CIV?.KNOW[lesson]; return { k: 'lmk', label: K ? (PP.CIV.has(lesson) ? `${PP.DEST.N(destId())}的人：「${K.name}」你已经会了` : `走近看看当地人怎么做：能学会「${K.name}」`) : '当地人的地方', cur: 'use' }; } return null; }
     if (F.outdoorFixtures[id]) return fixtureHot(id);
-    if (FIXK[id]) { const h0 = Object.assign({}, FIXK[id]); if (h0.k === 'gate') h0.label = S().gateSel ? `推门去${PP.DEST.N(gSel())} · G 换去向` : '传送门 · 选择旅行目的地'; if (h0.k === 'globe') h0.label = '传送门 · 田园、风景、奇境、城市'; return h0; }
+    if (FIXK[id]) { const h0 = Object.assign({}, FIXK[id]); if (h0.k === 'gate') h0.label = fp&&gs.opening?gatePassage(null):S().gateSel ? `推门去${PP.DEST.N(gSel())} · G 换去向` : '传送门 · 选择旅行目的地'; if (h0.k === 'globe') h0.label = '传送门 · 田园、风景、奇境、城市'; return h0; }
     if (id >= F.SW_PK && id < F.SW_PK + F.ROOMS.length) { const i = id - F.SW_PK, r = F.ROOMS[i]; return { k: 'switch', i, label: (lightOn(i) ? '电灯开关：关灯' : '电灯开关：开灯') + '（' + r.nm + '）' }; }
 
     if (id >= PK.deco && id < PK.deco + 6) { const i = id - PK.deco, d = (E().isleDeco || [])[i]; if (['bench', 'swing', 'hay'].includes(d)) return { k: 'deco', i, id: d, label: { bench: '长椅：坐一会儿', swing: '秋千：荡一荡', hay: '干草垛：趴一会儿' }[d] }; return null; }
@@ -3542,6 +3547,7 @@
       const canUse=hh && (!fp.swim || hh.k==='relic'||hh.k==='archive'||hh.k==='harbor'&&hh.pk===7422) && !fpRange(hh);
       const spot=!po&&!hh&&!fp.fish&&destId()&&castAt(x,y);
       fp.aim=fp.fish?PP.ANGLING.phrase(fp.fish)+' · 收竿':po?(po.d.name||'小伙伴')+' · 摸摸 / 喂食':canUse?hh.label:spot?(spot.ice?'凿孔冰钓':'水边垂钓'):null;
+      fp.aimGate=!!(canUse&&!po&&!fp.fish&&(hh.k==='gate'||hh.k==='dgate'));
       fp.aimAt=cur;
     };
     if(fp.waitPick){
@@ -3563,10 +3569,11 @@
     if(!fp.fish&&(fp.p?.bubble?.text||fp.p?.bubble?.label))return;
     const shore=fp.swim&&fp.atPond&&!destId();
     const cup=fp.cup,cj=cup&&PP.COFFEE?.drinks[cup.drink];
-    const label=fp.fish?PP.ANGLING.phrase(fp.fish):shore?'从池口上岸':fp.aim||(cj?cj.name+' · '+PP.COFFEE.serveTime(cup)+' · 还剩 '+cup.sips+' 口':null);
+    const passage=fp.aim&&fp.aimGate&&!fp.fish&&!fp.swim&&(destId()?gs.dOpening:gs.opening);
+    const label=fp.fish?PP.ANGLING.phrase(fp.fish):shore?'从池口上岸':passage?gatePassage(destId()):fp.aim||(cj?cj.name+' · '+PP.COFFEE.serveTime(cup)+' · 还剩 '+cup.sips+' 口':null);
     if(!label)return;
     const sip=!fp.fish&&!fp.aim&&!!cj,mouse=fp.aimAt && !shore&&!sip&&!fp.fish;
-    const sz=Math.max(11,Math.min(16,fs*.92)),key=fp.fish&&['nibble','fly','come','flee','wait'].includes(fp.fish.ph)?'·':sip?'J':mouse?'单击':'E';
+    const sz=Math.max(11,Math.min(16,fs*.92)),key=passage?'W':fp.fish&&['nibble','fly','come','flee','wait'].includes(fp.fish.ph)?'·':sip?'J':mouse?'单击':'E';
     ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=mapFont(sz,500);
     const kh=Math.ceil(sz*1.52),kw=Math.max(kh,ctx.measureText(key).width+12);
     const avail=Math.max(25,w-kw-52);
@@ -4192,7 +4199,12 @@
   // 地球打开分组手册。拉杆保留随机路线，手动选择后旧计时器不再抢回选择。
   function globeNext() { gatePop(); }
   function leverPull() { clearTimeout(gs.spinTimer); const now = performance.now(), L2 = PP.DEST.LIST.filter((k) => k !== gSel()), pick = L2[Math.floor(Math.random() * L2.length)]; gs.leverT = now; gs.spinUntil = now + 2400; gs.spinTimer=setTimeout(() => { S().gateSel = pick; S().gateUsed=true; PP.save.soon(); PP.ui.toast(`地球慢慢停下来……停在了「${PP.DEST.N(pick)}」。推开门就过去`, 2.6); }, 2000); PP.ui.toast('哗啦——地球飞快地转起来了', 1.4); }
-  function doorPush(home) { const now = performance.now(); if (home) { gs.dOpening = true; gs.dOpenT = now; } else { gs.opening = true; gs.openT = now; }
+  function doorPush(home) {
+    if(fp&&(home?gs.dOpening:gs.opening)){
+      PP.ui.toast(gatePassage(destId()),1.45);
+      return;
+    }
+    const now = performance.now(); if (home) { gs.dOpening = true; gs.dOpenT = now; } else { gs.opening = true; gs.openT = now; }
     portalPrepare(home ? null : gSel()); gs.last = null;
     if (!fp) {
       clearTimeout(gs.hopTimer);const from=destId(), target=home?null:gSel();
@@ -4271,7 +4283,8 @@
     if(!G.isle){PP.setView('isle');sync();}
     gs.opening=false;gs.openT=performance.now()-900;gs.last=null;
     portalPrepare(id);
-    PP.ui.toast('门通向'+PP.DEST.N(id)+' · 推开门后向前走',2.8);
+    if(!destId()&&!fp?.swim)depart(null,'gate');
+    PP.ui.toast('已选'+PP.DEST.N(id)+' · 走到门前按 E 推开',2.3);
   }
   function depart(id,goal) {
     if(id && !PP.DEST.LIST.includes(id))return;
@@ -4299,7 +4312,18 @@
       departure=null;
       if(!id&&goal?.lamp){if(fp)fpStop(true);return placeVoyage(goal.lamp,goal.room);}
       if(!fp && (id || !['furn','cook'].includes(goal)))fpStart();
-      if(fp && goal==='gate')walkAddress(gateAddress());
+      if(fp&&!id&&goal==='home'){
+        if(!G.save.flags.homeWalk){
+          G.save.flags.homeWalk=true;PP.save.soon();
+          PP.ui.toast('欢迎回家　·　Tab 找房间　G 出门　N 生活手记',3.8);
+        }
+      }
+      else if(fp&&!id&&goal?.visit){
+        const pr=props().find(p=>p.f===goal.visit&&p.do==='voyage');
+        if(pr)fp.mapGoal={id:null,lv:pr.at[2],exhibit:pr};
+        else PP.ui.toast('这盏灯已经收好，可以在布置里重新摆放。',2);
+      }
+      else if(fp && goal==='gate')walkAddress(gateAddress());
       else if(fp && goal?.site)countryGo(goal.site);
       else if(!id && goal==='furn'){if(fp)fpStop(true);furnEdit(true);}
       else if(!id && goal==='cook'){if(fp)fpStop(true);questGo('cook');}
@@ -4996,7 +5020,10 @@
   function walkExhibit(pr){
     const {it,room,at}=pr,lv=at[2],V=voxels();
     const [u,v]=F.toW(F.frameOf(room),it.u,it.v);
-    const target={exhibit:true,lv,u,v,name:FURN.D[it.f].name,hint:'按 E 鉴赏'};
+    const lamp=FURN.D[it.f].souvenir;
+    const model=lamp&&PP.SOUVENIR.catalog().find(v=>v.place===lamp);
+    const height=model?model.h*4*F.FS*.817:2.95;
+    const target={exhibit:true,lv,u,v,height,name:FURN.D[it.f].name,hint:lamp?'按 E 看旅行灯':'按 E 鉴赏'};
     const start=Math.atan2(at[1]-v,at[0]-u);
     const options=[[at[0],at[1]]];
     for(const radius of [2.62,1.94,3.32,1.57])for(let i=0;i<16;i++){
@@ -5010,7 +5037,7 @@
       if(blocked(x,y,z,BODYH))continue;
       let clear=true;
       for(let d=0;d<dist-.84;d+=.1){
-        const a=d/dist,h=(z+EYE)*(1-a)+(Z[lv]+2.95)*a;
+        const a=d/dist,h=(z+EYE)*(1-a)+(Z[lv]+height)*a;
         if(vAt(V,x+(u-x)*a,y+(v-y)*a,h)===1){clear=false;break;}
       }
       if(!clear)continue;
@@ -5021,7 +5048,7 @@
       PP.ui.toast('前往'+fname(room)+'的'+target.name+' · 方向键可停下',1.5);
       return;
     }
-    PP.ui.toast('暂时走不到这件展品，请在布置里检查周围的空间。',2.2);
+    PP.ui.toast('暂时走不过去，请在布置里检查周围的空间。',2.2);
   }
   function startMapWalk({u,v,lv,site,animal,cafe,learn,address,exhibit,lift}) {
     if(fp.lift)return;

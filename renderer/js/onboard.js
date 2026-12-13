@@ -35,10 +35,11 @@
     const {icon,scene}=P.journal.art;
     const walks=[['field','garden','去田园'],['fish','brook','去水边'],['city','metro','逛澄湾']];
     card=document.createElement('aside');card.className='guide jr-welcome';
-    card.innerHTML=`<header>${icon('book',21)}今天想从哪儿开始？</header>
+    card.innerHTML=`<header>${icon('home',21)}云上的家</header>
       <button data-start="close" class="jr-close" aria-label="收起小笺" title="先自己看看">${icon('close',18)}</button>
-      <p>右键点喜欢的小动物，给它取个名字。移到风景上，点旁边的绿皮书就能再翻开手记。</p>
-      <nav><button data-start="adopt" class="jr-primary">${icon('desk',17)}挑个伙伴</button>
+      <p>挑一位桌面伙伴，一起住进古树上的城堡。可以先去家里看看，布置房间，或穿过星环亭出门。</p>
+      <nav><button data-start="castle" class="jr-primary">${icon('home',17)}进城堡</button>
+        <button data-start="adopt">${icon('desk',17)}挑伙伴</button>
         <button data-start="desk">${icon('book',17)}生活手记</button></nav>
       <nav class="jr-walks" aria-label="先去走走">${walks.map(([key,id,label])=>
         `<button data-start="${key}"><span>${scene(id)}</span>${label}</button>`).join('')}</nav>`;
@@ -47,7 +48,8 @@
       const key=e.target.closest('[data-start]')?.dataset.start;
       if(!key)return;
       hide();
-      if(key==='adopt')P.ui.adopt();
+      if(key==='castle')P.isle.journalGo('castle','home');
+      else if(key==='adopt')P.ui.adopt();
       else if(key!=='close')P.journal.open(key,key==='field'?'garden':key==='fish'?'brook':undefined);
     });
     const ui=document.getElementById('ui');
@@ -73,7 +75,7 @@
       if(first && !s.quiet){
         const food=P.journal.picnic.basket().length;
         const open=P.isle?.fpOn()?'按 N':G.isle?'点浮岛旁的绿皮书':'右键'+p.name;
-        P.ui.toast(open+'打开「生活手记」，'+(food?'篮子装好了，找个地方一起吃吧。':'装一篮点心，约它一起吃。'),4);
+        P.ui.toast(open+'打开「生活手记」，'+(food?'篮子装好了，找个地方一起吃吧。':'可以一起回城堡，也能只在桌面玩。'),4);
       }
     },
     active:()=>!!card,hide

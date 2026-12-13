@@ -20,10 +20,10 @@
     b.fade=setTimeout(()=>{b.notice='';b.el.querySelector('.jr-feedback')?.remove();},2800);
   }
   const close=()=>`<button class="jr-close" data-jr="close" aria-label="收起手记" title="收起手记　Esc">${i('close')}</button>`;
-  const navLabels={desk:'陪在身边',picnic:'带上野餐',meal:'做一顿饭',field:'田园生活',fish:'去水边',home:'布置家里',city:'城市采购',travel:'看山海'};
+  const navLabels={desk:'陪在身边',home:'我的城堡',travel:'看山海',field:'田园生活',fish:'去水边',city:'城市采购',meal:'做一顿饭',picnic:'带上野餐'};
   const bookTabs={today:'此刻',album:'影集',history:'足迹'};
   const byKind={adopt:'desk',feed:'desk',gift:'desk',pat:'desk',cook:'meal',trip:'travel',return:'travel',recall:'travel',
-    focus:'desk',build:'home',place:'home',use:'home',picnic:'picnic',metro:'city',landmark:'travel',visit:'travel',fish:'fish'};
+    focus:'desk',build:'home',place:'home',use:'home',picnic:'picnic',metro:'city',observe:'travel',landmark:'travel',visit:'travel',fish:'fish'};
   let book=null;
   function cleanup(b){
     if(!b || b.dead)return;
@@ -173,6 +173,33 @@
           ${card?'<button data-jr="photo">'+i('album',16)+' 看照片</button>':''}
           <button class="jr-end" data-jr="close">收好</button></div>
     </div>`;
+  }
+  // 同一份足迹可以按同行的伙伴翻阅。灯所在的房间每次从实际布置重读。
+  function records(b){
+    const friends=J.mine(),actor=friends.find(p=>p.d.id===b.actor);
+    if(!friends.length)return history(b);
+    const options=friends.map(p=>`<option value="${esc(p.d.id)}" ${p===actor?'selected':''}>${esc([p.name,p.sp?.name].filter(Boolean).join(' · '))}</option>`).join('');
+    const filter=`<label class="jr-pick jr-who">翻看<span>
+      <select data-actor aria-label="按伙伴翻看旅行经历"><option value="">全部近况</option>${options}</select>${i('down',16)}
+    </span></label>`;
+    if(!actor)return filter+history(b);
+    const memories=J.memories(actor),all=P.SOUVENIR.catalog();
+    const top=`<div class="jr-page-title"><h2>${esc(actor.name)}的回忆</h2>
+      <p>${memories.length?'换一段题字，家里那盏灯就会记住新选的一天。原来的经历还留在这里。':'一起出门探访动物、野餐或学一门手艺，回来时就有故事可以讲。'}</p></div>`;
+    if(!memories.length)return filter+top+action(b,{kind:'topic',value:'travel'},'看山海','jr-decorate');
+    const entries=memories.map(e=>{
+      const q=all.find(q=>q.place===e.place),kept=J.read().atlas?.[e.place]?.kept;
+      const chosen=kept?.pet===e.pet&&kept.at===e.at&&kept.kind===e.kind&&kept.pk===e.pk&&kept.id===e.id;
+      const details=day(e.at)+(chosen?' · '+(q?.placed?J.room(q.room)+'的'+q.name:'已留给旅行灯'):'');
+      const acts=[chosen&&q?.placed&&{kind:'go',value:'castle',goal:{visit:q.id},label:'去'+J.room(q.room)},
+        chosen?{kind:'topic',value:'home',goal:e.place,label:'看旅行灯'}:
+          {kind:'keep',value:e,label:kept?'换成这次':'留给旅行灯'},
+        {kind:'go',value:e.place,label:'重访'}].filter(Boolean);
+      return `<article class="jr-offer jr-visit"><figure>${A.scene(e.place)}</figure>
+        <div><small>${esc(details)}</small><b>${esc(e.text)}</b></div>
+        <div class="jr-actions">${acts.map(a=>action(b,a)).join('')}</div></article>`;
+    }).join('');
+    return filter+top+entries;
   }
   function history(b){
     const rows=J.read().rows||[];
@@ -333,7 +360,7 @@
     if(b.camera)b.el.innerHTML=camera();
     else if(b.session)b.el.innerHTML=spread(b);
     else {
-      const content=p?hero(p,b)+needs(b,p)+shopping(b,p.shopping)+basket(b,p):b.page==='history'?history(b):album(b);
+      const content=p?hero(p,b)+needs(b,p)+shopping(b,p.shopping)+basket(b,p):b.page==='history'?records(b):album(b);
       b.el.innerHTML=heading(b)+`<div class="jr-shell ${p?'':'jr-archive'}">${p?sidebar(b):''}
         <main class="jr-leaf" tabindex="-1">${content}</main></div>`+footer();
     }
@@ -388,6 +415,11 @@
   function handle(b,a) {
     const {kind,value,goal}=a||{};
     switch(kind){
+      case 'memories':
+        b.page='history';b.actor=value;paint(b);return;
+      case 'keep':
+        if(!J.rememberEvent(value)){paint(b,true);tip('这段经历已更新，请再选一次');return;}
+        paint(b,true);tip('已经留给'+J.name(value.place)+'的旅行灯了');return;
       case 'topic':return change(b,value,goal);
       case 'go':
         // 默认显示可做的菜时也要把这道菜带进厨房。
@@ -512,13 +544,14 @@
       }
       if(d.camera)return moveCamera(b,d.camera);
       if(d.topic)return change(b,d.topic);
-      if(d.page){b.page=d.page;paint(b);return;}
+      if(d.page){b.page=d.page;b.actor=null;paint(b);return;}
       if(d.ja!=null)handle(b,b.actions[Number(d.ja)]);
     });
     el.addEventListener('change',ev=>{
       if(book!==b||b.owner!==G.save||!el.contains(ev.target))return;
-      if(ev.target.matches('[data-pick]'))change(b,b.topic,ev.target.value);
+      if(ev.target.matches('[data-pick]'))change(b,b.topic,ev.target.value||undefined);
       if(ev.target.matches('[data-main]'))switchMain(b,ev.target.value);
+      if(ev.target.matches('[data-actor]')){b.actor=ev.target.value;paint(b);}
     });
     el.addEventListener('input',ev=>{
       if(ev.target.matches('input[data-caption]') && book===b && b.owner===G.save)
