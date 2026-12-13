@@ -630,7 +630,7 @@
     const bad = weatherBad(p, e);
     const hib = hibernating(p, e);
     if ((bad && !(h.rainLover && wet(e) && e.weather.kind !== 'storm')) || hib) {
-      p.say(U.pick(hib ? ['好冷…要去冬眠了', '困…（打哈欠）'] : bad === '太热了' ? ['好热…回家凉快凉快', '受不了了'] : ['下雨啦，回家！', '要淋湿了！', '快跑快跑']), 2);
+      if((G.save?.flags?.journalWelcome||PP.mine().length)&&!PP.firstWalk?.active())p.say(U.pick(hib ? ['好冷…要去冬眠了', '困…（打哈欠）'] : bad === '太热了' ? ['好热…回家凉快凉快', '受不了了'] : ['下雨啦，回家！', '要淋湿了！', '快跑快跑']), 2);
       p.run('eco', A.eco, { home: true, scene: h.home, spot: p.d.species + '_home', why: hib ? 'hibernate' : 'shelter', label: hib ? '在冬眠' : `${bad}，躲在家里`, dur: U.rand(60, 120), run: true });
     }
   }

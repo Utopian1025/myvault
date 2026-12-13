@@ -426,6 +426,7 @@
   #ui .jr-seeds .sp>svg {width:51px;height:51px}
 }
 @media(max-height:366px){
+  #ui .jr-seeds .seed-weather {display:none}
   #ui .jr-seeds .sp-list {gap:4px}
   #ui .jr-seeds .sp {min-height:67px;padding-block:3px}
 }
@@ -436,4 +437,56 @@
 @media(prefers-reduced-motion:reduce) {
   #ui :is(.journal-book,.jr-welcome) button,#ui .journal-book .jr-china {transition:none}
   #ui .jr-welcome {animation:none}
+}
+/* 一起散步。邀请和足迹都沿用手记，沿途只留一张窄纸条。 */
+#ui .jr-welcome .jr-invite {margin:10px 0 7px;border-radius:9px;overflow:hidden;height:clamp(76px,15vh,128px);background:#d2e4cd}
+#ui .jr-welcome .jr-invite :is(img,svg) {width:100%;height:100%;object-fit:cover;display:block}
+#ui .guide.jr-welcome .jr-begin {justify-content:stretch;gap:6px}
+#ui .guide.jr-welcome .jr-begin button {padding:9px 16px}
+#ui .guide.jr-welcome .jr-begin .jr-primary {flex:1;font-size:15px}
+#ui .guide.jr-welcome #jr-other {border-top:1px solid var(--hair);margin-top:10px;padding-top:8px}
+#ui .guide.jr-welcome [hidden] {display:none}
+#ui .walk-card {
+  position:fixed;z-index:26;width:max-content;pointer-events:auto;transform:translate(-50%,-100%);box-sizing:border-box;
+  display:flex;gap:15px;align-items:center;padding:8px 9px 8px 19px;
+  border:1px solid #fef2c3a6;border-radius:19px;background:linear-gradient(110deg,#172f30f5,#234840f2);
+  box-shadow:0 3px 15px #051b2342,inset 0 0 0 3px #eedd9b10;
+  font:14px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;color:#fff8e6;text-align:left;letter-spacing:normal;zoom:1;
+}
+#ui .walk-card div {flex:1;min-width:0}
+#ui .walk-card small {display:block;white-space:nowrap;color:#ebca8e;font:500 11px/1.35 "Microsoft YaHei",sans-serif;letter-spacing:.18em}
+#ui .walk-card strong {display:block;font-weight:500}
+#ui .walk-card button {
+  flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;
+  border:0;box-shadow:none;text-shadow:none;background:#ffe6ab;border-radius:12px;cursor:pointer;
+  font:600 14px/1.4 "Microsoft YaHei",sans-serif;white-space:nowrap;color:#243d37;transition:background .14s;
+}
+#ui .walk-card button:hover {background:#fff4d7}
+#ui .walk-card button:active {transform:translateY(1px)}
+#ui .walk-card kbd {border-radius:5px;padding:0 4px;background:#a45b2925;min-width:10px;color:#624320;font:600 12px/19px system-ui;text-align:center}
+#ui .walk-card button.walk-stop {color:#fcf2d5;background:#ffffff18;box-shadow:inset 0 0 0 1px #ffffff3a}
+#ui .walk-card button[data-walk-pause] {padding:6px;margin-left:-8px;color:#f8f2d5;background:transparent}
+#ui .walk-card :is(.walk-stop,[data-walk-pause]):hover {background:#ffffff33}
+#ui .walk-card.small {gap:8px;padding:6px 6px 6px 12px;font-size:12px;border-radius:15px}
+#ui .walk-card.small button {font-size:12px;gap:4px;padding:7px 8px}
+#ui .walk-card.small button[data-walk-pause] {padding:6px 4px;margin-left:-4px}
+body.walk-guided #ui .fpbar>button:is([data-a=coffee],[data-a=gate],[data-a=menu]){display:none}
+#ui .journal-book .jr-walk-finish {
+  display:flex;align-items:center;gap:15px;padding:12px 16px;margin:4px 0 16px;
+  border:1px solid #e4d8b4;border-radius:12px;background:linear-gradient(125deg,#fff6d9,#e9f0d9);
+}
+#ui .jr-walk-finish figure {flex:0 0 127px;display:flex;overflow:hidden;aspect-ratio:2;margin:0;transform:rotate(-2deg);background:white;border:5px solid white;box-shadow:0 2px 7px #694a2829}
+#ui .jr-walk-finish img {width:100%;height:100%;object-fit:cover}
+#ui .jr-walk-finish.jr-arrived figure {flex-basis:41%}
+#ui .journal-book .jr-walk-finish h3 {margin:3px 0 0;color:var(--deep);font-size:15px}
+#ui .journal-book .jr-walk-finish p {margin:5px 0 8px}
+#ui .journal-book .jr-walk-finish button.jr-primary {background:var(--jade);color:white;padding:7px 17px;border-radius:9px}
+#ui .journal-book .jr-walk-finish button.jr-primary:hover {background:var(--deep)}
+#ui .journal-book .jr-walk-finish small {color:var(--brass)}
+@media(max-height:450px) {
+  #ui .jr-welcome .jr-invite {display:none}
+}
+@media(max-width:560px){
+  #ui .journal-book .jr-walk-finish {padding:10px;flex-direction:column;align-items:start;gap:6px}
+  #ui .journal-book .jr-walk-finish figure {flex:none;width:min(75%,240px);margin:0 auto}
 }

@@ -67,7 +67,7 @@ async function run(){
       console.log('boot',i,boot);
       assert.doesNotMatch(boot.driver||'',/SwiftShader|llvmpipe/i);
       if(!await js(()=>PP.isle.fpOn())){
-        if(await page.locator('[data-start=castle]').first().isVisible())await page.locator('[data-start=castle]').first().click();
+        if(!i||await page.locator('[data-start=walk]').first().isVisible())await page.locator('[data-start=walk]').first().click();
         else await js(()=>PP.isle.fpStart());
       }
       await page.waitForFunction(()=>window.metrics.frames>3,null,{polling:100});

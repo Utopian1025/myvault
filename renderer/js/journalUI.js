@@ -150,10 +150,11 @@
       </article>`).join('');
   }
   function footer(){
-    const e=J.read(),last=e.rows?.[0];
+    const e=J.read(),last=e.rows?.[0],w=P.firstWalk?.read();
+    const walk=P.firstWalk&&!w?.done?'<button data-jr="walk">'+i('travel',15)+(w?'接着散步':'去看小鹿')+'</button>':'';
     return `<footer class="jr-foot">
-      ${last?`<button data-page="history" title="${esc(last.text)}">${i('history',16)}<span>${esc(last.text)}</span></button>`:
-        '<span>随时换个打算，篮子里的东西会留着。</span>'}
+      ${walk||(last?`<button data-page="history" title="${esc(last.text)}">${i('history',16)}<span>${esc(last.text)}</span></button>`:
+        '<span>随时换个打算，篮子里的东西会留着。</span>')}
       ${e.topic?'<button data-jr="unpin" title="清除当前书签，下次跟随所在地点">'+i('pin',14)+' 跟随地点</button>':'<small>随地点推荐</small>'}
     </footer>`;
   }
@@ -201,6 +202,18 @@
     }).join('');
     return filter+top+entries;
   }
+  function walkKeepsake(b){
+    const w=P.firstWalk?.read(),ev=w?.event;
+    if(!ev||!w.home)return '';
+    if(P.firstWalk.finish())b.firstTrip=true;
+    if(!w.done)return '';
+    const actor=ev.pet&&J.mine().find(p=>p.d.id===ev.pet);
+    const caption=(actor?'和'+actor.name+'一起':'')+ev.text;
+    const pic=B.imageData(w.shot)?`<img alt="第一次散步的照片" src="${w.shot}">`:A.scene('forest');
+    return `<section class="jr-walk-finish ${b.firstTrip?'jr-arrived':''}"><figure>${pic}</figure>
+      <div><small>第一次散步　${esc(day(ev.at))}</small><h3>${esc(caption)}</h3>
+      ${b.firstTrip?'<p>以后想去哪儿由你定。按 G 挑去处，穿回原来的门就能回家。按 N 随时翻看手记。</p><button class="jr-primary" data-jr="close">自由探索</button>':''}</div></section>`;
+  }
   function history(b){
     const rows=J.read().rows||[];
     const stamps=J.places();
@@ -226,7 +239,7 @@
       return date+action(b,act,
         `<time>${J.clock(r.at).slice(-5)}</time>${i(fallback,18)}<b>${esc(r.text)}</b><span>${esc(J.name(r.place))}</span>${i('right',15)}`,'jr-memo');
     }).join('');
-    return `<div class="jr-page-title"><h2>一起走过的地方</h2><p>留住当地的经历，回家就有了手作的灵感。</p></div>
+    return walkKeepsake(b)+`<div class="jr-page-title"><h2>一起走过的地方</h2><p>留住当地的经历，回家就有了手作的灵感。</p></div>
       ${gallery?'<div class="jr-postmarks">'+gallery+'</div>':''}
       ${list||`<div class="jr-blank">${i('travel',50)}<b>还没有写下第一笔</b>
       <p>摸摸伙伴，或者到地标旁学一门手艺。</p><button data-topic="travel">选一处风景</button></div>`}`;
@@ -536,6 +549,7 @@
       const d=btn.dataset;
       if(ev.detail>1&&['pack','unpack','eat','repeat','addProject','removeProject','focus','favorite'].includes(d.kind))return;
       if(d.jr==='close')return dismiss();
+      if(d.jr==='walk'){dismiss();P.firstWalk.resume();return;}
       if(d.jr==='unpin')return change(b,'');
       if(d.jr==='photo')return openPhoto(b,b.session.card.key);
       if(d.jr==='camera'){

@@ -31,6 +31,7 @@ async function run(){
     const js=async (fn,v)=>page.evaluate(fn,v);
     const wait=async(fn)=>page.waitForFunction(fn,null,{polling:40});
     const click=async sel=>{
+      if(sel.startsWith('[data-start=') && sel!=='[data-start=more]' && await js(()=>!!document.querySelector('#jr-other[hidden]')))await click('[data-start=more]');
       const xy=await js(s=>{
         const el=document.querySelector(s);if(!el || el.disabled)throw Error('找不到操作 '+s);
         el.scrollIntoView({block:'nearest',inline:'nearest'});

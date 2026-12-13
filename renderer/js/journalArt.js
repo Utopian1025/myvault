@@ -255,5 +255,19 @@
       return J.picnic.imageData(picture)?picture:cv.toDataURL('image/webp',.56);
     }catch {return '';} // 画布不可读时，仍可照常吃饭并留下地点插画。
   }
-  J.art={icon,basket,mat,scene,food,portrait,frame,shot};
+  // 观察纪念照只取当前三维场景的颜色画布。准星和小地图绘在舞台上，不能印进照片。
+  function worldShot(){
+    const src=P.g3?.canvas?.();
+    if(!src?.width||!src?.height)return '';
+    const cv=document.createElement('canvas');
+    cv.width=photoW;cv.height=photoH;
+    const w=Math.min(src.width*.97,src.height*1.27),h=w*photoH/photoW;
+    try{
+      const ctx=cv.getContext('2d');ctx.imageSmoothingQuality='high';
+      ctx.drawImage(src,(src.width-w)/2,(src.height-h)/2,w,h,0,0,cv.width,cv.height);
+      const data=cv.toDataURL('image/webp',.83);
+      return J.picnic.imageData(data)?data:cv.toDataURL('image/webp',.62);
+    }catch{return '';}
+  }
+  J.art={icon,basket,mat,scene,food,portrait,frame,shot,worldShot};
 })();

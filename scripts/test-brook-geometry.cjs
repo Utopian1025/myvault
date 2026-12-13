@@ -17,9 +17,9 @@ const fn=name=>{
 const declaration=name=>js.match(new RegExp('  const '+name+' = [^\\n]+'))[0];
 const play=vm.runInContext(`(()=>{
   const PP=window.PP,g3=PP.g3,area=()=>({}),lvAt=()=>1,stepAt=()=>STEP,bodyNow=7.8;
-  const fp={q:{}},voxels=()=>V;let V;
+  const fp={q:{}},voxels=()=>V,routeVox=null;let V;
   ${['VX','BODYC','PH','SWH','FOOT'].map(declaration).join('\n')}
-  ${['voxStart','fillVox','surf','blocked','columnSolid','clearCast','openWater','bodyHits','shoreAt'].map(fn).join('\n')}
+  ${['voxStart','fillVox','surf','blocked','columnSolid','clearCast','openWater','hitsVolume','bodyHits','shoreAt'].map(fn).join('\n')}
   return {build(m){const s=voxStart(m,'brook');fillVox(s,null);V=s.V;return V.g.length;},
     surf,blocked,columnSolid,clearCast,openWater,bodyHits,shoreAt,fp,EYE};
 })()`,ctx);

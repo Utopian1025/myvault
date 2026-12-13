@@ -1,4 +1,4 @@
-// 初见只递一张可以收起的小笺。没有步骤，随时从菜单重回生活手记。
+// 初见只递一张可以收起的邀请。玩家点了出发，才开始散步。
 (function () {
   'use strict';
   const P=window.PP,G=P.G;
@@ -36,18 +36,32 @@
     const walks=[['field','garden','去田园'],['fish','brook','去水边'],['city','metro','逛澄湾']];
     card=document.createElement('aside');card.className='guide jr-welcome';
     card.innerHTML=`<header>${icon('home',21)}云上的家</header>
-      <button data-start="close" class="jr-close" aria-label="收起小笺" title="先自己看看">${icon('close',18)}</button>
-      <p>挑一位桌面伙伴，一起住进古树上的城堡。可以先去家里看看，布置房间，或穿过星环亭出门。</p>
-      <nav><button data-start="castle" class="jr-primary">${icon('home',17)}进城堡</button>
-        <button data-start="adopt">${icon('desk',17)}挑伙伴</button>
-        <button data-start="desk">${icon('book',17)}生活手记</button></nav>
-      <nav class="jr-walks" aria-label="先去走走">${walks.map(([key,id,label])=>
-        `<button data-start="${key}"><span>${scene(id)}</span>${label}</button>`).join('')}</nav>`;
+      <button data-start="close" class="jr-close" aria-label="收起邀请" title="先自己看看">${icon('close',18)}</button>
+      <figure class="jr-invite">${scene('forest')}</figure>
+      <p>你住在云上的城堡。第一次出门，去森林看看小鹿，带张照片回家吧。</p>
+      <nav class="jr-begin"><button data-start="walk" class="jr-primary">${icon('travel',18)}出发去看鹿</button>
+        <button data-start="more" aria-expanded="false" aria-controls="jr-other">自己探索</button></nav>
+      <div id="jr-other" hidden>
+        <nav><button data-start="castle">${icon('home',17)}进城堡</button>
+          <button data-start="adopt">${icon('desk',17)}挑伙伴</button>
+          <button data-start="desk">${icon('book',17)}生活手记</button></nav>
+        <nav class="jr-walks" aria-label="先去走走">${walks.map(([key,id,label])=>
+          `<button data-start="${key}"><span>${scene(id)}</span>${label}</button>`).join('')}</nav>
+      </div>`;
     card.addEventListener('mousedown',e=>e.stopPropagation());
     card.addEventListener('click',e=>{
       const key=e.target.closest('[data-start]')?.dataset.start;
       if(!key)return;
+      if(key==='more'){
+        const choices=card.querySelector('#jr-other'),toggle=card.querySelector('[data-start=more]');
+        choices.hidden=!choices.hidden;
+        toggle.setAttribute('aria-expanded',String(!choices.hidden));
+        toggle.textContent=choices.hidden?'自己探索':'收起选择';
+        card.querySelector('.jr-invite').hidden=!choices.hidden;
+        place();P.refreshInteractive?.();return;
+      }
       hide();
+      if(key==='walk')return P.firstWalk.resume();
       if(key==='castle')P.isle.journalGo('castle','home');
       else if(key==='adopt')P.ui.adopt();
       else if(key!=='close')P.journal.open(key,key==='field'?'garden':key==='fish'?'brook':undefined);

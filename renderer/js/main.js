@@ -102,7 +102,8 @@
     if (api && api.onRescue) api.onRescue((force) => { try { rescue(force); } catch (e) { oops(e, 'rescue'); } });
     // 给已就绪的伙伴网格一次回填机会，加载慢或不支持 Worker 仍然直接进世界。
     if(G.isle){
-      safe(()=>PP.isle?.primeView?.(),'isle.prime');
+      if(PP.firstWalk?.active())safe(PP.firstWalk.resume,'walk.resume');
+      else safe(()=>PP.isle?.primeView?.(),'isle.prime');
       if(PP.PET3DM?.warm)await new Promise(resolve=>setTimeout(resolve,0));
     }
     loop();
@@ -164,6 +165,7 @@
     const dt = Math.min(elapsed, 0.1);
     try { update(dt); } catch (e) { oops(e, 'update'); }
     try { render(); } catch (e) { oops(e, 'render'); }
+    if(PP.firstWalk?.active())safe(PP.firstWalk.tick,'walk');
   }
   // 某一处出错不能让整个画面停掉：记下来、提示一次、接着跑
   const seen = {};

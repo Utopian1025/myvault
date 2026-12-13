@@ -21,7 +21,10 @@ async function run(){
   const js=(fn,v)=>page.evaluate(fn,v);
   const wait=(fn,arg=null,timeout=22000)=>page.waitForFunction(fn,arg,{polling:125,timeout});
   const one=s=>page.locator(s).first();
-  const click=sel=>one(sel).click();
+  const click=async sel=>{
+    if(sel.startsWith('[data-start=')&&await one('#jr-other[hidden]').count())await one('[data-start=more]').click();
+    await one(sel).click();
+  };
   const press=k=>page.keyboard.press(k);
   const select=(sel,value)=>one(sel).selectOption(String(value));
   const journal='.journal-book';
@@ -579,7 +582,8 @@ async function run(){
       const id=PP.econ.ITEMS[btn.dataset.k].crop;
       const minutes=Math.ceil(PP.econ.CROPS[id].min*PP.cropSpeed(id));
       const label=btn.querySelector('small').innerText.split(' · ')[0];
-      return {id,label,minutes,actual:parseFloat(label)*(label.endsWith('小时')?60:1)};
+      const shown=/^约 (\d+) (小时|分钟)$/.exec(label);
+      return {id,label,minutes,actual:shown&&Number(shown[1])*(shown[2]==='小时'?60:1)};
     }));
     assert(labels.length>=22&&labels.every(x=>x.minutes===x.actual),JSON.stringify(labels));
     assert.equal(labels[0].id,'radish');

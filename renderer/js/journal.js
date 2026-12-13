@@ -366,6 +366,7 @@
       rows.splice(index<0?rows.length:index,0,entry);
     }else rows.unshift(entry);
     if(rows.length>40) rows.length=40;
+    PP.firstWalk?.note(entry);
     PP.save.soon();
     return true;
   }
