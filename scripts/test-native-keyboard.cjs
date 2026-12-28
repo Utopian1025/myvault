@@ -1,6 +1,7 @@
 // 真正的 Electron 通道和作画路径，独立存档、隐藏窗口。全局输入钩子保持关闭。
 // DESKTOPIA_DEV_EXE 指向 electron.exe 或 DESKTOPIA_TEST_EXE 指向安装包内的应用。
 'use strict';
+const pollPage=require('./native-poll.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {_electron}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),dev=process.env.DESKTOPIA_DEV_EXE;
@@ -25,9 +26,10 @@ async function check(){
   const app=await _electron.launch({args,executablePath:exe,env:{...process.env,DESKTOPIA_QA_DIR:folder},timeout:90000});
   try{
     const page=await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
     const errors=[];
     page.on('pageerror',e=>errors.push(String(e)));
-    await page.waitForFunction(()=>!!window.PP?.started,null,{polling:140,timeout:45000});
+    await pollPage(page,()=>!!window.PP?.started,null,{polling:140,timeout:45000});
     const runtime=await app.evaluate(({app,BrowserWindow})=>({
       version:app.getVersion(),os:process.platform,packaged:app.isPackaged,data:app.getPath('userData'),
       visible:BrowserWindow.getAllWindows()[0].isVisible()}));
@@ -104,7 +106,7 @@ async function check(){
       assert.equal(keys.read(packet),letter);
       const n=await page.evaluate(()=>window.events.length);
       await send('key',packet);
-      await page.waitForFunction(n=>window.events.length>n,n,{polling:10,timeout:4000});
+      await pollPage(page,n=>window.events.length>n,n,{polling:10,timeout:4000});
       const e=await page.evaluate(i=>{
         const e=window.events.at(-1);
         if(window.captureKey&&i<6)e.detailed=window.captureKey(i);
@@ -119,7 +121,7 @@ async function check(){
     await key('A','',false);await key('G','',true,{ctrlKey:true});await key('Unknown','');await key('G','G');
     if(proofs)fs.writeFileSync(path.join(out,'events.png'),Buffer.from((await page.evaluate(()=>window.proof())).split(',')[1],'base64'));
     await send('caps-off');
-    await page.waitForFunction(()=>!window.readInk().some(Boolean),null,{polling:16,timeout:1000});
+    await pollPage(page,()=>!window.readInk().some(Boolean),null,{polling:16,timeout:1000});
     for(const pair of [[true,false],[false,true]]){
       await page.evaluate(flags=>window.stage(...flags),pair);
       await send('key',1);await page.waitForTimeout(96);

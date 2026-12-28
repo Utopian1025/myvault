@@ -1,6 +1,7 @@
 // 用打包后的 Electron 和全新临时用户目录。实际写盘、退出、再次启动、设置重开。
 // DESKTOPIA_TEST_EXE=<应用路径> node scripts/test-native-guide.cjs <证据目录>
 'use strict';
+const pollPage=require('./native-poll.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {_electron}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const version=require('../package.json').version;
@@ -16,9 +17,10 @@ async function check(key,automatic){
     args:['--mute-audio','--use-angle=swiftshader','--enable-unsafe-swiftshader'],timeout:100000});
   try{
     const page=await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
     page.on('pageerror',e=>report.errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text().slice(0,270));});
-    await page.waitForFunction(()=>window.PP?.started&&PP.APP_VERSION,null,{polling:140,timeout:50000});
+    await pollPage(page,()=>window.PP?.started&&PP.APP_VERSION,null,{polling:140,timeout:50000});
     const runtime=await app.evaluate(({app,BrowserWindow})=>{
       const win=BrowserWindow.getAllWindows()[0];
       const hidden=!win.isVisible();
@@ -29,7 +31,7 @@ async function check(key,automatic){
     // 比对最终目录，兼容临时目录是符号链接的安装环境。
     assert.equal(fs.realpathSync(runtime.dir),fs.realpathSync(home));assert.equal(runtime.version,version);
     const book=page.locator('.sf-guide'),click=s=>page.locator(s).evaluate(el=>el.click());
-    await page.waitForFunction(()=>!document.hidden,null,{polling:125,timeout:10000});
+    await pollPage(page,()=>!document.hidden,null,{polling:125,timeout:10000});
     if(!automatic){
       await page.waitForTimeout(1600);
       assert.equal(await book.count(),0,'普通重启不应自动打开');
