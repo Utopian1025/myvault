@@ -28,6 +28,37 @@ async function run(page){
    if(!P.g3.init()||!await P.g3.fullWorld())throw Error('WebGL 2');
    // 在上传原始数据时额外保留同几何、无索引的对照，只在测试页启用。
    // 沿用模型上的天气/玻璃/分批/变换标记，另用独立 serial 使屋顶和阴影各自重画。
+   // 从验收用 WebGL 上下文读回两份实际顶点。逐位比较五个通道，包含负零、重复角和透明面的顺序。
+   const geometry={meshes:0,corners:0,channels:0,glass:0};
+   function verifyBuffers(context,packed,base){
+     const g=context,t=g.COPY_READ_BUFFER,old=g.getParameter(g.COPY_READ_BUFFER_BINDING);
+     const bytes=buffer=>{
+       g.bindBuffer(t,buffer);
+       const out=new Uint32Array(g.getBufferParameter(t,g.BUFFER_SIZE)/4);
+       g.getBufferSubData(t,0,out);
+       return out;
+     };
+     try{
+       const order=bytes(packed.bufs[5]),n=packed.count;
+       if(order.length!==n+packed.transparent)throw Error('索引长度异常');
+       for(let a=0;a<5;a++){
+         const width=a<3?3:1,left=bytes(base.bufs[a]),right=bytes(packed.bufs[a]);
+         if(left.length!==width*n)throw Error('未压缩通道长度异常 '+a);
+         for(let i=0,k=0;i<n;i++){
+           const m=order[i]*width;
+           for(let j=0;j<width;j++,k++)if(left[k]!==right[m+j])throw Error('顶点通道或顺序不匹配 '+[a,i,j]);
+         }
+         geometry.channels+=left.length;
+       }
+       if(packed.transparent){
+         const rawGlass=bytes(base.bufs[5]);
+         if(rawGlass.length!==packed.transparent)throw Error('透明面索引长度异常');
+         for(let i=0;i<rawGlass.length;i++)if(order[n+i]!==order[rawGlass[i]])throw Error('透明面顺序不匹配 '+i);
+       }
+       geometry.meshes++;geometry.corners+=n;geometry.glass+=packed.transparent;
+       if(g.getError())throw Error('读取图形缓冲失败');
+     }finally{g.bindBuffer(t,old);}
+   }
    const raw=new WeakMap();
    if(unpacked){
      const g=P.g3,{stageUpload,upload,release}=g;
@@ -35,6 +66,7 @@ async function run(page){
        if(s?.corners&&!raw.has(s.vao)){
          const base=upload(m,null,true);
          if(base.corners||base.count!==s.count||base.transparent!==s.transparent)throw Error('无索引对照错误');
+         verifyBuffers(g.canvas().getContext('webgl2'),s,base);
          raw.set(s.vao,base);
        }
        return s;
@@ -119,8 +151,10 @@ async function run(page){
      const orig=W.step,frames=[],shots=[];
      // 读屏、编码和渲染各自花时间，对镜头以 30 Hz 的间隔取样，保持原曲线。
      // 取样只用来定位大面积遮挡和闪帧。它不进入游戏的渲染链。
-     const origDraw=P.g3.draw,reference={bytes:0,checks:0,unpacked:0};
-     let lens=null,previous;
+     const origDraw=P.g3.draw,reference={bytes:0,checks:0,unpacked:0,mounted:0,mountedCorners:0};
+     let lens=null,previous,failure;
+     const area=reference.area={samples:0,allocated:0,drawn:0,smallest:1};
+     let capacity=null;
      const tile=document.createElement('canvas');tile.width=tile.height=56;
      const read=tile.getContext('2d',{willReadFrequently:true});
      P.g3.draw=(models,o)=>{
@@ -129,6 +163,16 @@ async function run(page){
          if(v)lens={far:!!o.crystal,yaw:v.yaw,pitch:v.pitch,eye:v.eye,fov:v.fov,
            dist:o.crystal?.travel?.rail?.[1],clip:o.travelNear,profile:W.transition()?.route?.profile,
            cut:W.transition()?.route?.blocked};
+       }
+       if(o.lensBuffer&&!o.portTarget){
+         const {w,h}=o.lensBuffer,b=W.transition()?.box;
+         if(!b||o.w>w||o.h>h||o.w<1||o.h<1||!Number.isInteger(o.w)||!Number.isInteger(o.h)||
+           o.h<Math.min(h,1088,b.h*Math.min(2,Math.max(1,devicePixelRatio)))-.01)
+           failure||=Error('球面视区超出容量或密度不足 '+JSON.stringify({b,w,h,view:[o.w,o.h]}));
+         if(capacity&&(capacity.w!==w||capacity.h!==h))failure||=Error('同一段行程重复调整缓冲尺寸');
+         capacity={w,h};
+         area.samples++;area.allocated+=w*h;area.drawn+=o.w*o.h;
+         area.smallest=Math.min(area.smallest,o.w*o.h/(w*h));
        }
        const full=verify&&o.crystal?.travel?.aim[3]>=.424;
        const baseline=unpacked&&!o.pickAt&&!o.mode&&!o.occ&&!o.portTarget&&models.some(s=>s?.corners);
@@ -139,7 +183,18 @@ async function run(page){
            if(!s?.corners)return s;
            const v=raw.get(s.vao);
            if(!v)throw Error('缺少原始顶点 '+s.count);
-           return {...s,corners:false,vao:v.vao,bufs:v.bufs,serial:v.serial};
+           // rigid() 通过原型共享顶点数量、范围、分组和透明面。展开运算只会复制
+           // 自身字段，使这类站台或车身及其投影从对照中消失。仅替换待比较的缓冲。
+           const copy=Object.assign(Object.create(s),{
+             corners:false,vao:v.vao,bufs:v.bufs,serial:'raw/'+v.serial+'/'+s.serial
+           });
+           if(s.site){
+             copy.site={...s.site};
+             reference.mounted++;reference.mountedCorners+=s.count;
+           }
+           if(copy.count!==v.count||copy.transparent!==v.transparent||copy.bounds!==s.bounds||
+              copy.groups!==s.groups||copy.noShadow!==s.noShadow)throw Error('对照模型的绘制条件丢失');
+           return copy;
          }):models;
          origDraw(comparison,full?{...o,fullMesh:true}:o);
          if(baseline)reference.unpacked++;
@@ -148,8 +203,32 @@ async function run(page){
          read(pixels);
          let diff=0,first;
          for(let i=0;i<bytes;i++)if(proof[i]!==pixels[i]){if(!diff)first=i;diff++;}
-         if(diff)throw Error((baseline?'原始顶点与索引图像不一致 ':'球面视锥误删 ')+name+' '+frames.length+' '+diff+' / '+bytes+
-           ' 首处 '+[Math.floor(first/4)%o.w,Math.floor(first/o.w/4),proof[first],pixels[first]]);
+         if(diff){
+           // 同帧重绘各自的输入，分出同一图形重复提交、视锥剔除、索引三种来源。
+           // 仍以第一次的逐字节结果判定。等本次往返自然结束后报告，避免残留动作干扰下一组。
+           const again=new Uint8Array(bytes),sample=(list,opts,original)=>{
+             origDraw(list,opts);read(again);
+             let count=0,peak=0;
+             for(let k=0;k<bytes;k++)if(original[k]!==again[k]){
+               count++;peak=Math.max(peak,Math.abs(original[k]-again[k]));
+             }
+             return {count,peak};
+           };
+           const repeat={source:sample(comparison,full?{...o,fullMesh:true}:o,proof),
+             indexedFull:baseline&&full?sample(models,{...o,fullMesh:true},proof):null,
+             final:sample(models,o,pixels)};
+           if(baseline&&!full){
+             // 两次只交换 VAO，沿用各自刚才的投影缓存。借此区分投影差异和主画面差异。
+             const fixed=(other,initial)=>other.map((s,i)=>s?.vao!==initial[i]?.vao?Object.assign(Object.create(s),{serial:initial[i].serial}):s);
+             repeat.shadowFromIndex=sample(fixed(comparison,models),o,pixels);
+             origDraw(comparison,o);
+             repeat.shadowFromRaw=sample(fixed(models,comparison),o,proof);
+             origDraw(models,o);
+           }
+           failure||=Error('同帧图像不一致 '+name+' '+frames.length+' '+diff+' / '+bytes+
+             ' 首处 '+[Math.floor(first/4)%o.w,Math.floor(first/o.w/4),proof[first],pixels[first]]+
+             ' '+JSON.stringify({baseline,full,repeat}));
+         }
          reference.checks++;
          reference.bytes+=bytes;
          return result;
@@ -245,7 +324,8 @@ async function run(page){
        if(index==='overhead')I.orbit(null);
      }finally{W.step=orig;P.g3.draw=origDraw;}
      if(unpacked&&!reference.unpacked)throw Error('测试未覆盖压缩网格 '+name);
-     return {name,day,index,frames,shots,reference};
+     if(index!=='reduce'&&!area.samples)throw Error('未覆盖水晶球和方窗的渲染视区 '+name);
+     return {name,day,index,frames,shots,reference,geometry:{...geometry},error:failure?.message};
    };
    window.tryMorph={shot};
  },{size,verify:process.argv.includes('--verify'),unpacked:process.argv.includes('--unpacked')});
@@ -255,7 +335,12 @@ async function run(page){
    try{
      const data=await page.evaluate(a=>tryMorph.shot(...a),[id,day,i]);
      for(const {n,pic} of data.shots)fs.writeFileSync(path.join(folder,label+'_'+n+'.jpg'),Buffer.from(pic,'base64'));delete data.shots;
-     record.checks.push(data);console.log(label,data.frames.length,data.reference.bytes);
+     if(data.error){
+       record.issues.push([label,data.error]);
+       console.error(label,data.error);
+     }else record.checks.push(data);
+     record.geometry=data.geometry;
+     console.log(label,data.frames.length,data.reference.bytes);
    }catch(e){
      console.error(label,String(e).slice(0,750));record.issues.push([label,String(e)]);write();
      if(!record.checks.length||record.issues.length>4)throw e;
