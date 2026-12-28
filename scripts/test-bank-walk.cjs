@@ -51,6 +51,7 @@ runPlaytest(async page=>{
           const coords=()=>[f.q.u,f.q.v,f.q.z].map(n=>+n.toFixed(3));
           const start=coords();
           let m=open();
+          if(id==='metro')m=press(m.controls.find(b=>b[4]==='shelf:walk'));
           for(let n=0;n<m.pages&&!m.links.find(b=>b.p.t===t);n++)m=press(m.controls.find(b=>b[4]==='next'));
           if(index===0)await window.bankPhoto(id+'-map',map.toDataURL('image/jpeg',.92).split(',')[1]);
           const b=m.links.find(l=>l.p.t===t),p=b?.p;

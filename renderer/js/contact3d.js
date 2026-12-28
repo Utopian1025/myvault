@@ -52,13 +52,21 @@
     color=vec4(1.-vec3(.99,.96,.80)*shadow,1.);
   }`;
   let fb=null,tex=null,program=null,lastGL=null,W=0,H=0,bypass=false;
+  const pending=new WeakMap();
+  function prelink(gl,enqueue,collect){
+    if(pending.has(gl)||(lastGL===gl&&program))return;
+    const job=enqueue(vs,fs);
+    pending.set(gl,()=>collect(job));
+    gl.canvas.addEventListener('webglcontextlost',()=>pending.delete(gl),{once:true});
+  }
   function apply(gl,source,sceneP,mk,w,h,fov){
     if(gl!==lastGL){lastGL=gl;tex=null;fb=null;program=null;bypass=false;W=H=0;}
     if(bypass)return;
     const unit=7;
     try{
       if(!program){
-        program=mk(vs,fs);
+        const primed=pending.get(gl);pending.delete(gl);
+        program=primed?primed():mk(vs,fs);
         fb=gl.createFramebuffer();tex=gl.createTexture();
       }
       gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -111,5 +119,10 @@
     }catch(e){water.bypass=true;console.warn('使用简化水面',e);return false;}
     finally{gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,source);gl.activeTexture(gl.TEXTURE0);}
   }
-  PP.ContactShadows={apply,waterColor};
+  function forget(gl){
+    if(lastGL===gl)lastGL=fb=tex=program=null;
+    if(water?.gl===gl)water=null;
+    pending.delete(gl);
+  }
+  PP.ContactShadows={prelink,apply,waterColor,forget};
 })();

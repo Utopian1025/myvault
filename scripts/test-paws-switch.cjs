@@ -18,6 +18,7 @@ async function checkGame(page){
   fs.mkdirSync(out,{recursive:true});
   page.on('pageerror',e=>console.error('页面脚本异常',e.message));
   page.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,360));});
+  await page.evaluate(require('./observe-traveler.cjs'),true);
   const begin=await page.evaluate(async()=>{
     const I=PP.isle,D=I.fpDebug,G=PP.G,S=G.save.settings,g=PP.g3;
     const check=(ok,name)=>{if(!ok)throw Error(name);};
@@ -26,7 +27,7 @@ async function checkGame(page){
     const driver=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
     const env=PP.env.get();
     PP.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});PP.season=()=>'summer';
-    Object.assign(S,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpFov:78,fpDist:0,
+    Object.assign(S,{fpKeysHide:true,fpFull:true,pet3d:true,worldHigh:false,fpMouse:false,fpFov:78,fpDist:0,
       isleBg:true,fpQ:'fine',islePix:false});
     check(S.mainId==='qa-cat','未载入旧档');
     const roster=['deer','parrot','turtle','crab','albatross','octopus','penguin','dog','sheep'];
@@ -37,32 +38,22 @@ async function checkGame(page){
       PP.addPet(p);
     }
     await PP.HORIZON?.prepare(null).ready;
-    PP.setView('isle');PP.syncPets();I.sync();I.fpStart();
+    PP.syncPets();if(!PP.JOURNEY.enter(true))throw Error('无法进入世界');
     const fp=I.fpState();
     check(fp?.p?.d.id==='qa-cat','进入时主角不符');
     const c=document.getElementById('stage');
-    const x=c.getContext('2d'),before=PP.HANDS.build;
-    let last,paints=0,changes=0;
+    const x=c.getContext('2d'),probe=window.travelerProbe;
+    let changes=0;
     const frames=[];
-    // 对颜色分量取摘要。恢复同一只后摘要应相同，不应复用刚才角色的颜色。
-    PP.HANDS.build=(pose,cam,f)=>{
-      const start=performance.now(),m=before(pose,cam,f),ms=performance.now()-start;
-      let digest=2166136261;
-      for(let i=0;i<m.c.length;i+=3)digest=Math.imul(digest^(255*m.c[i]|0)^(255*m.c[i+1]<<8)^(255*m.c[i+2]<<16),16777619);
-      check(pose.pal.join('|')===[f.p.pal.base,f.p.pal.light,f.p.pal.dark].join('|'),'姿态仍使用旧色板 '+f.p.name);
-      last={id:f.p.d.id,coat:f.p.d.custom?'custom':f.p.d.shiny?'shiny':f.p.d.coat,action:f.work?.verb||f.p.fpFood||
-        (f.swim?'swim':f.cup?'carry':pose.kind),kind:pose.kind,digest:Math.abs(digest).toString(16),n:m.m.length,
-        ms:+ms.toFixed(3)};
-      paints++;return m;
-    };
     function paint(name,progress){
-      const n=paints;fp.last=performance.now();fp.fade=0;
+      const n=probe.frames;fp.last=performance.now();fp.fade=0;
       if(progress!=null&&fp.work)fp.work.t0=fp.last-progress*fp.work.dur;
       if(progress!=null&&fp.p.fpFood)fp._wt=fp.last-progress*2500;
       x.clearRect(0,0,c.width,c.height);I.renderBack(x);I.renderFront(x);
       check(!fp._herr,fp._herr);check(!gl.isContextLost()&&!gl.getError(),'WebGL 错误');
-      if(S.fpHands===false||S.fpDist>=.6){check(n===paints,'关闭双手或第三人称时仍在生成');return null;}
-      check(paints>n&&last.id===fp.p.d.id,name+' 当前主角没有生成新动作');
+      const last=probe.last;
+      check(probe.frames>n&&last.id===fp.p.d.id&&last.sp===fp.p.d.species,name+' 当前主角未送显');
+      check(last.eyes===(fp.camD<.6),name+' 相机与角色头部不对应');
       if(name)frames.push({name,...last});
       return last;
     }
@@ -73,15 +64,14 @@ async function checkGame(page){
     }
     function pick(p,cmd){
       const key='pet:'+p.d.id+':'+cmd;
-      const items=PP.menuModel(p),ix=items.findIndex(it=>it.sub?.some(child=>child.id===key));
-      check(ix>=0,'找不到角色菜单 '+key);
+      const items=PP.menuModel(p),ix=items.findIndex(it=>it.id==='family');
+      check(ix>=0,'找不到伙伴菜单 '+key);
       PP.ui.menu(items,36,G.H-14);
-      const open=(level,items,i)=>{
-        const menu=document.querySelectorAll('.menu')[level];
-        const b=menu?.querySelectorAll('button')[items.slice(0,i).filter(it=>it!=='-').length];
-        check(b&&!b.disabled,'子菜单没有可用按钮 '+key);b.click();
-      };
-      open(0,items,ix);open(1,items[ix].sub,items[ix].sub.findIndex(it=>it.id===key));
+      const entry=document.querySelector('.menu')?.querySelectorAll('button')[items.slice(0,ix).filter(it=>it!=='-').length];
+      check(entry&&!entry.disabled,'伙伴入口不可用 '+key);entry.click();
+      const row=[...document.querySelectorAll('.journey-family .jy-stamp')].find(el=>el.querySelector('b')?.textContent===p.name);
+      const option=row?.querySelector('[data-act="'+cmd+'"]');
+      check(option&&!option.disabled,'伙伴卡片没有可用按钮 '+key);option.click();
     }
     function swap(sp,name,progress){
       const id='qa-'+sp,p=G.all.find(p=>p.d.id===id),old=fp.p;
@@ -90,7 +80,9 @@ async function checkGame(page){
       if(name==='idle-parrot'||name==='walk'||name==='idle-dog')pick(p,'main');
       else{
         if(name==='idle-turtle'){
-          key('KeyP');
+          key('KeyP');paint();
+          const options=document.querySelector('.jy-actions [data-a="roam0"]');
+          check(options,'P 选单未提供游戏设置');options.click();paint();
           const a=document.querySelector('.fpmenu [data-a="actor"]');
           check(a,'P 选单未提供更换主角');a.click();
         }else key('KeyY');
@@ -108,7 +100,7 @@ async function checkGame(page){
       check(work===fp.work&&cup===fp.cup&&fish===fp.fish,'切换吞掉持物或劳动 '+id);
       if(fish)check(p.tool?.k==='rod','鱼竿未交接');
       const f=paint(name,progress);
-      if(fish)check(fp._tip?.every(Number.isFinite),'钓线没有绑定竿尖');
+      if(fish)check(f.tip?.every(Number.isFinite)&&f.bob,'钓线没有绑定竿尖');
       return f;
     }
     function put(u,v,z,yaw,pitch){
@@ -140,6 +132,7 @@ async function checkGame(page){
     for(const sp of roster.slice(1))st.add(show(sp,'idle-'+sp).digest);
     check(st.size===roster.length+1,'物种共用了颜色和模型');
     key('KeyV');check(S.fpDist>=.6,'未进入第三人称');
+      S.worldHigh=false;
     fp.camD=S.fpDist;fp._cam=null;fp._camT=null;
     show('deer','body-deer');show('cat','body-cat');
     S.fpDist=0;fp.camD=0;fp._cam=null;fp._camT=null;
@@ -153,8 +146,12 @@ async function checkGame(page){
     const base=document.querySelector('.coat-ed input.base');base.value='#6378a9';base.dispatchEvent(new Event('input',{bubbles:true}));
     document.querySelector('.coat-ed .ok').click();
     const custom=paint('custom');check(custom.digest!==tux.digest&&custom.coat==='custom','自定义毛色没有刷新');route.push(snap('custom'));
-    S.fpHands=false;swap('parrot','disabled');
-    S.fpHands=true;check(paint('enabled').id==='qa-parrot','重新启用残留旧手');
+      const body=show('parrot','switch-first');
+      S.fpDist=7;fp.camD=7;fp._cam=null;fp._camT=null;
+      const back=paint('switch-third');
+      check(back.digest===body.digest&&back.n>body.n,'第三视角没有共用同体模型');
+      S.fpDist=0;fp.camD=0;fp._cam=null;fp._camT=null;
+      check(paint('switch-return').digest===body.digest,'返回原视角后毛色发生变化');
     check(show('cat','return-custom').digest===custom.digest,'自定义毛色未恢复');
     fp.keys.add('f');D.tick(1/60);show('dog','walk');fp.keys.clear();
     PP.econ.give('apple',1);const left=PP.econ.E().bag.apple;
@@ -166,7 +163,7 @@ async function checkGame(page){
     check((PP.econ.E().bag.apple||0)===left-1&&!fp.p.fpFood,'进食被重复结算或转移');
     put(24,9.8,0,-1.54,-.44);
     D.fish();document.querySelector('.baitpick button[data-b=""]')?.click();check(fp.fish,'未抛竿');
-    fp.fish.t0-=820;
+    fp.fish.t0-=820;D.fishTick(performance.now());
     show('octopus','fishing-arm');show('albatross','fishing-wing');show('crab','fishing-claw');
     D.fish();check(!fp.fish&&!fp.p.tool,'收竿失败');
     D.dive();check(fp.swim,'下潜失败');
@@ -175,7 +172,9 @@ async function checkGame(page){
     fp.keys.add('up');fp.keys.add('run');
     for(let i=0;i<125&&!fp.atPond;i++)D.tick(1/60);
     fp.keys.clear();check(fp.atPond,'未抵达可上岸水面');
-    key('KeyE');check(!fp.swim,'出水失败');
+    key('KeyE');
+    for(let step=0;fp.stair&&step<360;step++)D.tick(1/60);
+    check(!fp.stair&&!fp.swim,'出水失败');
     put(24.6,50.42,.25,-1.594,-.12);
     for(let j=0;j<45;j++)D.tick(1/60);
     const cup={id:'test-latte',drink:'latte',roast:'medium',grind:'fine',art:'leaf',ice:false,sips:3,totalSips:3,brewed:Date.now()};
@@ -190,7 +189,7 @@ async function checkGame(page){
     PP.save.write();
     const data=JSON.parse(localStorage.getItem('pixelpets.save.v1'));
     check(data.settings.mainId==='qa-deer'&&data.econ.coffee.cup?.sips===2,'写盘错误');
-    return {driver,changes,paints,frames,route,oldId:'qa-cat',finalId:'qa-deer',sips:2,custom:custom.digest};
+    return {driver,changes,paints:probe.frames,frames,route,oldId:'qa-cat',finalId:'qa-deer',sips:2,custom:custom.digest};
     };
     return {actors:book.querySelectorAll('[data-actor]').length};
   });
@@ -212,18 +211,18 @@ async function checkGame(page){
     await setup(fresh);await fresh.goto(page.url());
     // setup 冻结了动画帧，重开时存档解码若还没结束，需要用独立时钟继续等。
     await fresh.waitForFunction(()=>window.PP?.started,null,{polling:40});
-    const state=await fresh.evaluate(()=>{
+    const state=await fresh.evaluate(async()=>{
       const I=PP.isle,S=PP.G.save.settings;
       if(!PP.g3.init())throw Error('重启后 WebGL 初始化失败');
-      PP.setView('isle');I.sync();I.fpStart();PP.isle.fpDebug.tick(1/60);
+      await PP.HORIZON?.prepare(null).ready;if(!PP.JOURNEY.enter(true))throw Error('重开世界失败');I.fpDebug.tick(1/60);
       const f=I.fpState(),id=f?.p?.d.id;
       const coffee=PP.COFFEE.record().cup;
       const cat=PP.G.all.find(p=>p.d.id==='qa-cat');
       if(!f||!cat||!PP.fpOwns(f.p))throw Error('重启后主角不可用');
       const ctx=document.createElement('canvas').getContext('2d');
       ctx.canvas.width=PP.G.W;ctx.canvas.height=PP.G.H;I.renderBack(ctx);I.renderFront(ctx);
-      if(f._herr||!f._vmPose)throw Error(f._herr||'重启后未画手部');
-      return {id,mainId:S.mainId,cat:cat.pal.base,sips:coffee?.sips,held:f.cup?.sips,base:f._vmPose.pal[0]};
+      if(f._herr||!f._hero?.frame?.face||!f._hero.frame.mesh||f._hero.frame.p!==f.p)throw Error(f._herr||'重启后未生成角色');
+      return {id,mainId:S.mainId,cat:cat.pal.base,sips:coffee?.sips,held:f.cup?.sips,base:f._hero.frame.p.pal.base};
     });
     assert.equal(state.id,result.finalId);assert.equal(state.id,state.mainId);
     assert.equal(state.cat,'#6378a9');assert.equal(state.sips,2);assert.equal(state.held,2);assert.deepEqual(errors,[]);

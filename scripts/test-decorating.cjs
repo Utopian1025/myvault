@@ -53,7 +53,11 @@ async function runDecoratingRegression(page) {
     const rooms = [...new Set(layout().map(it => it.room))];
     const blocked = () => rooms.filter(r => !D.reach(r));
     const initial = state(), n = layout().length;
-    const missing = legacy.filter(({f, room}) => !layout().some(it => it.f === f && it.room === room));
+    const oldAisle=it=>it.room==='hall'&&(it.f==='screen'||it.f==='vase');
+    check(!layout().some(oldAisle),'默认门厅无遮挡');
+    const [ok,why]=D.fok({f:'vise',room:'hall',u:24,v:40.4,r:3});
+    check(!ok&&why==='门厅主通道','不把工坊搬到门厅中央');
+    const missing = legacy.filter(it=>!oldAisle(it)).filter(({f, room}) => !layout().some(it => it.f === f && it.room === room));
     check(!missing.length, '新档保留原来的各房间核心家具' + (missing.length ? JSON.stringify(missing) : ''));
     const startBlocked = blocked();
     check(!startBlocked.length, '新档各摆设与门口可达' + startBlocked.join(', '));
@@ -204,9 +208,10 @@ async function runDecoratingRegression(page) {
   // 旧档只用原有 21 件，不应补入当前新档能容纳的书梯等家具。
   const old = JSON.parse(saved);
   Object.assign(old.econ, {layoutV:10, layout:legacy});
-  const cleared=legacy.map(it=>it.room!=='kitchen'?it:it.f==='potrack'?{...it,u:34.5,v:35,r:3}:{...it,v:36.5,r:2});
+  delete old.econ.harborPlan;
+  const cleared=legacy.filter(it=>it.room!=='hall'||it.f==='rugrun').map(it=>it.room==='cockpit'?{...it,u:24,v:40.5}:it.room==='bedroom'?{...it,u:8,v:23.5,r:3}:it.room!=='kitchen'?it:it.f==='potrack'?{...it,u:34.5,v:35,r:3}:{...it,v:36.5,r:2});
   assert.deepEqual((await readSaved(JSON.stringify(old)))[0], cleared);
-  result.checks.push('旧版 21 件保留，只给原装的厨房挪出通道，所有房间可达');
+  result.checks.push('旧档原装厨房与门厅挪出通道，驾驶室上二楼，书桌随卧室转向，保留其余布置');
   old.econ.layout=cleared.map(it=>it.room==='kitchen'&&it.f==='vase'?{...it,v:36,r:0}:it);
   assert.deepEqual((await readSaved(JSON.stringify(old)))[0], old.econ.layout);
   result.checks.push('玩家自选的厨房坐标与朝向保留');

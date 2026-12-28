@@ -117,12 +117,15 @@ function device(platform, arch, installed = V + '-beta.7', source) {
   async function panel(previous) {
     // 用最小的 DOM 接口观察真实更新界面消息和按钮，事件贯通预加载与主进程。
     const make = () => ({
-      isConnected:true,style:{},classList:{add(){},contains(){return false}},remove(){this.isConnected=false},
+      isConnected:true,parentElement:{scrollTop:0},contains(el){return el===this},
+      insertAdjacentHTML(where,html){assert.equal(where,'beforeend');this.innerHTML+=html},
+      style:{},classList:{add(){},contains(){return false}},remove(){this.isConnected=false},
       addEventListener(name,h){this[name]=h},querySelector(){return null}
     });
     const ui = {appendChild(o){record.chip=o}};
     const document = {body:{style:{}}, getElementById:()=>ui, createElement(){return {content:{firstChild:make()}}}};
-    const PP = {G:{save:{settings:{lastVersion:previous}}},save:{soon(){},write(){}},
+    const PP = {GUIDE:{schedule(to,from,compare){record.guide={to,from,newer:from?compare(to,from)>0:null}}},
+      G:{save:{settings:{lastVersion:previous}}},save:{soon(){},write(){}},
       ui:{toast(t){record.toasts.push(t)},panel(_,o){record.panel=o},closePanel(){record.panel.isConnected=false}}
     };
     run('renderer/js/update.js',{...context,document,window:{petAPI:api,PP}});
@@ -213,7 +216,10 @@ async function verifyWindows() {
   const current=device('win32','x64',V);
   await current.panel(V+'-beta.7');
   assert.equal(current.updater.state.status,'latest');
-  assert(current.record.timers.some(t=>t.ms===7000),'本机 beta 覆盖安装后应提示正式版变化');
+  // 更新后由一次性指南接手，保留随包说明，不再用延迟通知覆盖引导。
+  assert.deepEqual(current.record.guide,{to:V,from:V+'-beta.7',newer:true});
+  assert(!current.record.timers.some(t=>t.ms===7000),'引导期间不应出现第二份更新提示');
+  assert(current.record.panel.innerHTML.includes('这一版改了什么')&&current.record.panel.innerHTML.includes(m.title));
   const bad = device('win32','x64','0.43.0');
   bad.record.corrupt=true;
   await bad.api.updateCheck();

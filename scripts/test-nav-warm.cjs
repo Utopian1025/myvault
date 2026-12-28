@@ -1,6 +1,6 @@
 // node scripts/test-nav-warm.cjs [summer|winter] [repeats]
 // 游戏在按 F 当帧接管碰撞切片，不能留一份死任务令 mapGoal 一直等待。
-// 用与实走相同的澄湾地址量寻路时间。这里只测地形、体素和导航，完整帧间隔另见 test-civic-cadence。
+// 用与实走相同的维洛拉地址量寻路时间。这里只测地形、体素和导航，完整帧间隔另见 test-civic-cadence。
 'use strict';
 const assert=require('node:assert/strict');
 const {P,context,load}=require('./isolated-castle.cjs')();

@@ -174,7 +174,8 @@
   function simWeather(d) {
     const season = PP.season(d);
     const seed = d.getFullYear() * 1000 + d.getMonth() * 40 + d.getDate() * 2 + (d.getHours() >= 12 ? 1 : 0);
-    let s = seed >>> 0; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const stamp = Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000)*2+(d.getHours()>=12?1:0);
+    let s = (PP.BIOME?.localSeed?.(stamp,G.save?.settings?.city) ?? seed) >>> 0; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     r(); r();
     const table = {
       spring: [['clear', 26], ['partly', 22], ['cloudy', 18], ['drizzle', 18], ['rain', 10], ['windy', 6]],
@@ -268,18 +269,28 @@
     }
     return ['desktop',k];
   }
+  // 季候问候可以迟一点。初次散步只有一步提示，提醒和系统通知照常送达。
+  const learning=()=>PP.JOURNEY?.busy?.()||PP.firstWalk?.active?.()||PP.firstWalk?.pausing?.()||PP.onboard?.waiting?.()||PP.GUIDE?.active?.();
   function say(text, mood) {
     const p = PP.F && PP.F.main();
-    if (!p || p.sleeping || G.save.settings.quiet) return;
+    if (!p || p.sleeping || G.save.settings.quiet || learning() || PP.F?.hushed?.()) return;
     p.say(text, 4);
     if (mood === 'happy' && p.setExpr) p.setExpr('happy', 'smile', 2);
+  }
+  // 新玩家要先辨认极简桌面上的三个入口。首次问候让出这段时间；留在桌面也能稍后看到节气。
+  let arrivedAt=null;
+  function settlingIn(){
+    if(!PP.isMinimal?.()||G.save.flags.journalWelcome||G.save.flags.firstWalk)return false;
+    const now=globalThis.performance?.now?.()??Date.now();
+    arrivedAt??=now;
+    return now-arrivedAt<20000;
   }
   function tick() {
     if (!G.save) return;
     fetchLive(false);
     const e = get();
     const dk = U.dateKey(e.date);
-    if (e.term.today && lastTermDay !== dk) {
+    if (e.term.today && lastTermDay !== dk && !settlingIn() && !learning() && !PP.ui?.modalOpen?.() && !globalThis.document?.querySelector?.('.orb-pop')) {
       if (lastTermDay) say(e.term.today.line, 'happy');
       else setTimeout(() => say(e.term.today.line, 'happy'), 9000);
       if (!G.save.flags['term:' + dk]) { G.save.flags['term:' + dk] = 1; PP.ui && PP.ui.toast(`今天${e.term.today.name}`); }
@@ -307,35 +318,52 @@
   setInterval(tick, 5000);
 
   // ---------- 每个地方自己的气候 ----------
-  // season：画面上看起来是什么季节；allow：这里会出现的天气。
-  // 实时天气不在这个地方的范围里时（比如沙漠下雪），这里就随机换成一种它有的天气（每两小时换一次，不会乱跳）
-  const ALL = PP.WEATHER.map((w) => w[0]);
-  const CLIMATE = {
-    snow: { season: () => 'winter', allow: ['clear', 'partly', 'cloudy', 'snow', 'heavysnow', 'fog', 'windy'], temp: (t) => Math.min(t, -3) },
-    mountain: { season: (s) => s, allow: ALL.filter((k) => k !== 'heavyrain'), temp: (t) => t - 8 },
-    jungle: { season: () => 'summer', allow: ['clear', 'partly', 'cloudy', 'drizzle', 'rain', 'heavyrain', 'storm', 'fog'], temp: (t) => Math.max(t, 24) },
-    desert: { season: () => 'summer', allow: ['clear', 'clear', 'partly', 'windy'], temp: (t) => Math.max(t, 30) },
-    savanna: { season: (s) => (s === 'winter' || s === 'autumn' ? 'autumn' : 'summer'), allow: ['clear', 'clear', 'partly', 'cloudy', 'drizzle', 'rain', 'storm', 'windy'], temp: (t) => Math.max(t, 22) },
-    beach: { season: (s) => (s === 'winter' ? 'autumn' : s), allow: ['clear', 'partly', 'cloudy', 'drizzle', 'rain', 'heavyrain', 'storm', 'windy', 'fog'], temp: (t) => t + 2 },
-    sea: { season: () => 'summer', allow: ['clear'], temp: () => 20 },
-    // 你的小天地：浮空岛在云上面，不下大雨；地底森林没有天气
-    skyisle: { season: (s) => s, allow: ['clear', 'clear', 'partly', 'cloudy', 'drizzle', 'snow', 'windy', 'fog'], temp: (t) => t - 3 },
-    undergrove: { season: (s) => s, allow: ['clear'], temp: () => 16 },
+  // 本地气候只换降水相态与体感，不把同一场雨随机换成晴天。
+  const natural=s=>s,summer=()=>'summer';
+  const CLIMATE={
+    snow:{season:()=>'winter',temp:t=>Math.min(t,-3)},
+    mountain:{season:natural,temp:t=>t-8},
+    jungle:{season:summer,temp:t=>Math.max(t,24)},
+    desert:{season:summer,temp:t=>Math.max(t,30)},
+    savanna:{season:summer,temp:t=>Math.max(t,22)},
+    beach:{season:summer,temp:t=>t+2},
+    sea:{season:summer,temp:()=>20},
+    skyisle:{season:natural,temp:t=>t-3},
+    undergrove:{season:natural,temp:()=>16},
   };
-  CLIMATE.coffee=CLIMATE.jungle;
-  CLIMATE.antarctic=CLIMATE.snow;
+  CLIMATE.coffee=CLIMATE.jungle;CLIMATE.antarctic=CLIMATE.snow;
   CLIMATE.cave={...CLIMATE.undergrove,temp:()=>14};
-  function localWeather(scene, w, ms) {
-    const c = CLIMATE[scene];
-    if (!c) return w;
-    let kind = w.kind;
-    if (!c.allow.includes(kind)) {
-      let h = 0; for (const ch of scene + Math.floor(ms / 7200000)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      kind = c.allow[h % c.allow.length];
+  // 同一种降水随地表温度换相。同一刻回望门外、飞到上空或展开桌面场景都遵守这条规则。
+  const polar=id=>id==='snow'||id==='antarctic';
+  const tropical=id=>['jungle','coffee','savanna','beach','sea'].includes(id);
+  const vault=id=>id==='undergrove'||id==='cave';
+  function kindAt(scene,k){
+    if(vault(scene))return 'clear';
+    if(polar(scene))return ({heavyrain:'heavysnow',storm:'heavysnow',rain:'snow',drizzle:'snow',sleet:'snow'})[k]||k;
+    if(scene==='desert')return ['clear','windy','partly'].includes(k)?k:k==='storm'?'windy':'partly';
+    if(tropical(scene)){
+      if(['heavysnow','snow','sleet'].includes(k))return ({heavysnow:'heavyrain',snow:'rain',sleet:'drizzle'})[k];
+      if(scene==='savanna'&&k==='fog')return 'cloudy';
     }
-    return {kind, temp:w.temp != null ? Math.round(c.temp(w.temp)) : null,
-      wind:kind === 'windy' ? Math.max(3, w.wind) : Math.min(w.wind, kind === 'clear' ? 1 : 9),
-      source:kind === w.kind ? w.source : 'local'};
+    return k;
+  }
+  function effectsAt(scene,raw={}){
+    if(!scene||scene==='home'||scene==='skyisle')return raw;
+    if(vault(scene))return {rain:0,snow:0,wind:0,cloud:0,storm:false,dark:0,fog:0};
+    // 只读真实传入的雨雪，保留预览、室内与天气过渡中间帧的强度。
+    if(scene==='desert')return {...raw,rain:0,snow:0,storm:false,fog:0,dark:0,cloud:Math.min(.35,raw.cloud||0)};
+    let rain=raw.rain||0,snow=raw.snow||0;
+    if(polar(scene)){snow=Math.max(rain,snow);rain=0;}
+    if(tropical(scene)){rain=Math.max(rain,snow*.86);snow=0;}
+    return {...raw,rain,snow,storm:!!raw.storm&&rain>0,fog:scene==='savanna'?0:raw.fog||0};
+  }
+  function localWeather(scene,w,ms){
+    const c=CLIMATE[scene];
+    if(!c)return w;
+    const kind=kindAt(scene,w.kind);
+    return {kind,temp:w.temp!=null?Math.round(c.temp(w.temp)):null,
+      wind:kind==='windy'?Math.max(3,w.wind):Math.min(w.wind,kind==='clear'?1:9),
+      source:kind===w.kind?w.source:'local'};
   }
   function weatherAt(ms = Date.now(), scene) {
     return localWeather(scene, weather(new Date(ms)), ms);
@@ -345,14 +373,14 @@
   const rainMM = kind => precipitation[kind] || 0;
   function at(scene) {
     const e = get(), c = CLIMATE[scene];
-    if (!c) return Object.assign({}, e, {realSeason:e.season});
+    if (!c) return Object.assign({},e,{realSeason:e.season,fx:effectsAt(scene,e.fx)});
     const w = localWeather(scene, e.weather, +e.date);
-    return Object.assign({}, e, {season:c.season(e.season), realSeason:e.season, weather:w, fx:fx(w)});
+    return Object.assign({}, e, {season:c.season(e.season), realSeason:e.season, weather:w, fx:effectsAt(scene,e.fx)});
   }
   PP.CLIMATE = CLIMATE;
 
   PP.env = {
-    get, at, weatherAt, weatherBoundary, rainMM, invalidate, label, tick, searchCity, refresh: () => fetchLive(true),
+    get, at, weatherAt, localWeather, weatherBoundary, rainMM, fx, phaseOf, effectsAt, invalidate, label, tick, searchCity, refresh: () => fetchLive(true),
     weatherName: (k) => WNAME[k] || k, seasonName: (s) => SEASON_NAME[s],
     get liveError() { return liveErr; },
     TERMS,

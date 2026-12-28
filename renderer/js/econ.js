@@ -98,7 +98,7 @@
     pasture: [['milkcap', '牛奶瓶盖', 'drop', 1], ['woolball', '彩色毛球', 'ball', 2], ['cowbell', '牧场铜铃', 'note', 3]],
     coffee: [['beanbagtag', '豆袋标签', 'leaf', 1], ['dripper', '迷你滤杯', 'drop', 2], ['leafpitcher', '叶纹拉花缸', 'sparkle', 3]],
     brook: [['brookstone', '水纹石', 'ball', 1], ['bobber', '漆木浮漂', 'fish', 2], ['fallsong', '瀑布八音盒', 'note', 3]],
-    metro: [['ferryticket', '潮光号船票', 'book', 1], ['harborpin', '港湾纪念章', 'star', 2], ['seaglass', '蓝玻璃海鸥', 'sparkle', 3]],
+    metro: [['ferryticket', '暮星号船票', 'book', 1], ['harborpin', '港湾纪念章', 'star', 2], ['seaglass', '蓝玻璃海鸥', 'sparkle', 3]],
     lake: [['pebble', '光滑石子', 'ball', 1], ['lotus', '睡莲花', 'flower', 2], ['goldfish', '小金鱼挂件', 'fish', 3]],
     mountain: [['edelweiss', '雪绒花', 'flower', 2], ['crystal', '山里的水晶', 'sparkle', 3], ['stone', '山石', 'ball', 1]],
     cave: [['glowshroom', '发光蘑菇', 'sparkle', 2], ['batbadge', '蝙蝠徽章', 'moon', 2], ['amber', '琥珀', 'star', 3]],
@@ -125,6 +125,13 @@
     if(e.fish==null)e.fish=30;
     if(!e.welcomed){
       e.welcomed=1;
+      // 新家留一株正开花的风铃草。它和亲手种下的植株经历相同的
+      // 授粉、缺水、收获和留种，收完就空盆。玩家已使用的花房永不重置。
+      if(!e.gh){
+        const tl=Date.now();
+        e.gh={temp:'mild',pots:[null,null,null,
+          {id:'bellflower',g:.55,tl,wet:0,pol:false,visitor:tl+40*60000}]};
+      }
       for(const [k,n] of Object.entries({s_carrot:2,s_berry:1,carrot:2,biscuit:2})){
         if(e.bag[k]==null){PP.CIV?.changeStock?.(k,0,n);e.bag[k]=n;}
       }
@@ -249,16 +256,43 @@
     toast('把'+it.name+'送给了'+p.name+'，好感 +'+it.aff);
     save();return true;
   }
-  function feedItem(p,id,{chill,silent=false}={}){
-    if(!actor(p)||!edible(id)||!give(id,-1,chill))return false;
-    const it=ITEMS[id];
-    for(const key of ['hunger','thirst','energy'])if(it[key])p.n[key]=Math.min(100,(p.n[key]||0)+it[key]);
+  // 餐桌上的一份菜只在第一口取出。剩下的半份跟着这只伙伴，重开也能续吃。
+  // 一次进食的关系和家账只记一次。背包直接喂食沿用整份吃完。
+  function tableLeft(p){
+    const q=p?.d?.plate;
+    return q&&known(q.id)&&ITEMS[q.id].kind==='dish'&&Date.now()<q.until?q.id:null;
+  }
+  function tableBite(p,id,{finish=false}={}){
+    if(!actor(p)||!edible(id))return false;
+    const it=ITEMS[id],taste=id==='pickle';
+    if(!taste&&it.kind!=='dish')return false;
+    if(finish){
+      if(taste||tableLeft(p)!==id)return false;
+      delete p.d.plate;
+      nourish(p,it,.5);save();return true;
+    }
+    if(!taste&&tableLeft(p)||!give(id,-1))return false;
+    if(!taste)p.d.plate={id,until:Date.now()+240*MIN};
+    nourish(p,it,taste?1:.5);
+    creditMeal(p,id,it);
+    save();return true;
+  }
+  function nourish(p,it,portion){
+    for(const key of ['hunger','thirst','energy'])if(it[key])p.n[key]=Math.min(100,(p.n[key]||0)+it[key]*portion);
+  }
+  function creditMeal(p,id,it){
     p.addAff?.(it.aff||1);
     if(it.hunger>0){
       recordFeed(p,id);
       PP.CIV?.served?.(id);
     }
     if(it.kind==='dish')(E().ate ||= {})[id]=1;
+  }
+  function feedItem(p,id,{chill,silent=false}={}){
+    if(!actor(p)||!edible(id)||!give(id,-1,chill))return false;
+    const it=ITEMS[id];
+    nourish(p,it,1);
+    creditMeal(p,id,it);
     animateMeal(p,id,it.hunger>0?'food':'water');
     if(!silent)toast(p.name+(it.hunger>0?' 吃了':' 喝了')+it.name);
     save();return true;
@@ -289,7 +323,7 @@
     e.fish-=it.price;
     toast('买了'+it.name+' · 剩 '+e.fish+' 小鱼干');save();return true;
   }
-  // 蟋蟀由溪湾本地提供，另三种常用饵同澄湾码头共用货架。
+  // 蟋蟀由溪湾本地提供，另三种常用饵同维洛拉码头共用货架。
   const BAIT_PRICES={bait_worm:2,bait_dough:2,bait_cricket:3,bait_lure:6};
   const baitQuote=id=>own(BAIT_PRICES,id)?PP.METRO?.quickQuote?.('brook',id)?.unit??BAIT_PRICES[id]:0;
   function buyBait(id,offer){
@@ -345,8 +379,22 @@
 
   // 和玩家同行用传送门。只有伙伴独自走这一条航线，使用城堡唯一的一只热气球。
   const TRIP_MIN=[15,30,60,120];
-  const tripPlaces=()=> (PP.DEST?.LIST || Object.keys(SOUV)).filter(k=>own(SOUV,k));
-  const sceneName=id=>PP.DEST?.N?.(id)||PP.CIV?.PLACE?.[id]||PP.SCENES?.[id]?.name||id;
+  // 这些地点的旧名仍是种苗和纪念物的存档键。新气球不再售票，已出发的航程照常结算。
+  const valley=Object.freeze({meadow:'谷口梯野',undergrove:'雨冠林',cave:'星潮窟'});
+  const tripPlaces=()=> (PP.DEST?.LIST || Object.keys(SOUV)).filter(k=>own(SOUV,k)&&!own(valley,k));
+  const allPlaces=()=>[...tripPlaces(),...Object.keys(valley)];
+  function findDepth(id,claim){
+    if(!own(valley,id))return null;
+    const e=G.save?.econ,book=e?.book||{},s=e?.fieldwork?.[id];
+    const today=Date.now(),day=Math.floor((today-new Date(today).getTimezoneOffset()*60000)/86400000);
+    if(claim){
+      if(claim!==s||!s?.done||s.award!==day||s.found>=day)return null;
+    }else if(s?.award>=day)return null;
+    const row=SOUV[id].find(([k])=>!book[k]);if(!row)return null;
+    if(claim){(e.book||={})[row[0]]=1;s.found=day;}
+    return row;
+  }
+  const sceneName=id=>own(valley,id)?valley[id]:PP.DEST?.N?.(id)||PP.CIV?.PLACE?.[id]||PP.SCENES?.[id]?.name||id;
   const away=()=>mine().find(p=>p.d.trip);
   function canTrip(p){
     if(!p||!G.all.includes(p)||p.d.wild)return '先认养一位伙伴';
@@ -357,8 +405,9 @@
     return null;
   }
   // 目的地、时长、便当均要在扣库存之前核实。收益从行程推导，回拨时间不会重置行程。
-  function preview(to,min,bento){
-    if(!tripPlaces().includes(to)||!TRIP_MIN.includes(min))return null;
+  const preview=(to,min,bento)=>fare(to,min,bento,false);
+  function fare(to,min,bento,issued){
+    if(!(tripPlaces().includes(to)||issued&&own(valley,to))||!TRIP_MIN.includes(min))return null;
     const dish=bento && known(bento) && ITEMS[bento].kind==='dish' && PP.LIFE?.DISH[bento.slice(2)];
     if(bento && !dish)return null;
     const reward={
@@ -393,7 +442,7 @@
   function validTicket(t,e){
     return !!t && Number.isSafeInteger(t.ticket) && t.ticket===e.flightNumber && t.ticket>(e.landed||0) &&
       Number.isSafeInteger(t.start) && Number.isSafeInteger(t.end) && t.end===t.start+t.min*MIN &&
-      Number.isSafeInteger(t.seed) && !!preview(t.to,t.min,t.bento);
+      Number.isSafeInteger(t.seed) && !!fare(t.to,t.min,t.bento,true);
   }
   function recall(p,ticket){
     const t=p?.d?.trip,e=E();
@@ -405,7 +454,7 @@
     PP.syncPets?.();toast(p.name+' 提前回家了'+(t.bento?'，便当已放回背包':''));refresh();return true;
   }
   function rewardTrip(p,t){
-    const e=E(),spec=preview(t.to,t.min,t.bento);
+    const e=E(),spec=fare(t.to,t.min,t.bento,true);
     const rew={fish:spec.fish,souv:[],extra:[]};
     let seed=t.seed>>>0;
     const roll=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -538,7 +587,7 @@
   }
   setInterval(()=>{if(PP.started)settle();},10000);
   PP.econ={ITEMS,CROPS,SOUV,E,addFish,give,has,count,fits,make,growth,listless,edible,gift,offerGift,
-    feedItem,wear,chooseTrick,TRICKS,buy,sell,mailOrder,baitQuote,buyBait,incubate,startTrip,canTrip,tripPlaces,sceneName,preview,
+    feedItem,tableBite,tableLeft,wear,chooseTrick,TRICKS,buy,sell,mailOrder,baitQuote,buyBait,incubate,startTrip,canTrip,tripPlaces,sceneName,preview,valley,allPlaces,findDepth,
     TRIP_MIN,away,recall,settle,plant,plotInfo,harvest,waterPlot,mail,unread,badge,onFocusDone,
     main,mine,place,act,openPanel:(...args)=>PP.expeditionUI?.openPanel(...args)};
 })();

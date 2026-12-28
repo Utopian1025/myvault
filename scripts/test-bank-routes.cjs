@@ -4,9 +4,10 @@
 const assert=require('node:assert/strict');
 const {P,econ,load,context}=require('./isolated-castle.cjs')(),F=P.FORT;
 require('./load-landscapes.cjs')(context);
-for(const n of ['coffee3d','fishdex','aqua3d','angling'])load('js/'+n);
+for(const n of ['coffee3d','basinSurvey','fisheries','fishdex','aqua3d','angling'])load('js/'+n);
+const actor=require('./shared-pose-fixture.cjs')();P.PROTAGONIST=actor.A;
 load('art/walkableRooms');load('js/homeGrid');
-load('js/island',src=>src.replace('  function voxels() {','  function voxels() { if(vox)return vox;').replace('  PP.isle = {', '  PP.footQA={start(id,m){S().dest=id;const b=voxStart(m,id);fillVox(b,null);vox=b.V;navC=null;navB=null;fp={q:{lv:1},keys:new Set(),p:{}};return nav();},navFree,navPath,navLos,navH,gu,gi,GN,clearCast,openWater,surf,blocked,waterAt,EYE,get fp(){return fp}}; PP.isle = {'));
+load('js/island',src=>src.replace('  function voxels() {','  function voxels() { if(vox)return vox;').replace('  PP.isle = {', '  PP.footQA={start(id,m){S().dest=id;const b=voxStart(m,id);fillVox(b,null);vox=b.V;navC=null;navB=null;fp={q:{lv:1},keys:new Set(),p:{d:{species:"cat"}}};return nav();},navFree,navPath,navLos,navH,gu,gi,GN,clearCast,openWater,surf,blocked,waterAt,get fp(){return fp}}; PP.isle = {'));
 const D=P.DEST,T=P.footQA;
 
 let count=0,legs=0,casts=0;

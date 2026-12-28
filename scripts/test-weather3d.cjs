@@ -4,7 +4,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {runPlaytest}=require('./playtest-browser.cjs');
-const [folder,which='forest,snow,antarctic,coffee,brook,metro,sea,cave,desert,castle']=process.argv.slice(2);
+const [folder,which='forest,snow,antarctic,coffee,brook,metro,sea,lake,desert,castle']=process.argv.slice(2);
 if(folder)fs.mkdirSync(folder,{recursive:true});
 runPlaytest(async page=>{
   const lab=await page.evaluate(()=>{
@@ -42,6 +42,14 @@ runPlaytest(async page=>{
       }
       return r;
     };
+    // 让同一屋顶走真实大场景的索引路径，露天、檐下、雨雪与多重采样都要一致。
+    const plates=new G.Mesh();
+    for(let i=0;i<64;i++)for(let j=0;j<52;j++){
+      const x=-10+75*i/64,y=-12+82*j/52;
+      plates.box(x,y,10,x+75/64,y+82/52,12,'#7d694f',M.plank);
+    }
+    const tiled=G.upload(plates);
+    if(!tiled.corners)throw Error('large rain roof not indexed');
     const scores=[];
     for(const msaa of [false,true])for(const rain of [0,1]){
       const opts={rain,flakes:1-rain,msaa};
@@ -63,16 +71,17 @@ runPlaytest(async page=>{
       const motion=diff(draw(null,opts),draw(null,{...opts,time:4.95}));
       const sea=test(null,{immersed:true}),cave=test(null,{cave:true});
       const again=test(null);
-      const row={rain,msaa,open,dry,edge,behind,motion,sea,cave,again};
-      if(open.n<35||motion.n<40||dry.n||behind.n||edge.left||edge.right<10||sea.n||cave.n||again.n!==open.n)throw Error('occlusion '+JSON.stringify(row));
+      const dryIndexed=test(tiled);
+      const row={rain,msaa,open,dry,dryIndexed,edge,behind,motion,sea,cave,again};
+      if(open.n<35||motion.n<40||dry.n||dryIndexed.n||behind.n||edge.left||edge.right<10||sea.n||cave.n||again.n!==open.n)throw Error('occlusion '+JSON.stringify(row));
       scores.push(row);
       for(const item of [covered,canopy,up])G.release(item);
     }
-    G.release(v);
+    G.release(tiled);G.release(v);
     const rows=[];
     for(const id of [...PP.DEST.LIST,null])for(const fx of [{rain:1},{snow:1},{rain:.45,snow:.4},{rain:0}]){
       const r=PP.WEATHER3D.climate(id,fx);
-      if(['desert','cave','undergrove'].includes(id)&&(r.rain||r.flakes))throw Error('shelter '+id);
+      if(id==='desert'&&(r.rain||r.flakes))throw Error('shelter '+id);
       if(['snow','antarctic'].includes(id)&&r.rain)throw Error('frost '+id);
       if(['coffee','jungle','sea','beach','savanna'].includes(id)&&r.flakes)throw Error('tropics '+id);
       if((!fx.snow&&!fx.rain)&&(r.rain||r.flakes))throw Error('clear '+id);

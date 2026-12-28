@@ -11,7 +11,9 @@ const play=async page=>{
    const env=PP.env.get();PP.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
    Object.assign(S,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpFov:78,fpDist:0,isleBg:true,fpQ:'fine',islePix:false});
    await PP.HORIZON.prepare('brook').ready;
-   PP.setView('isle');I.sync();I.fpStart();I.travel('brook');
+   PP.G.save.flags.journalWelcome=1;
+   if(!PP.JOURNEY.enter(true))throw Error('无法展开主角所在世界');
+   I.travel('brook');
    const f=I.fpState(),canvas=document.createElement('canvas'),gl=PP.g3.canvas().getContext('webgl2');
    canvas.width=P.W;canvas.height=P.H;
    const c=canvas.getContext('2d'),legs=[];
@@ -30,10 +32,12 @@ const play=async page=>{
    }
    function arrive(address){
      if(f.mapGoal?.address?.id!==address.id)throw Error('目的地错误 '+f.mapGoal?.address?.id);
-     let steps=0;
+     let steps=0;const trace=[];
      while(steps<2600&&(f.auto||f.mapGoal)){
        steps++;D.tick(1/30);
-       if(D.bodyHits(f.q.u,f.q.v,f.q.z+.11,7.68)||f.swim||f.air)throw Error('到 '+address.id+' 路上遇阻 @'+JSON.stringify(f.q));
+       const blocked=D.bodyHits(f.q.u,f.q.v,f.q.z+.11,7.68);
+       trace.push([f.q.u,f.q.v,f.q.z]);if(trace.length>8)trace.shift();
+       if(blocked||f.swim||f.air)throw Error('到 '+address.id+' 路上遇阻 @'+JSON.stringify({trace,blocked,swim:f.swim,air:f.air,next:f.auto?.pts?.slice(0,4)}));
      }
      const [x,y]=address.stand||[address.u,address.v];
      const err=Math.hypot(x-f.q.u,y-f.q.v);
@@ -86,6 +90,25 @@ const play=async page=>{
    assert.equal(state.bait[name],info.bait[name]+1);
  }
  await card('packed');
+ // 独立存档模拟同时从别处多收一个小鱼干，随后恢复。刷新不得换键号、焦点或重复买饵。
+ if(process.env.BROOK_PRICES){
+   const original=await balance();
+   for(const change of [1,-1]){
+     const cash=await page.evaluate(change=>{
+       const offer=document.querySelector('.creek-box [data-stock="cricket"]');offer.focus();
+       return bankTest.E.E().fish+=change;
+     },change);
+     await page.waitForFunction(n=>+document.querySelector('.creek-box .creek-offer strong').textContent===n,cash,{polling:100,timeout:3200});
+     const controls=await page.evaluate(()=>({
+       numbers:[...document.querySelectorAll('.creek-box .sp .kn')].map(b=>Number(b.textContent)),
+       focus:document.activeElement?.dataset.stock
+     }));
+     assert.deepEqual(controls,{numbers:[1,2,3,4,5,6,7],focus:'cricket'});
+     assert.deepEqual((await balance()).bait,original.bait);
+   }
+   assert.deepEqual(await balance(),original);
+   await card('refreshed');
+ }
  await take(box+' [data-spot=pier]');
  await page.evaluate(()=>bankTest.arrive(bankTest.B.spots[0]));
  const fish=[];
@@ -116,6 +139,9 @@ const play=async page=>{
    },got);
    assert.equal(outcome,got.old+1);
    fish.push(got);await pic('fish'+i);
+   // 先保留收竿当帧，另拍鱼获签展开后的文字和实物，不改变按键或结算。
+   await page.waitForTimeout(314);
+   await page.evaluate(()=>bankTest.render());await pic('leaf'+i);
  }
  const end=await balance();
  assert.equal(end.bait.lure,info.bait.lure+1);

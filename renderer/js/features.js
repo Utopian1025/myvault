@@ -4,7 +4,7 @@
   const PP = (window.PP = window.PP || {});
   const U = PP.U, G = PP.G, A = PP.ACTIONS;
 
-  // 一次只保留屏幕上这一枚键帽。外部键盘只有匿名节拍，不猜键位。
+  // 一次只保留屏幕上这一枚键帽。匿名节拍或未识别按键只画爪印，不猜字。
   // 五列七行，最低位在右。不同系统、缩放和中文字体下，字母都落在相同的整格上。
   const glyphs = [
     [14,17,17,31,17,17,17], [30,17,17,30,17,17,30], [14,17,16,16,16,17,14], // ABC
@@ -18,7 +18,18 @@
     [17,17,10,4,4,4,4], [31,1,2,4,8,16,31],
   ];
   const paw = [10,10,17,4,14,31,27];
-  const glyph = letter => /^[A-Z]$/.test(letter) ? glyphs[letter.charCodeAt(0)-65] : paw;
+  const symbols = {
+    0:[14,17,19,21,25,17,14],1:[4,12,4,4,4,4,14],2:[14,17,1,2,4,8,31],
+    3:[30,1,1,14,1,1,30],4:[2,6,10,18,31,2,2],5:[31,16,16,30,1,1,30],
+    6:[14,16,16,30,17,17,14],7:[31,1,2,4,8,8,8],8:[14,17,17,14,17,17,14],9:[14,17,17,15,1,1,14],
+    Space:[0,0,0,0,17,31,0],Backspace:[0,0,8,31,8,0,0],Enter:[0,1,9,31,8,0,0],Tab:[0,1,5,31,5,1,0],
+    ArrowLeft:[0,4,8,31,8,4,0],ArrowRight:[0,4,2,31,2,4,0],ArrowUp:[0,4,14,21,4,4,0],ArrowDown:[0,4,4,21,14,4,0],
+    Comma:[0,0,0,0,6,4,8],Period:[0,0,0,0,0,6,6],Slash:[1,1,2,4,8,16,16],Semicolon:[0,6,6,0,6,4,8],
+    Quote:[6,4,8,0,0,0,0],BracketLeft:[14,8,8,8,8,8,14],BracketRight:[14,2,2,2,2,2,14],
+    Backslash:[16,16,8,4,2,1,1],Backquote:[8,4,0,0,0,0,0],Minus:[0,0,0,31,0,0,0],Equal:[0,0,31,0,31,0,0],
+    NumpadAdd:[0,4,4,31,4,4,0],NumpadMultiply:[0,0,10,4,10,0,0]
+  };
+  const glyph = key => /^[A-Z]$/.test(key) ? glyphs[key.charCodeAt(0)-65] : Object.hasOwn(symbols,key) ? symbols[key] : paw;
   const capTime = 480;
   let cap = null, expiry;
   function clearCap() { cap = null; clearTimeout(expiry); }
@@ -29,9 +40,10 @@
     const prev = p.lastBeat;
     p.keyBeat(now);
     if (G.isle) return;
-    if (prev === p.lastBeat) {
-      // 过快的连打合成同一拍，留最后一个字形，抛物线不重播。
-      if (cap?.pet === p && letter) cap.glyph = glyph(letter);
+    if (prev === p.lastBeat && cap?.pet === p && cap.mode === F.S().mode && cap.bar === !!G.bar) {
+      // 连打合拍只更新仍可见的字形。失焦已经擦掉键帽时，要给新键重新绘制，
+      // 不补播爪子动作，也不恢复焦点变化前的键。
+      cap.glyph = glyph(letter);
       return;
     }
     const born = performance.now(), side = p.leftBeat ? -1 : 1;
@@ -55,9 +67,11 @@
       occupied.push([p.x-l*scale,p.y-(p.bodyH?.()??38*G.S),p.x+r*scale,p.y+bottom]);
     }
     if (PP.ringPet) {
-      for (const btn of document.querySelectorAll('.petring.mbar, .petring:not(.mbar) button')) {
-        const {left,top,right,bottom}=btn.getBoundingClientRect();
-        occupied.push([left-2,top-2,right+4,bottom+4]);
+      // 图标环改为双按钮小笺。连纸边和出现时向上移动的 4px 一并留空。
+      const bar=PP.modes?.barBounds?.();
+      if (bar) {
+        const {left,top,right,bottom}=bar;
+        occupied.push([left-2,top-6,right+4,bottom+4]);
       }
     }
   }
@@ -150,6 +164,8 @@
     ctx.restore();
   }
 
+  let silenced=false, hidden=false;
+  window.petAPI?.onWindowHidden?.(v=>{hidden=v;if(v)clearCap();});
   const F = (PP.F = {
     keys: [], heat: 0, heatSaid: false,
     roll: { len: 0, last: 0 },
@@ -171,23 +187,39 @@
 
     // 你在工作吗？（最近 40 秒内一直在打字）——“工作时自动安静”打开时，大家就不来打扰你
     working() {
-      if (!G.save || G.save.settings.autoQuiet === false) return false;
+      if (!G.save || G.isle || G.save.settings.autoQuiet === false) return false;
       const now = Date.now();
-      return F.keys.filter((t) => now - t < 40000).length >= 12 || (G.user.typing && now - G.user.typingSince > 3000);
+      return now-F.keys[F.keys.length-12]<40000 || !!(G.user.typing && now-G.user.typingSince>3000);
+    },
+    hushed() { return !!G.save?.settings.quiet || F.working() || F.pomo.phase==='focus'; },
+    syncQuiet(force=false) {
+      const active=F.hushed();
+      if (!force && active===silenced) return;
+      const resumed=silenced&&!active;
+      silenced=active;
+      // 拟声词另走名字牌和飘字两条路径，切换时单独清理，不动提醒和动作。
+      if (resumed) for (const q of G.all||G.pets) if(q.cooldown)q.cooldown.purrText=0;
+      if (!active) return;
+      for(let i=G.particles.length-1;i>=0;i--) if(G.particles[i].purrLabel)G.particles.splice(i,1);
+      for (const q of G.all || G.pets) {
+        q._purrText=null;
+        if (q.bubble?.kind!=='remind') q.bubble=null;
+        if (G.save.settings.quiet && !G.isle && !q.held && !q.airborne &&
+          ['wander','explore','seek_user','social','zoomies','greet','bug','lateNight','dance','howl'].includes(q.action)) q.interrupt();
+      }
+      PP.audio?.silencePets?.();
+      PP.ui?.clearChatter?.();
+      if (G.save.settings.quiet) PP.ambient?.stop?.();
     },
     // ---------- 输入 ----------
-    labelBeat(letter) {
-      // 同一次按键，匿名节拍先到时仅补字形，不重复计数。
-      if (cap?.glyph === paw && cap.pet === F.main() && performance.now()-cap.born < 40) cap.glyph = glyph(letter);
-      else F.onKey(letter,true); // 例如风景模式下，第一下匿名节拍尚未达到陪打阈值。
-    },
+    clearCap,
     endTyping(p) { if (cap?.pet === p) clearCap(); },
-    onKey(letter = '', counted = false) {
+    onKey(letter = '') {
+      if (G.isle) return;
       const now = Date.now();
-      if (!counted) {
-        F.keys.push(now);
-        if (F.keys.length > 80) F.keys.shift();
-      }
+      F.keys.push(now);
+      if (F.keys.length > 80) F.keys.shift();
+      F.syncQuiet();
       const s = F.S();
       // 全屏场景时开始打字：说明你要干活了，场景自动收起来
       if (s.mode === 'full' && s.autoQuiet !== false && F.keys.filter((t) => now - t < 4000).length >= 8) {
@@ -197,7 +229,7 @@
       if (!p || p.held || p.sleeping || p.peek || p.doorBusy() || p.petting > 0) return;
       if (!G.isle && (p.inDoor || p.inDen || p.outing || p.isleHide || p.airborne || p.transit || p.wade || p.carry)) return;
       if (p.action === 'knead' && p.anim === 'type') { tap(p,now,letter); return; }
-      if (!G.isle && (s.mode === 'mini' || (s.mode === 'band' && letter && !F.working()))) {
+      if (!G.isle && (s.mode === 'mini' || (s.mode === 'band' && letter))) {
         // 极简陪打或游戏内单键，只在空闲时响应。保留主动互动、行走和进出门。
         if (p.target != null || (p.action && !['idle','cornerWalk','trail'].includes(p.action))) return;
         p.run('knead', A.knead);
@@ -220,12 +252,13 @@
       F.roll.last = Date.now();
       if (p.action !== 'rollPaper' && !F.busy(p)) p.run('rollPaper', A.rollPaper);
     },
-    busy(p) { return ['bigStretch', 'remind', 'remindDrink', 'held', 'landing', 'hunt', 'fishDesk'].includes(p.action) || p.held || p.airborne; },
+    busy(p) { return ['bigStretch', 'remind', 'remindDrink', 'held', 'landing', 'hunt', 'fishDesk', 'deskVisit'].includes(p.action) || p.held || p.airborne; },
 
     // ---------- 每帧 ----------
     tick(dt) {
       const now = Date.now();
       const p = F.main();
+      F.syncQuiet();
       // 打字过热：每秒键数持续很高 → 变红冒烟
       const kps = F.keys.filter((t) => now - t < 3000).length / 3;
       if (kps > 6) F.heat = Math.min(1, F.heat + dt * 0.18 * (kps / 6));
@@ -247,25 +280,27 @@
     second() {
       const s = F.S(), now = Date.now(), p = F.main();
       const userHere = now - G.user.lastActive < 3 * 60000;
-      const quietPomo = F.pomo.phase === 'focus';
-      // 提醒一定要送到：工作模式 / 勿扰 / 主角躲着、出门、被收起来，都照样提醒，只是换个“安静”的提醒方式
-      //  · 主角在画面上、正常模式：跑去喝水 / 伸懒腰 / 跳一下，再说话
-      //  · 工作模式：原地小跳一下 + 冒一句话（不跑来跑去打扰你）
-      //  · 主角不在画面上：屏幕上弹一条提示
-      const seen = p && G.pets.includes(p) && !p.inDoor && !p.held;
-      const hiding = seen && (p.action === 'edgePeek' || p.action === 'peekIdle');
-      const remind = (text, full) => {
-        if (!seen) { PP.ui.toast((p ? p.name + '：' : '') + text, 'remind'); return; }
-        if (hiding || s.quiet) { p.bubble = null; p._forceSay = true; p.say(text, 9); p._forceSay = false; if (!hiding && !p.airborne) p.jolt(-2.5, 0); PP.audio && PP.audio.meow && PP.audio.meow(p); return; }
+      // 定时内容单独投递。工作时保留动作，已有提醒不被第二条覆盖，也不因主角正在移动而漏掉。
+      const seen=p && G.pets.includes(p) && !p.inDoor && !p.inDen && !p.outing && !p.isleHide && !p.held;
+      const remind = (text, full, routine='') => {
+        if (hidden && window.petAPI?.hiddenReminder) { window.petAPI.hiddenReminder(text); PP.audio?.chime?.(); return; }
+        if (!seen || G.isle || G.bar || PP.ui?.modalOpen?.() || PP.hud?.isOpen?.() || p.bubble?.kind==='remind' || F.busy(p) || p.sleeping) {
+          PP.ui.toast(text,'remind',false,routine); PP.audio?.chime?.(); return;
+        }
+        if (F.hushed() || p.peek || p.action==='edgePeek'||p.action==='peekIdle') {
+          p.say(text,9,'remind'); PP.audio?.chime?.();
+          if (!p.peek&&!p.airborne) p.jolt(-2.5,0);
+          return;
+        }
         full();
       };
       // 喝水
-      if (s.rem.water > 0 && userHere && now - F.lastWater > s.rem.water * 60000 && !quietPomo) {
-        F.lastWater = now; const t = F.call('该喝水啦～'); remind(t, () => { p.peekPop = 1; p.run('remindDrink', A.remindDrink); });
+      if (s.rem.water > 0 && userHere && now - F.lastWater > s.rem.water * 60000) {
+        F.lastWater = now; const t = F.call('该喝水啦～'); remind(t, () => { p.peekPop = 1; p.run('remindDrink', A.remindDrink); }, 'water');
       }
       // 站起来活动 / 伸懒腰
-      if (s.rem.stretch > 0 && userHere && now - F.lastStretch > s.rem.stretch * 60000 && !quietPomo) {
-        F.lastStretch = now; const t = F.call(U.pick(['坐太久啦，站起来活动一下吧！', '起来站一站，伸个懒腰～', '站起来走两步吧！'])); remind(t, () => { p.peekPop = 1; p.run('bigStretch', A.bigStretch, t); });
+      if (s.rem.stretch > 0 && userHere && now - F.lastStretch > s.rem.stretch * 60000) {
+        F.lastStretch = now; const t = F.call(U.pick(['坐太久啦，站起来活动一下吧！', '起来站一站，伸个懒腰～', '站起来走两步吧！'])); remind(t, () => { p.peekPop = 1; p.run('bigStretch', A.bigStretch, t); }, 'stretch');
       }
       // 自定义提醒（每天 / 每周几 HH:MM）
       const d = new Date(), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, day = U.dateKey(d);
@@ -292,7 +327,11 @@
         }
       }
     },
-    pomoStart() { const s = F.S(); F.pomo = { phase: 'focus', start: Date.now(), end: Date.now() + s.pomo.focus * 60000 }; const p = F.main(); if (p) { p._forceSay = true; p.say('开始专注！我在旁边陪你', 2.5); p._forceSay = false; } },
+    pomoStart() {
+      const s=F.S();
+      F.pomo={phase:'focus',end:Date.now()+s.pomo.focus*60000,start:Date.now()};
+      F.syncQuiet();
+    },
     pomoStop() { F.pomo = { phase: 'off', end: 0, start: 0 }; },
 
     // ---------- 画 ----------
@@ -338,7 +377,7 @@
           else y=null;
         }
         if (y!==null) {
-          const [w] = PP.drawPixelLabel(ctx, label, x, y, { size: 12, bg: F.pomo.phase === 'focus' ? '#ff6b5a' : '#7be0a0', fg: '#111' });
+          const [w] = PP.drawPixelLabel(ctx, label, x, y, { size: 12, bg: F.pomo.phase === 'focus' ? '#edd2ae' : '#c7d7bc', fg: '#39292c' });
           const total = (F.pomo.phase === 'focus' ? F.S().pomo.focus : F.S().pomo.brk) * 60000;
           const prog = U.clamp(1 - left / Math.max(1,total),0,1);
           ctx.fillStyle = '#111'; ctx.fillRect(x - w / 2, y + 23, w, 4);
@@ -410,8 +449,8 @@
     p.peek = false;
     p.scaleMul = 2; p.jolt(4, 0);
     p.anim = 'idle'; p.eyes = 'open';
-    PP.audio.meow(p);
-    p._forceSay = true; p.say(text || F.call('起来伸个懒腰吧！'), 6); p._forceSay = false;
+    PP.audio.chime?.();
+    p.say(text || F.call('起来伸个懒腰吧！'), 6, 'remind');
     yield 1.2;
     p.anim = 'stretch'; p.eyes = 'closed'; p.mouth = 'yawn'; yield 2.2;
     p.anim = 'idle'; p.eyes = 'happy'; p.mouth = 'w'; yield 1.6;
@@ -431,8 +470,8 @@
       bowl.level = Math.max(0, bowl.level - 0.05); p.n.thirst = 100;
     }
     p.anim = 'idle'; p.eyes = 'open'; p.look = [0, -1];
-    PP.audio.meow(p);
-    p._forceSay = true; p.say(F.call('该喝水啦～'), 6); p._forceSay = false;
+    PP.audio.chime?.();
+    p.say(F.call('该喝水啦～'), 6, 'remind');
     p.jolt(-2.5, 0);
     yield 4;
   };
@@ -444,8 +483,8 @@
     p.eyes = 'wide'; p.jolt(-3, 0); yield 0.15;
     if (!PP.canJump || PP.canJump(p.d.species)) { p.airborne = true; p.thrown = false; p.vy = -420; p.fallFrom = p.y; yield () => !p.airborne; } else { p.jolt(-4, 0); yield 0.4; }
     p.eyes = 'open'; p.look = [0, -1];
-    PP.audio.meow(p);
-    p._forceSay = true; p.say(text, 8); p._forceSay = false;
+    PP.audio.chime?.();
+    p.say(text, 8, 'remind');
     yield 6;
   };
 
@@ -479,14 +518,18 @@
   // 摸头呼噜（在 interact 里调用）
   F.purr = function (p) {
     p.purr = Math.max(p.purr, 1.4);
+    const quiet=F.hushed();
     if (!(p.cooldown.purrText > 0)) {
       p.cooldown.purrText = 1.2;
-      const [hx, hy] = p.headPos;
-      const text=U.pick(['呼噜', '咕噜噜', '呼噜噜']);
-      if (G.isle) PP.fx({ kind: 'text', text, x: hx + U.rand(-10, 10), y: hy - 18 * G.S, vy: -18, life: 1, style: { size: 10, shadow: false } });
-      else p._purrText={text,born:performance.now()};
+      if(!quiet) {
+        const text=U.pick(['呼噜', '咕噜噜', '呼噜噜']);
+        if(G.isle){
+          const [hx,hy]=p.headPos;
+          PP.fx({kind:'text',purrLabel:true,text,x:hx+U.rand(-10,10),y:hy-18*G.S,vy:-18,life:1,style:{size:10,shadow:false}});
+        } else p._purrText={text,born:performance.now()};
+      }
       PP.events.found('purr');
     }
-    if (G.save.settings.sound) PP.audio.purr(p);
+    if (!quiet && G.save.settings.sound) PP.audio.purr(p);
   };
 })();

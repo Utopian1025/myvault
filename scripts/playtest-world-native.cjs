@@ -1,0 +1,52 @@
+// 给桌宠真实入口、地图与乘车测试提供独立原生环境。禁用全局钩子、自动更新和系统设置写入。
+// 只打开新建的隐藏验收窗口。用合成回调唤醒其正常绘制，回调中不读取画面。
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {_electron}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const version=require('../package.json').version,root=path.resolve(__dirname,'..');
+
+async function nativeWorld(run,out,{width,height}){
+  const folder=fs.mkdtempSync(path.join(out,'test-')),data=path.join(folder,'PixelNest');
+  const dev=process.env.DESKTOPIA_DEV_EXE;
+  const executablePath=dev||process.env.DESKTOPIA_TEST_EXE||path.join(root,'dist/win-unpacked/PixelNest.exe');
+  fs.mkdirSync(data);
+  fs.writeFileSync(path.join(data,'save.json'),JSON.stringify({v:1,savedAt:Date.now(),settings:{
+    mode:'mini',guideVersion:version,isle:false,mainId:'rider',sound:false,quiet:true,ambient:false,
+    autoQuiet:false,weather:'clear',fpMouse:false,fpFull:false,fpQ:'balanced',fpAdaptive:true,fpDist:7,
+    worldHigh:false,fpBox:{cx:.5,cy:.5,size:Math.min(width,height)},planetBox:{cx:.5,cy:.5,size:421},sleepMode:{on:false}},
+    flags:{journalWelcome:true,welcomed:1,onboard:9},
+    pets:[{id:'rider',name:'小麦',species:'cat',coat:'orange',wild:false,ownHome:'castle',born:Date.now(),
+      needs:{},traits:{},affection:7,trust:57,rel:{},stats:{},memories:[],adapt:Array(24).fill(0),stash:0,x:null}]}));
+  const args=['--mute-audio','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding','--disable-features=CalculateNativeWinOcclusion'];
+  if(dev)args.push(root);
+  const begin=Date.now(),app=await _electron.launch({executablePath,env:{...process.env,DESKTOPIA_QA_DIR:folder},args,timeout:100000});
+  const report={version,errors:[]};
+  try{
+    const page=await app.firstWindow();
+    page.on('pageerror',e=>report.errors.push(e.message));page.on('crash',()=>report.errors.push('渲染进程退出'));
+    page.on('console',e=>{if(e.type()==='error')report.errors.push(e.text().slice(0,260));});
+    await page.waitForFunction(()=>!!window.PP?.started,null,{polling:90,timeout:80000});
+    const host=report.host=await app.evaluate(({app,BrowserWindow})=>{
+      const win=BrowserWindow.getAllWindows()[0];
+      return {packaged:app.isPackaged,version:app.getVersion(),data:app.getPath('userData'),visible:win.isVisible(),bounds:win.getContentBounds()};
+    });
+    assert.equal(path.resolve(host.data),data);assert.equal(host.packaged,!dev);assert.equal(host.version,version);assert(!host.visible);
+    await app.evaluate(({BrowserWindow})=>{
+      const wc=BrowserWindow.getAllWindows()[0].webContents;
+      globalThis.pulseCount=0;wc.beginFrameSubscription(false,()=>{globalThis.pulseCount++;});
+    });
+    report.started=Date.now()-begin;console.log('native ready',report.started);
+    await run(page);
+    report.pulses=await app.evaluate(()=>globalThis.pulseCount);
+    assert(report.pulses>3);
+    assert.deepEqual(report.errors,[]);
+    report.passed=true;
+  }finally{
+    report.elapsed=Date.now()-begin;
+    fs.writeFileSync(path.join(out,'native.json'),JSON.stringify(report,null,2));
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0]?.webContents.endFrameSubscription()).catch(()=>{});
+    await app.close();
+  }
+}
+module.exports={nativeWorld};

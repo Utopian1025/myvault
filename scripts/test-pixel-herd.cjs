@@ -5,10 +5,12 @@ const {runPlaytest}=require('./playtest-browser.cjs');
 const out=path.resolve(process.argv[2]||'../Desktopia-evidence/B8pixel-herd');
 const ids=process.argv[3]?.split(',')||['beach','sea','antarctic','savanna','farm','mountain','meadow','jungle','lake','snow','cave','desert','academy','undergrove','forest'];
 const size=Number(process.argv[4])||4, seed=Number(process.argv[5])||831;
+// 可选的对照组只替换本地测试页面的脚本，默认验证工作区。不接触安装目录。
+const source=process.env.DESKTOPIA_PIXEL_SOURCE;
 const width=Number(process.argv[6])||1120;
 const hour=Number(process.argv[7]||12),baseline=process.env.PIXEL_BASELINE==='1';
 fs.mkdirSync(out,{recursive:true});
-const report={seed,size,width,hour,baseline,samples:0,blocked:0,partial:0,scenes:[]};
+const report={seed,size,width,hour,baseline,compare:!!source,samples:0,blocked:0,partial:0,scenes:[]};
 const save=()=>fs.writeFileSync(path.join(out,'herd.json'),JSON.stringify(report,null,2));
 async function play(page) {
   await page.evaluate(({size,seed,baseline,hour})=>{
@@ -95,7 +97,12 @@ async function play(page) {
   }
   return {samples:report.samples,blocked:report.blocked,partial:report.partial,scenes:report.scenes.map(r=>[r.id,r.petCount,r.samples,r.blocked,r.partial,r.maxStreak])};
 }
-runPlaytest(play,{viewport:{width,height:Math.min(720,Math.max(380,Math.round(width*.7)))},setup:page=>page.addInitScript(({seed,hour})=>{
+runPlaytest(play,{viewport:{width,height:Math.min(720,Math.max(380,Math.round(width*.7)))},setup:async page=>{
+  if(source)for(const f of ['pet','sprites','beasts']) {
+    const script=path.resolve(source,f+'.js');
+    if(fs.existsSync(script))await page.route('**/js/'+f+'.js*',r=>r.fulfill({path:script,contentType:'application/javascript'}));
+  }
+  await page.addInitScript(({seed,hour})=>{
   Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const RealDate=Date,start=performance.now(),fixed=new RealDate(2026,6,8,hour).getTime();
   window.Date=class extends RealDate{
@@ -104,4 +111,4 @@ runPlaytest(play,{viewport:{width,height:Math.min(720,Math.max(380,Math.round(wi
   };
   const raf=requestAnimationFrame.bind(window);
   window.requestAnimationFrame=fn=>fn.name==='loop'?0:raf(fn);
-},{seed,hour})}).catch(e=>{report.failure=String(e);save();console.error(e);process.exitCode=1;});
+},{seed,hour});}}).catch(e=>{report.failure=String(e);save();console.error(e);process.exitCode=1;});

@@ -19,8 +19,8 @@ const P={G,mainPet:()=>G.all[0],U:{uid:()=>String(++uid),clamp:(n,l,h)=>Math.max
 const window={PP:P,addEventListener(key,fn){(events[key]||=[]).push(fn);},dispatchEvent(ev){for(const fn of events[ev.type]||[])fn(ev);}};
 const sandbox=vm.createContext({window,CustomEvent:Event,Date:Clock,console:{...console,error(...a){throw Error(a.join(' '));}},
   setInterval(){},setTimeout(){}});
-for(const name of ['econ','fishdex','angling','craft','civ','quest','life','coffee','country','ecology','metroGoods','metro','furn',
-  'fort_city','fort','country3d','wildlands3d','metro3d','brook3d','dest3d','routes','souvenir','journal','journalPlans']){
+for(const name of ['econ','fishdex','angling','craft','civ','quest','life','coffee','country','ecology','vellora','metroGoods','portEconomy','metro','furn',
+  'fort_city','fort','country3d','wildlands3d','isleRoots','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','gateCrown3d','dest3d','routes','souvenir','journal','journalPlans']){
   const file=path.resolve(__dirname,'../renderer/js',name+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
 }
@@ -56,7 +56,7 @@ function invariant(m){
 function daily(){
   // 用日内时刻积算，跨日的第一刻从零开始。
   let prev=null;
-  const accumulated={produced:0,served:0,missed:0,sold:0,reused:0,processed:0,picked:0,watered:0,cut:0,landed:0,eaten:0,spread:0};
+  const accumulated={produced:0,served:0,missed:0,sold:0,reused:0,processed:0,spoiled:0,picked:0,watered:0,cut:0,landed:0,eaten:0,spread:0};
   return {accumulated,add(m){
     for(const k of keys(accumulated))accumulated[k]+=m.day[k]-(prev?.date===m.day.date?prev[k]:0);
     prev={...m.day};
@@ -90,16 +90,26 @@ function quiet(hours,mode,weather){
     tracker.add(m);
     const stats=tracker.accumulated;
     const left=invariant(m);
-    assert.equal(left,start+stats.produced-stats.served-stats.sold-stats.processed,'日内成品收支不平 '+t);
+    assert.equal(left,start+stats.produced-stats.served-stats.sold-stats.processed-stats.spoiled,'日内成品收支不平 '+t);
     // 本对照不做公共建设，没有快艇和手动配送。下一刻送达的就是上一刻的 road。
-    assert.equal(m.pool.orchard,before.econ.metro.pool.orchard+m.grove.picked-m.grove.used);
-    assert.equal(m.grove.cut*total(M.goods.d_fruitcup.recipe.take),stats.processed);
+    const bill=m.port.counter,prev=old.port.counter;
+    assert.equal(m.pool.orchard+m.port.pending.orchard+(bill.fieldLoss.orchard||0),
+      before.econ.metro.pool.orchard+m.grove.picked-m.grove.used,'果园仓与在途、损耗不相符');
+    // B9 起所有加工都可能领成品。账本既要核对完整品类，也单查蜜盏三种原料。
+    assert.equal(total(bill.processed),stats.processed);
+    for(const [id,n] of Object.entries(M.goods.d_fruitcup.recipe.take)){
+      assert((bill.processed[id]||0)>=m.grove.cut*n,id+' 鲜切原料未过账');
+      if(id==='pear'||id==='peach')assert.equal(bill.processed[id]||0,m.grove.cut*n);
+    }
+    assert.equal(total(bill.waste)+total(bill.workLoss),stats.spoiled);
     const delivered={};
     for(const q of old.road)delivered[q.id]=(delivered[q.id]||0)+q.n;
     for(const id of M.ids){
       delivery[id]=(delivery[id]||0)+(delivered[id]||0);
-      const used=(m.grove.cut-old.grove.cut)*(M.goods.d_fruitcup.recipe.take[id]||0);
-      const customers=(delivered[id]||0)+old.stock[id]-m.stock[id]-used;
+      const used=(bill.processed[id]||0)-(prev.processed[id]||0);
+      const spoiled=(bill.waste[id]||0)-(prev.waste[id]||0);
+      const customers=(delivered[id]||0)+old.stock[id]-m.stock[id]-used-spoiled;
+      assert.equal(customers,(bill.used[id]||0)-(prev.used[id]||0),id+' 领货与消费账不同');
       assert(customers>=0,id+' 自动添货失去来历');
       demand[id]=(demand[id]||0)+customers;
       if(old.stock[id]!==m.stock[id])changed++;
@@ -121,7 +131,7 @@ function quiet(hours,mode,weather){
   if(local){
     assert.equal(total(demand),tracker.accumulated.served);
     assert(tracker.accumulated.served>0&&tracker.accumulated.produced>0&&tracker.accumulated.reused>0);
-    assert.equal(total(after.stock)-total(initial),total(delivery)-total(demand)-tracker.accumulated.processed);
+    assert.equal(total(after.stock)-total(initial),total(delivery)-total(demand)-tracker.accumulated.processed-total(after.port.counter.waste));
   }
   return {account:after,observed:{...sample(E(),after),...(local?{...tracker.accumulated,changed,
       perishable:{eaten:demand.d_fruitcup,delivered:delivery.d_fruitcup},
@@ -170,12 +180,18 @@ function production(){
     assert.equal(graph.at(-1).id,id);
     const spent=Object.fromEntries(diff(before.stock,m.stock).map(k=>[k,before.stock[k]-m.stock[k]]));
     const stock=m.stock[id];
-    now+=M.STEP;
-    M.tick();invariant(m);
-    assert(m.road.some(q=>q.id===id&&q.n===made.batch));
-    now+=M.STEP;
-    M.tick();invariant(m);
-    lots.push({id,n:made.batch,graph:graph.map(g=>g.id),debit,spent,stockBefore:stock,afterTwoTicks:m.stock[id]});
+    const ticks=M.goods[id].recipe.ticks;
+    assert(ticks>=1);
+    for(let i=1;i<ticks;i++){
+      now+=M.STEP;M.tick();invariant(m);
+      assert(m.work.some(q=>q.id===id&&q.n===made.batch),id+' 未等醒发、冷却或干燥就发货');
+      assert(!m.road.some(q=>q.id===id));
+    }
+    now+=M.STEP;M.tick();invariant(m);
+    assert(m.road.some(q=>q.id===id&&q.n===made.batch),id+' 未从工序转入运输');
+    now+=M.STEP;M.tick();invariant(m);
+    assert(!m.road.some(q=>q.id===id),'未按班次到货');
+    lots.push({id,n:made.batch,graph:graph.map(g=>g.id),debit,spent,stockBefore:stock,productionTicks:ticks,afterArrival:m.stock[id]});
   }
   report.production=lots;
 }
@@ -254,7 +270,7 @@ function dryReservoir(kind){
     now+=M.STEP;
     M.tick();tracker.add(m);
     const d=tracker.accumulated;
-    assert.equal(invariant(m),before+d.produced-d.sold-d.served-d.processed);
+    assert.equal(invariant(m),before+d.produced-d.sold-d.served-d.processed-d.spoiled);
     peak=Math.max(peak,m.dirty);
     if(!m.pool.water&&m.dirty)waiting++;
     if(i<=4)firstHour.push([m.stock[id],M.trade(m,id).arriving,m.pool.water]);
@@ -463,6 +479,7 @@ function freshCutTests(){
   reset();let m=M.tick();
   for(const id of M.ids)m.stock[id]=M.goods[id].cap;
   m.stock.pear=0;m.pool.orchard=1;
+  Object.assign(m.port.bins.orchard,{apple:0,pear:1,peach:0});
   const courier=M.view('pier'),pick=M.tasks(courier).run;
   assert.equal(pick.id,'pear');assert.equal(pick.n,1);
   assert(M.job(courier,'take').ok);assert.equal(m.pool.orchard,0);
@@ -488,7 +505,8 @@ function freshCutTests(){
 function recover(kind){
   const e=reset();sky=kind;const m=M.tick();
   const cup='d_fruitcup',raw=keys(M.goods[cup].recipe.take);
-  m.pool.orchard=0;
+  m.pool.orchard=0;m.pool.honey=0;
+  Object.assign(m.port.bins.orchard,{apple:0,pear:0,peach:0});
   for(const id of [...raw,cup])m.stock[id]=0;
   const first={},track=daily(),cash=e.fish,bag=copy(e.bag),start=invariant(m);
   assert(!M.buy(M.view('market'),cup).ok);
@@ -496,9 +514,10 @@ function recover(kind){
   for(let i=1;i<=96;i++){
     now+=M.STEP;M.advance(now);track.add(m);
     const d=track.accumulated,g=m.grove;
-    assert.equal(invariant(m),start+d.produced-d.processed-d.served-d.sold);
-    assert.equal(m.pool.orchard,g.picked-g.used);
+    assert.equal(invariant(m),start+d.produced-d.processed-d.served-d.sold-d.spoiled);
+    assert.equal(m.pool.orchard+m.port.pending.orchard+(m.port.counter.fieldLoss.orchard||0),g.picked-g.used);
     if(g.picked)first.pick??=i;
+    if(m.port.counter.harvest.honey)first.hive??=i;
     for(const k of raw)if(m.stock[k])first[k]??=i;
     if(g.cut)first.cut??=i;
     if(m.road.some(q=>q.id===cup))first.transit??=i;
@@ -508,12 +527,12 @@ function recover(kind){
     if(g.spread)first.spread??=i;
   }
   assert.equal(e.fish,cash);assert.deepEqual(copy(e.bag),bag);
-  for(const k of raw)assert(first.pick<first[k]&&first[k]<=first.cut,k+' 未进货就已加工');
+  for(const k of raw)assert((k==='honeyjar'?first.hive:first.pick)<first[k]&&first[k]<=first.cut,k+' 未进货就已加工');
   assert(first.cut<first.transit&&first.transit<first.received&&first.received<=first.eaten);
   assert(first.curing>=first.cut&&first.spread>=first.curing+4);
   const d=track.accumulated;
-  assert.equal(m.stock[cup],d.landed-d.eaten);
-  assert.equal(d.cut,d.landed+M.trade(m,cup).arriving);
+  assert.equal(m.stock[cup],d.landed-d.eaten-(m.port.counter.waste[cup]||0));
+  assert.equal(d.cut,d.landed+M.trade(m,cup).arriving+(m.port.counter.workLoss[cup]||0));
   return {first,harvested:d.picked,cut:d.cut,processed:d.processed,delivered:d.landed,eaten:d.eaten,
     stock:m.stock[cup],fertilized:d.spread};
 }

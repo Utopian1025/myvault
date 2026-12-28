@@ -2,7 +2,7 @@
 // 单次合成高程和纸张，移动动物、当前灯色、成熟度、路径在上层实时绘制。
 (function(){
   const PP=window.PP, D=PP.DEST, tau=Math.PI*2;
-  const cache=new Map(), size=930, extent=[-7,-8,55,54], side=62;
+  const cache=new Map(), size=930;
   const rand=(x,y)=>{const n=Math.sin(x*557.18+y*106.34)*11856.743;return n-Math.floor(n);};
   const clamp=t=>Math.max(0,Math.min(1,t));
   const line=(g,p,col,width=1)=>{g.beginPath();for(let i=0;i<p.length;i++)i?g.lineTo(...p[i]):g.moveTo(...p[i]);g.strokeStyle=col;g.lineWidth=width;g.stroke();};
@@ -38,12 +38,13 @@
   const inks={
     metro:[190,201,170],brook:[142,175,131],
     desert:[222,178,111],savanna:[216,192,104],beach:[223,208,143],sea:[222,204,151],
-    cave:[147,140,153],undergrove:[118,156,153],forest:[144,183,127],jungle:[127,176,126],
+    forest:[144,183,127],jungle:[127,176,126],
     mountain:[170,189,154],farm:[199,202,124],garden:[175,201,127],orchard:[157,193,123],coffee:[146,178,109],
     pasture:[184,201,113],academy:[164,183,144]
   };
   function plate(id){
     if(cache.has(id))return cache.get(id);
+    const extent=D.sheetBox(id), side=extent[2]-extent[0], grid=side+1;
     const b=D.B[id], arid=id==='savanna'||id==='desert',
       pale=b.snowy,base=pale?[216,228,228]:inks[id]||[163,192,125],
       c=paper(size),g=c.getContext('2d'),scale=size/side,land=coast(id);
@@ -59,11 +60,11 @@
     const rim=coast(id,1.2);g.strokeStyle='#68858b57';g.lineWidth=.094;
     g.setLineDash([.21,.41]);g.stroke(rim);g.setLineDash([]);
     g.save();g.clip(land);
-    const height=paper(63),hg=height.getContext('2d'),colors=hg.createImageData(63,63);
+    const height=paper(grid),hg=height.getContext('2d'),colors=hg.createImageData(grid,grid);
     const high=new Path2D(),low=new Path2D(),bank=new Path2D(),pond=new Path2D();
     // 陆地手绘晕渲，水面保留沿岸亮色和深水色阶。像素中心正对整数网格。
-    for(let j=0;j<63;j++)for(let i=0;i<63;i++){
-      const x=i+extent[0],y=j+extent[1],ii=4*(j*63+i),z=wx(x,y);
+    for(let j=0;j<grid;j++)for(let i=0;i<grid;i++){
+      const x=i+extent[0],y=j+extent[1],ii=4*(j*grid+i),z=wx(x,y);
       const a=wx(x+1,y),q=wx(x+1,y+1),e=wx(x,y+1);
       const wet=b.wl!=null&&(!b.wet||b.wet(x+.5,y+.5));
       const dark=wet&&z<b.wl, ice=b.ice;
@@ -102,7 +103,7 @@
       }
     }
     hg.putImageData(colors,0,0);g.imageSmoothingEnabled=true;
-    g.drawImage(height,extent[0]-.5,extent[1]-.5,63,63);
+    g.drawImage(height,extent[0]-.5,extent[1]-.5,grid,grid);
     g.strokeStyle=pale?'#58799831':'#43573136';g.lineWidth=.077;g.stroke(low);
     g.strokeStyle=arid?'#86542f6a':'#4c61574d';g.lineWidth=.103;g.stroke(high);
     if(b.wl!=null){
@@ -145,47 +146,75 @@
     while(cache.size>4)cache.delete(cache.keys().next().value);
     return data;
   }
-  // 画街区平面图时仍使用场景的首层尺寸。临街侧打开一个缺口，并画出入口方向。
-  const district=['#427667','#af5e47','#6b9054','#85624b','#477895','#4a6177'];
+  // 航海册的手绘底稿走同一套曲线。离线正射图不可用时也不会退回旧城的棋盘街。
   function quays(g,town){
-    const paved=[[8,27],[8,16],[10,6.35],[25,4.2],[31.9,8.4],[35.7,19],[36.9,31],[34,42],[26,47],[18,44]];
-    fill(g,paved,'#e4d7bc');
-    for(const p of town.sites)line(g,[p.outside,p.door,p.stand],'#fff3d3',2.12);
-    // 滨海步道、慢行道的两处斑马线及广场。
-    const walk=[[33.3,10],[33,15],[35.1,18],[35.24,25],[36.24,31.4],[35.75,36.5],[33.7,40]];
-    line(g,walk,'#977c5e',1.17);line(g,walk,'#f8ddb1',.98);
-    for(const [x,y,r]of [[24,40.8,3.19],[24.5,16.84,3.38],[30.7,15.75,2.26]]){
-      dot(g,x,y,r,'#c4af8d');dot(g,x,y,r-.2,'#f0e4ca');dot(g,x,y,r*.59,'#d7c19c');dot(g,x,y,r*.54,'#eee3bd');
+    const c=PP.COVE,ink='#554338',blocks=town.sites.concat(PP.QUARTER?.homes||[]);
+    const path=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
+    const mark=(cx,cy,w,h,col)=>{
+      oval(g,cx+.21,cy+.284,w,h,'#3047374f');
+      oval(g,cx,cy,w,h,col);
+      oval(g,cx-.23*w,cy-.315*h,w*.632,h*.507,'#f6ecba52');
+    };
+    for(let i=0;i<436;i++){
+      const u=-20+rand(i,8)*85,v=-19+rand(i,9)*75;
+      if(!c.inside(u,v,1.234)||c.floor(u,v)<4.29||c.roadDistance(u,v)<2.8||
+         blocks.some(s=>c.lotGap(s,u,v)<1.6)||Math.abs(v-c.creekY(u))<2.1)continue;
+      mark(u,v,.616+rand(i,6)*.604,.59+rand(i,5)*.72,i%3?'#698453':'#52765b');
     }
-    rect(g,20.39,18.79,5.31,20.6,'#fff4d9',.31);
-    rect(g,20.59,18.94,4.91,20.24,'#879598',.21);
-    for(let i=19.15;i<38.94;i+=1.12)rect(g,22.98,i,.13,.53,'#fbe3b1');
-    for(const v of [21.7,32.61])for(let x=20.87;x<25.25;x+=.479)rect(g,x,v,.28,2,'#ffefd6');
-    for(const x of [6,8.1,18.5,19.43,26.6,28.5,33.95])for(let y=6;y<=41;y+=2.27){
-      const u=x+.29*Math.cos(y),v=y+.49*Math.sin(x);
-      if(!D.inside(u,v,1,'metro')||town.sites.some(p=>Math.abs(p.cx-u)<p.w+1.18&&Math.abs(p.cy-v)<p.d+.7))continue;
-      if(town.roads.some(([a,b])=>Math.hypot(u-a,v-b)<1.65))continue;
-      const r=.39+rand(x,y)*.38;dot(g,u+.21,v+.24,r,'#41695770');dot(g,u,v,r,'#527660');dot(g,u-.067,v-.073,r*.85,'#83a075');dot(g,u-.12,v-.19,r*.56,'#a4b77e');
+    const stream=path(85,t=>{const x=-10.1+t*25.81;return [x,c.creekY(x)]});
+    line(g,stream,'#7e6246',2.37);line(g,stream,'#f2dfb3',2.05);
+    line(g,stream,'#65a49d',1.72);
+    line(g,stream.map(([x,y])=>[x,y+.292+.213*Math.sin(3.14*x)]),'#d5efe0',.135);
+    // 沿实际路网落笔，桥面另绘，保留一组一组的支路。
+    for(const [colour,width] of [['#7d6047ad',2.66],['#e6c99a',2.31],['#f4e4be',1.733]]){
+      c.lanes.forEach((lane,i)=>{
+        if(i===11||i===22)return;
+        line(g,lane,colour,width*(i===8||i===7||i>=12?.768:1));
+      });
     }
-    for(let i=0;i<town.sites.length;i++){
-      const p=town.sites[i],w=p.w,d=p.d,color=district[i];
-      g.save();g.translate(p.cx,p.cy);g.rotate(Math.atan2(-p.dx,p.dy));
-      rect(g,-w+.35,-d+.52,w*2,d*2,'#354b4b4f',.39);
-      rect(g,-w,-d,w*2,d*2,'#f9efda',.33);rect(g,-w+.11,-d+.11,w*2-.22,d*2-.22,color,.28);
-      rect(g,-w+.45,-d+.48,w*2-.9,d*2-.98,'#fff1d496',.16);
-      rect(g,-w+.58,-d+.61,w*2-1.16,d-.58,'#ffeccb66');
-      for(let x=-w+.8;x<w-.5;x+=.76)line(g,[[x,-d+.5],[x,d-.5]],'#fffbed6e',.07);
-      rect(g,-1.1,d-.48,2.2,1.08,'#fff6d6',.16);
-      fill(g,[[-.51,d+.44],[0,d-.14],[.51,d+.44]],color);
+    for(const b of c.bridges){
+      const half=b.width,at=(t,w)=>b.pt(b.len*t,w).slice(0,2);
+      line(g,[at(0,0),at(1,0)],ink,2*half);
+      line(g,[at(0,0),at(1,0)],b.stone?'#ccbd9f':'#c08f5e',2*half-.49);
+      const n=b.stone?12:9;
+      for(let i=0;i<=n;i++){
+        const t=i/n;
+        line(g,[at(t,.2+half),at(t,-.2-half)],b.stone?'#9f8c7377':'#895634',.113);
+        if(i%4===0)for(const w of [-half,half])dot(g,...at(t,w),.274,'#e7c381');
+      }
+    }
+    const palette=['#b4563c','#a97046','#658979','#8e614c','#4e7780','#55747f'];
+    for(const [i,s] of blocks.entries()){
+      const {cx,cy,w,d,dx,dy}=s;
+      g.save();g.translate(cx,cy);g.transform(dy,-dx,dx,dy,0,0);
+      rect(g,-w-.115,-d+.22,2*w+.59,2*d+.41,'#47333180',.43);
+      if(s.id==='garden'){
+        mark(0,0,w+.211,d+.21,'#524434');
+        mark(0,0,w,d,palette[i]);
+        for(const r of [.51,.272,.092])oval(g,0,0,r*w,r*d,r===.51?'#bcd2ac':r===.272?'#619390':'#ffdda4');
+        for(let j=0;j<8;j++)line(g,[[0,0],[w*Math.cos(j*tau/8),d*Math.sin(j*tau/8)]],'#5143339b',.135);
+      }else{
+        rect(g,-w-.234,-d-.235,w*2+.468,d*2+.47,ink,.29);
+        rect(g,-w,-d,2*w,2*d,s.tile||palette[i]||'#a4634c',.176);
+        fill(g,[[-w,-d],[w,-d],[w*.68,0],[-w*.68,0]],'#ffd39d65');
+        fill(g,[[-w,d],[w,d],[w*.68,0],[-w*.68,0]],'#42272040');
+        for(const a of [-1,1])for(const b of [-1,1])line(g,[[a*w,b*d],[a*w*.68,0]],'#664737a1',.137);
+        line(g,[[-w*.68,0],[w*.68,0]],'#fbd499',.255);
+        if(s.id==='civic'||s.id==='pier'){
+          mark(-1,-1.66,1.96,1.96,ink);
+          mark(-1,-1.66,1.697,1.697,palette[i]);dot(g,-1,-1.66,.319,'#ffdd95');
+        }
+      }
+      // 实门方向与站点一致，便于小地图上看出从哪边入内。
+      line(g,[[0,d+1.163],[0,d-.78]],'#f9e7bb',2.118);
+      fill(g,[[-1.08,d-.52],[0,d-1.602],[1.08,d-.52]],ink);
       g.restore();
     }
-    // 码头用与实际桥面相同的轮廓，泊船与街区分开。
     for(let v=17;v<32.2;v+=.2)for(let u=34.6;u<43.1;u+=.2){
-      if(!town.onPier(u,v))continue;
-      rect(g,u-.02,v-.02,.24,.24,'#c99e6a');
+      if(c.onPier(u,v))rect(g,u-.02,v-.02,.24,.24,'#c49a66');
     }
-    fill(g,[[39.7,25.4],[39.7,19.2],[41.15,16.8],[42.6,19.2],[42.6,25.4]],'#fff7df');
-    rect(g,40,19,2.3,4.62,'#4e8188',.43);rect(g,40.4,19.45,1.5,2.1,'#a4cecf',.26);
+    fill(g,[[39.7,26.54],[39.7,19.2],[41.15,16.8],[42.6,19.2],[42.6,26.54]],'#765138');
+    rect(g,40,19,2.3,6.62,'#ebcc96',.43);rect(g,40.4,19.45,1.5,2.1,'#527477',.26);
     for(let j=0;j<10;j++)line(g,[[38.2,28+j*.22],[42.55,28+j*.22]],'#8d663f66',.047);
   }
   function creek(g,site){
@@ -250,7 +279,7 @@
       for(let j=0;j<4;j++)dot(g,28.84+j*.549,38.45,.262,j%2?'#db7153':'#fbba50');
     }
   }
-  // 在平地图上画小幅屋顶剖影。图标取实际主色，风车塔、玻璃弧顶、八角棚和折顶谷仓轮廓分开。
+  // 在平地图上画小幅屋顶剖影。图标取实际主色，风车塔、双坡暖床、八角棚和折顶谷仓轮廓分开。
   function landmark(g,id,x,y,s,big){
     g.save();g.translate(x,y);
     const k=big?Math.max(.72,Math.min(1.65,s/8.3)):.35;
@@ -279,9 +308,14 @@
       row([[p-2,-2],[p+2,3]],light,1.18);row([[p+2,-2],[p-2,3]],light,1.18);
     }
     if(id==='garden'){
-      g.beginPath();g.ellipse(0,-6,13.7,11.3,0,Math.PI,tau);g.closePath();g.fillStyle=pine;g.fill();g.lineWidth=1.36;g.strokeStyle=edge;g.stroke();
-      dot(g,0,-11,4.71,yellow);dot(g,0,-11,3.48,'#84bca4');dot(g,0,-11,1.48,light);
-      for(let i=-3;i<=3;i++)rect(g,i*4-2,-7,4,3.4,i%2?'#82b497':light,1.02);
+      face([[-14,-5],[-10,-10],[-4.5,-19],[2.8,-7],[2.8,-5]],'#e3cf9f');
+      face([[2.8,-5],[2.8,-13],[14,-5]],'#a7c9bd');
+      row([[-14,-5],[-10,-10],[-4.5,-19],[2.8,-7]],'#485a62',2.25);
+      row([[3,-6],[3,-13],[14,-5]],pine,1.93);
+      row([[3,-6],[8,-9],[8,-5]],pine,1.05);
+      row([[-4.5,-18],[-4.5,-22]],edge,1.27);dot(g,-4.5,-22,1.18,yellow);
+      dot(g,-4.5,-10.5,3.31,pine);dot(g,-4.5,-10.5,2.11,yellow);dot(g,-4.5,-10.5,1.08,light);
+      for(let i=-3;i<=3;i++)rect(g,i*3.67-1.88,-6,3.76,2.37,i%2?pine:'#cbb680',.74);
       for(const s of [-1,1]){dot(g,11*s,5,2.88,'#6f9959');dot(g,12*s,4,1.4,'#e7825d');}
     }else if(barn){
       face([[-14,-5],[-11,-13],[0,-17],[11,-13],[14,-5]],roof);
@@ -353,6 +387,7 @@
     trough:'M-2-5H2V-3L4 0V5H-4V0L-2-3Z M-3-6H3 M-4 0H4 M-2 2H2',
     pump:'M-6-1V-3L0-5H3V5H-1V-5 M-3 5H5 M4-6L6-1 M-6 1L-7 3Q-6 5-5 3Z',
     compost:'M-6-1H6L5 5H-5Z M-6 2H6 M0 4V-3 M0-4Q2-7 5-6Q4-3 0-3Q-4-3-5-6Q-2-7 0-4',
+    press:'M-4-4H3L6-6 M-5-3V4H5V-3 M-3 0H3V3H-3Z M1-3V0 M-6 6H6',
     mill:'M-6 1H6L5 4H-5Z M-5-1Q-5-3 0-3Q5-3 5-1 M2-3V-6 M-2-6H4',
     fruit:'M0-2C-9-6-5 5-2 5H2C6 5 8-6 0-2Z M0-2Q0-6 4-6Q4-3 0-3 M-3 0L-3 1'
   };
@@ -401,20 +436,20 @@
     if(!big)return;
     if(s.kind==='plot')label(g,x,y+.41,String(s.i+1),Math.round(r*1.37),'#fff8da');
     else icon(g,s.kind,x,y,r*1.91,'#fff7db');
-    if(p?.stage===3&&on&&s.kind!=='mill'){
+    if(p?.stage===3&&on&&s.kind!=='mill'&&s.kind!=='press'){
       dot(g,x+r*.769,y-r*.676,r*.376,'#fff2cb');dot(g,x+r*.769,y-r*.676,r*.278,'#ffb12c');
     }
   }
-  function scene(g,id,X,Y,s,big,mask,baked=false){
+  function scene(g,id,X,Y,s,big,mask,baked=false,quietPins=false){
     const local=D.local(id);
-    if(big&&id==='metro')for(const p of local.people()){
+    if(big&&(id==='metro'||PP.TOWNLIFE?.district(id)))for(const p of [...(id==='metro'?local.traffic():[]),...(PP.TOWNLIFE?.visible(id)||[])]){
       const x=X(p.u),y=Y(p.v);
       dot(g,x,y,4.6,'#fdf2da');dot(g,x,y,3.53,'#a96332');
     }
     if(!baked)for(const [x,y,sp]of D.trees(id))tree(g,X(x),Y(y),sp,s,id,big,x+.87*y);
     for(const [i,[x,y]]of D.lamps(id).entries()){
       const px=X(x),py=Y(y),off=!!(mask&(1<<i));
-      if(big)PP.ATLAS.medallion(g,'lamp',px,py,7.5,null,off);
+      if(big&&!quietPins)PP.ATLAS.medallion(g,'lamp',px,py,7.5,null,off,null,id==='metro'?s:0);
       else{dot(g,px,py,2.1,'#6f5a38');dot(g,px,py,1.53,off?'#9e947d':'#ffef8a');}
     }
     if(D.B[id].country){
@@ -422,7 +457,8 @@
       for(const site of PP.COUNTRY.sites(id))station(g,site,X(site.u),Y(site.v),s,big);
     }
     for(const a of D.wildPositions(id)){
-      PP.ATLAS.medallion(g,'animal',X(a.u),Y(a.v),big?11.4:5.33,big?portrait(a):null);
+      if(quietPins){dot(g,X(a.u),Y(a.v),3,'#fdf2da');dot(g,X(a.u),Y(a.v),2.21,'#236654');}
+      else PP.ATLAS.medallion(g,'animal',X(a.u),Y(a.v),big?11.4:5.33,big?portrait(a):null,false,null,big&&id==='metro'?s:0);
     }
   }
   const portraits=new Map();

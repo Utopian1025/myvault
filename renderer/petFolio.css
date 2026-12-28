@@ -1,0 +1,302 @@
+/* 伙伴手册沿用城堡的纸浆、手写体和双滚轴。装订线落在内容区之外。 */
+#ui .panel.pet-folio{
+  --ink:var(--folio-ink);--paper:var(--tale-paper);--muted:var(--folio-notes);--accent:#d6b39d;--line:#77584861;
+  --pet-height:min(calc(100dvh - 78px),var(--pp-safe,100dvh));
+  position:fixed;box-sizing:border-box;zoom:1;isolation:isolate;
+  left:50%;top:calc(50% - 19px);transform:translate(-50%,-50%);width:424px;
+  max-width:calc(100vw - 35px);max-height:var(--pet-height);
+  background:var(--folio-paper);color:var(--folio-ink);
+  box-shadow:var(--desk-shadow),inset 0 0 18px #80462212;border:1px solid #936343;border-radius:3px;
+  font:16px/1.48 var(--folio-hand);text-shadow:var(--folio-bleed);
+  animation:unseal-paper .21s ease-out;
+}
+#ui .panel.pet-folio.wide{width:min(696px,calc(100vw - 35px))}
+#ui .panel.pet-folio[data-folio=profile]{width:min(528px,calc(100vw - 35px))}
+#ui .panel.pet-folio[data-folio=coat-ed]{width:min(526px,calc(100vw - 35px))}
+#ui .pet-folio *,#ui .pet-folio *::before,#ui .pet-folio *::after{
+  min-width:0;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#875e3875 transparent;
+}
+#ui .pet-folio::before{
+  content:"";position:absolute;left:9px;top:1px;bottom:2px;width:2px;
+  background:repeating-linear-gradient(180deg,#61372075 0 2px,#fff1cfb3 2px 5px,#633d2040 5px 7px,transparent 7px 9px);
+  box-shadow:1px 0 #ffebbe5e;pointer-events:none;
+}
+#ui .pet-folio [hidden]{display:none!important}
+#ui .pet-folio .bar {
+  position:relative;flex:0 0 auto;cursor:grab;justify-content:flex-start;gap:9px;
+  font:28px/1.08 var(--folio-title);border:0;
+  color:var(--tale-night);box-shadow:none;text-shadow:var(--folio-bleed);
+  background:linear-gradient(94deg,transparent,#644a474d 17%,#644a4726 65%,transparent) center bottom/92% 1px no-repeat;
+  padding:14px 18px 8px 25px;min-height:0;
+}
+#ui .pet-folio .bar span{
+  flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+}
+#ui .pet-folio .bar::after{
+  content:"";flex:1 100;min-width:0;height:30px;order:0;pointer-events:none;
+  background:url(art/trail.svg) left min(22%,34px) center/auto 90% no-repeat;
+}
+#ui .pet-folio[data-scroll]::before{display:none}
+#ui .pet-folio .bar:active{cursor:grabbing}
+#ui .pet-folio .bar::before{
+  content:"";display:block;flex:0 0 26px;width:26px;height:26px;transform:rotate(-9deg);
+  background:url(art/pawseal.svg) center/contain no-repeat;filter:drop-shadow(0 1px .7px #1f1f34ae);
+}
+#ui .pet-folio .body{padding:14px 19px 20px 25px;overflow:auto;min-height:0;overscroll-behavior:contain}
+#ui .pet-folio :is(button,input,select){
+  box-shadow:none;border:1px solid var(--line);border-radius:3px;
+  color:var(--ink);background:#fff5d947;padding:6px 10px;
+  font:inherit;text-shadow:var(--folio-bleed);line-height:1.25;white-space:normal;overflow-wrap:anywhere;
+  max-width:100%;margin:0;
+}
+#ui .pet-folio :is(input,select){background:#ffefce69;box-shadow:inset 0 1px 2px #65331724}
+#ui .pet-folio :is(button,input,select):focus-visible,#ui .pet-folio summary:focus-visible{outline:2px solid #874424;outline-offset:1px}
+#ui .pet-folio button:hover:not([disabled]){color:var(--tale-deep);background-color:#fffaf0a8;border-color:#945455bd;box-shadow:0 1px 3px #4e27132b}
+#ui .pet-folio button:enabled:active{transform:translateY(1px);box-shadow:none}
+#ui .pet-folio button.on{color:var(--tale-deep);border-color:var(--tale-wax);background:#b1464518}
+#ui .pet-folio button.primary,#ui .pet-folio button.primary:hover{
+  font-weight:400;color:var(--tale-thread);background:var(--tale-stamp);border-color:transparent;
+  box-shadow:none;padding:7px 14px;
+}
+#ui .pet-folio button.primary:enabled:hover{filter:brightness(1.1)}
+#ui .pet-folio button:disabled{
+  color:#675d5c;background:#84737118;border-color:#6a59604f;
+  border-style:dashed;box-shadow:none;cursor:default;text-shadow:none;
+}
+#ui .pet-folio button.primary:disabled{
+  background:repeating-linear-gradient(-45deg,#725e6718 0 2px,transparent 2px 6px),#ece2ce;
+  border-style:dashed;color:#5d5357;box-shadow:none;
+}
+#ui .pet-folio button.small{font:14px/1.24 var(--folio-hand);padding:5px 9px}
+#ui .pet-folio .bar .x{
+  width:29px;height:37px;background:var(--tale-wine);border:0;box-shadow:none;color:var(--tale-thread);
+  flex:none;order:1;margin-left:auto;margin-top:-10px;clip-path:var(--tale-pin);border-radius:0;
+  font:20px/1 Georgia,serif;padding:0 0 5px;cursor:pointer;
+}
+#ui .pet-folio .bar .x:is(:hover,:focus-visible){background:var(--tale-night);color:#fff4dd;outline:2px solid #fff0d3;outline-offset:-4px}
+#ui .pet-folio .lead,#ui .pet-folio .muted,#ui .pet-folio small{color:var(--folio-notes);font-family:var(--folio-hand)}
+#ui .pet-folio small{font-size:.9em}
+#ui .pet-folio h3,#ui .pet-folio h4{font:22px/1.28 var(--folio-title);margin:0;color:#593729}
+#ui .pet-folio .row{align-items:center}
+#ui .pet-folio canvas{image-rendering:pixelated;padding:0;border:0;box-shadow:none;background:none}
+#ui .pet-folio .painting{
+  position:relative;display:grid;place-items:center;max-width:100%;aspect-ratio:1;isolation:isolate;
+}
+#ui .pet-folio .painting:before{
+  content:"";position:absolute;pointer-events:none;inset:1px;
+  background:radial-gradient(ellipse 63% 57% at 50% 54%,#fff6dfe6 30%,#ffefcf87 56%,transparent 79%),url(art/porthole.svg) center/contain no-repeat;filter:drop-shadow(0 2px 1px #4825344d);
+}
+#ui .pet-folio .painting canvas{width:100%;height:100%;z-index:1;object-fit:contain}
+/* 右页长驻。左页只画一次小像，选中的伙伴在右页跟随眼神。 */
+#ui .pet-folio .adopt{
+  display:grid;grid-template-columns:minmax(0,1.21fr) minmax(0,1fr);
+  height:clamp(245px,calc(var(--pet-height) - 99px),390px);gap:17px;
+}
+#ui .pet-folio :is(.wild-pages,.chosen){display:flex;flex-direction:column;min-height:0}
+#ui .pet-folio .wild-pages{gap:9px;padding:1px 14px 0 0;border-right:1px dashed var(--line)}
+#ui .pet-folio .finder{display:flex;gap:8px;align-items:center}
+#ui .pet-folio .finder input{flex:1;width:0}
+#ui .pet-folio .finder output{white-space:nowrap;font-size:.9em;color:#73533b;letter-spacing:1px;font-variant-numeric:tabular-nums}
+#ui .pet-folio .adopt .grid{
+  flex:1;min-height:0;align-content:start;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(73px,100%),1fr));
+  gap:4px;padding:2px 4px 4px 1px;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+}
+#ui .pet-folio .adopt .card{position:relative;padding:0 0 4px;box-shadow:none;border:1px solid transparent;background:none;align-items:center;white-space:nowrap}
+#ui .pet-folio .adopt .card canvas{width:min(74px,100%);height:auto;aspect-ratio:1}
+#ui .pet-folio .adopt .card b{font:14px/1.26 var(--folio-hand);margin-top:-3px;overflow-wrap:anywhere;white-space:normal}
+#ui .pet-folio .adopt .card:hover{background:#fff1d54a;border-color:var(--line)}
+#ui .pet-folio .adopt .card.on{background:#ae544617;border-color:var(--tale-wax);box-shadow:inset 0 0 0 2px #fff3dd80}
+#ui .pet-folio .adopt .card.on::before{content:"";position:absolute;right:5px;top:5px;width:6px;height:6px;transform:rotate(45deg);background:var(--folio-wax)}
+#ui .pet-folio .chosen{justify-content:space-between;gap:9px;overflow:auto;overscroll-behavior:contain;padding:1px 3px 2px 1px}
+#ui .pet-folio .hero{min-height:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px}
+#ui .pet-folio .hero .painting{width:135px;min-height:0;flex:0 1 auto;max-width:100%}
+#ui .pet-folio .hero .painting canvas{min-height:0;max-height:100%;object-fit:contain}
+#ui .pet-folio .hero h3{font-size:24px}
+#ui .pet-folio .adopt .desc{color:var(--folio-notes);margin:1px 0 0;font-size:15px;line-height:1.46}
+#ui .pet-folio .adopt .form{gap:8px;margin:1px 0 0}
+#ui .pet-folio .adopt label:not(.finder){display:flex;align-items:center;gap:6px;white-space:nowrap;flex:1}
+#ui .pet-folio .adopt .form .name{width:0;flex:1}
+#ui .pet-folio .adopt .form .dice{font-size:.9em;align-self:stretch;white-space:nowrap}
+#ui .pet-folio :is(.coat,.chips){display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}
+#ui .pet-folio .adopt .coat{justify-content:center}
+#ui .pet-folio button.chip{font-size:14px;padding:5px 8px;display:inline-flex;gap:6px;align-items:center}
+#ui .pet-folio .dye{width:14px;height:14px;box-shadow:0 0 0 1px #68391e63;flex:0 0 auto;border-radius:50%;background:linear-gradient(134deg,var(--light) 21%,var(--fur) 24%,var(--fur) 65%,var(--stripe) 69%)}
+#ui .pet-folio .coat-ed .top{display:grid;grid-template-columns:.72fr 1.3fr;gap:18px;align-items:center}
+#ui .pet-folio .coat-ed :is(.painting,.painting canvas){width:100%;height:auto}
+#ui .pet-folio .palette-preview{text-align:center}
+#ui .pet-folio .palette-preview .muted{display:block;font-size:14px}
+#ui .pet-folio .coat-ed h3{margin:9px 0 7px;font-size:19px}
+#ui .pet-folio .coat-ed .row{justify-content:flex-end;padding-top:10px;border-top:1px dashed var(--line)}
+#ui .pet-folio .tints{display:flex;gap:8px}
+#ui .pet-folio .tints label{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;text-align:center;gap:4px;padding:2px}
+#ui .pet-folio .tints input{width:32px;height:33px;padding:1px}
+#ui .pet-folio .style{display:flex;align-items:center;gap:6px;margin:12px 0 0;white-space:nowrap}
+#ui .pet-folio .style select{max-width:80%;flex:1}
+/* 档案页。近况、习性与相伴共用头像，刷新只改文字和水位。 */
+#ui .pet-folio .profile{display:flex;flex-direction:column;gap:10px}
+#ui .pet-folio .profile .top{display:grid;grid-template-columns:116px 1fr;gap:12px;align-items:center;position:relative}
+#ui .pet-folio .profile .relation{position:absolute;top:4px;right:0;font-size:.9em;color:var(--folio-wax)}
+#ui .pet-folio .profile .nm{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:inherit;padding-right:84px}
+#ui .pet-folio .profile .nm b{font:23px/1.26 var(--folio-title);overflow-wrap:anywhere}
+#ui .pet-folio .profile .nm button{font-size:13px;padding:3px 6px;white-space:nowrap}
+#ui .pet-folio .profile .nm input{flex:1;width:0}
+#ui .pet-folio .profile .info{display:flex;gap:3px;flex-direction:column}
+#ui .pet-folio .profile .lineage{font-size:15px;color:var(--folio-notes)}
+#ui .pet-folio .profile .tag{border:0;margin:0 6px 0 0;padding:1px 4px;font-size:.858em;color:var(--tale-night);background:var(--tale-wash)}
+#ui .pet-folio .profile .hearts{color:#954132;font-family:Georgia,'Segoe UI Symbol',serif;letter-spacing:2px}
+#ui .pet-folio .profile .tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);justify-content:flex-start;margin:0}
+#ui .pet-folio .profile .tabs button{border:0;background:transparent;color:var(--folio-notes);padding:6px 10px;box-shadow:none;border-radius:0}
+#ui .pet-folio .profile .tabs button.on{
+  background:url(art/penroll.svg) center bottom/85% 6px no-repeat;color:var(--folio-wax);
+}
+#ui .pet-folio .profile .tabs button:focus-visible{border-radius:40% 31% 42% 33%/51% 43% 57% 42%;outline-color:var(--tale-deep)}
+#ui .pet-folio .profile .pet-page{max-height:clamp(106px,calc(var(--pet-height) - 259px),223px);overflow:auto;padding:0 3px 3px 0}
+#ui .pet-folio .profile .mood{margin:0 0 8px;color:var(--folio-notes)}
+#ui .pet-folio .needs{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;margin:5px 0 12px}
+#ui .pet-folio .need{font-size:15px;justify-content:space-between}
+#ui .pet-folio .need span{width:4.1em;white-space:nowrap}
+#ui .pet-folio .need small{width:1.88em;text-align:right;font-variant-numeric:tabular-nums}
+#ui .pet-folio .need i{height:5px;border:0;border-radius:2px 4px 1px 3px;background:#66546822;box-shadow:inset 1px 1px .8px #38243726}
+#ui .pet-folio .need em{
+  background:#596482;border-radius:2px 3px 1px 3px;
+  clip-path:polygon(0 12%,12% 5%,42% 14%,94% 4%,100% 16%,96% 47%,99% 69%,94% 96%,56% 88%,23% 100%,5% 93%,1% 74%)
+}
+#ui .pet-folio .need em.low{background:var(--tale-wax)}
+#ui .pet-folio .profile .milestone{padding-bottom:8px;border-bottom:1px dashed var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px}
+#ui .pet-folio .profile .milestone small{display:block}
+#ui .pet-folio .profile .milestone button{white-space:nowrap}
+#ui .pet-folio .profile .pet-page.more{display:block;margin:0;font:inherit;color:var(--ink)}
+#ui .pet-folio .profile dl{display:grid;grid-template-columns:4em 1fr;gap:6px;margin:3px 0 8px}
+#ui .pet-folio .profile dt{color:#843f2d}
+#ui .pet-folio .profile dd{margin:0;overflow-wrap:anywhere}
+#ui .pet-folio .profile details{margin:7px 0 0}
+#ui .pet-folio .profile summary{color:#823e27;cursor:pointer}
+#ui .pet-folio .profile .diary{margin-bottom:9px}
+#ui .pet-folio .profile .part{justify-content:flex-end}
+#ui .pet-folio .profile .part p{flex:1 1 auto}
+/* 笺记、赠物、习性索引及认养。 */
+#ui .pet-folio .diary .nav{position:sticky;top:-14px;padding:7px 5px;margin:0 0 9px;background:var(--folio-paper);border-bottom:1px solid var(--line);z-index:2}
+#ui .pet-folio .diary .nav .small{font-size:20px;line-height:1;width:35px}
+#ui .pet-folio .diary .pages{gap:10px}
+#ui .pet-folio .diary .page{border:0;color:var(--ink);background:repeating-linear-gradient(transparent 0 25px,#89553333 25px 26px) #fffbdb3b;padding:0 11px 0 16px;border-left:2px solid #a3583c68}
+#ui .pet-folio .diary .page h4{margin:0;line-height:26px;font-size:19px}
+#ui .pet-folio .diary .page p{font:15.5px/26px var(--folio-hand);margin:0;overflow-wrap:anywhere}
+#ui .pet-folio .collection .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(122px,100%),1fr));gap:10px}
+#ui .pet-folio .collection .slot{background:#fff1d137;border:1px solid #9a72484f;border-radius:3px;box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 6px}
+#ui .pet-folio .collection .slot.empty{color:var(--folio-notes);opacity:.84;border-style:dashed}
+#ui .pet-folio .collection .slot.empty canvas{background:radial-gradient(circle at center,#97704e1b 40%,transparent 46%)}
+#ui .pet-folio .collection .slot span,#ui .pet-folio .eggs .egg span{color:var(--folio-notes);font-family:var(--folio-hand);font-size:.9em}
+#ui .pet-folio .eggs .egg{background:transparent;border:0;border-bottom:1px dashed var(--line);font:inherit;align-items:baseline;display:grid;grid-template-columns:minmax(57px,.9fr) 2.1fr}
+#ui .pet-folio .eggs .egg.on{color:var(--folio-wax);background:#ffefb041}
+#ui .pet-folio .census{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(262px,100%),1fr));gap:2px 14px}
+#ui .pet-folio .census .lead{grid-column:1/-1}
+#ui .pet-folio .census .sc{font:inherit;display:grid;grid-template-columns:7em 1fr;padding:7px 0;align-items:center;gap:11px;border-bottom:1px dashed var(--line)}
+#ui .pet-folio .census .sc span{font-size:.91em;line-height:1.4;overflow-wrap:anywhere}
+#ui .pet-folio .adopt-wild .top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+#ui .pet-folio .adopt-wild .top canvas{width:96px;max-width:30%;height:auto;border:0;background:#ecd4ac47}
+#ui .pet-folio .adopt-wild .top>div{flex:1}
+#ui .pet-folio .adopt-wild p{margin:0 0 9px}
+#ui .pet-folio .adopt-wild .row{gap:6px}
+#ui .pet-folio .pet-memo .row{justify-content:flex-end}
+#ui .pet-folio .adopt-wild .nm,#ui .pet-folio .pet-memo .t{width:0;flex:1}
+#ui .pet-folio .pet-memo label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#ui .pet-folio .adopt-wild .row:last-child{justify-content:flex-end}
+@media(max-width:625px),(max-height:515px){
+  #ui .panel.pet-folio{font-size:14px;max-width:calc(100vw - 28px);--pet-height:calc(100dvh - 65px);top:calc(50% - 17px)}
+  #ui .pet-folio .bar{padding:9px 12px 5px 17px;font-size:20px;gap:6px}
+  #ui .pet-folio .bar::after{height:22px;background-position:6px center}
+  #ui .pet-folio .bar::before{flex-basis:22px;height:22px}
+  #ui .pet-folio .bar .x{width:23px;height:30px;margin-top:-6px}
+  #ui .pet-folio .body{padding:8px 10px 11px 17px}
+  #ui .pet-folio :is(button,input,select){padding:5px 7px}
+  #ui .pet-folio button.small{padding:4px 6px}
+  #ui .pet-folio::before{left:6px}
+  #ui .pet-folio .adopt{height:max(154px,min(337px,calc(var(--pet-height) - 62px)));gap:9px;grid-template-columns:minmax(90px,.84fr) minmax(153px,1fr)}
+  #ui .pet-folio .wild-pages{gap:5px;padding-right:7px}
+  #ui .pet-folio .finder input{padding:4px;font-size:13px}
+  #ui .pet-folio .finder output{display:none}
+  #ui .pet-folio .adopt .grid{grid-template-columns:repeat(auto-fill,minmax(min(41px,100%),1fr));gap:2px;scrollbar-gutter:auto}
+  #ui .pet-folio .adopt .card{padding:0 0 2px}
+  #ui .pet-folio .adopt .card b{font-size:12px;line-height:1.2}
+  #ui .pet-folio .adopt .card canvas{width:min(52px,100%)}
+  #ui .pet-folio .adopt .desc{font-size:13px}
+  #ui .pet-folio .hero{gap:5px;flex-direction:row;min-height:max-content;text-align:left}
+  #ui .pet-folio .hero .painting{width:67px;flex:0 0 67px}
+  #ui .pet-folio .hero h3{font-size:18px}
+  #ui .pet-folio .chosen{gap:6px}
+  #ui .pet-folio .adopt .coat{justify-content:flex-start}
+  #ui .pet-folio :is(.coat,.chips){gap:3px}
+  #ui .pet-folio button.chip{font-size:13px;padding:4px 5px;gap:4px}
+  #ui .pet-folio .dye{width:11px;height:11px}
+  #ui .pet-folio .adopt .form{gap:4px}
+  #ui .pet-folio .adopt .form .dice{padding:3px 4px}
+  #ui .pet-folio .coat-ed .top{gap:10px;grid-template-columns:.58fr 1.38fr}
+  #ui .pet-folio .coat-ed h3{font-size:16px;margin:4px 0}
+  #ui .pet-folio .tints{gap:2px}
+  #ui .pet-folio .coat-ed .tints label{font-size:13px;gap:1px;flex-direction:column}
+  #ui .pet-folio .style{margin:5px 0 0;font-size:13px}
+  #ui .pet-folio .coat-ed .row{margin-top:3px}
+  #ui .pet-folio .tints input{height:25px;width:23px}
+  #ui .pet-folio .coat-ed .row{margin-top:6px;padding-top:7px}
+  #ui .pet-folio .profile{gap:4px}
+  #ui .pet-folio .profile .top{grid-template-columns:69px 1fr;gap:6px 10px}
+  #ui .pet-folio .profile .relation{position:static;grid-column:1;grid-row:2;text-align:center;font-size:12px;margin-top:-5px}
+  #ui .pet-folio .profile .info{grid-column:2;grid-row:1/3;gap:1px}
+  #ui .pet-folio .profile .nm{padding:0}
+  #ui .pet-folio .profile .nm b{font-size:18px}
+  #ui .pet-folio .profile .lineage{font-size:14px}
+  #ui .pet-folio .profile .tag{margin-right:3px;padding:0 3px}
+  #ui .pet-folio .profile .tabs{gap:5px}
+  #ui .pet-folio .profile .tabs button{padding:4px 12px}
+  #ui .pet-folio .profile .pet-page{max-height:unset;padding-right:1px;overflow:visible}
+  #ui .pet-folio .profile .mood{margin:0;line-height:1.25}
+  #ui .pet-folio .needs{gap:1px 9px;margin:4px 0 1px}
+  #ui .pet-folio .need{font-size:13px;line-height:1.16;gap:4px}
+  #ui .pet-folio .need span{width:4.1em}
+  #ui .pet-folio .diary .nav{top:-8px;padding:4px}
+}
+@media(max-width:440px){
+  #ui .pet-folio .adopt .desc{display:none}
+  #ui .pet-folio .adopt .go{padding:5px 1px;min-height:28px}
+  #ui .pet-folio .adopt .chosen{gap:4px;padding:0 1px 1px}
+  #ui .pet-folio .adopt .card.on::before{top:3px;right:3px;width:4px;height:4px}
+  #ui .pet-folio .adopt .card canvas{max-width:100%;aspect-ratio:1}
+  #ui .pet-folio .adopt .card{padding-bottom:1px}
+  #ui .pet-folio .adopt-wild .top canvas{max-width:24%}
+  #ui .pet-folio .adopt-wild .top>div p{margin:0 0 3px}
+  #ui .pet-folio .adopt-wild .homes{gap:4px}
+  #ui .pet-folio .adopt-wild .row{margin-top:6px}
+  #ui .pet-folio .coat-ed .top{grid-template-columns:minmax(64px,.465fr) 1.44fr}
+  #ui .pet-folio .coat-ed .right{gap:0;display:block}
+  #ui .pet-folio .coat-ed .top h3{font-family:var(--folio-hand);font-size:14px;margin:0 0 4px}
+  #ui .pet-folio .coat-ed .top h3:not(:first-child){margin-top:7px}
+  #ui .pet-folio .coat-ed .row{margin-top:4px;padding-top:5px}
+  #ui .pet-folio .coat-ed .tints label{flex-direction:row;flex-wrap:nowrap;gap:3px;padding:0 2px}
+  #ui .pet-folio .coat-ed .tints input{height:25px}
+  #ui .pet-folio .adopt .coat{gap:3px}
+  #ui .pet-folio .adopt button.chip{padding:3px 4px;font-size:12.5px}
+  #ui .pet-folio .hero .painting{width:59px;flex-basis:59px}
+  #ui .pet-folio .hero h3{overflow-wrap:anywhere;font-size:17px}
+}
+@media(prefers-reduced-motion:reduce){
+  #ui .pet-folio,#ui .pet-folio+.scrollwork{animation:none!important}
+}
+
+/* 搜索没有结果时，原有名字暂存在表单。压小图章，让「查看全部」留在首屏。 */
+#ui .pet-folio .adopt[data-empty] .chosen{justify-content:safe center;align-items:stretch}
+#ui .pet-folio .pick-empty{display:grid;place-items:center;gap:8px;text-align:center;padding:6px}
+#ui .pet-folio .pick-empty::before{
+  content:"";display:block;width:min(79%,145px);height:48px;
+  background:url(art/reed.svg) center/contain no-repeat;
+}
+#ui .pet-folio .pick-empty h3{font-size:21px;font-weight:400;color:var(--tale-night)}
+#ui .pet-folio .pick-empty p{margin:0;max-width:14em;color:var(--tale-note);font:15px/1.43 var(--folio-hand)}
+#ui .pet-folio .pick-empty button.clear-search{margin-top:4px;background:var(--tale-twill);color:var(--tale-thread)}
+#ui .pet-folio .pick-empty button.clear-search:hover{background:var(--tale-wax)}
+#ui .pet-folio .pick-empty button.clear-search:focus-visible{outline:2px solid var(--tale-thread);outline-offset:-4px}
+@media(max-width:551px),(max-height:441px){
+  #ui .pet-folio .pick-empty{gap:4px;padding:3px}
+  #ui .pet-folio .pick-empty::before{height:24px}
+  #ui .pet-folio .pick-empty h3{font-size:17px}
+  #ui .pet-folio .pick-empty p{font-size:13px;line-height:1.39}
+}

@@ -5,23 +5,34 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com">
   <title>Desktopia 桌面乌托邦</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="folio.css">
   <link rel="stylesheet" href="routes.css">
   <link rel="stylesheet" href="coffee.css">
   <link rel="stylesheet" href="metro.css">
   <link rel="stylesheet" href="harbor.css">
+  <link rel="stylesheet" href="village.css">
   <link rel="stylesheet" href="angling.css">
   <link rel="stylesheet" href="expedition.css">
   <link rel="stylesheet" href="journal.css">
   <link rel="stylesheet" href="souvenir.css">
   <link rel="stylesheet" href="interior.css">
   <link rel="stylesheet" href="roam.css">
-  <link rel="stylesheet" href="archive.css">
+  <link rel="stylesheet" href="uiCraft.css">
+  <link rel="stylesheet" href="scrollwork.css">
+  <link rel="stylesheet" href="petFolio.css">
+  <link rel="stylesheet" href="settingsFolio.css">
+  <link rel="stylesheet" href="tale.css">
+  <link rel="stylesheet" href="journey.css">
+  <link rel="stylesheet" href="guide.css">
+  <link rel="stylesheet" href="companionHud.css">
+<link rel="stylesheet" href="worldWindow.css">
 </head>
 <body>
   <canvas id="stage"></canvas>
   <div id="ui"></div>
   <div class="taskbar"></div>
   <script src="js/core.js"></script>
+  <script src="art/vellum.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/data.js"></script>
     <script src="js/beasts.js"></script>
@@ -30,6 +41,7 @@
   <script src="js/world.js"></script>
   <script src="js/pet.js"></script>
   <script src="js/actions.js"></script>
+  <script src="js/keycap.js"></script>
   <script src="js/features.js"></script>
   <script src="js/door.js"></script>
   <script src="js/cities.js"></script>
@@ -51,17 +63,28 @@
   <script src="js/ambient.js"></script>
   <script src="js/events.js"></script>
   <script src="js/econ.js"></script>
+  <script src="js/basinSurvey.js"></script>
+  <script src="js/fisheries.js"></script>
   <script src="js/fishdex.js"></script>
+  <script src="js/riverLife.js"></script>
   <script src="js/angling.js"></script>
   <script src="js/craft.js"></script>
+  <script src="js/watershed.js"></script>
+  <script src="js/dewKeeper.js"></script>
+  <script src="js/depthEco.js"></script>
+  <script src="js/biome.js"></script>
+  <script src="js/waterLight.js"></script>
   <script src="js/ecology.js"></script>
   <script src="js/civ.js"></script>
   <script src="js/quest.js"></script>
   <script src="js/life.js"></script>
+  <script src="js/herbarium.js"></script>
   <script src="js/coffee.js"></script>
   <script src="js/coffeeSound.js"></script>
   <script src="js/country.js"></script>
+  <script src="js/vellora.js"></script>
   <script src="js/metroGoods.js"></script>
+  <script src="js/portEconomy.js"></script>
   <script src="js/metro.js"></script>
   <script src="js/metroArt.js"></script>
   <script src="js/metroUI.js"></script>
@@ -69,12 +92,20 @@
   <script src="js/harbor.js"></script>
   <script src="js/expeditionArt.js"></script>
   <script src="js/expeditionUI.js"></script>
+  <script src="js/airways.js"></script>
+  <script src="js/tideway.js"></script>
+  <script src="js/coastStone.js"></script>
+  <script src="js/skylands.js"></script>
+  <script src="js/tidewater.js"></script>
   <script src="js/horizons.js"></script>
   <script src="js/contact3d.js"></script>
+  <script src="js/groundStep.js"></script>
   <script src="js/groundTracks.js"></script>
   <script src="js/doorway.js"></script>
   <script src="js/dioramaShader.js"></script>
   <script src="js/isle3d.js"></script>
+  <script src="js/limewash.js"></script>
+  <script src="js/isleRoots.js"></script>
   <script src="js/weather3d.js"></script>
   <script src="js/atelier.js"></script>
   <script src="art/meshes/faunaAuricles.js"></script>
@@ -85,14 +116,57 @@
   <script src="art/meshes/metroCrates.js"></script>
   <script src="art/meshes/metroLettering.js"></script>
   <script src="art/meshes/castleSouvenirs.js"></script>
-  <script src="art/meshes/cityTreasures.js"></script>
+  <script src="art/meshes/castleThermoscope.js"></script>
   <script src="art/meshes/trailLights.js"></script>
   <script src="js/coffee3d.js"></script>
   <script src="js/furn.js"></script>
   <script src="js/isle_models.js"></script>
   <script src="js/fort_city.js"></script>
+  <script src="js/botany.js"></script>
+  <script src="js/depthLand.js"></script>
+  <script src="js/depthLeaves.js"></script>
+  <script src="js/depthLight.js"></script>
+  <script src="js/depthRelief.js"></script>
+  <script src="js/depthWildlife.js"></script>
+  <script src="js/depthCraft.js"></script>
+  <script src="js/depthAir.js"></script>
+  <script src="js/depthUpland.js"></script>
+  <script src="js/depthBoughs.js"></script>
+  <script src="js/depthMeadow.js"></script>
+  <script src="js/depthCanopy.js"></script>
+  <script src="js/depthWind.js"></script>
+  <script src="js/depthGrotto.js"></script>
+  <script src="js/depthFen.js"></script>
+  <script src="js/depthHearth.js"></script>
+  <script src="js/depthVortex.js"></script>
+  <script src="js/depthLinks.js"></script>
+  <script src="js/depthMap.js"></script>
+  <script src="js/depthCache.js"></script>
+  <script src="js/depthWalk.js"></script>
+  <script src="js/ravine.js"></script>
+  <script src="js/ravineSill.js"></script>
+  <script src="js/ravineGrove.js"></script>
+  <script src="js/highFrame.js"></script>
+  <script src="js/dewHouse.js"></script>
+  <script src="js/dewKeeperArt.js"></script>
+  <script src="js/pierPump.js"></script>
   <script src="js/fort.js"></script>
+  <script src="js/deskLeaf.js"></script>
+  <script src="js/easel.js"></script>
+  <script src="js/hearth.js"></script>
+  <script src="js/cookery.js"></script>
+  <script src="js/cookery3d.js"></script>
+  <script src="js/thermoscope.js"></script>
+  <script src="js/tableware3d.js"></script>
+  <script src="js/hearthHands3d.js"></script>
   <script src="js/hands3d.js"></script>
+  <script src="js/actorEquipment.js"></script>
+  <script src="art/travelOutfit.js"></script>
+  <script src="js/folkFaces.js"></script>
+  <script src="js/folkRig.js"></script>
+  <script src="js/folkTailor.js"></script>
+  <script src="js/depthHands.js"></script>
+  <script src="js/protagonist.js"></script>
   <script src="js/coffeeHands3d.js"></script>
   <script src="js/aqua3d.js"></script>
   <script src="js/pets3d.js"></script>
@@ -101,10 +175,22 @@
   <script src="js/country3d.js"></script>
   <script src="js/cottages.js"></script>
   <script src="js/wildlands3d.js"></script>
+  <script src="js/headwaters.js"></script>
+  <script src="js/benthos.js"></script>
+  <script src="js/metroTerrain.js"></script>
+  <script src="js/coveHouses.js"></script>
+  <script src="js/tideGardens.js"></script>
+  <script src="js/craftyards.js"></script>
+  <script src="js/coveRooms.js"></script>
   <script src="js/metro3d.js"></script>
   <script src="js/harbor3d.js"></script>
   <script src="js/brook3d.js"></script>
+  <script src="js/fieldwork.js"></script>
+  <script src="js/fieldwork3d.js"></script>
+  <script src="js/gateCrown3d.js"></script>
   <script src="js/dest3d.js"></script>
+  <script src="js/townLife.js"></script>
+  <script src="js/villageBook.js"></script>
   <script src="js/gateBuilder.js"></script>
   <script src="js/cartography.js"></script>
   <script src="js/fieldAtlas.js"></script>
@@ -119,21 +205,39 @@
   <script src="js/interior.js"></script>
   <script src="js/roamSettings.js"></script>
   <script src="js/renderPace.js"></script>
-  <script src="art/cityChannels.js"></script>
-  <script src="js/channelNav.js"></script>
   <script src="js/bankGuide.js"></script>
-  <script src="js/channelHUD.js"></script>
-  <script src="js/archiveArt.js"></script>
-  <script src="js/archive.js"></script>
-  <script src="js/exhibit.js"></script>
+  <script src="js/springGuide.js"></script>
+  <script src="js/companionHud.js"></script>
+  <script src="js/worldWindow.js"></script>
+  <script src="js/crystal.js"></script>
+  <script src="js/sailing.js"></script>
+  <script src="js/skiff3d.js"></script>
+  <script src="js/mooring.js"></script>
+  <script src="js/tideStop.js"></script>
+  <script src="js/tideBridge.js"></script>
+  <script src="js/tideMarks.js"></script>
+  <script src="js/tideRails.js"></script>
+  <script src="js/tideCar.js"></script>
+  <script src="js/tideModels.js"></script>
+  <script src="js/tideGulls.js"></script>
+  <script src="js/tideTrack.js"></script>
+  <script src="js/tideRide.js"></script>
+  <script src="js/tideView.js"></script>
+  <script src="js/tideTicket.js"></script>
+  <script src="js/tideTrip.js"></script>
+  <script src="js/airChart.js"></script>
+  <script src="js/aeronaut.js"></script>
   <script src="js/island.js"></script>
   <script src="js/worldTime.js"></script>
   <script src="js/save.js"></script>
   <script src="js/interact.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/settingsFolio.js"></script>
   <script src="js/menu.js"></script>
   <script src="art/meshes/terrestrial.js"></script>
   <script src="js/globe.js"></script>
+  <script src="js/scrollwork.js"></script>
+  <script src="js/petFolio.js"></script>
   <script src="js/modes.js"></script>
   <script src="js/update.js"></script>
   <script src="js/souvenir.js"></script>
@@ -142,7 +246,9 @@
   <script src="js/journalArt.js"></script>
   <script src="js/journalUI.js"></script>
   <script src="js/firstWalk.js"></script>
+  <script src="js/journey.js"></script>
   <script src="js/onboard.js"></script>
+  <script src="js/guide.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

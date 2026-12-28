@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 43">
+ <!-- 两道剪口穿回背面，纸下露一层透光的纱。 -->
+ <path d="M4 26 26 4 41 4Q20 20 5 40L4 26" fill="#423438" opacity=".38"/>
+ <path d="M2 24 24 2l12 2Q23 13 4 36Z" fill="#9e7760" stroke="#664737" stroke-width="1.1"/>
+ <path d="M28 4 4 28l1 6Q15 20 36 4Z" fill="#795749"/>
+ <path d="M3 26 25 4m0 5 6-5M4 30l15-15m4-5 2-2" stroke="#e7c8a1" fill="none" opacity=".87"/>
+ <path d="M2 22q2 5 1 16M24 2l14 1" stroke="#543840" fill="none" stroke-width="1.6"/>
+ <g fill="#ffe6af" stroke="#674440" stroke-width=".5"><path d="m14 15 6-1 4-5-2 6 1 5-4-2-4 2 1-4z"/><circle cx="21.5" cy="10" r="1.2"/></g>
+</svg>

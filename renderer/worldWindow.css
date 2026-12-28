@@ -1,0 +1,92 @@
+/* 窗口的拖柄、相机转盘和边缘各管一件事。背景、阴影和可点击边界都收在视窗内。 */
+#ui .world-frame{
+  position:fixed;z-index:9;box-sizing:border-box;pointer-events:none;
+  --rim:#ead7ad;--ink:#49372f;--pw-button:36px;--pw-inset:12px;
+}
+#ui .world-frame[data-view=world]{
+  box-shadow:inset 0 0 0 1px #362e27cf,inset 0 0 0 2px #ffe4b675;
+}
+#ui .world-frame[data-view=world]::before{
+  content:"";position:absolute;right:2px;bottom:2px;width:13px;height:13px;
+  background:repeating-linear-gradient(-45deg,#fff4d9ca 1px 2px,#2c293580 2px 3px,transparent 3px 5px);
+  clip-path:polygon(0 100%,100% 100%,100% 0);
+}
+#ui .world-frame .pw-actions{
+  position:absolute;bottom:50%;right:var(--pw-inset);transform:translateY(50%);
+  display:flex;gap:5px;align-items:center;pointer-events:none;
+}
+#ui .world-frame [data-pw]{
+  display:grid;place-items:center;box-sizing:border-box;width:var(--pw-button);height:var(--pw-button);
+  padding:0;border-radius:50%;border:1px solid #fff0d5cb;color:#fff0cf;
+  background:radial-gradient(ellipse at 60% 0%,#5a5554fa,#352d30eb 86%);
+  box-shadow:0 1px 3px #20182764,inset 0 0 0 1.5px #423432ba,inset 0 0 0 2.5px #ebc3944a;
+  pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;opacity:.9;
+  transition:opacity .17s,color .17s,background-color .19s;outline-offset:2px;
+}
+#ui .world-frame [data-pw] svg{pointer-events:none;display:block;max-width:74%;max-height:80%;color:inherit}
+#ui .world-frame [data-pw=orbit]{cursor:grab}
+#ui .world-frame [data-pw=move]{
+  position:absolute;top:0;left:50%;width:clamp(43px,13%,95px);height:18px;
+  border-radius:0 0 18px 18px;border-top:0;cursor:move;
+  translate:-50% 0;opacity:.52;
+}
+#ui .world-frame [data-pw=move] svg{display:none}
+#ui .world-frame [data-pw=move]::before{
+  content:"";width:48%;height:2px;border-block:1px solid currentColor;border-radius:3px;
+}
+#ui .world-frame[data-view=planet] .pw-actions{
+  right:auto;bottom:9%;left:50%;translate:-50% 0;transform:none;
+  gap:clamp(3px,1.9%,7px);width:max-content;
+}
+#ui .world-frame[data-view=planet] [data-pw]{
+  opacity:0;pointer-events:none;
+  background:radial-gradient(ellipse at 60% -25%,#8f8176,#3f404ceb 67%);
+}
+#ui .world-frame[data-view=planet] [data-pw=move]{
+  top:4.5%;border-radius:17px;width:26%;height:21px;border:1px solid #fff0dbb8;
+}
+#ui .world-frame[data-view=planet] [data-pw=orbit]{transform:translateY(14%)}
+#ui .world-frame[data-view=planet]:is(.intro,.awake,.pull,:has(:focus-visible)) [data-pw]{opacity:.95;pointer-events:auto}
+#ui .world-frame[data-view=planet].turning [data-pw]:not([data-pw=orbit]){opacity:.12;pointer-events:none}
+#ui .world-frame[data-view=planet].turning [data-pw=orbit]{opacity:.48}
+#ui .world-frame[data-view=world].compact [data-pw=move]{height:13px}
+#ui .world-frame [data-pw]:is(:hover,:active,:focus-visible){
+  color:#3d3032;opacity:1;background:#f3dcb2;
+  box-shadow:0 1px 3px #2b1b2675,inset 0 0 0 2px #8a5e43aa;
+}
+#ui .world-frame [data-pw]:focus-visible{outline:2px solid #fff9db}
+#ui .world-frame [data-pw=orbit]:active{cursor:grabbing}
+body.crystal-view #ui :is(.journey-tools,.fphot,.petbar,.cutbar,.rtags,.walk-card,.walk-pin,.furnbar){display:none!important}
+body.reading-map #ui .world-frame,body:has(.fpmenu) #ui .world-frame [data-pw=orbit],
+body:has(.panel:not([hidden]),.journal-book,.routebook,.village-menu,.orb-pop:not([hidden]),.actor-book) #ui .world-frame{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#ui .world-frame [data-pw]{transition:none}}
+@media (hover:none){#ui .world-frame[data-view=planet] [data-pw]{opacity:.91;pointer-events:auto}}
+
+/* 先在桌面出现的节气短句也要随球移动。提醒、系统消息和纸面并排时仍由通知队列管理。 */
+body:is(.crystal-view,.world-changing) #ui > .toast[data-layer]:not([data-notice],.remind,.system){
+  left:var(--pw-hint-x,var(--roam-notice-x,50%));
+  bottom:var(--pw-hint-bottom,var(--roam-notice-bottom,60px));
+  max-width:min(var(--pw-hint-width,80vw),520px);
+  padding-inline:clamp(6px,calc(var(--pw-hint-width,240px)*.14 - 11px),17px);
+  padding-block:clamp(3px,calc(var(--pw-hint-width,240px)*.06 - 5px),8px);
+  font-size:clamp(13px,calc(var(--pw-hint-width,240px)*.098),15px);
+  line-height:clamp(1.28em,calc(var(--pw-hint-width,240px)*.068 + 8px),1.5em);
+}
+body.fpon #ui > .toast[data-layer="2d"]:not([data-notice],.remind,.system) svg{display:none}
+/* 实操卡占了视窗底边，普通回执沿用散步引导在窗内预留的高度。 */
+body.fpon:not(.world-changing,.crystal-view) #ui:has(>.dg-in-world:not([hidden])) > .toast[data-layer]:not([data-notice],.remind,.system){
+  bottom:max(var(--roam-notice-bottom,60px),calc(var(--walk-above,89px) - 12px));
+}
+/* 画幅在变形时，跟随视窗的控件一起松开。提醒、真正的设置弹窗仍可点击。 */
+body.world-changing #ui .world-frame{
+  border-radius:var(--pw-radius,0px);
+  clip-path:inset(var(--pw-crop,0px) round var(--pw-radius,0px));
+}
+body.world-changing #ui :is(.world-frame,.journey-tools,.fphot,.petbar,.walk-card,.walk-pin){
+  opacity:var(--travel-controls,1)!important;
+  transition:none!important;
+}
+body.world-changing #ui :is(.world-frame,.journey-tools,.fphot,.petbar,.walk-card,.walk-pin),
+body.world-changing #ui :is(.world-frame,.journey-tools,.fphot,.petbar,.walk-card,.walk-pin) *{
+  pointer-events:none!important;
+}

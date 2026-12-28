@@ -12,7 +12,7 @@ if (qaMode) {
   require('fs').mkdirSync(qaDir, {recursive:true});
   app.setPath('appData', qaDir);
 }
-// 全局键盘/滚轮监听（可选的原生模块；装不上也不影响其他功能）。只知道“按了键”，不记录按的是什么。
+// 默认只传陪打节拍。外部键帽只能从本机托盘手动开启，锁屏、挂起或隐藏即复位。
 let uIOhook = null;
 try { ({ uIOhook } = require('uiohook-napi')); } catch (e) { console.warn('uiohook-napi 不可用，打字检测改用系统空闲时间推测'); }
 const updater = require('./updater');
@@ -49,11 +49,30 @@ if (process.platform === 'win32') app.setAppUserModelId('com.pixelnest.desktop')
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let win = null, tray = null, hidden = qaMode;
-let area = null;
+let area = null, lastPointer = null;
+// 展开世界和水晶球都在透明桌面中绘制。显示器插拔期间，系统偶尔会暂时给出空的工作区。
+function desktopRect(display, taskbar) {
+  const work = display.workArea;
+  const r = !taskbar && work && work.width > 0 && work.height > 0 ? work : display.bounds;
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+}
+// 原生边界和全局鼠标都是系统逻辑坐标。保留屏外位置，只在换到页面坐标时扣去窗口原点和页面缩放。
+function refreshSurface() {
+  if (!win || win.isDestroyed()) return;
+  area = win.getContentBounds();
+  lastPointer = null;
+}
+function updatePointer() {
+  if (!win || hidden || !area || win.isDestroyed() || win.webContents.isDestroyed()) return;
+  const p = screen.getCursorScreenPoint(), zoom = win.webContents.getZoomFactor() || 1;
+  if (lastPointer && lastPointer.x === p.x && lastPointer.y === p.y && lastPointer.zoom === zoom) return;
+  lastPointer = { x: p.x, y: p.y, zoom };
+  send('cursor', { x: (p.x - area.x) / zoom, y: (p.y - area.y) / zoom });
+}
 const savePath = () => path.join(app.getPath('userData'), 'save.json');
 
 function createWindow() {
-  area = screen.getPrimaryDisplay().workArea;
+  area = desktopRect(screen.getPrimaryDisplay(), false);
   win = new BrowserWindow({
     x: area.x, y: area.y, width: area.width, height: area.height,
     transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false,
@@ -66,15 +85,25 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
-  win.setIgnoreMouseEvents(true, { forward: true });
-  win.webContents.on('did-finish-load', () => send('window-hidden', !!hidden));
+  // 重载前上一帧可能正在拖动。原页面退出后，空白的全屏透明层应立即交还鼠标。
+  const releasePointer = () => {
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true });
+  };
+  releasePointer();
+  win.webContents.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) releasePointer();
+  });
+  win.on('move', refreshSurface);
+  win.on('resize', refreshSurface);
+  win.webContents.on('zoom-changed', refreshSurface);
+  win.webContents.on('did-finish-load', () => { refreshSurface(); send('window-hidden', !!hidden); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!hidden) win.showInactive(); });
   // 有的显卡驱动下透明窗口等不到 ready-to-show：4 秒后不管怎样都显示出来
   setTimeout(() => { if (win && !win.isDestroyed() && !hidden && !win.isVisible()) { plog('[win] ready-to-show 没来，强制显示'); win.showInactive(); } }, 4000);
   win.on('closed', () => (win = null));
   // 页面崩了 / 卡死了：记下来，自动重新载入（存档每 20 秒写一次，最多丢几秒）
-  win.webContents.on('render-process-gone', (_e, d) => { plog('[win] 页面进程退出', d && d.reason); setTimeout(() => reviveWin('render-gone'), 800); });
+  win.webContents.on('render-process-gone', (_e, d) => { releasePointer(); plog('[win] 页面进程退出', d && d.reason); setTimeout(() => reviveWin('render-gone'), 800); });
   win.webContents.on('unresponsive', () => { plog('[win] 页面没响应'); setTimeout(() => { if (win && !win.isDestroyed() && Date.now() - lastBeat > 8000) reviveWin('unresponsive'); }, 8000); });
   win.webContents.on('did-fail-load', (_e, code, desc) => plog('[win] 载入失败', code, desc));
   win.webContents.on('console-message', (_e, level, msg) => { if (level >= 3) plog('[page]', String(msg).slice(0, 500)); });
@@ -102,15 +131,15 @@ function resetWin(why) {
 
 let barMode = false, barTimer = null;
 function fitToWorkArea() {
-  if (!win) return;
-  const d = screen.getPrimaryDisplay();
-  area = d.workArea;
-  const r = barMode ? d.bounds : area;
-  win.setBounds({ x: r.x, y: r.y, width: r.width, height: r.height });
+  if (!win || win.isDestroyed()) return;
+  const r = desktopRect(screen.getPrimaryDisplay(), barMode), b = win.getBounds();
+  if (b.x !== r.x || b.y !== r.y || b.width !== r.width || b.height !== r.height) win.setBounds(r);
+  // 鼠标可能没动，重排后也要更新命中区域。系统实际接受的边界可能与请求差一像素。
+  refreshSurface();
 }
 // 任务栏视图：窗口盖住整块屏幕（含任务栏），动物住在任务栏那一条里；不在底部的任务栏 / 自动隐藏的任务栏就不支持
 function taskbarInfo() {
-  const d = screen.getPrimaryDisplay(), b = d.bounds, wa = d.workArea;
+  const d = screen.getPrimaryDisplay(), b = d.bounds, wa = desktopRect(d, false);
   const h = (b.y + b.height) - (wa.y + wa.height);
   return { h, top: wa.y + wa.height - b.y, ok: h >= 24 };
 }
@@ -169,13 +198,24 @@ async function scanBar() {
   try {
     const d = screen.getPrimaryDisplay(), sf = d.scaleFactor || 1, b = d.bounds, info = taskbarInfo();
     const W = Math.round(b.width * sf), H = Math.round(b.height * sf);
-    win.setOpacity(0);
-    await new Promise((r) => setTimeout(r, 160));
-    let src = null;
+    // 只在截取任务栏的开头短暂避开自己的像素。即使系统返回很慢，也不能一直藏着桌宠。
+    const current=win;
+    let hiddenForScan=true,deadline,src=null;
+    const restore=()=>{
+      if(!hiddenForScan)return;
+      hiddenForScan=false;
+      if(!current.isDestroyed())current.setOpacity(1);
+    };
+    current.setOpacity(0);
+    const visible=setTimeout(restore,440);
     try {
-      const list = await Promise.race([desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: W, height: H } }), new Promise((_r, rej) => setTimeout(() => rej(new Error('截屏超时')), 2500))]);
+      await new Promise(done=>setTimeout(done,160));
+      if(current!==win||current.isDestroyed()||!barMode)return null;
+      const list = await Promise.race([desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: W, height: H } }),
+        new Promise((_r,rej)=>{deadline=setTimeout(()=>rej(new Error('截屏超时')),2500);})]);
       src = list.find((x) => String(x.display_id) === String(d.id)) || list[0];
-    } finally { if (win && !win.isDestroyed()) win.setOpacity(1); }
+    } finally { clearTimeout(deadline);clearTimeout(visible);restore(); }
+    if(current!==win||current.isDestroyed()||!barMode)return null;
     if (!src || !src.thumbnail || src.thumbnail.isEmpty()) return null;
     const img = src.thumbnail, isz = img.getSize(), k = isz.width / b.width; // 截图像素 / DIP
     const th = Math.max(4, Math.round(info.h * k)), y0 = isz.height - th;
@@ -189,22 +229,56 @@ ipcMain.handle('bar-scan', () => scanBar());
 
 function send(ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch, data); }
 
-// 托盘菜单：和宠物右键菜单是同一棵树（由页面那边生成，发过来）
+// 原生托盘的短菜单由页面按当前状态发送。隐藏期间只保留可用操作。
 let trayModel = null;
-let hideTimer = null;
+let showCaps = false, capPrompt = false, capEpoch = 0, hookReady = false;
+function resetCaps() {
+  ++capEpoch;
+  if (!showCaps) return;
+  showCaps = false;
+  send('caps-off');
+  rebuildTray();
+}
+async function toggleCaps() {
+  if (showCaps) { resetCaps(); return; }
+  if (capPrompt || !hookReady || hidden) return;
+  capPrompt = true;
+  const epoch = capEpoch;
+  try {
+    const { response } = await require('electron').dialog.showMessageBox({
+      type:'question',title:'桌宠键帽', message:'在其他应用打字时显示对应键帽？',
+      detail:'每次只在伙伴旁显示一个物理键位，约半秒后消失。其他应用的密码框也可能显示，输入敏感内容或共享屏幕前请关闭。按键不会保存或上传。隐藏桌宠、锁屏或退出会自动关闭。',
+      buttons:['仅显示爪印','本次开启'], defaultId:0, cancelId:0, noLink:true
+    });
+    showCaps = response === 1 && epoch === capEpoch && !hidden && hookReady;
+  } finally { capPrompt = false; rebuildTray(); }
+}
+let hideTimer = null, summonReady = false;
+function trayTip() {
+  if (hidden) return 'Desktopia：已暂时隐藏（点这里 → 显示宠物）';
+  const shortcut = isMac ? '⌘⌥⇧P' : 'Ctrl+Alt+Shift+P';
+  return 'Desktopia 桌面乌托邦' + (summonReady ? '（' + shortcut + ' 召唤/送回）' : '');
+}
 function setHidden(v) {
   hidden = v; clearTimeout(hideTimer);
+  if (v) resetCaps();
   if (!win) return;
   send('window-hidden', !!hidden);
   plog('[win]', v ? '暂时隐藏' : '显示');
   if (hidden) { win.hide(); hideTimer = setTimeout(() => setHidden(false), 30 * 60000); } // “暂时”隐藏：半小时后自己回来
-  else { win.setOpacity(1); win.showInactive(); }
-  if (tray) tray.setToolTip(hidden ? 'Desktopia：已暂时隐藏（点这里 → 显示宠物）' : 'Desktopia 桌面乌托邦（Ctrl+Alt+Shift+P 召唤/送回）');
+  else { refreshSurface(); win.setOpacity(1); win.showInactive(); }
+  if (tray) tray.setToolTip(trayTip());
   rebuildTray();
 }
 function toTemplate(items) {
   return items.map((it) => {
     if (it === '-') return { type: 'separator' };
+    if (it.id === 'externalCaps') return {
+      type:'checkbox',checked:showCaps,enabled:hookReady && !hidden,
+      label:showCaps?'其他应用显示键帽 · 本次已开':hookReady?'其他应用显示键帽…':'键帽 · 系统未授权或不支持',
+      click:toggleCaps
+    };
+    if (it.id === 'rescue') return {label:'找回伙伴',click:()=>{ if(hidden)setHidden(false);resetWin('托盘：找回'); send('rescue',1); }};
     const o = { label: it.label, enabled: it.enabled !== false };
     if (it.sub) o.submenu = toTemplate(it.sub);
     else {
@@ -220,9 +294,11 @@ function toTemplate(items) {
 }
 function rebuildTray() {
   if (!tray) return;
-  const head = (hidden ? [{ label: '显示宠物', click: () => setHidden(false) }] : []).concat([{ label: '看不见宠物？点这里找回', click: () => { resetWin('托盘：找回'); send('rescue', 1); } }, { type: 'separator' }]);
-  const body = trayModel ? toTemplate(trayModel) : [{ label: '退出', click: () => app.quit() }];
-  if (isMac && !macTrusted()) head.push({
+  const head = hidden ? [{ label:'显示宠物', click:()=>setHidden(false) }, { type:'separator' }]
+    : showCaps ? [{ label:'关闭外部键帽', click:resetCaps },{ type:'separator' }] : [];
+  const body=trayModel?toTemplate(hidden?trayModel.filter(it=>it.id==='quit'):trayModel):
+    [{label:'退出 Desktopia',click:()=>app.quit()}];
+  if (!hidden && isMac && !macTrusted()) head.push({
     label: '启用打字与滚轮互动（授权后重启）',
     click: () => require('electron').systemPreferences.isTrustedAccessibilityClient(true)
   });
@@ -275,7 +351,7 @@ ipcMain.handle('set-app-icon', (_e, o) => {
 function buildTray() {
   const icon = trayImage();
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
-  tray.setToolTip('Desktopia 桌面乌托邦（Ctrl+Alt+Shift+P 召唤/送回）');
+  tray.setToolTip(trayTip());
   if (process.platform === 'win32') tray.on('click', () => tray.popUpContextMenu());
   rebuildTray();
 }
@@ -286,30 +362,35 @@ app.whenReady().then(() => {
   if (!qaMode) buildTray();
 
   // 全局鼠标位置（让宠物的眼睛跟着你，即使鼠标在别的窗口上）
-  let lx = null, ly = null;
-  setInterval(() => {
-    if (!win || hidden) return;
-    const p = screen.getCursorScreenPoint();
-    if (p.x !== lx || p.y !== ly) { lx = p.x; ly = p.y; send('cursor', { x: p.x - area.x, y: p.y - area.y }); }
-  }, 33);
+  setInterval(updatePointer, 33);
   // 系统空闲时间：用来判断你在不在、是不是在打字
   setInterval(() => { if (win && !hidden) send('idle', powerMonitor.getSystemIdleTime()); }, 700);
 
   // 全局键盘 & 滚轮 → 猫拍键盘 / 过热 / 扒卷纸
   if (uIOhook && !qaMode && macTrusted()) {
     try {
-      let lastKey = 0;
-      uIOhook.on('keydown', (e) => { const t = Date.now(); if (e && e.keycode === 1) send('hotkey', 'escTap'); if (t - lastKey > 30) { lastKey = t; send('key', 1); } }); // Esc：只“听”不拦截，别的软件照样收到
+      let lastBeat = 0;
+      const picture = require('./renderer/js/keycap').artwork(require('uiohook-napi').UiohookKey);
+      uIOhook.on('keydown', (e) => {
+        if (e?.keycode === 1) send('hotkey', 'escTap');
+        // 聚焦窗口只用自身 DOM 事件。原生和 DOM 两路不再靠 40ms 时间窗猜同一个按键。
+        if (hidden || !win || win.isDestroyed() || win.isFocused() || !win.isVisible()) return;
+        const now=Date.now();
+        if (!showCaps && now-lastBeat<30) return;
+        lastBeat=now;
+        send('key', picture(e,showCaps));
+      });
       uIOhook.on('wheel', (e) => send('wheel', (e.rotation || 1) * 40));
       // 全局鼠标按下：只用来“点别处时收起菜单”，不记录位置
       uIOhook.on('mousedown', () => send('gdown', 1));
-      uIOhook.start();
+      uIOhook.start(); hookReady=true; rebuildTray();
     } catch (e) { console.warn('uIOhook start failed', e); uIOhook = null; }
   }
 
   // 全局快捷键：召唤 / 送回所有宠物（故意选了一个平时不会按到的组合）
   try {
-    !qaMode && globalShortcut.register('CommandOrControl+Alt+Shift+P', () => { if (hidden) { setHidden(false); send('hotkey', 'summon'); } else send('hotkey', 'toggle'); });
+    summonReady = !qaMode && globalShortcut.register('CommandOrControl+Alt+Shift+P', () => { if (hidden) { setHidden(false); send('hotkey', 'summon'); } else send('hotkey', 'toggle'); });
+    if (tray && summonReady) tray.setToolTip(trayTip());
   } catch (e) { console.warn('shortcut', e); }
 
   screen.on('display-metrics-changed', fitToWorkArea);
@@ -318,6 +399,8 @@ app.whenReady().then(() => {
   // 睡眠 / 锁屏回来：透明窗口在部分显卡上会“看不见”，复位一下、让页面重画
   const wake = (w) => { plog('[power]', w); send('idle', 0); setTimeout(() => { if (win && !win.isDestroyed()) { fitToWorkArea(); win.setOpacity(1); win.webContents.invalidate(); send('rescue', 0); } }, 1500); };
   powerMonitor.on('resume', () => wake('resume'));
+  powerMonitor.on('lock-screen', resetCaps);
+  powerMonitor.on('suspend', resetCaps);
   powerMonitor.on('unlock-screen', () => wake('unlock'));
   // 看门狗：页面每 2 秒报一次平安；15 秒没消息 = 卡死了 → 重新载入。截屏以外的时候窗口永远是不透明的
   setInterval(() => {
@@ -437,11 +520,21 @@ function readSave() {
 }
 ipcMain.handle('load', () => readSave());
 ipcMain.on('quit', () => app.quit());
+// 仅在玩家手动隐藏桌宠时，约定的本机到点提醒改走系统通知。
+ipcMain.on('hidden-reminder', (event,text) => {
+  if (qaMode || !hidden || event.sender !== win?.webContents || typeof text!=='string' || !text.trim()) return;
+  const { Notification }=require('electron');
+  if (Notification.isSupported()) {
+    const note=new Notification({title:'Desktopia · 提醒',body:text.slice(0,160),silent:true});
+    note.show();
+  }
+});
 ipcMain.on('tray-menu', (_e, json) => { try { trayModel = JSON.parse(json); rebuildTray(); } catch {} });
 ipcMain.on('hide-window', () => setHidden(true));
 // 第一人称要收键盘：点进浮岛时让窗口拿到焦点
 ipcMain.on('blur-win', () => { try { if (win && !win.isDestroyed() && win.isFocused()) win.blur(); } catch (e) {} });
-ipcMain.on('focus-win', () => { try { if (win && !win.isDestroyed()) { win.setIgnoreMouseEvents(false); win.focus(); } } catch (e) {} });
+// 键盘焦点不改变穿透。否则指针没移动时，页面保留的穿透状态会和原生壳相反。
+ipcMain.on('focus-win', () => { try { if (win && !win.isDestroyed() && win.isVisible()) win.focus(); } catch (e) {} });
 ipcMain.on('beat', () => { lastBeat = Date.now(); });
 ipcMain.on('log', (_e, m) => plog('[page]', String(m).slice(0, 2000)));
 ipcMain.handle('get-autostart', () => app.getLoginItemSettings({ name: 'PixelNest' }).openAtLogin);

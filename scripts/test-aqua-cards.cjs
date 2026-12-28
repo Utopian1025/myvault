@@ -17,7 +17,8 @@ function models(){
     vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../renderer/js/'+name+'.js'),'utf8'),win,{filename:name+'.js'});
   return win.PP;
 }
-const fish=['crucian','carp','goldcarp','koi','bitterling','goldfish','sakura','reef','grass','minnow','medaka','icefish','trout','glowfish','mandarin','puffer','yellowcat','catfish','loach','mooneel'];
+const fish=['crucian','carp','goldcarp','koi','bitterling','goldfish','sakura','reef','grass','minnow','medaka','icefish','trout','glowfish','mandarin','puffer','yellowcat','catfish','loach','mooneel',
+  'goby','mackerel','snapper','char','silvercod','caver','darter'];
 const creatures=['shark','shark.whale','gardeneel','gardeneel.orange','frog','frog.dart','turtle','turtle.hawks','crab.red','crab.hermit','crab.blue','crayfish','shrimp','snail','mussel','jelly','tadpole','duckM','duckF','frog.tree'];
 function image(name,w,h,rgba){
   const num=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;};

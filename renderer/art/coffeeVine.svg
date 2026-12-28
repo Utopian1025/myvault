@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 125 139" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <g id="leaves">
+      <path d="M0 0c-7-3-11-9-10-14l-.8-2.4 2-2C-10-24-5-28-4-32l4-7 3.2 6C6-29 10-27 10-22l1.5 4-1.1 3C9-7 7-3 0 0Z" fill="#68727b" stroke="#484551" stroke-width="1.5"/>
+      <path d="M0 0Q-2-20 0-37c-2 3-7 11-6 19C-7-7-2-3 0 0Z" stroke="#93968e" fill="#8d948d"/>
+      <path stroke="#e1ca9b" stroke-width="1.3" d="M0 0q-2-25 .4-35M-.9-7.5l-7-8m7 7L8-16.7m-9 1.2-6.2-7M-.8-16l6.7-8M-1-23.2l-3-4.6m3 5 5-6"/>
+    </g>
+    <g id="cherry">
+      <path fill="#a64649" d="M-6-1q-.7-6 5-7t7.1 6.4c.1 9.2-11 10.8-12 1Z" stroke="#623740" stroke-width="1.4"/>
+      <path d="M-3.5-3q.6-2.8 3-2.5m2.7 6 .1 1" stroke="#ffddbd" stroke-width="1.35"/>
+      <path fill="#5c3834" d="m-1.4 3 4-1L1 5Z"/>
+    </g>
+    <path id="star" d="M0-7Q.5-1 5 0 .3 1 0 7-.4 1-4 0-.4-.7 0-7Z" fill="#af7a58"/>
+  </defs>
+  <g stroke="#715342" stroke-width="1.9">
+    <path d="M121 135C52 130 37 87 41 52 44 27 37 20 39 5M42 51Q39 32 63 21m-4 85q6-17 33-31m-21 39q19-6 29-23M41 63q-5-17-25-29M54 97Q33 81 21 75"/>
+    <path d="M107 134c-43 1-70-32-85-38M34 84q9 19 6 28M74 105q14-2 21-18" stroke-width=".9"/>
+  </g>
+  <use xlink:href="#leaves" transform="translate(40 39) rotate(-13) scale(.92)"/>
+  <use xlink:href="#leaves" transform="translate(42 41) rotate(57) scale(.87)"/>
+  <use xlink:href="#leaves" transform="translate(41 65) rotate(-46) scale(1.16)"/>
+  <use xlink:href="#leaves" transform="translate(42 76) rotate(36) scale(1.24)"/>
+  <use xlink:href="#leaves" transform="translate(75 97) rotate(38) scale(.89)"/>
+  <use xlink:href="#leaves" transform="translate(42 90) rotate(-66) scale(.94)"/>
+  <use xlink:href="#leaves" transform="translate(51 99) rotate(-73) scale(1.02)"/>
+  <use xlink:href="#leaves" transform="translate(70 117) rotate(50) scale(1.18)"/>
+  <use xlink:href="#leaves" transform="translate(75 120) rotate(79) scale(1.01)"/>
+  <use xlink:href="#leaves" transform="translate(69 117) rotate(-89) scale(.74)"/>
+  <use xlink:href="#cherry" transform="translate(33 46) rotate(-17) scale(.82)"/>
+  <use xlink:href="#cherry" transform="translate(44 46) rotate(46)"/>
+  <use xlink:href="#cherry" transform="translate(40 57) rotate(12)"/>
+  <use xlink:href="#cherry" transform="translate(59 80) rotate(56) scale(.97)"/>
+  <use xlink:href="#cherry" transform="translate(55 91) rotate(-2)"/>
+  <use xlink:href="#cherry" transform="translate(70 101) rotate(29) scale(1.07)"/>
+  <use xlink:href="#cherry" transform="translate(59 109) rotate(67) scale(.85)"/>
+  <use xlink:href="#star" x="15" y="58"/>
+  <use xlink:href="#star" x="88" y="125"/>
+  <use xlink:href="#star" x="80" y="47"/>
+  <path d="m18 34-7-4-7 .5M75 33l8-5m-77 53 7-1m70-6 21-6" stroke="#b38561" stroke-width="1.2"/>
+  <g fill="#a65c4a"><circle cx="12" cy="24" r="2"/><circle cx="30" cy="66" r="2"/><circle cx="75" cy="41" r="1.7"/><circle cx="95" cy="82" r="1.75"/><circle cx="41" cy="122" r="2.2"/></g>
+</svg>

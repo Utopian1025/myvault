@@ -1,0 +1,329 @@
+// node scripts/test-harbour-buildings.cjs [输出目录] [--winter]
+// 直接用港城的三角面和玩家步行网格。店员换班前，从门口和柜台分别走进后场再回来。
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {P,load,context}=require('./isolated-castle.cjs')();
+require('./load-landscapes.cjs')(context);
+for(const n of ['coffee3d','fishdex','aqua3d','angling'])load('js/'+n);
+load('js/metro3d',src=>src.replace('  PP.METRO3D={','  PP.harbourPlate=orderTray;PP.METRO3D={'));
+load('art/walkableRooms');load('js/homeGrid');
+load('js/island',s=>s.replace('  function voxels() {','  function voxels() { if(vox)return vox;')
+  .replace('  PP.isle = {',`  PP.harbourQA={start(m){
+    S().dest='metro';const b=voxStart(m,'metro');fillVox(b,null);vox=b.V;navC=navB=null;
+    fp={q:{lv:1},keys:new Set(),p:{}};return nav();
+  },navFree,navPath,navLos,navH,surf,blocked,bodyHits,BODYH,BODY}; PP.isle = {`));
+const out=process.argv.slice(2).find(a=>!a.startsWith('--')),snow=process.argv.includes('--winter');
+const season=snow?'winter':'summer',T=P.harbourQA,C=P.COVE,U=P.METRO3D,M=P.g3.MAT;
+const mesh=P.DEST.build('metro',{season,snow,furn:[],finishes:{},deco:[]});
+T.start(mesh);
+const issues=[],report={season,faces:mesh.p.length/9,issues,radius:T.BODY,height:T.BODYH,shops:[],homes:[]};
+const round=v=>Number(v.toFixed(4)),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function check(ok,id,title,data){if(!ok)issues.push({id,title,data});}
+// 三角面化为地块局部坐标。投射轴可以是向上或朝后，穿窗须有玻璃，同时不得有挡住玻璃的实墙。
+function localFaces(s,mesh){
+  const p=mesh.p,faces=[],r=Math.hypot(s.w,s.d)+.4;
+  for(let j=0;j<p.length;j+=9){
+    if(Math.abs(p[j]-s.cx)>r||Math.abs(p[j+1]-s.cy)>r||p[j+2]<s.z-1||p[j+2]>s.z+38)continue;
+    const pt=i=>[...s.local(p[j+i],p[j+i+1]),p[j+i+2]-s.z];
+    faces.push({a:pt(0),b:pt(3),c:pt(6),mat:mesh.m[j/3]%32,pk:mesh.m[j/3]>>5});
+  }
+  return faces;
+}
+function roomMesh(s){
+  const faces=localFaces(s,mesh);
+  function scan(x,y,axis=2,filter=()=>true,source=faces){
+    const u=axis===0?1:0,v=axis===2?1:2,hit=[];
+    for(const t of source){
+      const {a,b,c}=t,dx=b[u]-a[u],dy=b[v]-a[v],ex=c[u]-a[u],ey=c[v]-a[v],d=dx*ey-dy*ex;
+      if(Math.abs(d)<1e-9)continue;
+      const l=((x-a[u])*ey-(y-a[v])*ex)/d,k=(dx*(y-a[v])-dy*(x-a[u]))/d;
+      if(l<-.00001||k<-.00001||l+k>1.00001)continue;
+      const h=a[axis]+l*(b[axis]-a[axis])+k*(c[axis]-a[axis]);
+      if(filter(h,t))hit.push({h,mat:t.mat,pk:t.pk});
+    }
+    return hit.sort((a,b)=>a.h-b.h);
+  }
+  const bulb=s.room.bulb;
+  const glow=faces.filter(t=>t.mat===M.glow).flatMap(t=>[t.a,t.b,t.c]);
+  const lamp=glow.filter(([x,y,z])=>dist(s.pt(x,y,z),bulb)<.35&&Math.abs(s.z+z-bulb[2])<.59);
+  // 固定高度剖面，不改玩家。检查从案前到拿货点沿线有无别处的桌、椅、罩板或立柱挡住。
+  // 这里只测静态网，实际宠物的眼点、手持物以及 GPU 拾取由实机脚本复核。
+  function sight(target,eye){
+    const a=[...s.local(...s.stand),eye],b=[...s.local(...target),target[2]-s.z];
+    const d=b.map((v,i)=>v-a[i]);
+    let t=1.001,pk=null;
+    for(const f of faces){
+      if(f.mat===M.glass)continue;
+      const q=f.a,l=f.b,r=f.c;
+      const x=l[0]-q[0],y=l[1]-q[1],z=l[2]-q[2];
+      const X=r[0]-q[0],Y=r[1]-q[1],Z=r[2]-q[2];
+      const rx=d[1]*Z-d[2]*Y,ry=d[2]*X-d[0]*Z,rz=d[0]*Y-d[1]*X;
+      const det=x*rx+y*ry+z*rz;if(Math.abs(det)<1e-10)continue;
+      const h=a[0]-q[0],k=a[1]-q[1],w=a[2]-q[2];
+      const u=(h*rx+k*ry+w*rz)/det;if(u<0||u>1)continue;
+      const vx=k*z-w*y,vy=w*x-h*z,vz=h*y-k*x;
+      const v=(d[0]*vx+d[1]*vy+d[2]*vz)/det;if(v<0||u+v>1)continue;
+      const hit=(X*vx+Y*vy+Z*vz)/det;
+      if(hit<0||hit>=t)continue;
+      t=hit;pk=f.pk;
+    }
+    const result={eye,pk,t:pk==null?1:round(t)};
+    check(s.home&&pk==null||pk===s.pk,s.id,'案前瞄准线被其他物件挡住',result);
+    return result;
+  }
+  const focus=U.shopFocus(s);
+  const eyes=[.344,.46,1.246,1.931,2.556,3.334,4.521,4.75,5.389,6.05,7.2].map(z=>sight(focus,z));
+  // 入门拱券、外挑布篷与招牌共同构成净空。逐点扣除正下方可站的地面，留出主角头发、耳尖与走步余量。
+  const portal={clear:Infinity,samples:0,steps:0,blocked:0};
+  const overhead=faces.filter(t=>Math.min(t.a[2],t.b[2],t.c[2])<18.69&&Math.max(t.a[2],t.b[2],t.c[2])>2.211);
+  for(const axis of [-.184,0,.184])for(let i=-8;i<=11;i++){
+    const y=s.d+.126*i,p=s.uv(axis,y),z=T.surf(...p,s.z+1.196).z,floor=z-s.z;
+    portal.steps++;
+    if(T.bodyHits(...p,z+.084,T.BODYH-.084))portal.blocked++;
+    // 按脚点到耳尖的偏移范围复查。把耳尖的 x 当成脚点会取到门柱体素的截面。
+    for(const dx of [-.537,-.342,0,.342,.537]){
+      const x=axis+dx,hit=scan(x,y,2,h=>h>floor+1.93,overhead)[0];
+      if(!hit)continue;
+      const clear=hit.h-floor;
+      if(clear<portal.clear)Object.assign(portal,{clear:round(clear),axis,x,y:round(y),floor:round(floor),h:round(hit.h),pk:hit.pk});
+      portal.samples++;
+    }
+  }
+  check(!portal.blocked&&portal.samples>=45&&portal.clear>8.291,s.id,'门口净空不足',portal);
+  (report.entries||={})[s.id]=portal;
+  // 从真实柜前、案前抽查镜头回缩。中途检验门洞内外的连续性，并保证在街上和屋顶上不误触。
+  const boom=[];
+  for(const eye of [2.31,7.2]){
+    const origin=[...s.stand,s.z+eye];
+    const allow=k=>U.insideBoom(origin,s.stand[0]+s.dx*k,s.stand[1]+s.dy*k);
+    let range=0;
+    while(range<5.3&&allow(range+.018))range+=.018;
+    const data={eye,range:round(range)};
+    boom.push(data);
+    check(range>2.28&&range<3.029&&!allow(5.25),s.id,'肩镜被迫回眼前或穿出门廊',data);
+    check(U.insideBoom([...s.outside,s.z+eye],...s.uv(0,s.d+6)),s.id,'街上误触室内回缩',data);
+    check(U.insideBoom([...s.stand,s.z+18],...s.uv(0,s.d+6)),s.id,'楼顶误触室内回缩',data);
+    let previous=9;
+    for(let j=0;j<=36;j++){
+      const end=[...s.uv(0,s.d-.041*j),s.z+eye];
+      let k=0;
+      while(k<7.32&&U.insideBoom(end,end[0]+s.dx*(k+.06),end[1]+s.dy*(k+.06)))k+=.06;
+      check(k>2.253&&k<=previous+.061&&(j===0||previous-k<.369),s.id,'过门镜头突跳',{j,previous,k});
+      previous=k;
+    }
+  }
+  return {scan,eyes,boom,lamp:lamp.length};
+}
+function paths(s,row,start,target,interior){
+  const points=T.navPath(1,start,target)||[],end=points.at(-1),id=s.id;
+  const result={path:points.map(p=>s.local(...p).map(round)),checks:0,d:end?round(dist(end,target)):null,blocked:0};
+  check(end&&dist(end,target)<.018,id,'路线没有到达原站位',result);
+  let prev=start;
+  for(const p of points){
+    const n=Math.ceil(dist(prev,p)/.04);
+    check(T.navLos(1,prev,p),id,'走线擦墙',result);
+    for(let j=0;j<=n;j++){
+      const t=n?j/n:1,u=prev[0]+(p[0]-prev[0])*t,v=prev[1]+(p[1]-prev[1])*t;
+      const g=T.surf(u,v,C.walkZ(u,v)+1.001).z;
+      if(!Number.isFinite(g)||Math.abs(g-s.z)>.54||T.blocked(u,v,g,T.BODYH)||T.bodyHits(u,v,g+.11,T.BODYH-.11)||
+          interior&&(s.home?P.QUARTER.within(u,v)!==s:U.room(u,v)!==s.room)){
+        if(!result.blocked++)result.first=s.local(u,v).map(round);
+      }
+      result.checks++;
+    }
+    prev=p;
+  }
+  check(result.blocked===0,id,'逐步检测穿过家具、屋顶或绕到室外',result);row.paths.push(result);
+}
+for(const [i,s] of U.sites.entries()){
+  const {id,uv}=s,owner=uv(0,i===2?-1.999:i===4?-2.052:-2.158),side=i===5?-1:1;
+  const work=uv([2.947,3.068,3.036,2.873,2.731,-3.601][i],-1.871);
+  const row={id,paths:[]};report.shops.push(row);
+  for(const p of [s.stand,s.door,owner,work]){
+    check(T.navFree(1,...p)&&Math.abs(T.navH(1,...p)-s.z)<.53,id,'脚下不是可走地面',s.local(...p));
+  }
+  for(const [a,b] of [[s.outside,s.stand],[s.stand,owner],[owner,s.stand],[s.stand,work],[work,owner],[owner,s.outside]]){
+    paths(s,row,a,b,a!==s.outside&&b!==s.outside);
+  }
+  // 逐截面量店员通道，单独扣除确实被身体碰到的格子。量得的是人体中心可以横移的范围。
+  row.minSpan=Infinity;
+  for(let j=0;j<=12;j++){
+    const y=-1.17+j*.089;
+    let current=0,max=0;
+    for(let x=1.41;x<s.w-.151;x+=.025){
+      const p=uv(side*x,y),z=T.surf(...p,s.z+1.001).z;
+      const pass=Math.abs(z-s.z)<.42&&!T.blocked(...p,z,T.BODYH)&&!T.bodyHits(...p,z+.11,T.BODYH-.11);
+      current=pass?current+.025:0;max=Math.max(max,current);
+    }
+    row.minSpan=Math.min(row.minSpan,round(max));
+  }
+  check(row.minSpan>=.41,id,'扣除身体后仍需要转身空间',row.minSpan);
+  const {scan,lamp,eyes,boom}=roomMesh(s);row.eyes=eyes;row.boom=boom;
+  row.lamp=lamp;check(lamp>=6,id,'屋内光源与灯腹不一致',lamp);
+  row.delivery=[];
+  // 同一组探针在交货时查两翼与实际升降板，收起后再查通透性。不能靠不可见的拾取面垫平。
+  const raised=new P.g3.Mesh();
+  P.harbourPlate(raised,s,4.3,0);
+  const shelf=localFaces(s,raised);
+  for(const x of [-.238,0,.238])for(const y of [-1.086,-.684,-.271]){
+    const rest=scan(x,y,2,(h,t)=>h>4.276&&h<4.305&&t.pk===s.pk);
+    const lift=scan(x,y,2,(h,t)=>h>4.276&&h<4.305&&t.pk===s.pk,shelf);
+    const channel=x<.156&&y>-.846;
+    const top=channel?lift:rest;
+    check(top.length>0&&!(channel?rest:lift).length,id,'交货面下无支撑或升降板穿案',[x,y,rest,lift]);
+    row.delivery.push({x,y,channel,z:top.at(-1)?.h});
+  }
+  for(const x of [-.426,-.183,.052])for(const y of [-.718,-.319,-.113]){
+    const slot=scan(x,y,2,(h,t)=>h>.163&&h<4.325&&t.pk===s.pk);
+    check(!slot.length,id,'交货槽内残留旧台面或悬空木条',{x,y,slot});
+  }
+  row.rear=[];
+  for(const [u,z] of [[],[[0,10.05]],[[-2.762,5.83],[2.81,6.42]],[[-1.937,6.284]],[],[[-2.114,10.663],[2.114,10.663]]][i]){
+    let clear=0;
+    for(let j=-10;j<=10;j++){
+      const rays=scan(u+j*.059,z,1,h=>h>=-s.d-.119&&h<=-s.d+.287);
+      if(rays.length&&rays.every(t=>t.mat===M.glass))clear++;
+    }
+    row.rear.push(clear);check(clear>=9,id,'后窗堵住或玻璃脱离窗洞',[u,z,clear]);
+  }
+  if(i===1||i===3||i===4||i===5){
+    const [x,y]=[null,[-2.216,-2.112],null,[2.717,-.182],[-2.608,-1.136],[3.324,-2.341]][i];
+    // 引航塔的轴线下还有一根横梁和一根木斜撑，应保留并区分于石塔。验整片天花板和其下所有实物。
+    const base=[0,11.883,0,11.878,11.933,14.858][i];
+    let clear=0;
+    for(const u of [-.381,0,.38])for(const v of [-.429,0,.421]){
+      const rays=scan(x+u,y+v,2,h=>h>10.42&&h<=base+.016);
+      const slab=rays.some(t=>Math.abs(t.h-base)<.013);
+      const bad=rays.filter(t=>t.h<base-.025&&t.mat!==M.plank);
+      if(!slab||bad.length)check(false,id,'塔底穿进屋内或仰望缺顶',{u,v,base,rays});else clear++;
+    }
+    row.soffit=clear;
+  }
+  if(i===1){
+    row.hearth=[];
+    for(const sign of [-1,1]){
+      const x=sign*2.344,y=-s.d+.591;
+      // 平视能隔着窑窗看到火床。火门挡条在余烬前，木堆和铲柄都有实际支撑。
+      const clear=scan(x,6.204,1,(h,t)=>h>y+.261&&h<y+.691);
+      const rack=scan(x-.292,5.781,1,(h,t)=>h>=y+.297&&h<y+.376&&t.mat===M.metal);
+      const timber=[];
+      for(let j=-1;j<=1;j++){
+        const h=scan(x+.326*j,y+.272,2,(h,t)=>h>1.267&&h<1.642);
+        const slab=h.find(t=>t.mat===M.stone),wood=h.find(t=>t.mat===M.bark);
+        const gap=slab&&wood?round(wood.h-slab.h):null;
+        timber.push(gap);
+        check(gap!==null&&gap<.019&&gap>-.027,id,'窑下木料没有安放在石板上',{j,h});
+      }
+      row.hearth.push({sign,timber,rack:rack.length});
+      check(!clear.length&&rack.length,id,'火床被蒙住或者缺少挡条',{sign,clear,rack});
+    }
+    const h=scan(3.538,5.313,1,(h,t)=>h>-s.d+.422&&h<-s.d+.721);
+    check(h.some(t=>t.mat===M.plank)&&h.some(t=>t.mat===M.metal),id,'长柄铲缺握柄或挂扣',h);
+  }
+  if(i===4){
+    // 每个点位从纸上透出来，背后有纸，前面没有木框或遮挡风标。
+    const origin=2.393,y=-s.d+.483;
+    const dot=([u,v],h)=>{
+      const x=origin+.89*(u-24)/42,z=6.73-2.17*(v-20)/42;
+      const hit=scan(x,z,1,(q,t)=>t.mat===M.flat&&q>=y+.04&&q<y+.147);
+      const paper=hit.some(t=>Math.abs(t.h-y-.046)<.001);
+      return paper&&hit.length>1&&Math.abs(hit.at(-1).h-y-h)<.002;
+    };
+    row.chart={houses:0,bridges:0};
+    for(const b of C.homes){
+      const valid=dot([b.cx,b.cy],.082);
+      if(valid)row.chart.houses++;
+      check(valid,id,'航图地标被盖住或钉出纸框',b.id);
+    }
+    for(const b of C.bridges)for(const t of [.02,.333,.5,.666,.98]){
+      const pos=b.a.map((u,j)=>u+(b.b[j]-u)*t);
+      const valid=dot(pos,.073);
+      if(valid)row.chart.bridges++;
+      check(valid,id,'航图桥梁不在纸面',pos);
+    }
+  }
+  if(i===5){
+    row.miniatures=0;
+    for(const home of C.homes){
+      const x=(s.w+1.12)*.5+(home.cx-23)*.031,y=s.d-1.548+(home.cy-19)*.031;
+      const rays=scan(x,y,2,(h,t)=>t.pk===s.pk&&h>=3.58&&h<=5.48);
+      const solid=rays.some(t=>t.h<3.88),roof=rays.some(t=>t.h>4.081);
+      check(solid&&roof,id,'沙盘越过木边或缺少屋顶',[home.id,x,y,rays]);
+      if(solid&&roof)row.miniatures++;
+    }
+    check(row.miniatures===16,id,'议事厅沙盘户数',row.miniatures);
+  }
+}
+for(const s of P.QUARTER.homes){
+  const {id,w,d,flip,room,desk}=s,row={id,paths:[]};
+  report.homes.push(row);
+  const {scan,lamp,eyes,boom}=roomMesh(s);row.eyes=eyes;row.boom=boom;
+  for(const [a,b] of [[s.outside,s.stand],[s.stand,s.outside]])paths(s,row,a,b,false);
+  if(s.work){
+    const work=s.interior(1.99,.061,0).slice(0,2);
+    for(const [a,b] of [[work,s.stand],[s.stand,work]])paths(s,row,a,b,true);
+  }
+  row.lamp=lamp;check(lamp>=6,id,'屋内光源与灯腹不一致',room.bulb);
+  row.glass=[];
+  const glass=(x,y,z,step)=>{
+    let clear=0;
+    for(let j=-9;j<=9;j++){
+      const rays=scan(x+j*step,z,1,h=>Math.abs(h-y)<.113);
+      if(rays.length&&rays.every(t=>t.mat===M.glass))clear++;
+    }
+    row.glass.push(clear);
+    check(clear>=10,id,'窗框内部玻璃被实墙封住或缺失',[x,y,z,clear]);
+  };
+  for(const a of [-1,1])glass((w+1.181)*.505*a,d,5.274,.046);
+  if(s.rear)glass(-flip*(w-2.122),-d,9.119,.07);
+  if(s.work)glass(.032,d,id==='stone'?12.21:id==='glazier'?12.097:11.969,.079);
+  // 取站立者可走宽度内的九处切片，检验门楣的连续实体和头顶余量。灯、帆布和托架之间不能交叉。
+  row.lintel=[];
+  for(let j=-4;j<=4;j++){
+    const x=j*.211,ray=scan(x,d+.021,2,h=>h>=1.664&&h<=10.049);
+    const h=ray[0]?.h;
+    row.lintel.push(h?round(h):null);check(h>8.31&&h<9.541,id,'入户门楣悬空或擦头',{x,h});
+  }
+  if(s.entryLamp){
+    const [x,y,z]=s.entryLamp;row.shade=[];
+    for(let k=0;k<9;k++){
+      const r=k?.196:0,a=k*Math.PI/4;
+      const p=x+r*Math.cos(a),v=d+y+r*Math.sin(a);
+      const blocked=scan(p,v,2,h=>h>z-.598&&h<z+.636);
+      check(!blocked.length,id,'门灯被木撑或雨篷穿过',{p,v,blocked});row.shade.push(blocked.length);
+    }
+  }
+  if(id==='potter')for(let k=-1;k<=1;k++){
+    const x=1.136+.522*k,rest=scan(x,d+.476,2,(h,t)=>Math.abs(h-10.553)<.003&&t.mat===M.plank);
+    check(rest.length>0,id,'晾胚台下没有实体桌板',{x});
+  }
+  // 取门口能看到屋顶的一段人行路，和实拍脚本沿用同样的实际朝向。
+  outer:for(const away of [6.116,5.617,4.525,3.537,2.609])for(const offset of [0,1.755,-1.755,2.736,-2.736]){
+    let clear=true;
+    for(let j=0;j<=16;j++){
+      const t=j/16,xy=s.uv(offset*t,s.d+1.229+t*(away-1.229));
+      if(!T.navFree(1,...xy)||P.QUARTER.within(...xy,.498)){clear=false;break;}
+    }
+    if(clear){row.street=[offset,away];break outer;}
+  }
+  check(row.street,id,'沿街无一段能看到完整入口的直路',s.outside);
+  const [x,y]=s.local(...desk.target),top=scan(x,y,2,(h,t)=>t.pk===s.pk&&h>2.747&&h<=3.01);
+  row.desk=top.at(-1)?.h;
+  check(top.length>0,id,'实物工件或账簿下没有可拾取台面',[x,y]);
+  const crown=scan((w-1.142)*flip,-d+.339,2,(h,t)=>t.mat===M.rock&&h>s.top+1.339);
+  row.chimney=crown.at(-1)?.h;
+  check(crown.length>0,id,'烟道偏离炉心或埋入屋顶',row.chimney);
+  const throat=scan((w-1.142)*flip,-d+.34,2,(h,t)=>t.mat===M.stone&&h>3.992&&Math.abs(h-s.stove.lip)<.016);
+  check(throat.length>0,id,'烟道下没有炉体',throat);
+  const hearth=scan((w-1.142)*flip,-d+.61,2,(h,t)=>t.mat===M.stone&&h>3.587&&h<3.654);
+  check(hearth.length>0,id,'火床下面缺少支撑',hearth);
+}
+check(report.homes.length===10,'quarter','十户门牌数',report.homes.length);
+if(out){
+  fs.mkdirSync(out,{recursive:true});
+  fs.writeFileSync(path.join(out,season+'-buildings.json'),JSON.stringify(report,null,2));
+}
+console.table(report.shops.map(({id,paths,minSpan,lamp,soffit,rear})=>({id,minSpan,paths:paths.length,checks:paths.reduce((a,b)=>a+b.checks,0),lamp,soffit,rear})));
+console.table(report.homes.map(({id,paths,lamp,glass,desk,chimney})=>({id,paths:paths.length,checks:paths.reduce((a,b)=>a+b.checks,0),lamp,glass,desk,chimney})));
+if(issues.length)console.error(issues.slice(0,24));
+assert.equal(issues.length,0,season+' 山港店堂未通过');

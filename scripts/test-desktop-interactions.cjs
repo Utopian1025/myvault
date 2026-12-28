@@ -6,6 +6,7 @@ const {runPlaytest}=require('./playtest-browser.cjs');
 const args=process.argv.slice(2),flags=args.filter(v=>v.startsWith('--'));
 const out=path.resolve(args.find(v=>!v.startsWith('--'))||'../Desktopia-evidence/B8desk-actions');
 const ids=args.find(x=>x.startsWith('--ids='))?.slice(6).split(',');
+const moon=flags.includes('--moon');
 const only=k=>!flags.length||flags.includes('--'+k);
 async function play(page){
   fs.mkdirSync(out,{recursive:true});
@@ -23,6 +24,11 @@ async function play(page){
       for(let i=0;i<n;i++){q.t+=1000/30;P.debug.update(1/30);}
       if(frame)P.debug.render();
     };
+    q.stand=()=>{
+      const p=PP.mainPet();
+      for(let i=0;i<180&&(p.inDoor||p.doorBusy()||p.airborne);i++)q.tick(1,i%9===0);
+      if(p.inDoor||p.doorBusy()||p.airborne)throw Error('桌宠出场后没有站稳');
+    };
     q.reload=()=>{
       const l=S.layout();
       if(!l||G.isle)throw Error('桌面布局丢失');
@@ -39,7 +45,7 @@ async function play(page){
       return {scene:S.view(),inside:S.inside(),mode:P.curView(),act:p?.action,id:p?.d.id,anim:p?.anim,pet:[p?.x,p?.y],surf:!!p?.surf?.fishDesk,
         aim:[f?.x,f?.y],shore:[f?.shoreX,f?.shoreY],kind:f?.kind,ph:f?.ph,ice:f?.ice,fish:f?.sp?.id,hover:G.hoverHot?.home||G.hoverHot?.water?.kind||(G.hoverHot?.leave?'leave':null),
         pick:!!document.querySelector('.tidepick[data-desk]'),homeMenu:document.querySelector('.homepop')?.dataset.sp,
-        dex:Object.values(dex).reduce((a,r)=>a+(r.n||0),0), bait:e.bag.bait_worm||0};
+        dex:Object.values(dex).reduce((a,r)=>a+(r.n||0),0), bait:e.bag[q.baitItem||'bait_worm']||0,fresh:e.bag.fish_fresh||0};
     };
     const clear=(x,y)=>!G.pets.some(p=>p.hit(x,y))&&!G.items.some(i=>!i.dead&&P.itemShown(i)&&i.hit(x,y))&&
       !document.elementFromPoint(x,y)?.closest('.orb-pop,.panel,.menu,.homepop,.hud,.cutbar,.guide,.sdock');
@@ -48,7 +54,7 @@ async function play(page){
       function accept(x,y,score=0){
         if(!clear(x,y))return;
         const h=S.hot(x,y);
-        if(kind==='water'?h?.water:kind==='leave'?h?.leave:kind==='togo'?h?.go:kind.startsWith('part-')?V.parts[+kind.slice(5)]===h:h?.home===kind)candidates.push([x,y,score]);
+        if(kind==='water'?h?.water&&!h.empty:kind==='leave'?h?.leave:kind==='togo'?h?.go:kind.startsWith('part-')?V.parts[+kind.slice(5)]===h:h?.home===kind)candidates.push([x,y,score]);
       }
       if(kind==='water'){
         const a=A.active();
@@ -199,10 +205,17 @@ async function play(page){
       if(!await evaluate(id=>PP.ANGLING.kindOf(id),id))continue;
       console.error('实点水面',id);
       await place(id);
+      const release=moon&&['cave','undergrove'].includes(id);
+      await evaluate(release=>{
+        qDesk.stand();
+        qDesk.baitItem=release?'bait_blood':'bait_worm';
+        if(release)PP.econ.give('bait_blood',2);
+      },release);
       const old=await diary(),before=await status(),point=await click('water');
       if(!(await status()).pick)throw Error('没有打开选饵 '+JSON.stringify(await status()));
       if(['forest','snow'].includes(id))await photo(id+'-pick',true);
-      const bait=id==='snow'?'':'worm';
+      const bait=release?'blood':id==='snow'?'':'worm';
+      const sample=release?await require('./seed-moonfish.cjs')(page,id):null;
       await choose(bait);
       const {track,end,frames}=await evaluate(()=>qDesk.walk());
       assert.equal(end.ice,id==='snow',id+' 冰钓判定');
@@ -212,6 +225,11 @@ async function play(page){
       await photo(id+'-bite');
       await click('water');await tick(1);
       const after=await status();
+      if(release){
+        assert.equal(bit.fish,'caver');assert.equal(after.fresh,before.fresh);
+        assert.match(await page.locator('.fishcard[data-desk]').innerText({timeout:2400}),/已放流/);
+        await photo(id+'-release',true);
+      }
       if(after.ph||after.surf||after.dex!==before.dex+1||after.bait!==before.bait-(bait?1:0))throw Error('收竿结算有误 '+JSON.stringify({before,after,bit}));
       await evaluate(()=>{
         const g=PP.scene.geo(),card=document.querySelector('.fishcard[data-desk]'),r=card?.getBoundingClientRect();
@@ -227,6 +245,7 @@ async function play(page){
       assert.match(row.text,/桌面小景/);assert.deepEqual(places,old.places);assert.deepEqual(memories,old.memories);
       const r={id,point,bait,frames,track,shore:end.shore,kind:end.kind,stages,fish:bit.fish,count:entry.n,dex:after.dex,left:after.bait,record:row};
       console.error(JSON.stringify({...r,track:track.length}));
+      if(release)r.moon={sample,released:true};
       report.waters.push(r);
     }
     if(only('touch'))for(const id of (ids||scenes)){
@@ -371,9 +390,33 @@ async function play(page){
         await evaluate(({id,season,z})=>{
           const {G,env,scene}=PP;
           G.save.settings.seasonFix=season;G.save.settings.sceneZ=z;
-          env.get();scene.invalidate();qDesk.place(id);qDesk.tick(5);
+          env.get();scene.invalidate();qDesk.place(id);qDesk.tick(5);qDesk.stand();
         },{id,season,z});
         await page.mouse.move(26,22);
+        // 有水并不意味着该处养得活鱼。雪地同时检查冰缘与深潭，浅水提示不能打开选饵或扣库存。
+        if(id==='snow'){
+          const shallow=await evaluate(()=>{
+            const {g,L:{v}}=PP.scene.layout();
+            let shoal=null,deep=0;
+            for(const i of v.fishPixels){
+              const x=Math.floor(v.cx0+(i%v.cw+.5)*v.p),y=Math.floor(g.y0+(Math.floor(i/v.cw)+.5)*v.p);
+              const h=PP.scene.hot(x,y);
+              if(!h?.water?.ice||PP.G.pets.some(p=>p.hit(x,y)))continue;
+              const floor=h.water.poolFloor;
+              if(h.empty&&floor?.depth<.41&&!shoal)shoal=[x,y,h.tip];
+              if(!h.empty&&floor?.depth>=1.35)deep++;
+            }
+            if(!deep)throw Error('冰下没有可落竿的深槽');
+            return shoal;
+          });
+          assert(shallow&&shallow[2].includes('冰下水浅'),'没有测到冰下浅水的悬停提示');
+          const start=await status();
+          await page.mouse.move(...shallow.slice(0,2));await draw();await photo('edge-snow-shallow',true);
+          await page.mouse.click(...shallow.slice(0,2));
+          const end=await status();
+          assert(!end.ph&&!end.pick&&end.dex===start.dex&&end.bait===start.bait,'冰缘误发鱼获或消耗鱼饵');
+          report.shallow=shallow;
+        }
         const a=await status(),pt=await click('water');
         assert((await status()).pick,id+' 找不到选饵框');
         assert(await evaluate(()=>{const p=document.querySelector('.tidepick[data-desk]');return [...document.querySelectorAll('.toast')].every(t=>Number(getComputedStyle(t).zIndex)<Number(getComputedStyle(p).zIndex));}),'小画面选饵框被提示挡住');

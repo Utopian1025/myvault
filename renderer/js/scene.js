@@ -335,6 +335,18 @@
   const hidden = () => !!(G.save && settings().sceneHidden && !inside);
   function render(ctx) { if (hidden()) return; renderInner(ctx); }
   PP.sceneFade = () => 1;
+  // 与地图缩略图共用桌面地台的昼夜底图。晨昏只在预制图间叠色，不重传网格。
+  function drawPlate(ctx,day,lay,e,x,y,w,h){
+    const night=lay.cvN,light=PP.HORIZON?.paperLight?.(e,lay.scene||view());
+    const k=lay.dark?1:!light?(e.time.phase==='night'?1:0):Math.min(1,light.night+
+        light.twilight*(light.morning?.217:.316)+.145*light.cloud*light.day);
+    if(night&&k>.998){ctx.drawImage(night,x,y,w,h);return;}
+    ctx.drawImage(day,x,y,w,h);
+    if(night&&k>.002){
+      ctx.save();ctx.globalAlpha=k;
+      ctx.drawImage(night,x,y,w,h);ctx.restore();
+    }
+  }
   function renderInner(ctx) {
     if (!G.save) return;
     const st = ensure(); if (!st) return;
@@ -344,7 +356,8 @@
     ctx.save();
     ctx.beginPath();ctx.rect(g.x0,y0,g.W,g.H);ctx.clip();
     ctx.imageSmoothingEnabled = false;
-    { const dk = L.cvN && (night || ph === 'dusk' || F.dark > 0.3 || L.dark), img = dk ? L.cvN : cache, sc = img.px || u; ctx.drawImage(img, img.ox || 0, y0, img.width * sc, img.height * sc); }
+    const sc=cache.px||u;
+    drawPlate(ctx,cache,L,e,cache.ox||0,y0,cache.width*sc,cache.height*sc);
     if (L.v) { ctx.save(); ctx.beginPath(); ctx.rect(g.x0, y0, g.W, g.H); ctx.clip(); PP.VSCENE.anim(ctx, L, g, e, t, R); ctx.restore(); }
 
     // 湖：波光、倒影里的涟漪、跳起来的鱼
@@ -396,30 +409,42 @@
 
     // 调色：清晨 / 傍晚 / 夜里 / 阴雨（只染场景本身）
     ctx.save(); ctx.globalCompositeOperation = 'source-atop';
-    const tint = out ? { dawn: ['#ffb0c0', 0.1], day: null, dusk: ['#ff8a50', 0.14], night: ['#151a4b', .49] }[ph] : { dawn: null, day: null, dusk: ['#ff9a50', 0.12], night: ['#251d48', .22] }[ph];
-    if (tint) { ctx.globalAlpha = tint[1]; ctx.fillStyle = tint[0]; ctx.fillRect(0, y0, W, g.H); }
-    if (out && F.dark) { ctx.globalAlpha = F.dark; ctx.fillStyle = '#4a5464'; ctx.fillRect(0, y0, W, g.H); }
+    const light=PP.HORIZON?.paperLight?.(e,scene);
+    if(light&&!L.dark&&!L.under){
+      // 亮暗由两张预制底图过渡，薄暮和天气只留一层环境色。桌宠、文字与提醒保持可读。
+      const wash=(a,color)=>{
+        if(a<=.001)return;
+        ctx.globalAlpha=Math.min(1,a);ctx.fillStyle=color;ctx.fillRect(g.x0,y0,g.W,g.H);
+      };
+      wash(light.twilight*(out?.101:.061),light.evening);
+      if(!L.cvN)wash(light.night*(out?.49:.22),light.sky);
+      if(out)wash(light.cloud*(.053+.086*light.day),light.shade);
+    }
     ctx.restore();
-    if(L.v&&!inside&&PP.DIORAMA_SKY){
-      const {cv}=PP.DIORAMA_SKY.draw(L.v,scene,e);
+    // 屋内剖面上方和真正镂空的窗洞，仍看得见所在地区的山河与昼夜。
+    if(L.v&&PP.DIORAMA_SKY){
+      const backdrop=PP.DIORAMA_SKY.draw(L.v,scene,e);
       ctx.save();ctx.globalCompositeOperation='destination-over';
-      ctx.drawImage(cv,g.x0,y0,g.W,g.H);ctx.restore();
+      PP.DIORAMA_SKY.drift(ctx,g,backdrop,t,F.wind||0);
+      ctx.drawImage(backdrop.cv,g.x0,y0,g.W,g.H);ctx.restore();
     }
     // 雾在天色之后盖上，雷光只在场景里生效。
-    if (out && F.fog) drawFog(ctx, g, F, t, ph);
+    if (out && F.fog) drawFog(ctx, g, F, t, ph,light?.fog);
     ctx.save(); ctx.globalCompositeOperation = 'source-atop';
     if (flash > 0 && out) { ctx.globalAlpha = Math.min(0.55, flash); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, G.H); }
     ctx.restore();
 
     // 灯：天暗了亮起来（画在调色之后，所以是亮的）
-    const dark = L.cave || L.dark || night || ph === 'dusk' || (!out && ph !== 'day') || F.dark > 0.2;
+    const level=L.cave||L.dark?1:(light?.lantern??(night||ph==='dusk'?1:0));
+    const dark=level>.087;
     ctx.save(); if (L.v) { ctx.beginPath(); ctx.rect(g.x0, y0, g.W, g.H); ctx.clip(); }
     L.lights.forEach((l, i) => {
       if (lampsOff[i]) return;
+      ctx.globalAlpha=l.always?1:Math.min(1,level*1.741);
       if (l.win) { if (!dark) return; R(l.x, l.y, '#ffd27a', l.w, l.h); R(l.x + 3, l.y, '#5a3a24', 1, l.h); R(l.x, l.y + 2, '#5a3a24', l.w, 1); }
       else if (!dark && !l.always) return;
       const radius=L.v?Math.max(9,(l.r+l.w)*g.W/340):(l.r+l.w)*u;
-      glow(ctx,(l.x+l.w/2)*u,y0+(l.y+l.h/2)*u,radius,l.col||'#ffd27a',.43+Math.sin(t*3+l.x)*.04);
+      glow(ctx,(l.x+l.w/2)*u,y0+(l.y+l.h/2)*u,radius,l.col||'#ffd27a',(.43+Math.sin(t*3+l.x)*.04)*(l.always?1:level));
       if(!l.win&&!L.v)R(l.x,l.y,l.col||'#ffe08a',l.w,l.h);
     });
     ctx.restore();
@@ -436,12 +461,12 @@
   }
 
   // 雾：低分辨率画布上画柔和的圆团，放大后自然就是软的
-  function drawFog(ctx, g, F, t, ph) {
+  function drawFog(ctx, g, F, t, ph,localTint) {
     const fw = Math.max(32, Math.round(g.W / 8)), fh = Math.max(12, Math.round(g.H / 8));
     if (!fogCv || fogCv.width !== fw || fogCv.height !== fh) { fogCv = document.createElement('canvas'); fogCv.width = fw; fogCv.height = fh; }
     const c = fogCv.getContext('2d'); c.clearRect(0, 0, fw, fh);
     // 雾带横过后山和树腰，留下近处的小路、门牌和伙伴。夜里只反射冷色天光。
-    const tint = {dawn:'238,217,213', dusk:'226,173,166', night:'102,133,180'}[ph] || '211,231,239';
+    const tint = localTint || {dawn:'238,217,213', dusk:'226,173,166', night:'102,133,180'}[ph] || '211,231,239';
     const haze = a => 'rgba(' + tint + ',' + a + ')';
     const r = rng(19), sp = .86 + (F.wind || 0) * 1.12;
     for (let i = 0; i < 12; i++) {
@@ -505,20 +530,35 @@
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     tagRects=[];
     const plaque=(x,y,title,accent='#ffcf77')=>{
-      const max=g.W-22;
+      const max=g.W-32;
       while(title.length>1&&ctx.measureText(title).width>max)title=title.slice(0,-2)+'…';
-      const w=Math.ceil(ctx.measureText(title).width/2)*2+12;
-      x=Math.round(U.clamp(x,g.x0+w/2+3,g.x0+g.W-w/2-3)); y=Math.round(U.clamp(y,y0+12,y0+g.H-12));
+      const w=Math.ceil(ctx.measureText(title).width/2)*2+24;
+      x=Math.round(U.clamp(x,g.x0+w/2+3,g.x0+g.W-w/2-3)); y=Math.round(U.clamp(y,y0+13,y0+g.H-13));
       const l=x-w/2;
-      ctx.fillStyle='rgba(33,32,54,.9)';ctx.fillRect(l+2,y-10,w-4,20);ctx.fillRect(l,y-8,w,16);
-      ctx.fillStyle=accent;ctx.fillRect(l+4,y+9,w-8,1);ctx.fillStyle='#fff4d9';ctx.fillText(title,x,y);
+      // 深色胡桃木匾，浅色木心与阶梯状榫头。雪地和灯下都留足小号字的对比。
+      const plate=(pad,col)=>{
+        const a=l+pad,b=y-11+pad;
+        ctx.fillStyle=col;ctx.fillRect(a+3,b,w-6-2*pad,22-2*pad);ctx.fillRect(a,b+3,w-2*pad,16-2*pad);
+      };
+      plate(0,'#312735');plate(1,'#95674e');plate(2,'#463235');
+      ctx.fillStyle='#543e3b';ctx.fillRect(l+3,y-6,w-6,5);
+      ctx.fillStyle='#b88960';ctx.fillRect(l+7,y-9,w-14,1);
+      for(const k of [l+6,l+w-7]){
+        ctx.fillStyle=accent;ctx.fillRect(k,y-2,1,5);ctx.fillRect(k-1,y-1,3,3);
+      }
+      ctx.fillStyle='#fff2d3';ctx.fillText(title,x,y);
     };
     if(L.inside) {
       const owners=[...new Set(G.all.filter(p=>p.d.species===L.inside&&!p.d.hidden).map(p=>p.name))];
       const room=PP.HOME_NAME[L.inside]||'小窝';
       const title=owners.length?owners.slice(0,2).join('、')+' · '+room:room;
-      const top=L.v?(L.v.cam.oy-30)*L.v.cam.k*L.v.p:g.H*.1;
-      plaque(g.x0+g.W*.5,y0+Math.max(14,top-24),title);
+      const top=L.v?.gableY??g.H*.1,x=Math.round(g.x0+g.W*.5);
+      const y=Math.round(y0+Math.max(14,top-8));
+      for(const d of [-1,1]){
+        ctx.fillStyle='#382836';ctx.fillRect(x+d*11-2,y+3,4,15);
+        ctx.fillStyle='#996247';ctx.fillRect(x+d*11-1,y+3,2,14);
+      }
+      plaque(x,y,title,'#d7b88f');
     } else if(settings().sceneInfo){
       const sc=view(),e=PP.env.at(sc),w=e.weather;
       plaque(g.x0+g.W*.5,y0+14,SCENES[sc].name+' · '+PP.env.seasonName(e.season)+' · '+PP.env.weatherName(w.kind)+(w.temp!=null?' '+w.temp+'°':''));
@@ -526,14 +566,20 @@
     // 门楣只挂一枚可点的小木牌。家里有人就亮灯，完整名字与状态留在菜单里。
     const s=g.W<335?1:2,ink=(x,y,w,h,col)=>{ctx.fillStyle=col;ctx.fillRect(x,y,w*s,h*s);};
     const sign=(x,y,lit,back=false)=>{
-      const dark='#473649',edge=lit?'#ffe0a0':'#e8d3a9',face=lit?'#c76f45':'#786252';
-      ink(x-4*s,y-5*s,8,9,dark);ink(x-5*s,y-4*s,10,7,dark);ink(x-2*s,y+4*s,4,1,dark);ink(x-s,y+5*s,2,1,dark);
-      ink(x-3*s,y-4*s,6,7,edge);ink(x-4*s,y-3*s,8,5,edge);ink(x-3*s,y+2*s,6,1,'#dcab68');ink(x-s,y+3*s,2,1,'#dcab68');
-      if(back){ink(x-2*s,y-s,5,1,dark);ink(x-s,y-2*s,1,3,dark);ink(x,y-3*s,1,1,dark);ink(x,y+s,1,1,dark);}
-      else{
-        ink(x-2*s,y-s,4,3,face);ink(x-3*s,y-s,6,1,dark);ink(x-2*s,y-2*s,4,1,dark);
-        ink(x-s,y-3*s,2,1,dark);ink(x-s,y,2,2,lit?'#fff79d':'#533946');
+      const edge='#372738',tile=lit?'#97503e':'#4f6462',face=lit?'#eac484':'#c3b295',gleam=lit?'#fff8b6':'#a88756';
+      const box=(a,b,w,h,col)=>ink(x+a*s,y+b*s,w,h,col);
+      if(back){
+        box(-5,-4,10,8,edge);box(-4,-5,8,10,edge);box(-4,-3,8,6,'#966445');box(-3,-4,6,8,'#bd8652');
+        box(-3,0,6,1,edge);box(-2,-1,1,3,edge);box(-1,-2,1,1,edge);box(-1,2,1,1,edge);
+        box(-3,-1,6,1,gleam);box(-2,-2,1,3,gleam);box(-1,-3,1,1,gleam);box(-1,1,1,1,gleam);
+        return;
       }
+      // 不再用遮住屋檐的大气泡。屋脊下的一扇小窗，归家时点灯，命中区保持独立。
+      box(-4,-1,8,5,edge);box(-3,0,6,3,face);box(-1,0,2,3,edge);
+      box(-5,-2,10,2,edge);box(-4,-3,8,1,edge);box(-3,-4,6,1,edge);box(-1,-5,2,1,edge);
+      box(-4,-2,8,1,tile);box(-3,-3,6,1,tile);box(-1,-4,2,1,tile);
+      box(-3,-2,2,1,gleam);box(-1,1,2,2,lit?gleam:'#775743');
+      box(-1,4,2,1,edge);box(0,4,1,1,gleam);
     };
     // 物件在鼠标靠近时闪一次小星光，门牌和漂在水面上的钩线始终优先。
     if(L.v?.parts&&G.mouse&&!settings().quiet&&!PP.ANGLING?.active?.()&&!popEl){
@@ -555,9 +601,23 @@
       const lit=PP.eco?.residentsOf(h.species).length>0;
       const within=G.mouse&&G.mouse.x>=g.x0&&G.mouse.x<g.x0+g.W&&G.mouse.y>=y0&&G.mouse.y<y0+g.H;
       if(!lit&&!within||PP.ANGLING?.active?.())continue;
-      let x=Math.round(U.clamp((h.x0+h.x1)*.5*u,g.x0+6*s,g.x0+g.W-6*s)),y=Math.round(y0+Math.max(7*s,h.y0*u-5*s));
+      const [px,py]=h.peg||[(h.x0+h.x1)*.5*u,h.y0*u];
+      let x=Math.round(U.clamp(px+2*s,g.x0+7*s,g.x0+g.W-7*s)),y=Math.round(y0+Math.max(7*s,py-4*s));
       for(const r of tagRects)if(x>=r.x0-6*s&&x<=r.x1+6*s&&y>=r.y0-6*s&&y<=r.y1+6*s)y=Math.max(y0+6*s,r.y0-7*s);
+      const v=L.v;
+      if(v?.dryTagY) {
+        const bottom=y0+7*s,topScale=1/v.p;
+        for(let i=0;i<3&&y>bottom;i++){
+          const shore=v.dryTagY((x-6*s-v.cx0)*topScale,(x+6*s-v.cx0)*topScale,
+            (y-6*s-y0)*topScale,(y+7*s-y0)*topScale);
+          if(shore==null)break;
+          y=Math.max(bottom,Math.floor(y0+shore*v.p-7*s-1));
+        }
+      }
       tagRects.push({h,x0:x-6*s,x1:x+6*s,y0:y-6*s,y1:y+7*s});
+      const foot=Math.round(y0+py+s);
+      ink(x-3*s,y+2*s,2,Math.max(1,Math.ceil((foot-y)/s)-1),'#432e2c');
+      ink(x-3*s,y+3*s,1,Math.max(1,Math.ceil((foot-y)/s)-2),'#a98053');
       sign(x,y,lit);
     }
     for(const h of L.hots)if(h.leave||h.go){
@@ -565,9 +625,9 @@
       sign(x,y,true,true);
     }
     if(hover?.tip&&!popEl&&!PP.ANGLING?.active?.()){
-      const x=(hover.x0+hover.x1)*.5*u,y=y0+hover.y0*u-16;
-      plaque(x,y,hover.tip,hover.water?'#92e3e0':'#ffcf77');
-      if(hover.water){
+      const x=(hover.x0+hover.x1)*.5*u,y=y0+hover.y0*u-(hover.water?31:16);
+      plaque(x,y,hover.tip,hover.water&&!hover.empty?'#92e3e0':'#ffcf77');
+      if(hover.water&&!hover.empty){
         const {x:cx,y:cy}=hover.water;
         ctx.strokeStyle='#ffe7a0';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(cx,cy,9,4,0,0,Math.PI*2);ctx.stroke();
       }
@@ -776,8 +836,9 @@
     }
     const water=waterAt(x,y);
     if(water){
-      const f=PP.ANGLING?.active?.(),tip=f?.ph==='walk'?'正在赶往岸边 · 再点取消':f?PP.ANGLING.phrase(f):water.ice?'凿冰垂钓':'点水面垂钓';
-      return hover={water,tip,x0:lx,x1:lx,y0:ly,y1:ly};
+      const f=PP.ANGLING?.active?.(),warn=!f&&PP.ANGLING?.deskAdvice?.(water);
+      const tip=warn?warn:f?.ph==='walk'?'正在赶往岸边 · 再点取消':f?PP.ANGLING.phrase(f):water.ice?'凿冰垂钓':'点水面垂钓';
+      return hover={water,tip,empty:!!warn,x0:lx,x1:lx,y0:ly,y1:ly};
     }
     // 门牌优先；多个屋檐投影相交时，选择门口更近的那一家。
     /* 门口的小牌子也能点（牌子就是「谁在家」） */
@@ -808,7 +869,7 @@
   let zT = 0, zPend = 0, zTip = false;
   window.addEventListener('wheel', (e) => {
     if (G.isle || mode() !== 'band' || !G.save || G.editing) return;
-    if (e.target && e.target.closest && e.target.closest('.panel,.menu,.orb-pop,.hud,.sdock,.petring')) return;
+    if (e.target && e.target.closest && e.target.closest('.panel,.menu,.orb-pop,.hud,.sdock,.hoverbar')) return;
     const g = geo(); if (!g || e.clientX < g.x0 || e.clientX > g.x0 + g.W || e.clientY < g.y0 || e.clientY > g.y0 + g.H) return;
     e.preventDefault();
     PP.ANGLING?.leaveDesk?.();
@@ -832,7 +893,7 @@
   let deskAudio=null,visitPet=null,tideNoise=null;
   function touchSound(part){
     const s=settings(),vol=U.clamp(s.ambientVol??.5,0,1);
-    if(!s.sound||s.ambient===false||!vol||s.quiet||PP.sleepTime?.())return;
+    if(!s.sound||s.ambient===false||!vol||s.quiet||PP.F?.hushed?.()||PP.sleepTime?.())return;
     const cue=part.action==='treasure'?inside:part.action;
     const notes={well:[405,550,335],ice:[240,460,390],echo:[629,608,586],macaw:[975,1340,1090],
       crystal:[930,1175,1397],light:[495,743],log:[238,171],camel:[332,451,317],otter:[523,412],
@@ -948,9 +1009,9 @@
   // ---------- 换场景（只是换个地方看看，大家各过各的） ----------
   function view() { const sc = G.save && settings().scene; return SCENES[sc] ? sc : 'forest'; }
   function go(to) {
-    if (!SCENES[to]) return;
+    // 旧窗口的迟到点击不能在已经收回桌面之后重新铺上风景。
+    if (!SCENES[to] || !active()) return;
     const s = settings();
-    if (s.mode === 'mini') PP.setMode('band', true);
     if(s.scene===to&&!inside){if(fadeTo){fadeTo=null;crossing=null;}return;}
     takeView();dropFocus();fadeTo=to;
   }
@@ -972,8 +1033,8 @@
   }
   // 进家里看看 / 出来
   function enter(sp) {
+    if (!active()) return;
     const s = settings();
-    if (s.mode === 'mini') PP.setMode('band', true);
     if(!inside&&L?.v&&key&&cache)outside={key,cv:cache,lay:L};
     const home = PP.HAB && PP.HAB[sp] ? PP.HAB[sp].home : s.scene;
     if (home !== s.scene) { s.scene = home; }
@@ -1010,13 +1071,13 @@
   // ---------- 布置模式 ----------
   let editEl = null, pick = null, dragD = null, ghostX = null;
   function edit(on) {
+    if (on && !active()) return;
     dropFocus();
     G.editing = !!on;
     const s = settings(), scene = s.scene || 'forest';
     if (editEl) { editEl.remove(); editEl = null; }
     pick = null; dragD = null;
     if (!on) { PP.refreshInteractive(); PP.save.soon(); return; }
-    if (!active()) PP.setMode('band');
     if (!s.decor[scene]) s.decor[scene] = defaultDecor(scene);
     const kinds=Object.entries(DECOR).filter(([k])=>k!=='lily'||canPlant(scene,PP.env.at(scene).season));
     editEl = document.createElement('div'); editEl.className = 'editbar';
@@ -1086,7 +1147,7 @@
   const thumbs = {};
   function thumb(sc, w, h) {
     const e = PP.env.at(sc);
-    const k = [sc, e.season, e.time.phase, e.weather.kind, e.holiday ? e.holiday.id : '', w, h, JSON.stringify(settings().decor[sc] || 0)].join('|');
+    const k = [sc, e.season, e.time.phase, Math.floor((e.time.hour||0)*12),e.weather.kind, e.holiday ? e.holiday.id : '', w, h, JSON.stringify(settings().decor[sc] || 0)].join('|');
     if (thumbs[sc] && thumbs[sc].k === k) return thumbs[sc].cv;
     // 用和小场景同一套 3D 模型渲染一张小图
     const r = vbuild(sc, { u: 2, H: 2 * Math.round(h * 1.6), ox: 0, cols: Math.round(w * 1.6) }, e);
@@ -1094,7 +1155,7 @@
     const [top, bot] = sc === 'cave' || sc === 'undergrove' ? ['#2a2430', '#3a3242'] : sc === 'sea' ? ['#2a6a9a', '#4a9ac8'] : skyCols(e);
     const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, top); gr.addColorStop(1, bot); c.fillStyle = gr; c.fillRect(0, 0, w, h);
     if(PP.DIORAMA_SKY)c.drawImage(PP.DIORAMA_SKY.draw(r.lay.v,sc,e).cv,0,0,w,h);
-    c.drawImage(r.cv, 0, 0, r.cv.width, r.cv.height, 0, 0, w, h);
+    drawPlate(c,r.cv,r.lay,e,0,0,w,h);
     thumbs[sc] = { k, cv };
     return cv;
   }

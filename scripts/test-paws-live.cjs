@@ -17,35 +17,31 @@ const opts={nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width:1024,heigh
 };
 async function play(page){
   fs.mkdirSync(out,{recursive:true});
-  const setup=await page.evaluate(()=>{
+  await page.evaluate(require('./observe-traveler.cjs'));
+  const setup=await page.evaluate(async()=>{
     const I=PP.isle,D=I.fpDebug,g=PP.g3;
     if(!g.init())throw Error('WebGL 2 未初始化');
     const gl=g.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
     const env=PP.env.get();PP.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
     PP.season=()=>'summer';
-    Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,isleBg:true,fpQ:'fine',islePix:false,fpDist:0});
+    Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,pet3d:true,worldHigh:false,fpMouse:false,isleBg:true,fpQ:'fine',islePix:false,fpDist:0});
     const e=PP.econ.E();e.farm=Array(6).fill(null);e.farm[1]={crop:'corn',t0:Date.now()-8e8,water:2};
     PP.econ.give('s_carrot',1);
     PP.CIV.learn('compost');PP.CIV.st().soil[2]=.53;PP.ECO.st().pop.worm=.9;
-    PP.setView('isle');I.sync();I.fpStart();
+    await PP.HORIZON?.prepare(null).ready;
+    if(!PP.JOURNEY.enter(true))throw Error('无法进入世界');
     const canvas=document.createElement('canvas');canvas.width=PP.G.W;canvas.height=PP.G.H;
     const ctx=canvas.getContext('2d');
     const check=(ok,reason)=>{if(!ok)throw Error(reason);};
-    const realBuild=PP.HANDS.build,times=[];
-    let last=null;
-    PP.HANDS.build=(ps,cam,fp)=>{
-      const start=performance.now();
-      const result=realBuild(ps,cam,fp);
-      const end=performance.now();
-      last={kind:ps.kind,t:ps.t,air:fp.air,glide:!!fp.glide,frame:times.length,v:result.m.length,ms:+(end-start).toFixed(3),phase:ps.dur?+(ps.el/ps.dur).toFixed(3):0};
-      times.push(last);return result;
-    };
+    const times=[],probe=window.travelerProbe;
     const paint=()=>{
-      const f=I.fpState();
+      const f=I.fpState(),before=probe.frames;
       f.last=performance.now();
       ctx.clearRect(0,0,canvas.width,canvas.height);I.renderBack(ctx);I.renderFront(ctx);
       check(!f._herr,f._herr);check(!gl.isContextLost()&&!gl.getError(),'WebGL 错误');
-      return last;
+      check(probe.frames>before&&probe.last.id===f.p.d.id,'实际主角未提交');
+      if(probe.last!==times.at(-1))times.push(probe.last);
+      return probe.last;
     };
     const copy=()=>{
       const r=I.rect(),c=document.createElement('canvas');
@@ -141,26 +137,38 @@ async function play(page){
       Object.assign(f,{yaw:-1.54,pitch:-.44,air:false,swim:false,glide:false,vz:0,_cam:null,_camT:null,camZ:null,eyeH:null});
       paint();D.fish();document.querySelector('.baitpick button[data-b=""]')?.click();
       check(f.fish,'未抛竿');
-      const values=[];
-      for(let i=0;i<32;i++){
-        const frame=paint();check(frame.kind==='rod'&&f._tip?.every(Number.isFinite),'没有 3D 竿尖');
-        values.push(f._tip.map(x=>Math.round(x)));await pause(21);
+      const values=[],casting=[];
+      for(let i=0;i<68&&values.length<32;i++){
+        D.fishTick(performance.now());
+        const frame=paint();
+        check(frame.kind==='rod'&&frame.tip?.every(Number.isFinite),'没有真实 3D 竿尖 '+JSON.stringify(frame));
+        if(f.fish?.ph==='fly'){
+          check(!frame.bob,'抛竿时浮标提前漂在水面');
+          casting.push(frame.tip);await pause(21);continue;
+        }
+        check(frame.bob?.every(Number.isFinite),'浮标落水后丢失');
+        values.push(frame.tip);await pause(21);
       }
+      check(values.length===32,'没有完成浮标落水');
       const png=copy();paint();D.fish();check(!f.fish,'未能收竿');
       const closing=paint();
-      check(!f._tip,'收竿时仍残留鱼线锚点');
+      check(!closing.tip&&!closing.bob,'收竿时仍残留鱼线锚点');
       for(let j=0;j<13;j++){paint();await pause(35);}
       const closed=paint();
-      check(!f._tip&&closing.v>closed.v,'收竿帧没有过渡 '+JSON.stringify({closing,closed}));
-      return {id:'home',verb:'rod',png,count:values.length,tip:values,closing,closed};
+      check(!closed.tip&&closing.v>closed.v,'收竿帧没有过渡 '+JSON.stringify({closing,closed}));
+      return {id:'home',verb:'rod',png,count:values.length,tip:values,casting,closing,closed};
     }
     function toggle(){
-      const settings=PP.G.save.settings,f=I.fpState();
-      settings.fpHands=false;
-      const n=times.length;paint();paint();check(n===times.length,'关闭后还在画双爪');
-      settings.fpHands=true;
-      paint();check(times.length>n,'重新打开后没有双爪');
-      return {verb:'toggle',hands:true};
+      const S=PP.G.save.settings,f=I.fpState(),start=f.p;
+      const switchTo=distance=>{
+        S.fpDist=distance;S.worldHigh=false;f.camD=distance;f.boom=0;f._cam=null;f._camT=null;
+        const v=paint();
+        check(f.p===start&&v.eyes===(distance===0),'切换视角未显示原角色');
+        return v;
+      };
+      const a=switchTo(0),b=switchTo(7),c=switchTo(0);
+      check(b.v>a.v&&a.v===c.v,'换视角未仅剔除头部');
+      return {verb:'toggle',frames:[a,b,c]};
     }
     window.pawTest={step,flight,fishing,toggle,times};
     return {driver:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)};

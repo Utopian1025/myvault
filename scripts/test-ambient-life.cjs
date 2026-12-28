@@ -10,8 +10,9 @@ const read=name=>fs.readFileSync(path.join(root,'renderer',name),'utf8');
 const csp=read('index.html').match(/<meta http-equiv="Content-Security-Policy"[^>]+>/)[0];
 const baseline=process.argv.find(a=>a.startsWith('--baseline='))?.slice(11);
 const code=read('js/ambient.js'),climate=read('js/weather3d.js');
-const positions=['fort_city','fort','country3d','wildlands3d','metro3d','brook3d','dest3d']
+const positions=['fort_city','fort','country3d','cottages','wildlands3d','isleRoots','vellora','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','gateCrown3d','dest3d']
   .map(id=>read('js/'+id+'.js')).join('\n');
+const train=['airways','tideway','tideRails','tideStop','tideCar','tideRide'].map(id=>read('js/'+id+'.js')).join('\n');
 const output={};
 
 function fixture(options){
@@ -30,7 +31,7 @@ function fixture(options){
     env:{get:()=>env,at:()=>env},sleepTime:()=>view.asleep,F:{working:()=>view.task},
     scene:{active:()=>!G.isle&&!view.mini,inside:()=>view.indoors,view:()=>view.id,hidden:()=>view.hidden},
     isle:{dest:()=>view.id==='castle'?null:view.id,inside:()=>!!view.room,focus:()=>view.room,
-      fpState:()=>view.q||view.under?{q:view.q,under:view.under,yaw:view.yaw}:null},
+      fpState:()=>view.q||view.under?{q:view.q,under:view.under,yaw:view.yaw,rail:view.rail}:null},
     METRO:{activeBoat:m=>m.road.find(b=>b.sail)}};
   if(options.fixed)Math.random=()=>.5;
   let hidden=false;
@@ -139,7 +140,7 @@ async function run(){
       const url=new URL(route.request().url());
       if(url.hostname!=='desktopia.test')return route.abort();
       const body=url.pathname==='/'?'<!doctype html><head><meta charset="utf-8">'+csp+'</head><body><script src="/positions.js"></script><script src="/weather3d.js"></script><script src="/ambient.js"></script></body>':
-        url.pathname==='/ambient.js'?source:url.pathname==='/weather3d.js'?climate:url.pathname==='/positions.js'&&options.sites?positions:'';
+        url.pathname==='/ambient.js'?source:url.pathname==='/weather3d.js'?climate:url.pathname==='/positions.js'?options.tide?train:options.sites?positions:'':'';
       return route.fulfill({contentType:url.pathname==='/'?'text/html':'application/javascript',body});
     });
     await page.addInitScript(fixture,options);
@@ -193,6 +194,51 @@ async function run(){
     assert(samples.peak<.8&&samples.rms>1e-6);
     output.forest=samples;
     await p.close();
+    const tide=await open({fixed:true,tide:true});
+    await tide.evaluate(()=>{
+      G.isle={};
+      view.id='castle';view.q={u:33.5,v:50,z:.25};
+      const f=view.rail=PP.TIDE_RIDE.start(PP.TIDEWAY.stop('home'));
+      f.hoist.to=-1;f.y=PP.TIDEWAY.LIFT;
+      poke();
+    });
+    const lift=await wait(tide,['水波','绞盘转动']);
+    includes(lift.names,['绞盘转动'],['炉火','树叶沙沙','轮缘水花']);
+    await tide.evaluate(()=>{
+      const f=view.rail;
+      f.hoist.to=0;f.y=0;f.view='eyes';f.seat=1;f.door=0;f.moving=true;f.phase='run';
+      f.train=PP.TIDEWAY.ride(f.leg,f.leg.run.duration*.42);
+      poke();
+    });
+    const roll=await wait(tide,['水波','轮缘水花','轮轨低鸣','屋内微响']);
+    includes(roll.names,['轮轨低鸣'],['绞盘转动','炉火','风吹草']);
+    const hit=await tide.evaluate(()=>{
+      const f=view.rail,m=PP.TIDE_RAILS.marks.find(q=>q.kind==='sound');
+      const base=trace.started;
+      const at=(s,prev,phase='run',old='run')=>{
+        f.phase=phase;f.train=PP.TIDEWAY.car(s,9);PP.ambient.rail(f,prev,old);return trace.started;
+      };
+      const s=PP.TIDE_RAILS.joint*2-PP.TIDE_CAR.axles[1];
+      const no=at(s-.2,s-.3),once=at(s+.02,s-.03),rev=at(s-.02,s+.03);
+      at(m.s+.1,m.s-.05);
+      const door=at(0,0,'close','dwell'),open=at(0,0,'open','run');
+      const live=layers();
+      settings.quiet=true;at(s+.02,s-.03);const quiet=trace.started;
+      settings.quiet=false;settings.ambOff.scene=true;at(s+.02,s-.03);
+      const off=trace.started;
+      settings.ambOff.scene=false;
+      return {base,no,once,rev,door,open,live,quiet,off};
+    });
+    assert(hit.no===hit.base&&hit.once>hit.no&&hit.rev>hit.once&&hit.door>hit.rev&&hit.open>hit.door);
+    assert.equal(hit.quiet,hit.open);
+    assert.equal(hit.off,hit.open);
+    includes(hit.live,['轮对过缝（偶尔）','浮标铜铃（偶尔）','车门开启（偶尔）','车门合拢（偶尔）']);
+    const mix=await tide.evaluate(()=>render());
+    assert(mix.peak<.8&&mix.rms>1e-6);
+    const mute=await tide.evaluate(()=>{settings.quiet=true;poke();return stats();});
+    assert.equal(mute.activeLoops,0);assert.deepEqual(mute.names,[]);
+    output.rail={lift:lift.names,roll:roll.names,hit,mix,quiet:mute.names};
+    await tide.close();
     const world=await open({fixed:true,sites:true});
     const matrix=output.layers={};
     async function visit(label,cfg,base,yes=[],no=[]){
@@ -246,7 +292,7 @@ async function run(){
     await visit('academy',{id:'academy'},['树叶沙沙'],['学院钟声'],['海浪','蛙鸣']);
     await visit('jungle',{id:'jungle'},['树叶沙沙','溪水','虫鸣'],['鹦鹉'],['海浪']);
     await visit('jungle-local-rain',{id:'jungle',weather:'snow',winter:true},['雨丝'],[],['鹦鹉','落雪','虫鸣']);
-    await visit('meadow',{id:'meadow'},['风吹草'],['鸟叫'],['牛铃','母鸡']);
+    await visit('meadow',{id:'meadow',island:false},['风吹草'],['鸟叫'],['牛铃','母鸡']);
     await visit('savanna',{id:'savanna'},['风吹草'],[],['树叶沙沙','冰裂声']);
     await visit('mountain',{id:'mountain'},['溪水'],[],['风哨','鹦鹉']);
     await visit('wetland-night',{id:'lake',night:true},['水波','虫鸣'],['蛙鸣'],['母鸡']);
@@ -268,8 +314,8 @@ async function run(){
     assert.equal(dive.activeLoops,2);
     await visit('surface',{id:'sea',weather:'storm'},['海浪','雨丝'],['雷声'],['水下低鸣','水泡','海鸥']);
     await visit('reef-2d',{id:'sea',island:false,weather:'storm'},['水下低鸣'],['水泡'],['雷声','海鸥','雨丝']);
-    await visit('cave',{id:'cave',night:true,weather:'storm'},['洞穴空气','洞穴回声'],['洞里滴水','蝙蝠'],['雨丝','风','雷声']);
-    await visit('undergrove',{id:'undergrove',weather:'snow'},['洞穴空气','洞穴回声','溪水'],[],['蝙蝠','落雪']);
+    await visit('cave',{id:'cave',island:false,night:true,weather:'storm'},['洞穴空气','洞穴回声'],['洞里滴水','蝙蝠'],['雨丝','风','雷声']);
+    await visit('undergrove',{id:'undergrove',island:false,weather:'snow'},['洞穴空气','洞穴回声','溪水'],[],['蝙蝠','落雪']);
     await visit('castle',{id:'castle'},['树叶沙沙'],[],['炉火','洞穴回声']);
     await visit('living',{id:'castle',fp:{u:7.1,v:24,z:15,lv:2}},['屋内微响'],[],['鸟叫','风吹草','炉火','柴火噼啪']);
     const hearth=await visit('boiler',{id:'castle',stove:true},['屋内微响','炉火'],['柴火噼啪'],['鸟叫','风吹草']);
@@ -281,6 +327,8 @@ async function run(){
     await visit('metro',{id:'metro',fp:{u:24,v:20,z:0},weather:'storm'},['街巷远响','雨丝'],[],['牛铃','虫鸣']);
     await visit('dock-boat',{id:'metro',fp:{u:42,v:29,z:1},ship:true},['补给艇引擎','水波']);
     await visit('dock-idle',{id:'metro',fp:{u:42,v:29,z:1}},['水波'],[],['补给艇引擎']);
+    await visit('bridge-water',{id:'metro',fp:{u:27.37,v:31.63,z:4.029}},['水波','街巷远响'],[],['补给艇引擎']);
+    await visit('town-climb',{id:'metro',fp:{u:23,v:40,z:14.066},ship:true},['街巷远响'],[],['补给艇引擎','水波']);
     await visit('city-inland',{id:'metro',fp:{u:23,v:40,z:1},ship:true},['街巷远响'],[],['补给艇引擎','水波']);
     const falls={u:48,v:20,z:0,lv:1};
     await visit('castle-falls',{id:'castle',fp:falls},['溪水','溪水低音'],[],['水波']);
@@ -380,7 +428,7 @@ async function run(){
     const cancelled=await pending.evaluate(()=>{
       poke();
       const w1=held;
-      view.id='cave';poke();
+      G.isle=null;view.id='cave';poke();
       const w2=held;
       settings.ambient=false;poke();
       for(const w of [w1,w2])w.onmessage({data:[new Float32Array(123)]});
@@ -392,7 +440,7 @@ async function run(){
     output.recovery={resumedByGesture:true,discarded:cancelled.workers};
     for(const mode of ['blocked','failure']){
       const fallback=await open({[mode]:true,fixed:true});
-      const start=await fallback.evaluate(()=>{view.id='meadow';return poke();});
+      const start=await fallback.evaluate(()=>{G.isle=null;view.id='meadow';return poke();});
       assert.equal(start.allocations,0);
       const ready=await wait(fallback,['树叶沙沙','风吹草']);
       assert.equal(ready.creates.length,1);

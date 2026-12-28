@@ -6,19 +6,27 @@
 // --sites [岛名列表] 逐三角面裁切树干岩面，验证工坊室内与入口干燥、无侵入。
 // --views [岛名列表] [季节] 从出生镜头对动物站位作静态遮挡筛查。
 // --seasons [岛名列表] 独立检查四季建模。省略目录只做通行与学习检查。
+// birds 在真实起点向上取景，只固定原航线上飞来的三个时刻。
 // 机位有 spawn、approach、door、table、room、return、bark、canopy、bench、side、loft。chart 在南极单独检查记录仪。
+// stove 从室内真实落脚处向林屋和雪屋的炉膛、汤锅或茶壶转头。两次取景之间不改站位。
 // swim 从浅岸往返完整水道，附加 pan 可左右环视，still 仅跑通行不截图。
+// pierFoot 在湿地栈桥外实地看水线、龙骨斜撑与深槽的接地处。
+// swim,stroke 在入水、没顶、出水、上岸时各留 4 个连续物理步的原镜头，不重置相机。
+// swim,turn 在岸上和深水各按方向键回看一段，存下每个物理步。
 // survey 复拍岸格，arch 沿地面穿过岩桥，speed 另测 9 次同步绘制耗时。浏览器检查只允许原生显卡。
 // close 额外定位至可以站立的近树位，分别检查树冠下方与树干底部。
 // spawn 保留未经延时的出生画面，settled 补异步地图准备后的同机位，residents 从原地转向各站位。
 // dive 使用鱼群水道附近单独的下潜起点。lamps 依次在地图选灯，走近后实测开关。
 // learn 从室内瞄准工坊并实际使用，北极茶壶和南极记录仪在对应地点额外核查。
+// visit 站在工坊门外实际按 E，确认只引路，自动到位后准星落到工坊，再按 E 学习。
+// 配合 show 抓拍首学动作，以及野外任务纯推演后的室内结果。
+// 配合 benchView 加验站稳后的原视线，不调用预置机位。分别记录首帧和站稳时的真实眼睛、镜头与学习键。
 const {runPlaytest}=require('./playtest-browser.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 const [outArg,which='all',size,frames='spawn,door,table',season='summer',phase='day']=process.argv.slice(2);
 const out=outArg&&path.resolve(outArg),width=Number(size)||820,height=Math.round(width*.603)+44;
-const passages={antarctic:[13.19,15.2,.14],desert:[30.31,11.757,.212],cave:[13.4,21.8,.03]};
+const passages={antarctic:[13.19,15.2,.14],desert:[30.31,11.757,.212]};
 const opts={
   viewport:{width,height},nativeGPU:process.env.DESKTOPIA_GPU==='1',
   async setup(page){
@@ -32,7 +40,7 @@ const opts={
 };
 async function test(page){
   if(out)fs.mkdirSync(out,{recursive:true});
-  const {driver,locations}=await page.evaluate(({which,phase,season})=>{
+  const {driver,locations}=await page.evaluate(async({which,phase,season})=>{
     if(!PP.g3.init())throw Error('WebGL 2 初始化失败');
     const D=PP.DEST,I=PP.isle,env=PP.env.get();
     const locations=which==='all'?D.LIST.filter(id=>!D.local(id)&&!D.B[id].country):which.split(',');
@@ -40,7 +48,8 @@ async function test(page){
     PP.env.get=()=>({...env,time:{...env.time,phase},fx:season==='winter'?{snow:1}:{}});
     PP.season=()=>season;
     Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpDist:0,isleBg:true,fpQ:'fine',islePix:false});
-    PP.setView('isle');I.sync();I.fpStart();
+    PP.G.save.flags.journalWelcome=1;
+    if(!PP.JOURNEY.enter(true))throw Error('无法展开主角所在世界');
     const gl=PP.g3.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
     const canvas=document.createElement('canvas');canvas.width=PP.G.W;canvas.height=PP.G.H;
     const ctx=canvas.getContext('2d');
@@ -51,6 +60,13 @@ async function test(page){
       if(f._herr)throw Error(f._herr);
       if(gl.isContextLost()||gl.getError())throw Error('WebGL 渲染失败');
     };
+    // 让首帧实际提交，再等高清着色器。避免在水面焦散尚未加载时拍照。
+    render();
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+    if(PP.g3.fullWorld){
+      const ready=await Promise.race([PP.g3.fullWorld(),new Promise(r=>setTimeout(()=>r(false),120000))]);
+      if(!ready||PP.g3.worldStage()!=='full')throw Error('精细材质层未载入');
+    }
     window.shootWild=async (f,yaw,pitch)=>{
       Object.assign(f,{aimT:-Infinity,camZ:null,eyeH:null,_cam:null,_camT:null,last:performance.now(),fade:0,yaw,pitch});
       render();
@@ -65,6 +81,18 @@ async function test(page){
       frame.getContext('2d').drawImage(canvas,-r.vx0,-r.vy0);
       const png=frame.toDataURL().split(',')[1];
       return {png,readbackMs:Math.round(performance.now()-t),at:{...f.q},yaw,pitch};
+    };
+    window.strokeWild=(f,jpeg=false)=>{
+      // 这一帧已由 D.tick 推进。清掉耗在上一张图片读回和压缩上的墙钟时间，
+      // 防止 renderBack 再按一次当前键。保留镜头历史、方向、惯性和位置。
+      f.last=performance.now();
+      render();
+      const r=I.rect(),frame=document.createElement('canvas');
+      frame.width=r.vw;frame.height=r.vh;
+      frame.getContext('2d').drawImage(canvas,-r.vx0,-r.vy0);
+      const src=jpeg?frame.toDataURL('image/jpeg',.935):frame.toDataURL();
+      return {png:src.split(',')[1],jpeg,at:{...f.q},yaw:f.yaw,pitch:f.pitch,
+        swim:f.swim,under:f.under,air:f.air};
     };
     window.measureWild=f=>{
       const samples=[],startYaw=f.yaw;
@@ -99,6 +127,21 @@ async function test(page){
         if(frames.includes(key))shots[key]=await window.shootWild(f,yaw,pitch);
       };
       await shoot('spawn',f.yaw,f.pitch);
+      if(frames.includes('birds')&&W.B[id]?.fauna?.includes('bird')){
+        // 第一人称仍站在落脚点。固定动态层的取样时刻，让本来掠过上空的鸟重复从同一角度入镜。
+        const slots=W.flightSlots(id),outer=slots.at(-1),middle=slots.includes(2)?2:outer;
+        for(const [key,i,a] of [['wings',middle,Math.PI/2],['swoop',outer,Math.PI/2-.341],['glide',outer,Math.PI/2+.374]]){
+          const t=(a+Math.PI*2-i*1.3)/.15,{x,y,z}=W.flightPose(id,i,t);
+          const yaw=Math.atan2(y-f.q.v,x-f.q.u);
+          const pitch=Math.atan2((z-f.q.z-7.2)*.408,Math.hypot(x-f.q.u,y-f.q.v));
+          try{
+            PP.DEST={...W,dyn:(id,opts)=>W.dyn(id,{...opts,t})};
+            shots[key]=await window.shootWild(f,yaw+.046,pitch-.076);
+            shots[key].bird={i,t,x,y,z};
+          }finally{PP.DEST=W;}
+        }
+        f.yaw=spawn.yaw;f.pitch=shots.spawn?.pitch||0;
+      }
       if(frames.includes('settled')){
         // 给异步地图资源一次事件循环。原始出生画面仍单独保存。
         await new Promise(r=>setTimeout(r,80));
@@ -175,12 +218,18 @@ async function test(page){
         const targets=[[0,-1.98,3.584],[0,-2.11,4.197],[-.463,-1.963,3.71],[1.243,-1.956,3.551],
           [0,-2.27,6.911],[0,-2.52,3.177],[-1.717,-1.568,2.271],[1.846,-1.117,2.313],
           [0,-2.381,1.344],[0,-1.53,.173],[1.928,-1.892,6.12],[-2.425,-1.437,3.717]];
-        const lesson=W.B[id].know;
+        const lesson=I.localLesson(id)||W.B[id].know;
         const seen=await sight('lesson',targets,h=>h.k==='lmk');
         if(seen){
-          const first=PP.CIV.has(lesson);
+          const first=PP.CIV.has(lesson),at=PP.WILDLANDS.stance(id);
           D.use();study.lesson.known=first;study.lesson.key=lesson;
-          study.lesson.ok=PP.CIV.has(lesson);
+          // 室内按一次 E，主角应先踏到对应工具跟前，不能站在房间中心直接学会。
+          const early=!first&&PP.CIV.has(lesson)&&Math.hypot(f.q.u-at.u,f.q.v-at.v)>.064;
+          let n=0;
+          for(;n<480&&(f.mapGoal||f.auto);n++)D.tick(1/30);
+          const gap=Math.hypot(f.q.u-at.u,f.q.v-at.v);
+          Object.assign(study.lesson,{steps:n,gap,early,
+            ok:PP.CIV.has(lesson)&&!early&&gap<.064&&!f.auto&&!f.mapGoal});
         }
       }
       function walk(x,y){
@@ -206,6 +255,70 @@ async function test(page){
         else if(x===path.at(-2)[0]&&y===path.at(-2)[1])await shoot('approach',Math.atan2(landmark.v-y,landmark.u-x),.124);
       }
       const {u,v}=landmark;
+      if(!failure&&frames.includes('visit')){
+        // 从门外瞄准真实网格。第一次按键只导航，自动停下后按原视线再取一次拾取号。
+        const skill=I.localLesson(id),before=PP.CIV.has(skill);
+        let remote;
+        const sightings=[];
+        for(const [x,y,z] of [[0,-2.113,3.753],[0,-1.372,9.887],[0,0,10.631],[1.61,2.683,5.716],[-2.221,0,6.17],[0,0,12.08]]){
+          const dx=u+x-f.q.u,dy=v+y-f.q.v;
+          const yaw=Math.atan2(dy,dx),pitch=Math.atan2((W.surfZ(id,u,v)+z-f.q.z-7.2)*.408,Math.hypot(dx,dy));
+          f.aim=f.waitPick=null;PP.g3.cancelHover();
+          const shot=await window.shootWild(f,yaw,pitch);
+          const probe=D.hot();sightings.push(probe?.k||'-');
+          if(probe?.k==='lmk'){shots.outside=shot;remote=probe;break;}
+        }
+        if(remote)D.use();
+        const goal=!!f.mapGoal?.learn;
+        let stopped=0,t=0;
+        for(;t<800&&(f.mapGoal||f.auto);t++){
+          D.tick(1/30);
+          if(D.blocked(f.q.u,f.q.v,f.q.z)||f.swim||f.crouch)stopped++;
+        }
+        const untouched=PP.CIV.has(skill)===before;
+        f.aim=f.waitPick=null;PP.g3.cancelHover();
+        shots.arrival=await window.shootWild(f,f.yaw,f.pitch);
+        const near=D.hot(),close=!PP.WILDLANDS.approach(id,f.q);
+        let ready=near;
+        if(frames.includes('benchView')&&goal&&!stopped&&close&&near?.k==='lmk'){
+          const view=()=>{
+            const c=D.camera(),hero=f._hero;
+            return {species:f.p.d.species,eye:c.eye,yaw:c.yaw,pitch:c.pitch,fov:c.fov,
+              bench:hero?.bench?.id,up:hero?.bench?.up,point:hero?.bench?.target};
+          };
+          shots.arrival.view=view();
+          await new Promise(r=>setTimeout(r,654));
+          f.aim=f.waitPick=null;PP.g3.cancelHover();
+          shots.atBench=await window.shootWild(f,f.yaw,f.pitch);
+          shots.atBench.view=view();
+          ready=D.hot();
+          const {arrival:a,atBench:b}=shots;
+          study.benchView={ok:a.view.bench===id&&b.view.bench===id&&b.view.up>.99&&ready?.k==='lmk'&&
+            a.yaw===b.yaw&&a.pitch===b.pitch&&Math.hypot(a.at.u-b.at.u,a.at.v-b.at.v)<.001,ready:ready?.label};
+        }
+        if(goal&&!stopped&&close&&near?.k==='lmk'&&ready?.k==='lmk')D.use();
+        const learned=PP.CIV.has(skill);
+        const ok=untouched&&goal&&!stopped&&!f.auto&&!f.mapGoal&&near?.k==='lmk'&&close&&learned;
+        if(ok&&frames.includes('show')){
+          // 首学使用了真实 E 键。野外完成态单独由纯推演写入测试页，便于同站位看清结果。
+          await new Promise(r=>setTimeout(r,986));
+          shots.demonstration=await window.shootWild(f,f.yaw,f.pitch);
+          const F=PP.FIELDWORK,tests=F.sites(id);
+          let s=F.make(id,Date.now()),n=0;
+          for(;n<32&&!s.done;n++){
+            const which=F.guide(id,s);
+            if(!tests[which])break;
+            s=F.resolve(tests[which],s,Date.now()).s;
+          }
+          if(!s.done)throw Error(id+' 推演未完成');
+          (PP.econ.E().fieldwork||={})[id]=s;
+          study.sample={ok:!!s.done,key:s.key,steps:n,a:s.a};
+          await new Promise(r=>setTimeout(r,1764));
+          shots.results=await window.shootWild(f,f.yaw,f.pitch);
+          shots.resultsWide=await window.shootWild(f,-Math.PI/2,-.211);
+        }
+        study.visit={ok,sightings,initial:[doorX,doorY],remote:remote?.label,goal,untouched,t,stopped,near:near?.label,close,learned};
+      }
       if(!failure)walk(u,v+1.8);
       if(!failure){
         await shoot('table',-Math.PI/2,-.423);
@@ -216,15 +329,39 @@ async function test(page){
         if(id==='antarctic')await shoot('chart',-Math.PI/2,.132);
         await shoot('bench',-Math.PI/2,-.519);
         await shoot('side',-Math.PI/2+.72,-.309);
+        if(frames.includes('stove')&&(id==='forest'||id==='snow')){
+          // 熏房中央只能看见灶侧。沿桌前走到真实的添柴位置，分别看炉排与锅中。
+          if(id==='forest')walk(u+1.37,v+1.811);
+          // 松开前进键后尚有自然制动，先让角色自行站稳，再比两次取景时的位置。
+          const before={...f.q};
+          for(let j=0;j<28;j++)D.tick(1/60);
+          const brake=Math.hypot(before.u-f.q.u,before.v-f.q.v);
+          if(brake>.242||D.blocked(f.q.u,f.q.v,f.q.z))throw Error(id+' 炉前没有正常站稳 '+brake);
+          const look=async(key,x,y,z)=>{
+            const dx=u+x-f.q.u,dy=v+y-f.q.v,dz=W.surfZ(id,u,v)+z-D.camera().eye[2];
+            shots[key]=await window.shootWild(f,Math.atan2(dy,dx),Math.atan2(dz*.408,Math.hypot(dx,dy)));
+          };
+          if(id==='forest'){
+            await look('stove',2.397,-.119,1.887);
+            await look('simmer',2.129,-.502,4.642);
+          }else{
+            await look('stove',-1.87,-.29,1.912);
+            await look('simmer',1.517,-2.061,4.928);
+          }
+          const drift=Math.hypot(shots.stove.at.u-shots.simmer.at.u,shots.stove.at.v-shots.simmer.at.v);
+          if(drift>.001)throw Error(id+' 靠近暖炉后位置发生漂移 '+drift);
+          study.stove={ok:brake<=.242&&drift<=.001,brake,drift};
+          if(id==='forest')walk(u,v);
+        }
         await shoot('loft',-Math.PI/2,.718);
         await shoot('return',Math.PI/2,-.23);
         if(!frames.length||frames.includes('learn'))await workshopUse();
         walk(doorX,doorY);
       }
       // 在可站立的树侧补一张近距仰视和一张树根。只用独立机位检查细节，和入室实走分开记账。
-      if(!failure&&frames.includes('close')){
-        const focus={forest:'oak',meadow:'birch',jungle:'jungle',coffee:'jungle',savanna:'acacia',
-          mountain:'pine',snow:'pine',academy:'oak',lake:'oak',desert:'cactus',beach:'palm',sea:'palm',undergrove:'shroom'}[id];
+      if(!failure&&(frames.includes('close')||frames.includes('twigs'))){
+        const focus={forest:'oak',jungle:'jungle',coffee:'jungle',savanna:'acacia',
+          mountain:'pine',snow:'pine',academy:'oak',lake:'oak',desert:'cactus',beach:'palm',sea:'palm'}[id];
         const grove=W.trees(id).map(([x,y,form,z],index)=>{
           const camera=Math.abs(Math.hypot(x-24,y-43.5)-7);
           const priority=focus&&form!==focus?29:0;
@@ -249,11 +386,47 @@ async function test(page){
             if(f.swim||D.blocked(f.q.u,f.q.v,f.q.z))continue;
             const yaw=Math.atan2(y-f.q.v,x-f.q.u),aim=z+.809*(high-z);
             const pitch=height=>Math.min(1.337,Math.max(-1.1,Math.atan2((height-f.q.z-7.2)*.408,r)));
+            if(frames.includes('twigs')){
+              const count=()=>{
+                const m=W.dyn(id,{player:f.q,t:43.81,season:PP.season()}),points=[];
+                for(let l=0;l<m.m.length;l++)if(Math.floor(m.m[l]/32)===pk)points.push(m.p.slice(l*3,l*3+3));
+                return points;
+              };
+              const points=count();if(!points.length)continue;
+              const [qx,qy,qz]=points[Math.floor(points.length*.253)],U=qx-f.q.u,V=qy-f.q.v;
+              const a=Math.atan2(V,U),b=Math.atan2((qz-f.q.z-7.2)*.408,Math.hypot(U,V));
+              f.waitPick=f.aim=null;PP.g3.cancelHover();
+              const before=await window.shootWild(f,a,b),label=D.hot();
+              if(label?.k!=='trail'||label.i!==index||label.lamp)continue;
+              shots.branch=before;
+              PP.worldTime?.flush();
+              const econ=PP.econ.E(),fuel=econ.fort.fuel=46;
+              D.use();
+              const time=econ.branchTimes?.[id+'.'+index];
+              // 生火在拾取时也会结算。允许取样间隔的一小段燃耗，要求始终准确记录拾取时间。
+              if(!time||Math.abs(econ.fort.fuel-fuel-4)>.01)throw Error(id+' 干枝未增加存量 '+JSON.stringify({time,fuel:econ.fort.fuel,label,index}));
+              f.waitPick=f.aim=null;PP.g3.cancelHover();
+              const gesture=f.twig;
+              if(!gesture||gesture.id!==id||gesture.i!==index||!gesture.center.every(Number.isFinite))throw Error(id+' 地面拾取点缺失');
+              // 与野外手艺测试相同，真正使用后只移动这一次动作的采样时间。
+              for(const [key,time] of [['reach',.228],['contact',.306],['lifted',.618],['held',.728],['putAway',.794],['picked',1.1]]){
+                gesture.t0=performance.now()-time*gesture.dur;
+                shots[key]=await window.shootWild(f,a,b);
+              }
+              const amount=count().length,empty=D.hotFromId(pk);
+              if(amount||empty?.label!=='树下暂时没有干枝')throw Error(id+' 干枝库存与提示不同步');
+              D.use();if(Math.abs(econ.fort.fuel-fuel-4)>.02||econ.branchTimes[id+'.'+index]!==time)throw Error(id+' 拾取重复增加存量');
+              econ.branchTimes[id+'.'+index]=Date.now()-1800001;
+              if(!count().length||D.hotFromId(pk).label!==label.label)throw Error(id+' 休眠后干枝未恢复');
+              shots.restored=await window.shootWild(f,a,b);
+              study.wood={ok:true,id,index,pk,anchor:gesture.center,label:label.label,empty:empty.label,fuel:econ.fort.fuel,vertices:points.length};
+            }
             shots.close=await window.shootWild(f,yaw,pitch(aim));
             shots.foot=await window.shootWild(f,yaw,pitch(z+1.41));
             shots.close.tree={x,y,z,form,index,high};break tree;
           }
         }
+        if(frames.includes('twigs')&&!study.wood)failure={id,tree:'未能瞄准和拾取干枝'};
       }
       // survey 另取钓场、瀑布与石岸机位。真实步行前面已单独核验，机位用来检视形体接缝。
       if(!failure&&frames.includes('survey')){
@@ -292,6 +465,32 @@ async function test(page){
         }
       }
       // 水下检查单独重置到水面起点。真正下潜依靠按键，随后朝水道深处游近。
+      // 从真实水道看向两个贝砂点。只在专门的近照模式使用，游泳回归仍从岸上出发。
+      if(!failure&&id==='sea'&&frames.includes('sand')){
+        for(const [place,x,y] of [['south',13.89,39.62],['north',7.15,13.58]]){
+          const bed=W.surfZ(id,x,y);
+          for(const [i,azimuth] of [.49,1.933,3.793,5.916].entries()){
+            let got=false;
+            // 有些方向正好落在高滩或背后的壁龛。只在水道内向最近的可游角度调整。
+            around:for(const turn of [0,.172,-.172,.36,-.36,.62,-.62,.97,-.97,1.2,-1.2])
+              for(const distance of [1.74,2.2,1.43,2.76,1.08,.841]){
+              const angle=azimuth+turn;
+              const u=x+distance*Math.cos(angle),v=y+distance*Math.sin(angle);
+              const water=D.waterAt(u,v);
+              if(!water)continue;
+              const level=D.surf(u,v,water.z-1.52);
+              const z=Math.min(water.z-1.69,Math.max(level.z+.651,bed+1.57));
+              if(!Number.isFinite(level.z)||level.z>z-.127||D.bodyHits(u,v,z,1.3))continue;
+              Object.assign(f.q,{u,v,z,lv:1});
+              Object.assign(f,{swim:true,under:true,air:false,waterPose:null,eyeH:null,vz:0,safe:null});
+              const yaw=Math.atan2(y-v,x-u),pitch=Math.atan2(bed-z-.67,distance*2.45);
+              shots[place+i]=await window.shootWild(f,yaw,pitch);
+              got=true;break around;
+            }
+            if(!got)throw Error('未能从水道接近贝砂 '+place+i);
+          }
+        }
+      }
       const water={lake:[22,25.56,.7,-1.57,-.19],beach:[26,7.22,.64,-1.57,-.31],sea:[9.24,14.11,.59,-1.446,-.22]}[id];
       if(!failure&&water&&frames.includes('dive')){
         const [x,y,ratio,yaw,pitch]=water,level=W.B[id].wl;
@@ -305,6 +504,17 @@ async function test(page){
         f.keys.clear();
         if(!f.swim||!f.under||Math.hypot(f.q.u-x,f.q.v-y)<.12)throw Error(id+' 未能下潜游向水道');
         await shoot('dive',yaw,pitch);
+      }
+      if(!failure&&id==='lake'&&frames.includes('pierFoot')){
+        for(const [tag,x,y,z,pitch]of [['waterline',21.18,24.58,-.51,-.066],
+          ['strut',20.36,23.27,-2.65,.053],['toe',19.76,24.551,-3.732,-.218]]){
+          const yaw=Math.atan2(25-y,18.66-x);
+          Object.assign(f.q,{u:x,v:y,z,lv:1});
+          Object.assign(f,{swim:true,under:z< -1,air:false,glide:false,vz:0,yaw,pitch});
+          for(let j=0;j<3;j++)D.tick(1/60);
+          if(!f.swim||!!f.under!==(z< -1)||D.bodyHits(f.q.u,f.q.v,f.q.z))throw Error('栈桥外的游泳位受阻 '+tag);
+          shots[tag]=await window.shootWild(f,yaw,pitch);
+        }
       }
       const passage=[];
       // 从可站立的浅岸开始。沿水道下潜、穿过主景、转身、上浮，最后从陆地回望水面。
@@ -335,6 +545,8 @@ async function test(page){
         Object.assign(f,{swim:false,under:false,air:false,vz:0,auto:null,crouch:false,glide:false});
         f.keys.clear();D.tick(1/60);
         let submerged=0,landed=0,swam=0;
+        const burst=frames.includes('stroke'),strokes=new Map();
+        let frameNo=0;
         for(let j=0;j<route.length;j++){
           const [x,y,depth]=route[j],name='swim'+String(j).padStart(2,'0');
           let n=0,contacts=0,motion=0;
@@ -353,6 +565,17 @@ async function test(page){
             }
             const before={...f.q};
             D.tick(1/60);
+            if(burst){
+              frameNo++;
+              const key=f.swim?(f.under?'dive':submerged?'rise':'float'):submerged&&!f.air?'land':null;
+              if(key&&!strokes.has(key))strokes.set(key,frameNo);
+              const active=[];
+              for(const [kind,start]of strokes)if(frameNo-start<4)active.push(kind);
+              if(active.length){
+                const tag='stroke-'+String(frameNo).padStart(3,'0');
+                shots[tag]={...window.strokeWild(f),frameNo,active};
+              }
+            }
             motion+=Math.hypot(f.q.u-before.u,f.q.v-before.v,(f.q.z-before.z)*.408);
             if(f.swim){
               swam++;
@@ -367,12 +590,35 @@ async function test(page){
             if(!frames.includes('still'))shots[label]=await window.shootWild(f,a,b);
           };
           await tap(name,yaw,pitch);
+          if(frames.includes('turn')&&(j===0||j===4)){
+            const base=f.yaw,under=!!f.under;
+            for(let i=0;i<28;i++){
+              const dir=i<7||i>=21?-1:1,before=f.yaw;
+              f.keys.clear();f.keys.add(dir>0?'tr':'tl');
+              D.tick(1/24);
+              const hit=(f.swim?D.bodyHits:D.blocked)(f.q.u,f.q.v,f.q.z);
+              if(Math.abs(f.yaw-before-dir*.1)>.002||under!==!!f.under||hit)
+                throw Error(id+' 转向时失去视角或碰撞，路点 '+j+'，帧 '+i);
+              f.keys.clear();
+              const tag=(j?'reef':'sand')+'-turn-'+String(i).padStart(2,'0');
+              shots[tag]=window.strokeWild(f,true);
+            }
+            f.keys.clear();
+            if(Math.abs(f.yaw-base)>.002||under!==(j===4))throw Error(id+' 回看没有回到起初方向或高度 '+[j,base,f.yaw,under]);
+          }
           if(frames.includes('pan')&&(j===3||j===4||j===5)){
             await tap(name+'-L',yaw-1.121,pitch-.185);await tap(name+'-R',yaw+1.121,pitch-.185);
           }
           passage.push({j,n,contacts,motion,swam,submerged,landed,at:{...f.q},swim:f.swim,under:f.under});
           if(n===300||contacts||I.dest()!==id||last&&(!swam||!submerged||!landed||f.swim||f.air)){
             failure={id,target:route[j],passage:passage.at(-1),contact:D.why(f.q.u,f.q.v,f.q.z)};
+            break;
+          }
+        }
+        if(!failure&&burst)for(const kind of ['float','dive','rise','land']){
+          const run=Object.values(shots).filter(s=>Array.isArray(s.active)&&s.active.includes(kind));
+          if(run.length!==4||run.some((s,i)=>s.frameNo!==run[0].frameNo+i)){
+            failure={id,kind,strokes:run.map(s=>s.frameNo),reason:'水陆交界连续帧缺失'};
             break;
           }
         }
@@ -420,7 +666,7 @@ async function test(page){
       return {id,steps,shots,lamps,paint,underpass,passage,study,failure,triangles:D.cpu().p.length/9};
     },{id,passages,frames:out?frames.split(','):[]});
     for(const [name,shot] of Object.entries(row.shots)){
-      fs.writeFileSync(path.join(out,id+'-'+name+'.png'),Buffer.from(shot.png,'base64'));
+      fs.writeFileSync(path.join(out,id+'-'+name+(shot.jpeg?'.jpg':'.png')),Buffer.from(shot.png,'base64'));
       delete shot.png;
     }
     console.log(id,row.triangles,row.steps.join('/'),row.failure||'通过');
@@ -429,11 +675,11 @@ async function test(page){
   const failures=rows.filter(r=>r.failure);
   if(out)fs.writeFileSync(path.join(out,'walk.json'),JSON.stringify({driver,width,height,season,phase,rows},null,2));
   if(failures.length)throw Error('工坊通行检查未通过 '+failures.map(r=>r.id).join('、'));
-  return {driver,islands:rows.length,study:rows.filter(r=>r.study.lesson?.ok).length,steps:rows.flatMap(r=>r.steps).reduce((a,b)=>a+b,0),lamps:rows.flatMap(r=>r.lamps).filter(l=>l.ok).length,submerged:rows.reduce((n,r)=>n+(r.passage.at(-1)?.submerged||0),0),shots:rows.reduce((n,r)=>n+Object.keys(r.shots).length,0)};
+  return {driver,islands:rows.length,study:rows.filter(r=>r.study.lesson?.ok||r.study.visit?.ok).length,steps:rows.flatMap(r=>r.steps).reduce((a,b)=>a+b,0),lamps:rows.flatMap(r=>r.lamps).filter(l=>l.ok).length,submerged:rows.reduce((n,r)=>n+(r.passage.at(-1)?.submerged||0),0),shots:rows.reduce((n,r)=>n+Object.keys(r.shots).length,0)};
 }
 // 从三角面建水下空间索引。逐帧取实际 D.dyn 的位置与朝向，同时检查头、腹、尾三处净空。
 // 鱼体大小采用角色的近似截面，软珊瑚和摇曳的带草允许穿过。
-function diveIndex(m,reefMat,wl){
+function diveIndex(m,reefMat,wl,hard=null){
   const buckets=new Map(),get=(x,y,z)=>(x*97+y)*97+z;
   const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -441,6 +687,7 @@ function diveIndex(m,reefMat,wl){
   const p=m.p,point=i=>[p[i],p[i+1],p[i+2]*.408];
   for(let i=0;i<p.length;i+=9){
     if(Math.min(p[i+2],p[i+5],p[i+8])>wl+.04)continue;
+    if(hard&&!hard.has(m.m[i/3]&31))continue;
     if(m.w[i/3]>0&&m.m[i/3]%32!==reefMat)continue;
     const vertices=[point(i),point(i+3),point(i+6)];
     const edges=vertices.map((v,k)=>sub(vertices[(k+1)%3],v));
@@ -493,12 +740,51 @@ function checkDives(env){
     const probe=diveIndex(m,['coral','long'].includes(size)?PP.g3.MAT.flat:undefined,wl);
     const duration=size==='long'?201:63,step=size==='long'?.083:.147;
     let count=0,missing=0,hits=0,pair=10,above=10,under=10,sample,t;
-    const fish=[],aqua=PP.AQUA;
+    const fish=[],aqua=PP.AQUA,M=PP.g3.MAT;
+    const land=D.B[id].fauna.includes('crab')&&diveIndex(m,undefined,wl+1.56,
+      new Set([M.rock,M.stone,M.pstone,M.bark,M.plank,M.pplank,M.metal]));
+    const bottom=id==='lake'?diveIndex(m,PP.g3.MAT.flat,wl,new Set(Object.values(M).filter(c=>c!==M.lake))):probe;
+    // 前肢划水与背甲的轮廓半径不同，外缘要独立检查；鸭身接触水面，排除实际水面三角形。
+    const probes={
+      turtle:[[0,0,0,.217],[.328,0,0,.147],[-.256,0,0,.146],[0,.379,0,.098],[0,-.379,0,.098]],
+      jelly:[[0,0,0,.219],[0,0,-.281,.137],[0,0,-.465,.105]],
+      duckM:[[0,0,0,.19]],duckF:[[0,0,0,.19]]
+    };
+    let crabs=0,crabFrame=0,others=0,schoolFrame=0;
     PP.AQUA={put(m,species,x,y,z,a,size,pose){
-      if(!['reef','puffer','carp','crucian','minnow'].includes(species))return;
+      if(probes[species]){
+        schoolFrame++;others++;
+        if(!pose.lod)throw Error('近水动物退回低精度 '+species);
+        const dy=Math.sin(a),dx=Math.cos(a);
+        for(const [offset,[u,v,w,r]]of probes[species].entries()){
+          const hit=bottom(x+(u*dx-v*dy)*size,y+(u*dy+v*dx)*size,z*.408+w*size,r*size);
+          if(!hit)continue;
+          hits++;
+          if(!sample)sample={id,t,x,y,z,species,offset,hit};
+          break;
+        }
+        return;
+      }
+      if(species==='crab'&&land){
+        // 取实际动态提交的步幅、转向和身体高度。沿足端与螯尖一共采 29 个截面，
+        // 独立核对硬石与木头的实绘三角面，避免只检查路线中心。
+        crabs++;crabFrame++;
+        for(let j=0;j<29;j++){
+          const b=a+j*Math.PI/7,d=(j<14?.458:j<28?.231:0)*size;
+          const r=(j<14?.126:.153)*size,q=z*.408+(j<14?.141:.166)*size;
+          const hit=land(x+d*Math.cos(b),y+d*Math.sin(b),q,r);
+          if(hit){
+            hits++;
+            if(!sample)sample={id,t,x,y,z,species,offset:j,hit};
+          }
+        }
+        return;
+      }
+      if(!['reef','puffer','mackerel','snapper','carp','crucian','minnow','medaka','yellowcat','bitterling','grass','catfish'].includes(species))return;
+      if(pose.lod!==1)throw Error('近景鱼模型退回轮廓 '+id+' '+species);
       under=Math.min(under,wl-z);above=Math.min(above,z-floor(x,y),z-h(x,y));
       for(const p of fish)pair=Math.min(pair,Math.hypot(p.x-x,p.y-y,(p.z-z)*.408)-.5*(size+p.size));
-      fish.push({x,y,z,size});
+      fish.push({x,y,z,size,species});
       for(const [offset,r] of [[-.327,.096],[.012,.194],[.327,.147]]){
         const d=offset*size,u=x+d*Math.cos(a)*Math.cos(pose.pitch),v=y+d*Math.sin(a)*Math.cos(pose.pitch);
         const q=z*.408+d*Math.sin(pose.pitch),hit=probe(u,v,q,size*r);
@@ -511,16 +797,24 @@ function checkDives(env){
     }};
     try{
       for(t=0;t<duration;t+=step){
-        fish.length=0;
-        D.dyn(id,{t,phase:'night'});
-        if(fish.length!==18)missing++;
+        fish.length=0;crabFrame=0;schoolFrame=0;
+        const phase=['day','dusk','night','dawn'][Math.floor(t*4/duration)];
+        D.dyn(id,{t,phase,season:waterSeason});
+        const night=phase==='night',day=phase==='day',early=['spring','summer'].includes(waterSeason);
+        const expected=id==='lake'?{minnow:day?15:0,medaka:(day?5:20)+(waterSeason==='autumn'?4:0),
+          bitterling:early?4:0,grass:!night&&['summer','autumn'].includes(waterSeason)?1:0,
+          catfish:night?1:0,yellowcat:night?6:0,crucian:night?6:12,carp:4}:
+          {mackerel:id==='sea'?9:7,reef:id==='sea'?13:0,snapper:id==='sea'?7:3,puffer:waterSeason==='summer'?1:0};
+        if(fish.length!==Object.values(expected).reduce((a,b)=>a+b,0)||land&&crabFrame!==5||
+          schoolFrame!==(id==='lake'?2:id==='sea'?3:0)||
+          Object.entries(expected).some(([name,n])=>fish.filter(q=>q.species===name).length!==n))missing++;
       }
     }finally{PP.AQUA=aqua;}
     if(sample)console.log('首处穿插',sample);
-    totals.push({id,count,missing,hits,pair,above,under,triangles:m.p.length/9});
+    totals.push({id,count,crabs,others,missing,hits,pair,above,under,triangles:m.p.length/9});
   }
   console.table(totals);
-  if(totals.some(r=>r.hits||r.missing||r.pair<0||r.under<.3||r.above<.45))throw Error('鱼群水深或避让不足');
+  if(totals.some(r=>r.hits||r.missing||r.pair<0||r.under<.3||r.above<.45))throw Error('鱼群水深或岸蟹、游鱼的避让不足');
   console.log('水下地标与鱼群净空通过，'+totals.reduce((n,r)=>n+r.count,0)+' 尾样本。');
 }
 
@@ -653,22 +947,26 @@ function checkSites(env){
 }
 // 在出生眼高和动物站位之间测 9×3 条视线，横向覆盖身体中心及两侧。
 // 仅作几何遮挡筛查。动物会转头和走动，身体轮廓与实际屏幕边缘仍需实拍判断。
-function visibility(mesh,D,id,subject){
-  const p=mesh.p,{u,v}=D.spawn(id),eye=Math.ceil(D.surfZ(id,u,v)*4)/4+7.2;
+function visibility(mesh,D,id,subject,lean=0){
+  const p=mesh.p,field=!!subject.field,start=field?{u:subject.x,v:subject.y}:D.spawn(id);
+  const eye=Math.ceil(D.surfZ(id,start.u,start.v)*4)/4+7.2-lean*2.342;
+  const u=start.u+(subject.u-start.u)*lean*.284,v=start.v+(subject.v-start.v)*lean*.284;
   const dx=subject.u-u,dy=subject.v-v,dist=Math.hypot(dx,dy),ex=dx/dist,ey=dy/dist;
-  const h=subject.height||3.2,z=D.surfZ(id,subject.u,subject.v),width=h*.296;
+  const h=subject.height||3.2,z=D.surfZ(id,subject.u,subject.v),width=field?.638:h*.296;
   const spots=[];
-  for(const level of [.369,.647,.917])for(let i=-4;i<=4;i++){
+  for(const level of (field?[.61,.872,1]:[.369,.647,.917]))for(let i=-4;i<=4;i++){
     const across=i*width/4;
     spots.push({x:dx-ey*across,y:dy+ex*across,z:z+h*level-eye,stop:1});
   }
   const left=Math.min(u,subject.u-width)-.027,right=Math.max(u,subject.u+width)+.027;
   const top=Math.min(v,subject.v-width)-.027,bottom=Math.max(v,subject.v+width)+.027;
-  const minZ=Math.min(eye,z+h*.344),maxZ=Math.max(eye,z+h*.949);
+  const minZ=Math.min(eye,z+h*.344),maxZ=Math.max(eye,z+h);
+  // 手艺台本身应可见，仅检查背景植株或建筑挡住台面的情况。
   for(let i=0;i<p.length;i+=9){
     if(Math.max(p[i],p[i+3],p[i+6])<left||Math.min(p[i],p[i+3],p[i+6])>right||
       Math.max(p[i+1],p[i+4],p[i+7])<top||Math.min(p[i+1],p[i+4],p[i+7])>bottom||
       Math.max(p[i+2],p[i+5],p[i+8])<minZ||Math.min(p[i+2],p[i+5],p[i+8])>maxZ)continue;
+    if(field&&Math.floor(mesh.m[i/3]/32)===subject.pk)continue;
     const tx=u-p[i],ty=v-p[i+1],tz=eye-p[i+2];
     const ax=p[i+3]-p[i],ay=p[i+4]-p[i+1],az=p[i+5]-p[i+2];
     const bx=p[i+6]-p[i],by=p[i+7]-p[i+1],bz=p[i+8]-p[i+2];
@@ -698,12 +996,21 @@ function visibility(mesh,D,id,subject){
 function checkVisibility(env){
   const D=env.window.PP.DEST;
   const list=which==='all'?D.LIST.filter(id=>!D.local(id)&&!D.B[id].country):which.split(',');
-  const rows=[];
+  const rows=[],craft=[],{FIELDWORK,FIELD_ART}=env.window.PP;
   for(const id of list){
     const mesh=D.build(id,{season:size||'summer',snow:size==='winter'});
+    for(const q of FIELDWORK.sites(id))for(const lean of [0,1]){
+      const height=FIELD_ART.height(q);
+      if(!Number.isFinite(height)||height<=0)throw Error(id+' 的野外操作视点无效');
+      craft.push(visibility(mesh,D,id,{...q,height,species:q.kind+(lean?' 探身':' 到站')},lean));
+    }
     for(const subject of D.wildPositions(id))rows.push(visibility(mesh,D,id,subject));
   }
   console.table(rows);
+  console.log('野外操作站位和探身共 '+craft.length+' 组，局部遮挡 '+craft.filter(r=>r.hits).length+' 组');
+  if(craft.some(r=>r.hits))console.table(craft.filter(r=>r.hits));
+  const blocked=craft.filter(r=>r.center||r.hits>3);
+  if(blocked.length)throw Error('野外操作台被遮挡 '+JSON.stringify(blocked));
   const touched=rows.filter(r=>r.hits);
   console.log(rows.length+' 个站位，'+touched.length+' 个站位需结合实拍核对局部遮挡');
   const hidden=rows.filter(r=>r.hits>=18||r.center===3);
@@ -719,7 +1026,7 @@ function checkModels(){
   if(outArg==='--views')return checkVisibility(env);
   const {DEST:D,g3}=env.window.PP;
   const list=which==='all'?D.LIST.filter(id=>!D.local(id)):which.split(',');
-  const rows=[];
+  const rows=[],missedTwigs=[];let inspectedTwigs=0;
   for(const id of list){
     if(!D.B[id])throw Error('岛名不存在 '+id);
     const names=D.lampNames(id);
@@ -755,6 +1062,14 @@ function checkModels(){
       }
       const roots=D.trees(id),saved=JSON.stringify(roots);
       D.restoreTrees(id,JSON.parse(saved));assert.equal(JSON.stringify(D.trees(id)),saved,tag+' 树根表恢复');
+      if(env.window.PP.FIELDWORK?.book[id])for(let j=0;j<roots.length;j++){
+        const q=D.woodSpot(id,j),root=roots[j],wl=D.B[id].wl;
+        inspectedTwigs++;
+        if(!q||!q.points.length||q.points.some(([x,y,z])=>!Number.isFinite(x+y+z)||
+          !D.inside(x,y,.08,id)||wl!=null&&z<wl+.06||Math.hypot(x-root[0],y-root[1])>2.1)){
+          missedTwigs.push({id,season,index:j,root,center:q?.center});
+        }
+      }
       for(const pk of [D.PK.gate,D.PK.lmk,...D.lamps(id).map((_,k)=>D.PK.lamp+k),...roots.map((_,k)=>D.PK.tree+k)]){
         assert((pickCounts.get(pk)||0)>1,tag+' 交互编号 '+pk);
       }
@@ -778,15 +1093,18 @@ function checkModels(){
       assert(climates.every(row=>row.snow===0),id+' 热带场景不得积雪');
       assert.equal(new Set(climates.map(r=>r.signature)).size,1,id+' 热带场景不得误用温带落叶');
     }
-    if(['forest','meadow','lake','academy'].includes(id)){
+    if(['forest','lake','academy'].includes(id)){
       assert(winter.snow>summer.snow,id+' 冬季积雪');
       assert.notEqual(summer.signature,autumn.signature,id+' 秋叶与夏季树冠相同');
       assert.notEqual(spring.signature,winter.signature,id+' 冬季与春季网格相同');
     }
   }
   console.table(rows);
+  if(missedTwigs.length)throw Error('树根旁没有可以拾取的干枝或已经泡在水里 '+JSON.stringify(missedTwigs));
+  console.log('已逐一校验 '+inspectedTwigs+' 处干枝的位置、落脚水位和拾取号。');
   console.log('四季建模通过，'+list.length+' 个地点，'+rows.length+' 套网格。最大三角面数 '+Math.max(...rows.map(r=>r.triangles)));
 }
-if(['--seasons','--shoals','--sites','--views'].includes(outArg))checkModels();
+if(require.main!==module)module.exports={diveIndex};
+else if(['--seasons','--shoals','--sites','--views'].includes(outArg))checkModels();
 else if(!opts.nativeGPU)throw Error('实机检查需 DESKTOPIA_GPU=1，仅限独立的硬件显卡 Edge。');
 else runPlaytest(test,opts).catch(e=>{console.error(e);process.exitCode=1;});

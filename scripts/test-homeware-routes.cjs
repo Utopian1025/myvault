@@ -27,7 +27,8 @@ async function runHomewareRoutes(page) {
     ['bath-rail',16.1189,9.4829,30.25],
     ['bath-mirror',11.934,11.5148,30],
     ['store-heater',12.7835,11.3092,0],
-    ['green-shelf',15.6745,45.2803,0.25],
+    // 临近西南药草畦，实拍机位和花房模型一致。
+    ['green-shelf',10.575,44.346,0.25],
     ['laundry-towel',32.219,14.127,0],
     ['attic-horse',36.906,29.2018,30],
   ];

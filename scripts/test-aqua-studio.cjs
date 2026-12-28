@@ -124,6 +124,11 @@ async function studio(page){
   const state=await page.evaluate(()=>{
     const I=PP.isle,F=PP.FORT,D=I.fpDebug,env=PP.env.get();
     PP.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
+    const atSite=PP.env.at;
+    PP.env.at=(id,...args)=>{
+      const local=atSite(id,...args);
+      return id==='home'?{...local,season:'summer',time:{...local.time,phase:'day'}}:local;
+    };
     PP.season=()=>'summer';
     Object.assign(PP.G.save.settings,{fpFull:true,fpMap:false,fpMouse:false,fpHands:true,fpKeysHide:true,fpQ:'fine',fpDist:0,islePix:false});
     PP.setView('isle');I.sync();I.fpStart();D.rebuild();D.dive();
@@ -134,14 +139,14 @@ async function studio(page){
     const dyn=F.dyn;
     let time=3.18;
     // 固定游戏时间，保证不同视角中每个栖点的鱼仍在同一处。位置、模板和照明仍由游戏生成。
-    F.dyn=o=>dyn({...o,t:time});
+    F.dyn=o=>dyn({...o,t:time,season:'summer',snow:false});
     const render=()=>{
       f.last=performance.now();f._cam=null;f.camZ=null;f.eyeH=null;f.aimT=-Infinity;
       ctx.clearRect(0,0,canvas.width,canvas.height);I.renderBack(ctx);I.renderFront(ctx);
       if(gl.isContextLost()||gl.getError()||f._herr)throw Error('水下绘制异常 '+f._herr);
     };
     const free=(u,v,z)=>{
-      if(!PP.CITY.inBasin(u,v,.52)||z<PP.CITY.FLOOR+.3||z>PP.CITY.CEIL-1.64)return false;
+      if(!PP.CITY.inSpring(u,v,.52)||z<PP.CITY.groundZ(u,v)+.3||z>PP.CITY.CEIL-1.64)return false;
       for(let j=0;j<10;j++)for(let k=0;k<7;k++){
         const a=j*Math.PI/5;if(V.solid(u+.32*Math.cos(a),v+.32*Math.sin(a),z+.21*k))return false;
       }
@@ -152,14 +157,12 @@ async function studio(page){
       return F.aquaState().poses;
     };
     const at=(id)=>{
-      const clock=id==='clock'?PP.CITY.HOMES.find(h=>h.sd===711&&h.kind==='crab'):null;
-      for(const t of [3.18,12.09,23.7])for(const eye of [[25,4,-10],[10,29,-16],[35,32,-15],[25,43,-16]]){
+      for(const t of [3.18,12.09,23.7])for(const eye of [[25,4,-10],[20,6,-8],[29,5,-7],[24,10,-9]]){
         const poses=scene(eye,t);
-        const selected=poses.filter(q=>id==='school'?q.category==='school':clock?q.id==='crab'&&Math.hypot(q.u-clock.u,q.v-clock.v)<2.4:q.id===id);
-        if(clock)selected.sort((a,b)=>Math.hypot(a.u-clock.u,a.v-clock.v)-Math.hypot(b.u-clock.u,b.v-clock.v));
+        const selected=poses.filter(q=>id==='school'?q.category==='school':q.id===id);
         for(const p of selected){
-          const dist=id==='school'?1.32:clock?1.72:Math.max(.655,p.len*1.39);
-          const dz=clock?1.42:p.category==='bottom'?1.03:.24;
+          const dist=id==='school'?1.32:Math.max(.655,p.len*1.39);
+          const dz=p.category==='bottom'?1.03:Math.min(.24,PP.CITY.CEIL-.935-p.z);
           for(const bias of [-1.205,1.09,-.689,1.431,-1.77,1.886,.47,2.26,-.23]){
             const a=p.yaw+bias,u=p.u+Math.cos(a)*dist,v=p.v+Math.sin(a)*dist,z=p.z-.75+dz;
             if(!free(u,v,z))continue;
@@ -198,11 +201,11 @@ async function studio(page){
         for(const j of t.src){
           const x=m.p[j],y=m.p[j+1],z=m.p[j+2],leg=Math.abs(t.joints?.[j/3])===1;
           lowest=Math.min(lowest,z);
-          if(V.solid(x,y,z))inside++;
+          if(V.solid(x,y,z)||z<PP.CITY.groundZ(x,y)-.0001)inside++;
           for(let step=0;step<=80;step++){
             const gap=step*.005;
             if(gap>=(base??1)&&(!leg||gap>=(feet??1)))break;
-            if(!V.solid(x,y,z-gap))continue;
+            if(!V.solid(x,y,z-gap)&&z-gap>PP.CITY.groundZ(x,y))continue;
             base=Math.min(base??1,gap);
             if(leg)feet=Math.min(feet??1,gap);
             break;
@@ -221,7 +224,7 @@ async function studio(page){
     return positions;
   });
   const shots={};
-  for(const id of ['dive','koi','carp','goldfish','crucian','school','puffer','jelly','crab','clock','turtle','mooneel','glowfish','loach','snail']){
+  for(const id of ['dive','koi','goldfish','crucian','school','medaka','minnow','bitterling','crab','mussel','turtle','shrimp','loach','snail']){
     const item=await page.evaluate(id=>window.aquaFrame(id),id);
     if(item){save('live-'+id,item.png);delete item.png;}
     shots[id]=item;console.log('PLAYTEST '+id,!!item,item?.found,item?.bodyHit);
@@ -229,9 +232,9 @@ async function studio(page){
   const report={driver,plates,cards,state,shots,poseComparison};
   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));
   for(const [id,shot] of Object.entries(shots)){
-    // 传说鱼取决于时间，缺席时保留空值。固定栖点和入口必须有图。
+    // 鱼类受食物和水体容量影响，固定栖点和入口必须有图。
     if(!shot){
-      if(['dive','crab','clock','school','snail','turtle'].includes(id))throw Error('未找到水下机位 '+id);
+      if(['dive','crab','mussel','school','snail','turtle'].includes(id))throw Error('未找到水下机位 '+id);
       continue;
     }
     if(!shot.found||shot.bodyHit||shot.contact?.inside)throw Error('水下机位或目标异常 '+id);

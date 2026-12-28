@@ -56,7 +56,8 @@ async function runNavigationRegression(page) {
       ['看海露台', view, '临水花廊', bower], ['临水花廊', bower, '餐厅', dining],
       ['看海露台', view, '厨房', kitchen],
     ]) { walk(a + ' → ' + b, p, q); walk(b + ' → ' + a, q, p); }
-    const G = F.GATEI, gd = [Math.cos(235 * Math.PI / 180), Math.sin(235 * Math.PI / 180)];
+    const G = F.GATEI, gd = [Math.cos(G.outward), Math.sin(G.outward)];
+    check((G.door[0]-G.front[0])*gd[0]+(G.door[1]-G.front[1])*gd[1]>8.6,'传送桥轴线与门向相反');
     const bridge = stand(G.c[0] - gd[0] * 10, G.c[1] - gd[1] * 10, 2), front = stand(...G.front, 2);
     const door = stand(G.door[0] - gd[0] * 0.9, G.door[1] - gd[1] * 0.9, 2), [lu,lv] = G.lever;
     let lever = null; for (let rad = 1; rad <= 2.2 && !lever; rad += 0.3) for (let a = 0; a < Math.PI * 2 && !lever; a += Math.PI / 8) lever = stand(lu + Math.cos(a) * rad, lv + Math.sin(a) * rad, 2);

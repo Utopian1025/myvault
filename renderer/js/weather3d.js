@@ -6,8 +6,11 @@
   const cache=new WeakMap(),SIZE=768;
   const ceilingVertex=`#version 300 es
     in vec3 aP;
+    uniform vec2 uAxle, uRoofOrigin; uniform vec3 uAnchor;
     void main(){
-      gl_Position=vec4((aP.xy-vec2(24.))/52.,(48.-aP.z)/128.,1.);
+      vec3 p=aP;
+      if(any(notEqual(uAxle,vec2(0.))))p=vec3(mat2(uAxle,vec2(-uAxle.y,uAxle.x))*aP.xy,aP.z)+uAnchor;
+      gl_Position=vec4((p.xy-uRoofOrigin)/52.,(48.-p.z)/128.,1.);
     }`;
   const ceilingFragment=`#version 300 es
     precision highp float;
@@ -16,12 +19,14 @@
     precision highp float;
     uniform highp sampler2D uRoof;
     uniform vec3 uEye;
+    uniform vec2 uRoofOrigin;
     uniform vec4 uProjection; // yaw, pitch, focal, aspect
     uniform vec4 uAir;        // local time, wind, light, snow
     uniform vec4 uDrift; // 横向位移、同一时刻的速度
     uniform vec2 uPixel;
     uniform vec2 uScale;
     uniform float uStrength;
+    uniform float uShelter;
     out vec2 vLocal;
     out float vAlpha;
     flat out float vCool;
@@ -57,7 +62,7 @@
       vLocal=vec2(0);vAlpha=0.;vCool=0.;
       gl_Position=vec4(2.,2.,2.,1.);
       if(now.w<1.2 || dist>21. || abs(delta.z)>26.4 || abs(now.x)>1.25*now.w || abs(now.y)>1.25*now.w)return;
-      vec2 uv=(center.xy-vec2(24.))/104.+.5;
+      vec2 uv=(center.xy-uRoofOrigin)/104.+.5;
       float cover=176.-256.*textureLod(uRoof,uv,0.).r;
       float clearance=center.z-cover;
       if(clearance<.16)return;
@@ -66,7 +71,8 @@
       float trail=length(drift);
       vec2 dir=trail>.001?drift/trail:vec2(0.,1.);
       vec2 norm=vec2(-dir.y,dir.x);
-      float nearFade=smoothstep(1.25,3.4,now.w);
+      // 蜂蜡兜帽挡住面前近处的降水。风雪与远处的景深、密度保留原样。
+      float nearFade=smoothstep(1.25+uShelter*2.18,3.4+uShelter*2.76,now.w);
       float farFade=(1.-smoothstep(11.,20.7,dist))*(1.-smoothstep(19.,26.,abs(delta.z)));
       vec2 corners[4]=vec2[4](vec2(-1.,-1.),vec2(1.,-1.),vec2(-1.,1.),vec2(1.,1.));
       vec2 corner=corners[gl_VertexID];
@@ -106,8 +112,17 @@
       tint*=mix(vec3(1.),vec3(.68,.776,.97),uAir.z*.88)*uLitSky;
       frag=vec4(tint,vAlpha*mix(streak,flake,uAir.w));
     }`;
+  const waiting=new WeakMap();
+  function prelink(gl,enqueue,collect){
+    if(cache.has(gl)||waiting.has(gl)||gl.isContextLost())return;
+    const ceiling=enqueue(ceilingVertex,ceilingFragment),drops=enqueue(dropsVertex,dropsFragment);
+    waiting.set(gl,()=>({ceiling:collect(ceiling),drops:collect(drops)}));
+    gl.canvas.addEventListener('webglcontextlost',()=>waiting.delete(gl),{once:true});
+  }
   function create(gl,compile){
-    const ceiling=compile(ceilingVertex,ceilingFragment),drops=compile(dropsVertex,dropsFragment);
+    const ready=waiting.get(gl);
+    waiting.delete(gl);
+    const {ceiling,drops}=ready?ready():{ceiling:compile(ceilingVertex,ceilingFragment),drops:compile(dropsVertex,dropsFragment)};
     const tex=gl.createTexture(),fb=gl.createFramebuffer(),vao=gl.createVertexArray();
     gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,SIZE,SIZE,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
@@ -121,7 +136,11 @@
     return {fb,tex,ceiling,drops,vao,key:null};
   }
   function climate(id,fx={},covered=false){
-    if(covered||id==='cave'||id==='undergrove')return {rain:0,flakes:0};
+    if(covered)return {rain:0,flakes:0};
+    if(P.env?.effectsAt){
+      const local=P.env.effectsAt(id,fx);
+      return {rain:Math.min(1,Math.max(0,local.rain||0)),flakes:Math.min(1,Math.max(0,local.snow||0))};
+    }
     const sat=x=>Math.min(1,Math.max(0,+x||0));
     let rain=sat(fx.rain),flakes=sat(fx.snow);
     if(id==='antarctic'||id==='snow'){flakes=Math.max(rain,flakes);rain=0;}
@@ -132,7 +151,7 @@
     if(id==='desert')rain=0;
     return {rain,flakes};
   }
-  function prepare(gl,scenes,o,compile){
+  function prepare(gl,scenes,o,compile,drawSpan){
     const {rain=0,flakes=0}=o;
     if(!o.fp||(!rain&&!flakes)||o.cave||o.immersed)return;
     let state=cache.get(gl);
@@ -144,17 +163,27 @@
         cache.set(gl,state);
         gl.canvas.addEventListener('webglcontextlost',()=>cache.delete(gl),{once:true});
       }
-      const key=scenes.filter(s=>s&&!s.noShadow).map(s=>s.serial).join(':');
+      // 车厢随线路移动。遮雨图的原点也要跟随，不能把岛心外 52 格看成一整片晴天。
+      state.origin=o.roofOrigin||[24,24];
+      const key=state.origin.join(',')+':'+scenes.filter(s=>s&&(!s.noShadow||s.roof)).map(s=>s.serial).join(':');
       if(state.key!==key){
         gl.bindFramebuffer(gl.FRAMEBUFFER,state.fb);
         gl.bindTexture(gl.TEXTURE_2D,null);
         gl.viewport(0,0,SIZE,SIZE);
         gl.clearDepth(1);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.useProgram(state.ceiling);
+        const u=state.ceiling.u;
+        gl.uniform2fv(u.uRoofOrigin,state.origin);
         for(const s of scenes){
-          if(!s||s.noShadow)continue;
+          if(!s||(s.noShadow&&!s.roof))continue;
+          if(s.site){
+            const a=s.site;
+            gl.uniform2f(u.uAxle,a.c,a.s);
+            gl.uniform3f(u.uAnchor,a.x,a.y,a.z);
+          }
           gl.bindVertexArray(s.vao);
-          gl.drawArrays(gl.TRIANGLES,0,s.count);
+          drawSpan(s,0,s.count);
+          if(s.site)gl.uniform2f(u.uAxle,0,0);
         }
         state.key=key;
       }
@@ -180,8 +209,10 @@
       gl.bindVertexArray(state.vao);
       gl.bindTexture(gl.TEXTURE_2D,state.tex);
       gl.uniform1i(u.uRoof,8);
+      gl.uniform2fv(u.uRoofOrigin,state.origin);
       gl.uniform2f(u.uScale,mu,mz);
       gl.uniform3fv(u.uEye,f.eye);
+      gl.uniform1f(u.uShelter,o.hood&&f.third<.6?1:0);
       gl.uniform4f(u.uProjection,f.yaw,f.pitch,1/Math.tan((f.fov||1.15)/2),w/h);
       gl.uniform2f(u.uPixel,2/w,2/h);
       // 改风速只改变下一段的运动，不把当前雨幕按游戏运行总时长搬到别处。
@@ -217,5 +248,5 @@
       gl.depthMask(true);gl.disable(gl.BLEND);gl.useProgram(main);
     }
   }
-  P.WEATHER3D={climate,prepare,draw};
+  P.WEATHER3D={climate,prelink,prepare,draw};
 })();

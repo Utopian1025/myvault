@@ -53,11 +53,17 @@ for(const hz of [15,24,30,48,60,72,144])for(const speed of [2.7,5.7,9.6,19.6])fo
   const a=Math.min(1,i/(hz*.9)),q={side:p.side,depth:p.depth+speed/hz};
   const r=D.clearance(q,p,a)||q;
   if(a<.778&&p.depth<-.22&&r.depth>=-.22)r.depth=-.24;
-  const ang=a*1.55,c=Math.cos(ang),s=Math.sin(ang),d=1.3-Math.abs(r.side),l=c*d-s*r.depth,t=d*s+r.depth*c;
-  const dx=Math.max(0,.009-l,l-1.296),dy=Math.max(0,-.155-t,t-.001);
+  const [inner,outer]=D.profile(a);
+  let sep=Infinity,l,t;
+  for(const e of [inner,outer]){
+    const d=e.x-Math.abs(r.side),dy=e.y-r.depth;
+    l=e.from+e.c*d+e.s*dy;t=d*e.s-dy*e.c;
+    const dx=Math.max(0,Math.max(.009,e.from)-l,l-Math.min(1.296,e.to));
+    sep=Math.min(sep,Math.hypot(dx,Math.max(0,-.155-t,t-.011)));
+  }
   const rw=Math.max(0,1.028-l,l-1.29);
   const knuckle=Math.hypot(Math.max(0,1.107-l,l-1.211),Math.max(0,-.243-t,t+.156));
-  const sep=Math.min(Math.hypot(dx,dy),Math.hypot(rw,t+.225),knuckle);
+  sep=Math.min(sep,Math.hypot(rw,t+.225),knuckle);
   if(sep<.199999){touched=true;if(first===null)first=[hz,speed,begin,lane,i,a,p,r,l,t,sep];}
   if(sep<worst)worst=sep;
   maxStride=Math.max(maxStride,Math.hypot(p.side-r.side,p.depth-r.depth));
@@ -69,11 +75,50 @@ for(const hz of [15,24,30,48,60,72,144])for(const speed of [2.7,5.7,9.6,19.6])fo
 assert.equal(missed,0,JSON.stringify(first));
 console.log(JSON.stringify({frames,walks,maxStride,missed,worst}));
 }
+// 斜行到外翼、相机开口及人回身沿门边走。固定开度时不能跳到另一侧。
+// 测量时直接按两块实体局部矩形、铜环与止口算距离，不依赖 clearance 返回的分类。
+{
+  let walks=0,samples=0,worst=Infinity,largest=0;
+  for(let i=0;i<13;i++){
+    const a=.7+i*.025,segments=D.profile(a);
+    for(let lane=0;lane<65;lane++)for(const side of [-1,1])for(const dir of [-1,1]){
+      let p={depth:-1.925,side:side*lane*.04};
+      for(let st=0;st<94&&p.depth<0;st++){
+        const q={side:p.side+.023*dir,depth:p.depth+.043};
+        const r=D.clearance(q,p,a)||q;
+        if(Math.abs(r.side)>1.1&&r.depth>-.555)break; // 置于门框的实体区由场景体素接手
+        largest=Math.max(largest,Math.hypot(r.side-p.side,r.depth-p.depth));
+        for(const e of segments){
+          const i=e.x-Math.abs(r.side),j=e.y-r.depth,t=e.from+e.c*i+e.s*j,d=e.s*i-e.c*j;
+          const gap=(a,b,c,f)=>Math.hypot(Math.max(0,a-t,t-b),Math.max(0,c-d,d-f));
+          worst=Math.min(worst,gap(Math.max(e.from,.009),Math.min(1.296,e.to),-.158,.011));
+          if(e.from>0)worst=Math.min(worst,gap(1.028,1.29,-.226,-.19),gap(1.107,1.211,-.243,-.156),gap(1.236,1.344,.001,.028));
+        }
+        samples++;
+        p=r;
+      }
+      walks++;
+    }
+  }
+  assert(worst>=.199999&&largest<.083,JSON.stringify({samples,worst,largest}));
+  // 在超宽屏镜头转身时，活动的拉环必须受相机保护圈覆盖。
+  for(let i=0;i<=90;i++){
+    const segments=D.profile(i/90);
+    for(const e of segments){
+      for(let n=0;n<=11;n++){
+        const t=n*(e.to-e.from)/11,d=.243;
+        assert(D.closeToLeaf(segments,e.x-t*e.c+d*e.s,e.y-t*e.s-d*e.c));
+      }
+    }
+  }
+  console.log(JSON.stringify({walks,samples,worst,largest}));
+}
 // 从真正的门前看钟面。屏幕向右对应局部 -u，表针向上对应 +z。
 {
   const vm=require('node:vm'),ctx=vm.createContext({window:{},console,performance,Math});
   const game=require('./load-landscapes.cjs')(ctx);
   let minute=0,checks=0;
+  game.DOORWAY=D;
   game.env={get:()=>({time:{hour:minute/60}})};
   for(;minute<24*60;minute+=5){
     const m=new game.g3.Mesh(),quad=m.quad,tips=[];

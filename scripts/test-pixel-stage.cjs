@@ -52,7 +52,7 @@ async function play(page) {
       const c=document.createElement('canvas'); c.width=G.W;c.height=G.H;
       const ctx=c.getContext('2d',{willReadFrequently:true});
       F.render(ctx);p.renderOverlay(ctx);
-      const buttons=[...document.querySelectorAll('.petring button')];
+      const buttons=[...document.querySelectorAll('.hoverbar.jy-pair button')];
       let overlap=0;
       for (const el of buttons) {
         const r=el.getBoundingClientRect();
@@ -60,12 +60,12 @@ async function play(page) {
         for(let k=3;k<pixels.length;k+=4) if(pixels[k]) overlap++;
       }
       const extent=p._stamp?.extent;
-      return {species:p.d.species,size:G.S,hover:G.hoverPet===p,buttons:buttons.length,
+      return {species:p.d.species,size:G.S,hover:G.hoverPet===p,buttons:buttons.length,expected:PP.JOURNEY.planet?3:2,
         overlap,anim:p.anim,extent};
     });
     report.rings.push(row);save();
     await shot('ring-'+sp);
-    assert.ok(row.hover && row.buttons>0 && row.extent && !row.overlap && row.anim==='type',JSON.stringify(row));
+    assert.ok(row.hover && row.buttons===row.expected && row.extent && !row.overlap && row.anim==='type',JSON.stringify(row));
   }
   await page.mouse.move(30,30);
   // 在前景普通时钟下测量，每帧让伙伴自然更新。独立列出提交画布所需的时间。
@@ -112,6 +112,32 @@ async function play(page) {
     await shot('band-'+id,true);
     assert.ok(sample.id===id && !sample.isle && sample.pets.length>0,JSON.stringify(sample));
   }
+  // 在同一个屏幕坐标上先转动工具条，再转动其后的风景，只有第二次应改变风景比例。
+  const target=await page.evaluate(()=>{
+    const {s,p,init}=test2D;
+    PP.modes.hideBar();
+    init('cat',2);s.names='hover';
+    const g=PP.scene.geo();
+    p.x=Math.round(g.x0+g.W*.55);p.y=Math.round(g.y0+g.H*.73);
+    PP.debug.render();return p.headPos.map(Math.round);
+  });
+  await page.mouse.move(...target);
+  const button=page.locator('.hoverbar.jy-pair button').first();
+  await button.waitFor({state:'visible',timeout:2300});
+  await page.waitForTimeout(190);
+  report.wheel=await button.evaluate(b=>{
+    const r=b.getBoundingClientRect(),g=PP.scene.geo();
+    const x=r.left+r.width*.5,y=r.top+r.height*.5;
+    if(x<g.x0||x>g.x0+g.W||y<g.y0||y>g.y0+g.H)throw Error('测试操作条没有落到可缩放区域');
+    const turn=el=>el.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,clientX:x,clientY:y,deltaY:100}));
+    const before=PP.G.save.settings.sceneZ;
+    return {before,bar:turn(b),behind:turn(document.querySelector('#stage'))};
+  });
+  assert.ok(report.wheel.bar&&!report.wheel.behind,JSON.stringify(report.wheel));
+  await page.waitForTimeout(245);
+  report.wheel.after=await page.evaluate(()=>PP.G.save.settings.sceneZ);
+  assert.ok(Math.abs(report.wheel.before/1.08-report.wheel.after)<.00001,JSON.stringify(report.wheel));
+  save();
   return report;
 }
 runPlaytest(play,{viewport:{width:1120,height:720},setup:page=>page.addInitScript(()=>{

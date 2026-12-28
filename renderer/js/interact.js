@@ -10,7 +10,7 @@
   const circ = { pet: null, ang: null, total: 0, t: 0 };
   let interactive = null;
   const vel = [];
-  let konami = 0, lastLocalBeat = -Infinity, lastDesktopBeat = -Infinity;
+  let konami = 0;
   const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
 
   let barK = null, barSince = 0;
@@ -38,7 +38,7 @@
   }
   PP.refreshInteractive = () => {
     // 只有鼠标真的在宠物 / 东西 / 面板上时才接住点击；其他地方一律穿透到你的窗口
-    const overUI = [...document.querySelectorAll('.panel:hover, .menu:hover, .hud:hover, .sdock:hover, .orb-pop:hover, .homepop:hover, .hoverbar:hover, .editbar:hover, .updchip:hover, .furnbar:hover, .rtags button:hover, .cutbar:hover, .guide:hover, .walk-card:hover, .fphot:hover')].some((e) => PP.seen(e))
+    const overUI = [...document.querySelectorAll('.panel:hover, .menu:hover, .hud:hover, .sdock:hover, .orb-pop:hover, .homepop:hover, .hoverbar:hover, .editbar:hover, .updchip:hover, .furnbar:hover, .rtags button:hover, .cutbar:hover, .petbar:hover, .journey-card:hover, .guide:hover, .walk-card:hover, .fphot:hover')].some((e) => PP.seen(e))
       || !!(PP.ringZone && G.mouse.onScreen !== false && PP.ringZone(G.mouse.x, G.mouse.y));
     // 任务栏视图：鼠标得在某只动物身上停一小会儿（0.45 秒）才接住点击，平时一律穿透给任务栏
     let petHot = !!(G.hoverPet || G.hoverItem || G.hoverHot);
@@ -59,10 +59,13 @@
   PP.markActive = markActive;
 
   function topPet(x, y) {
-    // 近处（画在上面）的优先
-    const order = G.pets.slice().sort((a, b) => b.y - a.y);
-    for (const p of order) if (p.hit(x, y)) return p;
-    return null;
+    // 顺序与 main.render 一致。同排靠后绘制的伙伴在上，不再每次移动都复制排序。
+    let top=null, depth=-Infinity;
+    for (const p of G.pets) {
+      const z=p.held?Infinity:p.airborne?0:p.y;
+      if (z>=depth && p.hit(x,y)) { top=p; depth=z; }
+    }
+    return top;
   }
   function topItem(x, y) {
     for (let i = G.items.length - 1; i >= 0; i--) { const it = G.items[i]; if (!it.dead && !it.carriedBy && PP.itemShown(it) && it.hit(x, y)) return it; }
@@ -71,11 +74,16 @@
 
   function onMove(x, y) {
     const M = G.mouse, now = performance.now();
+    // 快拖、停住、换向。只用最近一次连续移动，不把停留前的速度带到下一次。
+    if (press?.pet && vel.length && now - vel[vel.length-1][2] > 100) vel.splice(0, vel.length-1);
     vel.push([x, y, now]);
     while (vel.length > 6) vel.shift();
     // 用最近 ~50ms 的样本算速度（太长的窗口会把来回晃动抵消掉）
     let a = vel[vel.length - 2] || vel[0];
-    for (let i = vel.length - 2; i >= 0; i--) { a = vel[i]; if (now - vel[i][2] > 50) break; }
+    for (let i = vel.length - 2; i >= 0; i--) {
+      if (press?.pet && i < vel.length-2 && now - vel[i][2] > 100) break;
+      a = vel[i]; if (now - a[2] > 50) break;
+    }
     const dt = (now - a[2]) / 1000;
     if (dt > 0.004) { M.vx = (x - a[0]) / dt; M.vy = (y - a[1]) / dt; }
     const moved = Math.hypot(x - M.x, y - M.y);
@@ -85,6 +93,10 @@
     if (press && !dragPet && !dragItem && Math.hypot(x - press.x, y - press.y) > 7) {
       if (press.pet) { dragPet = press.pet; dragPet.pickUp(); }
       else if (press.item && ['food', 'water', 'bed', 'litter', 'ball', 'gift', 'treat', 'cup'].includes(press.item.type)) { dragItem = press.item; dragItem.held = true; }
+    }
+    if (dragPet && moved > .5) {
+      dragPet.gripAt = now;
+      dragPet.syncGrip(); // 一帧之内也可能连续按下、移动、放开
     }
     if (dragItem) { dragItem.x = U.clamp(x, 10, G.W - 10); dragItem.y = Math.min(G.ground, y + 8); }
 
@@ -216,23 +228,29 @@
   function onDown(e) {
     markActive();
     const x = e.clientX, y = e.clientY;
-    if (e.target.closest && e.target.closest('.panel,.menu,.hud,.orb-pop,.homepop,.hoverbar,.editbar,.furnbar,.cutbar,.rtags')) return;
+    if (e.target.closest && e.target.closest('.panel,.menu,.hud,.orb-pop,.homepop,.hoverbar,.editbar,.furnbar,.cutbar,.petbar,.journey-card,.rtags')) return;
     PP.ui.closeMenu();
     if (G.editing) { PP.scene.editDown(x, y, e.button); return; }
     const pet = topPet(x, y), item = pet ? null : topItem(x, y);
     if (e.button === 0 && G.hoverHot && !pet && !item) { if (G.hoverHot.isle) { PP.hud && PP.hud.close(); PP.isle.down(G.hoverHot, x, y); } else PP.scene.click(G.hoverHot); return; }
     if (e.button === 2) {
+      if(pet||item)e.preventDefault();
       if (pet) PP.ui.petMenu(pet, x, y);
       else if (item) PP.ui.itemMenu(item, x, y);
       return;
     }
     if (e.button !== 0) return;
     press = { x, y, pet, item, t: performance.now() };
+    if (pet) {
+      vel.length = 0; vel.push([x,y,press.t]);
+      G.mouse.x=x; G.mouse.y=y; G.mouse.vx=G.mouse.vy=0;
+    }
   }
 
   function onUp(e) {
     const x = e.clientX, y = e.clientY;
     if (G.editing) PP.scene.editUp();
+    if (press?.pet && (x !== G.mouse.x || y !== G.mouse.y)) onMove(x,y);
     if (dragPet) {
       const p = dragPet; dragPet = null;
       p.drop(G.mouse.vx, G.mouse.vy);
@@ -345,19 +363,20 @@
     }, { passive: false });
     window.addEventListener('wheel', (e) => { markActive(); if (!api && PP.F && !e.target.closest('.panel,.menu')) PP.F.onWheel(e.deltaY); }, { passive: true });
     document.addEventListener('mouseleave', () => { G.mouse.onScreen = false; G.hoverPet = null; });
-    window.addEventListener('blur', () => { if (dragPet) { dragPet.drop(0, 0); dragPet = null; } press = null; });
+    window.addEventListener('blur', () => {
+      if (dragPet) {
+        dragPet.drop(0,0,true);
+        dragPet=null; vel.length=0; G.mouse.vx=G.mouse.vy=0;
+        PP.refreshInteractive();
+      }
+      press = null;
+    });
     window.addEventListener('keydown', (e) => {
       markActive();
       if (e.target?.isContentEditable || e.target?.closest?.('input,textarea,select,[role="textbox"]')) return;
       G.user.lastKey = Date.now();
       if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); }
-      const letter = e.isTrusted && document.hasFocus() && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey &&
-        !e.shiftKey && /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : '';
-      if (PP.F && (!api || letter)) {
-        lastLocalBeat = performance.now();
-        if (api && lastLocalBeat-lastDesktopBeat < 40) PP.F.labelBeat(letter);
-        else PP.F.onKey(letter);
-      }
+      if (PP.F && !G.isle) PP.F.onKey(PP.keycap?.local(e) || '');
       // 仅追踪彩蛋匹配进度，不保留此前的输入字符。
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (key === KONAMI[konami]) konami++;
@@ -368,12 +387,12 @@
     // 桌面版：主进程转发全局鼠标位置、系统空闲时间（推测是否在打字）
     if (api) {
       api.onCursor((pt) => { if (!press && !dragPet) onMove(pt.x, pt.y); });
-      if (api.onKey) api.onKey(() => {
-        lastDesktopBeat = performance.now();
-        if (lastDesktopBeat-lastLocalBeat < 40) return;
+      api.onCapsOff?.(() => PP.F?.clearCap());
+      api.onKey?.(face => {
+        if (G.isle || document.hidden || document.hasFocus()) return;
         markActive(); G.user.lastKey = Date.now();
         if (!G.user.typing) { G.user.typing = true; G.user.typingSince = Date.now(); }
-        PP.F && PP.F.onKey();
+        PP.F?.onKey(PP.keycap?.read(face) || '');
       });
       if (api.onWheel) api.onWheel((dy) => { markActive(); PP.F && PP.F.onWheel(dy); });
       api.onIdle((sec) => {

@@ -1,9 +1,11 @@
-"""澄湾市原创海岸作品，Blender 4.5 后台建模。以米为单位，重建 JS 离线资产。
+"""维洛拉港原创海岸作品，Blender 4.5 后台建模。以米为单位，重建 JS 离线资产。
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/metro_waterfront.py
 """
 import os
 import sys
 import math
+import json
+import re
 from math import sin, cos, pi, exp, atan2
 from pathlib import Path
 
@@ -15,7 +17,7 @@ from atelier_export import export_asset
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'renderer/art/meshes'
-BLENDS = ROOT.parent / 'Desktopia-evidence/B8blends'
+BLENDS = ROOT.parent / 'Desktopia-evidence/B9/town/blends'
 XY = 4 * 1.155 / 2.83
 TAU = 2 * pi
 
@@ -124,31 +126,25 @@ def spindle(name, center, profile, mat, n=24, yscale=1):
 
 
 def lettering():
-    """物理招牌。正面朝街心，先按字形实际边界对齐，再把字面嵌在金属门楣上。"""
+    """六行字模。字面各自居中在 y 为行号的平面，现场投影到不同方向和尺寸的门楣。"""
     new()
-    amber = pigment('暖瓷字', 'ffeab4', 'glow')
-    font_paths = [os.environ.get('DESKTOPIA_CJK_FONT'),
-                  'C:/Windows/Fonts/Noto Sans SC Bold (TrueType).otf',
-                  'C:/Windows/Fonts/NotoSansSC-VF.ttf',
-                  '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc']
-    src = next((p for p in font_paths if p and Path(p).is_file()), None)
-    if src is None:
-        raise RuntimeError('需要 Noto Sans SC 字体，设置 DESKTOPIA_CJK_FONT 可覆盖路径')
-    font = bpy.data.fonts.load(src)
-    for nm, cx, cy, dx, dy, d in [
-            ('潮汐生鲜', 14.55, 32.25, 1, 0, 4.05),
-            ('麦灯烘焙', 31.55, 34.95, -1, 0, 3.85),
-            ('叶舟花房', 14.95, 11.3, 0, 1, 3.4),
-            ('经纬工房', 12.5, 21, 1, 0, 4.45),
-            ('蓝港驿站', 31.4, 23.1, -1, 0, 3.68),
-            ('澄湾公所', 24.6, 9.95, 0, 1, 4.05)]:
+    amber = pigment('粉贝漆', 'e4cda2', 'glow')
+    src = Path(os.environ.get('DESKTOPIA_SIGN_FONT') or
+               ROOT.parent / 'Desktopia-evidence/B9/main/fonts/Vellora/AlmendraSC-Regular.ttf')
+    if not src.is_file():
+        raise RuntimeError('门楣字稿使用 Almendra SC。设置 DESKTOPIA_SIGN_FONT 指向字体，来源与校验值见维洛拉港设计记录。')
+    font = bpy.data.fonts.load(str(src))
+    code = (ROOT / 'renderer/js/vellora.js').read_text(encoding='utf-8')
+    entries = json.loads(re.search(r'const entries\s*=\s*(\[.*?\]);', code, re.S)[1])
+    for row, record in enumerate(entries[:6]):
+        nm = record[1]
         data = bpy.data.curves.new(nm, 'FONT')
         data.font = font
         data.body = nm
         data.align_x = 'CENTER'
         data.align_y = 'CENTER'
-        data.space_character = 1.12
-        data.resolution_u = 3
+        data.space_character = 1.019
+        data.resolution_u = 2
         data.size = 1
         data.extrude = 0
         data.fill_mode = 'FRONT'
@@ -162,12 +158,9 @@ def lettering():
         w, h = x1-x0, y1-y0
         if w < 1 or h < .25:
             raise RuntimeError(f'字体没有正确生成 {nm} {w} × {h}')
-        scale = min(3.82/(w*XY), 1.96/(h*4))
-        u = (cx + dx*(d+1.067) + dy*.44) / XY
-        v = (cy + dy*(d+1.067) - dx*.44) / XY
-        z = 11.4 / 4
-        label.matrix_world = (Matrix.Translation((u, v, z)) @
-                              Matrix.Rotation(atan2(-dx, dy), 4, 'Z') @
+        scale = min(3.122/(w*XY), 1.463/(h*4))
+        # 水平 x、垂直 z 为字面局部坐标，左右店面和坡向在场景内统一旋转。
+        label.matrix_world = (Matrix.Translation((0, row, 0)) @
                               Matrix.Rotation(pi*.5, 4, 'X') @
                               Matrix.Scale(scale, 4) @
                               Matrix.Translation((-(x1+x0)*.5, -(y1+y0)*.5, 0)))
@@ -234,23 +227,22 @@ def shell():
 
 
 def ferry():
-    """潮光号。封闭排水型船身、窄艉登船口、两侧长凳、挡风玻璃和太阳能顶篷。"""
+    """暮星号。弧腹板船，风帆束在斜桁上，艉口与棚下保持可通行。"""
     new()
-    ivory = pigment('奶白舷壳', 'f1e6cb')
-    navy = pigment('深水蓝', '27475d', 'metal')
-    aqua = pigment('蓝绿船身', '287f8e', 'metal')
-    gold = pigment('暖黄腰线', 'f4ac53')
-    steel = pigment('栏杆', '9fbdc3', 'metal')
-    window = pigment('挡风玻璃', '79bed4', 'glass')
-    rubber = pigment('防撞胶', '293d49')
-    teak = pigment('柚木甲板', 'ba8756', 'plank')
-    deck = pigment('柚木饰边', '865639')
-    panel = pigment('太阳能板', '325475', 'metal')
-    lamp = pigment('引导灯', 'ffe2a6', 'glow')
-    port = pigment('左舷灯', 'f5624f', 'glow')
-    starboard = pigment('右舷灯', '5de897', 'glow')
-    cloth = pigment('橙色坐垫', 'cb764c', 'cloth')
-    graphite = pigment('操作台', '3f596b', 'metal')
+    ivory = pigment('麻帆布', 'd8bc91', 'cloth')
+    navy = pigment('胡桃木压条', '523626', 'plank')
+    aqua = pigment('沥青松油漆', '455e60', 'plank')
+    gold = pigment('包铜腰线', 'bd884c', 'metal')
+    steel = pigment('栏杆', '856546', 'plank')
+    rope = pigment('麻缆', '9d855d', 'cloth')
+    rubber = pigment('填缝焦油', '40332b')
+    teak = pigment('柚木甲板', 'b08254', 'plank')
+    deck = pigment('柚木饰边', '795335', 'plank')
+    canvas = pigment('帆面', 'ede0bf', 'cloth')
+    stripe = pigment('茜草布边', 'a44935', 'cloth')
+    lamp = pigment('引导灯', 'e8bd70', 'glow')
+    cloth = pigment('素麻坐垫', 'ad6d43', 'cloth')
+    graphite = pigment('舵台', '624536', 'plank')
     hull = [(-.97, 2.932), (-1.12, 2.86), (-1.17, 2.72), (-1.2, 2.24), (-1.21, 1.66),
             (-1.21, .32), (-1.20, -.74), (-1.155, -1.21), (-1.094, -1.56),
             (-.982, -1.97), (-.823, -2.28), (-.665, -2.48), (-.45, -2.68), (-.22, -2.835)]
@@ -269,13 +261,13 @@ def ferry():
                                                (.267, 1.013, .045, rubber)]):
         row = waterline(z, f, 1.002)
         loft(f'舷侧护条{i}', [row, waterline(z+dz, f, 1.002)], material, closed=False)
-    # 高舷避免离开侧窗，艉部敞开，能从码头一路走到仪表台。
+    # 高舷外侧做松木立板，艉部敞开，从码头一路走到舵台。
     side = mesh('外壳', waterline(.306, .996, 1) + waterline(.75, .983, 1, .107),
-                [(i, i+1, len(hull)+i+1, len(hull)+i) for i in range(len(hull)-1)], ivory, smooth=True)
+                [(i, i+1, len(hull)+i+1, len(hull)+i) for i in range(len(hull)-1)], deck, smooth=True)
     modifier = side.modifiers.new('艇壳厚度', 'SOLIDIFY')
     modifier.thickness = .048
     line('上舷缘', waterline(.748, .976, 1, .107), .034, navy)
-    line('反光条', waterline(.569, .995, 1.002, .084), .022, aqua, sides=0)
+    line('捻缝线', waterline(.569, .995, 1.002, .084), .022, aqua, sides=0)
     for i in range(-5, 6):
         x = .19*i
         length = 5.21 if abs(i) < 5 else 4.64
@@ -283,54 +275,87 @@ def ferry():
     for s in (-1, 1):
         block('储物凳', (s*.91, .929, .498), (.414, 2.35, .37), deck, .022)
         block('长凳软垫', (s*.906, .918, .72), (.477, 2.416, .102), cloth, .039, 2)
-        block('靠背', (s*1.108, .92, .966), (.076, 2.42, .426), gold, .023, 2)
+        block('靠背', (s*1.108, .92, .966), (.076, 2.42, .426), navy, .023, 2)
         for y in (-.266, .486, 1.316, 2.113):
             block('垫缝', (s*.892, y, .738), (.44, .012, .079), ivory, .004)
         for y in (-1.28, .27, 2.14):
-            line('顶柱', [(s*1.08, y, .759), (s*1.05, y, 1.82), (s*.99, y, 2.576)], .038, ivory)
-            line('密封条', [(s*1.08, y, .74), (s*1.062, y, 1.184)], .044, navy, sides=0)
+            line('顶柱', [(s*1.08, y, .759), (s*1.05, y, 1.82), (s*.99, y, 2.576)], .044, navy)
+            line('柱础', [(s*1.08, y, .74), (s*1.062, y, 1.184)], .044, navy, sides=0)
         line('扶手', [(s*1.06, 2.76, .76), (s*1.06, 2.76, 1.09), (s*1.06, 2.6, 1.27),
                     (s*1.06, 2.05, 1.27), (s*1.06, -1.19, 1.27), (s*.91, -1.7, 1.26),
                     (s*.51, -2.337, 1.26), (0, -2.72, 1.26)], .024, steel)
         for y in (2.08, .81, -.22, -1.06):
             line('栏杆支柱', [(s*1.07, y, .76), (s*1.06, y, 1.27)], .018, steel, sides=0)
         block('靠岸灯', (s*1.047, 2.73, .89), (.146, .112, .143), lamp, .021)
-        side_window = [(s*1.071, -1.496, .85), (s*1.054, -.41, .96),
-                       (s*1.011, -.382, 2.425), (s*.962, -1.254, 2.41)]
-        mesh('侧窗', side_window, [(0, 1, 2, 3)], window)
-        line('窗框', side_window, .034, navy, closed=True)
-        front = [(0, -1.799, .84), (s*1.071, -1.496, .85),
-                 (s*.962, -1.254, 2.41), (0, -1.433, 2.425)]
-        mesh('前窗', front, [(0, 1, 2, 3)], window)
-        line('前窗框', front, .041, navy, closed=True)
-        line('雨刷', [(s*.39, -1.623, 1.13), (s*.59, -1.492, 1.67),
-                    (s*.783, -1.411, 1.93)], .012, rubber, sides=0)
-        line('窗刷', [(s*.35, -1.468, 1.85), (s*.837, -1.39, 1.947)], .024, rubber, sides=0)
-        block('通行灯', (s*.976, -1.04, 2.77), (.12, .225, .119), port if s > 0 else starboard, .028)
-        # 两只可见的橙白救生圈，编织绳穿过环面固定。
+        # 弧形托臂搭在侧梁上。舷灯抵在栏杆外，舵台前留下水平视野。
+        line('檐枋', [(s*.988, -1.435, 2.497), (s*.991, 2.364, 2.497)], .048, navy)
+        for y in (-1.28, .27, 2.14):
+            for d in (-1, 1):
+                if y*d > 1:
+                    continue
+                line('托臂', [(s*1.016,y,2.191), (s*1.005,y+d*.167,2.395),
+                           (s*.993,y+d*.498,2.505)], .03, deck, sides=0)
+            line('缠麻绳', [(s*.998,y,2.137),(s*1.003,y,2.225)], .053, rope)
+        line('提灯挂钩', [(s*.986,2.379,2.55),(s*.986,2.4,2.27)], .013, gold, sides=0)
+        spindle('罩灯',(s*.986,2.4,2.089),[(0,.073),(.184,.095)],lamp,8)
+        spindle('青铜灯托',(s*.986,2.4,2.052),[(0,.037),(.042,.084)],gold,8)
+        for j in range(4):
+            dx,dy=cos(j*pi/2),sin(j*pi/2)
+            line('灯格',[(s*.986+.075*dx,2.4+.075*dy,2.086),
+                       (s*.986+.093*dx,2.4+.093*dy,2.285)],.007,navy,sides=0)
+        spindle('青铜灯盖',(s*.986,2.4,2.268),[(0,.122),(.094,.025)],navy,8)
+        # 麻缆与救生浮圈。
         for a0 in range(8):
             ring = [(s*1.214, .89+.289*cos(TAU*(a0+j/4)/8), .864+.289*sin(TAU*(a0+j/4)/8))
                     for j in range(5)]
             line('救生圈', ring, .052, ivory if a0 % 2 else gold)
         for y in (.566, 1.214):
             line('救生绳', [(s*1.064, y, 1.202), (s*1.213, y, 1.06), (s*1.22, y, .85)], .014, deck, sides=0)
-    block('驾驶台立柜', (0, -1.438, .792), (1.86, .52, .959), ivory, .046, 2)
+    block('驾驶台立柜', (0, -1.438, .792), (1.86, .52, .959), deck, .046, 2)
     block('舵台', (0, -1.431, 1.269), (1.895, .565, .098), graphite, .036, 2)
-    block('顶篷', (0, .424, 2.529), (2.331, 4.132, .174), ivory, .067, 3)
-    block('镶边', (0, .426, 2.604), (2.335, 4.146, .076), navy, .036, 2)
-    for i in range(2):
-        for j in range(5):
-            x = -.468+.936*i
-            y = -.848+.703*j
-            block('电池板', (x, y, 2.657), (.906, .665, .032), panel, bevel=None)
-            for k in range(1, 4):
-                block('电池板栅线', (x-.453+.226*k, y, 2.675), (.009, .659, .004), steel, bevel=None)
-    for s in (-1, 1):
-        block('顶灯', (s*.652, .426, 2.436), (.049, 3.47, .028), lamp, bevel=None)
-        block('前灯', (s*.628, -1.632, 2.527), (.39, .054, .091), lamp)
-    spindle('天线底座', (0, 2.12, 2.653), [(0, .132), (.13, .082), (.16, .059)], ivory, 12)
-    spindle('天线', (0, 2.12, 2.8), [(0, .027), (.68, .011)], navy, 8)
-    spindle('锚灯', (0, 2.12, 3.464), [(0, .049), (.1, .049), (.11, .039)], lamp, 8)
+    # 船篷沿六处弧肋张开。内外缘有包边，三侧是垂布，艉口净空大于两米。
+    def hoop(i, y, rise=0):
+        x = i/6
+        return (x*1.109, y, 2.546+.355*(1-x*x)+.035*cos((y+1.28)*3.61)+rise)
+
+    n = 11
+    for k in range(n):
+        a,b = -1.56+k*.365, -1.56+(k+1)*.365
+        pts = [hoop(i,y,h) for y,h in [(a,0), ((a+b)*.5,.015), (b,0)] for i in range(-6,7)]
+        faces = [(j+i, j+i+1, j+i+14,j+i+13) for j in [0,13] for i in range(12)]
+        mesh('双层篷布',pts,faces,ivory if k in (0,n-1) else canvas,True)
+        for s in (-1,1):
+            tips = [hoop(6*s,y,h) for y,h in [(a,0),(b,0),(b,-.079),((a+b)*.5,-.145),(a,-.079)]]
+            mesh('帘穗',tips,[(0,1,3),(1,2,3),(0,3,4)],stripe if k%3==1 else ivory)
+    for y in (-1.56,-1.28,.27,2.14,2.455):
+        line('篷骨',[hoop(i,y,-.028) for i in range(-6,7)],.034,navy,sides=0)
+    for s in (-1,1):
+        for y in (-1.28,2.14):
+            spindle('帆缆座',(s*.989,y,2.516),[(0,.062),(.155,.061),(.204,.036)],gold,7)
+        line('拢帆绳',[(s*.989,-1.28,2.714),(.0,-.923,4.02), (s*.989,2.14,2.714)], .012, rope,sides=0)
+    spindle('穿篷桅',(0,-.923,2.794),[(0,.095),(.29,.067),(1.19,.05),(1.66,.022)],navy,10)
+    spindle('桅箍',(0,-.923,3.968),[(0,.063),(.19,.061)],gold,10)
+    # 靠岸时帆只升一半，卷起一角，帆绳折出数个布包。出港的小艇另用张满的三角帆。
+    def yard(u, z=0):
+        return (.014+.246*(u-.33),-2.195+3.76*u,3.193+2.523*u+z)
+    line('斜桁',[yard(0),yard(1)],.044,navy)
+    line('扬帆索',[yard(.947),(0,-.923,4.413),(.063,-2.691,1.26)],.013,rope,sides=0)
+    def sail(u, t):
+        x, y, z = yard(.064+.899*u)
+        return (x-.275*sin(pi*t)*sin(pi*u),y+.409*t*(1-u),z-t*(.048+1.917*u)-.046*sin(pi*u))
+    for j in range(10):
+        pts = [sail(u/10, k/6) for u in [j,j+1] for k in range(7)]
+        mesh('裁幅',pts,[(k,k+1,k+8,k+7) for k in range(6)],stripe if j in (1,9) else ivory if j%3==0 else canvas,True)
+    line('下帆缘',[sail(j/10,1) for j in range(11)],.025,rope,sides=0)
+    line('系帆索',[sail(1,1),(.989,2.14,2.711)],.014,rope,sides=0)
+    for j in range(7):
+        u=.23+j*.108
+        x,y,z=sail(u,1)
+        line('收帆带',[(x-.034,y-.043,z+.059),(x-.052,y,z-.071),(x+.024,y+.05,z+.058)],.014,deck,sides=0)
+    x,y,z=yard(.993)
+    flag=[(x,y,z),(x+.173,y+.298,z+.026),(x+.149,y+.591,z-.074),
+          (x+.154,y+.398,z-.151),(x+.165,y+.565,z-.273),(x+.136,y+.293,z-.205),(x,y,z-.222)]
+    mesh('燕尾旗',flag,[(0,1,5,6),(1,2,3,5),(3,4,5)],stripe)
     emit('metroFerry', 9600)
 
 

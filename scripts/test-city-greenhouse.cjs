@@ -76,7 +76,7 @@ async function runGreenhouse(page){
       const doorOut=door+.85*Math.PI;
       threshold(door,true);
       walk(world(-2.81,-1.49),'窗前转角');
-      visit(157,[...world(-1.36,-4.13),3.69]);
+      visit(157,[...world(-1.181,-3.85),3.69]);
       visit(165,[...world(.6,-4.7),3.23]);
       visit(156,[...world(3.4,-2.8),1.32]);
       walk(world(1.32,-.36),'外门前');

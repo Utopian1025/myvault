@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="horizon" x2=".1" y2=".85">
+      <stop stop-color="#8891b2"/><stop offset=".4" stop-color="#c0c3d0"/>
+      <stop offset=".58" stop-color="#f6d8b1"/><stop offset="1" stop-color="#ffedc8"/>
+    </linearGradient>
+    <path id="crown" d="m-1 0-10 3 7-8-5 2 7-8-4 1 6-9 5 8-4-1 7 7-4-1 7 8L2 0v4h-3z"/>
+    <path id="bud" d="M0 0C.1-6 4.2-6 3.2-15l-1.3 3-.7-4L-.1-14Q-3.8-9-.6-.5Z"/>
+    <clipPath id="c"><circle r="60" cx="64" cy="64"/></clipPath>
+  </defs>
+  <path d="M63 1c34-2 64 27 64 63 0 34-29 63-64 63C29 126 2 101 1 64 1 28 27 1 63 1" fill="#f9ebc9" stroke="#4a4655" stroke-width="2"/>
+  <g clip-path="url(#c)">
+    <circle r="60" cx="64" cy="64" fill="url(#horizon)"/>
+    <circle cx="86" cy="41" r="17" fill="#fff3d4"/>
+    <g stroke="#fff2cd" stroke-linecap="round" stroke-width="1.2">
+      <path d="M18 33h15q4-5 7-3 4-6 14-3l4 3h9M5 37h40m4-1h6m27 7q12-1 16-5 4-5 12-4l8 2m-15 8 22-1"/>
+      <path d="M64 64h34M3 48l23-.4m74 2h9"/>
+    </g>
+    <path d="m29 22 6-7 7-1-2 8 7 3-8-1-7 8-1-6-6 1 5-3Z" fill="#fff2ce" opacity=".77"/>
+    <g fill="#4d4f66">
+      <path d="M29 22q7-4 9-1 4-5 12-4c-9 2-9 4-11 7q-4-4-10-2ZM21 31q6-3 9-1 2-3 7-4c-2 2-4 2-5 6q-3-3-11-1Z"/>
+      <path d="M0 59 22 49l5 .9L50 38l35 21L99 52l6 2 9-7 17 5v50L0 84Z" opacity=".47"/>
+      <path d="M-3 60q16-2 41 1t36 3c10 1 27-7 39-9l17-4v33H-4Z" opacity=".51"/>
+    </g>
+    <use href="#crown" fill="#575d72" transform="translate(104 75) scale(.77 1.09)"/>
+    <use href="#crown" fill="#4c526c" transform="translate(114 77) scale(.8 1.5)"/>
+    <use href="#crown" fill="#636a7b" transform="translate(97 75) scale(.6 .81)"/>
+    <use href="#crown" fill="#545b71" transform="translate(10 73) scale(.8 1.4)"/>
+    <use href="#crown" fill="#72758a" transform="translate(20 74) scale(.56 1.06)"/>
+    <path d="M2 73q34-3 68 2 30-8 56-1v57H0Z" fill="#d7b789"/>
+    <path d="M2 76q19-3 30-1 33 4 67-1l36 3m-91 2 37 .3" stroke="#ffe3af"/>
+    <path d="M4 82q37-7 50-1l29 .8q19-5 41-2l6 51H1Z" fill="#f1d5a5"/>
+    <path d="M18 86q27-1 61 2m-52 7 38 1m12-2 24 2m-14-11 19 .1" stroke="#fff4d0" stroke-width="1.35"/>
+    <ellipse cx="65" cy="106" rx="37" ry="7" fill="#ac796f" opacity=".43"/>
+    <path d="m0 89 3-19q13 4 19 18l-2-12 4 1 1 7 2-2 4 15c14-3 37 16 59 0l13-10 5 6 4-6 4-16 7-3 2 10v42H0Z" fill="#73626b" opacity=".9"/>
+    <path d="M1 65c17 2 18 26 35 40l4-2q27 20 51 .3l3-4.3 5 1 24-29 5 58H0Z" fill="#504e65"/>
+    <use href="#bud" fill="#fce4b7" transform="translate(98 109) rotate(6)"/>
+    <use href="#bud" fill="#dec6ae" transform="translate(98 110) rotate(43)"/>
+    <use href="#bud" fill="#e4bf92" transform="translate(90 115) rotate(-17)"/>
+    <use href="#bud" fill="#e9bc88" transform="translate(24 98) rotate(-43)"/>
+    <use href="#bud" fill="#ebcaa1" transform="translate(32 108) rotate(-19) scale(.77)"/>
+    <use href="#bud" fill="#efc8a7" transform="translate(39 111) rotate(-52) scale(.74)"/>
+    <g fill="#fee5ba"><circle cx="104" cy="87" r="1.7"/><circle cx="106" cy="93" r="1"/><circle cx="94" cy="106" r="1.12"/><circle cx="23" cy="88" r="1.45"/><circle cx="24" cy="96" r="1.2"/><circle cx="18" cy="83" r="1.9"/></g>
+  </g>
+  <path stroke="#fff1c2" stroke-width="1.6" d="m64 9 .4 4.2L69 14l-4.6 1-.4 4-1-4-5-1 5-.8Z"/>
+  <circle r="60" cx="64" cy="64" stroke="#6e4239" stroke-width=".9"/>
+  <circle r="61.8" cx="64" cy="64" stroke="#754f47" stroke-width=".65" stroke-dasharray="1 3"/>
+</svg>

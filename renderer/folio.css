@@ -1,0 +1,107 @@
+/* The drawing ink and the annotations have different nib widths. Fonts
+   are local OFL subsets. Unlisted characters use the platform's CJK fonts. */
+@font-face{font-family:"Desktopia Brush";src:url("art/fonts/brush.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Desktopia Ledger";src:url("art/fonts/ledger.woff2") format("woff2");font-weight:400;font-display:swap}
+:root{
+ --folio-hand:"Desktopia Ledger","Kaiti SC","KaiTi","STKaiti","PingFang SC","Microsoft YaHei",sans-serif;
+ --folio-title:"Desktopia Brush",var(--folio-hand);
+ --folio-ink:#3a2a29;
+ --folio-notes:#5b483b;
+ --folio-wax:#873d30;
+ --folio-stroke:#8b694d66;
+ --folio-paper:linear-gradient(106deg,#f6e8cc32,#f8efde44 63%,#ebdab522),var(--folio-skin,none) center/100% 100% no-repeat #e9d7b1;
+ --folio-bleed:.15px .2px .5px #58392049,0 0 2px #6e483022;
+}
+/* 卧室手记。上沿和下沿留给可复用的薄纸卷，左边缝住线装护页。 */
+#ui .orb-pop.desk-leaf{position:fixed;display:flex;isolation:isolate;align-items:stretch;flex-direction:column;justify-content:flex-start;gap:0;
+  max-height:none;max-width:none;min-width:0;overflow:hidden;box-sizing:border-box;zoom:1;transform:none;border:1px solid #775339;
+  padding:clamp(15px,3.4vh,28px) clamp(18px,2.8vw,35px) clamp(13px,3vh,28px) clamp(26px,3.8vw,43px);
+  background:linear-gradient(90deg,#69392631,transparent 9%),var(--folio-paper);color:var(--folio-ink);font:400 16px/1.52 var(--folio-hand);text-shadow:var(--folio-bleed)}
+.desk-leaf .ds-sewn{position:absolute;left:0;top:0;bottom:0;width:14px;border-right:1px solid #88552647;pointer-events:none;
+  background:repeating-linear-gradient(165deg,transparent 0 15px,#533326 15.6px 16.2px,#bd996f 16.7px 17.9px,#724426 18.1px 18.8px,transparent 19.4px 31px)}
+.desk-leaf header{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;min-width:0;padding:2px 0 12px}
+.desk-leaf header>div{min-width:0}
+.desk-leaf .ds-branch{width:42%;flex:0 0 auto;mix-blend-mode:multiply}
+.desk-leaf .ds-branch svg{display:block;width:100%;height:auto;max-height:min(108px,17vh)}
+.desk-leaf .ds-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.desk-leaf h2{margin:3px 0 5px;color:var(--folio-ink);font:400 clamp(25px,4.2vh,36px)/1.15 var(--folio-title);letter-spacing:.065em}
+.desk-leaf .ds-date,.desk-leaf .ds-hint{font-size:14px;color:#86472d}
+.desk-leaf nav{background:linear-gradient(96deg,transparent,#7e765719,transparent);box-shadow:none;color:var(--tale-night);display:flex;align-items:center;justify-content:center;flex:0 0 auto;gap:12px;border-block:1px solid var(--folio-stroke);padding:3px 0}
+.desk-leaf nav b{min-width:88px;text-align:center;font:400 17px var(--folio-title)}
+#ui .desk-leaf nav button{background:none;color:var(--tale-deep);box-shadow:none;text-shadow:none;margin:0;padding:0;min-height:0;width:36px;height:28px;border:0;line-height:20px;font-family:Georgia,serif;font-size:26px}
+#ui .desk-leaf nav button:disabled{opacity:.29;cursor:default}
+#ui .desk-leaf nav button:is(:hover,:focus-visible):enabled{background:#8e513923;outline-color:var(--tale-night);outline-offset:-2px}
+.desk-leaf .ds-memory{max-height:21%;min-height:0;overflow-y:auto;line-height:1.6;font-size:15px;color:var(--folio-notes);margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.desk-leaf .ds-lines{position:relative;flex:1;min-height:50px;display:flex;width:100%;margin:12px 0 15px}
+.desk-leaf .ds-quill{position:absolute;bottom:-2px;right:4px;width:51px;mix-blend-mode:multiply;pointer-events:none;transition:transform .25s;transform-origin:5px 96%}
+.desk-leaf .ds-quill svg{display:block;width:100%}
+.desk-leaf.ds-past .ds-quill{opacity:.26;transform:rotate(26deg)}
+#ui .desk-leaf .ds-lines textarea{--row:32px;box-sizing:border-box;border:0;outline:0;box-shadow:none;resize:none;border-radius:0;user-select:text;pointer-events:auto;cursor:text;
+  background:repeating-linear-gradient(transparent 0 calc(var(--row) - 1px),#96633f4a calc(var(--row) - 1px) var(--row)) local;
+  display:block;min-height:0;flex:auto;width:100%;height:100%;margin:0;padding:0 61px 0 1px;font:400 19px/var(--row) var(--folio-hand);color:#35262a;caret-color:var(--folio-wax);text-shadow:.09px .1px .45px #3f2c255e}
+#ui .desk-leaf .ds-lines textarea::placeholder{color:#684934ad}
+#ui .desk-leaf .ds-lines textarea:focus{outline:1px dotted #a3693b61;outline-offset:4px}
+#ui .desk-leaf button:focus-visible{outline:2px solid #83422b;outline-offset:2px}
+.desk-leaf footer{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-shrink:0}
+.desk-leaf footer small{display:block;font-size:12px;color:var(--folio-notes)}
+#ui .desk-leaf .ds-done{font:400 20px/1.25 var(--folio-title);padding:5px 16px 6px;min-height:0;flex:0 0 auto;border:1px solid var(--tale-deep);color:var(--tale-thread);border-radius:3px;
+  background:var(--tale-seal);box-shadow:var(--tale-pressed)}
+#ui .desk-leaf .ds-done:is(:hover,:focus-visible){background:var(--tale-deep);outline-color:var(--tale-thread);outline-offset:-4px}
+#ui .desk-leaf.ds-small{padding:10px 14px 11px 23px}
+.desk-leaf.ds-small header{padding:0 0 4px}
+.desk-leaf.ds-small .ds-branch{width:35%}
+.desk-leaf.ds-small h2{margin:2px 0;font-size:22px}
+.desk-leaf.ds-small .ds-name,.desk-leaf.ds-small .ds-date{font-size:13px;line-height:1.3}
+.desk-leaf.ds-small .ds-memory{margin-top:5px;font-size:13px;max-height:36px;line-height:17px}
+.desk-leaf.ds-small .ds-quill{width:32px}
+#ui .desk-leaf.ds-small textarea{--row:25px;font-size:16px;padding-right:39px}
+.desk-leaf.ds-small .ds-lines{margin:6px 0 9px}
+.desk-leaf.ds-small nav{padding:0}
+.desk-leaf.ds-small nav b{font-size:15px}
+.desk-leaf.ds-small footer small{font-size:11px}
+.desk-leaf.ds-small .ds-hint{font-size:12px}
+#ui .desk-leaf.ds-small .ds-done{padding:4px 11px;font-size:17px}
+.desk-leaf.ds-short .ds-memory,.desk-leaf.ds-short .ds-name,.desk-leaf.ds-short .ds-branch{display:none}
+.desk-leaf.ds-short header>div:first-child{display:flex;align-items:center;gap:16px;flex-direction:row-reverse}
+.diary .page p{white-space:pre-wrap;overflow-wrap:anywhere}
+/* 舷窗下的画纸。笔触按纸本比例缩放，画架与手中的画纸复用同一份点。 */
+#ui .desk-leaf.atelier{--pad:clamp(17px,3.7vh,28px);padding:var(--pad) clamp(17px,2.75vw,31px) var(--pad) clamp(23px,3.5vw,41px);gap:clamp(5px,1.28vh,11px);container-type:inline-size}
+#ui .atelier header{padding:0;min-height:0;max-height:16%}
+#ui .atelier header .ds-branch{height:100%}
+#ui .atelier header .ds-branch svg{height:100%;width:auto;max-width:100%;margin-left:auto}
+#ui .atelier h2{margin:0}
+#ui .atelier .ds-date{font-size:14px}
+#ui .atelier .ds-pad{flex:auto;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;position:relative;container-type:size}
+#ui .atelier canvas{display:block;position:static;flex:none;max-height:100%;max-width:100%;height:auto;width:min(100%,193.939cqh);
+  aspect-ratio:64/33;border:0;pointer-events:auto;cursor:crosshair;touch-action:none;user-select:none;
+  background:linear-gradient(100deg,#fff0c9bf,#fff6dd9e 60%,#ffe5ab84),var(--folio-skin) center/cover;
+  box-shadow:0 0 0 1px #987452ab,0 0 0 4px #ebd4ab91,0 0 0 5px #865d385e,1px 3px 4px 4px #75472019}
+#ui .atelier .ds-tray{display:flex;align-items:center;justify-content:space-between;gap:4%;margin-top:4px}
+#ui .atelier .ds-tray>div{display:flex;align-items:center;justify-content:space-between;gap:2px}
+#ui .atelier .ds-pal{flex:0 1 69%}
+#ui .atelier .ds-tip{flex:0 1 28%}
+#ui .atelier .ds-tray button{position:relative;display:grid;place-items:center;box-sizing:border-box;height:clamp(21px,7.43cqw,39px);width:clamp(21px,7.43cqw,39px);border:0;padding:0;min-width:0;min-height:0;
+  background:transparent;box-shadow:none;border-radius:50%;margin:0;flex-shrink:1;cursor:pointer;transform:none}
+#ui .atelier .ds-tray button::before{content:"";display:block;width:75%;height:72%;border-radius:52% 44% 50% 47% / 54% 45% 56% 46%;
+  background:radial-gradient(ellipse at 27% 13%,#fff4ca49,transparent 70%),var(--ink);
+  box-shadow:inset -1px -1px 2px #39201359,inset 1px 2px 3px #492e2744,0 0 0 1px #55372270,0 1px 2px #fffbdb}
+#ui .atelier button[data-tip]::before{width:var(--dot);height:var(--dot);box-shadow:inset 1px 1px 2px #37202973,0 0 0 1px #744b3399}
+#ui .atelier .ds-tray button::after{content:"";display:block;position:absolute;inset:0;border:1px solid #744d2136;border-radius:47% 57% 48% 53%;pointer-events:none}
+#ui .atelier .ds-tray button:is([aria-pressed=true],:hover)::after{border-color:#692f21;box-shadow:inset 0 0 0 1px #7e4634,0 0 0 1px #fff2da84;transform:rotate(-21deg)}
+#ui .atelier .ds-result{white-space:nowrap;text-align:center;line-height:1.25;font-size:clamp(12px,4cqw,16px);color:var(--folio-notes);min-height:1.25em}
+#ui .atelier footer{flex:none;display:flex;justify-content:space-between;gap:8px;margin-top:0;padding-top:7px;border-top:1px solid var(--folio-stroke)}
+#ui .atelier .ds-correct{display:flex;flex-direction:row;align-items:center;gap:clamp(0px,2cqw,13px)}
+#ui .atelier button[data-edit]{font:400 clamp(15px,5.3cqw,18px)/1.1 var(--folio-title);min-width:0;min-height:0;padding:5px clamp(2px,2.1cqw,11px);border:0;border-bottom:1px dotted var(--folio-stroke);border-radius:0;cursor:pointer;background:none;color:var(--folio-ink);box-shadow:none}
+#ui .atelier button[data-edit]:disabled{opacity:.47;cursor:default}
+#ui .atelier button[data-edit]:enabled:hover{color:var(--folio-wax);background:#ffe8b161}
+#ui .desk-leaf.atelier.ds-small{gap:5px;padding:13px 15px 13px 23px}
+#ui .atelier.ds-small header .ds-date{display:none}
+#ui .atelier.ds-small header{height:26px;flex:0 0 26px}
+#ui .atelier.ds-small h2{font-size:22px}
+#ui .atelier.ds-small footer{padding-top:4px}
+#ui .atelier.ds-short header{display:none}
+@container (max-width:250px){
+ #ui .atelier .ds-tray{gap:2%}
+ #ui .atelier .ds-tray button{height:17px;width:17px}
+ #ui .atelier button[data-edit]{font-size:14px;padding-inline:1px}
+}

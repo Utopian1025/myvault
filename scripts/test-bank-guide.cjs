@@ -4,14 +4,15 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {P,load,context}=require('./isolated-castle.cjs')();
 require('./load-landscapes.cjs')(context);
-for(const f of ['coffee3d','fishdex','aqua3d','angling'])load('js/'+f);
+P.PROTAGONIST=require('./shared-pose-fixture.cjs')().A;
+for(const f of ['coffee3d','basinSurvey','fisheries','fishdex','aqua3d','angling'])load('js/'+f);
 load('art/walkableRooms');load('js/homeGrid');load('js/bankGuide');
 load('js/island',src=>src.replace('  function voxels() {','  function voxels() { if(vox)return vox;')
   .replace('  PP.isle = {',`  PP.guideQA={
     prepare(id,mesh){
       S().dest=id;
       const b=voxStart(mesh,id);fillVox(b,null);vox=b.V;navC=navB=null;
-      fp={q:{lv:1},keys:new Set(),p:{}};
+      fp={q:{lv:1},keys:new Set(),p:{d:{species:'cat'}}};
       return nav();
     },
     start([u,v,z]){Object.assign(fp.q,{u,v,z,lv:1});fp.keys.clear();fp.swim=true;fp.vz=0;},

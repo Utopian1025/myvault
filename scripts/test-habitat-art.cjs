@@ -123,6 +123,10 @@ function examine(P,D,id,season,end,out,poses){
   for(let frame=0;frame<=end*4;frame++){
     const t=frame/4,captures=views.map(()=>[]);
     const dynamic=D.dyn(id,{t,season,player:cameras.first.at,capturePet(mesh,p,n,tag){
+      // 细部实例也通过这个回调提交。门叶等仍应画入遮挡层，只把本岛居民分入单独检查。
+      const pick=floor(tag/32);
+      if(!animals.some(a=>a.pk===pick))return false;
+      assert.equal(animals[captures[0].length]?.pk,pick,id+' 实际绘制的动物编号和顺序');
       for(const [i,view] of views.entries())
         captures[i].push(view.lens.measure({p:p.subarray(0,mesh.P.length),n,c:mesh.C,I:mesh.I},floor(tag/32)));
       return true;
@@ -148,7 +152,7 @@ function examine(P,D,id,season,end,out,poses){
   }
   return {id,season,triangles:scene.p.length/9,lamps:lampBases(D,id,scene),...Object.fromEntries(views.map(q=>[q.view,q.stats]))};
 }
-const nature='forest,meadow,academy,jungle,savanna,desert,mountain,undergrove,snow,antarctic,cave,lake,beach,sea';
+const nature='forest,academy,jungle,savanna,desert,mountain,snow,antarctic,lake,beach,sea';
 if(require.main===module){
   const [ids=nature,seasons='summer',seconds='22',out,poses]=process.argv.slice(2);
   assert(Number.isFinite(+seconds)&&+seconds>=0,'需要非负驻留秒数');

@@ -34,18 +34,30 @@ runPlaytest(async page=>{
   });
   await open();const rows=[];
   const groupCount=await page.evaluate(()=>PP.ROUTES.groups.length);
-  assert.equal(groupCount,4);
+  assert.equal(groupCount,3);
   for(let i=0;i<groupCount;i++){
     await click('data-group="'+i+'"');rows.push(await imageCheck());await shot('panel-'+i);
   }
   assert(rows.every(q=>q.fits&&q.valid),JSON.stringify(rows));
-  // 澄湾市目前是唯一的城市，城市页应有六个站点，不应展示抽选。
+  // 港镇和学院共用一类，选中学院时不可误点另一处的门牌。
   assert.equal(await $('.rt-list [data-stop]').count(),6);
-  assert(await $('button[data-cmd=rand]').isDisabled());
+  assert.equal(await $('button[data-cmd=rand]').count(),0);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest'),'academy');
+  assert.equal(await $('.rt-list [data-stop]').count(),0);
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await $('.rt-list [data-stop]').count(),6);
+  await click('data-quarter="work"');
+  await page.keyboard.press('ArrowDown');
+  assert(await page.evaluate(()=>!!document.activeElement.closest('[data-stop]')));
   await click('data-group="0"');
-  const old=await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest');
-  await click('data-cmd=rand');
-  assert.notEqual(await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest'),old);
+  await page.keyboard.press('End');
+  assert.equal(await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest'),'brook');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest'),'brook');
+  await page.keyboard.press('Home');
+  assert.equal(await $('.rt-list button[aria-pressed=true]').getAttribute('data-dest'),'farm');
   await click('data-dest="garden"');await click('data-cmd="choose"');
   assert.equal(await page.evaluate(()=>PP.G.save.settings.gateSel),'garden');
   assert.equal(await page.evaluate(()=>PP.isle.dest()),null);

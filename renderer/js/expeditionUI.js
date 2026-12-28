@@ -22,11 +22,11 @@
   const options=(rows,selected)=>rows.map(([id,n])=>`<option value="${esc(id)}" ${selected===id?'selected':''}>${esc(n)}</option>`).join('');
   const list=(key,rows,sel,label)=>`<select aria-label="${esc(label)}" data-select="${key}">${options(rows,sel)}</select>`;
   const itemName=id=>I[id]?.name||'物品';
-  const routeImage=(id,alt='')=>`<img src="art/routes/${esc(id)}.webp" alt="${esc(alt)}" draggable="false">`;
+  const routeImage=(id,alt='')=>P.journal?.depth?.(id)?P.journal.art.scene(id):`<img src="art/routes/${esc(id)}.webp" alt="${esc(alt)}" draggable="false">`;
   const blank=(text,act='')=>`<div class="ex-empty">${ico('leaf',27)}<p>${esc(text)}</p>${act}</div>`;
   let state,kitchen;
   const live=()=>state?.el.isConnected && state.owner===G.save;
-  // 料理的小插画沿用澄湾物资配色。分别画汤盅、饮品、餐盘、派与主料。
+  // 料理的小插画沿用维洛拉物资配色。分别画汤盅、饮品、餐盘、派与主料。
   function dishArt(id){
     const d=L.DISH[id],line='#34484a',saucer='#e5f5e8';
     const oval=(x,y,w,h,c,b='none')=>`<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="${c}" stroke="${b}"/>`;
@@ -71,6 +71,7 @@
     const item=I[id];
     if(!item)return ico('box');
     if(M.goods[id])return A.item(id);
+    if(P.journal?.art&&['applejuice','smoked_fish','dried_fish','pickle','jam','seeds','flatbread','jerky','treefruit','mushroom'].includes(id))return P.journal.art.food(id);
     if(item.kind==='dish')return dishArt(id.slice(2));
     if(item.pic&&P.CRAFT)return `<img class="ex-bait" src="${P.CRAFT.iconURL(id)}" alt="">`;
     const plant=item.plant||L.PL[id]?.id||(id.startsWith('p_')?id.slice(2):null);
@@ -136,7 +137,7 @@
       where='garden';goal='plant';
       const sow=C.count(field.seed);
       line=field.name+' · '+(field.sea.includes(L.season())?'正当季':'反季生长较慢');
-      line+='。'+(sow?'还有 '+sow+' 份'+itemName(field.seed)+'。':'播种前，去叶舟花房备一份'+itemName(field.seed)+'。');
+      line+='。'+(sow?'还有 '+sow+' 份'+itemName(field.seed)+'。':'播种前，去百合花房备一份'+itemName(field.seed)+'。');
     }else if(it.kind==='bait'||id==='fish_fresh'){
       where='brook';line='溪边有鱼饵箱。钓到的鲜鱼可以带回城堡烤，也能做鱼汤或饭团。';
     }else if(it.kind==='rseed'||id.startsWith('p_')){
@@ -144,7 +145,10 @@
       if(plant){where=plant.from;goal='learn';line=plant.about;}
     }else if(['breadflour','wheat','rice'].includes(id)){
       where='farm';line='顺着麦田的路找到磨坊，把小麦送去磨粉。';
-    }else if(['pear','peach','apple','honeyjar'].includes(id)){
+    }else if(id==='applejuice'||id==='apple'){
+      where='orchard';goal=P.econ.has('apple')?'press':undefined;
+      line='棚外摘一个苹果，带回藤架下的手压机榨汁。';
+    }else if(['pear','peach','honeyjar'].includes(id)){
       where='orchard';line='果子成熟时，到树下摘一颗。蜂箱里还藏着花蜜。';
     }else if(['henegg','combedwool','freshmilk'].includes(id)){
       where='pasture';line='沿着栅栏逛逛，照看鸡窝和绵羊，去奶棚收一瓶牛奶。';
@@ -180,6 +184,7 @@
     if(it.kind==='egg'&&!e().incub)rows.push('<button data-incub="1">开始孵蛋</button>');
     if(it.kind==='bait')rows.push(nav('brook','去溪湾钓鱼'),'<button data-tab="fish">鱼类图鉴</button>');
     if(id.startsWith('kit_'))rows.push('<button data-design="">城堡手作</button>');
+    if(id==='apple')rows.push(nav('orchard','去榨汁','press'));
     if(it.coffee||id==='freshmilk'){
       rows.push(id==='coffeeGrounds'?nav('garden','拌堆肥','compost'):['coffeeCherry','coffeeDried'].includes(id)?nav('coffee','回咖啡园'):nav('castle','去咖啡角','coffeeHome'));
     }
@@ -210,17 +215,17 @@
         <div class="row">${[['','随它挑'],...C.TRICKS].map(([id,n])=>choose('trick',id,n,p.d.trick||'')).join('')}</div>
         <h3>头饰</h3><div class="row">${['',...hats].map(id=>choose('wear',id,id?itemName(id):'不戴',p.d.outfit||'')).join('')}</div>
         ${p.d.trip?'<small>等它回到家再换装吧</small>':''}
-        <div class="row"><button data-tab="craft">自己做一顶</button><button data-shop="works">去经纬工房</button></div>
+        <div class="row"><button data-tab="craft">自己做一顶</button><button data-shop="works">去飞梭工坊</button></div>
       </article></div>`;
   }
   function shop(){
     const sites=M.sites.filter(s=>s.pk>=7400&&s.pk<7405);
-    const groups=[['all','澄湾市 · 全部'],...sites.map(s=>[s.id,s.name]),['other','桌面邮购']];
+    const groups=[['all','维洛拉港 · 全部'],...sites.map(s=>[s.id,s.name]),['other','桌面邮购']];
     const order=state.shop==='other';
     const ids=(order?Object.keys(I).filter(C.mailOrder):M.ids.filter(id=>state.shop==='all'||M.goods[id].shop===state.shop))
       .filter(id=>found(id,M.goods[id]?.use||I[id].desc));
     const h=header('shop',groups,state.shop,'找商品或用途');
-    if(!ids.length)return h+blank('这一栏里没找到。','<button data-shop="all">看澄湾市</button>');
+    if(!ids.length)return h+blank('这一栏里没找到。','<button data-shop="all">看维洛拉港</button>');
     const id=ids.includes(state.product)?state.product:ids[0],it=I[id],q=M.source(id);
     let a='';
     if(q){
@@ -233,7 +238,7 @@
       const owned=e().owned[id];
       a=intro(id,'桌面邮购 · '+it.price+' 小鱼干')+`<div class="row"><button class="primary" data-buy="${id}" ${owned||it.price>e().fish?'disabled':''}>${owned?'已购入':'买一份 · '+it.price}</button>
         ${owned&&it.kind==='hat'?'<button data-tab="pet">戴上</button>':owned?'<button data-tab="home">去布置</button>':''}
-        <button data-tab="bag">看背包</button></div><small>只邮寄澄湾市货架以外的物品。家居送入布置目录，已有摆设保持原位。</small>`;
+        <button data-tab="bag">看背包</button></div><small>只邮寄维洛拉港货架以外的物品。家居送入布置目录，已有摆设保持原位。</small>`;
     }
     if((q?.price||it.price)>e().fish)a+='<p>小鱼干不够，试试卖出多余收成、钓鱼或帮街坊捎一箱货。</p>';
     return h+split(a,ids.map(k=>tile('product',k,k,ico('fish',15)+' '+(M.source(k)?.price||I[k].price),id,e().owned[k]?'已有':'')).join(''));
@@ -260,7 +265,7 @@
     const k=ids.includes(state.dish)?state.dish:ids[0],d=L.DISH[k],id='d_'+k,ready=L.canCook(k);
     const a=intro(id,'做过 '+(e().cooked?.[k]||0)+' 次 · 已有 '+C.count(id)+' 份')+needs(d)+
       `<div class="row">${P.G.isle&&P.isle.dest()?nav('castle','回城堡厨房','cook'):
-        `<button class="primary" data-cook="${k}" ${ready?'':'disabled'}>${ready?'做一份':'还缺材料'}</button>`}
+        `<button class="primary" data-cook="${k}" ${ready?'':'disabled'}>${ready?P.G.isle?'到灶前做':'做一份':'还缺材料'}</button>`}
        <button data-journal="meal" data-pick="${k}">看食材来历</button></div>
        ${C.has(id)?`<div class="row"><button data-item="${id}">在背包里看</button><button data-lunch="${id}">装远行便当</button></div>`:''}
        <small>便当 · ${esc(L.TRIPN[d.trip])}</small>`;
@@ -389,7 +394,7 @@
     const box=e().mail;
     if(!box.length)return blank('伙伴远行回来，会把明信片留在这儿。','<button data-tab="trip">一起选个地方</button>');
     return '<div class="ex-mail">'+box.map(m=>{
-      const card=e().cards.find(c=>c.id===m.card&&C.tripPlaces().includes(c.scene));
+      const card=e().cards.find(c=>c.id===m.card&&C.allPlaces().includes(c.scene));
       return `<article>${card?`<figure>${routeImage(card.scene)}<figcaption>${esc(name(card.scene))}</figcaption></figure>`:''}
         <div>${card?`<span class="ex-postmark">${stamp(card.memento)}</span>`:''}<b>${esc(m.from)}</b> <small>${new Date(m.t).toLocaleDateString()} · ${clock(m.t)}</small><p>${esc(m.text)}</p>
           ${card?`<div class="row"><button data-design="${card.scene}">做当地纪念品</button><button data-way="${card.scene}">亲自去看看</button></div>`:''}
@@ -397,11 +402,11 @@
     }).join('')+'</div>';
   }
   function book(){
-    const places=C.tripPlaces(),count=places.flatMap(id=>C.SOUV[id]).filter(([key])=>e().book[key]).length;
-    return `<div class="ex-summary"><b>伙伴带回的纪念物 · ${count} / ${places.length*3}</b><small>每趟优先带回还没有的纪念物</small></div>
+    const places=C.allPlaces(),count=places.flatMap(id=>C.SOUV[id]).filter(([key])=>e().book[key]).length;
+    return `<div class="ex-summary"><b>旅途纪念物 · ${count} / ${places.length*3}</b><small>与伙伴远行，或亲自到谷中找一找</small></div>
       <div class="ex-places">${places.map(id=>`<article> <figure>${routeImage(id)}<figcaption>${esc(name(id))}</figcaption></figure>
         ${C.SOUV[id].map(([k,n])=>`<span class="${e().book[k]?'':'muted'}">${stamp(k)}${esc(n)} <em>${e().book[k]?'× '+e().book[k]:'未遇见'}</em></span>`).join('')}
-        <button data-trip="${id}">选为目的地</button></article>`).join('')}</div>`;
+        ${P.journal?.depth?.(id)?nav(id,'去'+P.journal.depth(id).label.split(' · ')[1]):'<button data-trip="'+id+'">选为目的地</button>'}</article>`).join('')}</div>`;
   }
   function fillArt(root,p){
     L.bindArt(root);
@@ -419,7 +424,7 @@
     root.querySelectorAll('[data-catch]').forEach(cv=>{
       if(P.AQUA)cv.getContext('2d').drawImage(P.AQUA.paint(cv.dataset.catch,130,76),0,0);
     });
-    if(state.tab==='fish')P.FISHDEX.bind(root);
+    if(state?.tab==='fish'&&root.querySelector('.fishdex'))P.FISHDEX.bind(root);
   }
   const views={bag,shop,pet:partner,cook,home,craft,civ:pantry,gh:()=>L.ghHtml(state),
     trip:travel,mail,book,plant:()=>L.plantHtml(state),fish:()=>P.FISHDEX.html(),eco:()=>P.ECO.html()};
@@ -472,7 +477,7 @@
     }
     if(product)M.preselect(product);
     else M.preselect(null);
-    if(!P.isle.journalGo(place,goal||undefined))M.preselect(null);
+    if(!(P.journal?.travel?P.journal.travel(place,goal||undefined):P.isle.journalGo(place,goal||undefined)))M.preselect(null);
   }
   function click(ev){
     const button=ev.target.closest('button');
@@ -511,7 +516,10 @@
     else if(d.product){state.product=d.product;top=window.innerWidth<620;}
     else if(d.dish){if(state.tab!=='cook'){jump('cook');state.recipe='all';}state.dish=d.dish;top=window.innerWidth<620;}
     else if(d.recipes){state.recipe='all';state.query='';}
-    else if(d.cook){if(!L.cook(d.cook))P.ui.toast('食材有变化，请再看看');}
+    else if(d.cook){
+      if(P.G.isle)return P.isle.cookAtRange(d.cook);
+      if(!L.cook(d.cook))P.ui.toast('食材有变化，请再看看');
+    }
     else if(d.make!=null){state.make=+d.make;top=true;}
     else if(d.craft!=null){L.craft(+d.craft);}
     else if(d.fungi){P.CIV.pickMushrooms();}
@@ -559,7 +567,7 @@
     const query=ev=>{if(ev.target.classList.contains('ex-query')&&!ev.isComposing){state.query=ev.target.value;render({top:true,keep:true});}};
     body.addEventListener('input',query);
     body.addEventListener('compositionend',query);
-    render();return true;
+    render();P.SCROLLWORK?.bind(el);return true;
   }
   // 搜索框输入和 Esc 优先交给当前面板，不触发漫游快捷键或老板键。
   window.addEventListener('keydown',ev=>{
@@ -588,5 +596,23 @@
     }
     if(progress)progress.value=Math.max(0,progress.max-Number(progress.dataset.until)+Date.now());
   },10000);
-  P.expeditionUI={openPanel,refresh:()=>{if(live())render();}};
+  // 工坊和喂食共用行囊图样。物资图仅生成一次静态展示，不依赖行囊当前页。
+  const tokens={
+    prune:'M6 26L25 7l2 2-18 18zm19-19-4-2 1-3 7 4 1 6-3 1-1-3M8 17l3-3-3-4-4 1-1 4zm0-6 6-6 4 1-1 4-6 5',
+    flour:'M11 9L8 4q7-2 16 0l-3 5m-12 0h14M11 11Q3 18 5 26q11 4 22 0 2-8-6-15M16 24V13m0 6-4-3m4 6-4-3m4 0 4-3m-4 6 4-3',
+    salted_fish:'M3 18l3 9h20l3-9zM9 22h14M7 15q8-9 20-2-12 7-20 2l-4-4v6zM21 13h1M7 6h.5m3-3h.5m5 3h.5m9 1h.5m2-4h.5',
+    dryflower:'M14 23L7 7m12 16L24 7m-8 14V7M11 19l11 2m-15-12q-5-1-2-6 6-3 5 3zM16 8q-6-4-1-7 7 0 3 5zm6-1q0-5 5-3 4 6-3 7ZM9 14l-5-2 2 5 7 1m6 0 7-2 1-4zM16 21l-4 8m5-8 5 8',
+    incense:'M5 15h22q-2 9-11 9T5 15zm3 1h16M11 23l-2 4m12-4 2 4M14 15l-2-8m6 8 2-9M11 4Q8 2 11 1m9 2q3-2 0-3',
+    wish:'M9 8h14v20H9zM12 8l4-5 4 5M14 12h4M11 26l10-8m-6 8 6-5M16 9V4q0-2 5-1',
+    pat:'M6 16q-1-3 2-3l4 3V6a2 2 0 0 1 4 0v6-9a2 2 0 0 1 4 0v10-7a2 2 0 0 1 4 0v9-4a2 2 0 0 1 4 0v7q0 10-9 10-5 0-8-4z',
+    lamp:'M5 11l11-6 11 6zm4 1v11l7 4 7-4V12M6 23h20M14 5a2 2 0 1 1 4 0m-2 9q-5 7 0 7t0-7z',
+    sprout:'M5 26q11-5 22 0M16 23q1-12 6-14m-6 9Q5 18 5 7q12 1 11 11zM18 14Q17 4 28 3q-1 11-10 11Z',
+    hook:'M15 8v12q0 6-5 6t-5-8l3 3M12 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0m11 7v10m-2-7h4M17 26h11',
+    dive:'M4 9q5-5 10 0t10 0l4-2M4 21q5-5 10 0t10 0l4-2M12 14l4 4 4-4M16 14V4'
+  };
+  function stampItem(id){
+    if(Object.hasOwn(tokens,id))return '<svg class="sp-etch" viewBox="0 0 32 32" aria-hidden="true"><path d="'+tokens[id]+'" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+    return '<span class="sp-sample" aria-hidden="true">'+art(id)+'</span>';
+  }
+  P.expeditionUI={openPanel,stampItem,fillArt,refresh:()=>{if(live())render();}};
 })();

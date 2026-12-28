@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 58" preserveAspectRatio="none" fill="none" stroke-linecap="round">
+ <!-- 圈出这次研磨的粗细，收笔在左上。 -->
+ <path d="M39 7C-3 18 2 43 27 49 46 56 126 52 135 33 146 11 91 0 59 6 16 9 5 19 6 31" stroke="#963f41" stroke-width="2.45"/>
+ <path d="M32 8C-4 24 3 42 39 50M87 50Q130 44 137 32M60 3Q72 2 90 4M101 8l6 1" stroke="#822f3a" stroke-width=".96"/>
+ <path fill="#f1daba" d="m44 8 9-2-4 2-3 .4m72 35q12-6 10-6l-5 4z"/>
+ <path fill="#943735" d="M24 13l8-7 9-2-2 5-6 1zM14 44l8 2.7 4 3zM128 39l6-7 2-2-1 3z"/>
+ <path d="M6 42q0-2 3 0t-3 0zm20-34q0-2 3-1t-3 1z" fill="#ae5947"/>
+</svg>

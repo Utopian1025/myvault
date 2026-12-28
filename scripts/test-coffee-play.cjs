@@ -24,12 +24,55 @@ runPlaytest(async page=>{
     await page.locator('.coffee-book').waitFor();
     const extent=await page.evaluate(async()=>{
       const root=document.querySelector('.coffee-book');
-      const img=new Image();img.src='art/coffee-window.png';await img.decode();
+      await document.fonts.ready;
+      for(const [target,face] of [['h2','Brush'],['.cf-drink','Brush'],['.cf-sense','Ledger']]){
+        const node=root.querySelector(target);if(!node)continue;
+        if(!getComputedStyle(node).fontFamily.includes('Desktopia '+face)||![...document.fonts].some(f=>f.family.includes(face)&&f.status==='loaded'))
+          throw Error('中文手写体未加载 '+target+'/'+face);
+      }
+      if(!getComputedStyle(root,'::before').backgroundImage.includes(PP.VELLUM))throw Error('纸张底纹缺失');
+      const end=performance.now()+5200;let first;
+      while(performance.now()<end){
+        const f=PP.isle.fpState(),v=PP.COFFEE_UI.preview();
+        if(f?._herr)throw Error(f._herr);
+        if(f?.cafePage&&v&&f.cafePage===v&&v.seen===v.q&&v.available>108&&f._hero?.tastingPage===v){
+          first??=f._hero.time;
+          // 冷启动可能先等待地形，需从真正端起杯子的首帧计时。
+          if(f._hero.time-first>.34&&performance.now()-v.at>400)break;
+        }
+        await new Promise(r=>setTimeout(r,35));
+      }
+      const view=PP.COFFEE_UI.preview();
+      if(!view||view.seen!==view.q||view.available<110)throw Error('没有可见的游戏杯体 '+view?.available+' '+view?.q?.drink);
+      // 读取 draw 的透视和画布已经实际采用的目标矩形，将握在掌中的杯面与把手逐点投回窗口。
+      const sample=window.cupLens,f=PP.isle.fpState(),actor=f._hero;
+      if(!sample?.box||sample?.actor!==actor||actor.tastingPage!==view)throw Error('没有实际提交预览的杯体');
+      const body=actor.objects[0],{yaw,pitch,fov,eye}=sample.fp,cs=Math.cos(yaw),sn=Math.sin(yaw),
+        cp=Math.cos(pitch),sp=Math.sin(pitch),tan=Math.tan(fov/2),[X,Y,W,H]=sample.box;
+      const pos=body.shape.P,fr=body.transform;
+      const ext={l:1e6,r:-1e6,t:1e6,b:-1e6};
+      for(let i=0;i<pos.length;i+=3){
+        const p=PP.TRAVEL_KIT.pt(fr,[pos[i],pos[i+1],pos[i+2]]),s=body.scale;
+        const at=PP.EQUIPMENT.world(actor.frame,[body.at[0]+(p[2]-fr.p[2])*s,body.at[1]+(p[0]-fr.p[0])*s,body.at[2]+(p[1]-fr.p[1])*s]);
+        const x=(at[0]-eye[0])*2.83/1.155,y=(at[1]-eye[1])*2.83/1.155,z=at[2]-eye[2];
+        const flat=x*cs+y*sn,D=cp*flat+sp*z;
+        const u=X+W*(.5+.5*(y*cs-x*sn)*sample.h/(D*tan*sample.w)),v=Y+H*(.5-.5*(cp*z-sp*flat)/(D*tan));
+        ext.l=Math.min(ext.l,u);ext.r=Math.max(ext.r,u);ext.t=Math.min(ext.t,v);ext.b=Math.max(ext.b,v);
+      }
+      const area=PP.isle.rect(),paper=root.getBoundingClientRect();
+      if(!(ext.l>=area.vx0-1&&ext.r<=paper.left+1&&ext.t>=area.vy0-1&&ext.b<=area.vy1+1&&ext.r-ext.l>=42))
+        throw Error('杯身或提耳被纸页裁切 '+JSON.stringify({ext,area:[area.vx0,area.vy0,area.vx1,area.vy1],paper:paper.left,box:sample.box,eye,yaw,pitch,fov,frame:actor.frame.eye,at:body.at,scale:body.scale}));
+      if(root.querySelector('img,.cf-art')||getComputedStyle(root).backgroundImage.includes('url('))throw Error('混入旧图片');
       const b=root.getBoundingClientRect();
       const wide=[...root.querySelectorAll('button,.cf-title,.cf-page,.cf-row,.cf-layout,.cf-trays>div,header,footer')].filter(q=>q.scrollWidth>q.clientWidth+1).map(q=>[q.getAttribute('data-cf')||q.className||q.tagName,q.scrollWidth,q.clientWidth]);
+      const crop=root.querySelector('.cf-page').getBoundingClientRect();
+      for(const action of root.querySelectorAll('.cf-fine,.cf-settings .cf-row button,.cf-drink')){
+        const rect=action.getBoundingClientRect();
+        if(rect.bottom>crop.bottom+1||rect.top<crop.top-1)throw Error('未显示完整 '+action.textContent+' '+[rect.top,rect.bottom,crop.top,crop.bottom]);
+      }
       const visible=b.left>=0&&b.top>=0&&b.right<=innerWidth&&b.bottom<=innerHeight;
-      return {bounds:[b.x,b.y,b.width,b.height],wide,visible};
-    });
+      return {bounds:[b.x,b.y,b.width,b.height],wide,visible,model:view.q.drink,clearance:view.available,ext};
+    }).catch(async e=>{await take('failed-'+name);throw e;});
     await take(name);
     panels.push({name,...extent});
     if(!extent.visible||extent.wide.length)console.error('PLAYTEST check panel',name,extent);
@@ -53,6 +96,20 @@ runPlaytest(async page=>{
     // 入住时领到的三份材料必须已在背包里。开面板不补发，也不清掉保鲜批次。
     if(!e.coffee?.welcome||e.bag.beansMedium!==3||e.bag.coffeeDairy!==3)throw Error('入住材料缺失');
     e.fish=50;
+    const draw=PP.g3.draw,paint=CanvasRenderingContext2D.prototype.drawImage;
+    PP.g3.draw=function(scene,o,...args){
+      const actor=PP.isle.fpState()?._hero;
+      const src=draw.call(this,scene,o,...args);
+      if(src&&actor?.tastingPage&&o?.fp&&!o.pickAt){
+        window.cupLens={actor,src,fp:o.fp,w:o.w,h:o.h};
+      }
+      return src;
+    };
+    CanvasRenderingContext2D.prototype.drawImage=function(src,...r){
+      const s=window.cupLens;
+      if(s&&s.src===src&&r.length===4)s.box=r.slice();
+      return paint.call(this,src,...r);
+    };
     PP.menuRun('coffee');
     return {f:!!PP.isle.fpState(),v:PP.G.save.settings.mode};
   });
@@ -62,6 +119,9 @@ runPlaytest(async page=>{
   assert.equal(await page.locator('.cf-drink[aria-pressed=true]').getAttribute('data-cf'),'drink:latte');
   assert.equal((await state()).amount.beansMedium,3);
   assert.equal((await state()).amount.coffeeDairy,3);
+  await tap('adjust');await menu('custom');
+  await tap('art:heart');await menu('heart');
+  await tap('art:leaf');await tap('adjust');
   await tap('drink:cappuccino');await menu('cappuccino');
   await tap('drink:icedLatte');await menu('icedLatte');
   await tap('drink:flash');await menu('flash');
@@ -69,7 +129,30 @@ runPlaytest(async page=>{
   await tap('tab:2');await menu('journalEmpty');
   await key('Escape');assert.equal(await page.locator('.coffee-book').count(),0);
   assert(await page.evaluate(()=>PP.isle.fpOn()));
-  if(ui)return {g,panels};
+  // 合卷时视场角和手柄方向都要交还。下一帧才看拾取，以免把菜单悬停当成世界拾取。
+  await page.waitForFunction(()=>{
+    const f=PP.isle.fpState();
+    return f?._hero&&!f.cafePage&&!f._hero.tastingPage&&!f._hero.gaze;
+  });
+  const back=await page.evaluate(()=>{
+    const D=PP.isle.fpDebug,f=PP.isle.fpState(),cam=D.camera();
+    const fov=(PP.G.save.settings.fpFov||78)*Math.PI/180;
+    if(Math.abs(cam.yaw-f.yaw)+Math.abs(cam.pitch-f.pitch)+Math.abs(cam.fov-fov)>.0001)throw Error('合卷后视线仍偏移');
+    const hot=D.hot()?.pr?.id;
+    if(hot!==PP.FORT.PK.coffee)throw Error('合卷后中央拾取错位 '+hot);
+    const area=PP.isle.rect();
+    return {yaw:cam.yaw,pitch:cam.pitch,fov:cam.fov,hot,x:(area.vx0+area.vx1)/2,y:(area.vy0+area.vy1)/2};
+  });
+  // 用刚才的准星位置点击场景里的实物。不得借菜单快捷键回到咖啡簿。
+  await page.mouse.click(back.x,back.y);
+  await arrive();
+  await key('Escape');
+  await page.waitForFunction(()=>!PP.isle.fpState()?.cafePage);
+  fs.writeFileSync(path.join(out,'view.json'),JSON.stringify({back,panels},null,2));
+  if(ui){
+    assert.deepEqual(panels.filter(p=>!p.visible||p.wide.length),[]);
+    return {g,panels};
+  }
   const log=[];
   const checkJob=async(verb,shot,ratio=.56)=>{
     const job=await page.evaluate(({ratio,freeze})=>{
@@ -98,7 +181,11 @@ runPlaytest(async page=>{
     assert.equal(s.cup.sips,3);
     if(shoot){await page.waitForTimeout(360);await take('hold-'+drink);}
     for(let n=3;n>0;n--){
-      if(n===2&&shoot)await page.locator('.fphud [data-a=sip]').click();
+      if(n===2&&shoot){
+        // 手头动作已归入世界菜单。用实际按钮开目录，再点“喝一口”，仍要拦住快速重复按键。
+        await page.locator('.fphud [data-a=menu]').click();
+        await page.locator('.fphud [data-a=sip]').click();
+      }
       else await key('j');
       await key('j');
       await checkJob('sip',n===3&&shoot?'sip-'+drink:'');
@@ -162,7 +249,7 @@ runPlaytest(async page=>{
     ['flash',['grindBeans','bloom','pour']]
   ];
   for(const [id,steps] of more){
-    await k();await tap('drink:'+id);await tap('roast:'+(id==='filter'||id==='flash'?'light':'dark'));await tap('start');
+    await k();await tap('drink:'+id);await tap('adjust');await tap('roast:'+(id==='filter'||id==='flash'?'light':'dark'));await tap('start');
     for(const v of steps)await checkJob(v,v==='pour'?id+'-pour':'');
     await testSip(id);
   }

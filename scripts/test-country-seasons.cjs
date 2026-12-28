@@ -17,7 +17,7 @@ function ray(m,eye,look){
   let depth=1.47,pk=-1;
   for(let i=0;i<m.p.length;i+=9){
     const p=m.p;
-    if(p[i+2]<eye[2]&&p[i+5]<eye[2]&&p[i+8]<eye[2])continue;
+    if(look[2]>=eye[2]&&p[i+2]<eye[2]&&p[i+5]<eye[2]&&p[i+8]<eye[2])continue;
     const a=[p[i],p[i+1],p[i+2]],u=[p[i+3]-a[0],p[i+4]-a[1],p[i+5]-a[2]],v=[p[i+6]-a[0],p[i+7]-a[1],p[i+8]-a[2]];
     const h=cross(d,v),det=dot(u,h);
     if(Math.abs(det)<1e-9)continue;
@@ -51,7 +51,7 @@ for(const id of ['orchard','garden','farm','pasture','coffee']){
     for(let i=0,j=0;i<mesh.p.length;i+=3,j++){
       const pk=mesh.m[j]>>5;
       seen.add(pk);
-      if(pk&&!ids.has(pk))throw Error(msg+' 跨场景编号 '+pk);
+      if(pk&&!ids.has(pk)&&!(id==='orchard'&&which==='dyn'&&pk===P.g3.PICK_THROUGH))throw Error(msg+' 跨场景编号 '+pk);
       const z=mesh.p[i+2]-zMap.get(pk);
       if(zMap.has(pk)&&(which==='products'||(which==='build'&&mesh.w[j]>.05&&z>2))){
         result.clearance=Math.min(z,result.clearance);
@@ -86,6 +86,27 @@ for(const id of ['orchard','garden','farm','pasture','coffee']){
       pulses++;
     }
     result.pulses=pulses;
+    // 带高秆物产的菜地，从两条通道、三个眼高和中心附近五个角度去找真实花心或果穗。
+    let picks=0;
+    for(const crop of ['sunflower','corn']){
+      const p={crop,stage:3,wet:true};
+      const state=s=>s.kind==='plot'?p:null,mesh=model('build',{season:'summer'});
+      C.products(mesh,id,h,{season:'summer',state});
+      for(const site of sites.filter(s=>s.kind==='plot'))for(const sign of [-1,1]){
+        const u=site.u,v=site.v+sign*1.86,aim=C.plotFocus(site,p,{u,v});
+        assert(!C.plotFocus(site,{...p,stage:2},{u,v}),'未开花前不应找花心');
+        for(const H of [5.51,5.76,6.12]){
+          const z=h(u,v)+H,eye=[u,v,z],dy=aim.v-v,dx=aim.u-u,d=Math.hypot(dx,dy);
+          const yaw=Math.atan2(dy,dx),pitch=Math.atan2(h(site.u,site.v)+aim.h-z,d*2.45);
+          for(const [a,b]of [[0,0],[.112,0],[-.112,0],[0,.054],[0,-.054]]){
+            const r=ray(mesh,eye,[u+Math.cos(yaw+a)*d,v+Math.sin(yaw+a)*d,z+Math.tan(pitch+b)*d*2.45]);
+            assert.equal(r,site.pk,'高秆未命中 '+JSON.stringify({crop,pk:site.pk,sign,H,a,b}));
+            picks++;
+          }
+        }
+      }
+    }
+    assert.equal(picks,360);result.picks=picks;
   }
   if(id==='coffee'||id==='garden'){
     model('build',{season:'summer',state:()=>assert.fail('静态层不应读档')});
@@ -113,5 +134,5 @@ for(const id of ['orchard','garden','farm','pasture','coffee']){
   else assert(result.base.winter<result.base.summer*.71,'落叶树未疏冠');
   console.log(id,result);
 }
-assert.equal(stations.size,25);
+assert(stations.has(7125));assert.equal(stations.size,26);
 console.log(JSON.stringify({passed:true,outputs,stations:stations.size,crops:crops.length,rays}));

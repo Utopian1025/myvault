@@ -1,6 +1,4 @@
-// 第一人称的爪、翼、鳍和随身物件。只在第一次遇见角色/道具时放样。
-// 腕关节在原点，x 朝右、y 指向趾尖、z 朝掌心，1 单位约等于前掌宽。
-// 皮毛、肉垫和袖口各有自己的轮廓和顶点色，不在世界坐标里采样移动的毛纹。
+// 城堡和远行的实体器具。外形、材料、装配与使用动作供同一个主角使用。
 (function () {
   'use strict';
   const PP = window.PP = window.PP || {};
@@ -127,802 +125,6 @@
     return frame(p,r,k);
   }
   // 先变换去重过的顶点，再展开至引擎的三角形流。缓冲区由下一帧复用。
-  let stream, tmpP=new Float32Array(0), tmpN=new Float32Array(0), outCount=0;
-  function reserve(size) {
-    if(stream&&stream.m.length>=size)return;
-    let n=8192;while(n<size)n*=2;
-    const next={p:new Float32Array(n*3),n:new Float32Array(n*3),c:new Float32Array(n*3),
-      m:new Float32Array(n),w:new Float32Array(n)};
-    if(stream)for(const a of ['p','n','c','m'])next[a].set(stream[a]);
-    stream=next;
-  }
-  const MU=2.83,MZ=1.155,D=2.35,depth=13.2;
-  function project(cam,H) {
-    outCount=0;
-    const cy=cos(cam.yaw),sy=sin(cam.yaw),cp=cos(cam.pitch),sp=sin(cam.pitch);
-    const [ox,oy,oz]=cam.eye,scale=2*D*Math.tan(cam.fov*.5)/H,d=D/depth;
-    const ux=-cy*sp,uy=-sy*sp,fx=cy*cp,fy=sy*cp;
-    function emit(g,f) {
-      const {P,N,C,M,I}=g;
-      if(tmpP.length<P.length){tmpP=new Float32Array(P.length);tmpN=new Float32Array(P.length);}
-      reserve(outCount+I.length);
-      const r=f.r,k=f.k,sx=f.sx||1,[px,py,pz]=f.p;
-      for(let j=0;j<P.length;j+=3){
-        const a=P[j]*k*sx,b=P[j+1]*k,c=P[j+2]*k;
-        const x=(px+r[0]*a+r[3]*b+r[6]*c)*scale,y=(py+r[1]*a+r[4]*b+r[7]*c)*scale,z=D+(pz+r[2]*a+r[5]*b+r[8]*c)*d;
-        tmpP[j]=ox+(-sy*x+ux*y+fx*z)/MU;
-        tmpP[j+1]=oy+(cy*x+uy*y+fy*z)/MU;
-        tmpP[j+2]=oz+(cp*y+sp*z)/MZ;
-        const na=N[j],nb=N[j+1],nc=N[j+2],nx=r[0]*na+r[3]*nb+r[6]*nc,ny=r[1]*na+r[4]*nb+r[7]*nc,nz=r[2]*na+r[5]*nb+r[8]*nc;
-        tmpN[j]=-sy*nx+ux*ny+fx*nz;
-        tmpN[j+1]=cy*nx+uy*ny+fy*nz;
-        tmpN[j+2]=cp*ny+sp*nz;
-      }
-      const dst=stream;
-      for(let i=0;i<I.length;i++){
-        const index=I[i],a=index*3,b=(outCount+i)*3;
-        dst.p[b]=tmpP[a];dst.p[b+1]=tmpP[a+1];dst.p[b+2]=tmpP[a+2];
-        dst.n[b]=tmpN[a];dst.n[b+1]=tmpN[a+1];dst.n[b+2]=tmpN[a+2];
-        dst.c[b]=C[a];dst.c[b+1]=C[a+1];dst.c[b+2]=C[a+2];
-        dst.m[outCount+i]=M[index];
-      }
-      outCount+=I.length;
-    }
-    return emit;
-  }
-  function result() {
-    const m=new PP.g3.Mesh();
-    if(outCount)for(const a of ['p','n','c','m','w'])m[a]=stream[a].subarray(0,outCount*(a==='m'||a==='w'?1:3));
-    return m;
-  }
-
-  // 编织外套按伙伴的栖地配色。保留亮色翻边和深色徽章，让细窄的小窗口也能看清前肢。
-  const wardrobes={
-    home:    ['284e58','518a8a','9bbcaf','f7e4bc','d8a259','27656a','ridge'],
-    grove:   ['284a42','577961','a8b68a','f4e2b8','dfa459','40583f','vine'],
-    prairie: ['5d3942','a34f3f','dc8661','fce5bf','f6b75f','6c3740','ridge'],
-    forest:  ['35403d','536957','b3a773','e5d5ab','bf904d','474b38','vine'],
-    arctic:  ['29465e','527493','a6c8d5','ecf4f1','adafd8','374b69','snow'],
-    harbor:  ['183448','285270','6ca6b2','f6e6c3','d8a14b','1d465a','wave'],
-    lagoon:  ['194353','287476','79bbb4','f1d8ae','df8c5b','265e6c','wave'],
-    marsh:   ['345c4f','74956a','bccb83','f8e8b5','f4b453','3e614d','leaf'],
-    meadow:  ['744536','bd7951','e8a965','ffe3aa','ce7d37','854532','bud'],
-    flower:  ['6a485c','b47370','ebb194','ffebc7','dfa386','784657','bud'],
-    nocturne:['302a49','57426a','a489a7','e9d6b5','bea6d9','3d3553','star'],
-    cloud:   ['536675','8eacc1','b2d8d4','fff9e3','f2c575','406277','snow']
-  };
-  function uniform(sp,c){
-    if(c.coat==='shiny')return 'cloud';
-    if(/^(polarbear|arcticfox|arctichare|snowleopard|penguin)$/.test(sp))return 'arctic';
-    if(/^(seagull|albatross|shark|seal|otter)$/.test(sp))return 'harbor';
-    if(/^(parrot|crab|octopus|gardeneel|turtle)$/.test(sp))return 'lagoon';
-    if(/^(frog|duck|capybara|dragon)$/.test(sp))return 'marsh';
-    if(/^(chick|hamster|meerkat|fennec)$/.test(sp))return 'meadow';
-    if(/^(rabbit|pig|alpaca|sheep)$/.test(sp))return 'flower';
-    if(/^(bat|hedgehog|porcupine)$/.test(sp))return 'nocturne';
-    if(/^(tiger|lion|camel|antelope|zebra|hippo)$/.test(sp))return 'prairie';
-    if(/^(deer|monkey|marmot|fox|brownbear)$/.test(sp))return 'grove';
-    if(/^(yak|cow)$/.test(sp))return 'forest';
-    return 'home';
-  }
-  const sleeves=new Map();
-  function knit(crest,c){
-    const kind=uniform(c.sp,c),id=kind+'/'+crest;
-    if(sleeves.has(id))return sleeves.get(id);
-    const s=new Shape(),tones=wardrobes[kind];
-    const [c0,c1,c2,rib,trim,enamel]=tones.slice(0,6).map(rgb),motif=tones[6];
-    const dim=mix(trim,c0,.453),button=mix(cream,trim,.526);
-    // 斜向密针与肘部大褶分开，翻边的压线稍向里收。纯顶点色，不采样会随视角漂移的世界纹理。
-    const fabric=[[-8,.873],[-4.81,.708],[-3.602,.677],[-3.227,.601],[-2.893,.654],[-2.294,.614],
-      [-1.828,.554],[-1.534,.582],[-1.328,.559],[-1.235,.522],[-1.124,.578],[-.852,.511],[-.686,.502],[-.602,.515],[-.537,.462]];
-    loft(s,fabric,18,(p,a,i,j)=>{
-      const crease=i===6||i===9||i===12;
-      const shine=.43+.134*cos(4*a-.396*i)+.093*sin(7*a+i*.437)+.054*cos(j*PI+i*1.93);
-      const face=mul(mix(c0,c1,shine+.11),crease?.746:1);
-      if(i===12)return mix(face,c2,.283);
-      return mix(face,c2,.047+.113*ramp(-.7,.94,-sin(a))+.072*cos(a*11-.411*i));
-    },cloth,(p,a,i)=>{
-      const k=1+.034*cos(5*a+sin(i))+.011*cos(8*a-.473*i);
-      const d=i<11?.108:i<14?.029:0;
-      return [k*p[0],p[1]+d*(.624*cos(a+i*.451)+.379*sin(3*a+i*.326)),k*p[2]];
-    });
-    loft(s,[[-.605,.469],[-.559,.497],[-.503,.489],[-.471,.487],[-.418,.475],[-.386,.462]],20,
-      (p,a,i)=>[c0,c1,c2,trim,dim,c0][i],cloth);
-    loft(s,[[-.411,.453],[-.378,.458],[-.132,.424],[-.102,.415]],36,
-      (p,a,i,j)=>mix(dim,rib,(i===0||i===3?.314:.793)+(j%2===0?.181:-.148)),cloth,
-      (p,a,i,j)=>{const k=j%2===0?1.008:.985;return [p[0]*k,p[1],p[2]*k];});
-    // 旧内口止于半径 .326 的悬空圆环，翻腕时能从羽根旁边望见地面。
-    // 双层回折把开口收至腕心，下面的柔性腕围与这个内衬相交。
-    const edge=[[-.147,.426],[-.116,.452],[-.082,.455],[-.036,.447],[.014,.407],[.038,.369],[.014,.329],[-.058,.29],[-.099,0]];
-    const yarn=[dim,enamel,trim,button,c1,c2,c0,shadow,shadow];
-    loft(s,edge,20,(p,a,i)=>yarn[i],cloth);
-    const badge=[0,-.277,-.439];
-    oval(s,badge,[.144,.137,.036],trim,steel,14,4);
-    oval(s,[0,-.272,-.456],[.128,.12,.029],enamel,cloth,14,4);
-    const stitch=(x,y,w,d,a=0,col=button)=>oval(s,[x,-.277+y,-.481],[w,d,.013],col,0,7,4,a);
-    if(crest==='hoof'){
-      for(const d of [-1,1]){stitch(d*.037,.004,.029,.063,d*.29);stitch(.059*d,-.059,.013,.015,0,rib);}
-    }else if(crest==='wing'){
-      for(let i=0;i<3;i++)stitch(-.036+.039*i,.014-.021*i,.022,.057,.45+.163*i,i===2?button:rib);
-    }else if(crest==='fin'){
-      stitch(-.021,0,.049,.036,0,rib);stitch(.051,.023,.017,.039,-.56);stitch(.051,-.023,.017,.039,.56);
-    }else if(crest==='leaf'){
-      for(const d of [-1,1])stitch(.043*d,-.008,.022,.054,d*.72,rib);
-      stitch(0,.04,.024,.051);
-    }else if(crest==='star'){
-      for(let i=0;i<5;i++)stitch(.039*sin(i*TAU/5),.039*cos(i*TAU/5),.02,.047,-i*TAU/5,rib);
-      stitch(0,0,.023,.023);
-    }else{
-      stitch(0,-.028,.054,.04);
-      for(let i=-1;i<=1;i++)stitch(i*.051,.044-.018*abs(i),.02,.026,-i*.43,rib);
-    }
-    for(const side of [-1,1]){
-      const at=(a,y)=>{
-        const r=.455-(y+.354)*.098;
-        return [side*sin(a)*r,y,-cos(a)*r];
-      };
-      if(motif==='wave'||motif==='vine'){
-        const pts=Array.from({length:11},(_,j)=>at(.432+j*.083,-.27+.034*sin(1.156*j)));
-        tube(s,pts,.013,enamel,cloth,5,false);
-        for(let i=0;i<2;i++){
-          const a=.591+i*.463;
-          line(s,at(a,-.326),at(a+.095,-.301),.014,dim,cloth,5,false);
-        }
-      }else if(motif==='snow'||motif==='star'||motif==='bud'){
-        const a=.651;
-        line(s,at(a,-.202),at(a,-.338),.014,enamel,cloth,5,false);
-        line(s,at(a-.163,-.267),at(a+.163,-.267),.014,enamel,cloth,5,false);
-        if(motif==='snow'){
-          line(s,at(a-.11,-.223),at(a+.11,-.314),.011,enamel,cloth,4,false);
-          line(s,at(a+.11,-.223),at(a-.11,-.314),.011,enamel,cloth,4,false);
-        }
-        for(let i=0;i<2;i++)line(s,at(.96+i*.22,-.296),at(1.046+i*.22,-.239),.014,dim,cloth,5,false);
-      }else for(let j=0;j<3;j++){
-        const a=.455+j*.284,b=a+.112;
-        const t=motif==='leaf'&&j%2?dim:enamel;
-        line(s,at(a,-.319),at(b,-.228),.014,t,cloth,5,false);
-        line(s,at(b,-.228),at(b+.118,-.319),.014,t,cloth,5,false);
-      }
-    }
-    const cuff=s.done();
-    if(sleeves.size>=8)sleeves.delete(sleeves.keys().next().value);
-    sleeves.set(id,cuff);
-    return cuff;
-  }
-  // 腕围由同一个腕心延伸到前肢内侧。下圈埋在袖口衬里，上圈埋在翅膀、鳍或掌骨里，
-  // 以手臂方向画近端，以前肢方向画远端。转掌、持物与划水时也保留一整圈遮挡。
-  function joinWrist(c,crest){
-    const s=new Shape(),fleece=c.a.wool&&c.sp==='sheep'?rgb(c.a.wool):c.base;
-    const hue=c.sp==='seagull'?c.mark:c.sp==='albatross'?mix(c.wing,c.base,.413):fleece;
-    const r=crest==='wing'?.388:.35;
-    const cuff=[[-.126,0],[-.103,.329,.309],[-.016,r*.983,.357],[.052,r,.351],[.114,r*.945,.319],
-      [.173,r*.818,.269],[.227,r*.592,.197],[.271,0]];
-    loft(s,cuff,16,(p,a,i)=>{
-      const glow=.814+.177*ramp(-.078,.168,p[1])+.041*cos(6*a-.31*i);
-      return mul(mix(hue,c.light,.064+.057*sin(3*a)),glow);
-    },0,(p,a,i)=>[p[0],p[1]+.016*cos(5*a)*sin(i*.439),p[2]]);
-    return s.done();
-  }
-  const profiles={
-    cat:[.5,.56,.18],dog:[.455,.62,.152],fox:[.414,.626,.139],arcticfox:[.456,.566,.157],fennec:[.405,.525,.143],
-    rabbit:[.41,.65,.151],arctichare:[.43,.699,.162],lion:[.562,.61,.207],tiger:[.558,.584,.2],snowleopard:[.584,.55,.215],
-    polarbear:[.61,.564,.181,5],brownbear:[.573,.58,.166,5],otter:[.48,.63,.137,5],
-    capybara:[.431,.592,.125],marmot:[.427,.55,.128],porcupine:[.412,.589,.112],hedgehog:[.392,.517,.114,5],
-    hamster:[.375,.48,.108],meerkat:[.397,.626,.117],monkey:[.433,.73,.12],frog:[.394,.711,.084],dragon:[.476,.639,.176,3]
-  };
-  function palette(sp,a,coat,fallback) {
-    const base=rgb(a.base||fallback?.[0]||'#e88b3d'),light=rgb(a.light||fallback?.[1]||'#f9d7ad'),dark=rgb(a.dark||fallback?.[2]||'#b8592a');
-    const paw=rgb(a.paw||a.base||fallback?.[0]),sole=rgb(a.inner||'#ea9595');
-    const pad=/^(dog|fox|arcticfox|fennec|polarbear|brownbear|otter|lion|meerkat|tiger|snowleopard|marmot|porcupine)$/.test(sp)
-      ?mix(shadow,dark,.26):mix(sole,rgb('#da786d'),.4);
-    return {sp,a,coat,base,light,dark,paw,pad,sole,pattern:a.pattern,
-      wing:rgb(a.wing||a.tail||a.dark||a.base),mark:rgb(a.tail2||a.light||a.base)};
-  }
-  // 翼膜、鳍、触腕连续弯曲，鳞斑、骨线、吸盘等细节沿用同一弧长坐标。
-  // 变形仅修改模型自带的暂存区，投影输出完成后另一侧立即复用，避免每帧拷贝全部属性。
-  function bendPoint(q,start,k){
-    if(!k||q[1]<=start)return q;
-    const a=k*(q[1]-start),r=1/k-q[2];
-    return [q[0],start+r*sin(a),1/k-r*cos(a)];
-  }
-  function bend(g,start,k){
-    if(abs(k)<.0001)return g;
-    const temp=g.curve||(g.curve={...g,P:g.P.slice(),N:g.N.slice()});
-    const {P,N}=g,inv=1/k;
-    for(let i=0;i<P.length;i+=3){
-      const y=P[i+1]-start;
-      if(y<=0)continue;
-      const a=k*y,r=inv-P[i+2],s=sin(a),c=cos(a);
-      temp.P[i+1]=start+r*s;temp.P[i+2]=inv-r*c;
-      const nx=N[i],ny=N[i+1]/max(.16,1-k*P[i+2]),nz=N[i+2],w=1/sqrt(nx*nx+ny*ny+nz*nz);
-      temp.N[i]=nx*w;temp.N[i+1]=(c*ny-s*nz)*w;temp.N[i+2]=(s*ny+c*nz)*w;
-    }
-    return temp;
-  }
-  // 毛色斑块直接写入表面顶点，不另贴图层或放一排小球。
-  function flecks(points,x,y,edge=.46){
-    let d=2;
-    for(const [a,b,w,h=w] of points)d=min(d,((x-a)/w)**2+((y-b)/h)**2);
-    return 1-ramp(1-edge,1+edge,d);
-  }
-  // 趾根藏在圆掌内部，屈趾以掌指交界为轴。每根趾有独立的趾垫和外展幅度。
-  function rounded(s,c,bones) {
-    const {sp,base,light,dark,paw,pad,pattern}=c;
-    const [w,l,b,count=4]=profiles[sp]||profiles.cat;
-    const hare=sp==='rabbit'||sp==='arctichare',frog=sp==='frog',dragon=sp==='dragon';
-    const wild=/^(polarbear|brownbear|meerkat|marmot|porcupine|hedgehog|capybara|dragon|dog|otter)$/.test(sp);
-    const tabby=pattern==='tabby'||pattern==='mackerel'||sp==='tiger';
-    const furry=!(frog||dragon),sock=pattern==='point'||pattern==='tux'||pattern==='dutch'||pattern==='urajiro'||/fox|fennec/.test(sp);
-    const stem=sock?mix(base,paw,.2):base;
-    const edge=mix(paw,light,tabby ? .32:hare ? .62:.1),shade=mix(dark,shadow,.17);
-    const thick=w*.65,upper=hare ? .695:.636;
-    const coat=(p,a,i,j,n)=>{
-      const h=p[1],side=abs(cos(a)),back=max(0,-sin(a)),y=h+.042*sin(a*3+.7)+.019*cos(7*a);
-      const sockline=pattern==='point' ? .34:pattern==='urajiro' ? .48:.54;
-      let color=mix(stem,edge,sock?ramp(sockline-.09,sockline+.02,y):.64*ramp(.36,.86,y));
-      if(tabby){
-        const m=sp==='tiger' ? .98:.958;
-        const length=.51+.39*side+.18*cos(a*5)+.23*(i===3?sin(4*a+.9):-sin(4*a+.1));
-        if(i===3||i===6)color=mix(color,mix(dark,shadow,.11),clamp(m*length));
-        if(i===4||i===7)color=mix(color,light,.147*length);
-      }else if(sp==='snowleopard'){
-        const q=sin(j*1.47+i*.43)*cos(i*1.52);
-        color=mix(color,dark,.77*ramp(.32,.62,q));
-      }
-      color=mix(color,light,.43*max(0,sin(a))+.09*back);
-      const tips=furry ? .049*cos(13*a+i*.51)+.033*sin(8*a-i*.33):0;
-      return mul(color,.72+.28*ramp(-.06,.27,h)+.083*back+tips-.121*side-.043*ramp(.57,.77,h));
-    };
-    const rows=[[-.24,0],[-.118,.32,.275],[.035,.342,.281],[.102,w*.782,thick*.92],
-      [.17,w*.819,thick*.969],[.269,w*.88,thick*1.015],[.326,w*.922,thick*1.032],
-      [.379,w*.965,thick*1.045],[.48,w,thick*1.055],[.59,w*.986,thick*.983],
-      [.684,w*.932,thick*.858],[.767,w*.748,thick*.602],[.815,w*.46,thick*.4],[.847,0]];
-    loft(s,rows,28,coat,0,(p,a,i)=>{
-      if(i>1&&i<12){
-        const scallop=sin(a*3+.3)*(i<8 ? .036:.016)+.013*cos(7*a)+.021*sin(2*a+.219*i);
-        // 上下两簇毛从掌面的网格连续生长，内层法线沿掌背过渡。
-        if(furry&&i>=3&&i<=7){
-          const tip=(i===4||i===6);
-          const weight=Math.pow(abs(cos(a)),8);
-          const wisp=weight*(tip ? .055:-.003);
-          p[0]+=wisp*cos(a);p[2]+=wisp*sin(a);p[1]-=tip?weight*.081:0;
-        }
-        p[1]+=scallop+(i>7 ? .045*(1-2*abs(cos(a))):0);
-        p[2]+=.026*cos(4*a)*ramp(.25,.62,p[1])-.018;
-      }
-      return p;
-    });
-    if(!hare&&!frog){
-      // 掌垫上缘有两瓣，腕端有三瓣，轮廓依附隆起的掌底。
-      const bean=dragon?mix(dark,paw,.55):pad;
-      const rim=mix(bean,shadow,.44);
-      const center=[0,.433,thick+.012];
-      const padMesh=new Shape();
-      loft(padMesh,[[-.086,0],[-.03,.29,.235],[.008,.294,.222],[.061,.258,.197],[.085,.198,.158],[.093,0]],
-        26,(p,a,i)=>i<2?rim:i===2?mix(bean,rim,.34):i===3?bean:mix(bean,ivory,.19+.09*cos(a)),0,
-        (p,a)=>{
-          const u=abs(cos(a)),v=sin(a),q=v<0?u:u-.399;
-          const d=1-(v<0 ? .168:.153)*Math.exp(-q*q*(v<0?15:31))+.056*cos(4*a);
-          return [p[0]*(.883+.129*v)*d*w/.5,p[1],p[2]*.912*d];
-        });
-      bones.push({p:center,r:rotation(0,PI/2),g:padMesh.done()});
-      oval(s,[0,.135,thick*.904],[.077,.046,.029],mix(bean,rim,.46),0,8,4);
-    }
-    for(let i=0;i<count;i++){
-      const a=i*2/(count-1)-1,outer=abs(a),x=w*a*(count===5 ? .728:count===3 ? .601:.667);
-      const toe=new Shape(),length=l*(1.06-.226*outer*outer),width=b*(1.055-.136*outer);
-      const tint=mix(edge,light,tabby ? .38:hare ? .48:0);
-      const color=(p,angle,j)=>{
-        const deep=abs(cos(angle)),toeK=ramp(-.01,.3,p[1]);
-        let c0=mix(mix(stem,edge,sock ? .958:.59),tint,toeK);
-        c0=mix(c0,shade,(.23-.065*toeK)*deep*deep*deep);
-        const sheen=.07*max(0,-sin(angle))+.082*ramp(.67,.92,p[1]/length);
-        return mul(c0,.969+.023*toeK+sheen+.028*sin(4*angle+j*.41));
-      };
-      loft(toe,[[-.185,0],[-.094,width*.69,width*.9,0,-.012],[.017,width*.942,width*1.146,0,-.012],
-        [length*.29,width,width*1.137,0,-.021],[length*.52,width*1.028,width*1.033,0,-.017],
-        [length*.734,width*.937,width*.923,0,.022],[length*.9,width*.69,width*.654,0,.055],[length*.972,width*.384,width*.386,0,.068],[length,0,0,0,.073]],10,color);
-      if(!frog){
-        // 趾根由共用的掌背法线逐渐转向独立趾尖，避免每根趾套一圈硬边。
-        for(let j=0;j<toe.P.length;j+=3){
-          const v=toe.P[j+1],a=toe.N[j],b=toe.N[j+1],z=toe.N[j+2];
-          if(v>length*.533)continue;
-          const m=ramp(-.118,length*.489,v);
-          const n=unit(mix([a*.34+.45*outer*Math.sign(x),b*.287+.078,z*.52+Math.sign(z)*.47],[a,b,z],m));
-          toe.N[j]=n[0];toe.N[j+1]=n[1];toe.N[j+2]=n[2];
-        }
-      }
-      if(!hare&&!frog){
-        const bean=dragon?mix(dark,paw,.4):pad;
-        oval(toe,[0,length*.692,width*.923],[width*.64,width*.85,width*.395],
-          (x,y,z)=>mix(mix(bean,shadow,.32),mix(bean,ivory,.28),clamp(z+.28*y-.22*x)),0,9,5,a*.14,.23);
-      }
-      if(wild){
-        const nail=mix(dark,shadow,.58);
-        loft(toe,[[length*.796,0,0,0,.012],[length*.882,.053,.059,0,.024],[length*1.034,.039,.05,0,.067],
-          [length*(dragon?1.24:1.128),0,0,0,.119]],7,(p,z,j)=>mix(nail,cream,dragon ? .65:j===1 ? .06:.2));
-      }else if(frog)oval(toe,[0,length-.02,.077],[.109,.109,.081],mix(paw,light,.23),0,10,5);
-      bones.push({p:[x,upper-.058*outer*outer,-.09+.08*outer*outer],g:toe.done(),fan:a*(frog ? .452:.141),curl:.987-.138*outer});
-    }
-    if(!hare&&!frog&&sp!=='dragon'){
-      const th=new Shape();
-      oval(th,[0,.059,.094],[.127,.163,.145],(x,y,z)=>mix(mix(stem,paw,.47),edge,ramp(-.78,.98,y)),0,9,6,.35,.46);
-      oval(th,[-.012,.104,.202],[.077,.083,.043],pad,0,8,4,-.13,-.2);
-      bones.push({p:[-w*.741,.341,.128],g:th.done(),thumb:true});
-    }
-  }
-  // 长短飞羽从掌骨向翼尖放射，外片狭窄、内片弧宽。覆羽的尖端错开，
-  // 近侧羽片始终覆盖主羽根部，展翼和持物分别改变扇面和卷曲角度。
-  function wing(s,c,bones) {
-    const {sp,a:raw,coat,base,dark,light,wing,mark}=c;
-    const chick=sp==='chick',parrot=sp==='parrot',duck=sp==='duck',
-      gull=sp==='seagull',ocean=sp==='albatross',mallard=duck&&!!raw.head;
-    // 数量、外缘长、腕宽、翎尖宽、外掠、张开角
-    const [count,L,W,tip,sweep,fan]=chick?[4,.649,.403,.765,.034,.426]:
-      duck?[6,.883,.448,.539,.081,.471]:parrot?[7,1.034,.398,.359,.152,.369]:
-      gull?[7,1.122,.426,.308,.14,.414]:[8,1.303,.393,.267,.23,.318];
-    // 海鸟翼面有白色后缘与深色初级飞羽，绿头鸭收翅时仍露出蓝色翼镜。
-    const root=ocean?mix(wing,base,.413):gull?mark:base;
-    const primary=gull?mix(wing,shadow,.138):chick?mix(base,dark,.335):duck?mix(base,dark,.631):wing;
-    const pale=mix(light,ivory,chick?.046:.18);
-    const speculum=mallard?mix(rgb('#264d9a'),rgb(raw.head),.154):primary;
-    const shade=ocean?mix(shadow,wing,.684):mix(shadow,dark,.754);
-    loft(s,[[-.246,0],[-.106,.334,.273],[.064,.381,.308],[.186,W*1.025,.287,.01],
-      [.379,W*1.032,.251,.033],[.551,W*.982,.197,.045],[.686,W*.676,.127,.084],[chick?.779:.844,0,0,.123]],19,
-      (p,a,i)=>mix(mix(root,pale,max(0,sin(a))*.87),shade,.037+.272*ramp(.19,.78,p[1])));
-    function feather(g,layer,T,l,r,at,angle){
-      const long=layer===0,cx=cos(angle),sx=sin(angle);
-      const arch=long?(chick?.023:.055):.044;
-      const bend=long?sweep*(.75+.372*T):.026;
-      const sub=layer===2,taper=long?tip:chick?.86:.673,cl=long?.072:sub?.059:.068;
-      const rows=long?[[-.111,0],[0,r*.617,cl*.808],[l*.221,r*.921,cl],
-        [.481*l,r,cl*.863],[.646*l,r*.962,cl*.777],[.79*l,r*(.643+.374*taper),cl*.693],
-        [.901*l,r*(.36+.514*taper),cl*.558],[.966*l,r*taper*.723,cl*.316],[l,0]]:
-        [[-.059,0],[0,r*.591,cl*.82],[.284*l,r*.952,cl],[.614*l,r,cl*.968],
-          [.837*l,r*(.455+.689*taper),cl*.725],[.95*l,r*.483,cl*.465],[l,0]];
-      const ink=(p,a,j)=>{
-        const q=rows[j][0]/l,ridge=abs(cos(a)),underside=max(0,sin(a));
-        let hue=long?primary:sub?root:parrot?mark:ocean?mix(wing,base,.183):mix(root,primary,.147);
-        if(long){
-          if(gull){
-            const slate=mix(mark,base,.333);
-            hue=mix(slate,primary,ramp(.436,.842,q+.214*T));
-            hue=mix(hue,pale,ramp(.898,.958,q+.081*(T>.694?1-ridge:0)));
-          }else if(ocean){
-            hue=mix(mix(wing,shadow,.174),base,.149*(1-T)+.382*underside);
-          }else if(mallard){
-            const blue=ramp(.361,.478,q)*(1-ramp(.651,.79,q));
-            hue=mix(hue,speculum,blue);
-            if(j===5||j===2)hue=mix(hue,pale,.846);
-          }else if(duck){
-            hue=mix(hue,pale,.537*ramp(.684,.95,q));
-          }else if(parrot){
-            hue=mix(hue,shade,.325*ramp(.743,.992,q));
-            hue=mix(hue,raw.crest?rgb(raw.crest):mark,.087*ridge);
-          }
-        }else if(gull)hue=mix(hue,pale,.327+.523*ramp(.667,.954,q));
-        else if(mallard&&!sub)hue=mix(hue,rgb('#fcf6e9'),.882*ramp(.783,.95,q));
-        else if(ocean)hue=mix(hue,mark,sub?.134:.075);
-        const edge=ramp(.594,.999,ridge),darken=(long?.194:.141)*edge+.168*(1-ramp(.061,.518,q));
-        const down=max(0,-sin(a)),fleck=.034*cos((13*q+3*T)*PI+cos(a)*1.746);
-        return mul(mix(mix(hue,shade,darken),pale,.081*down+.091*underside),
-          .946+.098*ramp(.324,.851,q)+fleck+.036*cos(8.151*T));
-      };
-      loft(g,rows,long?8:7,ink,0,(p,a,j)=>{
-        const q=max(0,p[1]/l),x=p[0]*(1-.171*cos(a))+bend*q*q,y=p[1]-.021*cos(a)*q,z=p[2]+arch*(q*q-.71*q)-.027*sin(q*PI);
-        return [at[0]+x*cx-y*sx,at[1]+x*sx+y*cx,at[2]+z+.034*p[0]/r];
-      });
-      if(long&&!chick){
-        const h=mix(primary,pale,ocean?.201:.291);
-        tube(g,[[.003,.19*l,-cl-.012],[bend*.2,.46*l,-cl-.032],[bend*.493,.712*l,-cl*.84-.018],
-          [bend*.79,.89*l,-cl*.511+.004]],[.012,.009,.007,.002],h,0,4,false);
-      }
-    }
-    for(let i=0;i<count;i++){
-      const t=i/(count-1),x=(t-.5)*W*1.501,b=new Shape();
-      const q=chick?1-.284*(t-.474)**2:duck?.806+.221*t-.087*(t-.586)**2:
-        parrot?.647+.409*t-.112*(t-.521)**2:.561+.496*t-.061*t*t;
-      const l=L*q,r=W/count*(chick?1.857:1.797),extra=(t-.4)*fan;
-      feather(b,0,t,l,r,origin,0);
-      bones.push({p:[x,.317-.045*cos(t*PI),-.038+.112*(t-.539)**2],g:b.done(),fan:extra,curl:.577+.224*t,plume:t});
-      for(let layer=1;layer<=2;layer++){
-        const sub=layer===2;
-        if(sub&&i===count-1)continue;
-        const turn=-(t-.41)*(sub?.383:.289)+.069-.127*t;
-        const baseX=x*(sub?.74:.886)+(sub?.052:.012);
-        const y=(sub?-.008:.17)+.034*t;
-        const z=(sub?-.196:-.152)+.122*(t-.36)**2;
-        const blade=(sub?.557:.636)+.098*t-.14*(t-.571)**2+(chick?-.087:0);
-        feather(s,layer,t,blade,r*(sub?1.053:.961),[baseX,y,z],turn);
-      }
-    }
-    return {contact:[.022,chick?.587:.687,.213],style:'feather'};
-  }
-  // 蝙蝠翼的四根长指之间是一整张翼膜。弧形后缘在两根长指之间内收，
-  // 近腕的小拇指单独弯曲，避免把蝙蝠误画成鱼鳍。
-  function membrane(s,c){
-    const {base,dark,wing,light,paw}=c,vein=mix(base,light,.179),fold=mix(wing,shadow,.446);
-    loft(s,[[-.235,0],[-.118,.322,.255],[.088,.339,.228],[.245,.299,.175,-.071],
-      [.396,.197,.145,-.195],[.644,.119,.114,-.353],[.777,0,0,-.359]],16,
-      (p,a,j)=>mix(base,dark,.27*ramp(.137,.71,p[1])+.16*cos(3*a)));
-    const rays=[[-.433,1.399,.086],[-.107,1.297,.008],[.22,1.163,-.018],[.528,.945,-.019],[.599,.541,-.013]];
-    function ray(i,t){
-      const [x,y,z]=rays[i],u=i/4;
-      const elbow=.072*sin(PI*t);
-      return [lerp(-.231+.436*u,x,t)-.082*sin(t*PI)+.035*sin(TAU*t),
-        lerp(.252-.09*u,y,t)+elbow*.61,lerp(-.072,z,t)-elbow*.496];
-    }
-    for(let i=0;i<rays.length;i++){
-      const line=Array.from({length:9},(_,j)=>ray(i,j/8));
-      tube(s,line,[.083,.074,.057,.05,.046,.041,.033,.029,.018],
-        (j,k,a)=>mix(dark,vein,.561+.194*sin(3*a)+.181*j/8),0,7,false);
-      if(i===rays.length-1)continue;
-      // 一前一后的薄膜在末端缝合。弦与指关节共享端点，持物弯曲不拉开膜面。
-      const grid=Array.from({length:9},(_,j)=>{
-        const t=j/8,l=line[j],r=ray(i+1,t);
-        return Array.from({length:7},(_,n)=>{
-          const h=n/6,v=sin(PI*h),p=mix(l,r,h);
-          p[1]-=.144*v*t**3;
-          p[2]+=.045*v*(.825+.175*t)-.014*sin(2*PI*h);
-          return p;
-        });
-      });
-      const faces=[];
-      for(const side of [-1,1]){
-        const face=[];
-        for(let j=0;j<grid.length;j++){
-          const ids=[];
-          for(let n=0;n<=6;n++){
-            const y=sub(grid[min(j+1,8)][n],grid[max(0,j-1)][n]);
-            const x=sub(grid[j][min(n+1,6)],grid[j][max(n-1,0)]);
-            const normal=mul(unit(cross(x,y)),side);
-            const col=mix(fold,mix(wing,light,.284),.118+.709*sin(n*PI/6)+.091*cos(j*.966));
-            ids.push(s.vertex(add(grid[j][n],[0,0,side*.011]),normal,col,0));
-            if(j&&n){
-              const a=face[j-1][n-1],b=face[j-1][n],c=ids[n],d=ids[n-1];
-              if(side>0)s.I.push(a,b,c,a,c,d);else s.I.push(a,c,b,a,d,c);
-            }
-          }
-          face.push(ids);
-        }
-        faces.push(face);
-      }
-      for(let j=0;j<6;j++){
-        const a=faces[0][8],b=faces[1][8];
-        s.I.push(a[j],a[j+1],b[j],b[j],a[j+1],b[j+1]);
-      }
-    }
-    tube(s,[[-.27,.464,-.039],[-.437,.478,-.083],[-.617,.608,-.116],[-.658,.697,-.064],[-.623,.746,.003]],
-      [.108,.094,.061,.031,.006],(i,j)=>i<2?mix(base,paw,.273):mix(dark,ivory,.224*i),0,8,false);
-    return {flex:[.243,.076,1.258,.067],contact:[-.031,.679,.071],style:'winglet'};
-  }
-  const blotches=[[-.557,.17,.138,.074],[.289,.216,.156,.061],[.021,.287,.07,.048],
-    [-.776,.338,.114,.076],[-.234,.453,.184,.086],[.631,.368,.11,.074],[.123,.532,.098,.063],
-    [-.608,.684,.131,.083],[.47,.718,.144,.078],[-.086,.771,.133,.046],[.326,.871,.097,.049]];
-  function flipper(s,c) {
-    const {sp,a:raw,coat,base,light,dark,paw}=c;
-    if(sp==='bat')return membrane(s,c);
-    const turtle=sp==='turtle',shark=sp==='shark',eel=sp==='gardeneel',seal=sp==='seal',penguin=sp==='penguin';
-    const whale=shark&&coat==='whale',orange=eel&&coat==='orange',baby=penguin&&raw.baby;
-    // 从腕端到鳍尖的侧移、宽度与厚度采样。海龟前鳍有明显肩峰，鲨鱼胸鳍前直后弯。
-    const profile=turtle?[[0,.323,.231,0],[.146,.351,.207,-.056],[.303,.434,.175,-.051],
-      [.466,.423,.141,.018],[.694,.346,.11,.137],[.872,.248,.088,.228],[.965,.134,.068,.281],[1,0,0,.286]]:
-      shark&&!whale?[[0,.32,.228,0],[.135,.389,.193,.013],[.299,.434,.147,.081],[.486,.361,.108,.203],
-        [.684,.246,.074,.358],[.876,.129,.047,.498],[.964,.067,.028,.563],[1,0,0,.597]]:
-      whale?[[0,.337,.231,0],[.237,.411,.199,.027],[.413,.43,.167,.073],[.621,.37,.123,.147],
-        [.823,.279,.093,.241],[.962,.141,.059,.312],[1,0,0,.361]]:
-      eel?[[0,.321,.208,0],[.151,.298,.149,-.023],[.284,.313,.117,-.016],[.503,.323,.096,.033],
-        [.728,.262,.082,.113],[.901,.165,.048,.168],[.979,.072,.028,.201],[1,0,0,.216]]:
-      seal?[[0,.316,.244,0],[.131,.311,.216,-.048],[.297,.347,.182,-.021],[.652,.453,.153,.042],
-        [.844,.432,.11,.058],[.947,.376,.094,.027],[.988,.264,.069,-.03],[1,0,0,-.097]]:
-      [[0,.329,.229,0],[.161,.336,.192,-.039],[.315,.369,.149,-.011],[.597,.348,.117,.086],
-        [.776,.293,.098,.174],[.913,.211,.074,.236],[.979,.098,.052,.284],[1,0,0,.303]];
-    const L=turtle?1.394:shark?whale?1.328:1.448:eel?.977:seal?1.156:baby?1.02:1.327;
-    const ink=mix(dark,shadow,.298),rim=mix(light,ivory,.18),plating=raw.shell?mix(base,rgb(raw.shell),.324):base;
-    const rows=[[-.251,0],[-.114,.313,.248]];
-    for(let i=1,index=1;i<=24;i++){
-      const t=i/24;
-      while(index<profile.length-1&&profile[index][0]<t)index++;
-      const lo=profile[index-1],hi=profile[index],r=(t-lo[0])/(hi[0]-lo[0]);
-      const w=lerp(lo[1],hi[1],r)*(baby?1.105:1);
-      rows.push([L*t,w,lerp(lo[2],hi[2],r),lerp(lo[3],hi[3],r),.051*sin(t*3.732)-.023]);
-    }
-    const inkAt=(p,a,j)=>{
-      const y=max(0,rows[j][0]/L),u=cos(a),f=-sin(a),edge=abs(u);
-      const front=ramp(-.016,.372,f),belly=ramp(-.131,.299,-f);
-      let color=mix(base,dark,.089+.183*y);
-      if(turtle){
-        // 背鳍镶嵌状角质鳞片，格点随前缘弯曲。颜色写在皮肤上，不会出现悬空颗粒。
-        const h=5.377*y+.118*cos(3*u)+.063*cos(8*u),v=(u+.01*sin(7*h))*(2.04-.936*y*y)+.182*y;
-        let cell=Infinity,index=0;
-        for(let row=Math.floor(h)-1;row<=Math.floor(h)+1;row++){
-          const shift=(row&1)*.5,col=Math.round(v-shift);
-          const dist=(v-shift-col)**2+1.195*(h-row)**2;
-          if(dist<cell){cell=dist;index=row*7.18+col*2.35;}
-        }
-        const plate=mix(mix(plating,ink,.437+.259*cos(2.11*index)),light,.101+.116*sin(index));
-        color=mix(plate,mix(rim,plating,.15),ramp(.117,.298,cell));
-        color=mix(color,base,.889*(1-ramp(.039,.149,y))+.387*(1-front));
-      }else if(shark){
-        color=mix(base,ink,.348*edge+.246*y);
-        if(whale){
-          const n=Math.round(y*6),d=(y*6-n)**2+(u*(2.76-.894*y)+.436*(n%2)-Math.round(u*(2.76-.894*y)+.436*(n%2)))**2;
-          color=mix(color,rim,(1-ramp(.025,.092,d))*ramp(.023,.153,y)*front);
-        }else{
-          color=mix(color,ink,.714*ramp(.692,.936,y+.123*u));
-          color=mix(color,rim,.717*ramp(.924,.974,y+.027*u));
-        }
-      }else if(eel){
-        const mark=orange?1-ramp(.129,.241,abs((y-.134*u)*2.37-Math.round((y-.134*u)*2.37))):flecks(blotches,u,y,.58);
-        color=mix(base,dark,.98*mark);
-        color=mix(color,light,.288*abs(cos(u*12.276+.207*y))*ramp(.268,.811,y));
-      }else if(seal){
-        const d=cos((u+1)*PI*2.5+.49*y);
-        color=mix(base,ink,.219*ramp(.436,.835,y)*d+.137+.08*edge);
-        const spots=coat==='pup'?.211:.631;
-        color=mix(color,ink,spots*flecks(blotches,u,y,.81));
-      }else{
-        // 企鹅翅膀短而硬。白色的内侧沿后缘翻上翼尖，幼鸟保留蓬松灰绒。
-        const white=ramp(.801,.962,u+.152*ramp(.521,.987,y)+.193*ramp(.802,.987,y));
-        color=mix(mix(base,dark,.193+.249*y),rim,white);
-        color=mix(color,baby?light:base,.045+.083*cos(19*u+3*y)*cos(37*y));
-      }
-      color=mix(color,mix(rim,base,seal?.566:.089),belly);
-      return mul(color,.916+.132*max(0,f)+.061*y-.121*edge+.03*cos(13*u+.07*j));
-    };
-    loft(s,rows,turtle||whale?36:26,inkAt,0,(p,a,i)=>{
-      const v=max(0,p[1]/L),x=cos(a);
-      if(i<2||i===rows.length-1)return p;
-      if(seal){
-        const scallop=cos(PI*2.5*x+.49*v);
-        p[1]+=ramp(.747,1,v)*(.047*scallop-.136*x);
-        p[2]-=.014*scallop*ramp(.473,.912,v);
-      }else if(eel)p[1]+=.049*sin(10*x+v)*ramp(.411,1,v);
-      else if(shark)p[1]+=.056*x*ramp(.09,.476,v);
-      else p[1]-=(turtle?.104:.067)*x*ramp(.116,.786,v);
-      if(baby)p[0]*=1+.02*sin(a*14+v*11);
-      return p;
-    });
-    if(seal)for(let i=0;i<5;i++){
-      const x=(i-2)/2,y=L-.256-.104*x;
-      loft(s,[[y,0,0,x*.384+.033,-.096],[y+.074,.029,.031,x*.384+.032,-.099],
-        [y+.154,.019,.016,x*.401+.024,-.091],[y+.189,0,0,x*.402+.021,-.078]],
-        7,(p,a,j)=>mix(mix(paw,ink,.65),ivory,j/5.4));
-    }
-    if(turtle){
-      tube(s,[[-.412,.319,.03],[-.492,.411,.01],[-.533,.466,-.014],[-.529,.526,-.043]],
-        [.056,.044,.027,.005],(j)=>mix(ink,rim,j*.273+.116),0,7,false);
-    }
-    const rate=shark?.739:penguin?.853:turtle?.934:seal?1.252:1.547;
-    return {flex:[.229,.092,rate,shark?.038:.082],contact:[shark?.117:.04,.623,seal?.218:.192],
-      style:seal?'seal':turtle?'turtle':penguin?'penguin':'fin'};
-  }
-  // 腕宽、掌骨长、趾端宽、蹄长、冠带厚度、蹄尖收束、趾数。
-  const hooves={
-    pig:     [.365,.644,.368,.354,.259,.683,2],
-    antelope:[.289,.726,.318,.441,.214,.426,2],
-    deer:    [.321,.67,.353,.423,.232,.514,2],
-    cow:     [.406,.643,.465,.48,.332,.806,2],
-    yak:     [.451,.696,.481,.451,.343,.759,2],
-    sheep:   [.356,.672,.351,.387,.259,.612,2],
-    alpaca:  [.351,.701,.378,.429,.258,.638,2],
-    camel:   [.393,.658,.483,.46,.29,.676,2],
-    hippo:   [.474,.569,.521,.441,.324,.679,4],
-    zebra:   [.347,.614,.423,.519,.325,.93,1]
-  };
-  function hoof(s,c,bones){
-    const {sp,base,dark,paw,light,coat,a:raw}=c;
-    const [w,l,width,len,d,taper,count]=hooves[sp];
-    const pig=sp==='pig',cow=sp==='cow',yak=sp==='yak',sheep=sp==='sheep',alpaca=sp==='alpaca',
-      zebra=sp==='zebra',hippo=sp==='hippo',deer=sp==='deer',swift=sp==='antelope'||deer;
-    const padfoot=alpaca||sp==='camel'||hippo,shag=alpaca||yak||sheep;
-    const hoofColor=pig?mix(paw,strap,.41):padfoot?mix(paw,shadow,.19):mix(paw,shadow,.396);
-    const rim=mix(hoofColor,cream,pig?.34:swift?.226:.305),hock=mix(base,dark,hippo?.09:.264);
-    const horn=raw.patch?rgb(raw.patch):dark;
-    // 关节处前后不等高。野生蹄类有短袜和浅色边，奶牛保留从腿上延伸的色块。
-    const hair=(p,a,i,j)=>{
-      const x=cos(a),f=-sin(a),q=p[1]/l+.047*cos(3*a)+.028*sin(7*a);
-      let h=mix(base,light,.21*max(0,-f));
-      if(zebra){
-        const line1=q-.224*sin(1.37*a+.941),line2=q-.119*cos(2*a-1.2);
-        h=mix(h,dark,clamp(1-ramp(.092,.149,abs(line1-.232))+1-ramp(.055,.135,abs(line2-.643))));
-      }else if(cow&&raw.patch){
-        const r=(x+.512+.17*cos(q*6.921))**2+(q-.211)**2*1.76;
-        h=mix(h,horn,1-ramp(.536,.633,r));
-      }else if(pig&&coat==='spotty'){
-        h=mix(h,horn,flecks([[-.26,.48,.538,.26],[.47,.625,.127,.168],[.767,.16,.449,.193]],x,q));
-      }else if(swift){
-        const white=ramp(.44,.77,q+(deer?.13:.255)*x+.091*f);
-        h=mix(h,light,(deer?.715:.966)*white);
-        const stripe=deer?max(0,-f):ramp(.467,.846,q)*ramp(.552,.939,f);
-        h=mix(h,dark,.622*stripe);
-        if(deer&&raw.spots)h=mix(h,ivory,.932*flecks([[-.424,.159,.165,.086],[-.624,.342,.132,.077],[.309,.378,.138,.086],[.134,.143,.118,.07]],x,q));
-      }else if(hippo)h=mix(h,light,.338*ramp(.326,.902,q)+.119*cos(a*2.841));
-      const crease=.108*ramp(.123,.199,q)*(1-ramp(.227,.343,q));
-      h=mix(h,hock,.297*ramp(.727,1.014,q));
-      return mul(h,.926+.115*ramp(-.12,.539,q)-crease-.172*ramp(.748,1.061,q)+.059*f+.032*cos(j*2+i*.267));
-    };
-    const rows=[[-.23,0],[-.118,.338,.26],[.031,.328,.264],[.104,lerp(.328,w*.855,.56),lerp(.264,d,.461)],[.163,w*.876,d*.993],
-      [.261,w*.876,d*.977],[.336,w*.857,d*.963],[.407,w*.871,d*.991],[.485,w*.884,d*1.016],
-      [.563,w*.917,d*1.044],[.62,w*.974,d*1.103],[.723,w*1.022,d*1.142],[.82,w*1.031,d*1.153],
-      [.9,w*1.021,d*1.132],[.975,width*.906,d],[1.128,width*.71,d*.772],[1.262,0]];
-    for(let i=3;i<rows.length;i++)rows[i][0]*=l;
-    loft(s,rows,26,hair,0,(p,a,i)=>{
-      const f=sin(a),g=ramp(.072,.369,p[1]);
-      p[1]+=g*(.037*cos(a*3)+.042*f);
-      p[2]+=g*(.037+.013*cos(3*a));
-      return p;
-    });
-    // 对蹄动物两瓣蹄间有一道窄缝，后缘高于蹄尖。软脚趾的角质甲只包住远端。
-    for(let i=0;i<count;i++){
-      const side=(i+.5)*2/count-1,edge=abs(side);
-      const wi=width/count*(count===4?1.137:.986),size=len*(hippo?1.099-.297*edge:1);
-      const b=new Shape(),tint=mix(base,paw,alpaca?.293:hippo?.203:.386);
-      const shoe=(p,a,j)=>{
-        const f=-sin(a),stripe=.042*sin(a*9+.4*j),inner=clamp(-Math.sign(side)*cos(a));
-        const tip=ramp(.416,.843,p[1]/size+.118*f-.106*abs(cos(a)));
-        let h;
-        if(padfoot)h=mix(tint,hoofColor,tip*ramp(-.412,.44,f));
-        else h=j<3?mix(dark,hoofColor,.852):j===3?rim:hoofColor;
-        const gloss=ramp(.724,.967,cos(a*1.78+.755))*ramp(.046,.315,p[1])*ramp(.113,.596,f);
-        h=mix(h,rim,(padfoot?.166:.47)*gloss+(j===8?.176:0));
-        h=mix(h,shadow,(count>1?.318:0)*inner**3+.269*ramp(.55,.916,-f));
-        return mul(h,.887+.19*ramp(0,.379,p[1])+.062*f+stripe);
-      };
-      loft(b,[[-.187,0],[-.114,wi*.693,d*.737],[-.043,wi*.94,d*.896],
-        [.024,wi*.992,d*.973],[.063,wi*.984,d*.984],
-        [size*.323,wi*(zebra?1.019:.982),d*.958],[size*.589,wi*(.756+.249*taper),d*.879],
-        [size*.811,wi*(.494+.482*taper),d*.755],[size*.921,wi*taper,d*.569],
-        [size*.977,wi*taper*.694,d*.323],[size,0]],zebra?22:hippo?11:15,shoe,0,(p,a,j)=>{
-          const q=ramp(0,size,p[1]);
-          // 蹄心两侧较平，前缘比中央长，蹄冠略鼓。外缘弧面使受光连续。
-          if(count===2&&side*p[0]<0)p[0]*=1+.273*(1-abs(cos(a)));
-          p[0]+=side*q*(hippo?.036:swift?.136:.079);
-          p[1]+=(j<10?.044:.015)*sin(a)*q+.018*sin(2*a)*ramp(-.128,.066,p[1]);
-          p[2]+=(swift?.075:.031)*q;
-          return p;
-        });
-      if(padfoot){
-        oval(b,[0,.553*size,.177],[wi*.841,.372*size,d*.359],
-          (x,y,z)=>mix(mix(paw,shadow,.244),light,.154+.117*y+.064*cos(x*7)),0,9,5,side*.136,.031);
-      }
-      bones.push({p:[side*width,l-(hippo?.076*edge:0),.007],g:b.done(),
-        fan:side*(hippo?.176:swift?.089:.052),curl:padfoot?.51:swift?.36:.334});
-    }
-    if(!hippo&&!padfoot&&!zebra)for(const side of [-1,1]){
-      loft(s,[[l*.493,0,0,side*w*.722,d*.545],[l*.637,.089,.087,side*w*.816,d*.663],
-        [l*.756,.073,.084,side*w*.851,d*.711],[l*.874,0,0,side*w*.877,d*.831]],8,
-        (p,a,j)=>mix(hoofColor,light,j===2?.276:.108));
-    }
-    if(shag){
-      // 绵羊卷毛、羊驼顺毛、牦牛长鬃用不同披覆轮廓。异色绵羊在腿上也保留云蓝外套。
-      const wool=rgb(raw.wool||raw.base||'#e1ceb5'),dim=rgb(raw.woolShade||raw.dark||'#8c7054');
-      const n=yak?13:alpaca?9:11;
-      const fleece=(p,a,i,j)=>{
-        const wave=cos(n*a+.476*sin(3*a)+p[1]);
-        const lightness=.51+.228*wave+.093*cos(5*a)+.118*sin(2.816*j);
-        return mix(mix(dim,wool,lightness),light,ramp(.402,.876,p[1])*.196);
-      };
-      loft(s,[[-.092,.314,.256],[.023,.386,.326],[.171,w*1.216,d*1.416],[.319,w*1.28,d*1.53],
-        [.453,w*1.265,d*1.531],[.567,w*1.127,d*1.329],[.592,w*.852,d*.93]],n*4,fleece,0,(p,a,i)=>{
-        const wave=cos(n*a+.476*sin(3*a)+p[1]),k=ramp(.046,.487,p[1]);
-        p[0]*=1+.076*k*wave;p[2]*=1+.073*k*wave;
-        p[1]+=k*((yak?.116:alpaca?.05:.026)*wave+.07*sin(3*a)-.051*sin(a)+(yak?.087:alpaca?.043:-.06));
-        return p;
-      });
-      if(sheep){
-        for(let i=0;i<n;i++){
-          const a=TAU*i/n,r=.368+.036*cos(3*a);
-          oval(s,[r*cos(a),.284+.042*sin(4*a),r*.883*sin(a)],[.129,.18,.128],
-            (x,y,z)=>mix(dim,wool,.631+.154*cos(6*x-2*y)+.176*sin(6*y-2*z)),0,7,4,a*.415);
-        }
-      }else if(yak){
-        for(let i=0;i<8;i++){
-          const a=TAU*i/8,ex=cos(a),ez=sin(a),r=w*1.016;
-          loft(s,[[.068,0,0,ex*r*.731,ez*r*.631],[.313,.102,.12,ex*r,ez*r*.823],
-            [.596,.073,.086,ex*r*1.023,ez*r*.882],[.736+.133*sin(i*5),0,0,ex*r*.948-.047,ez*r*.877]],
-            7,(p,u,j)=>mix(dim,wool,.611+.199*cos(u)+.16*sin(3*a+j)));
-        }
-      }
-    }
-    return {contact:[0,l+.086,d+.093],style:swift?'nimble':'solid'};
-  }
-  function pinch(s,c,bones){
-    const {sp,base,dark,paw,light,coat}=c;
-    if(sp==='octopus'){
-      // 吸盘沿触腕内侧螺旋排成两行。伸手时前端自然内卷，握杆时整条腕绕接触处弯曲。
-      const ink=mix(dark,shadow,.171),tint=mix(ivory,light,.569);
-      const tip=1.544;
-      const lineAt=t=>[-.124*sin(t*4.311)+.025,.293*(1-t)**.872+.021,.884+.132*t];
-      const rows=[[-.266,0],[-.12,.327,.276]];
-      for(let i=0;i<=20;i++){
-        const t=i/20,[x,r,f]=lineAt(t);
-        rows.push([t*tip,r,r*f,x,0]);
-      }
-      rows.push([tip+.029,0,0,lineAt(1)[0],0]);
-      loft(s,rows,20,(p,a,i)=>{
-        const t=p[1]/tip,side=cos(a-2.64-.784*t);
-        let k=mix(mix(base,dark,.199+.129*cos(3*a+.276*i)),tint,.827*ramp(.382,.873,side));
-        const dots=flecks(blotches,cos(a),t,.489)*max(0,-sin(a));
-        k=mix(k,ink,.501*dots);
-        return mul(k,.947+.156*ramp(-.123,.321,t)+.046*cos(4*a+i*.267));
-      });
-      for(let i=0;i<9;i++)for(const side of [-1,1]){
-        const t=.103+.094*i+side*.023,[x,r,f]=lineAt(t),a=2.512+.947*t+side*.483;
-        const nx=cos(a),nz=sin(a);
-        const w=.062*(1-.657*t)+.003,at=[x+nx*(r+.011),tip*t,nz*(r*f+.01)];
-        const ac=mix(tint,base,.211+.158*cos(i*2.111));
-        ring(s,at,w,w*.327,ac,0,8,[[nz,0,-nx],Y],4);
-        // 中央凹下的短碟与边缘同锚，弯腕时不会在皮肤上方悬空。
-        const disk=[];
-        const center=s.vertex([at[0]-.003*nx,at[1],at[2]-.003*nz],[nx,0,nz],mix(ink,paw,.456),0);
-        for(let j=0;j<8;j++){
-          const a=j*TAU/8;
-          const p=[at[0]+.916*w*cos(a)*nz,at[1]+.916*w*sin(a),at[2]-.916*w*cos(a)*nx];
-          disk.push(s.vertex(add(p,[.005*nx,0,.005*nz]),[nx,0,nz],mix(ac,dark,.437),0));
-        }
-        s.join([center],disk);
-      }
-      return {flex:[.12,.826,1.517,.213],contact:[-.137,.783,.308],style:'arm'};
-    }
-    // 螯掌与固定指共用颜色和曲线，活动指绕基节闭合。寄居蟹的大螯比普通蟹更圆。
-    const hermit=coat==='hermit',w=hermit?.503:.45;
-    const shell=mix(base,light,.14),border=mix(paw,shadow,.177);
-    loft(s,[[-.226,0],[-.101,.311,.258],[.021,.286,.246],[.117,.334,.254],[.165,.321,.217],
-      [.188,.349,.234],[.264,w*.915,.247],[.383,w,.279],[.506,w*1.027,.278],
-      [.594,w*.92,.248,.026],[.673,w*.691,.176,.056],[.736,w*.422,.132,.081],[.781,0,0,.117]],
-      26,(p,a,i,j)=>{
-        const y=p[1],f=-sin(a);
-        const tone=mix(mix(base,border,i===4?.639:.144*abs(cos(a))),light,.433*max(0,-f));
-        const shine=.216*ramp(.253,.544,y)*max(0,f)+.113*(i===5);
-        const stipple=(j%3===0&&i%2===0?.274:0)*ramp(.263,.489,y)*max(0,f);
-        return mix(mix(tone,light,shine+stipple),dark,ramp(.649,.752,y)*.31);
-      });
-    for(const side of [-1,1]){
-      const b=new Shape(),outer=side===1,reach=outer?.739:.635;
-      const width=outer?.197:.163,depth=outer?.175:.156;
-      loft(b,[[-.176,0],[-.127,width*.77,depth*.874],[.014,width,depth],
-        [.247*reach,width*.947,depth*.896,side*.051],[.464*reach,width*.762,depth*.766,side*.078],
-        [.652*reach,width*.573,depth*.655,side*.045],[.793*reach,width*.417,depth*.423,-side*.022],
-        [.901*reach,width*.3,depth*.327,-side*.106],[reach,0,0,-side*(outer?.227:.196)]],
-        13,(p,a,i)=>{
-          const f=(outer?-1:1)*cos(a),inside=ramp(.296,.911,f);
-          const hue=mix(mix(base,border,.142),light,.394*inside+.085*i/8);
-          const to=hermit?mix(dark,shadow,.499):mix(ivory,light,.256);
-          return mix(hue,to,ramp(.567,.959,p[1]/reach+.058*sin(a*3)));
-        });
-      for(let j=0;j<3;j++){
-        const h=.152+j*.118;
-        oval(b,[-side*(.123-.012*j),h,.016],[.045,.054,.077],mix(shell,ivory,.317),0,6,4);
-      }
-      bones.push({p:[side*(outer?.228:.216),outer?.502:.548,0],g:b.done(),pinch:side,lever:outer?.196:1});
-    }
-    return {contact:[-.053,.978,.103],style:'claw'};
-  }
-  const animals=new Map();
-  function anatomy(p,backup){
-    const d=p?.d||{},sp=d.species||'cat',table=PP.SPR?.PAL?.[sp];
-    const raw=p?.pal||(d.custom&&PP.SPR?.customPal?.(sp,d.custom))||(d.shiny&&table?.shiny)||table?.[d.coat]||{};
-    const coat=d.custom?'custom':d.shiny||raw===table?.shiny?'shiny':d.coat||PP.SPECIES?.[sp]?.coats?.[0]||'';
-    // 同色异种、异色羊毛与玩家调色均会换模板，不能只看前三个色值。
-    const key=[sp,coat,raw.pattern,raw.base,raw.paw,raw.light,raw.dark,raw.inner,raw.wing,raw.tail,raw.tail2,
-      raw.wool,raw.woolShade,raw.patch,raw.mane,raw.spots,raw.shell,raw.rim,raw.head,...(!raw.base&&backup||[])].join('|');
-    if(animals.has(key))return animals.get(key);
-    const s=new Shape(),bones=[],c=palette(sp,raw,coat,backup);
-    const fn=/^(duck|chick|parrot|seagull|albatross)$/.test(sp)?wing:
-      /^(penguin|turtle|seal|shark|gardeneel|bat)$/.test(sp)?flipper:
-      /^(yak|sheep|alpaca|cow|camel|pig|antelope|hippo|deer|zebra)$/.test(sp)?hoof:
-      /^(crab|octopus)$/.test(sp)?pinch:rounded;
-    const info=fn(s,c,bones)||{};
-    const crest=fn===wing||sp==='bat'?'wing':fn===hoof?'hoof':fn===flipper?'fin':fn===pinch?'star':
-      sp==='frog'||sp==='dragon'?'leaf':'paw';
-    const sizes={hamster:.857,hedgehog:.903,chick:.888,meerkat:.93,fennec:.919,rabbit:.938,frog:.932,
-      lion:1.041,tiger:1.046,polarbear:1.059,brownbear:1.049,hippo:1.062,yak:1.049,otter:.96};
-    const model={body:s.done(),bones,shape:fn,sp,cuff:knit(crest,c),socket:joinWrist(c,crest),size:sizes[sp]||1,...info};
-    if(animals.size>=6)animals.delete(animals.keys().next().value);
-    animals.set(key,model);return model;
-  }
-  // 道具的几何坐标直接以受力点为原点。只缓存有限的道具名称，水珠、谷粒共用一个小模型。
   const props=new Map(),nozzle=[-3.016,.795,.026],rodEnd=[.16,4.481,1.39],reelAxis=[-.343,.734,-.165];
   function sprig(s,p,accent,size=1){
     const [x,y,z]=p;
@@ -947,10 +149,10 @@
     oval(s,[C,-.029,Z0-.672],[.204,.21,.034],deep,steel,14,6,0,.083);
     sprig(s,[C,-.021,Z0-.708],gold,.808);
     // 水壶把手的上下两端都固定在壶身，短趾从外侧绕过软木。
-    tube(s,[[C+.455,.396,Z0],[-.451,.512,Z0],[-.167,.549,.024],[-.049,.491,0],[0,.359,0],
-      [0,-.362,0],[-.072,-.483,.006],[-.176,-.526,.01],[-.528,-.429,.041]],.064,brass,steel,10,false);
-    line(s,[0,-.416,0],[0,.421,0],.102,strap,0,12);
-    for(const y of [-.402,.392])ring(s,[0,y,0],.097,.021,gold,steel,12);
+    tube(s,[[C+.455,.396,Z0],[-.478,.51,.154],[-.221,.608,.179],[-.081,.594,.041],[0,.465,0],
+      [0,-.465,0],[-.092,-.601,.041],[-.213,-.592,.154],[-.538,-.439,.191]],.064,brass,steel,10,false);
+    line(s,[0,-.448,0],[0,.448,0],.102,strap,0,12);
+    for(const y of [-.443,.443])ring(s,[0,y,0],.093,.014,gold,steel,12);
     const arch=Array.from({length:13},(_,i)=>[C+.584*cos(i*PI/12),.389+.508*sin(i*PI/12),Z0+.14*sin(i*PI/12)]);
     tube(s,arch,.047,paint,steel,8,false);tube(s,arch.slice(4,9),.064,strap,0,8);
     tube(s,[[-1.602,-.161,Z0],[-1.874,-.103,Z0],[-2.151,.128,Z0],[-2.353,.406,Z0],[-2.572,.606,.076],
@@ -994,8 +196,105 @@
       oval(s,[-.343+.122*cos(a),.734+.122*sin(a),-.202],[.029,.029,.008],brass,steel,6,4);
     }
   }
+  // 手里近看的苞叶和花舌都有一条折起的中脉。首尾收尖，左右共用中轴顶点。
+  function harvestBlade(s,at,base,tip,normal){
+    let prior;
+    for(let j=0;j<=5;j++){
+      const f=j/5,row=[];
+      for(const side of j&&j<5?[-1,0,1]:[0]){
+        const p=at(f,side),d=sub(at(min(1,f+.01),side),at(max(0,f-.01),side));
+        const w=sub(at(min(.99,max(.01,f)),1),at(min(.99,max(.01,f)),-1));
+        let n=unit(cross(d,w));
+        if(n[0]*normal[0]+n[1]*normal[1]+n[2]*normal[2]<0)n=mul(n,-1);
+        const color=mix(base,tip,clamp(.83*f+(side?.01:.179)));
+        row.push(s.vertex(p,n,color,0));
+      }
+      if(prior){
+        for(let k=0;k<2;k++){
+          if(prior.length>1)s.I.push(prior[k],row[k]??row[0],prior[k+1]);
+          if(row.length>1)s.I.push(prior[k+1]??prior[0],row[k],row[k+1]);
+        }
+      }
+      prior=row;
+    }
+  }
+  // 苞尖到穗尾共用一张曲面。籽粒互相贴合，腰间的暗缝由浅沟和光泽变化形成。
+  function pickedCob(s){
+    const n=10,rows=10,edge=rgb('#be813e'),yellow=rgb('#f2c969'),glaze=rgb('#ffe4a0');
+    const profile=[.112,.16,.188,.199,.201,.196,.185,.173,.151,.115,.054];
+    const point=(i,j,raise=0)=>{
+      const k=Math.floor(j),r=lerp(profile[k],profile[min(rows,k+1)],j-k)+raise;
+      const a=TAU*i/n+j*.018,t=j/rows;
+      return [r*cos(a)+.051*t*t,-.339+.863*t,r*sin(a)];
+    };
+    const vertex=(i,j,dx,dy,high,color)=>{
+      const p=point(i,j,high),a=TAU*i/n+j*.018;
+      const pitch=.89*(j/rows-.348)+dy*.514;
+      const normal=unit([cos(a)-.384*dx*sin(a),pitch,sin(a)+.384*dx*cos(a)]);
+      return s.vertex(p,normal,color,0);
+    };
+    for(let i=0;i<n;i++)for(let j=0;j<rows;j++){
+      const a=.5+.5*sin(i*12.61+j*2.775),b=.31+.041*j;
+      const c=vertex(i+.5,j+.5,0,0,.012,mix(yellow,glaze,.149+.397*a));
+      const ring=[];
+      for(const [x,y]of [[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0]]){
+        const corner=x!==.5&&y!==.5;
+        ring.push(vertex(i+x,j+y,x-.5,y-.5,corner?-.006:0,mix(edge,yellow,b+(corner?-.179:.173))));
+      }
+      for(let k=0;k<ring.length;k++)s.I.push(c,ring[k],ring[(k+1)%ring.length]);
+    }
+    for(const j of [0,rows]){
+      const p=s.vertex([j?.051:0,j?.546:-.428,0],[0,j?1:-1,0],j?glaze:brass,0);
+      for(let i=0;i<n;i++){
+        const u=vertex(i,j,0,0,-.006,yellow),v=vertex(i+.5,j,0,0,0,yellow),w=vertex(i+1,j,0,0,-.006,yellow);
+        if(j)s.I.push(p,v,u,p,w,v);else s.I.push(p,u,v,p,v,w);
+      }
+    }
+    for(let i=0;i<5;i++){
+      const angle=.292+i*TAU/5,tip=[.81,.694,.857,.436,.511][i];
+      harvestBlade(s,(t,side)=>{
+        const a=angle+side*.732*sin(PI*t)+.257*t*t;
+        const r=.066+.163*sin(1.924*t)+.11*t**5+.019*(1-abs(side))*sin(PI*t);
+        return [r*cos(a),-.387+tip*t-.146*t**6,r*sin(a)];
+      },rgb('#617235'),i%2?rgb('#a9bc64'):rgb('#ced583'),[cos(angle),0,sin(angle)]);
+    }
+    line(s,[0,-.469,0],[0,-.319,0],[.054,.097],rgb('#99a252'),0,9);
+    for(let j=0;j<5;j++){
+      const a=j*2.4;
+      tube(s,[[.049,.509,0],[.058+.035*cos(a),.59,.023*sin(a)],[.06+.064*cos(a),.583,.067*sin(a)],
+        [.062+.108*cos(a),.516-.021*(j%2),.097*sin(a)]],[.011,.009,.006,.002],j%2?brass:rgb('#bd8441'),0,4);
+    }
+  }
+  function pickedSunflower(s){
+    const axis=[-.039,.245,.018],leaf=rgb('#526637'),lime=rgb('#91a855');
+    const up=[0,cos(.719),-sin(.719)],across=[0,sin(.719),cos(.719)];
+    const disk=(a,r,h)=>add(axis,add(mul(X,cos(a)*r),add(mul(across,sin(a)*r),mul(up,h))));
+    tube(s,[[0,-.421,0],[.014,-.178,0],[-.008,.092,.071],add(axis,mul(up,-.026))],[.036,.032,.038,.069],leaf,0,8);
+    for(const sign of [-1,1])harvestBlade(s,(t,k)=>{
+      const w=k*.091*sin(PI*t);
+      return [.014+sign*(.214*t-.42*w),-.137+.086*sign+.103*t+w,.024+.072*t+.053*sin(t*PI)];
+    },leaf,lime,[0,1,-1]);
+    oval(s,axis,[.207,.081,.207],(x,y,z)=>mix(leaf,rgb('#744527'),ramp(-.4,.218,y)),0,16,8,0,-.719);
+    for(let j=0;j<30;j++){
+      const front=j<17,n=front?17:13,a=(j+.12)*TAU/n;
+      const length=(front?.392:.364)+.021*cos(j*1.884);
+      harvestBlade(s,(t,k)=>{
+        const wide=sin(PI*t)**.711;
+        const r=.126+(length-.126)*t;
+        const h=(front?.027:-.028)+.043*sin(t*PI)+.029*cos(a*5)*t*t+.017*wide*(1-abs(k));
+        return disk(a+(.176+.022*cos(j))*k*wide+.112*t*t,r,h);
+      },rgb(front?'#c0822e':'#a17132'),rgb(front?'#f3ce64':'#dda33f'),up);
+    }
+    for(let i=0;i<51;i++){
+      const a=2.399963*i,r=.177*sqrt((i+.26)/51),h=.08*sqrt(1-(r/.207)**2);
+      const point=disk(a,r,h);
+      oval(s,point,[.016,.011,.016],rgb(['#ad6e33','#cc8e40','#91562e','#d59a4a'][i%4]),0,5,3,0,-.719);
+    }
+  }
   // 取菜时读取本次劳动对象的实际作物。共用原存档的植物色板，按果实结构区分。
   function crop(s,id){
+    if(id==='corn')return pickedCob(s);
+    if(id==='sunflower')return pickedSunflower(s);
     const p=PP.LIFE.PL[id];
     const [leaf,newLeaf,fruit,dark]=p.c.map(rgb);
     const petal=(i,h=.257)=>oval(s,[i*.081,h,0],[.061,.164,.036],i?leaf:newLeaf,0,8,4,-i*.552);
@@ -1027,32 +326,19 @@
         line(s,[0,h-.04,0],[.05,h+.107,0],[.038,.03],leaf,0,6);
         for(let i=-1;i<=1;i++)oval(s,[i*.083,h+.013,.029],[.113,.028,.053],i?leaf:newLeaf,0,7,4,i*-.318);
       }
-    }else if(id==='corn'||id==='wheat'||id==='rice'||id==='lavender'){
-      const corn=id==='corn';
-      for(let i=corn?0:-1;i<=(corn?0:1);i++){
+    }else if(id==='wheat'||id==='rice'||id==='lavender'){
+      for(let i=-1;i<=1;i++){
         line(s,[i*.065,-.431,0],[i*.167,.379,0],[.019,.009],leaf,0,5,false);
-        if(corn){
-          oval(s,[0,.082,0],[.172,.342,.174],fruit,0,10,7);
-          for(let j=0;j<7;j++)for(let a=0;a<7;a++){
-            const t=a*TAU/7,r=.163*(1-.047*(j-3)*(j-3));
-            oval(s,[r*cos(t),.081*(j-2),r*sin(t)],[.066,.063,.059],j%2?fruit:mix(gold,cream,.297),0,6,4);
-          }
-        }else for(let j=0;j<8;j++){
+        for(let j=0;j<8;j++){
           const d=p.droop ? .128*sin(j*.21):0;
           oval(s,[i*.128+(j%2 ? .035:-.035)+d,j*.048-d*.957,0],[.05,.067,.046],mix(dark,fruit,.4+.077*j),0,6,4,j%2?-.529:.529);
         }
       }
       for(let j=-1;j<=1;j++)oval(s,[j*.099,-.167,-.066],[.079,.194,.059],j?leaf:newLeaf,0,8,4,-j*.575);
-    }else if(id==='sunflower'||id==='tulip'||id==='rose'){
+    }else if(id==='tulip'||id==='rose'){
       line(s,[0,-.422,0],[0,.247,0],[.019,.011],leaf,0,6);
       for(const j of [-1,1])oval(s,[j*.091,-.134,0],[.056,.151,.044],j===1?leaf:newLeaf,0,8,5,-.758*j);
-      if(id==='sunflower'){
-        for(let j=0;j<11;j++){
-          const a=j*TAU/11;
-          oval(s,[-.209*sin(a),.203+.209*cos(a),0],[.069,.127,.037],fruit,0,7,4,a);
-        }
-        oval(s,[0,.211,-.016],[.174,.167,.075],dark,0,10,6);
-      }else for(let j=0;j<7;j++){
+      for(let j=0;j<7;j++){
         const a=j*TAU/7;
         oval(s,[.096*sin(a),.19,.095*cos(a)],[.116,.181,.096],hue,0,8,6,-.36*sin(a));
       }
@@ -1133,20 +419,167 @@
       [side*.242,.891,.018],[side*.252,1.091,-.01],[side*.243,1.251,-.01],
       [side*.176,1.394,.007],[side*.044,1.554,.009]],.011,bright,steel,5,false);
   }
-  function pail(s){
+  // 菜园长柄翻土铲。X 是沿木柄的方向，零点在弧形刃口正中。
+  // 手指贴在深色握区，刃面的起脊和木柄之间由卷边、管箍和两颗通铆钉接上。
+  function gardenSpade(s){
+    const iron=rgb('#4c6268'),light=rgb('#b3c0ac'),oak=rgb('#a16b42'),patina=rgb('#627c77');
+    // 短横把兼顾两侧手腕，长杆从袖口中间通过。铜榫两侧包两截防滑麻绳。
+    line(s,[-8.8,-1.412,0],[-8.8,1.412,0],.099,oak,0,12);
+    for(const d of [-1,1]){
+      line(s,[-8.8,d*.501,0],[-8.8,d*1.283,0],.121,strap,cloth,11);
+      for(const y of [.463,.53,1.226,1.299])ring(s,[-8.8,d*y,0],.117,.013,brass,steel,11,[X,Z],4);
+      oval(s,[-8.8,d*1.399,0],[.118,.074,.119],oak,0,9,4);
+      tube(s,[[-8.793,d*.375,0],[-8.693,d*.204,0],[-8.48,d*.091,0]],.046,patina,steel,7);
+    }
+    tube(s,[[-8.915,0,0],[-8.863,0,0],[-8.64,0,0],[-8.59,0,0],[-6.248,0,0],[-6.19,0,0],
+      [-4.07,0,0],[-2.13,0,0],[-1.53,0,0],[-1.389,0,0]],
+      [.088,.139,.137,.116,.107,.116,.096,.105,.131,.106],
+      (i,j)=>mix(i<2?brass:i<5?strap:oak,wood,.093+.066*cos(j*2.64+i*.53)),0,10);
+    for(const x of [-8.682,-6.33,-6.237,-2.021])
+      ring(s,[x,0,0],x< -8?.131:.113,.012,x< -8?gold:brass,steel,11,[Y,Z],4);
+    line(s,[-1.938,0,0],[-1.46,0,0],[.129,.14],patina,steel,11);
+    ring(s,[-1.814,0,0],.13,.018,gold,steel,10,[Y,Z],4);
+    tube(s,[[-1.536,0,0],[-1.322,0,-.063],[-1.02,0,-.107],[-.54,0,-.093]],
+      [.12,.116,.087,.031],iron,steel,10);
+    const lip=[[-1.367,0,0,0,-.037],[-1.29,.326,.039,0,-.07],[-1.16,.477,.041,0,-.078],
+      [-.783,.495,.043,0,-.091],[-.424,.461,.036,0,-.068],
+      [-.17,.395,.031,0,-.048],[-.049,.24,.027,0,-.019],[-.007,.167,.019], [0,0,0]];
+    loft(s,lip,16,(p,a,i)=>mix(iron,light,clamp(.27+.38*abs(cos(a))+.46*ramp(-.167,.004,p[0]))),
+      steel,p=>[p[1],-p[0],p[2]+p[0]*p[0]*.798]);
+    for(const side of [-1,1]){
+      const rail=lip.slice(1,-1).map(([x,w,,,z=0])=>[x,side*w,z+.798*w*w]);
+      tube(s,rail,.016,light,steel,5,false);
+      oval(s,[-1.219,.151*side,-.016],[.048,.047,.033],brass,steel,7,4);
+    }
+  }
+  // 草原陶壶有内釉和可见的内底，唇口向右捏出导流嘴。手搭在左耳上，
+  // 两道浅色胎土和深釉口与取水处的固定陶缸同窑。
+  function dryJug(s){
+    const red=rgb('#ae6148'),ember=rgb('#804238'),sand=rgb('#daa76b'),glaze=rgb('#526d62');
+    const rows=[[-.461,0],[-.46,.193],[-.424,.228],[-.391,.212],[-.323,.293],[-.131,.391],
+      [.018,.398],[.099,.388],[.118,.382],[.167,.362],[.191,.348],[.291,.274],[.341,.241],
+      [.397,.237],[.448,.291],[.477,.277],[.463,.231],[.412,.207],[.348,.202],[.279,.236],
+      [.151,.325],[.045,.361],[-.121,.353],[-.271,.273],[-.378,.194],[-.379,0]];
+    const colors=[ember,ember,sand,ember,red,red,red,ember,sand,ember,sand,red,ember,glaze,sand,glaze,
+      sand,glaze,glaze,glaze,glaze,strap,strap,strap,strap,shadow];
+    loft(s,rows,24,(p,a,i,j)=>mul(colors[i],.94+.069*cos(3*a+1.217)+.025*sin(a*11+1.547*i)),0,
+      ([x,y,z],a,i)=>{
+        const spout=i>=13&&i<=17?ramp(.76,1,cos(a))*(1-.392*abs(i-15)):0;
+        return [x+.168*spout,y+.013*spout+.0021*y*sin(3*a),z];
+      });
+    fieldEars(s,true,ember,sand);
+    for(let j=0;j<14;j++){
+      const a=j*TAU/14;
+      const r=(da,y)=>[(.398-y*.061)*cos(a+da),y,(.398-y*.061)*sin(a+da)];
+      tube(s,[r(-.126,.071),r(0,-.015),r(.129,.071)],.009,j%2?sand:ember,0,4,false);
+    }
+  }
+
+  // 让液面留在容器内。法线从接近重力方向的视图坐标转回局部，极限水位由最低的唇口决定。
+  // 手腕倾斜后沿水平截面找出与内壁的交点，靠近陶壶的窄颈和木桶底时自然收窄。
+  function liquidDisk(tea){
+    const s=new Shape(),count=28;
+    const cold=tea==='petal';
+    s.vertex(origin,Y,rgb(cold?'#a64841':tea?'#a95322':'#477074'),steel);
+    for(let j=0;j<count;j++){
+      const glint=j===3||j===4||j===10;
+      const dye=cold?'#883b36':tea?'#974523':glint?'#aac6b5':'#769e98';
+      s.vertex(origin,Y,rgb(dye),steel);
+      if(!tea)s.I.push(0,j+1,(j+1)%count+1);
+    }
+    if(tea)for(let j=0;j<count;j++){
+      const a=j+1,b=(j+1)%count+1;
+      const dye=j===3||j===4||j===12?(cold?'#f5c5ac':'#f8cb84'):j===2||j===5||j===11?(cold?'#df9678':'#e9a354'):(cold?'#c4745c':'#c78338');
+      s.vertex(origin,Y,rgb(dye),steel);
+      s.I.push(0,a+count,b+count,a+count,a,b,b,b+count,a+count);
+    }
+    return s.done();
+  }
+  const liquidMesh=liquidDisk(false),teaMesh=liquidDisk(true),petalMesh=liquidDisk('petal');
+  function fieldLiquid(f,jug,volume,pitch,bob,tea=false){
+    const disk=tea==='petal'?petalMesh:tea?teaMesh:liquidMesh;
+    const r=f.r,up=[bob,cos(pitch),sin(pitch)];
+    const n=unit([0,3,6].map(i=>r[i]*up[0]+r[i+1]*up[1]+r[i+2]*up[2]));
+    const xaxis=unit(cross(n,Z)),zaxis=cross(xaxis,n);
+    const empty=tea?-.209:jug?-.374:-.353;
+    const h=lerp(empty,tea?.181:jug?.298:.251,clamp(volume*.5));
+    const rim=tea?.232:jug?.46:.31;
+    const lip=rim*n[1]-(tea?.308:jug?.241:.391)*Math.hypot(n[0],n[2]);
+    const spout=jug?.48*n[1]+.435*n[0]:lip;
+    // 倾杯后截面中心必须落在实际液体内，不能仍从杯轴往外画一块漂浮的小圆盘。
+    // 在与重力同向的剖面内求水平液面与锥形内壁的两个交点，以二者中点作为扇心。
+    const plane=tea?min(n[1]*h,lip):min(n[1]*h,lip-.012,spout-.007);
+    let center=mul(n,plane);
+    if(tea){
+      const d=Math.hypot(n[0],n[2]);
+      if(d>1e-6){
+        const a=.198+.25*.209;
+        const lo=max(empty,(plane-a*d)/(n[1]+.25*d));
+        const hi=n[1]>.25*d?min(rim,(plane+a*d)/(n[1]-.25*d)):rim;
+        const y=(lo+hi)*.5,r=(plane-n[1]*y)/(d*d);
+        center=[n[0]*r,y,n[2]*r];
+      }
+    }
+    const wall=y=>tea?.198+.25*(y+.209):jug?y<-.252?.191+(y+.378)*.611:y<-.121?.268+(y+.252)*.61:
+      y<.044?.349:y<.153?.349-(y-.044)*.287:y<.348?.318-(y-.153)*.613:.195
+      :.287+.121*(y+.355);
+    const {P,N}=disk;
+    P.set(center);N.set(n);
+    for(let j=0;j<28;j++){
+      const a=TAU*j/28,v=add(mul(xaxis,cos(a)),mul(zaxis,sin(a)));
+      let lo=0,hi=.873;
+      for(let i=0;i<(tea?12:9);i++){
+        const t=(lo+hi)/2,x=center[0]+v[0]*t,y=center[1]+v[1]*t,z=center[2]+v[2]*t;
+        const radius=wall(y);
+        if(y<empty||y>(jug?.456:rim)||x*x+z*z>radius*radius)hi=t;
+        else lo=t;
+      }
+      P.set(add(center,mul(v,lo)),3*(j+1));N.set(n,3*(j+1));
+      if(tea){P.set(add(center,mul(v,.813*lo)),3*(j+29));N.set(n,3*(j+29));}
+    }
+    return disk;
+  }
+  // 湿手提桶时，横跨桶口的提梁会迫使前臂穿过桶沿。两只耳固定在侧板与腰箍上，
+  // 左手握缠藤，右掌托在圆头外。陶壶左右错开高度，倾倒时右耳在壶嘴下方。
+  const sideGrip=jug=>jug?[-.747,.084,-.081]:[-.742,.052,-.091];
+  const sidePad=jug=>jug?[.723,-.087,-.193]:[.658,.056,-.091];
+  function fieldEars(s,jug,base,edge){
+    const [x,y,z]=sideGrip(jug),[X,Y,Z]=sidePad(jug),h=jug?.116:.131;
+    const top=jug?.251:.412;
+    const path=[[ -top,.28,.017],[x+.128,.31,z*.358],[x+.043,.274,z*.731],
+      [x,y+h,z],[x,y,z],[x,y-h,z],[x+.041,-.173,z*.784],[x+.149,-.232,z*.52],[jug?-.308:-.358,-.218,0]];
+    tube(s,path,[.069,.057,.044,.04,.039,.041,.042,.047,.067],base,jug?0:steel,10);
+    line(s,[x,y-h,z],[x,y+h,z],jug?.049:.04,strap,cloth,10);
+    for(const d of [-1,1])ring(s,[x,y+d*h*.784,z],jug?.051:.042,.0085,edge,0,10);
+    const Q=[X,Y,Z];
+    const arm=[[jug?.354:.394,.174,0],[X-.065,Y+.161,Z*.723],[X,Y+.078,Z],
+      Q,[X-.028,Y-.068,Z],[X-.114,Y-.136,Z*.478],[jug?.282:.359,jug?-.264:-.207,0]];
+    tube(s,arm,[.062,.052,.041,.043,.037,.051,.063],base,jug?0:steel,9);
+    oval(s,Q,[.056,.089,.061],edge,jug?0:steel,10,6);
+    if(!jug){
+      // 用过的皮吊带从桶后掖过，汲水时桶口和上方的落水区是空的。
+      const strapBack=Array.from({length:15},(_,j)=>[.428*cos(PI*j/14),.217+.264*sin(PI*j/14),.404*sin(PI*j/14)]);
+      tube(s,strapBack,.022,base,steel,7);
+      tube(s,strapBack.slice(5,10),.029,strap,cloth,8);
+    }
+  }
+  const pailArc=Array.from({length:14},(_,j)=>[.446*cos(j*PI/13),.23+.439*sin(j*PI/13),.192*sin(j*PI/13)]);
+  function pail(s,empty=false){
     const lo=rgb('#854a29'),hi=rgb('#d7914a'),tin=rgb('#435b5c');
     loft(s,[[-.433,0],[-.431,.284],[-.387,.332],[.251,.419],[.312,.432],[.327,.391],
-      [.264,.379],[.051,.343],[.042,0]],24,(p,a,i,j)=>i>5?strap:mix(lo,hi,.57+.323*cos(j*PI)),cloth,
+      [.264,.379],...(empty?[[-.287,.303],[-.369,.286],[-.371,0]]:[[.051,.343],[.042,0]])],24,(p,a,i,j)=>i>5?strap:mix(lo,hi,.57+.323*cos(j*PI)),cloth,
       (p,a,i,j)=>{const k=j%2?1.018:1;return [p[0]*k,p[1],p[2]*k];});
     for(const [y,r] of [[-.35,.348],[.223,.426],[.31,.437]])ring(s,[0,y,0],r,.028,tin,steel,16);
     for(let i=0;i<12;i++){
       const a=i*TAU/12;
       oval(s,[.443*cos(a),.224,.443*sin(a)],[.021,.02,.019],gold,steel,6,4);
     }
-    const arc=Array.from({length:14},(_,j)=>[.446*cos(j*PI/13),.23+.439*sin(j*PI/13),.192*sin(j*PI/13)]);
-    tube(s,arc,.021,tin,steel,7);
-    tube(s,arc.slice(4,10),.04,strap,0,8);
-    for(let j=0;j<6;j++)oval(s,[.219*sin(j*2.4),.132,.193*cos(j*2.4)],[.139,.112,.123],mix(lo,strap,.54+.21*sin(j)),0,7,4);
+    if(empty)fieldEars(s,false,tin,gold);
+    else{
+      tube(s,pailArc,.021,tin,steel,7);
+      tube(s,pailArc.slice(4,10),.04,strap,0,8);
+    }
+    if(!empty)for(let j=0;j<6;j++)oval(s,[.219*sin(j*2.4),.132,.193*cos(j*2.4)],[.139,.112,.123],mix(lo,strap,.54+.21*sin(j)),0,7,4);
   }
   function earthworm(s){
     const pts=Array.from({length:17},(_,i)=>{
@@ -1155,7 +588,53 @@
     const r=pts.map((_,i)=>i===0||i===16 ? .013:i===5||i===6 ? .056:.038+.006*sin(i));
     tube(s,pts,r,(i,j,a)=>mix(rgb('#aa4841'),rgb('#ffb385'),.33+.49*(i===5||i===6)-.181*sin(a)+.073*cos(i*PI)),0,8);
   }
-  function basket(s){
+  // 采收途中一只手要空出来摘果。篮沿绑一只侧耳，陶瓶烧出带耳，腕部沿同一条直段承重。
+  // 托耳下端在侧壁内，与台面、篮底留空。食用和室内摆放仍用各自的器皿。
+  const sideEar=(r,a,y)=>({d:r,at:[-r*cos(a),y,-r*sin(a)],axis:[-cos(a),0,-sin(a)],radius:.059});
+  const trayEar=sideEar(.987,.593,-.033),jarEar=sideEar(.58,.11,-.048);
+  // 宽口采收筐把拎手挪到靠自己这一面，提梁平放，夹杆经过筐口不必穿过提梁。
+  const creelScale=1.57,creelEar=sideEar(1.53,.593,-.033);
+  const bedSpray={rose:[0,.548,1.869],grip:1.087,r:.071};
+  function bedCan(s){
+    // 菜圃用双耳矮壶。釉陶壶腹退在掌指前方，两只包藤提耳避开壶口和腕袖。
+    const body=rgb('#648589'),deep=rgb('#385761'),bright=rgb('#9db3a9'),reed=rgb('#aa6c42');
+    const z=.314,sections=[[-.596,0],[-.595,.413],[-.568,.457],[-.511,.477],[-.473,.459],
+      [-.277,.498],[.213,.471],[.288,.457],[.301,.45],[.388,.355],[.438,.275],
+      [.486,.279],[.519,.312],[.553,.307],[.573,.245],[.524,.226],[.368,.217],[.363,0]];
+    loft(s,sections.map(([y,r])=>[y,r,r,0,z]),22,(p,a,i)=>i>=14?deep:i===1||i===12?brass:
+      i===7||i===13?gold:mix(body,bright,.104+.031*sin(a*7)+.049*cos(i*1.77)),steel);
+    ring(s,[0,-.47,z],.464,.016,brass,steel,20);
+    oval(s,[0,-.028,z-.484],[.176,.20,.021],deep,steel,13,5);
+    sprig(s,[0,-.023,z-.52],ivory,.647);
+    const {rose,grip,r}=bedSpray;
+    for(const side of [-1,1]){
+      const p=(x,y,a=0)=>[x*side,y,a];
+      tube(s,[p(.387,.233,.258),p(.788,.432,.131),p(.963,.451,.056),p(1.063,.412,.014),
+        p(grip,.361),p(grip,.272),p(grip,-.272),p(grip,-.361),p(1.063,-.414,.014),
+        p(.963,-.454,.056),p(.766,-.439,.143),p(.397,-.346,.263)],
+        r,i=>i===5?reed:i===4||i===6?gold:brass,0,12,false);
+    }
+    tube(s,[[0,-.309,z+.363],[0,-.25,.984],[0,-.123,1.146],[0,.214,1.364],[0,.42,1.552],[0,.491,1.702]],
+      [.182,.152,.114,.087,.066,.068],i=>i===1?brass:body,steel,12,false);
+    const axis=unit([0,.315,1]),back=t=>sub(rose,mul(axis,t));
+    line(s,back(.241),back(.041),[.069,.193],brass,steel,14);
+    line(s,back(.053),rose,.201,gold,steel,14);
+    for(let j=0;j<9;j++){
+      const a=j*TAU/8,d=j===8?0:.119;
+      const p=add(rose,[d*cos(a),d*sin(a)*axis[2],-d*sin(a)*axis[1]]);
+      line(s,p,add(p,mul(axis,.009)),.023,deep,0,6);
+    }
+  }
+  function carryEar(s,e){
+    const w=e===creelEar,b=e===trayEar||w,d=e.d,y=e.at[1],h=w?.405:.35;
+    const row=[[w?1.053:b?.67:.277,b?.059:.211],[w?1.19:b?.741:.382,.205],[d-.078,y+h+.026],[d-.02,y+h+.018],
+      [d,y+h],[d,y+h-.081],[d,y],[d,y-h+.081],[d,y-h],[d-.02,y-h-.018],[d-.078,y-h-.026],
+      [w?1.173:b?.701:.379,b?-.319:-.31],[w?.912:b?.549:.291,b?-.344:-.295]];
+    const p=row.map(([l,v])=>[l*e.axis[0],v,l*e.axis[2]]);
+    const cane=rgb('#af6f40'),clay=mix(teal,ivory,.211);
+    tube(s,p,e.radius,i=>i===2||i===10?gold:b?cane:clay,b?0:steel,14,false);
+  }
+  function basket(s,wide=false,folded=false){
     const reed=rgb('#cf914d'),honey=rgb('#efbb71'),rim=rgb('#925631');
     // 深色衬底封住缝隙，藤条随行高交替起伏。
     loft(s,[[-.459,0],[-.449,.499],[-.412,.548],[-.057,.663],[.04,.663],[.046,.603],[-.094,.57],[-.103,0]],24,
@@ -1171,12 +650,112 @@
     }
     ring(s,[0,.046,0],.666,.051,honey,0,28);
     ring(s,[0,-.424,0],.54,.037,rim,0,24);
+    if(wide||folded){
+      const bail=Array.from({length:19},(_,i)=>[.714*cos(PI*i/18),.023-.161*sin(PI*i/18),.719*sin(PI*i/18)]);
+      tube(s,bail,.029,rim,0,8,false);
+      tube(s,bail.slice(6,13),.04,reed,0,8);
+      for(const x of [-.699,.699])oval(s,[x,.012,0],[.056,.061,.052],gold,steel,9,5);
+      if(wide)for(let j=0;j<s.P.length;j++)s.P[j]*=creelScale;
+      return;
+    }
     const handle=Array.from({length:17},(_,i)=>[.684*cos(PI*i/16),.784*sin(PI*i/16),.416*sin(PI*i/16)]);
     tube(s,handle,.056,rim,0,9,false);
     tube(s,handle.slice(4,13),.063,reed,0,9);
     for(const x of [-.674,.674])oval(s,[x,.033,-.027],[.079,.092,.051],gold,steel,8,4);
   }
-  function sack(s,flour){
+  // 量杯内壁是一圈截锥。根据重力裁出一片水平奶面。只在倒奶这两秒计算十六层圆缺，
+  // 到达杯沿时多余的量流走，扶正后用杯里实际剩下的量反求液位。
+  const milkBowl={bottom:-.198,base:.231,rim:.241,inner:.284,outer:.327,lip:.26,count:14};
+  function milkVolume(up,side,h){
+    const b=milkBowl;
+    let total=0;
+    for(let i=0;i<16;i++){
+      const t=(i+.5)/16,y=lerp(b.bottom,b.rim,t),r=lerp(b.base,b.inner,t);
+      const c=(h-up*y)/max(.00001,r*side);
+      if(c>=1)total+=r*r;
+      else if(c> -1)total+=r*r*(.5+(Math.asin(c)+c*sqrt(1-c*c))/PI);
+    }
+    return total;
+  }
+  // 奶杯从瓶后往自己这侧倾倒，杯腹让开瓶颈。保持最终的竖直分量，剩下的奶量不变。
+  const milkTilt=.68975,milkPitch=-.739;
+  let milkDose;
+  function milkSurface(f,returning,dose=1){
+    const b=milkBowl,r=f.r,N=[r[1],r[4],r[7]],up=N[1],side=Math.hypot(N[0],N[2]);
+    if(!milkDose){
+      const c=cos(milkTilt)*cos(milkPitch),s=sqrt(1-c*c);
+      milkDose=[milkVolume(1,0,.145),milkVolume(c,s,b.rim*c-b.inner*s)];
+    }
+    const target=milkDose[returning?1:0]*dose;
+    let lo=b.bottom*up-b.base*side,hi=b.rim*up-b.inner*side;
+    const spill=milkVolume(up,side,hi)<target;
+    if(!spill)for(let i=0;i<11;i++){
+      const h=(lo+hi)/2;
+      if(milkVolume(up,side,h)<target)lo=h;else hi=h;
+    }
+    const rim=[],shape=new Shape();
+    function slice(p,q){
+      const y=a=>a[0]*N[0]+a[1]*up+a[2]*N[2];
+      const x=y(p),z=y(q);
+      if((x<hi)!==(z<hi))rim.push(mix(p,q,(hi-x)/(z-x)));
+    }
+    const step=TAU/b.count;
+    for(let j=0;j<b.count;j++){
+      const a=j*step,c=cos(a),s=sin(a),p=[b.base*c,b.bottom,b.base*s];
+      slice(p,[b.inner*c,b.rim,b.inner*s]);
+      slice(p,[b.base*cos(a+step),b.bottom,b.base*sin(a+step)]);
+    }
+    const mid=mul(rim.reduce(add,origin),1/rim.length),az=p=>Math.atan2(p[2]-mid[2],p[0]-mid[0]);
+    rim.sort((a,b)=>az(a)-az(b));
+    shape.vertex(mid,N,ivory,0);
+    for(const q of rim)shape.vertex(q,N,mix(cream,ivory,.61+.296*sin(5*az(q))),0);
+    for(let j=0;j<rim.length;j++)shape.I.push(0,1+(j+1)%rim.length,j+1);
+    return {shape:shape.done(),spill};
+  }
+  // 量杯的最低点会沿杯沿滑动。沿相邻两段棱的真实端点插值，不突然跳到下一枚顶点。
+  function milkOutlet(f){
+    const b=milkBowl,step=TAU/b.count,angle=Math.atan2(-f.r[7],-f.r[1])/step;
+    const k=Math.floor(angle),a=k*step,t=ramp(.076,.924,angle-k);
+    return [b.outer*lerp(cos(a),cos(a+step),t),b.lip,b.outer*lerp(sin(a),sin(a+step),t)];
+  }
+  // 按果实在篮内落定时的实际最低点定位。长茎斜靠，底端落在深色衬布上。
+  const seats=new Map();
+  function harvestSeat(name){
+    if(seats.has(name))return seats.get(name);
+    const cob=name==='crop/corn',sun=name==='crop/sunflower';
+    const size=cob?1.224:sun?1.139:.962;
+    const turn=sun?.269:.393,pitch=sun?-.058:-.236;
+    const r=rotation(turn,pitch),{P}=prop(name);
+    let low=Infinity;
+    for(let j=0;j<P.length;j+=3)low=min(low,r[1]*P[j]+r[4]*P[j+1]+r[7]*P[j+2]);
+    const broad=['tomato','crop/melon','crop/pumpkin','crop/pepper','crop/eggplant'].includes(name);
+    const seat={size,turn,pitch,broad,at:[name==='egg'?.211:.047,-.097-low*size,sun?.023:-.069]};
+    seats.set(name,seat);
+    return seat;
+  }
+  const jaws=new Map(),carriedFaces=new WeakMap();
+  function pickerForm(name,first,shape,axes){
+    const key=first?'firstEgg':name;
+    const saved=shape?carriedFaces.get(shape):jaws.get(key);
+    if(saved&&(!shape||abs(saved.turn[0]-axes[0])+abs(saved.turn[2]-axes[2])<1e-7))return saved;
+    const seat=harvestSeat(name),r=rotation(seat.turn,seat.pitch);
+    const turn=shape?axes:first?compose(rotation(0,0,-.82),r):r;
+    const {P:v}=shape||prop(name),tips=[[99,0,0],[-99,0,0]];
+    let width=0,floor=Infinity,back=Infinity;
+    // 以真实表面的两条支撑平面定位软夹，左、右夹板的高度和进深并不相同。
+    for(let i=0;i<v.length;i+=3){
+      const p=rotate(turn,[v[i],v[i+1],v[i+2]]);
+      floor=min(floor,p[1]);
+      if(shape?.collar>0&&i>=3*shape.collar)continue;
+      if(p[0]<tips[0][0])tips[0]=p;
+      if(p[0]>tips[1][0])tips[1]=p;
+      back=min(back,p[2]);width=max(width,Math.hypot(p[0],p[2]));
+    }
+    const data={turn,tips,floor,back,width,r:(tips[1][0]-tips[0][0])*.5};
+    if(shape)carriedFaces.set(shape,data);else jaws.set(key,data);
+    return data;
+  }
+  function sack(s,flour,mulch){
     const linen=rgb('#d4ab77'),dye=flour?rgb('#397580'):rgb('#a45435');
     loft(s,[[-.584,0],[-.571,.266],[-.484,.429],[-.243,.486],[.04,.46],[.19,.362],[.29,.337],
       [.412,.381],[.483,.435],[.492,.41],[.432,.374],[.373,.324],[.369,0]],24,
@@ -1186,21 +765,52 @@
     ring(s,[0,.303,0],.341,.019,gold,0,16);
     oval(s,[0,-.069,-.468],[.189,.18,.034],dye,cloth,14,5);
     sprig(s,[0,-.064,-.499],ivory,.685);
+    if(mulch==='fieldSack')return;
+    if(mulch){
+      // 把提环缝到袋子近身一侧。食指和拇指绕在提环上，鼓起的袋腹不会挤进袖子。
+      tube(s,[[-.28,-.353,-.219],[-.459,-.302,-.443],[-.46,-.267,-.675],
+        [-.46,.179,-.675],[-.38,.237,-.424],[-.16,.247,-.278]],
+        [.059,.052,.09,.09,.051,.052],strap,cloth,8);
+    }
     if(flour)oval(s,[0,.425,0],[.37,.166,.363],ivory,0,14,6);
-    else for(let i=0;i<26;i++){
+    else if(mulch&&mulch!=='seedSack'){
+      const husk=mulch==='huskSack',shade=husk?rgb('#7a402a'):rgb('#b98b45');
+      oval(s,[0,.406,0],[.355,.092,.355],shade,0,13,4);
+      for(let i=0;i<33;i++){
+        const a=i*2.4,r=sqrt(i/33)*.267,x=cos(a)*r,z=sin(a)*r;
+        const y=.497-.154*r+.022*sin(a*5),col=mul(shade,1.08+.447*cos(i*3));
+        const u=cos(a*5)*.069,v=sin(a*5)*.069;
+        if(husk)tube(s,[[x-u,y+.021,z-v],[x,y,z],[x+u,y+.043,z+v]], [.014,.037,.014],col,0,5);
+        else line(s,[x-u,y,z-v],[x+1.73*u,y+.085+.049*sin(a*3),z+v],.014,col,0,5);
+      }
+    }else fieldSeeds(s);
+    }
+    function fieldSeeds(s){
+      for(let i=0;i<26;i++){
       const a=i*2.4,r=sqrt(i/26)*.309;
       oval(s,[cos(a)*r,.49-.185*r,sin(a)*r],[.064,.068,.073],i%3===0?honeyColor:gold,0,7,4,a);
     }
   }
   const honeyColor=rgb('#cc7927');
-  function produce(s,name) {
+  function produce(s,name,open=false) {
     const apple=rgb('#d5452e'),green=rgb('#57934b'),red=rgb('#e85e43');
     if(name==='egg'){
+      const start=s.I.length;
       loft(s,[[-.307,0],[-.287,.092],[-.237,.169],[-.16,.22],[-.051,.241],[.058,.229],[.181,.189],[.263,.143],[.321,.081],[.34,0]],
         16,(p,a,i)=>mix(rgb('#bd8353'),ivory,.165+.631*ramp(-.3,.21,p[1])+.129*cos(a)));
+      // 在壳面上直接分出颜色斑。不另画凸出的珠子，提起和翻转时不会露出悬空的斑点。
       for(let j=0;j<13;j++){
-        const a=j*2.4,y=-.202+.026*j,r=.246-.58*(y+.034)*(y+.034);
-        oval(s,[r*cos(a),y,r*sin(a)],[.014,.014,.011],brass,0,5,3);
+        const at=start+3*(16+32*(1+j%5)+2*(7*j%16)+j%2),corners=s.I.slice(at,at+3);
+        const read=(a,i)=>a.slice(i*3,i*3+3);
+        const inside=corners.map((i,k)=>{
+          const bary=a=>mix(read(a,i),mix(read(a,corners[(k+1)%3]),read(a,corners[(k+2)%3]),.51),.53+.044*cos(j));
+          return s.vertex(bary(s.P),unit(bary(s.N)),mix(brass,bary(s.C),.23+.13*sin(j)),0);
+        });
+        s.I.splice(at,3,...inside);
+        for(let k=0;k<3;k++){
+          const l=(k+1)%3;
+          s.I.push(corners[k],corners[l],inside[l],corners[k],inside[l],inside[k]);
+        }
       }
     }else if(name==='apple'||name==='pear'||name==='peach'||name==='tomato'){
       const pear=name==='pear',peach=name==='peach';
@@ -1222,10 +832,12 @@
     }else if(name==='milk'||name==='hive'){
       const milk=name==='milk',paint=milk?ivory:honeyColor;
       const neck=milk ? .139:.292;
-      loft(s,[[-.469,0],[-.463,.263],[-.41,.323],[-.11,.314],[.157,.307],[.216,.297],[.32,neck],[.41,neck],[.416,0]],
+      const top=open?[[.411,neck*.969]]:[[.416,0]];
+      loft(s,[[-.469,0],[-.463,.263],[-.41,.323],[-.11,.314],[.157,.307],[.216,.297],[.32,neck],[.41,neck],...top],
         16,(p,a,i)=>mul(paint,.813+.14*max(0,-sin(a))+.119*cos(4*a)),steel);
-      loft(s,[[.37,neck*.92],[.402,neck*1.085],[.471,neck*1.091],[.476,neck*.866],[.42,neck*.806],[.418,0]],14,
-        (p,a,i)=>i>3?(milk?mix(teal,ivory,.54):strap):i===3?gold:milk?teal:brass,steel);
+      const inner=open?[[.432,neck*.817],[.304,neck*.819],[.276,neck*.836],[.262,0]]:[[.42,neck*.806],[.418,0]];
+      loft(s,[[.37,neck*.92],[.402,neck*1.085],[.471,neck*1.091],[.476,neck*.866],...inner],14,
+        (p,a,i)=>i>3?(open?mul(milk?teal:strap,i>4?.449:.874):milk?mix(teal,ivory,.54):strap):i===3?gold:milk?teal:brass,steel);
       ring(s,[0,.385,0],neck*1.081,.023,gold,steel,14);
       oval(s,[0,-.069,-.312],[.192,.166,.028],milk?teal:cream,cloth,14,6);
       if(milk)oval(s,[0,-.062,-.342],[.064,.103,.013],ivory,0,8,4);
@@ -1235,8 +847,9 @@
         for(const x of [-.051,.051])oval(s,[x,.017,-.35],[.05,.032,.013],gold,steel,6,4);
       }
     }else if(name==='fleece'){
-      line(s,[0,-.613,0],[0,.115,0],.079,wood,0,10);
-      ring(s,[0,-.54,0],.085,.023,gold,steel,10);
+      // 柄上留出整掌的直段，尾箍在小指下，不能把铜环压进指垫。
+      line(s,[0,-1.081,0],[0,.115,0],.079,wood,0,10);
+      ring(s,[0,-1.016,0],.085,.023,gold,steel,10);
       oval(s,[0,.271,.02],[.346,.41,.111],wood,0,14,7);
       oval(s,[0,.271,.086],[.317,.373,.093],strap,0,14,7);
       for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
@@ -1247,35 +860,50 @@
       sprig(s,[0,.341,-.114],gold,.581);
     }else if(name==='wool'){
       for(let i=0;i<8;i++)oval(s,[cos(i*2.4)*.153,(i%4)*.085-.119,sin(i*2.4)*.129],[.182,.17,.159],mix(cream,ivory,i%2),0,9,5);
-    }else if(name==='wheat'||name==='feed'){
-      const feed=name==='feed',blade=feed?rgb('#60833c'):rgb('#c9832c');
-      for(let j=0;j<9;j++){
+    }else if(name==='husk'){
+      // 干果壳一面焦褐、一面浅赭。和播种共用抛撒方向，但保留脱壳后的开口。
+      for(const side of [-1,1]){
+        tube(s,[[-.069,.021,0],[-.034,-.012,.021*side],[.034,-.011,.029*side],[.063,.021,.019*side]],
+          [.006,.019,.024,.004],rgb(side<0?'#b88159':'#835136'),0,5,false);
+      }
+    }else if(name==='stubble'){
+      tube(s,[[-.179,.019,0],[-.041,-.007,.022],[.157,.048,.043]],[.012,.022,.015],gold,0,4,true);
+    }else if(name==='wheat'||name==='feed'||name==='strawBunch'||name==='looseStraw'){
+      const feed=name==='feed',loose=name==='looseStraw',straw=loose||name==='strawBunch',blade=feed?rgb('#60833c'):straw?rgb('#c3944c'):rgb('#c9832c');
+      for(let j=0;j<(loose?19:9);j++){
         const a=j*2.4,x=.361*cos(a),z=.235*sin(a),h=.538+.043*(j%4);
-        tube(s,[[.52*x,-.449,.6*z],[.314*x,-.041,.22*z],[x,h,z],[x*1.15,h+.297,z]],
-          [.028,.024,feed ? .066:.013,.005],mix(blade,feed?green:gold,.21+.082*j),0,5,false);
-        if(!feed)for(let i=0;i<5;i++){
+        tube(s,[[(loose?.881:.52)*x,-.449,.6*z],[(loose?.751:.314)*x,-.041,.22*z],[x,h,z],[x*1.15,h+.297,z]],
+          [.028,.024,feed ? .066:.013,.005],mix(blade,feed?green:gold,.21+.082*(j%9)),0,5,false);
+        if(loose&&j%2===0){
+          // 晒干的叶鞘在节上松开，外浅内深。送到较暗的鸡舍里仍能看出叶尖和茎的区别。
+          const pale=mix(gold,cream,.231+.131*(j%5));
+          tube(s,[[x*.49,.119,z*.42],[x*.87,.351,z*.82],[x*1.216,h-.064,z*.97],[x*1.374,h+.154,z*.92]],
+            [.016,.049,.038,.003],pale,0,5,false);
+        }
+        if(!feed&&!straw)for(let i=0;i<5;i++){
           const side=i%2?1:-1;
           oval(s,[x*(1+i*.031)+side*.034,h+.063*i,z],[.046,.098,.053],mix(blade,cream,.197+.045*i),0,6,4,-side*.428);
         }
       }
-      for(const y of [-.19,-.11])ring(s,[0,y,0],.186,.028,strap,0,14);
+      if(!loose)for(const y of [-.19,-.11])ring(s,[0,y,0],.186,.028,strap,0,14);
     }else if(name==='bun'){
       oval(s,origin,[.506,.357,.417],(x,y,z)=>mix(rgb('#ce7740'),cream,.09+.812*ramp(.046,-.835,y)),0,18,10);
       for(let i=0;i<13;i++){
         const a=i*2.4,r=.11+.049*(i%5);
         oval(s,[r*cos(a),.25-.22*r+r*.35*sin(a),-.301+.381*r+.058*sin(a)],[.021,.037,.014],ivory,0,6,4,a);
       }
-    }else if(name==='logs'){
-      for(let i=0;i<3;i++){
-        const y=i===2 ? .243:-.107,z=i===2?0:.23*(i?1:-1),x=.917+.079*i;
+    }else if(name==='logs'||name==='logs1'||name==='logs2'){
+      const pieces=name==='logs1'?1:name==='logs2'?2:3;
+      for(let i=0;i<pieces;i++){
+        const y=i===2?.243:pieces<3?-.051:-.107,z=i===2||pieces===1?0:.23*(i?1:-1),x=.917+.079*i;
         line(s,[-x,y,z],[x,y,z],.242,(j,k)=>mix(wood,strap,.42+.41*sin(k*3.6)),0,13,false);
         for(const side of [-1,1]){
           const p=[x*side,y,z],q=[(x+.017)*side,y,z];
           line(s,p,q,.23,rgb('#ddad73'),0,13);ring(s,q,.148,.012,brass,0,13,[Y,Z],4);
         }
       }
-      for(const x of [-.518,.518]){
-        const points=Array.from({length:18},(_,i)=>[x,.067+.43*sin(TAU*i/18),.469*cos(TAU*i/18)]);
+      if(pieces>1)for(const x of [-.518,.518]){
+        const points=Array.from({length:18},(_,i)=>[x,pieces===2?-.051+.29*sin(TAU*i/18):.067+.43*sin(TAU*i/18),.469*cos(TAU*i/18)]);
         tube(s,points,.042,brass,0,6,false,true);
       }
     }
@@ -1290,7 +918,7 @@
     tuna:'#db8065',d_carrotsoup:'#e48035',d_tomatoegg:'#db482f',d_mash:'#ecd08c',d_salad:'#78a636',
     d_grilledfish:'#c6813d',d_fishsoup:'#f4e3c5',d_fruitcup:'#ffbc79',d_cornsoup:'#e9b94c',d_ratatouille:'#c35539',
     d_peasoup:'#89b34b',d_seagrapebowl:'#73a685',d_glowstew:'#a9a3e3',
-    honey:'#d38631',d_grapejuice:'#713d88',d_lavendertea:'#b991c0',d_melonslush:'#d44148',
+    honey:'#d38631',applejuice:'#d49543',d_grapejuice:'#713d88',d_lavendertea:'#b991c0',d_melonslush:'#d44148',
     cake:'#e3ad64',d_pancake:'#d78e45',d_pumpkinpie:'#e58c3c',d_berrycake:'#db6b69',
     d_blueberryjam:'#543375',d_flowerjelly:'#e392ac'
   };
@@ -1341,13 +969,115 @@
       oval(s,[k*cos(a),h-.04,k*sin(a)],[.068,.045,.048],drink?mix(hue,cream,.61):[hue,cream,leaf,gold,berry][i%5],0,7,4,a);
     }
   }
+  // 每种食物只求一次掌托。球果、面饼和浅碗的口径差异很大，不能套用同一抓距。
+  const cradlePoints=new Map();
+  function cradle(name,side){
+    let pair=cradlePoints.get(name);
+    if(!pair){
+      const {P}=prop(name);
+      pair=[-1,1].map(hand=>{
+        let high=-Infinity,index=0;
+        for(let i=0;i<P.length;i+=3){
+          const x=P[i],y=P[i+1],z=P[i+2];
+          const projection=hand*x-.36*y-.24*z-.82*y*y-.36*z*z;
+          if(projection>high){high=projection;index=i;}
+        }
+        return [P[index],P[index+1],P[index+2]];
+      });
+      cradlePoints.set(name,pair);
+    }
+    return pair[side<0?0:1];
+  }
+  // 带回的主花按盆栽同一花被、花萼建模，茎下留出一圈供夹头抓持。
+  // 花冠基部贴到短梗顶。变换从世界右手系转入器物的右、上、前坐标。
+  function gatheredSprig(s,plant){
+    const [deep,lit,light,shade]=plant.c.map(rgb),cut=PP.CITY?.cutBloom?.(plant);
+    if(plant.id==='glowshroom'){
+      line(s,origin,[0,.532,0],[.11,.069],rgb('#ead5a8'),0,12);
+      const cap=rgb('#285e6b'),edge=rgb('#83cdb7');
+      loft(s,[[.456,0],[.431,.273],[.41,.311],[.436,.347],[.488,.339],[.59,.237],[.661,.102],[.677,0]],
+        18,(p,a,i)=>(i<=1?rgb('#62917f'):i<=3?edge:mix(shade,cap,.226*(i-3)+.117*sin(5*a))));
+      for(let j=0;j<12;j++){
+        const a=j*TAU/12;
+        line(s,[.046*cos(a),.442,.046*sin(a)],[.294*cos(a),.414,.294*sin(a)],.008,edge,0,4);
+      }
+      return;
+    }
+    if(plant.id==='mossball'){
+      oval(s,[0,.183,0],[.31,.286,.314],(x,y)=>mix(deep,lit,.49+y*.32),0,18,10);
+      for(let j=0;j<15;j++){
+        const a=2.399*j,y=.54+.4*j/15,r=.289*sqrt(1-y*y);
+        const p=[r*cos(a),.18+.274*y,r*sin(a)],q=add(p,[.053*cos(a),.074+.046*cos(a*7),.053*sin(a)]);
+        line(s,p,q,.009,lit,0,4);
+        oval(s,q,[.016,.029,.016],j%3?light:gold,0,6,4);
+      }
+      return;
+    }
+    line(s,[0,-.184,0],[0,.735,0],.037,deep,0,10);
+    if(plant.bunch){
+      for(let i=0;i<19;i++){
+        const f=i/18,a=i*2.39,p=[.114*cos(a),.292+.564*f,.114*sin(a)],r=.103-.031*f;
+        line(s,[0,p[1]-.04,0],p,.012,deep,0,5);
+        oval(s,p,[r,r*.913,r],(x,y)=>mix(shade,light,.44+.28*f+.17*y),0,8,5);
+      }
+      return;
+    }
+    const fern=plant.id==='moonfern';
+    for(let j=0;j<(fern?12:3);j++){
+      const side=j%2?-1:1,t=j/(fern?11:3),y=.227+t*(fern?.49:.233),l=fern?.25-.135*t:.28-.133*t;
+      harvestBlade(s,(f,d)=>[side*f*l,y+f*.106+sin(f*PI)*.035,
+        .046*f*side+(d*(fern?.042:.084)+.029*(1-Math.abs(d)))*sin(PI*f)],deep,lit,[0,1,0]);
+    }
+    if(fern){
+      const stem=Array.from({length:14},(_,i)=>{
+        const f=i/13,a=PI*(f*2.16-.5),r=.146-.096*f;
+        return [cos(a)*r,.879+sin(a)*r,0];
+      });
+      tube(s,stem,.022,lit,0,6);
+      oval(s,stem.at(-1),[.032,.038,.024],light,0,8,5);
+      return;
+    }
+    if(!cut){
+      // 独立角色校样未加载场景时仍保留枝端体积。
+      oval(s,[0,.746,0],[.188,.178,.211],light,0,9,6);
+      return;
+    }
+    const {m,base,start,end}=cut,K=2.83/1.155;
+    let span=0;
+    const pos=i=>[(base[0]-m.p[i])*K,m.p[i+2]-base[2],(m.p[i+1]-base[1])*K];
+    for(let i=start*3;i<end*3;i+=3)span=max(span,Math.hypot(...pos(i)));
+    for(let i=start*3;i<end*3;i+=3){
+      const p=mul(pos(i),.412/span);p[1]+=.735;
+      const n=unit([-m.n[i],m.n[i+2],m.n[i+1]]);
+      const a=s.vertex(p,n,[m.c[i],m.c[i+1],m.c[i+2]],m.m[i/3]%32);
+      s.I.push(a);
+    }
+  }
   function prop(name){
     if(props.has(name))return props.get(name);
     const s=new Shape();
     switch(name){
+      case 'filbert':{
+        // 柳木授粉笔。掌心捏着缠线的短柄，笔管接在拇指上方的小铜珠上。
+        line(s,[0,-.466,0],[0,.487,0],.071,wood,0,14);
+        for(const y of [-.421,.427])ring(s,[0,y,0],.078,.019,gold,steel,13);
+        oval(s,[0,-.47,0],[.081,.069,.081],strap,cloth,10,6);
+        tube(s,[[0,.462,0],[0,.548,.059],[0,.58,.178],[0,.58,.314]],.066,brass,steel,10);
+        oval(s,[0,.58,.314],[.091,.095,.101],strap,cloth,12,7);
+        break;
+      }
+      case 'filbertTip':{
+        // 金箍外深、笔心浅，端点和授粉判定都在轴向 .737。
+        line(s,[0,0,0],[0,.379,0],[.066,.093],gold,steel,12);
+        for(const y of [.058,.277,.354])ring(s,[0,y,0],y<.14?.067:.088,.012,strap,steel,12);
+        loft(s,[[.341,.083],[.412,.104],[.549,.131],[.676,.086],[.737,0]],14,
+          (p,a,i,j)=>mix(rgb('#82452e'),rgb('#ffe6a5'),clamp(.142+i*.198+.183*sin(j*2.173))),cloth);
+        break;
+      }
       case 'can':watering(s);break;
       case 'pail':pail(s);break;
       case 'trowel':trowel(s);break;
+      case 'gardenSpade':gardenSpade(s);break;
       case 'worm':earthworm(s);break;
       case 'soil':
         for(let j=0;j<7;j++)oval(s,[.096*sin(j*2.4),.181*cos(j*2.4),-.025+.013*sin(j*3.8)],
@@ -1356,7 +1086,50 @@
       case 'drop':oval(s,origin,[.028,.073,.029],(x,y,z)=>mix(rgb('#58b5d2'),rgb('#e8ffff'),.54+.411*y),steel,6,4);break;
       case 'grain':oval(s,origin,[.036,.056,.033],gold,0,6,4,.38);break;
       case 'pouch':case 'flour':sack(s,name==='flour');break;
+      case 'fieldSack':sack(s,false,name);break;
+      case 'fieldSeeds':fieldSeeds(s);break;
+      case 'strawSack':case 'huskSack':case 'seedSack':sack(s,false,name);break;
       case 'basket':basket(s);break;
+      case 'pickerGrip':{
+        // 胡桃木横柄，板机藏在根部。转轴伸到手背前方，杆头俯仰不会让指节蹭过铜套。
+        line(s,[0,-.449,0],[0,.463,0],.071,wood,0,14);
+        for(const q of [-.426,.413])ring(s,[0,q,0],.077,.021,gold,steel,14);
+        oval(s,[0,-.453,0],[.081,.064,.081],strap,cloth,10,6);
+        tube(s,[[0,.439,0],[0,.53,.027],[0,.559,.124],[0,.559,.349]],.071,brass,steel,10);
+        line(s,[-.112,.559,.349],[.112,.559,.349],.094,strap,steel,10);
+        for(const x of [-.123,.123])oval(s,[x,.559,.349],[.021,.066,.066],gold,steel,9,5);
+        break;
+      }
+      case 'pickingCane':{
+        // 四节相扣的竹管。只沿杆轴改变伸出长度，手边木柄和末端软夹的直径保持不变。
+        for(let i=0;i<4;i++){
+          const r=.056-.007*i,p=i/4,q=p+.25;
+          line(s,[0,0,p],[0,0,q],r,i%2?rgb('#c38750'):rgb('#d9ab69'),0,8,false);
+          line(s,[0,0,q-.019],[0,0,q],r+.009,i%2?brass:strap,steel,9,false);
+          line(s,[0,0,q-.024],[0,0,q-.019],r+.012,gold,steel,9,false);
+        }
+        break;
+      }
+      case 'pickerRib':line(s,origin,Z,.022,brass,steel,8);break;
+      case 'pickerPad':{
+        // 夹板内侧一层厚软布，夹蛋时不会有金属尖刺。
+        loft(s,[[-.113,0],[-.105,.034],[-.062,.043],[.053,.043],[.103,.035],[.119,0]],
+          10,(p,a,i)=>i===1||i===4?gold:mix(cream,rgb('#c1935b'),.39+.117*cos(7*a)),cloth);
+        break;
+      }
+      case 'pickerPin':oval(s,origin,[.063,.063,.063],gold,steel,8,5);break;
+      case 'pickingBasket':basket(s,true);carryEar(s,creelEar);break;
+      case 'bedCan':bedCan(s);break;
+      case 'woolBasket':basket(s,false,true);carryEar(s,trayEar);break;
+      case 'sideBasket':basket(s);carryEar(s,trayEar);break;
+      case 'milkJar':case 'honeyJar':produce(s,name==='milkJar'?'milk':'hive');carryEar(s,jarEar);break;
+      case 'openMilkJar':case 'openHoneyJar':produce(s,name==='openMilkJar'?'milk':'hive',true);carryEar(s,jarEar);break;
+      case 'filledMilk':case 'filledHoney':{
+        const milk=name==='filledMilk',r=milk?.114:.24;
+        loft(s,[[-.014,r],[0,r],[.004,r*.83],[.006,0]],14,
+          (p,a,i)=>milk?mix(cream,ivory,.714+.176*cos(a)):mix(honeyColor,gold,.27+.34*cos(a)+.036*i));
+        break;
+      }
       case 'leaf':canopy(s);break;
       case 'rope':
         line(s,origin,X,.021,(i,j)=>j%2?rgb('#b17b40'):gold,0,6,false);break;
@@ -1374,25 +1147,239 @@
         oval(s,[.803,0,0],[.063,.115,.114],brass,steel,10,6);
         break;
       case 'rod':rod(s);break;
-      case 'dipper':
-        line(s,[-.47,0,0],[.596,0,0],.049,wood,0,10);
+      case 'dipper':case 'gatherDipper':{
+        const d=name==='gatherDipper'?.373:0;
+        line(s,[-.47-d,0,0],[.596,0,0],.049,wood,0,10);
+        if(d)for(const x of [-.433,-.381])ring(s,[x,0,0],.052,.013,brass,steel,9,[Y,Z],4);
         for(let j=-2;j<=2;j++){
-          line(s,[-.487+j*.068,0,0],[-.441+j*.068,0,0],.154-.013*abs(j),honeyColor,0,11);
+          line(s,[-.487-d+j*.068,0,0],[-.441-d+j*.068,0,0],.154-.013*abs(j),honeyColor,0,11);
         }
-        line(s,[-.604,0,0],[-.321,0,0],.096,wood,0,11);
-        oval(s,[-.535,-.13,0],[.048,.092,.053],gold,steel,8,5);break;
+        line(s,[-.604-d,0,0],[-.321-d,0,0],.096,wood,0,11);
+        oval(s,[-.535-d,-.13,0],[.048,.092,.053],gold,steel,8,5);break;
+      }
       case 'dropMilk':oval(s,origin,[.038,.107,.039],ivory,0,7,5);break;
       case 'nectar':oval(s,origin,[.042,.077,.042],gold,steel,7,5);break;
-      case 'cup':
-        loft(s,[[-.253,0],[-.25,.236],[-.198,.271],[.221,.323],[.26,.327],[.241,.284],[.192,.281],[.183,0]],
-          14,(p,a,i)=>i>5?ivory:i===4?gold:teal,steel);
-        tube(s,[[.255,.193,0],[.437,.142,0],[.477,.02,0],[.433,-.139,0],[.244,-.151,0]],.052,gold,steel,7,false);
+      case 'fieldSpade':case 'fieldHook':case 'fieldScoop':{
+        // X 从握柄指向工作端。刀、钩与浅勺各有独立的刃型。榉木末端包铜，凹槽里一匝旧绳。
+        const timber=rgb('#905536'),ferrule=rgb('#b18a57'),iron=rgb('#718281'),light=rgb('#d5cfaf');
+        // 刃长随各自工位而定。铜尾只越过小指，不能把铲身的全部伸缩量再接到袖子里。
+        const end=name==='fieldHook'?.141:.077,start=end*(name==='fieldHook'?.76:.78);
+        line(s,[.004-end,0,0],[.361,0,0],[.054,.046],timber,0,10);
+        line(s,[-end,0,0],[-start,0,0],[.057,.061],ferrule,steel,9);
+        line(s,[.311,0,0],[.463,0,0],[.054,.037],ferrule,steel,10);
+        for(let j=0;j<3;j++)line(s,[.204+.031*j,0,0],[.229+.031*j,0,0],.057,j===1?strap:gold,0,9);
+        if(name==='fieldHook'){
+          line(s,[.422,0,0],[.698,0,0],[.034,.026],iron,steel);
+          for(const side of [-1,1]){
+            const y=.068*side;
+            tube(s,[[.649,0,0],[.731,y*.84,.018],[.904,y,.051],[.986,y*.477,.021],[1,0,0]],
+              [.024,.027,.023,.016,.007],side>0?iron:light,steel,7);
+          }
+          oval(s,[.688,0,0],[.035,.063,.053],ferrule,steel,7,4);
+        }else{
+          const small=name==='fieldScoop';
+          line(s,[.437,0,0],[.677,0,0],[.033,.024],iron,steel);
+          const start=small?.552:.464,w=small?.116:.152;
+          for(let n=0;n<2;n++){
+            let prev;
+            for(let j=0;j<=10;j++){
+              const f=j/10,a=start+(1-start)*f,d=sin(PI*f)**.59;
+              const now=[];
+              for(let i=-3;i<=3;i++){
+                const t=i/3,shape=(t*t-.647)*d*(small?.102:.073)-.028*sin(f*PI*2);
+                const color=n?iron:Math.abs(i)===3?light:small?rgb('#cd9c63'):rgb('#a4b3ad');
+                now.push(s.vertex([a,t*w*d,shape-(n?.017:0)],unit([0,-t*.76,n?-1:1]),color,steel));
+              }
+              if(prev)for(let i=0;i<6;i++){
+                const A=prev[i],B=prev[i+1],C=now[i+1],D=now[i];
+                if(n)s.I.push(A,B,D,B,C,D);else s.I.push(A,D,B,B,D,C);
+              }
+              prev=now;
+            }
+          }
+        }
+        break;
+      }
+      case 'felt':
+        tube(s,[[.0585,-1.312,.0367],[.044,-.725,.018],[0,0,0]],.054,rgb('#94623c'),0,9);
+        oval(s,[0,0,0],[.177,.213,.168],rgb('#d9b385'),cloth,10,7);
+        for(let i=0;i<4;i++)ring(s,[.01,-.265-i*.06,0],.059,.016,i===2?gold:strap,cloth,9);
+        break;
+      case 'dryPail':pail(s,true);break;
+      case 'dryJug':dryJug(s);break;
+      case 'fieldFry':{
+        const fin=rgb('#c87547'),belly=rgb('#f4bb62');
+        oval(s,[0,0,0],[.096,.036,.029],belly,0,8,4);
+        oval(s,[-.11,0,0],[.037,.018,.051],fin,0,7,4);
+        for(const side of [-1,1])oval(s,[.048,.024,side*.018],[.013,.011,.009],shadow,0,5,3);
+        break;
+      }
+      case 'fieldKelp':case 'fieldBraid':{
+        // 新藻束和冲净的断线共用拇指的固定握口。绑上苇绳后才出现绞线。
+        const cut=name==='fieldKelp';
+        for(let j=0;j<4;j++){
+          const y=.016+j*.047;
+          oval(s,[.066+.051*cos(3.7*j),y,.109*sin(j*2.417)],[.116,.026,.063],
+            rgb(j%2?'#6f9659':'#487d67'),cloth,8,4,.16*j,.29*sin(3.1*j));
+        }
+        for(let i=0;i<5;i++)ring(s,[0,-.061+i*.033,0],.15+.011*sin(i*2.489),.019,
+          cut||i%2?rgb('#52735a'):rgb('#caa46b'),cloth,17);
+        tube(s,[[.14,.067,.04],[.165,-.082,.029],[.129,-.193,.051],[.102,-.246,.037]],.018,
+          cut?rgb('#7f934a'):strap,cloth,5);
+        break;
+      }
+      case 'fieldSalt':
+        for(let j=0;j<5;j++){
+          const a=j*2.411;
+          oval(s,[.035*cos(a),.023*sin(a)+.005,.029*sin(1.89*j)],[.031,.041,.026],
+            j%2?cream:rgb('#c7d7cb'),steel,4,3,.74*sin(a),.43*cos(a));
+        }
+        break;
+      case 'fieldLine':
+        for(let i=0;i<7;i++)ring(s,[0,-.071+i*.023,0],.151+.012*sin(i*2.48),.016,i%3?rgb('#cead70'):strap,0,18);
+        tube(s,[[.11,.058,-.109],[.101,-.132,-.237],[.06,-.232,-.242],[.01,-.38,-.183]],.013,strap,0,5);break;
+      case 'fieldReeds':{
+        // 湿润的根须散开，长条形的叶从同一处扎束里伸出来。
+        const pale=rgb('#b79459'),moss=rgb('#778c4d');
+        for(let j=0;j<6;j++){
+          const a=j*2.39,x=cos(a),z=sin(a),h=.53+.27*sin(j*3.735);
+          tube(s,[[.172*x,-.298-.065*sin(j),.119*z],[.109*x,-.153,.081*z],
+            [.043*x,-.059,.043*z],[.037*x,.107,.041*z]],
+            [.004,.013,.022,.029],j%3?pale:strap,0,5);
+          tube(s,[[.043*x,-.047,.043*z],[.051*x,.172,.045*z],[.119*x,.749*h,.107*z],[.241*x,h,.176*z]],
+            [.023,.039,.026,.003],j%3?moss:rgb('#9ca55c'),0,5);
+        }
+        for(let j=0;j<3;j++)ring(s,[0,.012+.031*j,0],.082,.019,j===1?strap:pale,cloth,10);
+        break;
+      }
+      case 'fieldBlend':case 'fieldWrapper':{
+        // 松果留作炉下引火，花茶用旧纸折成一小包，细绳束住外翻的两片纸角。
+        const paper=rgb('#dec697'),wax=rgb('#99513a'),leaf=rgb('#788855');
+        loft(s,[[-.154,0],[-.14,.084,.057],[-.057,.166,.103],[.251,.225,.141],
+          [.302,.196,.123],[.194,.151,.088],[.121,0]],11,
+          (p,a,i,j)=>i>4?strap:mul(paper,.933+.054*sin(4*a)),cloth,
+          ([x,y,z],a,i)=>[x,y+(i===3||i===4?.118*cos(a*3+.442):0),z]);
+        for(let j=0;j<3;j++){
+          const pts=Array.from({length:14},(_,k)=>[.194*cos(k*TAU/14),.07+.019*j,.122*sin(k*TAU/14)]);
+          tube(s,pts,.011,j===1?wax:strap,cloth,4,false,true);
+        }
+        oval(s,[.053,.078,-.128],[.059,.065,.014],wax,0,9,4);
+        if(name==='fieldWrapper')break;
+        for(let j=0;j<4;j++){
+          const a=j*2.4,h=.296+.137*cos(j*.898),x=.105*cos(a),z=.066*sin(a);
+          line(s,[.017,.161,0],[x,h,z],.011,leaf,0,5);
+          oval(s,[x*.542,(h+.161)*.5,z*.497],[.077,.028,.034],leaf,0,6,4,.744*cos(a));
+          for(let k=0;k<5;k++){
+            const b=k*TAU/5;
+            oval(s,[x+.053*cos(b),h+.053*sin(b),z],[.048,.032,.031],j%2?ivory:rgb('#c97c73'),0,6,4,b);
+          }
+          oval(s,[x,h,z-.02],[.036,.039,.036],gold,0,7,4);
+        }
+        break;
+      }
+      case 'fieldKernel':
+        oval(s,[0,0,0],[.028,.045,.023],gold,0,6,4);break;
+      case 'fieldNut':
+        oval(s,[0,.019,0],[.119,.192,.125],rgb('#ae683b'),0,11,7);
+        oval(s,[0,.136,0],[.127,.092,.132],rgb('#705138'),0,11,5);
+        tube(s,[[0,.163,0],[.007,.234,0],[.047,.255,0]],.023,strap,0,5);break;
+      case 'dryTwig':case 'duneTwig':case 'birchTwig':{
+        const model=PP.WILDLANDS.twigModel;
+        const bark=model.bark(name==='birchTwig'?'birch':name==='duneTwig'?'cactus':'oak');
+        for(const [i,j,a,b,c] of model.links){
+          const A=model.points[i],B=model.points[j],col=rgb(c||bark);
+          tube(s,[A,B],[a,b],(k,n,g)=>mix(col,wood,.179+.174*sin(g*3)),0,9);
+        }
+        break;
+      }
+      case 'fieldBough':
+        tube(s,[[.011,-.122,0],[0,.175,0],[.084,.434,.024],[.041,.607,.027]],.015,rgb('#697342'),0,5);
+        for(let i=0;i<8;i++){
+          const q=i%2?1:-1;
+          oval(s,[q*.133+.042,.221+i*.046,.047],[.195-i*.009,.048,.042],rgb(i%2?'#7b934e':'#658446'),0,7,5,q*.396);
+        }break;
+      case 'fieldCone':{
+        // 以指根为原点。手持坐标系里的 Y 是上方，朝前的轴为 -Z。
+        const at=(x,y,z)=>[.151*x,-.031+.215*z,-.149*y];
+        const face=(a,b,c,col)=>{
+          const n=unit(cross(sub(b,a),sub(c,a))),d=rgb(col);
+          s.I.push(s.vertex(a,n,d,0),s.vertex(b,n,d,0),s.vertex(c,n,d,0));
+        };
+        if(PP.FIELD_ART?.pineCone)PP.FIELD_ART.pineCone(at,face,1.4);
+        else loft(s,[[-.028,0],[.072,.139],[.217,.14],[.382,.072],[.46,0]],9,wood);
+        break;
+      }
+      case 'fieldTea':{
+        const shale=rgb('#344744'),jade=rgb('#527069'),celadon=rgb('#91a28a'),lip=rgb('#d09859');
+        const rows=[[-.327,0],[-.325,.183],[-.307,.218],[-.264,.202],[-.251,.209],[-.21,.253],
+          [-.164,.283],[-.136,.282],[-.116,.281],[.127,.354],[.147,.36],[.161,.364],[.184,.365],
+          [.212,.373],[.238,.368],[.248,.345],[.232,.307],[.217,.303],[.183,.294],
+          [.155,.288],[-.074,.231],[-.176,.205],[-.209,.197],[-.211,.163],[-.212,.143],
+          [-.213,.127],[-.214,.094],[-.215,.031],[-.215,0]];
+        // 浅蜜釉往下连到封底的小花押。避开深青外釉和金属反射造成的空洞感。
+        const biscuit=rgb('#e0bc92'),ochre=rgb('#c08f5e'),linen=rgb('#efd3a9');
+        const tones=[shale,shale,strap,shale,lip,jade,jade,celadon,shale,jade,celadon,jade,shale,lip,lip,
+          rgb('#e0b577'),linen,biscuit,ochre,biscuit,rgb('#d4a47d'),ochre,biscuit,linen,ochre,biscuit,linen,ochre,lip];
+        const inner=s.M.length+1+15*28;
+        loft(s,rows,28,(p,a,i)=>mul(tones[i],.952+.032*cos(a*4+.067*i)+.021*sin(11*a+1.451*i)),steel,
+          (p,a,i)=>{if(i===26){const k=.912+.245*cos(5*a+.41);p[0]*=k;p[2]*=k;}return p;});
+        for(let i=inner;i<s.M.length;i++)s.M[i]=0;
+        const ear=Array.from({length:14},(_,i)=>{
+          const a=i*PI/13;
+          return [.286+.041*cos(a)+.226*sin(a),-.012+.172*cos(a),0];
+        });
+        tube(s,ear,ear.map((p,i)=>.038+.031*(1-sin(i*PI/13))),jade,steel,8,false);
+        // 深釉上的一枝雪花，沿杯身弧面起伏。
+        const paint=(a,y)=>[(.324+.298*y)*sin(a),y,-(.324+.298*y)*cos(a)];
+        tube(s,[paint(.134,-.117),paint(-.051,-.058),paint(-.213,.073)],[.009,.011,.006],celadon,0,5,false);
+        for(let k=0;k<4;k++){
+          const side=k%2?1:-1,a=.086-k*.076,y=-.095+.038*k;
+          tube(s,[paint(a,y),paint(a+side*.114,y+.019),paint(a+side*.211,y+.074)],
+            [.005,.023,.002],k<2?celadon:rgb('#c2bf94'),0,5,false);
+        }
+        for(let j=0;j<5;j++){
+          const a=TAU*j/5;
+          oval(s,paint(-.198+.122*cos(a),.062+.029*sin(a)),[.031,.017,.014],cream,0,6,4,a);
+        }
+        oval(s,paint(-.198,.062),[.022,.021,.021],lip,0,6,4);
+        break;
+      }
+      case 'fieldSpring':
+        line(s,[-.5,0,0],[.5,0,0],[.023,.022],(i,j,a)=>mix(rgb('#66a7bc'),rgb('#e9f7ef'),
+          .49+.418*cos(a+.275)),steel,8,false);
+        break;
+      case 'teaBloom':
+        line(s,[-.5,0,0],[.5,0,0],[.018,.023],(i,j,a)=>mix(rgb('#983733'),rgb('#ecaa7f'),.487+.394*cos(a+.517)),steel,7,false);
+        break;
+      case 'teaAmber':
+        line(s,[-.5,0,0],[.5,0,0],[.018,.023],(i,j,a)=>mix(rgb('#9e4723'),rgb('#e8a74c'),.487+.394*cos(a+.517)),steel,7,false);
+        break;
+      case 'teaSprig':
+        oval(s,[.027,.002,.013],[.063,.008,.025],rgb('#7d813d'),0,8,4);
+        oval(s,[-.038,.003,-.014],[.041,.012,.027],rgb('#e29974'),0,7,4);
+        oval(s,[-.039,.008,.021],[.049,.009,.016],rgb('#f4cea2'),0,7,4);
+        break;
+      case 'cup':{
+        const b=milkBowl;
+        loft(s,[[-.253,0],[-.25,.236],[-.198,.271],[.221,.323],[b.lip,b.outer],[b.rim,b.inner],
+          [b.bottom,b.base],[b.bottom,0]],b.count,(p,a,i)=>i>4?mix(teal,ivory,.344):i===4?gold:teal,steel);
+        // 量杯耳两头打弯接进杯壁。拇指从釉面外侧绕回，三根指垫握住中间同轴的直段。
+        tube(s,[[.301,.189,0],[.364,.207,0],[.502,.374,0],[.557,.36,0],[.574,.339,0],
+          [.574,.264,0],[.574,0,0],[.574,-.264,0],[.574,-.339,0],[.557,-.36,0],
+          [.502,-.374,0],[.351,-.178,0],[.262,-.139,0]],.052,gold,steel,14,false);
         ring(s,[0,-.178,0],.274,.017,brass,steel,14);break;
+      }
       case 'handle':
         line(s,[0,0,-.029],[-.213,0,-.059],.034,brass,steel);
-        line(s,[-.211,0,-.039],[-.211,0,-.271],.058,strap,0);
+        // 握柄在卷线盘上独立空转。掌根留在软木上，外侧手指也有实物可扣。
+        line(s,[-.211,0,-.039],[-.211,0,-.466],.058,strap,0);
+        line(s,[-.211,0,-.456],[-.211,0,-.483],.067,brass,steel,9);
         oval(s,[0,0,-.067],[.062,.062,.018],gold,steel,8,5);break;
       default:
+        if(name.startsWith('sprout-')){
+          gatheredSprig(s,PP.LIFE.PL[name.slice(7)]);
+          break;
+        }
         if(name.startsWith('crop/'))crop(s,name.slice(5));
         else if(name.startsWith('meal/'))meal(s,name.slice(5));
         else produce(s,name);
@@ -1411,216 +1398,907 @@
     return 1-ramp(0,duration,t);
   }
   // 专项动作共享现有的镜头、握点、材质和缓冲区，首次使用才构造道具模板。
-  let coffeeModels;
+  let coffeeModels,hearthModels;
   function coffeeKit(){
     return coffeeModels ||= PP.COFFEE_HANDS?.({Shape,loft,line,oval,tube,ring,sprig,rgb,rotation,frame,orient,
       pt,child,cross,unit,add,sub,mul,mix,clamp,lerp,ramp,steel,cloth,origin,X,Y,Z,ID});
   }
-  function build(ps,cam,fp){
-    const {w,h,x0=0,y0=0,t=0,el=0,dur=0,kind='hand',R}=ps;
-    const H=7.52*max(1,h/w),W=H*w/h,hx=W*.5,hy=H*.5;
-    const emit=project(cam,H),pet=anatomy(fp.p,ps.pal);
-    const position=(x,y,z=0)=>[x,y-hy,z];
-    const xy=(x,y)=>[W*(x/100-.5),H*(.5-y/100),0];
-    // 场景里的实体器具先投影至镜头平面，统一用手部模型坐标抓握。
-    function worldPoint(point){
-      if(!point)return null;
-      const x=(point[0]-cam.eye[0])*MU,y=(point[1]-cam.eye[1])*MU,z=(point[2]-cam.eye[2])*MZ;
-      const a=cos(cam.yaw),b=sin(cam.yaw),c=cos(cam.pitch),d=sin(cam.pitch);
-      const fwd=x*a+y*b,D=fwd*c+z*d;
-      if(!(D>.28))return null;
-      const k=hy/(D*Math.tan(cam.fov/2)),dx=k*(a*y-b*x),dy=k*(z*c-fwd*d);
-      if(abs(dx)>hx+.673||abs(dy)>hy+.516||!Number.isFinite(dx+dy))return null;
-      return [max(-hx+.382,min(hx-.382,dx)),max(-hy+.833,min(hy-.613,dy)),0];
-    }
-    function sitePoint(point,id){
-      const site=work?.site;
-      if(!point||site?.u==null||!PP.DEST?.surfZ)return null;
-      const z=PP.DEST.surfZ(id||(site.kind==='mill'?'farm':'garden'),site.u,site.v);
-      return worldPoint([site.u+point[0],site.v+point[1],z+point[2]]);
-    }
-    // 翼缘、鳍和钳口都比趾垫更薄。按各自的接触面贴住同一把手。
-    const contact=pet.contact||(pet.shape===flipper?[0,.714,.221]:pet.shape===wing?[0,.697,.254]:
-      pet.shape===hoof?[0,.702,.344]:pet.shape===pinch?[0,.847,.129]:[0,.641,.468]);
-    const curvature=(side,grip)=>pet.flex?pet.flex[1]+pet.flex[2]*clamp(grip)+
-      (pet.flex[3]||0)*(1-clamp(grip))*sin(t*(fp.swim?3.3:1.937)+side*1.31):0;
-    fp._tip=null;
-    function paw(side,pos,turn,pitch,roll,grip=0,k=1,splay=0,cuffTurn=turn) {
-      // 每次操作只有一个起落过程。短任务按完成比例分配时间，避免短于一秒的动作只演到一半。
-      if(blend<1){
-        const rest=side>0?position(idleX,idleY):position(-idleX+.124,leftY);
-        pos=mix(rest,pos,blend);pos[1]-=.27*sin(blend*PI);
-        turn=lerp(side>0 ? .48:.577,turn,blend);cuffTurn=lerp(.481,cuffTurn,blend);pitch=lerp(side>0 ? .538:.7,pitch,blend);
-        roll=lerp(side>0?-.404:-.667,roll,blend);grip=lerp(.122,grip,blend);
-      }
-      const size=k*pet.size;
-      const arm=orient(pos,max(-.47,min(.89,cuffTurn)),max(.02,min(.43,.163+pitch*.24)),roll*.128,side,size);
-      const hand=orient(pos,turn,pitch,roll,side,size);
-      const skin=pet.flex?bend(pet.body,pet.flex[0],curvature(side,grip)):pet.body;
-      emit(pet.cuff,arm);emit(pet.socket,arm);emit(skin,hand);
-      for(const b of pet.bones){
-        let r=b.r || ID,p=b.p;
-        if(b.thumb){
-          // 非持物时狼爪贴在前掌内侧，翻手才露出小肉垫。
-          const tuck=(1-ramp(.16,.6,grip))*(1-ramp(1.39,2.421,abs(roll)));
-          p=add(p,[.129*tuck,.051*tuck,.078*tuck]);
-          r=rotation(.17-.55*grip,.23+.67*grip,.51*grip);
-        }
-        if(b.curl){
-          const plume=b.plume!=null;
-          const loose=(1-clamp(grip))*(plume?.041:.029);
-          const flutter=loose*sin(t*(fp.swim?5.31:2.103)+b.fan*8+side);
-          const arc=plume?.123+.187*(1-b.plume):0;
-          r=rotation(-b.fan*(.94+splay*.93-grip*.42),(.034+grip*1.17+flutter+arc)*b.curl,b.fan*.4+flutter*.275);
-        }
-        if(b.pinch)r=rotation(b.pinch*b.lever*(grip*.395-.385),.21*grip,.056*splay);
-        emit(b.g,child(hand,p,r));
-      }
-      return hand;
-    }
-    const held=(side,p,turn,pitch,roll,g=1,k=1,cuff=turn)=>{
-      const r=orient(origin,turn,pitch,roll,side,k*pet.size);
-      const here=pet.flex?bendPoint(contact,pet.flex[0],curvature(side,g)):contact;
-      return paw(side,sub(p,pt(r,here)),turn,pitch,roll,g,k,0,cuff);
+  // 伞心到外缘沿伞骨起弧。骨间的油纸受拉力微微内凹，里外包边和铜尾珠共用边界。
+  const shades=new Map();
+  function parasol(key){
+    if(shades.has(key))return shades.get(key);
+    const s=new Shape(),ink=rgb(({4:'984438',5:'315366',6:'a26931'})[key]||'315366');
+    const pale=rgb(({4:'ed9870',5:'8faea9',6:'edb964'})[key]||'8faea9');
+    const thread=mix(cream,pale,.16),edge=mix(wood,shadow,.5);
+    const sky=(r,a)=>{
+      const taut=(1-cos(10*a))*.5;
+      return 10.286-3.346*r*r-.112*r-.214*taut*r;
     };
-    function tool(name,f){emit(prop(name),f);}
-    const work=fp.work,action=kind==='eat'?kind:(work&&dur&&work.verb)||kind;
+    const at=(r,a,h=0)=>{
+      const d=r*(9.364+.227*cos(10*a));
+      return [d*cos(a),sky(r,a)+h,d*sin(a)];
+    };
+    const rings=[0,.41,.618,.735,.793,.888,.91,.927,.935,.951,.96,.979,1];
+    loft(s,rings.map(r=>[10.286,r]),80,(p,a,i,j)=>{
+      const rib=(j%8)/8,high=(j>>3)%2;
+      const k=.206+.242*cos(rib*2*PI)+.066*high+.149*(1-rings[i]);
+      let c=mix(ink,pale,k);
+      if(i===6||i===10)c=mix(c,thread,.71);
+      if(i===7||i===9)c=mix(c,edge,.46);
+      if(i===11)c=mix(c,thread,.92);
+      if(i===12)c=edge;
+      return c;
+    },0,(p,a,i)=>at(rings[i],a));
+    for(let i=0;i<10;i++){
+      const a=i*TAU/10;
+      const rib=[0,.41,.618,.735,.793,.888,.91,.96,1].map(r=>at(r,a,-.037));
+      tube(s,rib,.049,edge,0,6,false);
+      line(s,[0,6.31,0],at(.503,a,-.162),.032,wood,0,5,false);
+      oval(s,at(1,a,-.064),[.074,.124,.077],gold,steel,7,4);
+      for(let j=0;j<3;j++){
+        const b=(i+(j+1)*.25)*TAU/10;
+        line(s,at(.966,b-.026,-.01),at(.966,b+.026,-.01),.016,edge,0,4,false);
+      }
+    }
+    const parts=[[-.674,.097,wood],[-.564,.142,brass],[-.488,.141,gold],
+      [-.455,.114,strap],[.382,.118,strap],[.455,.139,wood],[.493,.143,brass],[.536,.117,gold],
+      [.613,.064,wood],[5.94,.052,wood],[6.019,.106,brass],[6.445,.119,edge],[6.494,.11,brass],
+      [6.584,.057,wood],[10.24,.064,wood],[10.4,.115,brass]];
+    loft(s,parts.map(([a,r,c])=>[a,r,r,0,0,c]),12,wood);
+    for(let i=0;i<8;i++)ring(s,[0,-.374+i*.097,0],.119,.009,mix(wood,strap,.5),0,10,[X,Z],4);
+    const hook=Array.from({length:17},(_,i)=>{
+      const a=i*.264;
+      return [.307*(1-cos(a)),-.663-.358*sin(a),.067*(1-cos(a))];
+    });
+    tube(s,hook,.093,wood,0,9);oval(s,hook.at(-1),[.092,.109,.094],brass,steel,9,5);
+    const model=s.done();shades.set(key,model);
+    return model;
+  }
+    function fieldKit(id,c,task){
+      if(!c)return null;
+      if(id==='forest')return c===1?'fieldNut':'fieldBough';
+      if(id==='lake')return c===1?'fieldReeds':'dryPail';
+      if(id==='snow')return c>=2?'fieldBlend':'fieldCone';
+      if(id==='sea')return task?.start!=null?(c===1?'fieldKelp':'fieldBraid'):'fieldLine';
+      if(id==='savanna'||id==='beach')return 'dryPail';
+      if(id==='mountain')return 'pouch';
+      return null;
+    }
+  // 器具的模型轴固定为右、上、前。接触柄是三维点，和相机距离、屏幕尺寸无关。
+  function kit(intent,fp,inverse,body){
+    const ps=intent,{t,kind,action,el,dur,tap=1,moving,walking}=ps;
     const u=clamp(el/(dur||1)),reach=ramp(0,.245,u)*(1-ramp(.792,1,u)),tremor=sin(t*2.07);
-    const swayX=(fp._hlx||0)*.026,swayY=(fp._hly||0)*-.033;
-    const tick=ps.ph||0,walk=fp._hwk||0;
-    const edge=min(hx*.635,hx-1.013);
-    const idleX=edge+swayX,idleY=.749+.036*tremor+swayY-.048*(fp._hdy||0);
-    const leftY=.64-.031*sin(t*2.07+.372)+swayY-.042*(fp._hdy||0);
-    const tap=ps.tap==null?1:ps.tap;
-    // 镜头暂停、换角色或从其他场景返回，不要重新播放上一次的收杆和收伞。
-    let state=history.get(fp);
-    if(!state||state.p!==fp.p||t-state.t>1.5||t<state.t){
-      const keepStroke=fp.swim&&state&&t>=state.t&&t-state.t<=1.5;
-      state=keepStroke?{t:state.t,p:fp.p,stroke:state.stroke,speed:state.speed}:{t,p:fp.p};
-      history.set(fp,state);
+    const tick=ps.ph||0,walk=ps.walk||0,work=fp.work;
+    const state=intent.memory;
+    const winding=intent.winding, lineOut=intent.lineOut??1;
+    const carrying=intent.carrying, coffee=intent.coffee?coffeeKit():null;
+    const swayX=.061*walk*sin(tick*.49),swayY=.036*walk*cos(tick);
+    const idleX=1.511,idleY=.649,leftY=.609;
+    const hy=3.339,hx=3.415; // 提梁的行程边界，由器具装配尺寸决定
+    const position=(x,y,z=0)=>[x,y-hy,z];
+    const worldPoint=point=>point&&inverse?inverse(point):null;
+    function sitePoint(point,id){
+      const at=work?.site;
+      if(!point||at?.u==null||!PP.DEST?.surfZ)return null;
+      const h=PP.DEST.surfZ(id||(at.kind==='mill'?'farm':'garden'),at.u,at.v);
+      return worldPoint([at.u+point[0],at.v+point[1],h+point[2]]);
     }
-    const delta=min(.113,t-state.t);
-    state.t=t;
-    if(!fp.swim)state.stroke=null;
-    const flight=trailing(state,t,'leaf',fp.glide,.247,fp.swim||dur||kind!=='hand');
-    const fishing=kind==='rod'||kind==='fish';
-    const lineOut=trailing(state,t,'line',fishing,.424,fp.swim||fp.glide||dur||kind!=='hand');
-    const winding=!fishing&&lineOut>0;
-    const carrying=!dur&&kind==='hand'&&fp.cup&&!fp.cup.stowed?fp.cup:null;
-    const coffee=(carrying||work?.coffee||dur&&action.startsWith('c'))&&coffeeKit();
-    const serving=coffee&&coffee.accepts(action,carrying);
-    const lastSip=serving&&action==='sip'&&(work?.coffee?.sips??fp.cup?.sips)===1;
-    const blend=lastSip?1-ramp(.841,1,u):dur&&!(serving&&action==='sip')&&!fp.glide&&!fp.swim&&!['hand','use','rod','fish','wood'].includes(action)
-      ?ramp(0,.15,u)*(1-ramp(.853,1,u)):1;
-    if(flight){
-      // 伞绳端点与界面里的横杆位置共用同一支点，3D 横杆可被掌背正确遮挡。
-      const pivot=(s,side)=>{
-        if(!s||!Number.isFinite(s.x+s.y+s.r))return position(side*1.913,hy+.927);
-        const p=xy(s.x,s.y),d=(s.k||1)*7.52*10/82;
-        p[0]+=d*sin(s.r);p[1]+=d*cos(s.r);return p;
-      };
-      const L=pivot(ps.L,-1),B=pivot(R,1),ab=sub(B,L),mid=mix(L,B,.5);
-      const theta=Math.atan2(ab[1],ab[0]);
-      const open=fp.glide?ramp(0,.312,t-(fp.glideT||0)/1000):flight;
-      const bank=.026*sin(1.24*t)+.003*(fp._hlx||0);
-      const canopy=orient([.083*sin(t),hy-.29+.037*sin(t*1.62)+1.912*(1-open),.11],bank,0,0);
-      canopy.sx=hx*.753*(.65+.35*open)/4.2;
-      tool('leaf',canopy);
-      const anchor=(u,v)=>{
-        const p=leafPoint(u,v);p[0]*=canopy.sx;return pt(canopy,p);
-      };
-      const rope=(a,b)=>{
-        const v=sub(b,a),axis=unit(v),y=unit(cross(Z,axis));
-        tool('rope',{...frame(a,[...axis,...y,...cross(axis,y)]),sx:Math.hypot(...v)});
-      };
-      tool('pole',{...orient(mid,theta,0,0),sx:Math.hypot(ab[0],ab[1])*.5});
-      for(const side of [-1,1]){
-        const p=side>0?B:L;
-        tool('grip',orient(p,theta*side,0,0,side));
-        const tail=add(p,[side*.721*cos(theta),side*.721*sin(theta),0]);
-        const a=anchor(.803*side,.831),b=anchor(.623*side,-.596);
-        const knot=mix(tail,a,.688);
-        rope(tail,knot);rope(knot,a);rope(knot,b);
-        tool('knot',frame(a));tool('knot',frame(knot));
-        held(side,p,.051+theta*side,.095,-.087,.986,.964,.328);
+    // 同时触碰同一件工具时两手共用一份位移。拎桶或接茶时由提着器皿的左手主导。
+    const grips=[null,null],holds=[null,null],items=[],trace={grips,holds,items,pair:0};
+    const emit=(shape,f,key,hand)=>{if(shape?.I?.length&&f.k>.001)items.push({shape,f,key,hand});};
+    function tool(name,f,hand=1){
+      if(name==='logs'&&fp.wood){
+        const n=max(1,Math.round(fp.wood*3/35));
+        if(n<3)name+=n;
       }
-    }else if(fp.swim&&kind==='hand'){
-      // 切换前游和踩水只调节划水速度、幅度，沿用当前相位，避免两手瞬移到对侧。
-      const target=ps.moving?1:0;
-      if(state.stroke==null){
-        state.speed=target;state.stroke=t*(target?4.3:1.32);
-      }else{
-        state.speed=lerp(state.speed,target,1-Math.exp(-delta*6));
-        state.stroke=(state.stroke+delta*lerp(1.32,4.3,state.speed))%TAU;
-      }
-      const float=state.speed;
-      for(const side of [-1,1]){
-        const paddle=pet.style==='penguin'||pet.style==='turtle';
-        const phase=state.stroke+(side<0&&!paddle?PI:0);
-        const sweep=.5-.5*cos(phase),stroke=sin(phase);
-        const x=min(hx-.873,1.32+sweep*(1.965+.604*float));
-        const y=1.31+stroke*(.255+.41*float)-.235*sweep;
-        const flare=paddle?.31:pet.style==='feather'?.136:0;
-        paw(side,position(side*x,y,.18+.35*stroke),.51-(.8+flare)*sweep,.73+.25*stroke,
-          -.23-sweep*(1.51+flare),.09-.05*stroke,.963,.8,.34-.41*sweep);
-      }
-    }else if(winding){
-      gestures('retract');
-    }else if(serving){
-      coffee.render({fp,work,action,carrying,t,el,dur,u,state,hx,hy,swayX,swayY,tick,walk,tremor,position,
-        emit,held,paw,tool,sitePoint,worldPoint});
-    }else if(action==='hand'||action==='use'){
-      const idle=(kind==='hand'&&!dur&&!fp.crouch)?1-ramp(0,.661,walk):0;
-      const touch=tap<1?ramp(.047,.43,tap)*(1-ramp(.43,.976,tap)):0;
-      const wind=tap<1?ramp(0,.116,tap)*(1-ramp(.116,.37,tap)):0;
-      const use=dur?reach:0,sniff=use*.109*sin(el*8.3);
-      // 两边肩膀反相摆，肘部比腕部稍迟。静止时左肩更低，偶尔单独舒展一侧肉垫。
-      for(const side of [-1,1]){
-        const right=side>0,phase=(t+(right?0:8.63))%18.36;
-        const stretch=idle*ramp(9.96,10.76,phase)*(1-ramp(11.14,12.08,phase))*(1-touch);
-        const beat=tick*.5+(right?0:PI),forward=sin(beat)*walk,returning=cos(beat+.38)*walk;
-        const breath=sin(t*1.683+(right?0:PI+.13)),raise=right?touch:-.163*touch;
-        const x=(right?idleX:edge-.122-swayX)-.743*raise+.086*wind-.392*stretch
-          -(right ? .737:.149)*use-.138*forward+.039*returning+.023*breath;
-        const y=(right?idleY:leftY)+.327*raise-.131*wind+.338*stretch+use*(right ? .497:.146)
-          +(right?sniff:-.42*sniff)-(fp.crouch ? .151:0)-(fp.pose ? .246:0)+.162*forward+.047*returning+.072*walk;
-        const steer=side*(fp._hlx||0)/9;
-        const r=(right ? .485:.584)+.029*breath+.08*raise+.082*use-.077*stretch+.094*returning-.091*steer;
-        const pitch=(right ? .523:.726)+.391*raise+.1*wind+.103*use-.596*stretch+.115*forward-.084*steer;
-        const roll=(right?-.405:-.664)-.079*breath-.366*raise-(right?2.221:2.033)*stretch-.269*use+.101*returning+.091*steer;
-        const grip=(right ? .113:.069)+.043*breath-.154*raise-.079*stretch+.177*use+.066*walk+.076*steer;
-        paw(side,position(side*x,y,(right?0:.146)+raise*.764+.297*forward),r,pitch,roll,grip,
-          (right ? .991:.947)-.046*raise+.023*wind-.039*forward,.081+.628*raise+.368*stretch+.214*steer,.469+.081*raise+.068*returning);
-      }
-    }else{
-      gestures(action);
+      emit(prop(name),f,name,hand);
     }
-    return result();
-    function gestures(a){
-      const rise=dur?ramp(0,.232,u)*(1-ramp(.812,1,u)):1,off=1-rise;
-      const X0=min(2.319,hx*.61);
-      const grip=(target,left=false,g=.86,roll=-1.02,k=.977)=>held(left?-1:1,target,.294,.613,roll,g,k,.54);
-      if(a==='water'||a==='can'){
-        const flow=a==='can'?0:ramp(.165,.446,u)*(1-ramp(.699,.914,u));
-        const shift=sin((u-.261)*TAU);
-        const pos=position(X0+.018-.941*rise+.471*flow+.238*shift*flow+swayX,1.36+1.778*flow-1.903*off+swayY,.21);
-        const can=orient(pos,.039+.355*flow+.042*shift*flow,-.184,-.159);
-        tool('can',can);
-        held(1,pos,.162+.397*flow,.984,-1.136,.927,.974,.471+.121*flow);
-        const palm=pt(can,[-1.608,-.52,-.118]);
-        held(-1,palm,.769,.449,-1.72,.531,.936,.86);
-        if(a==='water'){
-          // 以倾倒时的喷头为起点，水珠离开喷孔后沿抛物线散落到前排种穴。
-          const head=pt(can,nozzle);
-          for(let j=0;j<31;j++){
-            const k=(el*3.275+j*.40561)%1,birth=u-k*.157;
-            if(birth<.327||birth>.697)continue;
-            const angle=j*1.776,d=.124+.107*k,side=cos(angle),seed=sin(angle);
-            const p=add(head,[-k*(1.479+.25*side),-k*.124-.616*k*k+d*side,d*seed+1.45*k]);
-            tool('drop',orient(p,-1.213+.423*k,0,0,1,.594+.294*sin(PI*k)));
+    function scatter(name,f,to,k,lift){
+      if(!to||k<0||k>1||f.k<=.001)return;
+      tool(name,f);
+      items[items.length-1].cast={to,k,lift};
+    }
+    function fieldPoint(i,n){
+      const at=work?.site,p=PP.COUNTRY3D?.fieldContact?.(at);
+      if(!p)return null;
+      let x=p.u-at.u,y=p.v-at.v,z=p.z;
+      if(n){
+        // 两面都能从过道铺秸秆。根际绕开树干，给靠近玩家的一侧先铺上。
+        const t=(i*7%n)/(n-1)-.5;
+        const dx=fp.q.u-at.u,dy=fp.q.v-at.v;
+        if(at.kind==='plot'){
+          x=2.469*t+.135*sin(i*5.16);
+          y=(dy<0?-1:1)*(.398+.472*((i*5)%13)/12);
+          z=.563-.18*((abs(y)-.522)*1.916)**2;
+        }else{
+          const a=Math.atan2(dy,dx)+2.367*t,r=Math.hypot(x,y)+.144*cos(i*4.13);
+          x=r*cos(a);y=r*sin(a);
+          if(at.kind==='coffeeTree')z=.393-.35*max(0,r-.755);
+        }
+      }
+      return sitePoint([x,y,z],work.id);
+    }
+    // 和握点共用器具空间。轴向、掌心朝向只应用旋转，半径只带本件缩放。
+    const grasp=(side,point,info)=>{
+      const i=side<0?0:1;
+      grips[i]=point;
+      holds[i]=point?info:null;
+    };
+    const held=(side,point,_turn,_bend,_roll,close=.5)=>grasp(side,point,{type:'loose',close:clamp(close)});
+    const pad=(type,close,n,f)=>({type,close:clamp(close),normal:unit(f?rotate(f.r,n):n)});
+    const wrap=(f,v,r,n,close,type='wrap')=>{
+      const axis=unit(f?rotate(f.r,v):v),dir=f?rotate(f.r,n):n;
+      const normal=unit(cross(axis,cross(dir,axis)));
+      return {type,axis,normal,radius:r*(f?.k??1),close:clamp(close)};
+    };
+    const surface=(side,f,p,n,close,type='support')=>grasp(side,pt(f,p),pad(type,close,n,f));
+    const relaxed=(side,p,close=.17)=>grasp(side,p,{type:'loose',close:clamp(close)});
+    const siteRadius=r=>r*(2.83/1.155)/(body?.scale||1);
+    const paw=held;
+    const ctx={fp,body,work,action,carrying,t,el,dur,u,state,hx,hy,swayX,swayY,tick,walk,tremor,position,emit,held,paw,grasp,wrap,pad,tool,sitePoint,worldPoint};
+    if(fp.hearth?.tea||work?.coffee)ctx.station=fn=>{trace.station=fn;};
+    if(fp.hearth||fp.deskPage){
+      hearthModels ||= PP.HEARTH_HANDS?.({Shape,loft,line,oval,tube,ring,rgb,rotation,frame,orient,
+        pt,child,cross,unit,add,sub,mul,mix,clamp,lerp,ramp,steel,cloth,origin,X,Y,Z,ID});
+      const h=fp.hearth||{state:'write',time:t-fp.deskPage.started/1000,t:t-fp.deskPage.started/1000};
+      if(!h.glass)hearthModels?.({...ctx,h});
+    }else if(ps.lifting)gatherTwigs(fp.twig);
+    else if(winding)gestures('retract');
+    else if(carriedMug()){}
+    else if(coffee?.accepts(action,carrying)){
+      // 注水和拉花已经有整段端起、收回曲线。共同保留壶嘴、液线和杯面的相对位置。
+      ctx.pourTogether=()=>{trace.held=true;trace.pair=1;};
+      coffee.render(ctx);
+    }
+    else if(dur&&work?.k==='dew'&&work.key==='net'){
+      // 木销随轮转，右爪沿固定的轴向合拢。伸手与松开只交给骨架插值一次。
+      const point=PP.DEW_HOUSE.crank(t,null,{key:'net',p:u});
+      const p=worldPoint(point);
+      if(p){
+        trace.fixed=[false,true];
+        const a=ramp(.048,.157,u)*(1-ramp(.79,.951,u));
+        grasp(1,p,wrap(null,[-sin(.491),0,-cos(.491)],siteRadius(.036),[-.77,.488,.412],.904*a));
+        relaxed(-1,position(-1.614,-.752+.719*a),.197);
+      }
+    }
+    else if(dur&&work?.k==='dew'){
+      // 低矮苗圃从近唇向里浇。先把壶嘴转向花箱，再放低；粒子起点在腕部求解后再取。
+      const lift=ramp(.016,.281,u)*(1-ramp(.76,.982,u));
+      const tilt=ramp(.191,.399,u)*(1-ramp(.643,.834,u));
+      const sweep=work.still?0:.087*sin((u-.302)*10.39);
+      const extra=.336*clamp((.933-(body?.handScale??1))/.052);
+      const can=orient([1.694-.282*lift,-2.82+(1.275+extra)*lift,-.571+.537*lift],.036,
+        -.042+.831*tilt,.81+.259*lift+sweep*tilt,1,.871);
+      tool('can',can);
+      grasp(1,can.p,wrap(can,Y,.102,[-.96766,0,-.252245],.966));
+      relaxed(-1,position(-1.693,.053+.323*lift),.244);
+      if(u>.438&&u<.802)trace.dewWater={end:work.target,u,still:work.still};
+    }
+    else if(dur&&work?.k==='flower')gardener();
+    else if(dur&&work?.k==='field')fieldwork();
+    else if(action!=='use'&&action!=='hand')gestures(action);
+    else if(intent.item)inTransit(intent.item,intent.id,intent.load);
+    // 拿壶时两爪先在柄上就位。起落改由整壶的运动控制，不能让壶先穿进松开的掌心再握紧。
+    if(items[0]?.key==='can'){
+      trace.held=true;
+      holds[1].field=true;
+      holds[1].opening=.082;
+      holds[1].pole=[-.28,1.327,-.385];
+      holds[1].watering=true;
+      if(holds[0]){
+        holds[0].field=true;
+        holds[0].pole=[-.913,-.911,-1.74];
+        holds[0].watering=true;
+      }
+    }
+    return trace;
+    function gatherAt(name,egg,fruit,off){
+      // 装篮时以骨架实际算出的左右握心为准，不能让短臂物种把枝上的果实拉向自己。
+      const plan=work.gather,which=egg&&u>=.5?1:0,time=egg?clamp((u-.049-.451*which)/.451):plan.feed?1-u:u;
+      const spot=sitePoint(plan.spots[which],work.id);
+      const up=spot[1]>.414?1:0;
+      const lift=ramp(.074,.308,time)*(1-ramp(.422,.74,time));
+      const hand=orient(position(1.253+.568*off-.192*lift,
+        1.664+(up?1.424:-.236)*lift-.872*off,.038+.237*lift),.028-.092*lift,.227+.058*lift,.123);
+      tool('pickerGrip',hand);
+      grasp(1,hand.p,wrap(hand,Y,.071,[-.805,0,.817],.946));
+      trace.farmCarry.count=2;
+      trace.station=(actual,submit)=>{
+        const tray=actual('basket'),grip=actual('pickerGrip');
+        if(!tray||!grip)return;
+        const pivot=pt(grip,[0,.559,.349]);
+        const raw=plan.bodies,base=raw&&worldPoint(origin);
+        const axes=raw&&[...unit(sub(worldPoint(X),base)),...unit(sub(worldPoint(Y),base)),...Y];
+        const form=k=>pickerForm(name,egg&&!k,raw?.[k],axes);
+        const beam=(key,a,b)=>{
+          const dir=sub(b,a),len=Math.hypot(...dir);
+          if(len<.0001)return;
+          const z=mul(dir,1/len),x=unit(cross(abs(z[1])>.968?X:Y,z)),y=cross(z,x);
+          submit(key,prop(key),{...frame(a,[...x,...y,...z]),sz:len});
+        };
+        // 装筐、提起、摘下都用同一尺寸。大叶蔬果按可收进筐里的净果宽度计算。
+        const place=k=>{
+          const f=form(k);
+          const scale=raw?1/body.scale:min(.862/f.width,plan.radius*(2.83/1.155)/(body.scale*f.r));
+          const y=-.097*creelScale-f.floor*scale;
+          return child(tray,egg?[k?.386:-.386,y,k?-.131:.131]:[0,y,0],f.turn,scale);
+        };
+        if(which)submit(name,raw?.[0]||prop(name),place(0));
+        const low=!fruit&&!egg&&plan.spots[which][2]<3.37;
+        const end=place(which),reach=ramp(.085,.308,time),shift=ramp(low?.478:.391,.705,time);
+        const from=add(pivot,[.377,.276,1.977]),upward=fruit?plan.winter?3.339:.174:1;
+        // 先开夹，贴到实物两边再摘离。窝口前沿有木门槛，先竖直提，随后横移。
+        const approach=add(mix(from,spot,reach),[0,.492*upward*sin(PI*reach),0]);
+        const pluck=ramp(.321,.424,time);
+        const start=add(approach,[0,(fruit&&!plan.winter?-.683:egg?.951:.782)*pluck,-.15*pluck]);
+        const suspended=add(end.p,[0,.564,.087]);
+        const arc=sin(PI*shift);
+        // 先沿树冠的外缘垂直放下，再拉近。不能把苹果从高枝直线拉到脸前横穿双眼。
+        const stop=add(mix(start,suspended,shift),[.537*arc,(fruit?plan.winter?1.418:-.757:.271)*arc,
+          (fruit?plan.winter?-1.587:2.594:egg?.39:.651)*arc]);
+        if(low){
+          const raised=ramp(.321,.555,time);
+          stop[1]=lerp(approach[1],suspended[1],raised)+.387*sin(PI*raised);
+        }
+        const leafCap=raw?.[which]?.collar>0;
+        const open=1-ramp(.219,.311,time)+(leafCap?1.76:1)*ramp(.706,.748,time);
+        const retire=ramp(.787,.964,time),at=mix(stop,from,retire);
+        // 根茎先从两侧放开，沿篮口向近身一侧退出，绕开竖立的羽叶。矮果直接抬夹。
+        if(leafCap&&plan.slot!=null){
+          const pull=(plan.straw?ramp(.718,.788,time):ramp(.721,.791,time))*(1-retire);
+          at[2]-=.391*pull;
+          // 麦芒比扎口高出一整节，收杆前夹臂要先越过穗尖。
+          at[1]+=1.653*pull+1.239*sin(PI*retire);
+        }else if(leafCap){
+          at[2]-=1.251*ramp(.722,.783,time)*(1-retire)+.683*sin(PI*retire);
+          at[1]+=.148*sin(PI*retire);
+        }else at[1]+=.566*ramp(.73,.79,time)*(1-retire)+.213*sin(PI*retire);
+        const fall=ramp(.735,.806,time),position=mix(stop,end.p,fall);
+        if(plan.feed){
+          // 从提篮夹起整把青草，越过食槽的横板，开夹后才落在铺底的干草上。
+          const center=time>=.312?position:add(spot,[0,-1.831*ramp(.691,.853,u)**2/body.scale,0]);
+          submit(name,raw[0],{...end,p:center});
+        }else if(time>=.312)submit(name,raw?.[which]||prop(name),{...end,p:position});
+        // 两枚蛋各有自己的落点。第一枚入篮后，空夹才回窝去取第二枚。
+        const shape=form(which),back=shape.back*end.k-.116;
+        const hinge=add(at,[0,.353,back]);
+        beam('pickingCane',pivot,hinge);
+        submit('pickerPin',prop('pickerPin'),frame(hinge));
+        for(const side of [-1,1]){
+          const pad=add(at,mul(shape.tips[side<0?0:1],end.k));
+          pad[0]+=side*(.0433+open*.135);
+          const elbow=[pad[0],pad[1]+.063,hinge[2]];
+          beam('pickerRib',hinge,elbow);beam('pickerRib',elbow,pad);
+          submit('pickerPad',prop('pickerPad'),frame(pad));
+        }
+      };
+    }
+    function carriedMug(){
+      if(!coffee||!(carrying||action==='sip'))return false;
+      // 杯耳、杯底和口沿都在杯自身的坐标系里，端起和倾斜时由同一把手带动。
+      const taste=action==='sip'?ramp(.09,.431,u)*(1-ramp(.718,.975,u)):0;
+      // 鸟喙先下探到饮面。短吻伙伴把靠近自己的杯沿送到嘴边。
+      const beak=PP.FOLK_RIG?.measure(fp.p)?.beaked;
+      const tip=taste*(beak?.108:.26+.245*ramp(.388,.789,u));
+      const f=orient(position(.019,hy-.06,.074),0,-tip,0);
+      const cup=coffee.render({...ctx,action:'vessel',vessel:f});
+      if(!cup)return false;
+      // 托杯时沿外壁斜率定法向。竖轴和截面半径随同一只杯传入掌垫，避免把杯身当平面。
+      function brace(side,q,slope,close){
+        const r=Math.hypot(q[0],q[2]);
+        const info=pad('support',close,[-q[0],slope*r,-q[2]],f);
+        info.curve=r*f.k;info.tangent=f.r.slice(3,6);
+        grasp(side,pt(f,q),info);
+      }
+      if(cup.gripRadius===0)brace(1,cup.grip,.05634,.61);
+      else grasp(1,pt(f,cup.grip),wrap(f,cup.gripAxis,cup.gripRadius,[-1,.16,.34],.94));
+      brace(-1,cup.carry.point,cup.carry.slope,.55);
+      trace.pair=1;
+      trace.cup={taste,f,rim:pt(f,beak?[0,cup.h-.052,-cup.r*.082]:[0,cup.h,-cup.r])};
+      return true;
+    }
+    function gatherTwigs(job){
+      const phase=clamp((t*1000-job.t0)/job.dur),hit=job.hit;
+      const lift=ramp(hit,.701,phase),away=ramp(.718,.938,phase);
+      const root=worldPoint(job.center),onScreen=!!root;
+      const a=worldPoint(job.points[0]),b=worldPoint(job.points[2]);
+      const close=onScreen&&a&&b,span=close?Math.hypot(a[0]-b[0],a[1]-b[1])/.899:.813;
+      const tilt=close?Math.atan2(b[1]-a[1],b[0]-a[0])+.219:-.18;
+      const size=lerp(max(.317,min(2.61,span)),2.146,lift);
+      const pos=mix(root||position(idleX*.613,.092),position(.876,2.092,.469),lift);
+      pos[0]+=.233*sin(lift*PI)-.52*away;
+      pos[1]+=.246*sin(lift*PI)-3.51*away;
+      const sign=cos(tilt)<0?-1:1;
+      const want=(sign<0?PI:0)-.166-.227*away,angle=tilt+lift*Math.atan2(sin(want-tilt),cos(want-tilt));
+      const stick=orient(pos,angle,.087+.32*lift,.286*lift,1,size);
+      if(phase>=hit&&away<.998)tool(job.sp==='birch'?'birchTwig':job.sp==='cactus'?'duneTwig':'dryTwig',stick);
+      const supplies=PP.G?.save?.econ?.fieldwork?.[job.id]&&PP.FIELDWORK?.state(job.id);
+      const carrying=supplies&&!supplies.done&&fieldKit(job.id,supplies.load,supplies);
+      for(const side of [1,-1]){
+        const right=side===1;
+        if(!right&&carrying){inTransit(carrying,job.id,supplies.load);continue;}
+        const aim=right?ramp(.008,hit,phase)*(1-ramp(.857,1,phase)):
+          ramp(.389,.676,phase)*(1-ramp(.772,.976,phase));
+        const hold=right?ramp(hit-.073,hit+.061,phase):ramp(.56,.723,phase);
+        if(!right)trace.pair=aim*(1-ramp(.876,.938,phase));
+        const grip=lerp(.117,.938,hold*aim);
+        const start=position(right?idleX:-idleX+.124,right?idleY:leftY,right?0:.146);
+        // 反向拾枝时也捏在主枝上。主枝有锥度，靠梢的一只手要收得更紧。
+        const model=PP.WILDLANDS.twigModel,x=sign*(right?.078:-.279);
+        const [i,j,r0,r1]=model.links[x<model.points[1][0]?0:1];
+        const A=model.points[i],B=model.points[j],d=sub(B,A);
+        const w=min(.902,max(.16,(x-A[0])/d[0]));
+        const touch=mix(start,pt(stick,mix(A,B,w)),aim);
+        touch[1]-=.253*sin(PI*aim);
+        grasp(side,touch,wrap(stick,mul(d,-side*sign),lerp(r0,r1,w),[0,.5,1],grip));
+      }
+    }
+    function carryPitch(){return -.037;}
+    function drawPail(body,id,level,release=0){
+      const jug=id==='savanna';
+      tool(jug?'dryJug':'dryPail',body,0);
+      if(level>.008){
+        const water=fieldLiquid(body,jug,level,carryPitch()-.02*walk,.014*tremor);
+        emit(water,body,undefined,0);
+        if(id==='lake'){
+          // 桶身和水面倾角不同。以截面为准，幼鱼在边缘和中心之间转弯，
+          // 依次游过桶口。同一条鱼不能同时出现在桶中和水柱中。
+          const {P,N}=water,n=N.subarray(0,3),center=P.subarray(0,3);
+          for(let j=0;j<3;j++){
+            if(release>.382+.102*j)continue;
+          if(work?.k==='field'&&work.site.kind==='basket'&&work.after?.load===2&&work.load!==2&&u<.444+.085*j)continue;
+            const a=j*TAU/3+t*1.716,phase=(a/TAU%1)*28;
+            const point=k=>P.subarray((1+k%28)*3,(2+k%28)*3);
+            const i=Math.floor(phase),A=point(i),B=point(i+1);
+            const scale=.42+.031*cos(3*a);
+            const q=sub(mix(center,mix(A,B,phase-i),scale),mul(n,.009));
+            const trace=unit(sub(B,A));
+            const r=[...trace,...n,...cross(trace,n)];
+            tool('fieldFry',child(body,q,r,.716),0);
           }
         }
+      }
+    }
+    function pailStep(){
+      const phase=sin(tick*.5),bob=.061*walk*cos(tick*.47);
+      return position(-min(hx*.433,2.511)+.054*walk*phase,1.259+bob+.021*tremor,.21);
+    }
+    function pailFrame(pos,jug){
+      return orient(pos,.058*walk*sin(tick*.43),carryPitch()+.037*walk*sin(tick*.5),.024,1,jug?1.607:1.721);
+    }
+    function fieldItem(item,there,f=0,tilt=0,stow=0,drain=null,display=true){
+      // 收到的材料由左手接住，下一步从同一个握点递出。右手仍能同时拨开草叶或托住器具。
+      const bob=.061*walk*cos(tick*.47),phase=sin(tick*.5);
+      // 谷袋和纸包绕到左臂外，进站、操作和离开共用这个起点，避开风轮双柄和茶阀。
+      const bulky=item==='pouch'||item==='fieldBlend'||item==='fieldWrapper';
+      const rest=position(-min(hx*(bulky?.609:.433),2.654)+.054*walk*phase,(bulky?1.612:1.021)+bob+.021*tremor,bulky?-1.519:.21);
+      // 花粉捧在掌心偏内的位置。离开花丛后脚步松开，手腕仍能保持同一个托点。
+      const reach=there?mix(rest,there,f):rest;
+      if(there)reach[1]+=.228*sin(f*PI);
+      if(item==='pouch'){
+        const pos=add(reach,[.193-.483*stow,.112-1.936*stow,0]);
+        const sack=orient(pos,-.241+.739*f+1.296*tilt,.027+.517*f+.504*tilt,.097,-1,.662);
+        if(drain!=null){
+          tool('fieldSack',sack,0);
+          if(drain<1){
+            const move={...sack,p:pt(sack,[0,-.191*drain,0])};
+            tool('fieldSeeds',move,0);
+          }
+        }else if(display)tool(item,sack,0);
+        surface(-1,sack,[.458,-.071,.04],[-1,.21,0],.739);
+        return sack;
+      }else{
+        const scale=item==='fieldBough'||item==='fieldNut'?1.128:1;
+        const v=orient(add(reach,[.123,.167-1.877*stow,.159]),-.453+.066*phase*walk-.297*f-1.392*tilt,
+          .429+.327*f-.427*tilt,.21,1,scale);
+        if(display)tool(item,v,0);
+        const pinch=(p,r,axis=Y)=>grasp(-1,pt(v,p),wrap(v,axis,r,[1,.17,.41],.746,'pinch'));
+        if(item==='fieldNut')pinch([0,.019,0],.119);
+        else if(item==='fieldCone')pinch([0,.135,0],.141);
+        else if(item==='fieldBough')pinch([.0084,-.052,0],.015,[-.011,.297,0]);
+        else if(item==='fieldLine'||item==='fieldBraid'||item==='fieldKelp')pinch([-.151,-.002,0],.077,Z);
+        else if(item==='fieldReeds')grasp(-1,pt(v,[0,.043,0]),wrap(v,Y,.101,[1,0,.52],.817));
+        else surface(-1,v,[0,-.154,0],Y,.574);
+        return v;
+      }
+    }
+    function carryHandle(f,jug,from=null,amount=1,field=false){
+      // 菜园仍提原有提梁。水边小桶和陶壶的握点由侧耳剖面决定。
+      const p=pt(f,field?sideGrip(jug):mix(pailArc[5],pailArc[6],.416));
+      const axis=field?Y:sub(pailArc[5],pailArc[6]);
+      const hand=wrap(f,axis,jug?.049:.04,field?[1,0,.39]:[0,1,.3],.261+.559*amount);
+      grasp(-1,from?mix(from,p,amount):p,hand);
+    }
+    function inTransit(item,world,load){
+      // 手上拿着的和下一次消耗的是同一份。走路时水面滞后，提梁在掌心转动。
+      if(item==='dryPail'){
+        const jug=world==='savanna',v=pailFrame(pailStep(),jug);
+        drawPail(v,world,PP.FIELD_ART.level(world,load));
+        carryHandle(v,jug,null,1,true);
+      }else fieldItem(item);
+    }
+    function fieldwork(){
+      const {id,site,load,drinking,hit}=work,k=site.kind;
+      const strength=ramp(0,.232,u)*(1-ramp(.812,1,u));
+      const press=ramp(.037,hit-.096,u),back=ramp(hit+.127,.967,u),touch=press*(1-back);
+      const fieldGrip=side=>sitePoint(PP.FIELD_ART.grip(work,u,side),id)||[0,-.456,0];
+      const point=fieldGrip(1);
+      const onStand=(x,y,z)=>{
+        const d=Math.hypot(site.x-site.u,site.y-site.v)||1,ca=(site.y-site.v)/d,sa=(site.u-site.x)/d;
+        return sitePoint([ca*x-sa*y,sa*x+ca*y,z],id)||point;
+      };
+      const left=position(-idleX+.137,leftY,.2),right=position(idleX,idleY,.2);
+      if(drinking){
+        // 左手端杯停在下置出水口，右手按阀，回弹后接过杯耳。落水与满杯共用液面。
+        const tea=PP.FIELD_ART.teaMotion(work,u);
+        const spout=fieldGrip(-1),raise=ramp(.446,.617,u),tilt=tea.sip;
+        const fillPoint=sitePoint(PP.FIELD_ART.grip(work,.25,-1),id)||spout;
+        const from=add(fillPoint,[0,-.618,-.041]);
+        const cup=mix(from,position(.069,hy-1.721+.687*tilt,-.213-.414*tilt),raise);
+        cup[1]-=4.292*(1-ramp(.004,.146,u))+3.316*ramp(.843,1,u);
+        // 先将杯子从龙头下往回端，再贴近下唇。把手要绕开阀杆，抬杯时不放大杯身。
+        const withdraw=ramp(.351,.458,u)*(1-ramp(.465,.562,u));
+        cup[0]=lerp(from[0],.042,ramp(.35,.486,u))+.098*ramp(.4,.513,u)*(1-ramp(.573,.647,u));
+        // 收杯先送离口鼻，再沿胸甲外面放下，尤其要绕过身短、腹圆的雏鸟。
+        const draw=ramp(.011,.079,u)*(1-ramp(.095,.146,u));
+        cup[2]+=.352*ramp(.777,.901,u)+.407*draw-.241*withdraw-.247*ramp(.919,.951,u);
+        const normal=carryPitch(),f=orient(cup,.015,normal+.027-tea.pour,.007,1,.982);
+        tool('fieldTea',f,0);
+        let inside=pt(f,[0,-.153,0]);
+        if(tea.fill>.0001){
+          const water=fieldLiquid(f,false,tea.fill*2,0,0,work.after?.form?'petal':true);
+          emit(water,f,undefined,0);
+          const {P,N}=water,n=N.subarray(0,3),o=P.subarray(0,3),e=P.subarray(24,27);
+          inside=pt(f,o);
+          const x=unit(sub(e,o)),z=cross(x,n);
+          if(tea.fill>.015){
+            const pos=add(mix(o,e,.279+.068*sin(t*5)),mul(n,.014));
+            const spin=compose([...x,...n,...z],rotation(0,0,.447+.379*sin(t*3.137)));
+            tool('teaSprig',child(f,pos,spin,.211+.789*ramp(.015,.327,tea.fill)),0);
+          }
+        }
+        if(u>.171&&u<.355){
+          // 出水有短暂的落差，最后一段在合阀后才落入茶盏。
+          const a=mix(spout,inside,ramp(.321,.355,u)),b=mix(spout,inside,ramp(.171,.208,u));
+          const axis=unit(sub(b,a)),up=unit(cross(Z,axis)),length=Math.hypot(...sub(a,b));
+          if(length>.009)tool(work.after?.form?'teaBloom':'teaAmber',{...frame(mix(a,b,.5),[...axis,...up,...cross(axis,up)]),sx:length},0);
+        }
+        const press=ramp(.033,.146,u)*(1-ramp(.336,.431,u));
+        // 出杯先由左手托起，松杯时让右手先离开杯耳，不能在茶盏收起的下一帧瞬移回身侧。
+        trace.pair=(1-press)*ramp(.004,.114,u)*(1-ramp(.852,.987,u));
+        if(press===1)trace.fixed=[false,true];
+        // 真正的陶耳中心和茶阀木钮。掌厚由骨架处理，握点始终留在实物上。
+        const knob=mix(pt(f,[.5104,-.012,0]),point,press);
+        // 松手后先向身体方向撤出，绕开茶阀，再去接近杯耳。
+        knob[2]-=.68*4*press*(1-press);
+        const control=PP.FIELD_ART.control(site,work,u),alpha=control.lean(1);
+        const axis=mix(rotate(f.r,[.238,1,0]),[0,cos(alpha),-sin(alpha)],press);
+        const palm=mix(rotate(f.r,[-1,.238,.34]),[-.18,sin(alpha),cos(alpha)],press);
+        grasp(1,knob,wrap(null,axis,lerp(.0382*f.k,siteRadius(control.radius(1)),press),palm,.831+.072*press));
+        // 指腹扶在近身一侧釉带，倾杯时给短吻和茶盏之间留出距离。
+        surface(-1,f,[-.26107,-.102,-.10976],[.75,.581,.315],.614);
+        return;
+      }
+      if(k==='stove'&&load===3&&work.after?.done){
+        // 掀盖之后抖出花瓣，纸包收在身侧。落花与右手碰到的盖钮分别投影。
+        const kettle=fieldGrip(-1),tilt=ramp(.331,.472,u)*(1-ramp(.602,.777,u));
+        const at=onStand(-.512,1.081,4.217),reach=ramp(.104,.372,u)*(1-ramp(.646,.838,u));
+        const packet=fieldItem(u<hit?'fieldBlend':'fieldWrapper',at,reach,tilt,ramp(.751,.935,u));
+        const tip=pt(packet,[0,.307,0]);
+        for(let j=0;j<6;j++){
+          const v=(u-.36-.0187*j)/.142;
+          if(v>0&&v<1){
+            const q=mix(tip,kettle,v);
+            q[0]+=.105*sin(3.118*j+2.814*v);
+            q[1]+=(5.032+.896*sin(1.783*j))*v*(1-v);
+            tool('teaSprig',orient(q,v*2.917,.25+2.35*v,j*1.373,1,.834),0);
+          }
+        }
+        // 壶盖抬起时手搭在炉台旁的拉钮上，避免手直接越过滚水追随后铰链。
+        const close=ramp(.071,.163,u)*(1-ramp(.829,.929,u));
+        trace.fixed=[false,true];
+        const c=PP.FIELD_ART.control(site,work,u);
+        const alpha=c.lean(1);
+        grasp(1,point,wrap(null,[0,cos(alpha),-sin(alpha)],siteRadius(c.radius(1)),
+          [-.18,sin(alpha),cos(alpha)],.192+.714*close));
+        return;
+      }
+      const harvest=PP.FIELD_ART.gatheringAt(work);
+      const valve=['pipe','rain','screen','star','sun','moon','flag','windmill','mill'].includes(k);
+      if(valve){
+        const sweep=ramp(.081,.176,u)*(1-ramp(.824,.921,u));
+        const feeding=k==='mill'&&load&&!work.a[2]&&work.after?.a[2];
+        const food=id==='mountain'&&load;
+        if(food){
+          if(feeding){
+            // 左手先把谷粒倒进磨眼，右手随后转动磨柄。观察风轮时不把谷袋凭空收回。
+            const H=PP.FIELD_ART.control(site,work,u).h;
+
+            const bring=ramp(.024,.214,u)*(1-ramp(.591,.776,u));
+            const tip=ramp(.141,.257,u)*(1-ramp(.459,.584,u));
+            const bag=fieldItem('pouch',onStand(-.499,1.054,H+.448),bring,tip,ramp(.632,.843,u),ramp(.237,.443,u));
+            if(u>.229&&u<.538){
+              const lip=pt(bag,[-.273,.486,.037]);
+              for(let j=0;j<26;j++){
+                const grain=PP.FIELD_ART.fallingKernel(j,u);
+                if(!grain||grain.f>=1)continue;
+                const k=grain.f,q=mix(lip,onStand(...grain.path),k);
+                q[0]+=(.402+.066*sin(j*2.469))*k*(1-k);
+                q[1]+=.329*k*(1-k);
+                tool('fieldKernel',orient(q,t*4+j,.312,t,1,.843),0);
+              }
+            }
+          }else inTransit('pouch',id,load);
+        }
+        const other=fieldGrip(-1),c=PP.FIELD_ART.control(site,work,u);
+        trace.fixed=[!food,true];
+        for(const a of [-1,1]){
+          if(a<0&&food)continue;
+          const at=a>0?point:other,close=.192+.714*sweep;
+          if(c.vertical(a)){
+            const alpha=c.lean(a);
+            grasp(a,at,wrap(null,[0,cos(alpha),-sin(alpha)],siteRadius(c.radius(a)),
+              [-a*.126,sin(alpha),cos(alpha)],close));
+          }else{
+            // 木柄横轴固定朝向站位侧。两手的虎口对着中线，不能随输出轴转到杆底。
+            const d=Math.hypot(site.x-site.u,site.y-site.v)||1;
+            const dir=[(site.y-site.v)/d,(site.u-site.x)/d,0];
+            const end=sitePoint(add(PP.FIELD_ART.grip(work,u,a),dir),id);
+            const axis=c.both?sub(point,other):end?sub(end,at):X;
+            grasp(a,at,wrap(null,mul(axis,-a),siteRadius(c.radius(a)),[0,-.409,.913],close));
+          }
+        }
+        return;
+      }
+
+      const flow=PP.FIELD_ART.waterMotion(work,u),jug=id==='savanna';
+      if(!harvest&&(flow.fill||flow.pour||k==='bucket')){
+        const has=fieldKit(id,load)==='dryPail';
+        if(!flow.moving&&!flow.take){
+          // 已满、取水次序不对或刚巡视过的地方都不会把现有存量倒掉。
+          if(has)inTransit('dryPail',id,load);
+          else relaxed(-1,add(left,[.086,.153,0]),.18);
+          relaxed(1,mix(right,add(point,[.197,.167,.016]),touch*.584),.247);
+          return;
+        }
+        const get=flow.take,lift=ramp(.292,.603,u);
+        const bend=flow.pour?ramp(.267,.479,u)*(1-ramp(.659,.872,u)):0;
+        const dip=flow.fill?ramp(.253,.411,u)*(1-ramp(.583,.743,u)):0;
+        const seat=PP.FIELD_ART.bucketSeat,come=ramp(.023,get?seat.release:.317,u),back=ramp(.713,.981,u);
+        const carry=pailStep(),stow=position(-1.522,-1.207,.31);
+        const waiting=flow.after&&!work.after?.done||get;
+        const initial=has?carry:stow,final=waiting?carry:stow;
+        // 让桶在肩前倾倒，鱼苗顺着岸边的浅槽入水。东西岸位置相反，不能越过自己往身后倒。
+        const target=k==='reed'?onStand(.062,.117,.379):point;
+        const pourRise=max(.669,min(1.457,hy-.862-target[1]));
+        const middle=k==='reed'?onStand(.062,.376,2.164):
+          flow.pour?add(target,[-.115,.88*pourRise+.12*pourRise*bend,-.106]):
+          jug?onStand(.031,.879,2.286-.317*dip):
+          k==='basket'?onStand(.028,.823,2.369-.293*dip):
+          get?onStand(seat.x,seat.y,seat.h+.261*lift):
+          add(point,[-.031,.883-.791*dip,.024]);
+        const center=mix(get?middle:mix(initial,middle,come),final,back);
+        const reach=(get?1:come)*(1-back);
+        center[1]+=.443*sin(PI*reach);
+        center[0]=max(-hx+1.024,min(hx-1.024,center[0]));
+        const rest=pailFrame(center,jug);
+        const size=lerp(rest.k,(jug?1.023:seat.scale)/(body?.scale||.554),reach);
+        const stowing=(has||get?0:1-come)+(waiting?0:back);
+        // 陶壶要向右前方的壶嘴倾。只沿竖轴拧壶会把左耳送进上臂，壶口也留在液面之上。
+        const pitch=carryPitch(),turn=get?0:-.055*reach-(jug?1.106:.04)*bend-.016*dip;
+        if(jug&&flow.pour)center[1]+=.717*bend;
+        const vessel=orient(center,turn,pitch*(get?lift:1)-.064*dip+(jug?.392:1.148)*bend,
+          .025*(get?lift:1)-(jug?.226:0)*bend-1.44*stowing,1,size);
+        if(!get||u>=seat.release)drawPail(vessel,id,flow.held,flow.pour?u:0);
+        if(stowing>0&&!get)trace.fieldPail=true;
+        carryHandle(vessel,jug,get?left:null,get?come:1,true);
+        if(jug&&flow.pour&&bend>0){
+          // 壶嘴朝右下方时，扶左耳的手肘向身外抬，给陶胎留过臂的空间。
+          holds[0].pole=mix([-.59,-.54,-1.24],[-.29,-1.57,1.37],bend);
+          holds[0].normal=unit(rotate(vessel.r,[1,0,.39+.782*bend]));
+        }
+        const R=pt(vessel,add(sidePad(jug),[.056,0,0]));
+        const balance=come*(1-back);
+        trace.pair=balance;
+        grasp(1,mix(right,R,balance),pad('support',.22+.435*balance,[-1,.121,.175],vessel));
+        if(get&&come<1){
+          // 先从桶的左右靠近，绕过木箍才扣耳。此时桶仍留在架上，不能预先向手腕滑动。
+          const arc=4*come*(1-come);
+          for(let j=0;j<2;j++)grips[j]=add(grips[j],[(j?1:-1)*1.386*arc,.173*arc,-.483*arc]);
+        }
+        if(flow.pour&&u>.355&&u<.779){
+          // 放鱼时落点固定在苇槽入口，第一股水先到，尾流随腕部抬起。
+          trace.fieldWater={head:jug?[.436,.493,0]:[.086,.318,.413],
+            end:target,first:ramp(.676,.779,u),last:ramp(.355,.445,u)};
+        }else if(flow.fill&&u>.296&&u<.664){
+          trace.fieldWater={head:[0,jug?.389:.251,0],inlet:true,
+            first:ramp(.603,.664,u),last:ramp(.296,.357,u)};
+        }
+        return;
+      }
+      // 两只手沿各自的抓点开合。采集从实物回到掌心，播种、授粉和放养则把手中材料递过去。
+      const carrying=fieldKit(id,load,work.after),receiving=!work.after?.done&&fieldKit(id,work.after?.load,work.after);
+      const part=u<hit?carrying:receiving;
+      const toolName=harvest?.[3];
+      const working=ramp(.081,.414,u)*(1-ramp(.654,.933,u));
+      const R=mix(add(right,[.053,.442,-.369]),point,working);
+      R[1]+=.734*sin(PI*working);
+      const L=mix(left,onStand(-.317,.954,2.237),strength*.59);
+      if(harvest&&working>.999)trace.fixed=[false,true];
+      if(toolName){
+        // 始终用同一个右手柄。工具尖随手臂落下，将苗床的穴位、礁边的绳结和盐母分别作为接触点。
+        const end=onStand(...harvest[4]),v=sub(end,point),span=Math.hypot(...v);
+        const lift=1-ramp(.294,hit,u)*(1-ramp(hit+.056,.861,u));
+        const a=lift*(toolName==='fieldHook'?.487:.797),c=cos(a),s=sin(a);
+        const axis=unit([v[0],c*v[1]+s*v[2],c*v[2]-s*v[1]]);
+        const side=unit(cross(Y,axis)),up=cross(axis,side);
+        const b={...frame(R,[...axis,...side,...up]),sx:span};
+        tool(toolName,b);
+        // 竹柄和铲柄朝工作端伸出。进退时给虎口留出绕柄的时间，工作段仍固定在原来的接触帧。
+        trace.fieldArc=true;
+        grasp(1,R,wrap(b,X,.052,[0,.976,.216],.866));
+        if(toolName==='fieldScoop'&&u>=hit){
+          const q=add(R,mul(axis,span*.829));
+          tool('fieldSalt',frame(add(q,mul(up,.025)),b.r),1);
+        }
+      }else{
+        const radius=k==='stump'?.027:k==='cone'?.058:.033;
+        grasp(1,R,wrap(null,Y,siteRadius(radius),[-1,0,.67],.196+.614*working,'pinch'));
+      }
+      if(part==='dryPail'){
+        inTransit(part,id,load);
+        return;
+      }
+      if(carrying||receiving){
+        // 接物前让空掌沿同一条弧线就位。交接那一刻才换物，不能等扣账后整条手臂再去追。
+        const line=id==='sea',where=onStand(line?-.152:-.349,line?.613:.911,line?2.361:2.341);
+        const reach=touch*(line?.857:.663),before=u<hit;
+        if(carrying===receiving){fieldItem(part,where,reach);return;}
+        const other=before?receiving:carrying;
+        if(!other){fieldItem(part,where,reach);return;}
+        fieldItem(other,where,reach,0,0,null,false);
+        const alternate=grips[0];
+        const shift=ramp(hit-.134,hit+.15,u);
+        if(!part){
+          const w=before?ramp(hit-.186,hit,u):1-ramp(hit,hit+.188,u);
+          grasp(-1,mix(L,alternate,w),{...holds[0],contact:w,close:lerp(.263,holds[0].close,w)});
+        }else{
+          const prop=fieldItem(part,where,reach),a=grips[0];
+          const point=before?mix(a,alternate,shift):mix(alternate,a,shift);
+          prop.p=add(prop.p,sub(point,a));
+          // 从摘下原料到托住包裹时先松指再合拢，交接瞬间保留原来的腕掌关系。
+          const w=before?1-ramp(hit-.115,hit,u):ramp(hit,hit+.117,u);
+          grasp(-1,point,{...holds[0],contact:w,close:lerp(.247,holds[0].close,w)});
+        }
+        return;
+      }
+      relaxed(-1,L,.263);
+    }
+    function gardener(){
+      const target=worldPoint(work.target)||[0,-.26,0],tilt=work.still?0:1;
+      const lead=ramp(.048,.316,u)*(1-ramp(.768,.966,u)),tr=1-lead;
+      if(action==='water'){
+        // 水流由壶嘴的实测位置出发，落点固定在盆口的投影内。
+        const pour=ramp(.205,.435,u)*(1-ramp(.621,.861,u)),shift=.206*sin(u*12.88)*tilt;
+        const can=orient(origin,.054+.107*pour,-.036+.796*pour,.687+.538*lead+.098*shift,1,.871);
+        const above=add(target,[.421+shift,1.382+.076*tremor,-.556]);
+        const rest=[1.637,-2.413,-.494],full=sub(above,pt(can,nozzle));
+        can.p=mix(rest,[clamp(full[0],.864,1.741),clamp(full[1],-1.887,-1.092),clamp(full[2],-.737,.827)],lead);
+        tool('can',can);
+        grasp(1,can.p,wrap(can,Y,.102,[-.96766,0,-.252245],.956));
+        // 左爪在盆边护住嫩芽，给向前转动的莲蓬头和水线留出位置。
+        const edge=add(target,[-min(2.152,hx*.529),-1.279,.037]);
+        const toward=[clamp(edge[0],-2.859,-1.831),clamp(edge[1],-2.719,-1.284),clamp(edge[2],-.85,1.23)];
+        grasp(-1,mix([-1.661,-2.581,-.619],toward,.686*lead),pad('flat',.249,[.36,-1,.01]));
+        trace.roseWater={end:work.target,u,still:!tilt};
+        return;
+      }
+      // 施粉、采花和播种共用盆前工具。承重的木柄先随肩臂解算，再从真实握点接竹管；
+      // 身量变化只改变伸出的节数，手、夹头、花粉和花心没有各自独立的位移。
+      const brush=action==='pollinate',pick=action==='pick',cut=work.hit??(brush?.502:pick?.578:.777);
+      const h=target[1],lift=clamp((h+4.19)/5.59);
+      const send=ramp(.069,brush?.415:pick?.478:.712,u)*(1-ramp(cut+.018,brush?.846:pick?.876:.981,u));
+      const unroll=sin(PI*send),press=ramp(.006,.148,u)*(1-ramp(.819,.996,u));
+      const hand=orient(position(1.634-.46*send+.178*unroll,
+        .981+.881*press+send*(-.376+1.628*lift)+.193*unroll,-.482+.51*press+(.185+.247*lift)*send),
+        .028-.087*send,.185+.12*send,.087);
+      const toolKey=brush?'filbert':'pickerGrip';
+      tool(toolKey,hand);
+      grasp(1,hand.p,wrap(hand,Y,.071,[-.805,0,.817],.946));
+      trace.held=true;
+      holds[1].field=true;holds[1].opening=.075;
+      if(brush){
+        const p=position(-1.877+.31*send,.72+.979*press+.487*send,-.637+.437*press-.2*send);
+        grasp(-1,p,pad('flat',.247,[.43,-.911,.117]));
+      }else{
+        const ready=ramp(.08,.28,u)*(1-ramp(.87,1,u));
+        const tray=frame(position(-1.141-.646*send,1.044+.681*ready-.429*send,.204-.678*send));
+        emit(prop('woolBasket'),tray,'basket',0);
+        grasp(-1,pt(tray,trayEar.at),wrap(tray,Y,trayEar.radius,[1,0,1.156],.908));
+        holds[0].field=true;holds[0].opening=.057;
+      }
+      trace.station=(actual,submit)=>{
+        const handle=actual(toolKey),tray=actual('basket');if(!handle||(!brush&&!tray))return;
+        const pivot=pt(handle,brush?[0,.58,.314]:[0,.559,.349]);
+        const beam=(key,a,b)=>{
+          const axis=sub(b,a),size=Math.hypot(...axis);
+          if(size<.0001)return;
+          const z=mul(axis,1/size),x=unit(cross(abs(z[1])>.968?X:Y,z)),y=cross(z,x);
+          submit(key,prop(key),{...frame(a,[...x,...y,...z]),sz:size});
+        };
+        const home=add(pivot,[.446,.737,1.592]);
+        if(brush){
+          const dab=ramp(.106,cut-.089,u)*(1-ramp(cut+.115,.91,u));
+          const n=work.axis?unit(sub(worldPoint(add(work.target,work.axis)),target)):[0,.716,-.698];
+          const tangent=unit(cross(X,n)),across=cross(n,tangent);
+          const press=ramp(cut-.106,cut,u)*(1-ramp(cut+.033,cut+.116,u));
+          const phase=(u-cut)*24.28*tilt;
+          // 在花冠法向下压软毫，接触时压进绒蕊约 0.02 高度单位。抬笔以后再侧移。
+          const reach=add(mul(n,.159-.197*press),add(mul(tangent,.027*sin(2*phase)),mul(across,.103*sin(phase))));
+          const touch=add(target,reach),tip=add(mix(home,touch,dab),[.363*unroll,.874*sin(PI*dab),0]);
+          const travel=unit(sub(tip,pivot));
+          const y=unit(mix(travel,mul(n,-1),dab*.927));
+          const x=unit(cross(y,abs(y[2])>.951?Y:Z)),z=cross(x,y);
+          const collar=sub(tip,mul(y,.737));
+          beam('pickingCane',pivot,collar);
+          submit('filbertTip',prop('filbertTip'),frame(collar,[...x,...y,...z]));
+          if(!work.still&&u>=cut&&u<cut+.191){
+            const k=(u-cut)/.191;
+            for(let j=0;j<8;j++){
+              const a=j*2.319,d=.411*k;
+              submit('grain',prop('grain'),orient(add(tip,[d*sin(a),d*(cos(a)+.537)-k*k*.223,0]),j,0,0,1,.282*(1-k)+.07));
+            }
+          }
+          return;
+        }
+        const name=pick?'sprout-'+work.seed:'grain',seed=prop(name);
+        const moss=pick&&work.seed==='mossball',shroom=pick&&work.seed==='glowshroom';
+        const grip=moss?[0,.183,0]:shroom?[0,.155,0]:origin,sit=pick?.768:2.286;
+        // 篮内衬高 -.103。按每件收成的实际下缘定落点。夹子先松开，退离枝叶以后再提起来。
+        const low=moss?-.103:shroom?0:pick?-.184:-.056*cos(.38);
+        const stash=pt(tray,[0,(shroom?-.101:-.102)+(grip[1]-low)*sit,.026]);
+        const contact=pick?add(target,[0,-.056,0]):add(target,[0,.118,0]);
+        const launch=ramp(.037,.158,u);
+        const open=ramp(pick?.218:.294,cut-.047,u);
+        const grab=pick?ramp(cut-.163,cut,u):ramp(.161,.212,u);
+        const release=pick?ramp(cut+.243,cut+.288,u):ramp(cut-.048,cut,u);
+        const close=grab*(1-release);
+        const prepare=pick?add(pivot,[.341,.662,1.169]):mix(home,stash,launch);
+        const end=pick?stash:add(pivot,[.251,.342,1.314]);
+        // 先垂直提离篮衬再水平移动。低花落点远低于篮沿，直接斜插会把种子拖过藤条。
+        const clear=pick?0:.843*ramp(.212,.309,u)*(1-open);
+        let at=add(mix(prepare,contact,open),[.078*sin(PI*open),clear+(.863+1.091*lift)*sin(PI*open),0]);
+        if(pick){
+          const move=ramp(cut+.073,cut+.242,u);
+          // 矮水花的剪切口几乎与提篮齐平，斜线回收会让茎底和软垫扫过藤条。
+          // 先把落点送到篮面上方，越过包边以后才顺着最后一段垂直放下。
+          const over=.185*move*(1-ramp(.918,1,move));
+          at=add(mix(at,end,move),[.173*sin(PI*move),.286*ramp(cut,cut+.073,u)*(1-move)+(.991-.533*lift)*sin(PI*move)+over,.427*sin(PI*move)]);
+          at=add(at,[0,1.162*ramp(cut+.32,.966,u),-.372*ramp(cut+.288,cut+.321,u)]);
+          at=mix(at,home,ramp(.946,1,u));
+        }else{
+          const retreat=ramp(cut+.043,.994,u);
+          at=add(mix(at,end,retreat),[0,1.379*sin(PI*retreat),0]);
+        }
+        // 转轴退到花冠后，前段夹杆低于菌盖。夹面只托短梗或苔团，不夹住卷瓣。
+        const hinge=add(at,[0,pick?.552:.427,pick?-.49:-.25]);
+        beam('pickingCane',pivot,hinge);
+        submit('pickerPin',prop('pickerPin'),frame(hinge));
+        const reach=pick?(moss?.231:shroom?.073:.026):.085;
+        for(const side of [-1,1]){
+          const jaw=add(at,[side*(reach+.043+.14*(1-close)),0,0]);
+          const joint=[jaw[0],jaw[1]+(pick?.166+.161*ramp(cut+.281,cut+.317,u):.244),hinge[2]];
+          beam('pickerRib',hinge,joint);beam('pickerRib',joint,jaw);
+          submit('pickerPad',prop('pickerPad'),frame(jaw));
+        }
+        if(pick?u>=cut:u<cut){
+          const carry=pick?mix(at,stash,ramp(cut+.242,cut+.279,u)):mix(stash,at,ramp(.165,.21,u));
+          submit(name,seed,frame(sub(carry,mul(grip,sit)),ID,sit));
+        }else if(!pick&&u<.948){
+          // 松夹后同一颗种子留在落点，浅水中只浸湿下半边。压入土里的种子也不能冲穿陶底。
+          const depth=(PP.LIFE.PL[work.seed]?.aquatic?.068:.156)*ramp(cut,.946,u);
+          submit('sown',seed,frame(add(contact,[0,-depth,0]),ID,sit));
+        }
+      };
+    }
+    function turnSoil(a){
+      const worm=a==='worm',gather=worm||a==='spreadGrounds',hit=worm?.308:.236;
+      const scale=body.scale,L=body.armUnit/scale,shoulder=body.compostShoulder;
+      const base=fieldPoint(),site=work.site,measure=PP.COUNTRY3D.fieldContact(site);
+      // 先量脚边到箱里的距离。出铲、入土和翻转过程中整根铲柄等长，打横时只在两掌里换支点。
+      const length=(Math.hypot(measure.u-fp.q.u,measure.v-fp.q.v)*(2.83/1.155)-1.093*body.armUnit)/scale;
+      const stroke=h=>ramp(h-.14,h,u)*(1-ramp(h+.016,h+.159,u));
+      const lift=1-stroke(hit)-(gather?0:stroke(.579));
+      const angle=h=>ramp(h+.113,h+.218,u)*(1-ramp(h+.225,h+.329,u));
+      const carry=gather?ramp(hit+.032,.576,u)*(1-ramp(.763,.954,u)):0;
+      const roll=gather?ramp(.592,.708,u)*(1-ramp(.757,.914,u)):angle(hit)-angle(.579);
+      const scoop=gather?u-hit:u-(u<.534?hit:.579);
+      const [x,y,z]=PP.COUNTRY3D.earthBasket,pot=sitePoint([x,y,z+.2],work.id);
+      const yaw=.211*sin(9.13*u)*lift;
+      const from=add(base,[yaw/scale,(.905*lift-.135)/scale,.241*lift/scale]);
+      // 先抬过前板再转身。偏头看右边的篓时，铲尖依旧在篓口上方，横把给右袖留空。
+      const tip=mix(from,add(pot,[(-.535+.197*yaw)/scale,1.12/scale,.753/scale]),carry);
+      const shoulderLine=add(shoulder,[.462*L*carry,-.515*L,1.12*L]);
+      const axis=unit(sub(tip,shoulderLine)),wing=unit(cross(Y,axis)),up=cross(axis,wing);
+      const twist=-(gather?.584:.426)*roll;
+      const side=add(mul(wing,cos(twist)),mul(up,sin(twist)));
+      const spade=frame(tip,[...axis,...side,...cross(axis,side)]);
+      spade.sx=length/8.8;
+      trace.pair=1;trace.fixed=[true,true];
+      tool('gardenSpade',spade,0);
+      for(const d of [-1,1]){
+        const place=pt(spade,[-length,d*.884,0]);
+        grasp(d,place,wrap(spade,[0,-d,0],.093,[.973,0,-.091],.869));
+      }
+      // 叶土贴在钢刃的凹面。翻料时碎屑由箱中原有的土层接住。
+      const filled=ramp(.002,.096,scoop)*(1-ramp(gather?.3:.165,gather?.468:.254,scoop));
+      const tray=child(spade,[-.61*spade.sx,0,.054],ID,.947);
+      if(filled>.007)tool('soil',child(tray,origin,ID,filled),0);
+      if(gather){
+        const fall=clamp((u-.616)/.167);
+        if(worm&&work.showWorm!==false&&u>hit+.015&&u<.934){
+          const k=ramp(hit+.015,hit+.09,u)*(1-ramp(.851,.934,u));
+          const slip=ramp(.493,.616,u),at=pt(tray,[.108,.762*slip,.211+.056*slip+.073*sin(PI*slip)]);
+          const f=orient(at,.587+.239*sin(u*23.7),.546+.602*fall,.036,1,k);
+          scatter('worm',f,pot,fall,.245);
+        }
+        if(!worm)for(let i=0;i<6;i++){
+          const k=(u-.568-i*.014)/.175;
+          // 沿翻低的一边滑下，不能让土块穿过铲底。
+          const at=pt(tray,[.116+.024*sin(3*i),.576+.034*cos(5*i),.206]);
+          scatter('soil',orient(at,.741+k*i,i,.251,1,.297-.043*i/6),pot,k,.216);
+        }
+      }
+    }
+    function waterBed(){
+      const lift=ramp(.027,.231,u)*(1-ramp(.747,.985,u));
+      const pour=ramp(.173,.376,u)*(1-ramp(.654,.876,u)),yaw=.139*sin((u-.327)*13.26)*pour;
+      const f=orient(position(0,.874+1.213*lift,-.376+.731*lift),.019,.014+.761*pour,yaw);
+      const {rose,grip,r}=bedSpray;
+      trace.pair=1;
+      trace.farmCarry={count:2,align:1,opening:0,gap:0};
+      tool('bedCan',f);
+      for(const side of [-1,1]){
+        const palm=[-.893*side,0,.637];
+        grasp(side,pt(f,[side*grip,0,0]),wrap(f,Y,r,palm,.944));
+      }
+      const s=work.site,side=fp.q.v<s.v?-1:1;
+      trace.station=(actual,submit)=>{
+        const can=actual('bedCan');
+        if(!can||u<.312||u>.921)return;
+        const tip=pt(can,rose);
+        for(let i=0;i<34;i++){
+          const t=(u*5.476+i*.381961)%1,birth=u-t/5.476;
+          if(birth<.312||birth>.724)continue;
+          const a=i*TAU/8,d=i%9===8?0:.119;
+          const from=add(tip,rotate(can.r,[d*cos(a),d*sin(a)*.954,-d*sin(a)*.301]));
+          const x=.964*sin((birth-.378)*10.4)+.186*cos(a);
+          const to=sitePoint([x,side*(.562+.135*sin(a)),.457],'garden');
+          // 每一道细流从解算后的真实莲蓬嘴起，末端落进限高起伏的田垄。
+          const p=mix(from,to,t);
+          p[1]+=.752*max(.12,from[1]-to[1])*t*(1-t);
+          submit('drop',prop('drop'),orient(p,.07,.648*t-.711,0,1,.734+.167*cos(a)));
+        }
+      };
+    }
+    function gestures(a){
+      if(a==='water'&&work?.k==='country'&&work.site?.kind==='plot')return waterBed();
+      const rise=dur?ramp(0,.232,u)*(1-ramp(.812,1,u)):1,off=1-rise;
+      const X0=min(2.319,hx*.61);
+      if(a==='water'||a==='can'){
+        trace.pair=1;
+        const flow=a==='can'?0:ramp(.165,.446,u)*(1-ramp(.699,.914,u));
+        const shift=sin((u-.261)*TAU);
+        const pos=position(X0+.018-.941*rise+.471*flow+.238*shift*flow+swayX,1.741+1.396*flow-.383*off+swayY,.414);
+        const can=orient(pos,.039+.39*flow+.042*shift*flow,.073,.465);
+        tool('can',can);
+        grasp(1,pos,wrap(can,Y,.102,[-.795,0,.614],.927));
+        surface(-1,can,[-1.579,-.654,-.314],Y,.465);
+        if(a==='water'){
+          trace.roseWater={u,still:work?.still};
+        }
       }else if(a==='rod'||a==='fish'||a==='retract'){
+        trace.pair=1;
         const f=fp.fish||fp.p.fishing||{},bite=f.ph==='nibble'||f.ph==='bite',reel=f.ph==='reel'||winding;
         const since=winding?1:f.t0==null?el:max(0,t-f.t0/1000);
         const cast=1-ramp(.18,.681,since),swing=sin(PI*ramp(.219,.755,since));
@@ -1633,30 +2311,34 @@
         const angle=winding?-.395+(1-lineOut)*5.445:reel?t*12.5:-.395+.08*tremor;
         const reelF=child(rod,reelAxis,rotation(angle));
         tool('handle',reelF);
-        held(1,pos,.217+.241*swing,.983,-1.241,.986,1,.336);
-        held(-1,pt(reelF,[-.211,0,-.219]),.981+.15*swing,.878,-1.123,reel ? .944:.671,.884,.884);
-        const tip=pt(rod,[rodEnd[0]-.061,rodEnd[1],rodEnd[2]]),persp=(h/H)/(1+tip[2]/depth);
-        if(!winding)fp._tip=[x0+w/2+tip[0]*persp,y0+h/2-tip[1]*persp];
-      }else if(a==='pump'){
-        const push=sin(3*PI*u)**2;
-        const handle=sitePoint(PP.COUNTRY3D?.pumpGrip?.(u))||position(-X0-.453*push,2.671+.562*push);
-        held(-1,handle,-.118+.176*push,.691+.161*push,-.941-.143*push,.963,.875,.149+.041*push);
-        // 右掌拂过落水，跟着水柱的节奏上下摆，不挡住桶里的涟漪。
-        const sip=ramp(.192,.493,u)*(1-ramp(.721,.941,u));
-        const toward=sitePoint([.139,0,2.385+.191*push])||position(.333,1.821);
-        const p=mix(position(X0-.286,1.214-.131*push),toward,sip);
-        held(1,p,.761+.107*push,.873-.279*sip,-.897-1.341*sip,.116+.146*(1-sip),.823,.694);
-      }else if(a==='compost'||a==='worm'||a==='mixGrounds'||a==='spreadGrounds'){
+        grasp(1,pos,wrap(rod,Y,.099,[-.75,0,.71],.986));
+        // 摇把中心绕轮盘走，手中的自由套管不跟盘面翻腕。其轴线与竿上轮轴平行。
+        grasp(-1,pt(reelF,[-.211,0,-.219]),wrap(rod,Z,.058,[1,.31,0],reel?.944:.827));
+        if(!winding)trace.tip=pt(rod,[rodEnd[0]-.061,rodEnd[1],rodEnd[2]]);
+      }else if(a==='press'||a==='pump'){
+        // 两台机器都先扶稳，再下压。握点来自实物的销轴和导套，手间不作相对平移。
+        const pump=a==='pump',C=PP.COUNTRY3D,id=pump?'garden':'orchard',side=pump?-1:1;
+        const press=pump?C.pumpGrip(u):C.pressGrip(u),rest=pump?C.pumpRest:C.pressRest;
+        const p=sitePoint(press,id)||position(.646*side,1.49+press[2]-3.6);
+        const q=sitePoint(rest,id)||position(-.652*side,1.36);
+        const end=sitePoint(add(press,pump?X:Y),id);
+        const axis=end?sub(end,p):[-side,0,0],close=ramp(.083,.153,u)*(1-ramp(.847,.913,u));
+        // 虎口沿横杆朝身体中线，掌根稍靠后，压下时袖口从横杆上方让过。
+        const normal=pump?[0,-.47,.882]:[0,-.215,.975];
+        grasp(side,p,wrap(null,axis,siteRadius(.044),normal,.174+.783*close));
+        grasp(-side,q,wrap(null,Y,siteRadius(.043),[.095*side,0,.997],.173+.741*close));
+      }else if(a==='compost'||a==='worm'||a==='mixGrounds'||a==='mixLitter'||a==='spreadGrounds'){
+        if(body?.compostShoulder&&fieldPoint())return turnSoil(a);
         const worm=a==='worm',cycle=u*(worm?1:3),angle=TAU*cycle;
         const turn=worm?ramp(.207,.497,u):.5-.5*cos(angle),lower=worm?ramp(.532,.742,u):0;
         const tip=worm?ramp(.619,.786,u)*(1-ramp(.799,.959,u)):0;
         const bucket=orient(position(-1.67+.219*lower+swayX,1.327+.111*turn-1.982*off+swayY,.026),-.097,-.131,.046);
         if(worm){
-          tool('pail',bucket);
-          grip(pt(bucket,[-.29,.134,-.098]),true,.812,-1.232);
+          tool('pail',bucket,0);
+          carryHandle(bucket,false);
         }else{
           const lip=sitePoint([-.704,.846,2.129])||position(-1.34,1.807);
-          held(-1,lip,.315-.114*turn,.778+.084*turn,-.493,.388+.171*turn,.896,.531);
+          grasp(-1,lip,pad('flat',.388+.171*turn,[.23,-1,.11]));
         }
         const target=sitePoint([.322+.14*cos(angle),.246,1.866])||position(.448,2.203);
         const dig=add(target,[.144*sin(angle),-.141-.321*cos(angle),.106]);
@@ -1669,7 +2351,7 @@
         const blade=[0,1.073,.027];
         rake.p=sub(end,pt(rake,blade));
         tool('trowel',rake);
-        held(1,rake.p,.413+.42*lower,.811-.153*turn,-1.027-.341*turn,.931,.928,.433+.371*lower);
+        grasp(1,rake.p,wrap(rake,Y,.115,[-.83,0,.56],.931));
         const fill=worm?ramp(.246,.344,u)*(1-ramp(.717,.808,u)):ramp(.053,.196,cycle%1)*(1-ramp(.574,.743,cycle%1));
         if(fill>.007)tool('soil',child(rake,blade,ID,fill));
         if(worm&&u>.312){
@@ -1677,55 +2359,96 @@
           const load=mix(pt(rake,[0,1.09,-.053]),pt(bucket,[0,.245,-.113]),fall);
           tool('worm',orient(load,1.098+.188*sin(5*angle),-.12+.516*fall,.052,1,ramp(.312,.371,u)));
         }
-      }else if(a==='seed'||a==='sow'||a==='grind'){
-        const grind=a==='grind';
-        const chute=grind&&sitePoint([1.153,0,1.237]);
-        const sack=position(-X0+.264*rise+swayX,1.372-2.262*off+.058*tremor+swayY,.076);
-        const focus=chute?add(chute,[-.018,-.517,0]):sack;
-        const bag=orient(mix(sack,focus,rise),-.167+.049*tremor,-.258,.093);
-        tool(grind?'flour':'pouch',bag);
-        grip(pt(bag,[-.324,-.206,.068]),true,.728,-1.276);
-        if(grind){
-          const k=TAU*ramp(0,1,u);
-          const crank=sitePoint(PP.COUNTRY3D?.millGrip?.(u));
-          const target=crank||position(.898+.527*cos(k),1.546-.382*sin(k),.23);
-          held(1,target,.331-.173*cos(k),.832+.096*sin(k),-1.114,.852,.916,.547-.243*cos(k));
-        }else{
-          const dip=a==='seed'?0:ramp(.06,.341,u),fling=ramp(.386,.675,u),ret=ramp(.718,.997,u);
+      }else if(a==='grind'){
+        // 装备预览和实体主角指向同一个固定扶柄、同一根摇把。
+        const m=PP.COUNTRY3D.millPose(u,work?.turn),k=m.spin;
+        const right=sitePoint(m.right)||position(.928+.244*cos(k),1.546-.382*sin(k),.23);
+        const left=sitePoint(m.left)||position(-X0,1.105);
+        const radius=siteRadius(.037);
+        grasp(1,mix(position(X0,1.126),right,m.load),wrap(null,Y,radius,[-1,0,.48],.213+.698*m.grip));
+        grasp(-1,mix(position(-X0,1.105),left,m.load),wrap(null,Y,radius,[1,0,.48],.388+.441*m.grip));
+      }else if(a==='seed'||a==='sow'||a==='layStraw'||a==='layHusk'){
+        const bed=a==='sow'&&work?.seedBed,lay=!!bed||a==='layStraw'||a==='layHusk';
+        const offer=lay?ramp(.085,.289,u)*(1-ramp(.483,.746,u)):0;
+        const sack=position(-X0+.264*rise+swayX+1.216*offer,1.372-(lay?.373:2.262)*off+.058*tremor+swayY,lay?.22:.076);
+        const bag=orient(sack,-.167+.049*tremor,-.258,.093);
+        tool(bed?'seedSack':a==='layStraw'?'strawSack':a==='layHusk'?'huskSack':'pouch',bag,0);
+        if(lay)grasp(-1,pt(bag,[-.46,-.028,-.675]),wrap(bag,Y,.069,[.973,0,.284],.873));
+        else surface(-1,bag,[-.488,-.206,.069],[1,.36,-.13],.728);
+        const dip=a==='seed'?0:ramp(.06,.341,u),fling=ramp(.386,.675,u),ret=ramp(.718,.997,u);
           const pinch=dip*(1-ramp(.545,.697,u));
-          const target=pt(bag,[.104,.536,-.174]);
+          const target=pt(bag,lay?[.124,.782,-.076]:[.104,.536,-.174]);
           const x=lerp(lerp(idleX-.792,target[0],dip),.655,fling);
           const y=lerp(lerp(1.368,target[1]+hy,dip)+.224*sin(PI*dip),2.39,fling)+.223*sin(PI*fling);
-          const p=position(lerp(x,idleX-.441,ret),lerp(y,1.108,ret),-.312+.821*fling);
-          held(1,p,.336+.676*dip-.688*fling,.72-.283*dip+.423*fling,-.493-.72*dip+.402*fling,.23+.713*pinch,.916,.43+.408*dip*(1-fling));
-          if(a==='sow')for(let i=0;i<10;i++){
+          const p=position(lerp(x,idleX-.441,ret),lerp(y,1.108,ret),
+            (lay?lerp(-.312,target[2]-.079,dip*(1-fling)):-.312)+.821*fling);
+          if(a==='seed')relaxed(1,p,.23);
+          else grasp(1,p,wrap(null,Y,.037,[-1,0,.43],.23+.713*pinch,'pinch'));
+          if(lay){
+            const n=bed?bed.length:15;
+            for(let i=0;i<n;i++){
+              const t=i/(n-1),start=.458+.124*t,k=max(0,(u-start)/(.61+.296*t-start));
+              if(u<.344||k>1)continue;
+              const at=add(p,[-.161+.058*sin(4*i),-.046+.039*cos(3*i),.076+.044*sin(i)]);
+              const f=orient(at,i+.415*k,.652*k,1.637*i+3.842*k,1,(1.043-.246*k)*ramp(.344,.424,u));
+              if(bed){
+                f.k*=1.57;
+                scatter('grain',f,sitePoint(bed[i],work.id),k,.416+.133*sin(PI*t));
+              }
+              else scatter(a==='layHusk'?'husk':'stubble',f,fieldPoint(i,n),k,.183+.123*sin(PI*t));
+            }
+          }else if(a!=='seed')for(let i=0;i<10;i++){
             const k=(u-.601-i*.008)/.346;
             if(k<0||k>1)continue;
             tool('grain',orient(position(.349-k*(1.132+.135*i)+.036*i,2.397+sin(k*PI)*(.404+.069*(i%4))-2.3*k*k,.484+1.431*k),k*7+i,0,.043,1,1.064-.511*k));
           }
-        }
       }else if(a==='wood'||a==='eat'||a==='snack'){
+        trace.pair=1;
         const logs=a==='wood',eat=a==='eat',bite=eat?Math.pow(max(0,sin(el*TAU/.82)),3):0;
         const p=position((eat ? .03:logs?0:.424)+swayX,logs ? .942+walk*.084*sin(tick):1.512+.582*bite-.134*tremor-2.413*off+swayY,-.179-.153*bite);
-        const [item,scale,width=.351]=logs?['logs',1,.734]:portion(eat&&fp.p?.fpFood);
+        const [item,scale]=logs?['logs',1]:portion(eat&&fp.p?.fpFood);
         const cup=/(juice|tea|slush|honey|milk|hive)$/.test(item);
         const f=orient(p,.037*tremor,.142+(cup ? .582:.152)*bite,logs?-.211:0,1,eat?(1.17-.362*u)*scale:1);
         tool(item,f);
+        const pieces=logs&&fp.wood?max(1,Math.round(fp.wood*3/35)):3;
         for(const side of [-1,1]){
-          const pos=pt(f,[side*width,logs?-.279:-.116/scale,-.164/scale]);
-          held(side,pos,.437,logs ? .651:.522,logs?-1.721:-1.375,logs ? .669:.633,.973,.573);
+          if(logs)surface(side,f,[side*.734,pieces<3?-.2877:-.3437,pieces===1?0:-.23],Y,.669);
+          else surface(side,f,cradle(item,side),[-side,.36,.24],.633);
         }
-      }else if(a==='feed'||a==='wheat'){
+      }else if(a==='lineNest'){
+        // 解开草绳后从两只前爪送出。过门槛时已经躺平，先落到窝沿，再松散进垫层。
+        trace.pair=1;trace.fixed=[true,true];
+        const push=ramp(.081,.393,u),letGo=ramp(.329,.425,u),open=ramp(.512,.792,u);
+        const toss=clamp((u-.358)/.246),back=ramp(.543,.881,u);
+        const at=position(.123+swayX,1.071+.742*push-.271*off-.261*back+swayY,.016+1.261*push-.966*back);
+        const arms=orient(at,.152,.248+.221*push,-.062);
+        const fan=1+.541*ramp(.385,.532,u)*(1-ramp(.552,.67,u));
+        const bundle=orient(at,.152+.37*toss,.248+.221*push+.916*toss,-.062+.757*toss,1,(1-.983*open)*fan);
+        if(u<.792)scatter('looseStraw',bundle,fieldPoint(),toss,.369);
+        if(u>.376&&u<.744)for(let i=0;i<11;i++){
+          const a=2.399*i,fall=(u-.376-.014*(i%5))/(.228+.016*(i%6));
+          const p=pt(arms,[.172*cos(a),.269+.116*sin(a),.095*cos(a*3)]);
+          const r=.455+.071*cos(a*5);
+          const end=sitePoint([r*cos(a),.083+.79*r*sin(a),1.788+.149*sin(3*a)],'pasture');
+          scatter('stubble',orient(p,a+.819*fall,.359*i,1.057*fall,1,(1.427+.278*cos(3*a))*ramp(.376,.456,u)),end,fall,.536+.131*sin(a));
+        }
+        for(const side of [-1,1])surface(side,arms,[side*(.246+.323*letGo+.747*back),-.151-.063*side,0],
+          [-side,-.14,.111+.376*letGo],.83-.638*letGo);
+      }else if(!work?.gather&&(a==='feed'||a==='wheat'||a==='bundle')){
+        trace.pair=1;
         const give=a==='feed',scoop=ramp(.284,.584,u),toss=ramp(.493,.773,u);
         const p=position(X0*.884+.341*off-.716*rise-.741*(give?toss:0)+swayX,
           1.292+.428*scoop-1.692*off-.57*(give?toss:1-scoop)+swayY,-.031+.483*toss);
-        const bundle=orient(p,.542-.376*scoop+.444*(give?toss:0),.164+.649*(give?toss:0),-.046);
-        if(give||u>.184)tool(give?'feed':'wheat',bundle);
-        held(1,pt(bundle,[.147,-.011,-.03]),.537,.834,-1.023,.83-.387*(give?toss:0),1,.647);
-        held(-1,pt(bundle,[-.163,-.177,-.033]),.639,.663,-1.129,.822-.489*(give?toss:0),.921,.821);
+        const target=a==='bundle'?sitePoint([.073,.107,.729],'farm'):
+          give?sitePoint([-.129,-.16,2.311],'pasture'):sitePoint([.423,-.167,2.69],'farm');
+        const from=give?toss*(1-ramp(.843,.999,u)):rise*(1-scoop);
+        const bundle=orient(target?mix(p,target,from):p,.542-.376*scoop+.444*(give?toss:0),.164+.649*(give?toss:0),-.046,1,give?1-.618*ramp(.732,.901,u):1);
+        if(give?u<.867:u>.184)tool(a==='bundle'?'strawBunch':give?'feed':'wheat',bundle);
+        surface(1,bundle,[.214,-.11,0],[-1,.16,.11],.83-.387*(give?toss:0));
+        surface(-1,bundle,[-.214,-.19,0],[1,.23,.11],.822-.489*(give?toss:0));
       }else{
         const egg=a==='nest',fruit=a==='fruit',brush=a==='fleece',milk=a==='milk',jar=milk||a==='hive';
-        const pick=fruit?'apple':brush?'wool':egg?'egg':jar?a:'carrot';
+        const pick=fruit?'apple':brush?'wool':egg?'egg':jar||a==='feed'||a==='wheat'?a:a==='bundle'?'strawBunch':'carrot';
         let name=pick;
         if(fruit)name=['apple','pear','peach'][work?.site?.i%3]||'apple';
         if(a==='pick'){
@@ -1734,42 +2457,119 @@
             ?(id==='carrot'||id==='tomato'?id:'crop/'+id)
             :/番茄|西红柿/.test(ps.label)?'tomato':'carrot';
         }
-        const pull=ramp(.258,.564,u),deposit=ramp(.59,.826,u),release=ramp(.777,.918,u);
+        const pull=ramp(.258,.564,u),deposit=brush||jar?ramp(.59,.826,u):ramp(.558,.806,u),release=ramp(.798,.911,u);
         const yLift=fruit?1.524*(1-pull):.07;
-        const basketPos=position(-X0+.582*rise+swayX,1.107+.217*deposit-2.493*off+swayY,.076);
-        const tray=orient(basketPos,-.107,-.121,0);
-        const bottle=add(basketPos,[.924,.136,.012]);
+        const asideBasket=brush&&work?.service?ramp(.112,.214,u)*(1-ramp(.674,.836,u)):0;
+        const basketPos=position(-X0+.582*rise+swayX-.362*asideBasket,1.107+.217*deposit-2.493*off+swayY,
+          .076-.774*asideBasket);
+        // 手臂垂下时，让篮绕腕转到胯外。提起后压住外沿，给接物的右手留下入口。
+        const wide=!!work?.gather,ear=wide?creelEar:trayEar;
+        const carrying=work?.gather?.feed?1-u:u;
+        const dodge=wide&&!egg&&!fruit?ramp(.054,.163,carrying)*(1-ramp(.464,.649,carrying)):0;
+        const tray=wide?frame(add(basketPos,[.394-.588*dodge,-.087-.417*dodge,.398-.879*dodge])):
+          orient(basketPos,-.107+.083*off,-.121+.211*off,-1.816*off);
+        // 量杯从桶口方向抬起时，左手先让到外侧。开始倾倒前把瓶口接回杯沿下方。
+        const aside=milk?ramp(.01,.176,u)*(1-ramp(.33,.51,u)):0;
+        const present=milk?ramp(.328,.496,u)*(1-ramp(.76,.924,u)):0;
+        const shelf=a==='hive'&&work?.service?ramp(.014,.106,u)*(1-.694*ramp(.381,.579,u))+.694*ramp(.751,.848,u):0;
+        const bottle=add(basketPos,[.924-1.11*aside-.671*shelf,.136-.785*aside+.206*present,.012+1.092*present-.467*shelf]);
+        // 开掌对准、贴近、合指依次发生。收手按相反顺序退回，手腕不因器皿出现而突然翻转。
+        const contact=(a,b)=>ramp(a,b,u)*(1-ramp(1-b,1-a,u));
+        trace.farmCarry={count:brush||jar?2:1,align:contact(0,.057),opening:.839*(1-contact(.076,.127)),
+          gap:(brush&&work?.service?.516:wide?.475:.342)*(1-contact(.019,.087))};
+        let filled;
         if(!jar){
-          tool('basket',tray);
-          grip(pt(tray,[-.525,-.136,-.043]),true,.69,-1.274);
-          if(egg)tool('egg',child(tray,[-.27,.133,.17],rotation(.341),.93));
+          emit(prop(wide?'pickingBasket':brush&&work?.service?'woolBasket':'sideBasket'),tray,'basket',0);
+          grasp(-1,pt(tray,ear.at),wrap(tray,Y,ear.radius,[1,0,1.156],.908));
+          if(egg&&!work?.gather){
+            const e=harvestSeat('egg'),tilt=compose(rotation(0,0,-.82),rotation(e.turn,e.pitch));
+            tool('egg',child(tray,[-.269,e.at[1],.103],tilt,e.size),0);
+          }
         }else{
-          tool(name,frame(bottle));
-          grip(add(bottle,[-.187,-.102,-.074]),true);
+          // 垂腕的最后几度让瓶底顺着左胯绕向前方，给圆身主角的衣摆留出余地。
+          const vial=orient(bottle,0,-.633*ramp(.713,.96,off),-1.636*off);
+          emit(prop(work?.service?(milk?'openMilkJar':'openHoneyJar'):milk?'milkJar':'honeyJar'),vial,name,0);
+          if(work?.service&&u>(milk?.487:.389)){
+            const q=ramp(milk?.487:.389,.754,u);
+            filled=child(vial,[0,.272+q*.162-.113*ramp(.806,.978,u),0]);
+          }
+          grasp(-1,pt(vial,jarEar.at),wrap(vial,Y,jarEar.radius,[1,0,.733],.918));
         }
+        if(wide)return gatherAt(name,egg,fruit,off);
         const handTarget=position(lerp(X0*.77,.426,pull)+swayX,
-          (fruit?1.354:.668)+(.996+.112*fruit)*pull+yLift+.359*sin(PI*pull)+swayY,.09-.358*pull);
-        const end=pt(tray,[.157,.237,-.137]);
-        let pos=mix(handTarget,end,deposit);
-        pos[1]+=.334*sin(PI*deposit);
+          (fruit?1.354:.668)+(.996+.112*fruit)*pull+yLift+.359*sin(PI*pull)+swayY,
+          .09-.358*pull+.45*(1-ramp(.331,.521,u)));
+        let pos;
         if(brush||jar){
           const k=sin(TAU*u*(brush?2.11:2.63));
           pos=position(X0*.669+.265*k-.442*pull+.585*off,1.538+.382*k-.842*off,.062);
-          if(brush){
-            const f=orient(pos,.381+.113*k,.364,-.21);
+          const stand=work?.service;
+          if(brush&&stand){
+            // 梳毛齿着落在活羊外侧。顺毛走两遍，抬梳时离开羊身，最后将松毛送进篮底。
+            const [x,y]=stand.at,pass=ramp(.222,.658,u),run=(pass*2)%1;
+            const stroke=.5-.5*cos(2*PI*run),lift=ramp(.42,.697,run)*(1-ramp(.799,1,run));
+            const touch=ramp(.077,.221,u)*(1-ramp(.675,.825,u));
+            const spot=sitePoint([x+.432+.121*lift+.103*stroke+.13*ramp(.68,.754,u),y+.304+.093*stroke,
+              2.533-.274*stroke],'pasture');
+            // 斜持梳柄，柄尾偏向惯用手，不能从眼位看去只剩一个挡住梳齿的拳头。
+            const f=frame(origin,compose(rotation(PI,.036),rotation(-1.023,0)),.872);
+            const release=ramp(.619,.838,u),tip=[0,.27,.289];
+            const rest=mix(pos,pt(tray,[.43,1.219,.155]),release*(1-ramp(.836,.969,u)));
+            f.p=mix(rest,sub(spot,pt(f,tip)),touch);
             tool('fleece',f);
-            if(u>.449)tool('wool',child(tray,[0,.123,0],ID,.831));
-            held(1,pt(f,[0,-.284,0]),.412,.803,-1.157,.897,1,.527);
+            if(u>.649){
+              const arc=ramp(.716,.863,u),from=pt(f,[0,.253,.428]),to=pt(tray,[0,.143,0]);
+              tool('wool',frame(add(mix(from,to,arc),[0,.38*sin(PI*arc),0]),tray.r,.831*ramp(.659,.766,u)),1);
+              if(items.at(-1)?.key==='wool')items.at(-1).transfer=arc;
+            }
+            grasp(1,pt(f,[0,-.562,0]),wrap(f,[0,-1,0],.079,[.55,0,.84],.897));
+          }else if(brush){
+            const point=sitePoint([-.27+.248*k,.179*k,3.715+.206*cos(TAU*u*2.11)],'pasture');
+            const f=orient(origin,.461+.169*k,.564,-.416,1,.872);
+            f.p=point?mix(pos,sub(point,pt(f,[0,.27,.218])),rise):pos;
+            tool('fleece',f);
+            if(u>.449)tool('wool',child(tray,[0,.143,0],ID,.831),0);
+            grasp(1,pt(f,[0,-.562,0]),wrap(f,Y,.079,[-.55,0,.84],.897));
           }else{
             // 旋转杯沿或蜜棒，让液滴从真实工具末端垂直落进瓶里。
-            const pour=ramp(.174,.397,u)*(1-ramp(.736,.881,u));
-            const f=orient(origin,milk ? .123+.985*pour-.044*k:.634-.137*k,.108,-.057);
-            const lip=milk?[-.303,.251,0]:[-.535,-.165,0];
-            const aim=add(bottle,[.02,1.015+.139*k,0]);
-            f.p=mix(position(X0*.476+swayX,1.787+.211*k-1.344*off,.043),sub(aim,pt(f,lip)),pour);
-            tool(milk?'cup':'dipper',f);
-            held(1,pt(f,[milk ? .452:.235,.007,.031]),.321,.834,-1.129,.861,1,.543);
-            if(u>.382&&u<.756){
+            const pour=ramp(milk?.323:stand?.271:.174,milk?.475:.397,u)*(1-ramp(.75,.919,u));
+            trace.pair=ramp(milk?.328:stand?.283:.174,milk?.478:.378,u)*(1-ramp(.76,.917,u));
+            const lean=ramp(.371,.713,u)*(1-ramp(.746,.918,u));
+            const angle=milk?ramp(.431,.517,u)*(1-ramp(.747,.918,u)):0;
+            const gather=stand?ramp(.063,.168,u)*(1-ramp(milk?.29:.268,milk?.38:.355,u)):0;
+            const honeyBar=stand&&!milk?.373:0;
+            const turn=milk?lerp(.123-.022*k,milkTilt,lean):lerp(.634-.137*k,.337-.087*k,honeyBar?pour:0);
+            const park=honeyBar?1-ramp(.092,.161,u)+ramp(.804,.914,u):0;
+            const f=orient(origin,lerp(turn,milk?1.321:1.092,gather),lerp(.108,milkPitch,angle),
+              lerp(lerp(-.057+1.219*off+(milk?.782:honeyBar?-.313:.164)*pour,-.291,park),milk?-.068:.329,gather));
+            const lip=milk?milkOutlet(f):[-.535-honeyBar,-.165,0];
+            const aim=add(bottle,[.02,1.077+.139*k,0]);
+            const bowl=milk&&sitePoint([-2.034,-.027,2.387],'pasture');
+            const keep=honeyBar?.897*(1-ramp(.089,.146,u)+ramp(.799,.903,u)):
+              stand?.852*(1-ramp(.103,.156,u)):0;
+            const ladle=position(X0*.476+swayX,1.787+.211*k-1.344*off,.043-keep);
+            const dip=bowl?mix(ladle,[min(.967,max(-.10,bowl[0])),ladle[1]-.741,min(1.212,max(0,bowl[2]))],
+              ramp(.019,.199,u)*(1-ramp(.339,.524,u))):ladle;
+            f.p=mix(dip,sub(aim,pt(f,lip)),pour);
+            if(stand){
+              const [x,y,z]=stand.at,scoop=ramp(.147,.214,u)*(1-ramp(milk?.269:.243,milk?.342:.306,u));
+              // 蜜槽只高出液面一小截。抽出时沿槽口放平、转过来，避免先举到自己眼前。
+              const over=milk?.634:.634-.338*ramp(.215,.27,u);
+              const spot=sitePoint([x-(milk?.033:.088),y+(milk?.084:-.017),
+                z+(milk?.092:.004)+over*(1-scoop)],work.id);
+              const down=ramp(.071,.154,u)*(1-ramp(.518,.678,u)),clear=sin(PI*pour);
+              const scoopAt=milk?spot:sub(spot,rotate(f.r,[-.477-honeyBar,0,0]));
+              const place=mix(mix(ladle,scoopAt,down),sub(aim,pt(frame(origin,f.r),lip)),pour);
+              const enter=sin(PI*down)*(1-pour);
+              f.p=add(place,[0,(milk?.237:.374)*clear+(milk?.883:.957)*enter,-.294*clear]);
+            }
+            if(honeyBar)emit(prop('gatherDipper'),f,'dipper',1);
+            else tool(milk?'cup':'dipper',f);
+            if(milk)grasp(1,pt(f,[.574,0,0]),wrap(f,Y,.052,[-1,0,.811],.914));
+            else grasp(1,pt(f,[.365,0,0]),wrap(f,[-1,0,0],.049,[0,.44,1],.965));
+            const dose=stand?ramp(.204,.318,u):1;
+            const surfaceMilk=milk&&dose>.001&&milkSurface(f,u>=.746,dose);
+            if(milk?surfaceMilk?.spill&&u>.478&&u<.746:u>.382&&u<.756){
               const top=pt(f,lip),base=add(bottle,[0,.441,0]);
               const count=milk?6:3;
               for(let j=0;j<count;j++){
@@ -1777,19 +2577,64 @@
                 tool(milk?'dropMilk':'nectar',frame(mix(top,base,v),ID,.834));
               }
             }
+            if(surfaceMilk)emit(surfaceMilk.shape,f,'measuredMilk',1);
+            if(filled)tool(milk?'filledMilk':'filledHoney',filled,0);
           }
         }else{
-          const gripFactor=pull*(1-release);
-          const gripPos=add(pos,[.048+.514*release,-.098+.469*release,-.102-.097*release]);
-          gripPos[0]+=2.925*ramp(.813,1,u);
-          held(1,gripPos,.355+.437*deposit,.787-.293*pull+.456*deposit,-.782-.723*pull+.47*deposit,.183+gripFactor*.54,.942,.473+.354*deposit);
-          if(u>.255){
-            const k=ramp(.255,.337,u);
-            tool(name,orient(add(pos,[0,-.131*release,.094*release]),-.129+.421*deposit,.16,0,1,k*.962));
-          }
+          const open=ramp(.667,.774,u),gripFactor=pull*(1-open),seat=harvestSeat(name);
+          const k=ramp(.255,.337,u),sun=name==='crop/sunflower';
+          const end=pt(tray,seat.at);
+          pos=mix(handTarget,end,deposit);
+          pos[1]+=.644*sin(PI*deposit);
+          // 过篮沿时两臂共同避让。果物还在空中时将其交给左臂，松开右手后它随篮移动。
+          trace.pair=ramp(.458,.638,u)*(1-ramp(.829,.926,u));
+          // 大果从侧下方托起。葵花偏向肩外，别让花瓣从袖筒穿过去。
+          const broad=seat.broad?1-pull:0;
+          const r=rotation(lerp(sun?-.831:-.023+.314*broad,seat.turn,deposit),
+            lerp(sun?.761:.28+.935*broad,seat.pitch,deposit));
+          const fruitFrame=frame(pos,compose(tray.r,r),k*seat.size);
+          if(k>0)tool(name,fruitFrame,u>=.704?0:1);
+          const gripPos=pt(fruitFrame,sun?[.014,-.178,0]:cradle(name,1));
+          // 越过提梁时先松掌，沿篮外侧撤回。手指不跟着果实沉入篮子。
+          gripPos[0]+=.539*open+.41*release+2.925*ramp(.813,1,u);
+          gripPos[1]+=.742*open+.6*release;
+          gripPos[2]-=.061*open+.191*release;
+          const hold=sun?wrap(fruitFrame,Y,.034,[-1,.06,.28],.198+gripFactor*.704):
+            pad('support',.183+gripFactor*.54,[-1,.36,.24],fruitFrame);
+          grasp(1,sun?gripPos:add(gripPos,mul(hold.normal,name==='crop/corn'?.092:.056)),hold);
         }
       }
     }
   }
-  PP.HANDS = {build,glider3d:true};
+
+  function stateOf(fp,ps,id){
+    const t=ps.t,work=fp.work,kind=ps.kind,dur=ps.dur,action=ps.action;
+    let state=history.get(fp);
+    if(!state||state.pet!==fp.p||t-state.t>1.5||t<state.t){
+      state={pet:fp.p,t};history.set(fp,state);
+    }
+    state.t=t;
+    const flight=trailing(state,t,'leaf',fp.glide,.247,fp.swim||dur||kind!=='hand');
+    const fishing=kind==='rod'||kind==='fish';
+    const lineOut=trailing(state,t,'line',fishing,.424,fp.swim||fp.glide||dur||kind!=='hand');
+    // 咖啡簿里只借一份只读配方。杯子和两只手照常由同一副骨架装配，合卷不改背包。
+    const preview=!dur&&!fp.hearth&&fp.cafePage?.available>=110&&fp.cafePage.q;
+    const carrying=preview||(!dur&&kind==='hand'&&fp.cup&&!fp.cup.stowed?fp.cup:null);
+    const coffee=!!(carrying||work?.coffee||dur&&action.startsWith('c'));
+    const twig=fp.twig,lifting=twig&&twig.pet===fp.p&&twig.id===id&&t*1000>=twig.t0&&
+      t*1000<twig.t0+twig.dur&&!dur&&kind==='hand'&&!fp.cup&&!fp.swim&&!fp.glide&&!fp.air&&!fp.hearth;
+    const supplies=id&&!dur&&PP.econ?.E?.()?.fieldwork?.[id]&&PP.FIELDWORK?.state(id);
+    const item=supplies&&!supplies.done&&fieldKit(id,supplies.load,supplies);
+    return {...ps,id,flight,fishing,lineOut,carrying,coffee,lifting,memory:state,winding:!fishing&&lineOut>0,
+      load:supplies?.load,item};
+  }
+  // 让右肩对正绞柄轴。短臂走近半步，较高的角色为前臂和嘴部留出空间。
+  function dewStand(p,key){
+    const [x,y]=PP.DEW_HOUSE.targets[key],{scale:s,beaked}=PP.FOLK_RIG.measure(p);
+    if(key==='jar')return {u:39.63,v:25.311-.509*(s-1),yaw:PI/2,pitch:-.941};
+    const snout=beaked&&s>.865?.077:.037;
+    return key==='net'?{u:x-.226*s,v:y+.746+.487*max(0,s-.86)+snout,yaw:-PI/2-.491,pitch:-.806}:
+      {u:x+.071*s,v:y-.76-.446*s,yaw:PI/2,pitch:-1.061};
+  }
+  PP.TRAVEL_KIT={kit,stateOf,prop,parasol,leafPoint,nozzle,frame,orient,rotation,pt,child,fieldKit,portion,dewStand};
 })();

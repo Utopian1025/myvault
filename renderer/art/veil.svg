@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 440 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="leaf" d="M0 0c10-9 24-12 24-21C17-16-.3-16 0 0Z" fill="#9a735c" stroke="#7a5047" stroke-width="1.45"/>
+    <path id="vein" d="M1 0c7-11 14-10 20-17" stroke="#eed4aa" stroke-width="1"/>
+    <g id="pair"><use xlink:href="#leaf"/><use xlink:href="#vein"/></g>
+    <path id="star" d="M0-8Q.7-1 6 0 .5.7 0 8-.7.9-6 0-.6-.9 0-8Z" fill="#8e5445"/>
+    <g id="wing">
+      <path d="M0 9q1.3 3.5 5 4.4-5 1.8-11 6.6-3.5-3-5-10.7-4 3.2-8 8.5-6-2-13.5-7.9 0 6.8 4 13.1c-17 3.6-18 13-24 16.5 12-.7 23.9.7 31.8-7C-32 47-51 48-62 55c13-1.8 34-3.4 48-13Q.6 35 0 25" stroke="#87564b" stroke-width="2"/>
+      <path d="M-20 25c-3 3-16 .8-21 8q15-.7 22-5.7m1.5-6.3L-26 17l4 12 7 4.1-2-8Z" fill="#825949"/>
+    </g>
+  </defs>
+  <g stroke="#9d7255" stroke-linejoin="round">
+    <path d="M15 85c61-9 129-8 180-31C248 30 281 12 334 16c34 2 45 22 28 37-12.4 10-27 1-21.3-7 2.5-3.3 8-3 8.6 1.5M165 66q41-15 80 2t74 12c38-8 51-23 70-50l28-24" stroke-width="2.4"/>
+    <path d="M0 82c74-10 106-7 148-20m15 6c33-8 53-1 77 8s40 13 69 9m-46-46c34-15 52-14 80-11q23 7 14 16m58-36q-26 34-20 61 4 18 17 19 19 1 19-17 0-11-11-11t-8 10c1 3 5 4 8 2M23 92l85-12m8-1 9-1m260-21q3 19-5 24m17-67 9-6"/>
+  </g>
+  <use xlink:href="#pair" transform="translate(90 77) rotate(-5) scale(.8 .8)"/>
+  <use xlink:href="#pair" transform="translate(117 72) rotate(-9) scale(.87)"/>
+  <use xlink:href="#pair" transform="translate(141 67) rotate(-8)"/>
+  <use xlink:href="#pair" transform="translate(163 61) rotate(-15) scale(1.2)"/>
+  <use xlink:href="#pair" transform="translate(202 51) rotate(-25) scale(.93)"/>
+  <use xlink:href="#pair" transform="translate(207 58) rotate(33) scale(1.21)"/>
+  <use xlink:href="#pair" transform="translate(233 64) rotate(19) scale(1.05)"/>
+  <use xlink:href="#pair" transform="translate(259 72) rotate(14) scale(.88)"/>
+  <use xlink:href="#pair" transform="translate(274 24) rotate(-6) scale(.94)"/>
+  <use xlink:href="#pair" transform="translate(375 49) rotate(-64) scale(.93)"/>
+  <use xlink:href="#pair" transform="translate(394 46) rotate(-3) scale(1.39)"/>
+  <use xlink:href="#pair" transform="translate(397 71) rotate(-9) scale(.84)"/>
+  <use xlink:href="#pair" transform="translate(384 56) rotate(140) scale(1.28)"/>
+  <use xlink:href="#wing" transform="translate(332 45) rotate(13) scale(.94)"/>
+  <use xlink:href="#star" x="215" y="21"/>
+  <use xlink:href="#star" x="159" y="84"/>
+  <use xlink:href="#star" x="247" y="42"/>
+  <use xlink:href="#star" x="309" y="33"/>
+  <use xlink:href="#star" x="381" y="10"/>
+  <use xlink:href="#star" x="352" y="83"/>
+  <g fill="#995542">
+    <circle cx="172" cy="38" r="3"/><circle cx="107" cy="49" r="2"/>
+    <circle cx="189" cy="79" r="3.4"/><circle cx="198" cy="74" r="2.9"/>
+    <circle cx="237" cy="19" r="2.2"/><circle cx="255" cy="16" r="1.6"/>
+    <circle cx="387" cy="26" r="3"/><circle cx="426" cy="36" r="4"/>
+    <circle cx="277" cy="48" r="3"/><circle cx="367" cy="73" r="2"/>
+  </g>
+</svg>

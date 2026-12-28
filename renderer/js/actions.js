@@ -410,14 +410,21 @@
     p.eyes = 'open';
   };
 
-  // 社交：找朋友玩
+  // 同伴到达前，受邀者可能已经去看摆件、进门、陪打或赴岸，不能中止它的新动作。
+  const together=new Set(['idle','wander','cornerWalk','trail','alone','explore','greet','seek_user','lookUp','groom','social']);
+  function canInvite(o) {
+    if(o.held||o.airborne||o.sleeping||o.partner||o.n.battery<=25||o.doorBusy?.()||o.petting>0||o.carry||
+       o.inDoor||o.inDen||o.peek||o.edgePeek||o.transit||o.outing||o.isleHide||PP.fpOwns?.(o))return false;
+    if(G.isle)return !['eat','drink','toilet','treat','landing','isleUse'].includes(o.action);
+    return !o.action||together.has(o.action);
+  }
   A.social = function* () {
     const p = this;
-    const cands = G.pets.filter((o) => o !== p && !o.held && !o.airborne && !o.sleeping && !o.partner && !['eat', 'drink', 'toilet', 'treat', 'landing'].includes(o.action) && o.n.battery > 25);
+    const cands = G.pets.filter(o=>o!==p&&canInvite(o));
     if (!cands.length) return;
     const o = U.weighted(cands.map((c) => [c, p.relWith(c) + 10]));
     yield p.goto(o.x + (p.x < o.x ? -1 : 1) * 22 * S());
-    if (o.sleeping || o.held || o.partner) return;
+    if(!G.pets.includes(o)||!canInvite(o))return;
     // 把对方拉进来
     o.interrupt(); o.partner = p; p.partner = o;
     o.action = 'with'; o.gen = (function* () { yield () => !o.partner; })(); o.step();

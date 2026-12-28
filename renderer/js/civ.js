@@ -9,9 +9,9 @@
     salt: { name: '晒盐和腌制', where: ['beach'], how: '在海岸看见盐田里一格格的白盐', does: '从海边远行带回盐，能做咸鱼和腌菜' },
     ferment: { name: '发酵', where: ['jungle', 'lake'], how: '雨林里的人把菜叶埋进坛子里，几天后酸香扑鼻', does: '能把卷心菜做成能放很久的酸菜' },
     mill: { name: '石磨', where: ['mountain'], how: '高山村子里的水磨坊把谷子磨成面', does: '玉米能磨成面粉，再烤成饼' },
-    pottery: { name: '陶罐', where: ['cave', 'desert'], how: '洞穴里的老陶窑、沙漠集市上一排排陶罐', does: '新入库的食物用陶罐收好，冷藏期加长一半' },
+    pottery: { name: '陶罐', where: ['desert'], how: '在沙海陶房看泥坯进窑，在罐口抹上釉', does: '新入库的食物用陶罐收好，冷藏期加长一半' },
     icehouse: { name: '冰窖', where: ['snow', 'antarctic'], how: '冰原上的人冬天切冰块，埋在地窖里用到夏天', does: '冬天存冰，冰充足时新入库的冷藏期加倍' },
-    rotation: { name: '轮作', where: ['meadow', 'farm', 'garden'], how: '草原上的农人今年种这个、明年换那个', does: '一块地换着种不同的菜，收成多两成' },
+    rotation: { name: '轮作', where: ['farm', 'garden'], how: '在风车农场和四季菜园看农人换茬养土', does: '一块地换着种不同的菜，收成多两成' },
     grafting: { name: '果树嫁接', where: ['orchard'], how: '花蜜果园的老枝上长出了新品种', does: '采摘当季水果时，每棵树多收一颗' },
     herding: { name: '羊毛梳理', where: ['pasture'], how: '向阳牧场的谷仓里挂着宽齿梳和细齿梳', does: '梳理绵羊的换季浮毛时，能多留下一束完整羊毛' },
     coffee:{name:'叶脉拉花',where:['coffee'],how:'在云雾咖啡园的品鉴屋学会控制奶流的粗细和摆动',does:'咖啡角可以在拿铁和卡布奇诺上画出多层蕨叶'},
@@ -20,12 +20,12 @@
     drip: { name: '滴灌', where: ['desert'], how: '沙漠里的人用竹管一滴一滴地浇', does: '浇一次地只用 1.5 升水（原来 5 升）' },
     stocking: { name: '放养鱼苗', where: ['lake'], how: '湖泊湿地的渔人春天往湖里撒鱼苗', does: '池里的鱼长回来快一倍' },
     almanac: { name: '节气', where: ['academy'], how: '魔法学院的书里写着二十四节气什么时候种什么', does: '顺着季节种菜，收成多一成半' },
-    logshroom: { name: '段木种菇', where: ['undergrove'], how: '地底森林的倒木上长满了蘑菇', does: '岛上的倒木每周能收一次蘑菇' },
+    logshroom: { name: '段木种菇', where: ['undergrove'], how: '在雨冠林的风倒木上看菌丝从一段潮木传到另一段', does: '岛上的倒木每周能收一次蘑菇' },
   };
 
   // 游戏里的冷藏周期（天），跨品种按份记录。鲜鱼、蔬果和菜肴不共用一个保鲜钟。
   const FOOD={
-    fish_fresh:1, freshmilk:2, pear:5, peach:3, carrot:10, berry:2, corn:5, tomato:5, cabbage:6,
+    fish_fresh:1, applejuice:1, freshmilk:2, pear:5, peach:3, carrot:10, berry:2, corn:5, tomato:5, cabbage:6,
     pumpkin:12, melon:5, apple:9, henegg:7, mushroom:2, flatbread:3, cake:2, treefruit:7,
     potato:12, radish:5, pea:4, eggplant:4, pepper:5, onion:12, blueberry:3, grape:4,
     d_milkbread:3, d_fruitcup:1, d_grilledfish:2, d_fishsoup:1, d_melonslush:1,
@@ -44,13 +44,14 @@
   const DEP = { carrot: 0.12, berry: 0.1, corn: 0.22, tomato: 0.15, cabbage: 0.18, pumpkin: 0.2, melon: 0.25, sunflower: 0.18, tulip: 0.08 }; // 每种菜收一茬，把地力吃掉多少
   const FAMILY = { carrot: 'root', berry: 'berry', corn: 'grain', tomato: 'night', cabbage: 'leaf', pumpkin: 'gourd', melon: 'gourd', sunflower: 'flower', tulip:'flower',potato:'night',radish:'root',pea:'bean',eggplant:'night',pepper:'night',onion:'bulb',wheat:'grain',rice:'grain',blueberry:'berry',grape:'vine',lavender:'flower',rose:'flower',tea:'leaf' };
   const SEASONAL = { spring: ['carrot', 'cabbage', 'berry', 'tulip'], summer: ['tomato', 'corn', 'melon', 'sunflower'], autumn: ['pumpkin', 'cabbage', 'carrot'], winter: ['cabbage'] };
-  const PLACE = { forest: '温带森林', jungle: '热带雨林', beach: '海岸', sea: '珊瑚礁', lake: '湖泊湿地', mountain: '高山', cave: '洞穴', desert: '沙漠', snow: '北极冰原', antarctic: '南极', meadow: '温带草原', savanna: '稀树草原', farm: '风车农场', garden:'四季菜园', orchard:'花蜜果园', pasture:'向阳牧场', coffee:'云雾咖啡园', academy: '魔法学院', undergrove:'地底森林',brook:'溪湾钓场',metro:'澄湾市' };
+  const PLACE = { forest: '温带森林', jungle: '热带雨林', beach: '海岸', sea: '珊瑚礁', lake: '湖泊湿地', mountain: '高山', cave: '星潮窟', desert: '沙漠', snow: '北极冰原', antarctic: '南极', meadow: '谷口梯野', savanna: '稀树草原', farm: '风车农场', garden:'四季菜园', orchard:'花蜜果园', pasture:'向阳牧场', coffee:'云雾咖啡园', academy: '魔法学院', undergrove:'雨冠林 · 风倒木',brook:'溪湾钓场',metro:'维洛拉港' };
 
   Object.assign(PP.econ.ITEMS,ADD_ITEMS);
   function st(){
     const s=E().civ ||= {};
     s.know ||= {};s.seen ||= {};s.soil ||= {};s.last ||= {};
     s.ice ??= 0;s.water ??= 300;
+    s.reserve ??= 6;s.drunk ??= 0;
     s.made ||= [];s.ate ||= [];s.buy ||= [];
     return s;
   }
@@ -179,7 +180,9 @@
     const elapsed=Math.max(0,from-pl.t0);
     return clamp(elapsed/(duration(pl)*(1-Math.min(3,pl.water||0)*.1)));
   }
-  const evaporation=T=>Math.max(.25,1.2+.075*(T-15));
+  // 覆盖只减缓地表蒸发。根部吸水、降雨和水窖扣量不受影响，收获后随该茬清空。
+  const evaporation=(T,pl)=>Math.max(.25,1.2+.075*(T-15))*
+    (pl?.cover==='fieldMulch'||pl?.cover==='coffeeHusk' ? .62 : 1);
   const rootUse=.8;
   function growthCurve(pl,T,season,water,net){
     const speed=rate(pl,T,season)/duration(pl);
@@ -226,7 +229,7 @@
     const liquid=/snow/.test(kind)?0:kind==='sleet'?mm*.5:mm;
     const growthRate=rate(pl,T,season)*(1+3/7*moistureEffect(bed.litres));
     const before=accrued(pl,from),elapsed=Math.max(0,now-from);
-    const curve=growthCurve(pl,T,season,bed.litres,liquid-evaporation(T)-rootUse);
+    const curve=growthCurve(pl,T,season,bed.litres,liquid-evaporation(T,pl)-rootUse);
     const k=clamp(before+curve.amount(elapsed));
     const left=k>=1?0:Math.max(1,Math.ceil(curve.until(1-before)-elapsed));
     const y=pl.harvestK??yieldK(i,pl.crop,pl.ripeSeason||season)*(1+.5*(pl.hydrated||0));
@@ -245,9 +248,8 @@
   }
   function fields(s,e,dt,T,mm,slice){
     const water=beds(s,e),ledger=s.bedBudget;
-    const evap=evaporation(T);
     for(let i=0;i<6;i++){
-      const pl=e.farm[i], root=pl ? rootUse : 0;
+      const pl=e.farm[i], root=pl ? rootUse : 0, evap=evaporation(T,pl);
       const net=mm-evap-root,available=water[i]+mm*dt;
       const losses=Math.min(available,(evap+root)*dt);
       if(pl&&slice)grow(i,pl,slice.from,slice.to,T,slice.season,water[i],net,mm);
@@ -261,12 +263,36 @@
   }
 
   // t 只记录常规炉火，降温额外用柴走生态时刻。老档两只时钟常常相差数分钟甚至数天。
+  // 柴架按炉膛容量折算，每束最多供 35 点。架上的储备包含尚未入炉的在途柴。
+  // 从旧存档第一次切入时带三束干柴，以后只随树丛的落枝回补。
+  const woodpile=()=>{
+    const rack=E().fort?.rack;
+    return Number.isFinite(rack)?Math.max(0,Math.min(105,rack)):105;
+  };
+  function feedFire(amount){
+    if(!Number.isFinite(amount)||amount<=0)return 0;
+    PP.worldTime?.flush();
+    const f=E().fort;
+    if(!f||!Number.isFinite(f.fuel))return 0;
+    const stock=woodpile(),used=Math.min(amount,35,stock,100-f.fuel);
+    if(used<.001)return 0;
+    f.fuel+=used;f.rack=stock-used;
+    return used;
+  }
   function boiler(to){
     const f=E().fort||={fuel:70,t:to,egg:''};
     if(!Number.isFinite(f.fuel))f.fuel=70;
     if(!Number.isFinite(f.t))f.t=to;
     if(to>f.t){
-      f.fuel=Math.max(0,f.fuel-(to-f.t)*.12/60000);
+      const elapsed=(to-f.t)/3600000;
+      f.fuel=Math.max(0,f.fuel-elapsed*7.2);
+      const dry=woodpile();
+      if(dry<105){
+        let mature=0;
+        for(const g of E().eco?.grove||[])if(g?.on&&!g.dead&&g.age>6&&++mature===6)break;
+        // 六棵成树一天约五束，寒潮额外耗柴，要出门拾枝或修剪。
+        f.rack=Math.min(105,dry+elapsed*mature*1.22);
+      }
       f.t=to;
     }
     return f;
@@ -278,8 +304,13 @@
     const rainMM=mm??(snow?4:rain?10:0);
     const net=rainMM*40*.8-n*2, evap=T>25 ? .005 : 0;
     // dW/dt = 入水 - 日常用水 - 蒸发率 × 存量。短时多次结算与一次跨过同一时段一致。
-    const change=evap?(net-evap*s.water)*(-Math.expm1(-evap*dt))/evap:net*dt;
-    s.water=clamp(s.water+change,cap());
+    // 手饮已实际从水塔支取，抵扣等量居住日用水。按先抵扣、后日耗分段，离线推进保持同一个结果。
+    const credit=n?Math.min(dt,s.drunk/(n*2)):0;
+    const advance=(v,rate,t)=>clamp(v+(evap?(rate-evap*v)*(-Math.expm1(-evap*t))/evap:rate*t),cap());
+    s.water=advance(advance(s.water,net+n*2,credit),net,dt-credit);
+    s.drunk=Math.max(0,s.drunk-credit*n*2);
+    // 西檐独立的六升集露罐只供手压泵，雨天加快。水塔和副罐都用完后要等补给。
+    s.reserve=clamp(s.reserve+dt*(rainMM*.6+(T>0&&T<23?1.2:.3)),6);
     const f=slice?boiler(slice.to):e.fort;
     if(f && Number.isFinite(f.fuel) && T<12)f.fuel=Math.max(0,f.fuel-(12-T)*.5*dt);
     if(has('icehouse')){
@@ -350,7 +381,20 @@
     PP.worldTime?.flush?.();
     return takeWater(L);
   }
-  function takeWater(L) { const s = st(); if (!Number.isFinite(L)||L<=0||s.water < L) return false; s.water -= L; return true; }
+  function takeWater(L) { const s = st(); if (!Number.isFinite(L)||L<=0||s.water+1e-9 < L) return false; s.water = Math.max(0,s.water-L); return true; }
+  // 水塔按倒出的量扣水，饮水额度按实际吞咽结算，杯中留水不会抵扣家中用水。
+  function swallow(litres){
+    if(!(litres>0&&Number.isFinite(litres)))return false;
+    PP.worldTime?.flush?.();
+    const s=st();s.drunk=Math.min(2*Math.max(1,residents().length),s.drunk+litres);return true;
+  }
+  function drinkWater(litres){return useWater(litres)&&swallow(litres);}
+  function pumpWater(){
+    PP.worldTime?.flush?.();
+    const s=st(),amount=Math.max(0,Math.min(.75,s.reserve,cap()-s.water));
+    s.water+=amount;s.reserve-=amount;
+    return amount;
+  }
   function compost() { PP.worldTime?.flush?.(); const s = st(); for (let i = 0; i < 6; i++) s.soil[i] = Math.min(1.15, soil(i) + 0.35); note('翻好堆肥，给每块菜地补了些黑土'); }
   function prune() { const eco = PP.ECO && PP.ECO.st(), G2 = (eco && eco.grove) || [], big = G2.filter((g) => g.on && g.age > 6); if (!big.length) return 0; const g = big[Math.floor(Math.random() * big.length)]; g.age = Math.max(4, g.age - 0.4); const n = Math.round(4 + big.length * 0.6); const f = E().fort; if (f) f.fuel = Math.min(100, f.fuel + n); return n; }
 
@@ -371,7 +415,7 @@
       (s.mushrooms?'<button data-fungi="1">收段木菇 × '+s.mushrooms+'</button>':'')+'</div></div></div>'+
       '<div class="ex-summary"><b>家里的这一周</b><small>'+R.length+' 位在家 · 田地与鱼获 '+Math.round(sr.made)+' 份 · 分享食物 '+sr.ate+' 份 · 采购 '+sr.buy+' 件</small></div>'+
       '<div class="ex-supplies"><span>屋顶集雨 '+bar(s.water,cap())+Math.floor(s.water)+' / '+cap()+' 升</span>'+
-      '<span>柴火 '+bar(fuel,100)+fuel+' 捆</span>'+
+      '<span>炉火 '+bar(fuel,100)+fuel+'% · 柴架 '+(woodpile()/35).toFixed(1)+' 捆</span>'+
       (has('icehouse')?'<span>冰块 '+bar(s.ice,100)+Math.floor(s.ice)+' 份</span>':'')+'</div>'+
       '<div class="ex-summary"><b>四季菜园</b><button data-way="garden">去看菜畦</button></div>'+
       '<div class="ex-supplies">'+e.farm.map((p,i)=>'<span>'+ (i+1)+' 号 · '+(p?esc(PP.econ.ITEMS[p.crop]?.name||'菜苗'):'休耕')+' '+bar(soil(i),1.15)+Math.round(soil(i)*100)+'%</span>').join('')+'</div>'+
@@ -381,6 +425,6 @@
       '<div class="row">'+K.where.map(id=>'<button data-way="'+id+'" data-target="learn">'+esc(PLACE[id])+'</button>').join('')+'</div></article>').join('')+'</div>';
   }
   setInterval(liveTick,60000);
-  PP.CIV={PLACE,KNOW,FOOD,st,has,learn,day,boiler,field,plotState,irrigate,onTrip,yieldK,onHarvest,waterCost,useWater,compost,prune,soil,
+  PP.CIV={PLACE,KNOW,FOOD,st,has,learn,day,boiler,woodpile,feedFire,field,plotState,irrigate,onTrip,yieldK,onHarvest,waterCost,useWater,drinkWater,swallow,pumpWater,compost,prune,soil,
     selfRate,tally,html,residents,selfCare,liveTick,served,stamp,batch,changeStock,storage,pickMushrooms};
 })();

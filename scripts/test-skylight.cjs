@@ -12,7 +12,7 @@ class LocalClock extends Date {
 }
 const env=vm.createContext({window:{PP:P},console,Date:LocalClock,performance:{now:()=>now},setInterval(){}});
 const modules=['env','horizons','weather3d','dioramaSky'];
-for(const name of [...modules,'dio','isle3d','wildlands3d','brook3d','metro3d','dest3d']){
+for(const name of [...modules,'dio','isle3d','wildlands3d','isleRoots','brook3d','vellora','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','gateCrown3d','dest3d']){
   const root=modules.includes(name)?folder:source;
   const file=path.resolve(root,name+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),env,{filename:file});
@@ -122,11 +122,17 @@ function mockContext(){
     uniforms[key]=values;
   }
   gl.uniform1i=gl.uniform1f=gl.uniform2f=gl.uniform3f=gl.uniform4f=record;
-  gl.uniform3fv=(k,v)=>record(k,...v);
+  gl.uniform2fv=gl.uniform3fv=(k,v)=>record(k,...v);
   function compile(v,f){
     assert(v.startsWith('#version 300 es')&&f.startsWith('#version 300 es'));
     const u={};
-    for(const [,list] of (v+f).matchAll(/uniform (?:highp )?\w+ ([a-zA-Z,\d]+);/g))for(const id of list.split(','))u[id]=id;
+    for(const [,list] of (v+f).matchAll(/uniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+([^;{}]+);/g)){
+      for(const term of list.split(',')){
+        const id=term.trim().replace(/\s*\[\d+\]$/,'');
+        assert(/^\w+$/.test(id),'无法读取 GLSL uniform '+term);
+        u[id]=id;
+      }
+    }
     return {u};
   }
   return {gl,compile,open,uniforms,hooks};
@@ -219,10 +225,8 @@ function assets(){
   assert.equal(H.draw(gl,{},compile),false);
   for(const id of places){
     const b=H.profile(id),name=b.name;
-    const asset=fs.readFileSync(path.resolve(source,'../art/vistas',name+'.js'),'utf8');
-    const bytes=Buffer.from(asset.split('base64,')[1].split('"')[0],'base64');
+    const {width,height}=require('./vista-image.cjs').readVista(path.resolve(source,'../art/vistas',name+'.js'));
     assert(!names.has(name));names.add(name);
-    const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
     const before=[...open],info={loaded:true,im:{naturalWidth:width,naturalHeight:height}};
     const seasons=['winter','spring','summer','autumn'];
     for(const season of seasons)for(const [weather] of P.WEATHER)for(const phase of ['dawn','day','dusk','night']){
@@ -257,7 +261,7 @@ function assets(){
     if(sea)assert(Math.max(...line)/255<sea+.012,id+' 远脊进入海面');
     report.profiles.push({id,name,width,height,min:Math.min(...line),max:Math.max(...line),sea});
   }
-  assert.equal(places.length,22);assert.equal(open.size,7);
+  assert.equal(places.length,19);assert.equal(open.size,7);
   assert.equal(report.profiles.filter(row=>row.sea>0).length,7);
   const field=[...open].find(q=>q.bytes?.length===262144);
   assert(field);
@@ -268,13 +272,20 @@ function assets(){
 }
 
 function terrain(){
-  let operations=[],marks=0;
-  const target={beginPath(){},rect(){},clip(){},fillRect(x,y,w,h){
+  let operations=[],marks=0,reflections=0;
+  const target={beginPath(){},rect(){},clip(){},drawImage(cv,x,y,w,h,dx,dy,dw,dh){
+    assert.equal(cv.getContext('2d'),this);
+    assert.equal(this.imageSmoothingEnabled,false);
+    assert(y<dy&&Math.abs(dx)<=6&&w===dw&&h===1&&dh===1);
+    reflections++;
+  },fillRect(x,y,w,h){
     if(h>=75&&w===1)operations.push([x,y,h]);
-    if(['#66d7af','#73cfd0','#b299f1'].includes(this.fillStyle))marks++;
+    if(['#76c6ac','#83bebc','#aba5d5'].includes(this.fillStyle)){
+      assert.equal(w,1);assert.equal(h,2);assert(this.globalAlpha>0&&this.globalAlpha<=.53);marks++;
+    }
   }};
   env.document={createElement(){return {getContext(){return target;}};}};
-  for(const id of ['forest','mountain','desert','meadow','lake','antarctic','snow','jungle','beach','farm','academy','savanna','sea']){
+  for(const id of ['forest','mountain','desert','lake','antarctic','snow','jungle','beach','farm','academy','savanna','sea']){
     const V={cw:256,ch:169,meta:{},cam:{k:1,oy:86}};
     let ref='',clear=0,storm=0,sets=0;
     for(const [phase,fx] of [['day',{}],['night',{}],['night',{snow:1}],['night',{storm:true}],['dusk',{rain:.85}],['dawn',{fog:1}]]){
@@ -293,6 +304,8 @@ function terrain(){
     assert.equal(storm,0);
     report.pixel.push({id,sets,clear,storm,strokes:operations.length});
   }
+  report.reflections=reflections;
+  assert(reflections>=36);
 }
 // 复现游戏中雷雨在南极变成雪后，晴天仍被说成“雨停了”的情况。
 function dialogue(){
@@ -318,8 +331,7 @@ function dialogue(){
   }
   id='antarctic';tick('clear');tick('storm',/雪/);tick('clear',/雪停/);
   id='snow';tick('rain');tick('clear',/雪停/);
-  id='cave';tick('storm');tick('clear');
-  id='undergrove';tick('rain');tick('heavysnow');
+  for(const k of ['cave','undergrove','meadow'])assert(!P.DEST.LIST.includes(k));
   id='desert';tick('clear');tick('storm',/风/);tick('snow',/云/);
   assert.equal(hearts,0);
   id='sea';tick('clear');tick('heavysnow',/雨/);tick('clear',/雨停/);
@@ -331,6 +343,7 @@ function dialogue(){
   scene='forest';tick('clear');tick('fog',/雾/);
   inside=true;tick('snow');tick('rain');inside=false;tick('rain');
   scene='cave';tick('clear');tick('rain');
+  scene='undergrove';tick('rain');tick('heavysnow');
   scene=null;tick('clear');tick('drizzle',/小雨/);tick('clear',/雨停/);
   now=new Date(2027,6,14,12).getTime();
   tick('cloudy',/阴/);tick('clear',/太阳/);

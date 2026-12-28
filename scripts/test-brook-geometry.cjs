@@ -15,9 +15,11 @@ const fn=name=>{
   return js.slice(start,end+4);
 };
 const declaration=name=>js.match(new RegExp('  const '+name+' = [^\\n]+'))[0];
+const rig=require('./shared-pose-fixture.cjs')();
+ctx.eyeHeight=rig.A.eyeLevel(rig.pet('cat'));
 const play=vm.runInContext(`(()=>{
   const PP=window.PP,g3=PP.g3,area=()=>({}),lvAt=()=>1,stepAt=()=>STEP,bodyNow=7.8;
-  const fp={q:{}},voxels=()=>V,routeVox=null;let V;
+  const EYE=eyeHeight,eyeAbove=()=>EYE,fp={q:{}},voxels=()=>V,routeVox=null;let V;
   ${['VX','BODYC','PH','SWH','FOOT'].map(declaration).join('\n')}
   ${['voxStart','fillVox','surf','blocked','columnSolid','clearCast','openWater','hitsVolume','bodyHits','shoreAt'].map(fn).join('\n')}
   return {build(m){const s=voxStart(m,'brook');fillVox(s,null);V=s.V;return V.g.length;},
@@ -53,6 +55,37 @@ function mesh(m,where){
   }
   assert.equal(invalid,0,where+' 无效法线');
   return {n,picks,area,count,submergedLeaves};
+}
+// 取叶冠三角面的各顶点和面心，按当地可走坡面校准第一人称眼高。
+function crownClearance(m,r){
+  let seen=0,needles=0,min=1000,windMin=1000,trees=0,below=0,low=0;
+  const worst=r.map(()=>[Number.MAX_VALUE,0,0,0]),materials=m.m,p=m.p;
+  for(let i=0;i<p.length;i+=9){
+    const kind=(materials[i/3]>>5)-D.PK.tree,mat=materials[i/3]&31;
+    if(kind<0||kind>=r.length||mat!==M.leaf&&mat!==M.snow)continue;
+    const x=p[i],y=p[i+1],z=p[i+2],u=p[i+3],v=p[i+4],w=p[i+5],a=p[i+6],b=p[i+7],c=p[i+8];
+    // 着色器最大风力为 1。分别取同一三角面最大风摆的四个坡向角和向下的峰值。
+    const j=i/3,amp=.23*Math.max(0,m.w[j],m.w[j+1],m.w[j+2]),dy=amp*.8;
+    const check=(x,y,z)=>{
+      const land=B.walkZ(x,y);
+      if(land<0||!D.inside(x,y,.25,id))return;
+      const gap=z-land;
+      if(gap<min)min=gap;
+      if(gap<13){
+        const ground=Math.max(land,B.walkZ(x+amp,y+dy),B.walkZ(x+amp,y-dy),B.walkZ(x-amp,y+dy),B.walkZ(x-amp,y-dy));
+        windMin=Math.min(windMin,z-ground-amp*1.2);
+      }
+      if(gap<worst[kind][0])worst[kind]=[gap,x,y,z];
+      if(gap<play.EYE+.4)below++;
+      if(gap<8.4)low++;
+      seen++;
+    };
+    check(x,y,z);check(u,v,w);check(a,b,c);
+    check((x+u+a)/3,(y+v+b)/3,(z+w+c)/3);
+    needles++;
+  }
+  trees=worst.filter(([g])=>g<1000).length;
+  return{trees,needles,seen,min:+min.toFixed(3),windMin:+windMin.toFixed(3),below,low};
 }
 function walk(name,line){
   let step=0,maxRise=0,maxError=0;
@@ -135,7 +168,8 @@ for(const season of (process.argv[2]||'summer,spring,autumn,winter').split(','))
   const {n,picks,area,count,submergedLeaves}=mesh(m,season);
   assert(n<210000&&area>350&&area<590,'面积或预算异常 '+[n,area]);
   assert(submergedLeaves>1200,'深水草缺失 '+submergedLeaves);
-  const roots=D.trees(id);
+  const roots=D.trees(id),crown=crownClearance(m,roots);
+  assert(crown.trees===roots.length&&crown.min>8.4&&crown.windMin>8.4,season+' 树冠侵入坡顶 '+JSON.stringify(crown));
   for(const key of [D.PK.gate,...roots.map((_,i)=>D.PK.tree+i),...B.lamps.map((_,i)=>D.PK.lamp+i),B.box.pk]){
     assert(picks.has(key),season+' 缺少拾取编号 '+key);
   }
@@ -143,7 +177,7 @@ for(const season of (process.argv[2]||'summer,spring,autumn,winter').split(','))
     assert(D.inside(u,v,1.27,id)&&z>0&&Math.abs(z-B.floor(u,v))<.0001,'树木悬空或出界 '+[u,v,sp]);
   }
   const t2=performance.now(),cells=play.build(m),t3=performance.now();
-  const result={season,n,waterArea:+area.toFixed(3),waterFaces:count,buildMs:Math.round(t1-t0),
+  const result={season,n,crown,waterArea:+area.toFixed(3),waterFaces:count,buildMs:Math.round(t1-t0),
     voxelMs:Math.round(t3-t2),cells,submergedLeaves,paths:route(),casts:casts(),banks:banks(),wildlife:wildlife()};
   console.log(JSON.stringify(result));cases.push(result);
 }
@@ -153,7 +187,10 @@ const frustum=B.spots.map(()=>Infinity);
 for(let j=0;j<7200;j++){
   const phase=['day','dusk','night','dawn'][Math.floor(j/1800)];
   const p=B.fishPose(j/30,phase);
-  assert(p.length===23,'洄游途中丢鱼');
+  assert(p.length===16,'洄游途中丢鱼');
+  const smaller=phase==='day'?'minnow':phase==='night'?'yellowcat':'medaka';
+  for(const [id,expected]of [['darter',5],[smaller,5],['crucian',4],['carp',2]])
+    assert(p.filter(q=>q.species===id).length===expected,'洄游种类或数量异常 '+[id,phase]);
   p.forEach(({species:s,u,v,z,size,yaw},i)=>{
     species.add(s);samples++;
     const fish=PP.FISHDEX.BY[s];

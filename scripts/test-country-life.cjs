@@ -77,7 +77,7 @@ runPlaytest(async page=>{
           D.tick(1/30);stop(!D.blocked(f.q.u,f.q.v,f.q.z),'路线穿模 '+pk);
         }
         for(let i=0;i<12;i++)D.tick(1/30);
-        stop(!f.auto&&!f.mapGoal&&!f.swim,'寻路超时 '+pk);
+        stop(!f.auto&&!f.mapGoal&&!f.swim,'寻路超时 '+pk+' '+JSON.stringify({at:f.q,goal:f.mapGoal,active:f.auto?.i,next:f.auto?.pts[f.auto.i],work:f.work?.verb,action:f.p.action,food:f.p.fpFood,anim:f.p?.anim,held:f.p?.held,swim:f.swim,steps:total}));
         draw();const hit=D.hot();
         stop(hit?.site===s,'准星未击中 '+pk+' 得到 '+hit?.pk);
         stop(!D.fpRange(hit),'站位不能操作 '+pk);
@@ -98,11 +98,29 @@ runPlaytest(async page=>{
           stop(chosen&&!chosen.disabled,'不能选种子 '+seed);
           chosen.click();
         }
+        // 喂牛后要绕到奶桶旁边。梳羊时也需等它先在台旁停稳。
+        if(f.auto?.fieldAct||f.mapGoal?.fieldAct){
+          const clock=performance.now;
+          let time=performance.now();
+          performance.now=()=>time;
+          try{
+            D.use();
+            for(let i=0;i<700&&(f.auto?.fieldAct||f.mapGoal?.fieldAct);i++){
+              time+=1000/30;D.tick(1/30);
+              // 羊沿坡进站、转身、站稳由真实场景更新。只 tick 玩家会让羊停在原位。
+              if(i%3===0&&f.auto?.fieldAct?.service?.brush)draw();
+              stop(!D.blocked(f.q.u,f.q.v,f.q.z),'靠近器具时穿模 '+pk);
+            }
+            stop(!f.auto&&!f.mapGoal,'靠近超时 '+pk);
+          }finally{performance.now=clock;}
+        }
         eq(f.work?.verb,verb,'按 E 没有触发 '+pk);
         eq(f.work?.site?.pk,pk,'实际目标错误');
         const w=f.work;D.use();eq(f.work,w,'重复按键重启动作');
         w.t0=performance.now()-.53*w.dur;draw();
         if(shots)frames[verb]=c.toDataURL().split(',')[1];
+        // 软件渲染时 PNG 读回可能慢过余下动作，用同一 53% 进度开始取消或结算。
+        w.t0=performance.now()-.53*w.dur;
         return w;
       }
       const end=w=>{w.t0=performance.now()-w.dur-50;D.tick(1/30);eq(f.work,null,'结束动作');draw();};
@@ -179,23 +197,57 @@ runPlaytest(async page=>{
       const bait=PP.CRAFT.FIND.find(f=>f.id==='f_worm');
       window.testDate+=20*60000+1;eq(PP.CRAFT.findLack(bait).length,0,'蚯蚓冷却未结束');
       eq(PP.CRAFT.findDo(bait),null,'离开菜园偷领蚯蚓');
-      for(const pk of [7100,7101,7102]){walk(pk);use(pk,'wheat');wait(pk);}
+      for(const pk of [7100,7101,7102]){
+        walk(pk);use(pk,'wheat');
+        stop(!C.perform('farm',q(pk),'wheat'),'同一块地重复割麦');
+        use(pk,'bundle');wait(pk);
+      }
+      eq(bag('fieldMulch'),3,'麦秸必须一块地只收一捆');
       eq(bag('wheat'),initial+6,'三块麦田产量');
       walk(7103);use(7103,'grind');eq(bag('wheat'),initial+5,'磨粉没扣小麦');eq(bag('breadflour'),1,'磨粉没产出');
       const rest=C.state(q(7100)).left;window.testDate+=rest+100;
       eq(C.state(q(7100)).stage,3,'真实时间复种');
+      walk(7100);use(7100,'wheat');use(7100,'bundle');
+      eq(bag('fieldMulch'),4,'复种后新的一茬可再收一捆');
+      await travel('garden');walk(7114);
+      EC.give('s_wheat',1);use(7114,'sow','s_wheat');
+      V.st().water=100;
+      for(let j=0;j<3&&C.action(q(7114)).verb==='water';j++)use(7114,'water');
+      use(7114,'layStraw');wait(7114);
+      eq(e.farm[4].cover,'fieldMulch','畦面铺麦秸');
       await travel('orchard');
       const bagApple=bag('apple');
-      for(const pk of [7120,7121,7122]){walk(pk);use(pk,'fruit');wait(pk);}
+      for(const pk of [7120,7121,7122]){
+        walk(pk);use(pk,'fruit');
+        stop(!C.perform('orchard',q(pk),'fruit'),'同一批果子重复领取');
+        use(pk,'layStraw');wait(pk);
+      }
+      eq(bag('fieldMulch'),0,'三树各铺一捆麦秸');
       eq(bag('apple'),bagApple+1,'苹果产量');eq(bag('peach'),2,'夏季桃产量');eq(bag('pear'),1,'梨产量');
-      walk(7123);wait(7123);eq(bag('honeyjar'),0,'升级当日蜂蜜不能重复拿');
+      eq(C.suggest('orchard','press'),q(7125),'行囊指到别的设备');
+      walk(7125);begin(7125,'press');
+      f.keys.add('b');for(let i=0;i<15;i++)D.tick(1/30);f.keys.clear();
+      stop(!f.work,'离开手压机仍在压汁');
+      eq(bag('apple'),bagApple+1,'走开后扣苹果');eq(bag('applejuice'),0,'走开后白拿');
+      walk(7125);use(7125,'press');
+      eq(bag('apple'),bagApple,'压汁多扣');eq(bag('applejuice'),1,'鲜果汁未入包');
+      if(!bagApple)wait(7125);
+      const hero=EC.main();hero.n.thirst=31;
+      stop(EC.feedItem(hero,'applejuice',{silent:true}),'不能饮用鲜汁');eq(bag('applejuice'),0,'吃完未扣量');
+      eq(hero.n.thirst,73,'鲜汁水分');stop(!EC.feedItem(hero,'applejuice',{silent:true}),'重复饮用');
+      eq(hero.action,'fed','饮品没有交给主角');eq(hero.fpFood,'applejuice','手里不是鲜榨汁');
+      walk(7123);eq(hero.action,'fp','地图出发没交回操控');eq(hero.fpFood,null,'到蜂箱还端着果汁');
+      eq(bag('applejuice'),0,'导航后重复退还饮料');eq(hero.n.thirst,73,'导航后重复饮用');
+      wait(7123);eq(bag('honeyjar'),0,'升级当日蜂蜜不能重复拿');
       window.testDate=+new Date(2026,6,12,5,59,0);eq(C.action(eggs).verb,'wait','次日清晨鸡还未下蛋');
       use(7123,'hive');wait(7123);walk(7124);use(7124,'hive');wait(7124);
       eq(bag('honeyjar'),2,'每日每箱蜂蜜');eq(stamp('orchard').kind,'honey','采蜜记录');
       window.testDate=+new Date(2026,6,12,6,0,0);
+      await travel('farm');walk(7100);use(7100,'wheat');use(7100,'bundle');
       await travel('pasture');
-      walk(7130);use(7130,'nest');wait(7130);
+      walk(7130);use(7130,'nest');
       eq(bag('henegg'),2,'鸡蛋');eq(stamp('pasture').kind,'egg','拾蛋记录');
+      use(7130,'lineNest');wait(7130);eq(bag('fieldMulch'),0,'鸡窝垫草');
       walk(7131);use(7131,'feed');wait(7131);
       stop(!C.perform('pasture',q(7131),'milk'),'牛还没有吃完');
       window.testDate+=12550;
@@ -238,6 +290,8 @@ runPlaytest(async page=>{
     // 旧档地力 .63，熟化咖啡渣 +.08，翻堆肥 +.35，重开后应保留两次变化。
     assert.equal(restored.soil,.63+.08+.35);
     assert.equal(restored.farm[1].water,3);
+    assert.equal(restored.farm[4].cover,'fieldMulch','重读后覆盖层丢失');
+    assert(restored.country.bedding,'重读后鸡窝垫草丢失');
     assert.deepEqual(restored.recipes,[1,1]);assert.equal(restored.hat,1);
     assert.deepEqual(restored.places,['farm','garden','orchard','pasture']);
     assert.deepEqual(restored.journal,before.journal);

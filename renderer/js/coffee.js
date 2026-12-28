@@ -34,13 +34,18 @@
     return Math.floor(m/60)+' 小时'+(m%60?' '+m%60+' 分':'');
   }
   // 老的两株已可采，空的东坡使用园里预留的苗。收果后保留树，不必反复栽种。
+  const fieldTime=()=>Math.max(Date.now(),EC.E()?.eco?.last||0);
   function field(s){
-    const st=record(),now=Date.now(),kind=s.kind;
+    const st=record(),now=fieldTime(),kind=s.kind;
     if(kind==='coffeeTree'){
       const t=st.trees?.[s.i],planted=s.i!==2||!!t;
-      const k=!planted?0:!t?1:Math.min(1,Math.max(0,(now-t.start)/t.duration));
+      // 铺干料之后的剩余生长期缩短六分之一，以前已经走过的时间不追溯加速。
+      const since=t?.cover&&Number.isFinite(t.coveredAt)?Math.max(t.start,t.coveredAt):null;
+      const extra=since==null?0:Math.max(0,now-since)*.2;
+      const k=!planted?0:!t?1:Math.min(1,Math.max(0,(now-t.start+extra)/t.duration));
       const stage=k>=1?3:k>=.54?2:k>=.215?1:0;
-      return {planted,sapling:t?.duration===limits.grow,k,stage,crop:'coffeeCherry',left:t?Math.max(0,t.start+t.duration-now):0};
+      const end=t?t.start+t.duration:0,saved=since==null?0:Math.max(0,end-since)/6;
+      return {planted,sapling:t?.duration===limits.grow,k,stage,cover:t?.cover,crop:'coffeeCherry',left:Math.max(0,Math.round(end-saved-now))};
     }
     if(kind==='coffeeBed'){
       const b=st.bed,elapsed=b?Math.max(0,now-b.start):0;
@@ -60,7 +65,9 @@
     if(s.kind==='coffeeTree'){
       if(!p.planted)return task('cplant','栽下咖啡苗',1450);
       if(p.stage===3)return task('cpick','摘一篮红果',1680);
-      return wait(['正在长叶','白花开放','青果转红'][p.stage]+' · 还需 '+clock(p.left));
+      const cover=p.stage<2&&!p.cover&&PP.COUNTRY?.coverJob?.('护根，余下生长期缩短六分之一');
+      if(cover)return cover;
+      return wait((p.cover?'已护根 · ':'')+['正在长叶','白花开放','青果转红'][p.stage]+' · 还需 '+clock(p.left));
     }
     if(s.kind==='coffeeBed'){
       if(!p.stage)return EC.has('coffeeCherry')?task('cdry','铺开一篮红果',1800):wait('先从树上采下红果');
@@ -73,23 +80,35 @@
   function tend(s,verb){
     if(PP.isle?.dest()!=='coffee'||PP.COUNTRY.byPk('coffee',s?.pk)!==s||
       verb==='wait'||fieldAction(s).verb!==verb)return false;
-    const now=Date.now(),st=edit();
+    const now=fieldTime(),st=edit();
     switch(verb){
       case 'cplant':
       case 'cpick':{
         const planting=verb==='cplant';
+        if(!planting&&!fits('coffeeCherry'))return false;
         (st.trees||={})[s.i]={start:now,duration:planting?limits.grow:limits.fruit};
         if(!planting)EC.give('coffeeCherry');
         say(planting?'咖啡苗种好了，6 小时后迎来第一次采收':'采下一篮红果，送到北坡的日晒床吧');break;
       }
+      case 'layHusk':
+      case 'layStraw':{
+        const mat=PP.COUNTRY.takeCover(verb);
+        if(!mat)return false;
+        Object.assign(st.trees[s.i],{cover:mat,coveredAt:now});
+        say('树根已护好 · 约 '+clock(field(s).left)+' 后收红果');break;
+      }
       case 'cdry':
-        EC.give('coffeeCherry',-1);st.bed={start:now};
+        if(EC.give('coffeeCherry',-1)===false)return false;
+        st.bed={start:now};
         say('晾晒约 90 秒，稍后可以翻动红果');break;
       case 'cturn':st.bed.turned=true;say('果子晒得更均匀了');break;
       case 'ccollect':
-        delete st.bed;EC.give('coffeeDried');say('干果收好了，去旁边的手摇脱壳机');break;
+        if(EC.give('coffeeDried')===false)return false;
+        delete st.bed;say('干果收好了，去旁边的手摇脱壳机');break;
       case 'chull':
-        EC.give('coffeeDried',-1);EC.give('coffeeGreen');say('得到一批咖啡生豆 · 回家烘焙，可做 5 杯');break;
+        if(!fits('coffeeGreen')||!fits('coffeeHusk')||EC.give('coffeeDried',-1)===false)return false;
+        EC.give('coffeeGreen');EC.give('coffeeHusk');
+        say('生豆可烘 5 杯 · 干果壳可带回树下护根，也可以铺菜畦');break;
       default:return false;
     }
     const item={cpick:'coffeeCherry',ccollect:'coffeeDried',chull:'coffeeGreen'}[verb];

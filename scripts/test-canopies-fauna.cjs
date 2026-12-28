@@ -1,9 +1,9 @@
 // 用 test-canopies-play 的实拍相机检查动物全身与树木的间距。
-// node scripts/test-canopies-fauna.cjs ../Desktopia-evidence/B8grove8-final43/shots.json [forest,meadow,snow,desert]
+// node scripts/test-canopies-fauna.cjs ../Desktopia-evidence/B8grove8-final43/shots.json [forest,lake,snow,desert]
 // 仅作辅助测量。正值能排除相交，0 表示包围盒重叠，是否遮挡仍需看实拍。
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const [file,ids='forest,meadow,snow,desert']=process.argv.slice(2);
+const [file,ids='forest,lake,snow,desert']=process.argv.slice(2);
 const source=JSON.parse(fs.readFileSync(file,'utf8'));
 const P=require('./load-landscapes.cjs')(vm.createContext({window:{},Math,performance,console}));
 const A=require('./test-fauna-turns.cjs').models(),D=P.DEST;

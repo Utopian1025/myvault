@@ -7,10 +7,20 @@
   const read = () => econ().journal || {};
   const edit = () => PP.econ.E().journal ||= { v: 1 };
   const sites = () => PP.DEST?.LIST || [];
-  const placeOK = id => typeof id === 'string' && sites().includes(id);
+  // 航图只列能抵达的外岛。手记还保留三处沿谷可达的手艺和老照片。
+  const depth=id=>typeof id==='string'&&PP.FIELDWORK?.chambers?.[id]||null;
+  const routes=()=>[...new Set([...sites(),...Object.keys(PP.FIELDWORK?.chambers||{})])];
+  const placeOK = id => typeof id === 'string' && (!!depth(id)||sites().includes(id));
+  const target=id=>{
+    const d=depth(id);return d&&{depth:{id:d.id,pin:d.i,craft:id}};
+  };
+  function travel(id,goal){
+    const deep=target(id);
+    return deep?PP.isle.journalGo('castle',deep):PP.isle.journalGo(id,goal);
+  }
   const here = () => G.isle ? PP.isle.dest() || 'castle' : 'desktop';
   const name = id => id === 'castle' ? '浮岛城堡' : id === 'desktop' ? '桌面' :
-    placeOK(id) ? PP.DEST.N(id) : '旅途';
+    depth(id)?depth(id).label.split(' · ')[0]:placeOK(id) ? PP.DEST.N(id) : '旅途';
   const item = id => id === 'fish' ? '小鱼干' : PP.econ.ITEMS[id]?.name || PP.FURN?.D?.[id]?.name || '';
   const room = id => PP.FORT?.RM?.[id]?.nm || '城堡';
   const count = id => (id === 'fish' ? econ().fish : econ().bag?.[id]) || 0;
@@ -27,13 +37,13 @@
   const picName = p => p?.name || p?.d?.name || '伙伴';
   const details = (place=here()) => {
     const scene = place === 'desktop' ? PP.scene?.view?.() : place;
-    const site = placeOK(scene) ? PP.env?.at?.(scene) : PP.env?.get?.();
+    const site = !depth(scene)&&placeOK(scene) ? PP.env?.at?.(scene) : PP.env?.get?.();
     const k = site?.weather?.kind;
     return { scene, weather: k || '', sky: k ? PP.env.weatherName(k) : '',
       phase: site?.time?.phase || '', light: site?.time?.name || '' };
   };
   const has = place => placeOK(place) && !!read().atlas?.[place]?.stamp;
-  const places = () => sites().filter(has);
+  const places = () => routes().filter(has);
   const hints = {
     desk: '陪伴', picnic: '野餐', meal: '厨房', field: '田园',
     fish: '垂钓', home: '安家', city: '采购', travel: '远行'
@@ -45,7 +55,7 @@
       if (['home','travel'].includes(topic) && !placeOK(pick)) return false;
       if (topic === 'fish' && !water(pick)) return false;
       if (topic === 'field' && !PP.DEST?.B[pick]?.country) return false;
-      if (topic === 'picnic' && !['desktop','castle'].includes(pick) && !placeOK(pick)) return false;
+      if (topic === 'picnic' && !['desktop','castle'].includes(pick) && (!placeOK(pick)||depth(pick))) return false;
       if (['desk','city'].includes(topic)) return false;
     }
     const s = edit();
@@ -57,7 +67,7 @@
   }
   function water(id) {
     if (id === 'castle') return 'pond';
-    if (!placeOK(id) || PP.DEST.B[id]?.wl == null) return null;
+    if (!placeOK(id) || depth(id) || PP.DEST.B[id]?.wl == null) return null;
     return PP.ANGLING?.kindOf(id) || null;
   }
 
@@ -93,7 +103,7 @@
     edit().projects=plans().filter(p=>p?.kind!==kind || p.id!==id);
     PP.save.soon();return true;
   }
-  // 澄湾的柜台每一帧都可能读取清单。只在换单时汇总配方，数量每次直接读背包。
+  // 维洛拉的柜台每一帧都可能读取清单。只在换单时汇总配方，数量每次直接读背包。
   let compiled;
   function shoppingList(){
     const list=read().projects;
@@ -197,7 +207,7 @@
     if(!id || actor.d.wild || !G.all?.includes(actor))return [];
     const s=read(),list=Array.isArray(actor.d.journeys)?actor.d.journeys.slice():[];
     // 已留在灯上或影集里的照片，即使不再是当地最近一餐，也能由原来的伙伴再翻开。
-    for(const place of sites()){
+    for(const place of routes()){
       const local=s.atlas?.[place];
       if(local?.kept)list.push(snapshot(place,local.kept));
       if(local?.stamp)list.push(snapshot(place,local.stamp));
@@ -233,7 +243,7 @@
     ccollect:'收起干果', chull:'摇出一批生豆', brew:'沏好一杯咖啡', roastBeans:'烘好一批咖啡豆'
   };
   const metroNames = {
-    buy:'买回', take:'接过一箱', drop:'送到柜台', order:'帮辛姨捎了', stamp:'学会了制作',
+    buy:'买回', take:'接过一箱', drop:'送到柜台', order:'帮阿达捎了', stamp:'学会了制作',
     boxes:'归还周转箱', grounds:'送去堆肥', sponsor:'和街坊一起建好'
   };
   const kinds = new Set(['visit','observe','landmark','work','plant','harvest','water','egg','honey','fish',
@@ -253,7 +263,11 @@
       case 'harvest': return '收获了'+(thing||'一季作物');
       case 'egg': return '从鸡窝里捡回'+(d.count===2?'两颗':'')+'鸡蛋';
       case 'honey': return '从蜂箱收了一罐蜂蜜';
-      case 'work': return typeof id==='string' && id.startsWith('r_')?'在'+where+'带回'+thing:
+      case 'work': if(d.verb==='fieldwork'&&PP.FIELDWORK?.cards[place]){
+          const found=d.found&&PP.econ.SOUV?.[place]?.find(row=>row[0]===d.found);
+          return '在'+(depth(place)?.label||where)+'，'+PP.FIELDWORK.cards[place].outcome+(found?'，还拾到'+found[1]:'');
+        }
+        return typeof id==='string' && id.startsWith('r_')?'在'+where+'带回'+thing:
         workNames[d.verb] || PP.CRAFT?.RECIPES?.find(r=>r.id===d.verb)?.name ||
         (thing ? '做好了'+thing : '在'+where+'做了点活');
       case 'cook': return '厨房飘出'+(thing||item('d_'+id)||'饭菜')+'的香味';
@@ -298,8 +312,11 @@
     if (!placeOK(place) && place!=='castle' && place!=='desktop') return false;
     if(kind==='observe'){
       if(!d.pet || !p || p!==main() || p.d.trip || p.d.hidden || p.held || !G.pets.includes(p) ||
-          !placeOK(d.place) || here()!==place || !Number.isSafeInteger(d.pk) ||
-          !PP.DEST.wildPositions(place).some(a=>a.pk===d.pk && a.species===d.id))return false;
+          !placeOK(d.place) || !Number.isSafeInteger(d.pk))return false;
+      if(depth(place)){
+        // 地层中仅接受亲眼观察时交来的当帧记录。保留从外岛时代继承的品种和旅途编号。
+        if(here()!=='castle'||!PP.DEPTH_WILDLIFE?.witness?.(d,p))return false;
+      }else if(here()!==place||!PP.DEST.wildPositions(place).some(a=>a.pk===d.pk && a.species===d.id))return false;
     }
     if(kind==='visit' && place!=='garden')planting=null;
     if (kind==='picnic' && (!spread || !spread.card || d.food!==spread.card.food || !d.food.length))return false;
@@ -626,7 +643,7 @@
     }finally{commit();}
     return {ok:true,card,reply,matched,pair,perfect};
   }
-  PP.journal = { read,econ,sites,placeOK,here,name,item,room,count,mine,main,activePet,picName,details,has,places,
+  PP.journal = { read,econ,sites,routes,depth,target,travel,placeOK,here,name,item,room,count,mine,main,activePet,picName,details,has,places,
     hints,choose,water,note,memory,remember,memories,moment,rememberEvent,hasProject,addProject,removeProject,shopping,listForShop,planSeed,seedAt,
     picnic: { basket,canEat,pack,unpack,replay,repack,cancelReplay,flavor,tastes,appetite,
       ready:picnicReady,start,current,stop,eat,favorite,retake,caption,imageData } };

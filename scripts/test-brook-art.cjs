@@ -1,4 +1,4 @@
-// node scripts/test-brook-art.cjs [目录] [views,walk,swim,third,bench|short,walk,smooth,cross] [画幅宽] [day|dawn|dusk|night|rain] [季节]
+// node scripts/test-brook-art.cjs [目录] [views,walk,swim,third,bench|short,walk,smooth,cross,slope|weathering] [画幅宽] [day|dawn|dusk|night|rain|shower] [季节]
 // 用测试档进入真实第一人称，固定摄影点复查构图。walk 与 swim 只在开头设置一次位置，逐帧推进游戏。
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -28,14 +28,19 @@ async function run(page){
   const report=await page.evaluate(async({shots,modes,sky,season})=>{
     const {isle:I,g3:g,BROOK:B,DEST:dest}=PP,D=I.fpDebug;
     if(!g.init()||!B||!dest.B.brook)throw Error('不能初始化溪湾');
-    const phase=sky==='rain'?'day':sky,env=PP.env.get();
+    const wet=sky==='rain'||sky==='shower',phase=sky==='rain'?'day':wet?'dusk':sky,env=PP.env.get();
     const fx={rain:0,snow:0,storm:false,cloud:0,wind:.24};
-    if(sky==='rain')Object.assign(fx,{rain:.83,wind:.62,cloud:.89});
+    if(wet)Object.assign(fx,{rain:.83,wind:.62,cloud:.89});
     else if(season==='winter')Object.assign(fx,{snow:.78,wind:.22});
     PP.season=()=>season;
-    PP.env.get=()=>({...env,time:{...env.time,phase},fx});
+    const hour=phase==='night'?23:phase==='dusk'?18.36:phase==='dawn'?6.23:12.75;
+    const time={...env.time,hour,light:phase==='night'?.07:phase==='dusk'?.391:1,rise:6,set:18.15,minutes:Math.floor(hour*60),phase,season};
+    PP.env.get=()=>({...env,time,fx});
     Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpDist:0,fpQ:'fine',islePix:false,isleBg:true});
-    PP.setView('isle');I.sync();I.fpStart();await PP.HORIZON.prepare('brook').ready;
+    PP.G.save.flags.journalWelcome=1;
+    if(!PP.JOURNEY.enter(true))throw Error('无法展开主角所在世界');
+    await PP.HORIZON.prepare('brook').ready;
+    if(!await g.fullWorld())throw Error('溪湾精细材质未就绪');
     const before=performance.now();I.travel('brook');D.rebuild();const f=I.fpState();
     if(!f||I.dest()!=='brook')throw Error('未能到达钓场');
     D.nav();f.keys.clear();f.mx=f.my=null;
@@ -148,6 +153,21 @@ async function run(page){
         const clipped=set(x,y,z);show(key,clipped&&'固定机位被挡');await snap(key,a,b);
       }
     }
+    if(modes.includes('weathering')){
+      // 沿桥、亭外、屋架下和脚边检查。取景点保持在真实站立或游泳范围内。
+      for(const [key,x,y,a,b,z]of [
+        ['approach',26.93,39.24,-.662,.123],['eaves',30.46,41.411,-1.503,.431],
+        ['joinery',30.68,39.89,-1.578,.879],['lime',30.74,36.89,-1.707,.765],
+        ['root',27.755,37.64,-.43,-.896],['sill',30.37,38.82,-2.269,-.761],
+        ['brackets',31.792,38.658,-1.825,-.545],['column',31.48,37.21,.374,-.751],
+        ['footpath',32.984,36.317,-2.839,-.74],['battens',31.81,32.687,1.884,.713],
+        ['timber',23.932,36.894,-1.64,-.982],['tread',23.72,34.08,-1.931,-.953],
+        ['stake',21.441,30.248,-2.211,-1.149],['tide',21.74,27.134,2.133,.197,-1.248],
+        ['sand',19.85,22.32,-.368,-.501,-7.916]
+      ]){
+        const clipped=set(x,y,z);show(key,clipped&&'固定机位被挡');await snap(key,a,b);
+      }
+    }
     const itineraries={
       swim:[[22.25,29.25,0],[22.25,25,-3.7],[19.33,22.3,-4.12],[24.94,22.09,-5.98],[27.56,24.21,-3.02],[29.34,25.17,-1.01],[34.13,26,0]],
       cross:[[34,26,0],[29.25,26,-3.7],[25.61,25,-5.21],[22.58,29.77,-3.51],[21.37,25.61,-5.78],[17.129,24.35,-2.43],[15.98,24,-1.06],[12,24,0]]
@@ -175,6 +195,37 @@ async function run(page){
         if(n>=480||hits||last&&(!under||!land||f.swim||f.air)){
           show(trip+'-'+j,JSON.stringify(swims.at(-1)));break;
         }
+      }
+    }
+    if(modes.includes('slope')){
+      // 从林口步行绕过两侧的老松，贴着山坡仰看枝叶后回门口。用实际双脚的高度检测树根。
+      const points=[
+        [21.17,44.92],[19.74,45.28],[18.51,45.19],[17.69,44.29],[16.39,44.13],
+        [15.82,43.09],[16.43,41.71],[18.19,41.64],[20.36,42.43],[24,43.5],
+        [26.41,44.28],[27.71,44.04],[29.6,44.17],[30.23,43.62],[31.71,42.94],
+        [31.73,41.27],[29.72,41.27],[28.07,42.28],[26.21,43.61],[24,43.5]
+      ];
+      set(24,43.5);
+      draw();flush();
+      if(!await g.fullWorld()||g.worldStage()!=='full')throw Error('溪湾精细材质未就绪');
+      for(let i=0;i<points.length;i++){
+        const [x,y]=points[i],key='slope-'+String(i+1).padStart(2,'0');
+        let n=0,hits=0,wet=0,air=0;
+        for(;n<220;n++){
+          f.keys.clear();
+          const u=x-f.q.u,v=y-f.q.v;
+          if(Math.hypot(u,v)<.112)break;
+          f.yaw=Math.atan2(v,u);f.keys.add('f');D.tick(1/60);
+          if(D.bodyHits(f.q.u,f.q.v,f.q.z+.09,7.68))hits++;
+          if(f.swim)wet++;
+          if(f.air)air++;
+        }
+        f.keys.clear();
+        const [u,v]=points[(i+1)%points.length],q={...f.q};
+        if(n===220||hits||wet)show(key,JSON.stringify({n,hits,wet,q}));
+        if(n===220)break;
+        legs.push({key,n,hits,wet,air,q});
+        await snap(key,Math.atan2(v-q.v,u-q.u),[.052,.27,.559,.11,-.205][i%5]);
       }
     }
     if(modes.includes('third')){

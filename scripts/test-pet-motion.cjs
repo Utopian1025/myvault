@@ -26,7 +26,14 @@ const half=draw(cat);assert.notDeepEqual(half.p,open.p,'应有半闭过渡');
 cat.blinking=.056;
 const shut=draw(cat);assert.notDeepEqual(half.p,shut.p,'半闭和闭眼应能区分');
 cat.blinking=0;
-assert.deepEqual(Array.from(open.feet[0]),[0,0,0,5,0,1]);
+assert.deepEqual(Array.from(open.feet[0]).slice(0,6),[0,0,0,5,0,1]);
+const toePrints=open.feet[0][6];
+assert.equal(toePrints.length,4,'站立时四爪都要落地');
+for(const [x,y,z,r,w] of toePrints){
+  assert.ok(Math.abs(x)<1.2&&Math.abs(y)<.56&&Number.isFinite(z)&&Math.abs(z)<.10);
+  assert.ok(r>0&&r<.45&&w>.72&&w<=1);
+}
+assert.deepEqual([...new Set(toePrints.map(([x,y])=>(x>0?1:0)+(y>0?2:0)))].sort(),[0,1,2,3]);
 for(const flag of ['airborne','held','inBed','isleSpot']){
   cat[flag]=true;assert.ok(!draw(cat).feet?.length,flag+' 不应登记地面接触');cat[flag]=false;
 }

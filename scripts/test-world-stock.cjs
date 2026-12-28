@@ -17,7 +17,7 @@ const sandbox=vm.createContext({window:{PP:P,addEventListener(){}},Date:Clock,co
   localStorage:{getItem:()=>raw,setItem:(_,s)=>{raw=s;}},setTimeout(){},setInterval(){},clearTimeout(){}});
 vm.runInContext('Math.random=()=>0.25',sandbox);
 for(const n of ['save','env','econ','fishdex','angling','craft','civ','life','coffee','country',
-                'metroGoods','metro','country3d','ecology','worldTime']){
+                'vellora','metroGoods','portEconomy','metro','country3d','ecology','worldTime']){
   const file=path.resolve(__dirname,'../renderer/js',n+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
 }

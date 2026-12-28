@@ -1,6 +1,6 @@
 // 水生动物的立体模型：图鉴里每一种鱼按它自己的身形、颜色、花纹、鳍做成光滑的 3D 模型，
 // 还有虾、螃蟹、田螺、河蚌、乌龟、青蛙、蝌蚪、桃花水母；以及钓上来的靴子、漂流瓶。
-// 按物种、远近和外观缓存模板。古城鱼群走 GPU 实例，伙伴、目的地水域和碰撞检查也支持 CPU 展开。
+// 按物种、远近和外观缓存模板。泉底鱼群走 GPU 实例，伙伴、目的地水域和碰撞检查也支持 CPU 展开。
 // 坐标：x 朝前（头），y 朝左，z 朝上；鱼的模板身长 1。
 (function loadAqua3d() {
   const PP = (window.PP = window.PP || {});
@@ -125,9 +125,11 @@
   }
 
   // 陷在眼窝里的眼球，一圈暖色虹膜、瞳孔下沿的冷反射与两枚角膜高光。
-  function eye(t,c,r,out,hue='#f2ad4d',lid=null){
+  function eye(t,c,r,out,hue='#f2ad4d',lid=null,fish=false){
     const normal=nrm(out),right=nrm(cross([0,0,1],normal)),up=cross(normal,right);
-    const point=(x,y,z)=>c.map((v,k)=>v+r*(right[k]*x+up[k]*y+normal[k]*z));
+    // 鱼的角膜贴着颊弧，避免在头顶形成凸出的整颗彩球。岸上动物保留原眨眼拓扑。
+    const depth=fish?.756:1;
+    const point=(x,y,z)=>c.map((v,k)=>v+r*(right[k]*x+up[k]*y+normal[k]*z*depth));
     if(t.rest&&lid){
       // 闭眼时眼皮压住眼球，在原来的眼窝上留一道随球面弯曲的细线。
       ell(t,c,[r,r*.935,r*.787],q=>mix(lid,cream,.067+.114*q[1]),MAT().flat,7,12,
@@ -139,7 +141,7 @@
       sweep(t,line,()=>ink,5,1);
       return;
     }
-    const low=t.low,segs=low?7:r>.058?20:r>.042?16:14;
+    const low=t.low,segs=low?7:r>.058?20:r>.042||fish?16:14;
     const lens=low?[[0,1.04],[.69,.76],[.94,.38],[1,0],[0,-.8]]:
       [[0,1.07],[.52,.91],[.652,.814],[.696,.77],[.845,.571],[.889,.505],[.987,.212],[.981,-.131],[0,-.84]];
     const iris=C(hue),black=C('#14132b'),shade=C('#463142'),shell=C('#fff2dc');
@@ -147,6 +149,14 @@
     const start=t.p.length;
     grid(t,P,(i,j)=>{
       const y=Math.sin(j*TAU/segs),bounce=sm(.05,-.89,y);
+      if(fish){
+        if(low)return i===0||i===1?mix(black,C('#54727c'),.35*bounce):
+          i===2?mix(iris,shell,.33+.29*bounce):mix(shade,shell,.57);
+        if(i<3)return mix(black,C('#6690a0'),i===1?.54*bounce:.18*bounce);
+        if(i<5)return mix(shade,iris,(i===3?.766:.924)*sm(.91,-.67,y)*(.822+.167*(j%2)));
+        if(i===5)return mix(ink,shade,.42);
+        return i===6?mix(shell,C('#887167'),.59*sm(-.21,.79,y)):mix(shade,shell,.327);
+      }
       if(low)return i<2?black:i===2?mix(iris,shell,.42):shade;
       if(i<3)return mix(black,C('#486577'),i===1?.68*bounce:.12*bounce);
       if(i<5)return mix(shade,iris,(i===3?.8:.98)*sm(.8,-.48,y));
@@ -164,7 +174,7 @@
       });
       for(let j=0;j<k;j++)t.tri(center,ring[j],ring[(j+1)%k],normal,normal,normal,color,color,color,MAT().glow);
     };
-    spot(-.207,.294,.195,12,C('#fffefb'));spot(.255,.035,.072,6,C('#bdeafb'));
+    spot(-.207,.294,fish?.169:.195,12,C('#fffefb'));spot(.255,fish?-.132:.035,fish?.063:.072,6,C('#bdeafb'));
     if(blinking&&lid){
       // 用相同拓扑的眼皮收住视线。前几圈合成睫缘，中圈撑起弧面，外圈保持在眼窝上。
       const shut=new Map();
@@ -364,6 +374,10 @@
     sakura:[
       [31,57,122,194,217,188,142,90,47,23,0],[0,0,-10,-16,-8,4,6,5,6,5,4],
       [18,31,48,76,97,93,83,66,42,24,0],[.845,.25,.06],[.695,.404,.17,.143],[.34,.268,'petal'],[.206,.117]],
+    // 潮纹虾虎鱼。宽扁前额，略上翘的吻，伏在石面时腹鳍在胸鳍正下方支撑。
+    goby:[
+      [56,62,77,85,107,118,105,78,49,23,0],[0,-5,-3,-9,-8,-3,4,8,12,20,22],
+      [23,33,55,78,105,125,116,94,65,28,0],[.868,.78,.04],[.675,.494,.074,.041],[.216,.114,'round'],[.216,.122]],
     mackerel:[
       [37,41,74,98,110,113,105,86,62,31,0],[1,1,0,7,9,11,6,0,-5,-11,-15],
       [17,20,36,62,76,74,72,52,31,15,0],[.872,.39,.032],[.603,.41,.104,.076],[.231,.162,'fork'],[.156,.064]],
@@ -444,13 +458,14 @@
     bitterling:['#436388','#95bbd3','#ffe9de','#e16877','#ffe6af'],
     goldfish:['#cf4424','#fc983a','#ffecaf','#ef5733','#ffecab'],
     sakura:  ['#aa5183','#f293b1','#fff0e3','#ec7394','#ffe8e6'],
-    mackerel:['#153853','#43919a','#edf5e5','#405575','#fffada'],
-    snapper: ['#9c4443','#eb9678','#ffefdb','#b0443a','#fedbbc'],
+    mackerel:['#233954','#53868b','#e2e9dd','#425b72','#f8eacc'],
+    snapper: ['#8e4846','#dc9076','#f7e3d4','#a34a3e','#f6ccaa'],
+    goby:    ['#66503e','#bf9964','#fff0c7','#9d7361','#ffdda1'],
     char:    ['#27354c','#6f857d','#ff9965','#a44039','#fff8e5'],
     silvercod:['#34485c','#7fa3ad','#f4fbfa','#60838a','#e0eee6'],
     caver:   ['#b4768c','#edbcae','#ffeae0','#e7a7aa','#fff1e8'],
-    darter:  ['#334354','#68a3a4','#ffe6ae','#cf6625','#ffe4ad'],
-    reef:    ['#17365a','#298e9b','#fff0b9','#f0793e','#ffdf85'],
+    darter:  ['#374758','#769e99','#f6deae','#b1693e','#f8dbab'],
+    reef:    ['#253e5c','#3d8993','#fae6b5','#d6754b','#f4d987'],
     grass:   ['#3f5943','#9ca563','#f8edc6','#85734d','#f6cd84'],
     minnow:  ['#575440','#c1b37a','#fff3d6','#93775b','#ffe1a3'],
     medaka:  ['#5b8d89','#b8dbc7','#fff8de','#84b9b3','#ffdfaa'],
@@ -458,8 +473,8 @@
     trout:   ['#406056','#8bb4ae','#fff2db','#b96060','#ffddba'],
     glowfish:['#283766','#298aa3','#c1f5ea','#167996','#85ffea'],
     mandarin:['#465133','#b2a456','#ffecb3','#826336','#ffc359'],
-    puffer:  ['#4c704c','#d4b850','#fff2d6','#ffa43b','#ffedab'],
-    yellowcat:['#5e412f','#f3b437','#ffe9a4','#af6935','#ffd269'],
+    puffer:  ['#526649','#c0a95f','#f7ebd4','#d39752','#f6ddac'],
+    yellowcat:['#604539','#d0a248','#f1dba9','#a86d43','#f3c678'],
     catfish: ['#282838','#525976','#e8c4ad','#393551','#e0a982'],
     loach:   ['#66422d','#bc8752','#ffe2a8','#94623e','#ffc476'],
     mooneel: ['#22154b','#4359a4','#a2cdf8','#5d7ae0','#aaffff']
@@ -496,11 +511,33 @@
           const warp=s+.05*y+.024*Math.cos(y*4+s*9);
           const nearest=Math.min(Math.abs(warp-.159),Math.abs(warp-.457)*.73,Math.abs(warp-.779));
           stripe(back,sm(.112,.074,nearest)*sm(-.8,-.29,y));
-          stripe(C('#ffb846'),sm(.079,.041,nearest)*sm(-.58,.027,y));
+          stripe(C('#eab45d'),sm(.079,.041,nearest)*sm(-.58,.027,y));
           stripe(C('#163c56'),.87*dab(.26,.455,.083,.481));
           break;
         }
+        case 'mackerel':{
+          const arc=.19+.105*Math.sin(5.13*s-1.62);
+          stripe(back,.43*sm(.173,.652,y-arc+.071*Math.sin(42*s+y*3)));
+          stripe(shine,.58*band(y-arc+.17,.041,.167)*root);
+          break;
+        }
+        case 'snapper':
+          stripe(C('#af5850'),.48*sm(.52,.976,y-.247*Math.cos(23*s))*root);
+          stripe(shine,.46*band(y+.32*Math.sin(4*s-.9),.08,.33)*root);
+          break;
+        case 'darter':
+          stripe(back,.59*band(line,.103,.117)*root);
+          stripe(C('#b46d42'),.53*band(line+.347,.079,.218)*root);
+          break;
         case 'minnow':stripe(back,.84*band(line-.01,.122,.22)*(1-sm(.72,.9,s)));stripe(shine,.58*band(line-.29,.088,.12));break;
+        case 'goby':{
+          const x=s+.018*Math.sin(7*a+8*s);
+          const saddle=sm(.14,.99,Math.cos(36*x-2.26))*(1-sm(.73,.88,s));
+          stripe(mix(back,dark,.25),saddle*(.22+.62*sm(.03,.52,y))+.44*band(line,.08,.15)*root);
+          stripe(shine,.52*band(line+.29,.018,.14)*sm(.05,.21,s));
+          stripe(C('#a45d36'),.64*dab(.743,.02,.094,.43));
+          break;
+        }
         case 'medaka':stripe(shine,.65*band(line-.15,.087,.23));stripe(C('#d59b67'),.75*band(line+.13,.069,.16)*root);break;
         case 'icefish':stripe(C('#629dc5'),.8*band(line,.062,.26)*sm(.06,.25,s)*(1-sm(.65,.84,s)));stripe(shine,.91*band(line-.26,.072,.16));break;
         case 'trout':stripe(C('#e36577'),.82*band(line+.089,.117,.267)*sm(.015,.25,s)*(1-sm(.72,.844,s)));break;
@@ -557,8 +594,10 @@
     const gilded=['carp','goldcarp','goldfish','grass','crucian'].includes(id);
     const glow=id==='mooneel'||id==='glowfish';
     for(const d of [-1,1]){
-      const center=skin(socket,az,d,-eyeR*(id==='goldfish'||id==='medaka'?.34:.263));
-      if(id!=='caver')eye(t,center,eyeR,[id==='catfish'?.23:.41,d,id==='catfish'?.69:.21],glow?'#87f7f5':id==='sakura'?'#e395ad':'#ffbd61');
+      const center=skin(socket,az,d,-eyeR*(id==='goldfish'||id==='medaka'?.323:.247));
+      const hue=glow?'#84d2d1':id==='sakura'?'#cb8d9b':gilded?'#d59a55':
+        id==='catfish'||id==='loach'?'#b9966d':id==='bitterling'||id==='minnow'?'#87aba2':'#d4aa72';
+      if(id!=='caver')eye(t,center,eyeR,[id==='catfish'?.237:.374,d,id==='goby'?.672:id==='catfish'?.481:.231],hue,null,true);
       if(low)continue;
       // 鳃盖外侧细线随颊弧渐收，前缘压上一笔反光。
       const cut=socket-(id==='mooneel'?.093:id==='mandarin'?.184:id==='catfish'?.16:.147);
@@ -572,9 +611,9 @@
     }
     if(!low){
       // 整条口线从一侧绕到另一侧，中点沿下颌兜过吻端，避免左右嘴角在正面断开。
-      const start=({mandarin:.822,catfish:.807,puffer:.965,mooneel:.924,loach:.928,
+      const start=({goby:.878,mandarin:.822,catfish:.807,puffer:.965,mooneel:.924,loach:.928,
         medaka:.939,minnow:.933,trout:.877,reef:.942,grass:.897,goldfish:.928})[id]||.91;
-      const corner=({catfish:-.175,mandarin:-.143,grass:-.142,loach:-.067,medaka:.058,puffer:.014})[id]||-.049;
+      const corner=({goby:-.21,catfish:-.175,mandarin:-.143,grass:-.142,loach:-.067,medaka:.058,puffer:.014})[id]||-.049;
       const radius=Math.min(.0073,eyeR*.119);
       const lip=Array.from({length:21},(_,i)=>{
         const u=i*.1-1,v=Math.abs(u),s=.998-(.998-start)*u*u;
@@ -600,6 +639,13 @@
         if(id!=='mooneel'&&id!=='icefish'){
           const freckle=mix(rim,cream,.54);
           for(let k=0;k<3;k++)mark(socket-.087+.018*k,-.11-.105*(k%2),d,.0065,.039,freckle,false,'glint');
+        }
+        if(id==='goby'){
+          for(let i=0;i<22;i++){
+            const x=.073+.038*i+.016*hs(i,d),a=-.256+.81*hs(d,i);
+            mark(x,a,d,.007+.009*hs(i,6),.079,i%3?cream:back,false,'glint');
+            if(i%4===0)mark(x+.018,a+.42,d,.018,.129,back);
+          }
         }
         if(gilded||id==='bitterling'||id==='koi'){
           const scale=mix(body,cream,id==='goldcarp'?.69:.53);
@@ -628,14 +674,41 @@
           }
         }
         if(id==='mackerel')for(let k=0;k<13;k++){
-          const x=.119+.044*k;for(let j=0;j<5;j++)mark(x+.009*Math.sin(j*1.77+k),.375+.196*j,d,.011,.129,back);
+          // 青花鲭的波带沿背脊分叉向侧线变窄。两道折边替代一串独立圆片。
+          const x=.119+.044*k;
+          const flank=(v,side)=>{
+            const curve=.344+.994*v+.093*Math.sin(4*k+.673);
+            const along=x+.008*Math.sin(v*8.447+k)+.012*v*v;
+            const w=.0011+.0098*(.25+.75*Math.sin(v*2.042));
+            const a=skin(along+side*w,curve,d,.0018);
+            return [a,[0,d*Math.cos(curve),Math.sin(curve)]];
+          };
+          const c=mix(body,back,.807+.173*hs(k,11));
+          for(let j=0;j<7;j++){
+            const [a,n]=flank(j/7,-1),[b]=flank(j/7,1),[e,h]=flank((j+1)/7,-1),[f]=flank((j+1)/7,1);
+            t.tri(a,b,e,n,n,h,c,c,back,M.flat);
+            t.tri(e,b,f,h,n,h,back,c,c,M.flat);
+          }
+          if(k%4===1)mark(x+.014,.365,d,.006,.07,mix(cream,belly,.38),false,'petal');
         }
         if(id==='snapper'||id==='char'||id==='silvercod'){
-          const glaze=id==='snapper'?C('#71dfec'):id==='char'?C('#ffecc7'):mix(back,body,.23);
+          const glaze=id==='snapper'?C('#90c9cf'):id==='char'?C('#ffecc7'):mix(back,body,.23);
           for(let k=0;k<24;k++)mark(.195+(k%8)*.064+.016*Math.sin(52*k),.044+Math.floor(k/8)*.326+.137*Math.cos(25.6*k),d,.008+.004*(k%2),.063,glaze);
         }
-        if(id==='darter')for(let k=0;k<8;k++)mark(.176+.064*k,.08+.061*Math.sin(k),d,.022,.44,k%2?C('#216b8a'):C('#e49857'),false,'petal');
-        if(id==='reef')mark(.26,.481,d,.056,.31,ink);
+        if(id==='darter')for(let k=0;k<8;k++){
+          const x=.176+.064*k;
+          mark(x,.08+.061*Math.sin(k),d,.018+.006*hs(k,d),.27+.187*hs(k,23),k%2?C('#36647c'):C('#d68c58'),false,'petal');
+          if(k%2)mark(x+.011,.571,d,.008,.083,mix(rim,belly,.521),false,'glint');
+        }
+        if(id==='reef'){
+          // 假眼有一圈浅色鳞，鼻梁保留细蓝线。深水也能辨别尾端和眼的方向。
+          mark(.26,.481,d,.052,.306,ink);
+          for(let k=0;k<13;k++){
+            const a=k*TAU/13;
+            mark(.26+.066*Math.cos(a),.481+.369*Math.sin(a),d,.009,.057,k%3?rim:belly,false,'glint');
+          }
+          for(let k=0;k<4;k++)mark(.733+.007*k,-.399-.106*k,d,.012,.071,back,false,'petal');
+        }
       }
       if(glow){
         // 自发光只留在排灯和尾尖，暗处也可以看见鱼体自身的曲率。
@@ -670,6 +743,7 @@
       const bar=id==='reef'||id==='mandarin'||id==='bitterling';
       const pigment=fat?mix(finColor,body,.67):finColor;
       film(t,A,B,pigment,rim,.013,low?1:3,M.flat,(c,u,f)=>{
+        if(id==='goby'&&f>.44&&f<.91)return mix(c,back,.46+.27*Math.sin(u*28));
         if(bar&&f>.51&&f<.84)return mix(c,back,.89);
         if(id==='goldfish'||id==='koi')return mix(c,cream,sm(.41,1,u)*.37);
         if(glow)return mix(c,rim,.43*f);
@@ -680,10 +754,13 @@
     if(id==='mandarin'){
       median(.788,.411,.136,.059,'crest');
       median(.411,.14,.1,.074);
+    }else if(id==='goby'){
+      median(...dorsal);
+      median(.452,.133,.093,.051);
     }else median(...dorsal,id==='mooneel'?'ribbon':'back');
     if(id==='trout'||id==='yellowcat')median(id==='yellowcat'?.374:.226,.117,id==='trout'?.041:.054,.048,'adipose');
     const [from,to,rise,tilt]=({
-      catfish:[.541,.009,.084,.044],loach:[.317,.181,.041,.066],mooneel:[.535,0,.036,.013],
+      goby:[.442,.143,.06,.045],catfish:[.541,.009,.084,.044],loach:[.317,.181,.041,.066],mooneel:[.535,0,.036,.013],
       reef:[.519,.129,.092,.143],bitterling:[.535,.208,.152,.148],medaka:[.508,.12,.083,.069],
       puffer:[.313,.199,.079,.062],mandarin:[.409,.17,.103,.077],goldfish:[.336,.154,.121,.141],
       sakura:[.472,.179,.113,.136],glowfish:[.478,.111,.114,.119]
@@ -725,7 +802,7 @@
     for(const d of [-1,1]){
       const [l,w]=flipper,N=low?3:8,A=[],B=[];
       const s0=socket-(id==='mooneel'?.124:id==='mandarin'?.191:.174);
-      const fan=id==='puffer'||id==='goldfish'||id==='koi';
+      const fan=id==='puffer'||id==='goby'||id==='goldfish'||id==='koi';
       for(let i=0;i<=N;i++){
         const u=i/N,f=Math.sin(u*Math.PI)**.69;
         const q=skin(s0+.028*u,-.398+.51*u,d,-.005);
@@ -737,7 +814,7 @@
         const A=[],B=[],size=id==='reef'?.166:id==='bitterling'?.12:l*.552;
         for(let j=0;j<=(low?2:4);j++){
           const u=j/(low?2:4),v=Math.sin(u*Math.PI);
-          const q=skin((id==='mandarin'||id==='reef'?.586:.435)+.069*u,-1.38+.35*u,d,-.006);
+          const q=skin((id==='goby'?.657:id==='mandarin'||id==='reef'?.586:.435)+.069*u,-1.38+.35*u,d,-.006);
           A.push(q);
           B.push([q[0]-size*(1.01+.19*v-.41*u),q[1]+d*(.018+.035*u),q[2]-size*(.46+.21*v+.27*u)]);
         }
@@ -749,10 +826,13 @@
     if(whiskers)for(const d of [-1,1])for(const [i,L] of whiskers.entries()){
       if(low&&i)continue;
       const q=skin(.957+i*.012,-.21-i*.401,d,-.004),curl=(id==='catfish'||id==='yellowcat')&&i===0;
-      const pts=[q,[q[0]+.34*L,q[1]+d*L*.361,q[2]+L*(.049-i*.24)],
-        [q[0]+L*(curl?.268:.42),q[1]+d*L*.766,q[2]-L*(.132+i*.251)],
-        [q[0]+L*(curl?-.059:.251),q[1]+d*L*.976,q[2]-L*(.42+i*.226)]];
-      tube(t,pts,.0078,.0012,mix(back,body,.25),M.flat,4);
+      const arc=(f,u,h)=>[q[0]+L*f,q[1]+d*L*u,q[2]+L*h];
+      const pts=[q,arc(.253,.296,.032-i*.202),
+        arc(curl?.281:.413,.664,-.082-i*.234),arc(curl?-.083:.219,.967,-.399-i*.226)];
+      const stem=mix(back,body,.25);
+      if(low)tube(t,pts,.0078,.0012,stem,M.flat,4);
+      else sweep(t,pts.map((p,j)=>[...p,[.0078,.0063,.0046,.0009][j]]),
+        (u,a)=>mix(stem,body,.284*u+.133*(.5+.5*Math.cos(a))),5,curl?6:4,M.flat);
     }
     if(id==='puffer'){
       // 背部点斑和浅腹细刺分开，刺根藏在体表下面。
@@ -853,9 +933,14 @@
       const steps=t.low?22:43;
       const spiral=Array.from({length:steps+1},(_,i)=>{
         const f=i/steps,a=-1.16+f*TAU*2.18,r=.177*(1-f)**1.15;
-        return [-.122+r*Math.cos(a)-.216*f,.018-.235*f,.326+r*Math.sin(a),.159*(1-f)**.86];
+        const x=r*Math.cos(a)-.168*f,y=-.225*f;
+        return [-.135+.853*x-.522*y,.018+.522*x+.853*y,.326+r*Math.sin(a),.159*(1-f)**.86];
       });
-      sweep(t,spiral,(s,a)=>mix(C('#9f5548'),C('#ffe7b6'),.64+.22*Math.cos(a*4)+.127*Math.sin(59*s)),13,1);
+      sweep(t,spiral,(s,a)=>{
+        const ridges=.5+.5*Math.cos(a*3+.518*Math.sin(14*s));
+        const vein=.5+.5*Math.sin(s*61+2.17*Math.sin(a*2)+.483*Math.cos(5*a));
+        return mix(C('#965446'),C('#ffe6b8'),.179+.509*ridges+.257*vein);
+      },13,1);
     }
     const limbColor=(s,a)=>{
       const joint=sm(.182,.89,Math.cos(17*s+.613*Math.sin(a)));
@@ -863,17 +948,21 @@
       return mix(limb,light,.674*joint);
     };
     for(const d of [-1,1]){
-      tube(t,[[.142,.081*d,.145],[.178,.094*d,.236],[.181,.105*d,.265]],.037,.031,col,mt);
-      eye(t,[.18,d*.107,.277],.052,[1,d*.43,.21],'#ffce6c',col);
+      // 复眼从前甲两侧的眼窝探出。眼柄上段略微外张，给横举的上螯留出视线。
+      sweep(t,[[.139,.077*d,.149,.041],[.168,.089*d,.225,.039],[.172,.094*d,.249,.031],
+        [.179,.10*d,.278,.032],[.183,.106*d,.312,.043]],
+        (s,a)=>mix(mix(col,dark,.322*sm(.7,.987,s)),light,
+          (.091+.321*sm(.38,.656,s)*sm(.873,.642,s))*(.788+.211*Math.cos(a))),9,1);
+      eye(t,[.186,d*.109,.338],.057,[1,d*.366,.253],'#ffce6c',col);
       for(let j=0;j<4;j++){
         const a=.05+j*.25;
         dot(t,[.132-j*.025,.152*d,.188+a*.034],[.38,.72*d,.65],.009,.008,light);
       }
       if(!t.low){
         // 触须从两眼内侧长出，口器收进甲缘下方。
-        const bases=[[.175,.058*d,.186],[.193,.047*d,.211],[.229,.079*d,.241]];
-        const arch=hermit?[.263,.124*d,.361]:[.233,.065*d,.274];
-        const end=hermit?[.324,.278*d,.376]:[.276,.097*d,.292];
+        const bases=[[.175,.058*d,.186],[.193,.047*d,.211],[.229,.036*d,.225]];
+        const arch=hermit?[.274,.109*d,.241]:[.244,.047*d,.246];
+        const end=hermit?[.318,.287*d,.307]:[.294,.063*d,.269];
         tube(t,[...bases,arch,end],hermit?.007:.005,.0017,mix(col,light,.318),mt,6);
         tube(t,[[.193,.076*d,.081],[.222,.061*d,.106],[.229,.023*d,.116]],.014,.004,light,mt,6);
       }
@@ -894,19 +983,20 @@
       }
       const claw=(s,a)=>{
         const fleck=sm(.52,.94,Math.cos(a*5+s*14))*sm(.331,.601,s);
-        const color=mix(limbColor(s,a),light,.261*sm(.41,.79,s)+.361*fleck);
+        const grain=sm(.727,.963,Math.cos(11*a+1.82*s))*sm(.34,.526,s)*sm(.689,.51,s);
+        const color=mix(limbColor(s,a),light,.261*sm(.41,.79,s)+.361*fleck+.474*grain);
         return mix(color,cream,sm(.697,.899,s));
       };
       const scale=hermit?(d>0?.732:1.204):blue?.907:1;
       let first=t.p.length;
-      sweep(t,[[.077,.145*d,.088,.039],[.181,.298*d,.093,.042],[.291,.317*d,.139,.054],
-        [.35,.283*d,.163,.081*scale,.102*scale],[.406,.216*d,.166,.058*scale,.069*scale],
-        [.447,.166*d,.156,.037*scale],[.455,.136*d,.153,.032*scale],[.472,.104*d,.173,.015*scale],[.476,.097*d,.196,0]],claw,13,2);
-      for(let i=0;i<3;i++)dot(t,[.41,.287*d,.151+.02*i],[.82,.53*d,.15],.008,.007,cream);
+      // 掌节贴近沙滩，钳指向内收拢，白点长在甲片上，随关节一起转。
+      sweep(t,[[.077,.145*d,.088,.039],[.181,.298*d,.093,.042],[.291,.339*d,.126,.054],
+        [.35,.316*d,.144,.079*scale,.092*scale],[.406,.253*d,.137,.059*scale,.064*scale],
+        [.447,.209*d,.123,.035*scale],[.455,.183*d,.127,.028*scale],[.472,.156*d,.142,.014*scale],[.476,.148*d,.162,0]],claw,13,2);
       joint(t,first,d*CLAW);
       first=t.p.length;
-      sweep(t,[[.351,.269*d,.187,.048*scale],[.364,.231*d,.273,.053*scale],[.416,.168*d,.292,.034*scale],
-        [.448,.129*d,.277,.022*scale],[.46,.111*d,.25,.009*scale],[.462,.109*d,.239,0]],claw,11,2);
+      sweep(t,[[.351,.287*d,.187,.045*scale],[.374,.262*d,.226,.045*scale],[.416,.214*d,.237,.031*scale],
+        [.448,.176*d,.222,.022*scale],[.461,.155*d,.205,.009*scale],[.465,.15*d,.194,0]],claw,11,2);
       joint(t,first,d*PINCER);
     }
     tube(t,[[.213,-.064,.15],[.225,0,.135],[.213,.064,.15]],.0045,.0045,dark,mt);
@@ -1330,7 +1420,7 @@
     positions=new Float32Array(0);normals=new Float32Array(0);
   }
   // 伙伴常态沿用三角形顺序与分裂法线。材质或花色不同的接缝仍走完整展开。
-  function actorShape(t){
+  function actorShape(t,eyeColors=false){
     const count=t.src.length,Index=count<=65536?Uint16Array:Uint32Array;
     const P=new Float32Array(count*3),N=new Float32Array(count*3),C=new Float32Array(count*3);
     const unique=new Index(t.n),I=new Index(t.n);
@@ -1345,7 +1435,29 @@
       if(t.M[(i/3)|0]!==t.M[(b/9)|0]||t.C[c]!==t.C[b]||t.C[c+1]!==t.C[b+1]||t.C[c+2]!==t.C[b+2])return null;
       I[i]=unique[b/3];
     }
-    return {P,N,C,I,M:t.M};
+    const result={P,N,C,I,M:t.M};
+    // 岸蟹变色只在两段眼皮上。先检查共用顶点是否落在同一只眼中，
+    // 睁眼与闭眼的顶点颜色都相同时才走小范围更新。
+    if(eyeColors&&t.lids?.length){
+      const spans=[];
+      for(const lid of t.lids){
+        let lo=count,hi=0;
+        for(let i=lid.start;i<lid.end;i++){lo=Math.min(lo,I[i]);hi=Math.max(hi,I[i]);}
+        const target=new Float32Array(3*(hi-lo+1));
+        for(let i=lo;i<=hi;i++){
+          const j=t.src[i]/3;
+          if(j<lid.start||j>=lid.end)return result;
+          for(let c=0;c<3;c++)target[3*(i-lo)+c]=lid.data[(j-lid.start)*9+6+c];
+        }
+        for(let i=0;i<t.n;i++)if(I[i]>=lo&&I[i]<=hi){
+          if(i<lid.start||i>=lid.end)return result;
+          for(let c=0;c<3;c++)if(target[3*(I[i]-lo)+c]!==lid.data[(i-lid.start)*9+6+c])return result;
+        }
+        spans.push({start:3*lo,target});
+      }
+      result.eyelids=spans;
+    }
+    return result;
   }
   function tpl(id,lod=1,coat='',rest=false,avatar=false){
     const k=templateKey(id,lod,coat,rest,avatar);
@@ -1382,7 +1494,7 @@
     }
     Mt.set(t.m);
     const model={P,N,C:Cc,M:Mt,n,x0,x1,base,joints,lids:t.lids,src:Index.from(src),index};
-    if(avatar)model.actor=actorShape(model);
+    if(avatar)model.actor=actorShape(model,true);
     return cache[k]=model;
   }
   // 同一姿态直接交给实例绘制和 CPU 碰撞复核。相位为 phase - k*x，
@@ -1407,10 +1519,15 @@
       p.wag=Math.min(p.wag||0,.009+.041*sm(.68,.99,drift));
     }else{
       const ribbon=id==='mooneel'||id==='loach',swish=id==='goldfish'||id==='sakura'||id==='koi';
-      const speed=id==='tadpole'?13.4:id==='puffer'?6.2:ribbon?5.44:7.8/(.73+.52*size);
+      // 鲭鱼躯干稳定、尾柄细；马口鱼短促窜动；蝶鱼日间停游交替，避免给整群套同一段循环。
+      const rush=sm(.49,.94,drift);
+      const speed=id==='goby'?12.63:id==='tadpole'?13.4:id==='puffer'?6.2:ribbon?5.44:
+        id==='darter'?10.19:id==='reef'?6.57:id==='mackerel'?8.46:id==='snapper'?6.64:7.8/(.73+.52*size);
       p.phase=beat(speed*(1+.054*Math.cos(seed*1.74)));
-      p.k=id==='loach'?-4.71:ribbon?-6.49:id==='tadpole'?-6.07:swish?-2.48:id==='puffer'?-3.29:-3.56;
-      const strength=id==='loach'?.079:ribbon?.124:id==='tadpole'?.132:id==='puffer'?.026:swish?.047:.057;
+      p.k=id==='loach'?-4.71:ribbon?-6.49:id==='tadpole'?-6.07:swish?-2.48:id==='puffer'?-3.29:
+        id==='reef'?-2.65:id==='mackerel'?-3.09:id==='darter'?-4.08:-3.56;
+      const strength=id==='goby'?.006+.035*sm(.74,.98,drift):id==='loach'?.079:ribbon?.124:id==='tadpole'?.132:id==='puffer'?.026:swish?.047:
+        id==='mackerel'?.043:id==='reef'?.025+.021*rush:id==='darter'?.031+.025*rush:.057;
       p.wag=Math.min(p.wag||0,strength*(.48+cruise*.52));
     }
     // 数值限制在一周以内，长时间运行的单精度着色器仍与 CPU 同步。
@@ -1463,9 +1580,10 @@
     const throat=grounded&&id==='frog'&&!o.walking?(.011+.009*breath)*(o.rest?.56:1):0;
     const nod=grounded&&id==='turtle'?breath*(o.rest?.005:.012):0;
     const blink=T0.lids?1-sm(.018,.132,Math.abs((now+offset)%4.07-1.67)):0;
-    // 闭眼过渡时虹膜和高光逐点变色，交给原来的逐顶点颜色路径。
     const closing=blink?sm(.28,.95,blink):0;
-    const actor=o.avatar&&m.capturePet&&!closing&&!tint&&sw===-1&&T0.actor;
+    // 只有支持局部变色的角色批次才能接管眨眼。图鉴、指定染色和旧提交函数继续展开。
+    const compatible=!closing||T0.actor?.eyelids&&m.capturePet?.eyelids;
+    const actor=(o.avatar||crab)&&m.capturePet&&compatible&&!tint&&sw===-1&&T0.actor;
     let lidIndex=0,lid=blink?T0.lids[0]:null;
     const tuck=id==='turtle'&&o.rest;
     for(let j=0;j<src.length;j++){
@@ -1542,7 +1660,7 @@
       const nn=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1),l=ny*cr-nz*sr,h0=ny*sr+nz*cr,x0=nx*cp-h0*sp;
       normals[dst]=(x0*cy-l*sy)*nn;normals[dst+1]=(x0*sy+l*cy)*nn;normals[dst+2]=(nx*sp+h0*cp)*nn;
     }
-    if(actor&&m.capturePet(actor,positions,normals,pk))return;
+    if(actor&&m.capturePet(actor,positions,normals,pk,closing))return;
     lidIndex=0;lid=blink?T0.lids[0]:null;
     for(let i=0;i<T0.n;i++){
       const b=actor?actor.I[i]*3:index[i],c=i*3;
@@ -1637,7 +1755,124 @@
     pcache.set(key,cv);
     return cv;
   }
+  // 潜泳靠近时，鱼沿原有洄游线的法平面绕开视线。保留物种、节拍与网格，不瞬移到另一段水路。
+  // 临时偏移跟随当前主角，岸上、隔门和图鉴没有自己的受惊鱼群。
+  const veers=new WeakMap(),routes=Array.from({length:8},(_,i)=>[Math.cos(i*TAU/8),Math.sin(i*TAU/8)]);
+  function veer(batch,id,q,t,water){
+    if(!q||!Number.isFinite(q.z))return;
+    let memory=veers.get(q);
+    const wet=q.z<water+.08;
+    if(!wet&&!memory)return;
+    if(!memory||memory.id!==id||memory.t>t||t-memory.t>.68){
+      if(!wet){veers.delete(q);return;}
+      memory={id,t:null,offsets:[],probes:[]};veers.set(q,memory);
+    }
+    const first=memory.t===null,dt=first?0:Math.min(.18,t-memory.t);
+    const moving=dt>0?Math.min(1,Math.hypot(q.u-memory.u,q.v-memory.v,(q.z-memory.z)/ZK)/(dt*1.16)):0;
+    memory.u=q.u;memory.v=q.v;memory.z=q.z;memory.t=t;
+    const eye=q.z+.75,solid=PP.isle?.aquaCollision?.()?.solid;
+    let active=0;
+    for(const [k,a] of batch.entries()){
+      const index=a.index??k,prev=memory.offsets[index],r=a.size;
+      const dx=a.u-q.u,dy=a.v-q.v,dz=(a.z-eye)/ZK;
+      const old=memory.probes[index]||={};
+      const vx=Math.cos(a.yaw),vy=Math.sin(a.yaw);
+      const rx=dt&&old.x!=null?(dx-old.x)/dt:vx,ry=dt&&old.y!=null?(dy-old.y)/dt:vy;
+      const rz=dt&&old.z!=null?(dz-old.z)/dt:0;
+      old.x=dx;old.y=dy;old.z=dz;
+      if(!prev&&(!wet||dx*dx+dy*dy+dz*dz>5.88))continue;
+      // 面对横向穿行的游泳者，根据双方相对速度预判交汇点。避让方向位于相对速度的垂面上。
+      const flat=Math.hypot(rx,ry),speed=Math.hypot(flat,rz);
+      const nx=flat>.001?-ry/flat:-vy,ny=flat>.001?rx/flat:vx;
+      const hz=speed>.01?flat/speed:1,vertical=speed>.01?rz/speed:0;
+      const hx=-ny*vertical,hy=nx*vertical;
+      const along=(ny*dx-nx*dy)*hz+vertical*dz;
+      const side=dx*nx+dy*ny,lift=dx*hx+dy*hy+dz*hz;
+      const margin=.235+.299*r+moving*(.074+.147*r);
+      const front=1.056+.461*r+Math.min(1.086,moving*speed*.413);
+      const ask=wet&&Math.hypot(side,lift)<margin?1-sm(.361*r,front,Math.abs(along)):0;
+      if(!ask&&!prev)continue;
+      const s=prev||{x:0,y:0,z:0,bend:0,rise:0};
+      const safe=(x,y,z,cushion=.508)=>{
+        const u=a.u+x,v=a.v+y,h=a.z+z*ZK;
+        if(h+ZK*r*.263>water-.043)return false;
+        for(const b of batch){
+          if(a===b)continue;
+          const l=u-b.u,m=v-b.v,n=(h-b.z)/ZK;
+          if(l*l+m*m+n*n<(cushion*(r+b.size))**2)return false;
+        }
+        if(!solid)return true;
+        for(const d of [-.35,0,.35]){
+          const i=u+vx*d*r,j=v+vy*d*r,f=h+ZK*d*r*Math.sin(a.pitch),w=r*(d?.157:.215);
+          if(solid(i,j,f)||solid(i,j,f-ZK*w)||solid(i,j,f+ZK*w)||
+            solid(i-vy*w,j+vx*w,f)||solid(i+vy*w,j-vx*w,f))return false;
+        }
+        return true;
+      };
+      let tx=0,ty=0,tz=0,best=-Infinity;
+      if(ask)for(const [u,h] of routes){
+        const ax=u*nx+h*hx,ay=u*ny+h*hy,az=h*hz;
+        const proj=side*u+lift*h,prior=s.x*ax+s.y*ay+s.z*az;
+        const score=proj+prior*.815-.031*Math.abs(h);
+        if(score<=best)continue;
+        const gap=Math.min(.574,(margin-proj)*ask),x=ax*gap,y=ay*gap,z=az*gap;
+        if(safe(x,y,z,.594)){best=score;tx=x;ty=y;tz=z;}
+      }
+      // 与帧率无关的短冲刺。原泳道开始受阻时，先收回至可通过的偏移。
+      const distance=Math.hypot(tx-s.x,ty-s.y,tz-s.z);
+      const rate=first?1:Math.min(1-Math.exp(-dt*(8.42+3.09*moving)),dt*(1.16+.591*moving)/(distance||1));
+      let x=s.x+(tx-s.x)*rate,y=s.y+(ty-s.y)*rate,z=s.z+(tz-s.z)*rate;
+      if(!safe(x,y,z)){
+        // 鱼群缓慢会合时只收回必要的一段，避免高刷新率下相邻两帧之间忽然缩短五分之一。
+        let valid=0,blocked=1;
+        for(let j=0;j<8;j++){
+          const f=(valid+blocked)*.5;
+          if(safe(x*f,y*f,z*f))valid=f;
+          else blocked=f;
+        }
+        x*=valid;y*=valid;z*=valid;
+      }
+      // 鱼身有长度。中心躲开了眼位，横过近处时摆尾仍会扫到镜头。
+      // 在本帧剩余的游速内，按头、躯干和尾柄实际方向侧移。仍保留原来的游线和邻鱼间距。
+      if(wet&&(x+dx)**2+(y+dy)**2+(z+dz)**2<(.57*r+.327)**2){
+        const pitch=a.pitch+s.rise,yaw=a.yaw+s.bend;
+        const ax=Math.cos(yaw)*Math.cos(pitch),ay=Math.sin(yaw)*Math.cos(pitch),az=Math.sin(pitch);
+        for(const l of [0,-.327,.327]){
+          const fx=dx+x+l*r*ax,fy=dy+y+l*r*ay,fz=dz+z+l*r*az;
+          const d=Math.hypot(fx,fy,fz),space=.153+r*(l<0?.108:l>0?.16:.207);
+          if(d>=space||d<.000001)continue;
+          const f=(space-d)/d,tx=x+fx*f,ty=y+fy*f,tz=z+fz*f;
+          const mag=Math.hypot(tx-s.x,ty-s.y,tz-s.z);
+          const k=first?1:Math.min(1,dt*1.974/(mag||1));
+          const px=s.x+k*(tx-s.x),py=s.y+k*(ty-s.y),pz=s.z+k*(tz-s.z);
+          if(safe(px,py,pz)){x=px;y=py;z=pz;}
+        }
+      }
+      if(dt>0){
+        const yaw=.362*Math.tanh(((y-s.y)*vx-(x-s.x)*vy)*2/dt);
+        const pitch=.272*Math.tanh((z-s.z)*2/dt);
+        const turn=1-Math.exp(-dt*6.42);
+        s.bend+=(yaw-s.bend)*turn;s.rise+=(pitch-s.rise)*turn;
+      }
+      if(Math.abs(x)+Math.abs(y)+Math.abs(z)+Math.abs(s.bend)+Math.abs(s.rise)<.0001){
+        memory.offsets[index]=null;continue;
+      }
+      s.x=x;s.y=y;s.z=z;memory.offsets[index]=s;active++;
+      a.u+=x;a.v+=y;a.z+=z*ZK;a.yaw+=s.bend;a.pitch+=s.rise;
+      a.kick=Math.min(1,Math.hypot(s.bend,s.rise)*3);
+    }
+    if(!active&&!wet)veers.delete(q);
+  }
+  // 水域统一使用近景鱼身，游到镜头前不替换网格。每种模板只上传一次，实例按整个姿势的包围盒剔除。
+  // 贴地、翻滚和有独立装饰关节的动物仍由原来的逐点姿态控制。
+  function ambient(m,instanced,id,u,v,z,yaw,len,pose){
+    if(!instanced||pose.grounded||pose.roll||pose.sway!=null||id==='gardeneel')
+      return put(m,id,u,v,z,yaw,len,pose);
+    const template=tpl(id,pose.lod??1,pose.coat);
+    (m.school||=[]).push({id,u:u+(m.ox||0),v:v+(m.oy||0),z:z+(m.oz||0),yaw,len,pose,template,
+      shape:{r:1.19*len,down:2.67*len,up:2.67*len},pick:m.pick||0});
+  }
   PP.previewModel=previewModel;
-  PP.AQUA = { tpl, put, paint, swim, bitePose, avatar, releaseAvatars };
+  PP.AQUA = { tpl, put, paint, swim, bitePose, avatar, releaseAvatars, ambient, veer };
   (PP.geometryModules||={}).aqua3d=loadAqua3d;
 })();

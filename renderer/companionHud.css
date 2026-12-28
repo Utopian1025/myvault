@@ -1,0 +1,231 @@
+/* 主角的肖像签。角标和摊开的纸页分开排，不随岛屿几何、桌宠倍率或系统 DPI 二次缩放。 */
+#ui .petbar.traveler-seal{
+  --cameo:48px;--coat:var(--tale-night);--seam:#faeedb78;--ink:var(--tale-ink);
+  --paper:var(--tale-bright);--warn:var(--tale-wax);
+  position:fixed;z-index:44;padding:0;margin:0;display:block;
+  background:transparent;border:none;box-shadow:none;border-radius:0;
+  pointer-events:auto;transform:none;color:var(--ink);
+  font:14px/1.2 var(--folio-hand);-webkit-font-smoothing:antialiased;
+}
+#ui .traveler-seal [hidden]{display:none!important}
+#ui .traveler-seal svg{
+  width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;
+  stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
+}
+#ui .traveler-seal button{
+  border:none;background:none;box-shadow:none;transform:none;padding:0;cursor:pointer;
+  font:inherit;color:inherit;border-radius:2px;outline-offset:1px;
+}
+#ui .traveler-seal button:focus-visible{outline:2px solid var(--ink);box-shadow:0 0 0 4px #fff4dc}
+#ui .traveler-seal .petcard-emblem{
+  position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:center;
+  width:100%;height:100%;z-index:2;
+}
+#ui .traveler-seal.is-folded .petcard-emblem{filter:drop-shadow(0 2px 2px #20182f63)}
+#ui .traveler-seal[data-size=small]{--cameo:42px}
+#ui .traveler-seal[data-size=wide]{--cameo:55px}
+#ui .traveler-seal[data-size=seal]{--cameo:100%}
+#ui .traveler-seal .companion-medal{
+  position:relative;display:grid;place-items:center;flex:none;
+  width:var(--cameo);aspect-ratio:1;border:1.2px solid #282435;
+  border-radius:49% 51% 48% 52% / 52% 49% 51% 48%;
+  background:radial-gradient(circle at 39% 34%,var(--tale-bright),var(--tale-paper) 52%,#dcc4a1 79%);
+  box-shadow:inset 0 0 0 1px #f4e7cb,inset 0 0 0 3px var(--coat), inset 0 -4px 3px #8152354d;
+}
+#ui .traveler-seal .companion-medal canvas{
+  width:72%;height:72%;display:block;image-rendering:pixelated;object-fit:contain;pointer-events:none;
+}
+#ui .traveler-seal .companion-medal em{
+  position:absolute;display:grid;place-items:center;bottom:-1px;right:-1px;
+  width:19px;height:20px;background:var(--tale-seal);color:var(--tale-bright);border-radius:50% 48% 52% 46%;
+  box-shadow:0 1px 2px #34223533,inset 0 0 0 1px var(--tale-thread);
+  font:bold 11px/1 Georgia,serif;
+}
+#ui .traveler-seal .companion-medal em svg{width:14px;height:14px;stroke-width:2.05}
+#ui .traveler-seal .companion-medal em:empty,
+#ui .traveler-seal.is-open .companion-medal em,
+#ui .traveler-seal:not([data-size=seal])[data-condition=warn] .companion-medal em{display:none}
+#ui .traveler-seal[data-size=seal] .companion-medal em{height:16px;width:16px}
+#ui .traveler-seal[data-size=seal] .companion-medal em svg{width:12px;height:12px}
+#ui .traveler-seal .companion-ribbon{
+  position:absolute;left:0;right:calc(var(--cameo) * .49);height:calc(100% - 4px);isolation:isolate;
+  display:grid;align-content:center;justify-items:start;gap:1px;
+  padding-left:19px;padding-right:calc(var(--cameo) * .5 + 4px);
+  color:var(--tale-thread);text-align:left;white-space:nowrap;
+}
+#ui .traveler-seal .companion-ribbon::before{
+  content:'';position:absolute;inset:0;z-index:-2;
+  background:linear-gradient(0deg,#1d203723,transparent 18% 81%,#f1e3ce18),var(--tale-twill);
+  clip-path:polygon(0 2%,19% 4%,46% 2%,60% 3%,87% 0,100% 3%,100% 96%,66% 100%,43% 98%,13% 95%,0 98%,7px 53%,3px 29%);
+}
+#ui .traveler-seal .companion-ribbon::after{
+  content:'';position:absolute;inset:4px 16px 4px 7px;z-index:-1;
+  background:repeating-linear-gradient(90deg,var(--seam) 0 4px,transparent 4px 6px,var(--seam) 6px 9px,transparent 9px 13px) top/100% 1px no-repeat,
+    repeating-linear-gradient(90deg,var(--seam) 0 2px,transparent 2px 5px,var(--seam) 5px 10px,transparent 10px 13px) bottom/100% 1px no-repeat;
+  opacity:.68;transform:rotate(-.75deg);
+}
+#ui .traveler-seal .companion-ribbon b{
+  display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+  font:17px/1.05 var(--folio-title);text-shadow:0 1px 2px #1d2037a6;
+}
+#ui .traveler-seal .companion-ribbon>span{
+  font:13px/1.13 var(--folio-hand);color:#e4e6f2;
+}
+#ui .traveler-seal[data-condition=warn] .companion-ribbon>span,
+#ui .traveler-seal[data-condition=low] .companion-ribbon>span{color:#ffd6bd}
+#ui .traveler-seal .companion-ribbon svg{
+  position:absolute;width:12px;height:12px;inset:calc(50% - 6px) auto auto 7px;
+}
+#ui .traveler-seal[data-size=wide] .companion-ribbon{padding-left:24px}
+#ui .traveler-seal[data-size=wide] .companion-ribbon b{font-size:19px}
+#ui .traveler-seal[data-size=wide] .companion-ribbon>span{font-size:14px}
+#ui .traveler-seal[data-size=small] .companion-ribbon{padding-right:21px}
+#ui .traveler-seal[data-size=small] .companion-ribbon b{font-size:15px}
+#ui .traveler-seal[data-size=small] .companion-ribbon>span{font-size:12px}
+#ui .traveler-seal[data-size=seal] .companion-ribbon,
+#ui .traveler-seal.is-open .companion-ribbon{display:none}
+#ui .traveler-seal .petcard-emblem:is(:hover,:focus-visible) .companion-medal{
+  box-shadow:inset 0 0 0 2px var(--tale-thread), inset 0 0 0 3px var(--tale-wax),0 0 0 2px #fff3dedd;
+}
+#ui .traveler-seal .petcard-emblem:hover .companion-ribbon::before{background:var(--tale-blue)}
+#ui .traveler-seal .petcard-emblem:active .companion-medal{background:#e7cfac}
+#ui .traveler-seal.is-open{
+  --px:14px;--py:9px;--label:14px;--cameo:40px;--name:22px;--tap:31px;
+  z-index:48;filter:drop-shadow(0 4px 8px #17152f66);
+}
+#ui .traveler-seal[data-size=compact],#ui .traveler-seal[data-size=tight]{
+  --px:9px;--py:6px;--label:13px;--cameo:33px;--name:18px;--tap:28px;
+}
+#ui .traveler-seal[data-size=broad]{
+  --px:17px;--py:12px;--label:16px;--cameo:45px;--name:25px;--tap:35px;
+}
+#ui .traveler-seal.is-open .petcard-emblem{
+  top:var(--py);left:var(--px);height:var(--cameo);width:var(--cameo);border-radius:50%;
+}
+#ui .traveler-seal .companion-paper{
+  position:absolute;inset:0;padding:var(--py) var(--px);
+  background:linear-gradient(99deg,#7d4b302e,transparent 10%,transparent 87%,#76413517),
+    radial-gradient(ellipse 15% 9% at 87% -.2%,#75402730,transparent),
+    var(--folio-paper);
+  display:flex;flex-direction:column;justify-content:space-between;
+  box-shadow:inset 1px 0 3px #6e37296b,inset 0 1px 2px #fff4e0,inset -2px -3px 6px #9d583f45;
+  clip-path:polygon(1px 5px,7px 0,24% 1%,41% .6%,52% 1.1%,69% 0,76% .2%,81% 1%,calc(100% - 12px) 0,
+    100% 11px,99.4% 23%,100% 29%,99.6% 47%,100% 72%,99.5% 86%,100% 94%,calc(100% - 5px) 99%,
+    80% 100%,71% 99.2%,53% 99.8%,39% 99.1%,28% 100%,22% 99.7%,9% 100%,0 99%,1px 78%,0 64%,.9px 57%,0 42%,1px 26%,0 18%);
+  color:var(--ink);font-size:var(--label);
+}
+#ui .traveler-seal .companion-paper::before{
+  content:'';position:absolute;right:0;top:0;width:20px;height:17px;pointer-events:none;
+  background:linear-gradient(139deg,transparent 25%,#915e372f 37%,#6841277a 50%,transparent 69%);
+}
+#ui .traveler-seal .companion-paper::after{
+  content:'';position:absolute;right:0;top:0;width:17px;height:15px;pointer-events:none;
+  background:linear-gradient(51deg,#a87c54,#f6e6bf 42%,#fff9df 55%,#c69868 74%);
+  clip-path:polygon(23% 0,100% 75%,79% 74%,47% 77%,0 98%,15% 59%,20% 38%);
+}
+#ui .traveler-seal .companion-seam{
+  position:absolute;left:0;top:0;width:9px;height:100%;stroke:#70423995;stroke-width:.9;
+}
+#ui .traveler-seal header{
+  display:flex;align-items:center;gap:3px;height:var(--cameo);flex:none;
+  padding-left:calc(var(--cameo) + 7px);
+}
+#ui .traveler-seal header>div{display:flex;flex-direction:column;min-width:0;flex:1}
+#ui .traveler-seal .companion-swifts{
+  color:var(--tale-blue);fill:currentColor;stroke:none;stroke-width:0;
+  width:23%;height:auto;opacity:.6;
+}
+#ui .traveler-seal[data-size=tight] .companion-swifts{display:none}
+#ui .traveler-seal header b,#ui .traveler-seal header span{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#ui .traveler-seal header b{color:var(--ink);font:var(--name)/1 var(--folio-title);text-shadow:var(--folio-bleed)}
+#ui .traveler-seal header span{color:var(--tale-note);font-size:var(--label);line-height:1.1}
+#ui .traveler-seal header button{
+  width:var(--tap);height:var(--tap);flex:none;display:grid;place-items:center;color:var(--tale-note);
+}
+#ui .traveler-seal header button:hover{color:var(--warn);background:#79303715}
+
+#ui .traveler-seal .companion-values{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 16px;
+}
+#ui .traveler-seal .companion-need{
+  --stroke:var(--tale-blue);display:grid;align-items:center;
+  grid-template-columns:18px 1fr auto;gap:1px 4px;
+}
+#ui .traveler-seal .companion-need>svg{color:var(--stroke)}
+#ui .traveler-seal .companion-need strong{
+  text-align:right;font:calc(var(--label) + 2px)/1 var(--folio-title);transform:rotate(-2.1deg);
+}
+#ui .traveler-seal .companion-need>i{
+  grid-column:1/-1;display:block;background:#8669512e;height:4px;
+  clip-path:polygon(0 42%,5% 18%,29% 6%,43% 12%,55% 5%,72% 11%,92% 0,100% 20%,
+    99.5% 48%,98% 62%,100% 69%,95% 75%,72% 87%,54% 70%,43% 82%,18% 96%,7% 100%,.4% 74%);
+}
+#ui .traveler-seal .companion-need:nth-child(even)>i{transform:rotate(.65deg)}
+#ui .traveler-seal .companion-need:nth-child(odd)>i{transform:rotate(-.5deg)}
+#ui .traveler-seal .companion-need>i i{
+  height:100%;display:block;background:linear-gradient(168deg,transparent 21%,#fff5e727 58%,transparent 70%),var(--stroke);
+  clip-path:polygon(0 0,100% 0,97% 46%,100% 69%,91% 72%,95% 86%,60% 100%,0 100%);
+}
+#ui .traveler-seal .companion-need.warn{--stroke:#895643}
+#ui .traveler-seal .companion-need.low{--stroke:var(--tale-wax);color:var(--tale-deep)}
+#ui .traveler-seal .companion-paper footer{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  padding-top:4px;font-size:calc(var(--label) + 1px);
+}
+#ui .traveler-seal .companion-age{
+  display:flex;align-items:center;gap:3px;font-size:var(--label);color:var(--tale-note);min-width:0;
+}
+#ui .traveler-seal .companion-age span{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#ui .traveler-seal .companion-age svg{color:var(--tale-blue);width:14px;height:14px}
+#ui .traveler-seal footer button{
+  display:flex;align-items:center;justify-content:center;min-height:var(--tap);gap:4px;
+  min-width:39%;padding:0 9px;white-space:nowrap;
+}
+#ui .traveler-seal footer button[data-pet-action=exchange]{color:var(--tale-night)}
+#ui .traveler-seal footer button[data-pet-action=exchange]:hover{background:var(--tale-wash)}
+#ui .traveler-seal footer button.petcard-feed{
+  color:var(--tale-bright);background:var(--tale-seal);border-radius:3px 5px 4px 4px;
+  box-shadow:inset 0 0 0 1px #632d396b,inset 0 -2px 0 #5419383b;
+  position:relative;font-family:var(--folio-title);font-size:calc(var(--label) + 2px);
+  border-radius:4% 8% 6% 3% / 15% 9% 12% 11%;
+}
+#ui .traveler-seal .petcard-feed::before{
+  content:'';position:absolute;inset:2px 3px;border:1px solid #ffe8cd87;
+  border-radius:19% 5% 14% 5% / 12% 15% 16% 11%;pointer-events:none;
+  clip-path:polygon(0 0,16% 0,18% 9%,21% 8%,23% 0,100% 0,100% 62%,95% 66%,98% 71%,100% 72%,100% 100%,72% 100%,70% 88%,66% 92%,64% 100%,0 100%);
+}
+#ui .traveler-seal .petcard-feed::after{
+  content:'';position:absolute;inset:0;background:linear-gradient(125deg,#ffe6d220,transparent 23% 75%,#66131d29);
+  border-radius:inherit;pointer-events:none;
+}
+#ui .traveler-seal footer button.petcard-feed:hover{background:var(--tale-hot)}
+#ui .traveler-seal footer button.petcard-feed:active{background:var(--tale-deep)}
+#ui .traveler-seal[data-size=compact] .companion-values{gap:4px 12px}
+#ui .traveler-seal[data-size=compact] .companion-need svg{width:15px;height:15px}
+#ui .traveler-seal[data-size=leaf]{
+  --px:8px;--py:8px;--cameo:30px;--name:17px;--tap:27px;--label:13px;
+}
+#ui .traveler-seal[data-size=leaf] .companion-values{grid-template-columns:minmax(0,1fr);gap:5px}
+#ui .traveler-seal[data-size=leaf] .companion-swifts,
+#ui .traveler-seal[data-size=leaf] footer button svg{display:none}
+#ui .traveler-seal[data-size=leaf] footer button{padding-inline:4px}
+#ui .traveler-seal[data-size=leaf] header{gap:1px;padding-left:calc(var(--cameo) + 5px)}
+#ui .traveler-seal[data-size=tight]{--px:7px;--py:5px;--cameo:25px;--name:15px;--tap:24px;--label:12px}
+#ui .traveler-seal[data-size=tight] :is(.companion-need svg,.companion-age,header span,footer svg){display:none}
+#ui .traveler-seal[data-size=tight] .companion-need{grid-template-columns:1fr auto}
+#ui .traveler-seal[data-size=tight] .companion-values{gap:3px 7px}
+#ui .traveler-seal[data-size=tight] footer button{padding:0 4px}
+#ui .traveler-seal[data-size=tight] .companion-paper{overflow:auto;overscroll-behavior:contain}
+#ui:has(>.traveler-seal.is-open[data-hold-dial]) > .world-frame:not([data-view=planet]) [data-pw=orbit]{
+  visibility:hidden;pointer-events:none;
+}
+#ui:has(>.panel,>.orb-pop,>.journey-card,>.seedpick,>.menu)>.traveler-seal,
+body.reading-map #ui .traveler-seal,body.arranging #ui .traveler-seal{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+  #ui .traveler-seal .companion-need>i i{transition:width .28s ease-out}
+  #ui .traveler-seal .companion-medal{transition:box-shadow .14s}
+}

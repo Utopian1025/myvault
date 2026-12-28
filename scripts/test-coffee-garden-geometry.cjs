@@ -7,7 +7,7 @@ const save={bag:{}},id='coffee',EC={
 const env=vm.createContext({console,performance,Date:class extends Date {static now(){return now;}},
   PP:{econ:EC,isle:{dest:()=>id}}});
 env.window=env;
-for(const name of ['isle3d','cottages','coffeeGarden3d','country3d','country','coffee','wildlands3d','dest3d']){
+for(const name of ['isle3d','cottages','coffeeGarden3d','country3d','country','coffee','wildlands3d','isleRoots','gateCrown3d','dest3d']){
   const file=path.resolve(__dirname,'../renderer/js',name+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),env,{filename:file});
 }
@@ -84,7 +84,7 @@ for(let stage=-1;stage<=3;stage++){
   const m=new Mesh(),state=()=>({stage:Math.max(0,stage),sapling:!stage,planted:stage>=0,k:Math.max(0,stage)/3});
   for(const part of ['build','products','dyn'])G[part](m,id,terrain,{state});
   for(const {u,v,pk,kind} of sites){
-    const height={coffeeTree:3.7,coffeeBed:2.2,coffeeMill:2.4}[kind],d=kind==='coffeeTree'?2.7:2.5;
+    const height={coffeeTree:3.42,coffeeBed:2.2,coffeeMill:2.4}[kind],d=kind==='coffeeTree'?2.7:2.5;
     for(let j=0;j<16;j++){
       const a=j*Math.PI/8,x=u+d*Math.cos(a),y=v+d*Math.sin(a);
       const got=firstPick(m,[x,y,terrain(x,y)+7.2],[u,v,terrain(u,v)+height]);

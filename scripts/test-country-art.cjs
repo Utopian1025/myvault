@@ -36,7 +36,7 @@ async function runCountryArt(page, folder, route = 'fresh') {
     PP.isle.fpStart();
     const stations = ids.flatMap(id => C.sites(id));
     const keys = new Set(stations.map(s => s.pk));
-    check(keys.size === stations.length && keys.size === 20, '田园站点缺失或拾取号重复');
+    check(keys.size === stations.length && keys.size === 21, '田园站点缺失或拾取号重复');
     for (const s of stations) check(s.pk >= 7100 && s.pk < 7190, '站点超出范围 ' + s.nm);
     const crops = PP.LIFE.CROPS_IDS;
     check(crops.length >= 22 && new Set(crops).size === crops.length &&
@@ -57,7 +57,7 @@ async function runCountryArt(page, folder, route = 'fresh') {
         const trees = new Map(at.filter(s=>s.kind==='fruit').map(s=>[s.pk,h(s.u,s.v)]));
         for (let i = 0; i < m.m.length; i++) {
           const pk = Math.floor(m.m[i] / 32), j = 3*i;
-          check(!pk || own.has(pk), '串场拾取号 ' + why);
+          check(!pk || own.has(pk) || (id==='orchard'&&part==='dyn'&&pk===g.PICK_THROUGH), '串场拾取号 ' + why);
           check(Math.hypot(m.n[j],m.n[j+1],m.n[j+2]) > .001, '无效法线 ' + why);
           // 果实和树冠的最低点需高于眼睛与头部。仅排除树根旁的地被和硬树干。
           if (trees.has(pk)) {
@@ -90,7 +90,10 @@ async function runCountryArt(page, folder, route = 'fresh') {
       if (id === 'garden') validate('products',{state:()=>null});
       if (id === 'orchard') {
         const weather={t:21.7,season:'summer',phase:'day',insects:false,state:()=>({stage:3})};
-        check(validate('dyn',weather)===0,'恶劣天气仍有蜂群');
+        const press=at.find(s=>s.kind==='press'),empty=new g.Mesh();
+        C.dyn(empty,id,h,weather);
+        check(empty.p.length&&empty.m.every(x=>Math.floor(x/32)===press.pk),'恶劣天气仍有蜂群或榨杆消失');
+        check(validate('dyn',{...weather,work:{pk:press.pk,verb:'press'},progress:.447})>empty.p.length/9,'未接到果汁');
       }
       if (id === 'farm') {
         const work = {verb:'grind',pk:at.find(s=>s.kind==='mill').pk};
@@ -161,15 +164,15 @@ async function runCountryArt(page, folder, route = 'fresh') {
           hot?.site === site && !range && aim.startsWith(site.nm) && !aim.includes('NaN');
         const png = shots && canvas.toDataURL().split(',')[1];
         let picked, working;
-        const grind = site.kind === 'mill';
-        if (ok && spawn && (site.kind === 'fruit' || grind)) {
+        const grind=site.kind==='mill',press=site.kind==='press',process=grind||press;
+        if (ok && spawn && (site.kind === 'fruit' || process)) {
           // 触发准星下的真实动作。等待演出完毕，复核库存、状态和原地准星。
           const crop = PP.COUNTRY.state(site).crop, bag = PP.econ.E().bag;
-          const n = bag[crop] || 0, grain = bag.wheat || 0;
+          const n=bag[crop]||0,supply=grind?'wheat':'apple',before=bag[supply]||0;
           D.use();
           const w = f.work;
-          if (w?.pk === pk && w.verb === (grind ? 'grind' : 'fruit')) {
-            if (grind && shots) {
+          if (w?.pk === pk && w.verb === (grind?'grind':press?'press':'fruit')) {
+            if (process && shots) {
               await new Promise(r=>setTimeout(r,w.dur*.33));
               f.last = performance.now();
               ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -181,10 +184,10 @@ async function runCountryArt(page, folder, route = 'fresh') {
             f.last = performance.now();
             I.renderBack(ctx); I.renderFront(ctx);
             picked = {crop,count:(bag[crop]||0)-n,stage:PP.COUNTRY.state(site).stage,pk:D.hot()?.pk};
-            if (grind) picked.spent = grain - (bag.wheat||0);
+            if(process)picked.spent=before-(bag[supply]||0);
           }
           ok = !!picked && !f.work && picked.pk===pk &&
-            (grind ? picked.spent===1 && picked.count===1 : picked.count>0 && !picked.stage);
+            (process ? picked.spent===1 && picked.count===1 : picked.count>0 && !picked.stage);
         }
         return {pk, id, name:site.nm, aim, hitPk:hot?.pk, range, picked, ticks, blocked,
           distance:+d.toFixed(3), from, q, yaw:f.yaw, pitch:f.pitch, ok, png, working};

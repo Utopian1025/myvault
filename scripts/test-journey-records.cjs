@@ -24,8 +24,8 @@ const window={PP:P,addEventListener(k,f){if(!events.has(k))events.set(k,[]);even
 const context=vm.createContext({window,Date:Clock,CustomEvent:Signal,console,setTimeout(){},clearTimeout(){},setInterval(){},
   localStorage:{setItem(k,v){storage=v;},getItem(){return storage;}}});
 const modules=new Set(['data','beasts','econ','fishdex','angling','craft','civ','quest','life','coffee',
-  'country','metroGoods','metro','metroArt','furn','fort_city','fort','country3d','wildlands3d',
-  'metro3d','brook3d','dest3d','routes','save','souvenir','journal']);
+  'country','vellora','metroGoods','portEconomy','metro','metroArt','furn','fort_city','fort','country3d','wildlands3d','isleRoots',
+  'metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','gateCrown3d','dest3d','routes','save','souvenir','journal']);
 for(const [,name]of fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/<script src="js\/(\w+)\.js"/g)){
   if(!modules.delete(name))continue;
   vm.runInContext(fs.readFileSync(path.join(root,'js',name+'.js'),'utf8'),context,{filename:name+'.js'});

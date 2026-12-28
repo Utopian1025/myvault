@@ -9,13 +9,36 @@ function models() {
   const env = { season:'summer', time:{phase:'day', light:1, hour:13}, fx: { wind:0, rain:0, snow:0, dark:0, cloud:0 }, weather:{kind:'clear'} };
   const PP = { G, env: { get: () => env, at: () => env }, season: () => env.season, ui: { toast() {} }, save: { soon() {} } };
   global.window = { PP, addEventListener() {} };
-  const canvasContext = { createLinearGradient: () => ({ addColorStop() {} }), fillRect() {}, drawImage() {} };
-  global.document = { createElement: () => ({ getContext: () => canvasContext }) };
+  // Node 没有浏览器的像素容器。保留游戏的实际软件光栅、描边和材质过程，只替换输出载体。
+  global.ImageData??=class {
+    constructor(width,height){this.width=width;this.height=height;this.data=new Uint8ClampedArray(width*height*4);}
+  };
+  global.document={createElement(){
+    const canvas={};
+    const context={
+      createLinearGradient:()=>({addColorStop(){}}),fillRect(){},drawImage(){},
+      putImageData(frame){
+        let n=0;
+        for(let i=3;i<frame.data.length;i+=4)if(frame.data[i])n++;
+        canvas.pixels=n;
+      }
+    };
+    canvas.getContext=()=>context;
+    return canvas;
+  }};
   for (const file of ['core', 'art', 'places', 'biomes', 'worlds', 'dprops', 'dprops2', 'dmaps', 'dioramaSky', 'dio', 'dhomes', 'scene', 'isle3d']) require(path.join(js, file+'.js'));
   let w;
   const terrain = PP.DIO.World.prototype.terrain;
   PP.DIO.World.prototype.terrain = function() { w = this; terrain.call(w); };
   PP.g3.ok = () => false;
+  const build=PP.VSCENE.build;
+  PP.VSCENE.build=(...args)=>{
+    const r=build(...args),{cw,ch,opaque}=r.lay.v;
+    const area=opaque.reduce((s,n)=>s+n,0);
+    assert(area>cw*ch*.06,args[0]+' 软件地形深度图为空');
+    assert(r.cv.pixels>=area&&r.lay.cvN?.pixels>=area,args[0]+' 昼夜底图没有覆盖实体地形');
+    return r;
+  };
   return { PP, G, env, getWorld: () => w };
 }
 

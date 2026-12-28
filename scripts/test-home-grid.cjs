@@ -29,8 +29,9 @@ for(let lv=0;lv<4;lv++){
   const arr=[];
   for(let n0=0;n0<n;n0++){
     const u=-20+n0%W*.5,v=-20+Math.floor(n0/W)*.5;
-    const ok=A.inF(lv,u,v)&&A.inF(lv,u+.45,v)&&A.inF(lv,u-.45,v)&&A.inF(lv,u,v+.45)&&A.inF(lv,u,v-.45)&&
-      !A.ramps.some(r=>u>r.u0-.3&&u<r.u1+.3&&v>r.v0-.3&&v<r.v1+.3)&&
+    const ok=A.petFloor(lv,u,v)&&A.petFloor(lv,u+.45,v)&&A.petFloor(lv,u-.45,v)&&A.petFloor(lv,u,v+.45)&&A.petFloor(lv,u,v-.45)&&
+      !A.ramps.some(r=>r.spiral?lv>0&&Math.hypot(u-r.cu,v-r.cv)<r.r1+.3:
+        u>r.u0-.3&&u<r.u1+.3&&v>r.v0-.3&&v<r.v1+.3)&&
       !ob.some(o=>o[0]===lv&&blocked(o,u,v));
     if(ok){arr.push(n0);usable++;}
     cells++;if(g[lv][n0]!==+ok)throw Error('格点 '+[lv,u,v]);
@@ -71,7 +72,8 @@ const crossed=checkGalley(kinetic[kitchen.lv]);
 assert(crossed.every(Number.isFinite),'挂锅架不能堵住通往餐厅和露台的室内路线');
 for(const f of F.FIX.filter(f=>f.room==='kitchen')){
   // 柜身在厨房局部坐标系中。由实际柜身抽样，不能靠移除碰撞来通过路线检查。
-  const a=kitchen.deg*Math.PI/180,[cu,cv]=kitchen.c,[x0,y0,x1,y1]=f.id===141?[2.856,-2.445,4.148,-.311]:[2.69,1.45,3.338,2.84];
+  // 水槽移到了东侧，按釉陶槽唇最宽一圈验收，中心 (2.736, 2.654)，半径 .357 × .721。
+  const a=kitchen.deg*Math.PI/180,[cu,cv]=kitchen.c,[x0,y0,x1,y1]=f.id===141?[2.856,-2.445,4.148,-.311]:[2.379,1.933,3.093,3.375];
   for(let i=0;i<11;i++)for(let j=0;j<11;j++){
     const x=x0+(x1-x0)*i/10,y=y0+(y1-y0)*j/10;
     assert(f.ob.some(b=>blocked([kitchen.lv,...b],cu+x*Math.cos(a)-y*Math.sin(a),cv+x*Math.sin(a)+y*Math.cos(a))));

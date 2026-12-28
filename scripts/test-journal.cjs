@@ -23,8 +23,8 @@ function load(name){
   const file=path.resolve(__dirname,'../renderer/js',name+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
 }
-for(const mod of ['econ','fishdex','angling','craft','civ','quest','life','coffee','country','metroGoods','metro','metroArt',
-  'furn','fort_city','fort','country3d','wildlands3d','metro3d','brook3d','dest3d','routes','souvenir','journal','journalPlans','journalArt'])load(mod);
+for(const mod of ['econ','fishdex','angling','craft','civ','quest','life','coffee','country','vellora','metroGoods','portEconomy','metro','metroArt',
+  'furn','fort_city','fort','country3d','wildlands3d','isleRoots','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','gateCrown3d','dest3d','routes','fieldwork','souvenir','journal','journalPlans','journalArt'])load(mod);
 const J=P.journal, B=J.picnic, M=P.METRO, E=P.econ.E, C=P.econ, L=P.LIFE, H=P.SOUVENIR;
 const json=x=>JSON.stringify(x),copy=x=>JSON.parse(json(x));
 function pet(who){
@@ -67,9 +67,9 @@ function verifyPlan(topic){
   return p;
 }
 fresh();
-assert.equal(J.sites().length,21);
+assert.equal(J.sites().length,18);assert.equal(J.routes().length,21);
 assert.deepEqual(copy(J.sites()).sort(),copy(P.ROUTES.groups.flatMap(g=>g.ids)).sort());
-assert.deepEqual(copy(J.sites()).sort(),copy(H.catalog().map(a=>a.place)).sort());
+assert.deepEqual(copy(J.routes()).sort(),copy(H.catalog().map(a=>a.place)).sort());
 assert.equal(J.current(),'desk');
 const base=snapshot();
 for(const k of Object.keys(J.hints))verifyPlan(k);
@@ -90,11 +90,67 @@ for(const k of Object.keys(L.DISH)){
   for(const need of meal.needs)assert(C.ITEMS[need.id],k+' 缺失 '+need.id);
 }
 assert(!J.places().length);
+{
+  const deep=require('./test-depth-craft.cjs')(P.FIELDWORK,Clock),calls=[];
+  P.isle.journalGo=(place,goal)=>{calls.push(copy({place,goal}));return true;};
+  for(const [key,where] of Object.entries(P.FIELDWORK.chambers)){
+    assert.equal(J.water(key),null);assert(!C.tripPlaces().includes(key));assert(!P.DEST.B[key]);
+    rejected(()=>J.choose('picnic',key));
+    set('travel',key);const plan=verifyPlan('travel');
+    assert.equal(plan.picture,key);assert(plan.rows[0].title.includes(where.label));
+    assert(plan.rows[0].body.includes('天坑'));assert(!plan.rows.some(r=>r.acts.some(a=>a.value==='trip')));
+    const art=J.art.scene(key);assert(art.includes('<svg')&&!art.includes('.webp')&&!art.includes('undefined'));
+    assert(!J.has(key));assert(J.travel(key));
+    assert.deepEqual(calls.at(-1),{place:'castle',goal:{depth:{id:where.id,pin:where.i,craft:key}}});
+    assert(plan.rows[0].acts.some(a=>a.value==='castle'&&json(a.goal)===json(calls.at(-1).goal)));
+    G.isle=true;dest=null;G.all=G.pets=[pet('故友')];fp={p:G.all[0]};
+    let n=0;
+    while(!P.FIELDWORK.state(key).done){
+      const s=P.FIELDWORK.state(key);
+      assert(deep.operation(key,P.FIELDWORK.guide(key,s),s)().changed);assert(++n<20);
+    }
+    assert(J.has(key));const mark=J.read().atlas[key].stamp;
+    assert.equal(mark.kind,'work');assert(mark.text.includes(where.label));assert(mark.text.includes(C.SOUV[key][0][1]));
+    assert(H.catalog().find(i=>i.place===key).ready);
+    for(const [id,n] of Object.entries(H.materials(key)))assert(C.give(id,n));
+    assert(H.make(key));assert(!H.make(key));set('home',key);verifyPlan('home');
+    const before=J.memory(key);assert(before);G.save=copy(G.save);assert.equal(J.memory(key),before);
+    assert(H.catalog().find(i=>i.place===key).owned);assert(J.moment(key).text.includes(where.label));
+  }
+  assert.equal(J.places().length,3);assert(P.CIV.has('logshroom'));
+  report.valley={lanes:calls,stamps:J.places()};delete P.isle.journalGo;fresh();
+}
 rejected(()=>J.note('picnic',{place:'forest',id:'carrot'}));
 rejected(()=>J.note('landmark',{place:'metro',id:'mills'}));
 rejected(()=>J.note('fish',{place:'lake',id:'carrot'}));
 set('');enter('pasture');assert.equal(J.current(),'field');assert.equal(J.plan().select.id,'pasture');
 report.browse={places:J.sites().length,recipes:Object.keys(L.DISH).length,water:['castle',...J.sites().filter(J.water)],topics:Object.keys(J.hints)};
+
+// 暗潭只在独立桌面小景中。手记直接引往相应水面，不承诺一处不存在的三维钓位。
+{
+  const real=P.scene,seen=[],journeys=P.JOURNEY,view0=P.setView;
+  const file=path.resolve(__dirname,'../renderer/js/journalUI.js');
+  vm.runInContext(fs.readFileSync(file,'utf8').replace('Object.assign(J,{open,dismiss});','P.qaJournal=handle;'),sandbox,{filename:file});
+  P.scene={...real,inside:()=>false,go:id=>seen.push(id)};
+  P.JOURNEY={fold:view=>seen.push('fold '+view)};
+  P.setView=view=>seen.push('view '+view);
+  for(const mode of ['mini','isle']){
+    fresh();
+    if(mode==='isle')enter('castle');
+    set('fish','castle');
+    const spot=()=>verifyPlan('fish').rows.flatMap(r=>r.acts).find(x=>x.goal==='undergrove');
+    const before=snapshot(),a=spot();
+    assert.equal(a?.kind,'view');assert.equal(a.value,'band');
+    assert.equal(snapshot(),before);
+    P.qaJournal({},a);
+    assert.equal(J.water('undergrove'),null);
+    E().dex={caver:{n:1,water:'cave',site:'undergrove'}};
+    assert(!spot(),'已经记录的盲鱼不应反复提醒');
+  }
+  assert.deepEqual(seen,['view band','undergrove','fold band','undergrove']);
+  report.darkWater=seen;
+  P.scene=real;P.JOURNEY=journeys;P.setView=view0;delete P.qaJournal;
+}
 
 // 实际收成、制作、买卖和跨日都会改变缺口。手记只保存菜名和旅行灯来源。
 fresh();
@@ -120,12 +176,12 @@ for(const [id,dish] of Object.entries(L.DISH)){
   assert(J.addProject('meal',id));
   rejected(()=>J.addProject('meal',id));
 }
-for(const id of J.sites())assert(J.addProject('home',id));
+for(const id of J.routes())assert(J.addProject('home',id));
 for(const craft of L.CRAFT)assert(J.addProject('craft',craft.id));
 const beforeLook=snapshot(),everything=J.shopping();
 assert.equal(everything.jobs.length,51);
 const need={};
-for(const d of [...Object.values(L.DISH).map(o=>o.need),...J.sites().map(id=>H.materials(id)),...L.CRAFT.map(x=>x.need)])
+for(const d of [...Object.values(L.DISH).map(o=>o.need),...J.routes().map(id=>H.materials(id)),...L.CRAFT.map(x=>x.need)])
   for(const [id,n] of Object.entries(d))need[id]=(need[id]||0)+n;
 assert.deepEqual(copy(Object.fromEntries(everything.parts.map(x=>[x.id,x.total]))),need);
 const missing=verifyPlan('city').shopping.missing;
@@ -414,6 +470,12 @@ for(const [j,place] of J.sites().entries()){
   if(j<6)assert(B.favorite(r.card.key,true).ok);
   else rejected(()=>B.favorite(r.card.key,true));
   if(j===6){assert(B.caption(r.card.key,'趁天亮一起去吧').ok);assert(J.remember(place,r.card.key));}
+}
+// 18 个外景均有野餐照。三处旧题字随谷中生活保留，另拍三张城堡近照以验证滚动。
+for(const key of Object.keys(P.FIELDWORK.chambers)){
+  now+=90000;assert(J.note('work',{place:key,verb:'fieldwork',pet:mo}));
+  enter(null,mo);assert(B.pack('biscuit').ok);
+  const session=B.start().session;assert(session&&B.eat(session,B.basket()[0].key).ok);assert(B.stop(session));
 }
 assert.equal(J.places().length,21);assert.equal(J.read().photos.length,18);
 assert.equal(J.read().photos.filter(c=>c.star).length,6);

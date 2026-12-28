@@ -11,12 +11,13 @@ const listeners = {}, desktop = {};
 const addEventListener = (e,fn) => (listeners[e]||=[]).push(fn);
 const fire = (e,opts) => listeners[e].forEach(fn=>fn(opts));
 global.window = {addEventListener,petAPI:{
-  onKey:fn=>desktop.tap=fn, onWheel:fn=>desktop.wheel=fn, onCursor:fn=>desktop.cursor=fn, onIdle:fn=>desktop.idle=fn,
+  onKey:fn=>desktop.tap=fn, onCapsOff:fn=>desktop.capsOff=fn, onWheel:fn=>desktop.wheel=fn, onCursor:fn=>desktop.cursor=fn, onIdle:fn=>desktop.idle=fn,
   setInteractive() {},
 }};
 global.document = {addEventListener,body:{style:{}},querySelectorAll:()=>[],hasFocus:()=>focused};
 for (const f of ['core','sprites','data','beasts','world','pet','actions','features','interact']) require('../renderer/js/'+f+'.js');
 const PP=window.PP, {G,F}=PP;
+PP.keycap=require('../renderer/js/keycap');
 const p=PP.Pet.create('cat','orange','测试伙伴',{shiny:false});
 const q=PP.Pet.create('dog','white','测试伙伴 2',{shiny:false});
 const s={mainId:p.d.id,mode:'mini',autoQuiet:false,size:2};
@@ -24,14 +25,14 @@ Object.assign(PP,{scene:{hot:()=>null},events:{found(){}},save:{soon(){}},mainPe
 Object.assign(G,{save:{settings:s},pets:[p],all:[p,q],W:1000,H:640,ground:634});
 Object.assign(p,{x:500,y:G.ground,facing:1});
 PP.bindInput();
-const local = (key,opts={}) => fire('keydown',{isTrusted:true,key,...opts});
+const local = (key,opts={}) => fire('keydown',{isTrusted:true,key,code:'Key'+key.toUpperCase(),...opts});
 const reset = (mode='mini') => {
   for (const a of G.pets) a.interrupt(true);
   Object.assign(G,{bar:null,hoverPet:null,pets:[p]});
   Object.assign(s,{mode,mainId:p.d.id,size:2});
   Object.assign(p,{x:500,y:G.ground,facing:1,leftBeat:false,lastBeat:null,eyeS:null});
   Object.assign(G.mouse,{onScreen:false});
-  F.keys.length=0; time+=250;
+  F.clearCap();F.keys.length=0; time+=250;
 };
 const report={};
 function key() {
@@ -80,16 +81,43 @@ for(let i=0;i<26;i++) {
 assert.equal(forms.size,26);
 assert.ok(F.keys.every(Number.isFinite));
 report.distinct=forms.size;
-for(const arg of [{shiftKey:true},{altKey:true},{ctrlKey:true},{metaKey:true},{isComposing:true},{isTrusted:false},
-    {key:'9'},{key:'\u4e2d'},{target:{isContentEditable:true}},{target:{closest:()=>true}},{unfocused:true}]) {
+// 只看物理键。Shift 不改变键面，数字和小键盘可以显示。系统通道只喂模拟图案编号。
+const seven=[31,1,2,4,8,8,8];
+for(const [character,opts,expect] of [
+  ['A',{shiftKey:true},A],['q',{code:'KeyA'},A],['7',{code:'Digit7'},seven],['7',{code:'Numpad7'},seven]
+]) {
+  reset();local(character,opts);assert.deepEqual(key()?.rows,expect);
+  report.physical=(report.physical||0)+1;
+}
+for(const arg of [{altKey:true},{ctrlKey:true},{metaKey:true},{isComposing:true},{isTrusted:false},
+    {code:'Unidentified'},{key:'中',code:''},{unfocused:true}]) {
   reset(); focused=!arg.unfocused;
   local('a',arg);
-  assert.equal(key(),null);
-  desktop.tap();
-  assert.deepEqual(key().rows,paw);
+  assert.deepEqual(key()?.rows,paw);
   focused=true;
   report.private=(report.private||0)+1;
 }
+for(const target of [{isContentEditable:true},...['input','textarea','select','[role="textbox"]'].map(tag=>({
+  type:tag==='input'?'password':'text',closest:selectors=>selectors.split(',').includes(tag)
+}))]) {
+  reset();local('a',{target});
+  desktop.tap(1);
+  assert.equal(key(),null);
+  assert.equal(F.keys.length,0);
+  report.form=(report.form||0)+1;
+}
+const artwork=PP.keycap.artwork({KeyA:40,KeyZ:56});
+for(const [id,expect] of [
+  [artwork({keycode:40},true),A],[artwork({keycode:56},true),Z],[artwork({keycode:40},false),paw],
+  [artwork({keycode:40,ctrlKey:true},true),paw],[artwork({keycode:83},true),paw],['a',paw],[-1,paw]
+]) {
+  reset();focused=false;desktop.tap(id);
+  assert.deepEqual(key()?.rows,expect);
+  desktop.capsOff();assert.equal(key(),null);
+  report.background=(report.background||0)+1;
+}
+reset();document.hidden=true;desktop.tap(1);assert.equal(key(),null);
+document.hidden=false;focused=true;
 for(const ev of ['blur','focusin','visibilitychange','swap','mode','bar','held','interrupted','hidden']) {
   reset(); local('a'); assert.ok(key());
   if (ev==='swap') { G.pets.push(q); s.mainId=q.d.id; }

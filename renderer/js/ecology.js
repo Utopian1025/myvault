@@ -5,10 +5,10 @@
 //   · 藤蔓：四五年爬满小屋的墙；
 //   · 岛边的小树林：一棵棵树从小树苗长成大树（十来年），成材的树春天落种、旁边冒出新树苗，林子慢慢往外扩；
 //     老到四十多年的树，遇上大暴风雨会倒，倒木长苔、长蘑菇，烂掉的地方又冒出新苗；
-//   · 神树：已经是千年老树，五十年里树冠还会慢慢往外撑、多分出几根大枝，身上的苔越来越厚；
+//   · 林缘果树在春天开花，等到秋天果子自然掉落；
 //   · 水里：每种鱼按自己的繁殖快慢涨落（春天产卵，一群群小鱼苗），钓走的会少，过一阵又长回来；
 //     蚯蚓看土湿不湿、冷不冷；河虾、红虫、浮萍看水温；蚱蜢、蟋蟀看季节和白天黑夜；
-//   · 住在岛上的大家：过一阵就给房子添点东西（鸟屋、彩旗、更多的灯笼……）。
+//   · 走旧的小径、岩上的地衣和屋檐下的燕巢，一起记录岛龄。
 // 岛上的东西都有来路：种子是收菜时留下的、候鸟捎来的、探险带回的；鱼饵是从土里、池里、草里找的，或者自己用收的粮食做的。
 (function () {
   const PP = (window.PP = window.PP || {});
@@ -23,7 +23,7 @@
   const FISH_K = [0, 60, 26, 9, 3]; // 每种鱼在这片水里最多能有多少（按稀有程度）
   // 一次补算只绑定当前存档，离开后立刻释放，切档不会复用上一座岛。
   let advancing = null;
-  function st() { if (advancing) return advancing; const e = E(); if (e.eco && e.eco.rs == null) { e.eco.rs = (Math.random() * 4294967296) | 0; e.eco.feat = e.eco.feat || []; } if (!e.eco) e.eco = { rs: (Math.random() * 4294967296) | 0, feat: [], born: Date.now(), last: Date.now(), gd: 0, days: 0, wet: 0.55, dry: 0, pop: { worm: 0.6, blood: 0.5, shrimp: 0.5, hopper: 0.3, cricket: 0.2, duck: 0.4 }, fish: {}, grove: null, log: [], add: {}, rate: 1, why: [] }; return e.eco; }
+  function st() { if (advancing) return advancing; const e = E(); if (e.eco && e.eco.rs == null) { e.eco.rs = (Math.random() * 4294967296) | 0; e.eco.feat = e.eco.feat || []; } if (!e.eco) e.eco = { rs: (Math.random() * 4294967296) | 0, feat: [], born: Date.now(), last: Date.now(), gd: 0, days: 0, wet: 0.55, dry: 0, pop: { worm: 0.6, blood: 0.5, shrimp: 0.5, hopper: 0.3, cricket: 0.2, duck: 0.4 }, fish: {}, grove: null, log: [], add: {}, rate: 1, why: [] }; return restoreGrowth(e.eco); }
   /* 每座岛自己的随机数（种子在岛出生时随机定下、一直存着）：同样的天气，不同的岛会走出不同的结果 */
   function rng() { const s = st(); let t = (s.rs = (s.rs + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
   const pick = (A) => A[Math.floor(rng() * A.length)];
@@ -98,15 +98,15 @@
   function event(dt, p) { return rng() < 1 - Math.pow(1 - p, dt); }
   function randomEvents(dt, T, rain, snow, storm, m, se) {
     const s = st(), G = s.grove || [], yr = new Date(curT - 1).getFullYear();
-    // 雷击：暴风雨里，偶尔劈中岛边最高的树（烧成焦黑的枯树桩，几年后烂掉、又冒新苗），也可能劈在神树上留下一道焦痕
-    if (storm && event(dt, 0.18)) { const tall = G.filter((g) => g.on && g.age > 5); if (tall.length && rng() < 0.7) { const g = pick(tall); g.on = false; g.dead = true; g.burnt = true; g.deadAt = s.days; note('雷雨里一道闪电劈中了岛边的一棵' + spName(g.sp) + '，烧成了焦黑的树桩（几年后会烂掉，原地又冒新苗）'); } else { s.scars = (s.scars || 0) + 1; note('一道闪电劈在神树上，树皮上留下了一道焦痕——神树没事，过几年焦痕上会长满苔'); } }
+    // 雷击：暴风雨里，偶尔劈中岛边最高的树（烧成焦黑的枯树桩，几年后烂掉、又冒新苗），也可能在林边的老树上留下一道焦痕
+    if (storm && event(dt, 0.18)) { const tall = G.filter((g) => g.on && g.age > 5); if (tall.length && rng() < 0.7) { const g = pick(tall); g.on = false; g.dead = true; g.burnt = true; g.deadAt = s.days; note('雷雨里一道闪电劈中了岛边的一棵' + spName(g.sp) + '，烧成了焦黑的树桩（几年后会烂掉，原地又冒新苗）'); } else { s.scars = (s.scars || 0) + 1; note('雷雨过后，林边树皮上留下一道焦痕'); } }
     // 流星雨（八月英仙座、十二月双子座）：偶尔有一小块陨石落在岛上，发着微光，走过去能捡
     if ((m === 7 || m === 11) && event(dt, 0.05)) { addFeat('meteor', { item: 'starstone', life: 40 }); note('流星雨的夜里，一颗小陨石落在了岛上某个地方，发着淡淡的光——去找找'); }
     // 分蜂：春天蜂箱里的蜂太多，一半跟着老蜂王飞走，在岛边的某棵大树上安了新家（野蜂窝，偶尔能掏到蜂蜜）
     if (se === 'spring' && T > 15 && !F().some((f) => f.k === 'hive') && event(dt, 0.03)) { const big = G.map((g, i) => [g, i]).filter(([g]) => g.on && g.age > 6); if (big.length) { const [, i] = pick(big); addFeat('hive', { gi: i }); note('分蜂了！一群蜜蜂跟着老蜂王飞走，在岛边一棵大树上筑了新的野蜂窝'); } }
     for (const f of F()) if (f.k === 'hive' && s.days - (f.honey || f.day) > 20 && T > 12 && !f.item && event(dt, 0.08)) { f.honey = s.days; f.item = 'honeyjar'; note('岛边那个野蜂窝攒了不少蜜，树下滴了一小罐——走过去能收'); }
-    // 野鸭：春夏偶尔有一对野鸭落到古城之池，住上几个月再飞走
-    if ((se === 'spring' || se === 'summer') && !F().some((f) => f.k === 'ducks') && event(dt, 0.012)) { addFeat('ducks', { life: 60 + rng() * 120, n: 2 + (rng() < 0.3 ? 3 : 0) }); note('一对野鸭落到了古城之池里，看样子要住一阵子' + (rng() < 0.5 ? '' : '（后面跟着几只小鸭子）')); }
+    // 野鸭：春夏偶尔有一对野鸭落到林间泉，住上几个月再飞走
+    if ((se === 'spring' || se === 'summer') && !F().some((f) => f.k === 'ducks') && event(dt, 0.012)) { addFeat('ducks', { life: 60 + rng() * 120, n: 2 + (rng() < 0.3 ? 3 : 0) }); note('一对野鸭落到了林间泉里，看样子要住一阵子' + (rng() < 0.5 ? '' : '（后面跟着几只小鸭子）')); }
     // 秋雨后的蘑菇圈：草地上一夜之间冒出一圈蘑菇，十来天就没了
     if (se === 'autumn' && rain && event(dt, 0.1)) { addFeat('fairy', { life: 8 + rng() * 6, item: 'mushroom', n: 3 + Math.floor(rng() * 4) }); note('秋雨过后，草地上一夜之间冒出了一圈蘑菇（仙女环），去捡'); }
     // 野花：候鸟带来的、风吹来的种子，偶尔真的在岛上发了芽，成一小片；以后每年春天往旁边蔓延
@@ -114,13 +114,13 @@
     if (se === 'spring' && T > 10) for (const f of F().slice()) if (f.k === 'wild' && event(dt, 0.004)) { if (f.r < 2.6 && rng() < 0.6) f.r += 0.3; else if (F().filter((q) => q.k === 'wild').length < 14) { addFeat('wild', { sp: f.sp, r: 0.6, near: f.id }); } }
     for (const f of F()) if (f.k === 'wild' && f.sp === 'berry' && m === 5 && (f.fruit || 0) !== yr && event(dt, 0.2)) { f.fruit = yr; f.item = 'berry'; f.n = 2 + Math.floor(rng() * 4); note('那片野草莓熟了，红红的一片——走过去能摘'); }
     // 藻华：又热又旱的夏天，池水发绿，鱼少一阵；下几场雨就好了
-    if (T > 29 && s.dry > 10 && !(s.algae > 0) && event(dt, 0.12)) { s.algae = 1; note('又热又旱，古城之池起了藻华，水发绿了，鱼憋得慌——下几场雨就会好'); }
+    if (T > 29 && s.dry > 10 && !(s.algae > 0) && event(dt, 0.12)) { s.algae = 1; note('天热又久旱，林间泉起了藻华。池水发绿，鱼也少了些。'); }
     if (s.algae > 0) { s.algae = Math.max(0, s.algae - dt * (rain ? 0.2 : 0.03)); for (const id in s.fish) s.fish[id] *= Math.pow(0.985, dt); if (!s.algae) note('几场雨后池水清了，鱼也慢慢多回来'); }
     // 风筝：大风天偶尔有一只不知道从哪飘来的风筝挂在岛边的树上
     if (storm && event(dt, 0.03)) { const big = G.map((g, i) => [g, i]).filter(([g]) => g.on && g.age > 4); if (big.length) { addFeat('kite', { gi: pick(big)[1], col: pick(['#e85a4a', '#f0c040', '#5aa0d8', '#c868c8']), life: 90 + rng() * 200 }); note('大风刮来一只不知道谁家的风筝，挂在了岛边的树梢上'); } }
-    // 神树开花：不是每年都开——有的年份春天满树开白花，秋天结果，金色的果子落在树下
-    if (m === 3 && (s.bloomTry || 0) !== yr) { s.bloomTry = yr; if (rng() < 0.18) { s.bloom = yr; note('今年春天神树开花了！满树的白花，好几年才有一次'); } }
-    if (s.bloom === yr && m === 9 && (s.fruitYr || 0) !== yr && event(dt, 0.3)) { s.fruitYr = yr; addFeat('fruit', { item: 'treefruit', n: 3 + Math.floor(rng() * 4), life: 30 }); note('神树结果了，金色的果子落在树下的回廊上——去捡（好几年才有一次，甜得很）'); }
+    // 林缘果树开花：不是每年都开——有的年份春天满树开白花，秋天结果，金色的果子落在树下
+    if (m === 3 && (s.bloomTry || 0) !== yr) { s.bloomTry = yr; if (rng() < 0.18) { s.bloom = yr; note('林缘的果树开了满树的白花，隔上好几年才见到一回'); } }
+    if (s.bloom === yr && m === 9 && (s.fruitYr || 0) !== yr && event(dt, 0.3)) { s.fruitYr = yr; addFeat('fruit', { item: 'treefruit', n: 3 + Math.floor(rng() * 4), life: 30 }); note('林缘的果树结了金色的果子，到树下去捡吧'); }
     // 萤火虫：每年初夏的夜里都有，但多少每年都不一样（看春天的雨水）
     if (m === 4 && (s.ffYr || 0) !== yr) { s.ffYr = yr; s.ff = Math.max(0.1, Math.min(1, s.wet * (0.5 + rng()))); }
     // 枯死：苔太厚、太旱的年份，偶尔有小树没熬过去
@@ -139,16 +139,72 @@
     }
     s.wasRain = rainNow;
   }
-  /* 走到这些东西跟前就能收：陨石、野蜂窝滴下的蜜、蘑菇圈、熟了的野草莓、神树的果子。u,v 是你在哪 */
-  function nearPick(u, v) { const s = st(); for (const f of F().slice()) { if (!f.item) continue; const xy = f.u != null ? [f.u, f.v] : f.gi != null && PP.FORT && PP.FORT.GROVE_XY ? PP.FORT.GROVE_XY[f.gi] : null; if (!xy || Math.hypot(xy[0] - u, xy[1] - v) > (f.k === 'hive' ? 3.5 : 2.6)) continue; const n = f.n || 1; PP.econ.give(f.item, n); const nm = (PP.econ.ITEMS[f.item] || {}).name || f.item; if (f.k === 'hive' || f.k === 'wild') { f.item = null; f.n = 0; } else F().splice(F().indexOf(f), 1); PP.save && PP.save.soon && PP.save.soon(); return `捡到了 ${nm}${n > 1 ? ' ×' + n : ''}`; } return null; }
-  /* 给这些东西在岛上找个位置（要等浮岛建好、知道哪儿是屋子和路之后） */
-  function placeFeats() { const C = PP.CITY; if (!C || !C.BUSY) return; for (const f of F()) { if (f.u != null || f.gi != null && f.k !== 'meteor' && f.k !== 'fairy' && f.k !== 'wild' && f.k !== 'fruit') continue; const near = f.near && F().find((q) => q.id === f.near && q.u != null);
-      let slot = 0;
-      const point = () => hs(f.id, ++slot);
-      for (let i = 0; i < 40; i++) { let u, v; if (f.k === 'fruit') { const a = point() * 6.28; u = 24 + Math.cos(a) * 10.5; v = 24 + Math.sin(a) * 10.5; } else if (near) { const a = point() * 6.28; u = near.u + Math.cos(a) * 2.4; v = near.v + Math.sin(a) * 2.4; } else { const t = point() * 6.28, r = 13 + point() * (C.basR(t) - 12); u = 24 + Math.cos(t) * r; v = 24 + Math.sin(t) * r; }
-        if (f.k !== 'fruit' && ((C.BUSY || []).some(([a, b, r]) => Math.hypot(u - a, v - b) < r + 1) || (C.FLAT || []).some((q) => u > q[0] - 1 && u < q[2] + 1 && v > q[1] - 1 && v < q[3] + 1) || C.inPond(u, v, 1.5))) continue; f.u = u; f.v = v; break; } } }
-  /* 「居民的添置」：岛有人住，过一阵就会多点东西（按生长年数解锁，画在浮岛上） */
-  const ADDS = [[0.08, 'birdhouse', '有人在回廊柱子上钉了几个鸟屋，春天会有小鸟住进去'], [0.5, 'bunting', '码头到栈道拉起了一串彩旗'], [1.2, 'lanterns', '树下的小路边多了几盏石灯笼'], [2.5, 'swing', '神树最低那根大枝上挂了一架秋千'], [5, 'bridge2', '有人在古城之池上又搭了一座小木桥'], [10, 'treehut', '神树的大枝上搭起了一座小小的观鸟屋']];
+  // 可拾物沿用实际花丛和树冠下的地面点。工作线程只收到可画的副本，不拿存档对象。
+  const placementCache=new WeakMap();
+  function placeFeats(){
+    const list=F();
+    if(!list?.length||!PP.FORT?.forage)return [];
+    const key=JSON.stringify(list),entry=placementCache.get(list);
+    if(entry&&entry.key===key)return entry.feat;
+    const feat=PP.FORT.forage(list);
+    placementCache.set(list,{key,feat});
+    return feat;
+  }
+  function nearPick(u,v,z){
+    if(!Number.isFinite(u+v+z))return null;
+    const records=F(),placed=placeFeats();
+    let best=null,distance=Infinity;
+    for(const p of placed){
+      const f=records[p.index];
+      if(!f.item||Math.abs(z-p.z)>1.13)continue;
+      const d=Math.hypot(u-p.u,v-p.v);
+      if(d>1.31+Math.min(.7,p.r*.67)||d>=distance)continue;
+      best=f;distance=d;
+    }
+    if(!best)return null;
+    const {item}=best,n=best.n||1;
+    if(!PP.econ.give(item,n,PP.CIV?.stamp?.(item,Date.now())))return null;
+    // 采下一簇时固定其余落物的位置。拾取不会让身边另一件东西跳到远处。
+    for(const p of placed){
+      const f=records[p.index];
+      f.u=p.u;f.v=p.v;
+    }
+    const name=PP.econ.ITEMS[item]?.name||item;
+    if(best.k==='hive'||best.k==='wild'){best.item=null;best.n=0;}
+    else records.splice(records.indexOf(best),1);
+    PP.save?.soon?.();
+    return '捡到了 '+name+(n>1?' ×'+n:'');
+  }
+  // 只迁移岛龄里程碑。曾解锁的日期照旧，重开不重放消息，也不重新抽天气与物种。
+  const ADDS = [
+    [.08, 'shoot', '小径边冒出了新芽'],
+    [.5, 'lichen', '石头的阴面慢慢长出了地衣'],
+    [1.2, 'drift', '背风角堆起了一层落叶'],
+    [2.5, 'track', '低岸的小径走得多了，露出了暖褐色的旧土'],
+    [5, 'fronds', '树根的阴影里，一丛蕨叶向岸边舒展开来'],
+    [10, 'nestling', '燕子衔着草茎，回到屋檐下的旧巢']
+  ];
+  const previous = ['birdhouse','bunting','lanterns','swing','bridge2','treehut'];
+  function restoreGrowth(s) {
+    const a=s.add ||= {};
+    for(let i=0;i<previous.length;i++){
+      const old=previous[i],key=ADDS[i][1];
+      if(Object.hasOwn(a,old)){
+        if(a[old]!=null&&a[old]!==false)a[key]??=a[old];
+        delete a[old];
+      }
+    }
+    return s;
+  }
+  function historyLine(msg){
+    const line=String(msg).replace(/古城之池|树根泉池/g,'林间泉');
+    const i=[/回廊柱子上钉了几个鸟屋/,/码头到栈道拉起了一串彩旗/,/树下的小路边多了几盏石灯笼/,
+      /最低那根大枝上挂了一架秋千/,/林间泉上又搭了一座小木桥/,/大枝上搭起了一座小小的观鸟屋/].findIndex(re=>re.test(line));
+    if(i>=0)return ADDS[i][2];
+    if(line.includes('神树结果'))return '林缘的果树结了金色的果子';
+    if(line.includes('闪电劈在神树'))return '雷雨过后，林边树皮上留下一道焦痕';
+    return line.replace(/神树/g,'林缘的果树');
+  }
   function yearsGrown() { return st().gd / YEAR_GD; }
   const MINUTE = 60000;
   const currentSeason = d => PP.season?.(d) || seasonOf(d.getMonth());
@@ -205,7 +261,7 @@
   function unlockAdds(s, from, normal, first, rate, gain) {
     for (const [years, key, message] of ADDS) {
       const needed = years * YEAR_GD - s.gd;
-      if (s.add[key] || needed > gain) continue;
+      if (s.add[key] != null || needed > gain) continue;
       const span = needed <= normal * first ? needed / first : normal + (needed - normal * first) / rate;
       const at = from + Math.round(Math.max(0, span) * DAY);
       s.add[key] = at;
@@ -219,13 +275,21 @@
   }
   function snap() { const s = st(), gd = s.gd, q = (x, k = 40) => Math.round(x * k) / k;
     ensureGrove(s);
-    return { years: q(gd / YEAR_GD, 20), tree: q(1 - Math.exp(-gd / (YEAR_GD * 18))), moss: q(1 - Math.exp(-(gd + YEAR_GD * 0.8) / (YEAR_GD * 2.5))), vine: q(1 - Math.exp(-(gd + YEAR_GD * 0.6) / (YEAR_GD * 3))), grove: s.grove.map((g) => (g.on ? q(Math.min(1, 1 - Math.exp(-g.age / 7)), 20) : g.dead ? (g.burnt ? -2 : -1) : 0)), gsp: s.grove.map((g) => [g.sp || 'oak', Math.round((g.lean || 0) * 10) / 10, Math.round((g.hk || 1) * 10) / 10]), add: Object.keys(s.add).sort(), algae: q(s.algae || 0, 5), bloom: s.bloom === new Date().getFullYear() && [2, 3, 4].includes(new Date().getMonth()), scars: Math.min(6, s.scars || 0), feat: (placeFeats(), F().filter((f) => f.u != null || f.gi != null).map((f) => ({ k: f.k, u: f.u != null ? Math.round(f.u * 10) / 10 : null, v: f.v != null ? Math.round(f.v * 10) / 10 : null, gi: f.gi, sp: f.sp, r: f.r, col: f.col, ripe: !!f.item, n: f.n }))) }; }
+    return { years: q(gd / YEAR_GD, 20), tree: q(1 - Math.exp(-gd / (YEAR_GD * 18))), moss: q(1 - Math.exp(-(gd + YEAR_GD * 0.8) / (YEAR_GD * 2.5))), vine: q(1 - Math.exp(-(gd + YEAR_GD * 0.6) / (YEAR_GD * 3))), grove: s.grove.map((g) => (g.on ? q(Math.min(1, 1 - Math.exp(-g.age / 7)), 20) : g.dead ? (g.burnt ? -2 : -1) : 0)), gsp: s.grove.map((g) => [g.sp || 'oak', Math.round((g.lean || 0) * 10) / 10, Math.round((g.hk || 1) * 10) / 10]), add: Object.keys(s.add).sort(), algae: q(s.algae || 0, 5), bloom: s.bloom === new Date().getFullYear() && [2, 3, 4].includes(new Date().getMonth()), scars: Math.min(6, s.scars || 0), feat: placeFeats() }; }
   function key() { return JSON.stringify(snap()); }
   function caught(id) {
     const n = fishPop(id);
     if (n > 0) st().fish[id] = Math.max(.3, n - 1);
   }
-  function fishK(id) { const f = PP.FISHDEX && PP.FISHDEX.BY[id]; if (!f) return 1; return Math.max(0.15, fishPop(id) / (FISH_K[f.rare] || 10)); }
+  function fishK(id,site='home') {
+    const f=PP.FISHDEX?.BY[id];if(!f)return 1;
+    const local=PP.BIOME?.fishing(site,f);
+    if(local&&site!=='home')return local.odds;
+    const stock=fishPop(id)/(FISH_K[f.rare]||10);
+    // 保留老档泉池的鱼种差异和放养、藻华经历。远处水域不共享这份账。
+    if(local)return Math.min(1.3,local.odds*(.52+.8*stock));
+    return Math.max(.15,stock);
+  }
   /* 「浮岛生长」面板：岛几岁了、现在长得快不快（为什么）、每样东西长到哪一步了、水里的鱼多不多、东西都是从哪来的、最近发生的事 */
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const bar = (k, col = '#7ab85a') => `<i class="pbar" style="width:90px"><i style="width:${Math.round(Math.max(0, Math.min(1, k)) * 100)}%;background:${col}"></i></i>`;
@@ -233,7 +297,7 @@
   function html() {
     const s = st(), sn = snap(), y = s.gd / YEAR_GD, days = Math.floor(s.days) + 1, G = s.grove || [];
     const gs = { sap: G.filter((g) => g.on && g.age < 2).length, young: G.filter((g) => g.on && g.age >= 2 && g.age < 8).length, big: G.filter((g) => g.on && g.age >= 8 && g.age < 40).length, old: G.filter((g) => g.on && g.age >= 40).length, dead: G.filter((g) => g.dead).length };
-    const nextAdd = ADDS.find(([yy, k]) => !s.add[k]);
+    const nextAdd = ADDS.find(([, k]) => s.add[k] == null);
     const weather = PP.env?.get?.()?.weather || {}, temp = weather.temp ?? 15;
     const why = reasons(temp, weather.kind);
     const rate = plantRate(temp, /rain|drizzle|storm|sleet/.test(weather.kind), /snow|sleet/.test(weather.kind), s.dry);
@@ -243,7 +307,7 @@
       <div class="ecorow"><b>今天是浮岛的第 ${days} 天</b>　攒下的生长 ≈ ${y < 1 ? Math.round(y * 365) + ' 天' : y.toFixed(1) + ' 年'}的好年景　${bar(y / 50, '#c8a84a')} <small>50 年</small></div>
       <div class="ecorow">现在的生长速度：<b>${rate >= 1.1 ? '很快' : rate >= .8 ? '正常' : rate >= .4 ? '慢' : '几乎停着（休眠）'}</b>（${esc(why.join('，'))}）　土壤湿度 ${bar(s.wet, '#8a6a4a')}</div>
       <div class="sec2">植物</div>
-      <div class="ecorow">神树 ${bar(sn.tree, '#5a9a4a')} <small>千年老树，五十年里树冠还会往外撑、多分出几根大枝</small></div>
+      <div class="ecorow">林缘的果树 <small>${sn.bloom ? '今年春天，枝头开满了白花' : s.feat.some(f=>f.k==='fruit') ? '金色的果子落到了树下' : '不是每年都开花。春天见到白花，秋天记得去林边看看'}</small></div>
       <div class="ecorow">苔藓 ${bar(sn.moss, '#6a9a4a')} <small>石头、树皮、屋顶上越长越厚</small>　藤蔓 ${bar(sn.vine, '#4a8a3a')} <small>四五年爬满小屋的墙</small></div>
       <div class="ecorow">岛边的小树林：树苗 ${gs.sap} · 小树 ${gs.young} · 成材 ${gs.big} · 老树 ${gs.old}${gs.dead ? ' · 倒木 ' + gs.dead : ''} <small>成材的树春天落种，旁边冒新苗；四十多年的老树会在暴风雨里倒下</small></div>
       <div class="sec2">水里和草里</div>
@@ -255,21 +319,21 @@
         <li><b>鱼饵</b>：蚯蚓在工坊的堆肥箱里（厨房的菜叶、收菜剩的茎叶堆出来的，下雨后最多）；红虫在池底淤泥里；小河虾进虾笼；浮萍漂在池面；蚱蜢、蟋蟀在草地里；钓到的小麦穗鱼、青鳉放进活饵桶；面团、蜜玉米粒、菜叶团用自己种的玉米、卷心菜和蜂蜜做；拟饵用柴刻、用草莓汁上色。</li>
         <li><b>柴</b>：暴风雨吹断的枯枝、修剪下来的树枝。<b>蜂蜜</b>：花蜜果园的两座蜂箱。<b>鸡蛋</b>：向阳牧场的鸡窝。<b>蘑菇</b>：秋雨后的树根和倒木边。</li></ul>
       <div class="sec2">这座岛独有的经历</div>
-      <div class="ecorow"><small>世界本来就是随机的：每座浮岛出生时都有自己的「运」（这座是 #${(((s.rs >>> 0) % 99991) + '').padStart(5, '0')}），同样的季节和天气，在不同的岛上会走出不一样的结果——雷劈中哪棵树、候鸟带来什么种子、哪年神树开花、野鸭来不来……谁也说不准，过一阵回来看看总会有点不一样。</small></div>
+      <div class="ecorow"><small>世界本来就是随机的：每座浮岛出生时都有自己的「运」（这座是 #${(((s.rs >>> 0) % 99991) + '').padStart(5, '0')}），同样的季节和天气，在不同的岛上会走出不一样的结果——雷劈中哪棵树、候鸟带来什么种子、哪年林缘的果树开花、野鸭来不来……谁也说不准，过一阵回来看看总会有点不一样。</small></div>
       <div class="ecorow">${(() => { const fs = s.feat || [], c = (k) => fs.filter((f) => f.k === k).length, wild = {}; fs.filter((f) => f.k === 'wild').forEach((f) => (wild[f.sp] = (wild[f.sp] || 0) + 1)); const out = [];
-        if (Object.keys(wild).length) out.push('野花：' + Object.keys(wild).map((k) => WILD[k] + ' ' + wild[k] + ' 片').join('、')); if (c('ducks')) out.push('池里住着一窝野鸭'); if (c('hive')) out.push('岛边树上有个野蜂窝'); if (c('kite')) out.push('树梢挂着一只风筝'); if (c('meteor')) out.push('<b>岛上某处有一块还没捡的陨石</b>'); if (c('fairy')) out.push('草地上有一圈蘑菇'); if (c('fruit')) out.push('<b>神树下落着果子</b>');
-        if (s.scars) out.push('神树上 ' + s.scars + ' 道雷劈的焦痕'); const burnt = (s.grove || []).filter((g) => g.burnt).length; if (burnt) out.push(burnt + ' 棵被雷劈过的树桩'); if (s.algae > 0) out.push('池子正闹藻华'); if (s.bloom) out.push(s.bloom + ' 年春天神树开过花');
+        if (Object.keys(wild).length) out.push('野花：' + Object.keys(wild).map((k) => WILD[k] + ' ' + wild[k] + ' 片').join('、')); if (c('ducks')) out.push('池里住着一窝野鸭'); if (c('hive')) out.push('岛边树上有个野蜂窝'); if (c('kite')) out.push('树梢挂着一只风筝'); if (c('meteor')) out.push('<b>岛上某处有一块还没捡的陨石</b>'); if (c('fairy')) out.push('草地上有一圈蘑菇'); if (c('fruit')) out.push('<b>林缘的树下落着金果</b>');
+        if (s.scars) out.push('林边老树曾受过 ' + s.scars + ' 次雷击'); const burnt = (s.grove || []).filter((g) => g.burnt).length; if (burnt) out.push(burnt + ' 棵被雷劈过的树桩'); if (s.algae > 0) out.push('池子正闹藻华'); if (s.bloom) out.push(s.bloom + ' 年春天林缘的果树开过花');
         const sp = {}; (s.grove || []).filter((g) => g.on).forEach((g) => (sp[g.sp || 'oak'] = (sp[g.sp || 'oak'] || 0) + 1)); out.push('林子里：' + Object.keys(sp).map((k) => spName(k) + ' ' + sp[k]).join('、'));
         const dex = (E().dex || {}), vars = []; for (const id in dex) for (const v in (dex[id].vars || {})) vars.push(((PP.FISHDEX.BY[id] || {}).name || id) + '（' + ({ gold: '金色', albino: '白化', giant: '巨型' })[v] + '）'); if (vars.length) out.push('钓到过的罕见个体：' + vars.join('、'));
         return out.join('<br>'); })()}</div>
-      <div class="sec2">住在岛上的大家添置的东西</div>
-      <div class="ecorow">${ADDS.filter(([, k]) => s.add[k]).map(([, , msg]) => '✓ ' + esc(msg)).join('<br>') || '还没有'}${nextAdd ? `<br><small>下一件：岛再长到 ${nextAdd[0] < 1 ? Math.round(nextAdd[0] * 365) + ' 天' : nextAdd[0] + ' 年'}的样子</small>` : ''}</div>
-      <div class="sec2">最近</div><div class="ecorow ecolog">${s.log.slice(0, 10).map((l) => `<small>${new Date(l.t).toLocaleDateString()}</small> ${esc(l.msg)}${l.n > 1 ? `（这阵子 ${l.n} 次）` : ''}`).join('<br>') || '<small>还没有什么事</small>'}</div>`;
+      <div class="sec2">岛上的岁月痕迹</div>
+      <div class="ecorow">${ADDS.filter(([, k]) => s.add[k] != null).map(([, , msg]) => '✓ ' + esc(msg)).join('<br>') || '还没有'}${nextAdd ? `<br><small>下一次变化大约在岛长到 ${nextAdd[0] < 1 ? Math.round(nextAdd[0] * 365) + ' 天' : nextAdd[0] + ' 年'}的样子</small>` : ''}</div>
+      <div class="sec2">最近</div><div class="ecorow ecolog">${s.log.slice(0, 10).map((l) => `<small>${new Date(l.t).toLocaleDateString()}</small> ${esc(historyLine(l.msg))}${l.n > 1 ? `（这阵子 ${l.n} 次）` : ''}`).join('<br>') || '<small>还没有什么事</small>'}</div>`;
   }
   // 世界调度器负责推进。这里只在经济菜单创建后注册展示，打开面板不推进世界。
   function init() {
     if (PP.econTabs && !PP.econTabs.some(t => t.k === 'eco')) PP.econTabs.push({k:'eco', n:'浮岛生长', html});
   }
   setTimeout(init, 800);
-  PP.ECO = { advance, nearPick, rng, WILD, spName, html, st, snap, key, catchUp, liveTick, yearsGrown, fishPop, fishK, caught, note, reasons, ADDS, YEAR_GD, seasonOf };
+  PP.ECO = { advance, nearPick, placeFeats, rng, WILD, spName, html, st, snap, key, catchUp, liveTick, yearsGrown, fishPop, fishK, caught, note, reasons, ADDS, YEAR_GD, seasonOf };
 })();

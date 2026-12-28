@@ -59,7 +59,7 @@ async function run(){
       if(out&&shot){await page.screenshot({path:path.join(out,name+'.png'),clip:{x:r.x,y:r.y,width:r.width,height:r.height}});snapshots.push(name);}
     };
     const stamps=await page.evaluate(()=>{
-      const ids=PP.econ.tripPlaces().flatMap(k=>PP.econ.SOUV[k].map(r=>r[0]));
+      const ids=PP.econ.allPlaces().flatMap(k=>PP.econ.SOUV[k].map(r=>r[0]));
       const arts=ids.map(k=>PP.expeditionArt.svg(k));
       return {n:ids.length,pictures:new Set(arts).size,missing:ids.filter(id=>!PP.expeditionArt.ids.includes(id))};
     });

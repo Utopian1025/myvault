@@ -144,8 +144,8 @@ runPlaytest(async page=>{
       D.rebuild();f.keys.clear();f.auto=null;f.mx=null;f.my=null;
       for(let i=0;i<15;i++)D.tick(1/30);
       const spawn={...f.q},cpu=D.cpu(),shots={},trees=[];
-      const forms={forest:['oak','birch','birch-west'],lake:['oak','birch'],meadow:['birch'],jungle:['jungle'],coffee:['jungle'],savanna:['acacia'],
-        mountain:['pine'],snow:['pine','pine-east'],academy:['oak'],beach:['palm'],sea:['palm'],desert:['cactus'],undergrove:['shroom']};
+      const forms={forest:['oak','birch','birch-west'],lake:['oak','birch'],jungle:['jungle'],coffee:['jungle'],savanna:['acacia'],
+        mountain:['pine'],snow:['pine','pine-east'],academy:['oak'],beach:['palm'],sea:['palm'],desert:['cactus']};
       shots.spawn=await shoot(f.yaw,f.pitch,false,true);
       const roots=W.trees(id).map(([x,y,sp,z],i)=>({x,y,sp,z,i,top:z,dist:Math.hypot(x-spawn.u,y-spawn.v)}));
       for(let j=0;j<cpu.m.length;j++){

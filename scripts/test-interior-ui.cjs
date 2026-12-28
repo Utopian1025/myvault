@@ -76,11 +76,22 @@ runPlaytest(async page=>{
   await page.keyboard.press('Escape');
   assert.equal(moved,await state());await click('stash');await click('undo');
   check(moved===await state(),'收纳撤销、跨楼、旋转和缩放后可复原');
-  for(const [w,h] of [[1440,900],[768,540],[639,442],[390,820],[865,720]]){
+  for(const [w,h] of [[1440,900],[768,540],[639,442],[390,820],[352,436],[480,352],[865,720]]){
     await page.setViewportSize({width:w,height:h});
     await page.waitForFunction(w=>PP.G.W===w&&document.querySelector('.furnbar').dataset.box===w+'x'+PP.safeB(),w,{polling:120,timeout:6000});
     await click('rooms');await click('room',w%2?'hall':'living');
     await click('cat','living');await snap('view'+w);
+    if(w<=480){
+      const inspect=()=>js(()=>['.fd-groups .on','.fd-library button','.fd-tones button','[data-a=restore]'].every(sel=>{
+        const b=document.querySelector('.furnbar '+sel);
+        if(!b)return false;
+        const r=b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }));
+      check(await inspect(),'小窗首件家具可点 '+w);
+      await click('cat','attic');
+      check(await inspect(),'切换后分类保持可见 '+w);await snap('attic'+w);
+    }
     await click('rooms');await snap('rooms'+w);await page.keyboard.press('Escape');
   }
   await click('done');

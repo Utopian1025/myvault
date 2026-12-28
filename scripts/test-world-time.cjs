@@ -340,7 +340,8 @@ async function report(){
   const further={harvestLock,recovery,water,snowBefore,snowAfter,fuel,sky,yearEnd,performanceRuns};
   return {hourly,daily,harvest,actionOrder,irrigation,greenhouse,lateWater,season,summerStart,rollback,further,checks};
 }
-report().then(result=>{
+module.exports={boot};
+if(require.main===module)report().then(result=>{
   const failed=Object.keys(result.checks).filter(k=>!result.checks[k]);
   if(process.argv.includes('--json'))console.log(JSON.stringify(result,null,2));
   else{

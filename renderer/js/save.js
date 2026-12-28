@@ -8,9 +8,56 @@
   function fresh() {
     return {
       v: 1, savedAt: Date.now(),
-      settings: { size: 2, pace: 1, sound: true, quiet: false, care: false, breakMin: 90, names: 'hover', ownerName: '', peek: false, headOnly: false, work: false, mainId: null, bgH: 2, mode: 'band', lastMode: 'band', scene: 'forest', weather: 'auto', city: null, decor: {}, menuScale: 0.8, autoQuiet: true, trayMenu: 'simple', appIcon: null, orb: null, ambient: true, ambientVol: 0.5, isle: false, popSize: 'L', rem: { water: 60, stretch: 50, list: [] }, pomo: { focus: 25, brk: 5 } },
+      settings: { size: 2, pace: 1, sound: true, quiet: false, names: 'hover', ownerName: '', peek: false, headOnly: false, mainId: null, bgH: 2, mode: 'mini', lastMini: 'top', scene: 'forest', weather: 'auto', city: null, decor: {}, menuScale: 0.8, autoQuiet: true, appIcon: null, orb: null, ambient: true, ambientVol: 0.5, isle: false, popSize: 'L', rem: { water: 60, stretch: 50, list: [] }, pomo: { focus: 25, brk: 5 } },
       pets: [], items: null, diary: {}, collection: {}, eggs: {}, flags: {}, cds: {},
     };
+  }
+
+  // 旧的三座外岛已经并入雾岬纵谷。只迁移三维出行坐标，不碰桌面生境、
+  // 地方手艺账本、图鉴和已经出发的气球。留在家里的旅人也不会因选过门而被带进谷。
+  function relocateTravel(view){
+    const lanes=PP.FIELDWORK?.chambers;if(!lanes)return;
+    const moved=id=>typeof id==='string'&&Object.hasOwn(lanes,id);
+    const previous=view.worldPoint,here=moved(view.dest)?view.dest:
+      !view.dest&&previous?.rev===1&&moved(previous.dest)?previous.dest:null;
+    const saved=view.airPassage,trip=saved?.rev===1?saved.journey:null;
+    const lostSource=moved(trip?.source),lostEnd=moved(trip?.target);
+    const hint=here||(lostEnd?trip.target:lostSource?trip.source:moved(view.gateSel)?view.gateSel:null);
+    if(moved(view.gateSel))delete view.gateSel;
+    if(moved(view.tideJourney?.from)||moved(view.tideJourney?.ride?.st))delete view.tideJourney;
+    if(hint)view.foldedPath=hint;
+    if(moved(previous?.dest))delete view.worldPoint;
+    if(here)view.dest=null;
+    // 去向撤销时，已离岸的艇仍从原空中位置继续。旧泊位起飞的船改挂本岛，
+    // 不改仍可用的目的地，也不强行接管手动航行。失效的降落目标改为领航回家。
+    let flying=false;
+    if(lostSource||lostEnd){
+      const position={...trip};
+      if(lostSource){
+        position.source='home';
+        if(position.phase==='rise'){position.phase='fly';position.tm=0;}
+      }
+      if(lostEnd){
+        position.target='home';
+        if(['land','leave','arrived'].includes(position.phase)){
+          position.phase='fly';position.auto=true;position.tm=0;
+        }
+      }
+      if(!(lostSource&&trip.phase==='board')&&position.source===(view.dest||'home')&&
+          PP.SAILING?.restore(position)){
+        saved.journey=position;flying=true;
+      }else delete view.airPassage;
+    }
+    if(!here||flying||view.tideJourney||view.worldPoint?.depth)return;
+    const room=lanes[here],level=PP.DEPTH_LAND?.level(room.id),pin=level?.pins[room.i];
+    if(!pin||level.ground(pin.u,pin.v)==null)return;
+    // 谷外留的是西壁安全入口，谷内留的是手艺旁的路标。两者均不复用外岛的地形坐标。
+    const gate={u:13.07,v:24,z:-33.5,lv:0};
+    view.worldPoint={rev:1,dest:null,...gate,safe:{...gate},yaw:Math.PI,pitch:-.129,
+      actor:view.mainId??previous?.actor,swim:false,crouch:false,t:Date.now(),
+      depth:{rev:2,id:room.id,u:pin.u,v:pin.v,z:pin.z,
+        yaw:here==='undergrove'?-Math.PI/2:here==='cave'?Math.PI:0,pitch:-.327}};
+    delete view.worldOrbit;
   }
 
   let timer = null;
@@ -25,16 +72,25 @@
       s.settings = Object.assign(fresh().settings, s.settings || {});
       s.settings.rem = Object.assign(fresh().settings.rem, s.settings.rem || {});
       s.settings.pomo = Object.assign(fresh().settings.pomo, s.settings.pomo || {});
-      // 旧版本迁移：透明模式没了 → 小场景；小屋没了 → 森林
-      if (s.settings.mode === 'clear') s.settings.mode = 'band';
-      if (s.settings.mode === 'full') s.settings.mode = 'band'; // 全屏场景取消了
-      if (s.settings.lastMode === 'full') s.settings.lastMode = 'band';
-      if (s.settings.lastMode === 'clear' || s.settings.lastMode === 'mini') s.settings.lastMode = 'band';
+      // 旧桌面风景不再作为桌宠背景。只迁移展示方式，场景布置、主角所在地与进度继续保留。
+      const view=s.settings;
+      if(['clear','full','band'].includes(view.mode)){
+        view.mode='mini';view.isle=false;view.journeyOpen=false;
+        view.miniMain=view.mainId||view.miniMain||null;
+        view.taskbar=view.lastMini==='in';
+      }
+      if(api?.platform==='darwin'||typeof api?.setBarMode!=='function'){
+        view.taskbar=false;view.lastMini='top';
+        if(view.deskLook==='in')view.deskLook='top';
+      }
+      if(!view.isle)view.lastMini=view.taskbar?'in':'top';
+      if(view.deskLook==='band')view.deskLook=view.lastMini==='in'?'in':'top';
+      if(['clear','full','band'].includes(view.lastMode))delete view.lastMode;
       if (!(PP.WORLD || []).some((w) => w[0] === s.settings.scene)) s.settings.scene = 'forest';
       if (s.settings.decor) delete s.settings.decor.cabin;
       if (s.settings.autoQuiet == null) s.settings.autoQuiet = true;
-      if (s.settings.trayMenu == null) s.settings.trayMenu = 'simple';
       if (s.settings.menuScale == null || s.settings._ms3 == null) { s.settings.menuScale = Math.min(s.settings.menuScale || 0.8, 0.8); s.settings._ms3 = 1; }
+      relocateTravel(view);
       G.save = s;
       return !!data;
     },
@@ -42,6 +98,8 @@
       clearTimeout(timer);timer=null;
       const s=G.save;
       if(!s)return;
+      // 关窗和从托盘退出也要捕获最后一步，不等下一次定时记录。
+      try{PP.isle?.checkpoint?.();}catch(e){console.warn('checkpoint',e);}
       s.savedAt=Date.now();
       s.pets = G.all.map((p) => { p.d.x = Math.round(p.x); p.d.lane = p.lane; return p.d; });
       s.items = G.items.filter((i) => !i.dead && ['food', 'water', 'bed', 'litter', 'poop', 'ball', 'gift', 'cup', 'egg'].includes(i.type))

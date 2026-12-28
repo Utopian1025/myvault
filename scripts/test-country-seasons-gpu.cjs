@@ -14,6 +14,9 @@ runPlaytest(async page=>{
     if(out)fs.writeFileSync(path.join(out,key+'.webp'),Buffer.from(data,'base64'));
   });
   const report=await page.evaluate(async({ids,seasons,photos})=>{
+    // 四季由下方显式指定。一次验收内固定生态时钟，避免把渲染十余帧间的家畜饮水算到六畦灌溉。
+    // 画面、操作与动作采样继续使用 performance.now()，另核灌溉账，必须正好是六份。
+    const startAt=Date.now();Date.now=()=>startAt;
     const {g3,env,isle:I,COUNTRY:C,econ:EC,CIV}=PP,D=I.fpDebug,report=[];
     if(!g3.init())throw Error('无法启用 WebGL');
     const gl=g3.canvas().getContext('webgl2'),info=gl.getExtension('WEBGL_debug_renderer_info');
@@ -85,20 +88,29 @@ runPlaytest(async page=>{
       if(triangles<20000||triangles>240000)throw Error(key+' 三角面 '+triangles);
       const rec={key,triangles,times};
       if(id==='garden'&&target==='summer'){
+        D.rebuild();D.nav();
+        for(let frame=0;frame<15;frame++)D.tick(1/30);
         E.farm=['tomato','carrot','cabbage','pumpkin','tulip','corn'].map(crop=>({crop,water:0,t0:Date.now()-9000}));
-        CIV.st().water=160;const before=CIV.st().water,s=C.byPk(id,7116);
-        aim(views.garden[3]);
-        if(D.hot()?.site!==s)throw Error('未瞄准灌溉水泵 '+D.hot()?.pk);
+        PP.worldTime.flush(); // 先补齐进入测试页到固定时刻前的用水
+        CIV.st().water=160;const before=CIV.st().water,used=CIV.st().bedBudget?.irrigation||0,s=C.byPk(id,7116);
+        // 远处构图能看到水泵，但离现在的实体握杆位太远。用实际抓握位置测试。
+        const stand=PP.COUNTRY3D.leverStand(s),z=PP.DEST.surfZ(id,stand.u,stand.v);
+        const operate=[stand.u,stand.v,z,stand.yaw,-1.002];
+        aim(operate);
+        if(D.hot()?.site!==s||D.fpRange(D.hot()))throw Error('未瞄准灌溉水泵 '+D.hot()?.pk);
         S.fpHands=true;
         D.use();
         const w=f.work;
-        if(w?.verb!=='pump')throw Error('未开始灌溉');
+        if(w?.verb!=='pump')throw Error('未开始灌溉 '+JSON.stringify({action:C.action(s),stance:stand}));
         w.t0=performance.now()-w.dur*.453;draw();await photograph(key+'-working');
-        S.fpHands=false;
-        w.t0=performance.now()-w.dur*.55;aim([12.61,35.29,.66,-1.041,-.281]);await photograph(key+'-flow');
-        Object.assign(f.q,{u:12.61,v:35.29,z:.66});w.t0=performance.now()-w.dur-100;D.tick(1/30);
+        S.fpDist=f.camD=5;
+        w.t0=performance.now()-w.dur*.55;draw();draw();await photograph(key+'-flow');
+        if(f.work!==w)throw Error('灌溉中途退出 '+JSON.stringify({q:f.q,stand,fp:I.fpState()===f,hot:w.site.pk,yaw:f.yaw}));
+        w.t0=performance.now()-w.dur-100;D.tick(1/30);
+        S.fpDist=f.camD=0;S.fpHands=false;
         rec.amount=before-CIV.st().water;
-        if(rec.amount!==6*CIV.waterCost()||!E.farm.every(x=>x.water===1))throw Error('灌溉数量错误 '+JSON.stringify(rec));
+        rec.irrigation=CIV.st().bedBudget.irrigation-used;
+        if(rec.amount!==6*CIV.waterCost()||rec.irrigation!==rec.amount||!E.farm.every(x=>x.water===1))throw Error('灌溉数量错误 '+JSON.stringify({rec,stand,action:C.action(s),q:f.q,work:f.work?.verb,fp:I.fpState()===f,yaw:f.yaw}));
       }
       report.push(rec);console.log('PLAYTEST '+JSON.stringify(rec));
     }

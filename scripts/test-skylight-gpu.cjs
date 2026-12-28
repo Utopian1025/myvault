@@ -310,7 +310,7 @@ async function main(page){
     if(flags.includes('tour')||modes==='compare')await set('tour',tour);
     if(flags.includes('lab')){
       await set('lab',lab);
-      if(!['cave','undergrove'].includes(name))assert(shots['lab-storms'].mean<shots['lab-shower'].mean*.69,name+' 白天与夜间雨色未区分');
+      assert(shots['lab-storms'].mean<shots['lab-shower'].mean*.69,name+' 白天与夜间雨色未区分');
     }
     if(flags.includes('season'))await set('lab',seasons);
     if(flags.includes('walk'))await snap('tour','walk',[15.5,'partly']);

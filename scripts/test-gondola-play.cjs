@@ -102,8 +102,10 @@ runPlaytest(async page=>{
     const walk=await page.evaluate(to=>ride.focus('toward-'+to,to===2),to);
     await press('e');
     const valid=await page.evaluate(()=>{
-      const buttons=[...document.querySelectorAll('.liftpick button')];
-      return buttons.length===3&&buttons.filter(b=>b.disabled).length===1&&buttons.every(b=>{
+      const buttons=[...document.querySelectorAll('.liftpick button[data-lv]')];
+      const controls=[...document.querySelectorAll('.liftpick button')];
+      return buttons.length===3&&buttons.every((b,i)=>+b.dataset.lv===i+1)&&
+          buttons.filter(b=>b.disabled).length===1&&controls.every(b=>{
         const r=b.getBoundingClientRect();
         return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&r.width>20&&(b.disabled||b.contains(document.elementFromPoint(r.x+r.width*.5,r.y+r.height*.5)));
       });

@@ -180,6 +180,7 @@
       filament(112,(t,s)=>[t*tau,f+s*(j?.00191:.00373)],j?pale:gold);
     }
     shell={P:new Float32Array(p),N:new Float32Array(n),C:new Float32Array(c),I:new Uint16Array(idx),M:new Uint8Array(idx.length/3),
+      windingDepth:new Float32Array(p.length/3),
       posedP:new Float32Array(p.length),posedN:new Float32Array(n.length),rotation:NaN};
     return shell;
   }
@@ -201,5 +202,7 @@
       m.c.push(C[j],C[j+1],C[j+2]);m.m.push(pk);m.w.push(0);
     }
   }
-  PP.GLOBE = { mount, GEO, biome, putOrb };
+  // 桌面地图保留所有生境。传送厅只给仍能真正推门抵达的地点钉上旗标。
+  const gatePins=()=>PP.DEST?.LIST?.filter(id=>Object.hasOwn(GEO,id))||[];
+  PP.GLOBE = { mount, GEO, biome, putOrb, gatePins };
 })();

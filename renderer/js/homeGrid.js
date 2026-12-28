@@ -6,11 +6,13 @@
   const at=i=>origin+i*step;
   // 结构层由 scripts/test-home-grid.cjs --write 使用完整的实际规则生成。每对数字为起点和长度。
   function makeBase(area){
-    const g=area.z.map(()=>new Uint8Array(size)),floor=area.inF;
+    const g=area.z.map(()=>new Uint8Array(size)),floor=area.petFloor||area.inF;
     for(let lv=0;lv<g.length;lv++)for(let j=0;j<width;j++)for(let i=0;i<width;i++){
       const u=at(i),v=at(j);
       if(floor(lv,u,v)&&floor(lv,u+.45,v)&&floor(lv,u-.45,v)&&floor(lv,u,v+.45)&&floor(lv,u,v-.45)&&
-        !area.ramps.some(r=>u>r.u0-.3&&u<r.u1+.3&&v>r.v0-.3&&v<r.v1+.3))g[lv][j*width+i]=1;
+        // 盘梯上的移动单独安排。谷底有真实步道，不能连同上面几层的井口一起裁掉。
+        !area.ramps.some(r=>r.spiral?lv!==0&&(u-r.cu)**2+(v-r.cv)**2<(r.r1+.3)**2:
+          u>r.u0-.3&&u<r.u1+.3&&v>r.v0-.3&&v<r.v1+.3))g[lv][j*width+i]=1;
     }
     return mask(g,area.obst());
   }

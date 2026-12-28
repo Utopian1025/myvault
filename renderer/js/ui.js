@@ -1,19 +1,228 @@
-// 界面：黑白像素风（参考 Comnyang 官网的粗边框 + 硬阴影 + 黄色点缀）
+// 桌面与浮岛共用的交互窗口。
 (function () {
   const PP = (window.PP = window.PP || {});
   const U = PP.U, G = PP.G;
   const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let root, menuEl = null, panelEl = null, anims = [], menus = [];
+  let root, menuEl = null, panelEl = null, menus = [];
 
-  // 快速旅行只保留最后一个地名。其余通知按换行后的真实高度留空，不盖住伙伴和桌面操作。
-  let notices;
+  // 提醒和操作回执共用可用空白。只在增删、变宽、翻开卷册等时刻测量，不跟随 3D 帧循环。
+  let notices,noticeChanges,noticeMove,noticeFrame,noticeCard,watched,adjusted,mapBand,holding=false,release,reflow;
+  const paperPages='[data-scroll],.panel,.pet-folio,.orb-pop,.jr-seeds,.jr-welcome';
+  const fixedTools='.walk-card,.fpbar,.petbar,.islebar,.sdock,.hud,.rtags,.fphot,.furnbar,.cutbar,.menu,.hoverbar';
+  const visible=el=>{
+    const style=getComputedStyle(el);
+    return style.visibility==='visible'&&style.display!=='none'&&+style.opacity>0&&el.offsetHeight>0;
+  };
+  function watchPaper(el){
+    if(el===watched)return;
+    if(watched)notices?.unobserve(watched);
+    watched=el;if(el)notices?.observe(el);
+  }
+  function watchFrame(el,card=null){
+    if(el===noticeFrame&&card===noticeCard)return;
+    noticeMove?.disconnect();
+    noticeFrame=el;noticeCard=card;
+    // 窗内手柄跟随拖动和键盘微调。飞行中不可操作，等到落定再算，避免追着 3D 连续重排。
+    if(el||card){
+      if(!noticeMove)noticeMove=new MutationObserver(arrangeToasts);
+      if(el)noticeMove.observe(el,{attributes:true,attributeFilter:el.matches('.hoverbar')?['style','class']:['style']});
+      if(card)noticeMove.observe(card,{attributes:true,attributeFilter:['class','style','data-hold-dial']});
+    }
+  }
+  function measuredTip(el){
+    const r=el.getBoundingClientRect();
+    el.noticeWidth=r.width;el.noticeHeight=r.height;
+    return r;
+  }
+  function remeasureNotices(entries){
+    // 若回调只通知我们刚刚量过的窄列尺寸，无需再将它试排成一整行。
+    if(entries.every(({target:t,borderBoxSize:box})=>{
+      const size=box?.[0];
+      return size&&t.hasAttribute('data-notice')&&
+        Math.abs(t.noticeWidth-size.inlineSize)<.01&&Math.abs(t.noticeHeight-size.blockSize)<.01;
+    }))return;
+    // 换行本身也会改变通知高度，不能在 ResizeObserver 的同一轮里再改被观察节点的宽度。
+    if(reflow==null)reflow=setTimeout(()=>{reflow=null;arrangeToasts();},0);
+  }
+  function restorePaper(){
+    if(!adjusted)return;
+    adjusted.removeAttribute('data-notice-fit');
+    for(const k of ['scale','x','y','limit','edge'])adjusted.style.removeProperty('--notice-'+k);
+    adjusted.settleGrip?.();
+    adjusted=null;
+  }
+  function makeRoom(sheet,r,bottom,top){
+    // 仅在四周都没有空隙时略收拢纸页。文字与点击区域保留在同一 DOM，卷端随纸页走。
+    const room=bottom-top;
+    if(room<=0)return;
+    adjusted=sheet;
+    // 先收紧可滚动的正文，最多让出一成高度。页眉、固定页脚和购买按钮保留原来的比例。
+    const trim=room<r.height*.9&&sheet.matches('.journal-book:not(.jr-camera,.jr-serving),.routebook,.metro-book,.harbor-life,.ecopanel,.souvenir-book,.desk-leaf,.seedpick,.pet-folio,.settings-folio');
+    sheet.setAttribute('data-notice-fit',trim?'scroll':'');
+    if(trim)sheet.style.setProperty('--notice-limit',Math.ceil(Math.max(room/.91,r.height*.9))+'px');
+    const scale=Math.min(1,room/sheet.getBoundingClientRect().height);
+    sheet.style.setProperty('--notice-scale',scale);
+    const b=sheet.getBoundingClientRect(),z=parseFloat(getComputedStyle(sheet).zoom)||1;
+    const dx=r.left+(r.width-b.width)/2-b.left,dy=Math.min(r.top,bottom-b.height)-b.top;
+    sheet.style.setProperty('--notice-x',dx/z+'px');sheet.style.setProperty('--notice-y',dy/z+'px');
+    if(sheet.settleGrip){sheet.style.setProperty('--notice-edge',bottom);sheet.settleGrip();}
+  }
+  function pack(lines,w){
+    for(const t of lines)t.style.setProperty('--notice-w',w+'px');
+    const rows=[];let height=0,width=0;
+    for(const el of lines){
+      const r=measuredTip(el);
+      // 同一秒的短提醒可以填入前一行的余白，不用把纸面再缩一行。
+      let row=rows.find(q=>q.w+5+r.width<=w);
+      if(!row){row={w:0,h:0,items:[]};rows.push(row);}
+      row.items.push({el,x:row.w?row.w+5:0});
+      row.w+=(row.w?5:0)+r.width;row.h=Math.max(row.h,r.height);
+      width=Math.max(width,row.w);
+    }
+    for(const row of rows){
+      row.y=height+(height?4:0);height=row.y+row.h;
+      row.place=(x,y)=>{
+        for(const item of row.items){
+          item.el.style.left=Math.round(x+item.x)+'px';
+          item.el.style.top=Math.round(y)+'px';
+        }
+      };
+    }
+    return {width,height,rows,place(x,y){
+      for(const row of rows)row.place(x+(width-row.w)/2,y+row.y);
+    }};
+  }
+  function openSpace(blocks,W,H,box,topFirst=false){
+    const {width:w,height:h}=box;
+    const xs=[(W-w)/2,6,W-w-6],ys=topFirst?[5,H-h-4]:[H-h-4,5];
+    for(const r of blocks){
+      ys.push(r.top-h-5,r.bottom+5);
+      xs.push(r.left-w-4,r.right+4);
+    }
+    for(const y of ys)for(const x of xs){
+      if(x<4||x+w>W-4||y<3||y+h>H-3)continue;
+      if(!blocks.some(r=>x+w+3>r.left&&x-3<r.right&&y+h+3>r.top&&y-3<r.bottom))return {x,y};
+    }
+  }
+  function splitRows(box,blocks,W,H,topFirst){
+    const taken=blocks.slice(),spots=[];
+    for(const row of box.rows){
+      let pt=openSpace(taken,W,H,{width:row.w,height:row.h},topFirst);
+      if(!pt&&W<276&&row.items.length===1){
+        // 屏幕仅一扇小窗宽时，工具条旁的最后一条短提醒可以单独折行。
+        for(const b of blocks){
+          const w=Math.floor(Math.max(b.left,W-b.right)-12);
+          if(w<46||w>=row.w)continue;
+          const tip=row.items[0].el;
+          tip.style.setProperty('--notice-w',w+'px');
+          const r=measuredTip(tip);
+          pt=openSpace(taken,W,H,r,topFirst);
+          if(pt){row.w=r.width;row.h=r.height;break;}
+        }
+      }
+      if(!pt)return false;
+      taken.push({left:pt.x,top:pt.y,right:pt.x+row.w,bottom:pt.y+row.h});
+      spots.push(pt);
+    }
+    box.rows.forEach((row,i)=>row.place(spots[i].x,spots[i].y));
+    return true;
+  }
+  function besidePaper(lines,sheet,viewingMap,tools,frame){
+    const W=innerWidth,H=Math.min(innerHeight,PP.safeB?.()||innerHeight);
+    const blockers=tools.map(el=>{
+      const b=el.getBoundingClientRect();
+      // 桌宠的悬停条会从下方浮入 4px，连同落定后的区域一起预留。
+      return el.matches('.hoverbar')?{left:b.left,right:b.right,top:b.top-4,bottom:b.bottom}:b;
+    });
+    const r=sheet?.getBoundingClientRect(),roll=sheet?.dataset.scroll;
+    const sep=!roll?4:roll==='letter'?15:21;
+    if(r)blockers.push({left:r.left-5,right:r.right+5,top:r.top-sep,bottom:r.bottom+sep});
+    const free=!r&&!viewingMap,topFirst=free&&(!G.isle||frame?.dataset.view==='planet');
+    let box=pack(lines,W-12),pt;
+    if(free&&frame){
+      // 先找球、方窗以外的桌面。收起的球面按钮也预留，移入唤醒时才不会突然遮住。
+      if(frame.dataset.view!=='full')pt=openSpace([...blockers,frame.getBoundingClientRect()],W,H,box,topFirst);
+      if(!pt)for(const el of frame.querySelectorAll('[data-pw]')){
+        if(el.offsetHeight&&getComputedStyle(el).visibility==='visible')blockers.push(el.getBoundingClientRect());
+      }
+    }
+    if(!pt&&!viewingMap)pt=openSpace(blockers,W,H,box,topFirst);
+    if(!pt&&free){
+      // 特别矮的屏幕可以拆成两处留白，或在侧边窄列内换行，不让卡片骑到按钮上。
+      if(box.rows.length>1&&splitRows(box,blockers,W,H,topFirst))return;
+      const widths=new Set(blockers.map(b=>Math.floor(Math.max(b.left,W-b.right)-12)));
+      for(const w of [...widths].sort((a,b)=>b-a)){
+        if(w<72||w>=box.width)continue;
+        const slim=pack(lines,w),fit=openSpace(blockers,W,H,slim,topFirst);
+        if(fit){slim.place(fit.x,fit.y);return;}
+        if(slim.rows.length>1&&splitRows(slim,blockers,W,H,topFirst))return;
+      }
+      box=pack(lines,W-12);
+    }
+    // 咖啡角靠右，桌面留白通常足够纵排。短笺够宽时优先在上下纸边之外横排。
+    if(!pt&&r){
+      const side=Math.max(r.left,W-r.right)-15;
+      if(side>=90){
+        box=pack(lines,side);pt=openSpace(blockers,W,H,box);
+        if(!pt)box=pack(lines,W-12);
+      }
+    }
+    if(!pt){
+      pt={x:(W-box.width)/2,y:Math.max(3,H-box.height-4)};
+      if(viewingMap){
+        if(!holding)mapBand={left:pt.x,right:pt.x+box.width,top:pt.y};
+      }else if(sheet&&!holding){
+        const bar=tools.find(el=>el.matches('.fpbar'));
+        const top=bar?Math.min(r.top,bar.getBoundingClientRect().bottom+2):6;
+        makeRoom(sheet,r,pt.y-sep-2,Math.max(4,top));
+      }else if(sheet){
+        const active=sheet.querySelectorAll('header,footer,.bar,h2,h3,button,input,select');
+        const fixed=[...tools,...active].filter(visible).map(el=>el.getBoundingClientRect());
+        pt=openSpace(fixed,W,H,box)||pt;
+      }
+    }
+    box.place(pt.x,pt.y);
+  }
   function arrangeToasts(){
-    const all=[...root.querySelectorAll('.toast')];
+    if(!holding){restorePaper();mapBand=null;}
+    const all=[...root.querySelectorAll(':scope > .toast')];
+    if(!all.length){
+      watchFrame(null);watchPaper(null);noticeChanges?.disconnect();
+      return;
+    }
+    const children=[...root.children];
+    const pages=children.filter(el=>el.matches(paperPages)&&el.offsetHeight&&getComputedStyle(el).visibility==='visible');
+    const sheet=pages.find(el=>el.hasAttribute('data-scroll'))||pages.at(-1);
+    watchPaper(sheet);
+    if(!holding)PP.hud?.resettle?.(sheet);
+    const reading=document.body.classList.contains('reading-map');
+    const timed=all.some(t=>t.matches('.remind,.system'));
+    const card=!sheet&&!reading&&G.isle?children.find(el=>el.matches('.petbar.traveler-seal')):null;
+    const manage=sheet||reading||menuEl||timed||card?.matches('.is-open')||G.isle&&document.body.classList.contains('walk-guided');
+    const frame=manage&&!sheet&&!reading&&!document.body.classList.contains('world-changing')?
+      children.find(el=>el.matches('.world-frame')&&visible(el)):null;
+    const hover=manage&&!G.isle&&!sheet?children.find(el=>el.matches('.hoverbar')&&el.offsetHeight):null;
+    watchFrame(frame||hover,card);
+    for(const el of all){
+      // 收回极简时，仍在计时的 3D 提醒要有桌面信笺的纸底。沿用同一节点和原来的到期时间。
+      if(!G.isle&&el.dataset.layer==='3d'&&el.matches('.remind,.system')){
+        el.dataset.layer='2d';el.prepend($(seal('info')));
+      }
+      el.toggleAttribute('data-notice',!!manage);
+      if(!manage){
+        el.style.removeProperty('left');el.style.removeProperty('top');el.style.removeProperty('--notice-w');
+      }
+    }
+    if(manage){
+      const lines=all.filter(visible).reverse();
+      if(lines.length)besidePaper(lines,sheet,reading,children.filter(el=>el===hover||el.matches(fixedTools)&&visible(el)),frame);
+      return;
+    }
     let offset=0;
     for(let i=all.length-1;i>=0;i--){
       const t=all[i],h=t.offsetHeight;
-      if(t.classList.contains('out')&&i!==all.length-1||offset&&offset+h>Math.max(98,Math.floor(innerHeight*.43))){
+      if(t.classList.contains('out')&&i!==all.length-1||!t.matches('.remind,.system')&&offset&&offset+h>Math.max(98,Math.floor(innerHeight*.43))){
         discardToast(t);continue;
       }
       t.style.transform='translate(-50%,'+offset+'px)';
@@ -32,40 +241,83 @@
       arrival:'<path fill="#283336" d="M7 1h2v1h4v1h1v1h1v2h-1v1h-1v1H9v1h4v4H9v2H7v-2H3v-1H2v-1H1v-1h1V9h5V8H3V2h4z"/><path fill="#85c7ae" d="M4 3h9v1h1v2h-1v1H4z"/><path fill="#efac4e" d="M3 10h9v2H3zM8 8h1v1H8zM8 13h1v2H8z"/><path fill="#fff4c5" d="M5 4h6v1H5zM5 5h2v1H5zM4 10h4v1H4z"/>',
       info:'<path fill="#26353d" d="M2 3h12v1h1v9H1V4h1z"/><path fill="#fff7d2" d="M2 4h12v8H2z"/><path fill="#cf9258" d="M2 5h2v1H2zM4 6h2v1H4zM6 7h4v1H6zM10 6h2v1h-2zM12 5h2v1h-2zM2 11h2v1H2zM4 10h2v1H4zM10 10h2v1h-2zM12 11h2v1h-2z"/><path fill="#d45844" d="M7 7h2v2H7z"/>'
     };
-    return '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">'+icon[kind]+'</svg>';
+    return '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">'+(icon[kind]||icon.info)+'</svg>';
   }
 
   const ui = (PP.ui = {
     init() {
       root = document.getElementById('ui');
+      noticeChanges=new MutationObserver(arrangeToasts);
+      const update=()=>{if(adjusted||mapBand||root.querySelector('.toast'))arrangeToasts();};
+      // 按住纸上的按钮或拖动地图期间不挪动点击目标。等 click 也派发完再腾出或归还留白。
+      window.addEventListener('pointerdown',()=>{clearTimeout(release);holding=true;},true);
+      const resume=()=>{if(holding)release=setTimeout(()=>{holding=false;update();},0);};
+      for(const k of ['pointerup','pointercancel'])window.addEventListener(k,resume,true);
+      window.addEventListener('blur',resume);
+      window.addEventListener('resize',()=>ui.closeMenu());
       root.addEventListener('mouseover', PP.refreshInteractive);
       root.addEventListener('mouseout', () => setTimeout(PP.refreshInteractive, 0));
       if (window.petAPI) window.petAPI.onTray((cmd) => ui.command(cmd));
     },
+    mapNoticeInset(x,y,w,h){
+      const guide=PP.GUIDE?.region?.();
+      let top=Infinity;
+      if(mapBand&&x+w>mapBand.left&&x<mapBand.right)top=mapBand.top;
+      if(guide&&x+w>guide.left&&x<guide.right)top=Math.min(top,guide.top);
+      return Math.max(0,Math.min(h-166,y+h-top+3));
+    },
     modalOpen() { return !!panelEl || !!menuEl; },
     closeMenu() { if (menuEl || menus.length) { menus.forEach((m) => m.remove()); menus = []; menuEl = null; PP.refreshInteractive(); } },
     closeAll() { ui.closeMenu(); ui.closePanel(); },
-    closePanel() { if (panelEl) { panelEl.remove(); panelEl = null; anims = []; PP.refreshInteractive(); } },
+    closePanel() { if (panelEl) { panelEl.releaseGrip?.(); PP.SCROLLWORK?.clear(panelEl); panelEl.remove(); panelEl = null; PP.refreshInteractive(); } },
 
-    toast(text, kind = 'info', cancellable = false) {
+    clearSceneHints() {
+      if(!G.isle||!root)return;
+      // 只收掉场景内上一步的短提示。计时提醒、系统提示、发现和礼物仍保留自己的时长。
+      for(const t of root.querySelectorAll('.toast[data-layer="3d"]:is(.info,.arrival)'))discardToast(t);
+      arrangeToasts();
+    },
+    clearChatter() {
+      if (G.isle || !root) return;
+      for (const t of root.querySelectorAll('.toast:not(.remind):not(.system)')) discardToast(t);
+      arrangeToasts();
+    },
+    toast(text, kind = 'info', cancellable = false, routine = '') {
+      if (!G.isle && PP.F?.hushed?.() && kind!=='remind' && kind!=='system') return cancellable?()=>{}:undefined;
       const seconds=typeof kind==='number'?U.clamp(kind,.75,5):0;
-      if(!['arrival','egg','gift'].includes(kind))kind='info';
+      if(!['arrival','egg','gift','system','remind'].includes(kind))kind='info';
       const line=String(text);
       const active=[...root.querySelectorAll('.toast')];
       for(const t of active){
+        if(t.classList.contains('remind') && !t.classList.contains('out')){
+          // 从长时间挂起恢复时，上一轮的淡出定时器可能仍在排队。只替换同一种定时提醒，
+          // 每次都重新显示并播报。不同的定时项、用户日程和专注结束可以同时保留。
+          if(kind==='remind'&&routine&&t.dataset.routine===routine)discardToast(t);
+          continue;
+        }
         if(G.isle||t.classList.contains('out')||t.dataset.layer==='3d'||
            (kind==='arrival'&&t.classList.contains('arrival'))||t.textContent===line)discardToast(t);
       }
       const el=$('<div class="toast '+kind+'" role="status" aria-atomic="true">'+(G.isle?'':seal(kind))+'<span>'+esc(line)+'</span></div>');
       el.dataset.layer=G.isle?'3d':'2d';
+      if(kind==='remind'&&routine)el.dataset.routine=routine;
       root.append(el);
-      const old=root.querySelectorAll('.toast');if(old.length>4)discardToast(old[0]);
+      const old=[...root.querySelectorAll('.toast')];
+      if(old.length>4){
+        const extra=old.find(t=>!t.matches('.remind,.system'));if(extra)discardToast(extra);
+        if(extra===el)return cancellable?()=>{}:undefined;
+      }
+      noticeChanges.observe(root,{childList:true});
+      noticeChanges.observe(document.body,{attributes:true,attributeFilter:['class']});
+      // 以真实画布尺寸变化为准。主循环的守护检查也能先于 resize 事件更新尺寸。
+      // 同一轮绘制前完成重排，延到计时器会让旧坐标在新窗口露出一帧。
+      noticeChanges.observe(document.getElementById('stage'),{attributes:true,attributeFilter:['width','height']});
       if(typeof ResizeObserver==='function'){
-        if(!notices)notices=new ResizeObserver(arrangeToasts);
+        if(!notices)notices=new ResizeObserver(remeasureNotices);
         notices.observe(el);
       }
       arrangeToasts();
-      const duration=seconds?seconds*1000:kind==='egg'||kind==='gift'?3500:Math.min(4500,Math.max(2000,500+line.length*60));
+      const duration=kind==='remind'?9000:seconds?seconds*1000:kind==='egg'||kind==='gift'?3500:Math.min(4500,Math.max(2000,500+line.length*60));
       el.hideTimer=setTimeout(()=>el.classList.add('out'),duration);
       el.popTimer=setTimeout(()=>{discardToast(el);arrangeToasts();},duration+340);
       if(cancellable)return ()=>{if(el.isConnected){discardToast(el);arrangeToasts();}};
@@ -73,6 +325,10 @@
 
     // ---------- 菜单（托盘图标 / 左下角爪子 / 宠物右键 共用同一份菜单，可多级） ----------
     menu(items, x, y) {
+      PP.modes?.hideBar?.();
+      PP.modes?.hidePop?.();
+      PP.JOURNEY?.dismiss?.();
+      if(panelEl?.classList.contains('journey-card'))ui.closePanel();
       ui.closeMenu();
       menus = [];
       openLevel(items, 0, x, y, 'up');
@@ -84,7 +340,7 @@
       ui.menu(PP.menuModel(null), r.left, r.top - 4);
     },
     petMenu(p, x, y) { ui.menu(PP.menuModel(p), x, y); },
-    command(cmd) { PP.menuRun(cmd); },
+    command(cmd) { PP.menuRun(cmd); PP.SETTINGS_FOLIO?.sync(cmd); },
 
     itemMenu(it, x, y) {
       const names = { food: '饭碗', water: '水碗', bed: '小窝', litter: '猫砂盆', ball: '球', poop: '便便', gift: '礼物', egg: '神秘的蛋', cup: '杯子', treat: '零食' };
@@ -98,6 +354,10 @@
 
     // ---------- 面板 ----------
     panel(title, body, opts = {}) {
+      PP.modes?.hideBar?.();
+      // 只有局内设置及其子页能叠在配方或路书上。原卷的输入由设置页暂时接管。
+      if(!G.isle||!(opts.keepWorld||PP.SETTINGS_FOLIO?.openingChild?.()))PP.modes?.hidePop?.();
+      PP.JOURNEY?.dismiss?.();
       ui.closeAll();
       const el = $(`<div class="panel ${opts.wide ? 'wide' : ''} ${opts.corner ? 'corner' : ''}"><div class="bar"><span>${esc(title)}</span>${opts.onMin ? '<button class="x mn" title="最小化：收到右下角的小条">－</button>' : ''}<button class="x">×</button></div><div class="body"></div></div>`);
       el.querySelector('.x:not(.mn)').onclick = () => ui.closePanel();
@@ -106,137 +366,25 @@
       if (typeof body === 'string') b.innerHTML = body; else b.appendChild(body);
       root.appendChild(el);
       panelEl = el; PP.refreshInteractive();
-      // 拖动标题栏
-      const bar = el.querySelector('.bar');
-      bar.onmousedown = (e) => {
-        if (e.target.classList.contains('x')) return; el.classList.remove('corner');
-        const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
-        G.uiDrag = true;
-        const mv = (ev) => { el.style.left = ev.clientX - ox + 'px'; el.style.top = ev.clientY - oy + 'px'; el.style.transform = 'none'; };
-        const up = () => { G.uiDrag = false; window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); PP.refreshInteractive(); };
-        window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
-      };
+      const bar=el.querySelector('.bar');
+      bar.querySelector('.x:not(.mn)').setAttribute('aria-label','关闭');
+      PP.SCROLLWORK?.grip?.(el,bar);
+      PP.PET_FOLIO?.bind(el,body);
+      if(body?.matches?.('.about'))PP.SETTINGS_FOLIO?.attach(el,'about');
       return el;
     },
 
-    adopt(preset) {
-      const box = $(`<div class="adopt"><p class="lead">选一只回家吧。每一只的性格都是独一无二的，花色之后还可以照着你家的调。</p><div class="grid"></div>
-        <div class="form"><label>名字 <input maxlength="8" class="name"></label><button class="dice" title="随机名字">⚄</button></div>
-        <div class="coat"></div><div class="desc"></div><button class="primary go">带它回家</button></div>`);
-      const grid = box.querySelector('.grid');
-      const nameIn = box.querySelector('.name');
-      nameIn.value = PP.randomName();
-      box.querySelector('.dice').onclick = () => (nameIn.value = PP.randomName());
-      let pick = preset || 'cat', coatIdx = 0;
-      const list = PP.SPECIES_LIST.slice();
-      if (G.save.flags.eggHatched) list.push('dragon');
-      const cards = {};
-      for (const s of list) {
-        const c = $(`<button class="card"><canvas width="96" height="96"></canvas><b>${PP.SPECIES[s].name}</b></button>`);
-        c.onclick = () => { pick = s; coatIdx = 0; refresh(); };
-        grid.appendChild(c); cards[s] = c;
-        const cv = c.querySelector('canvas');
-        anims.push(() => { const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, 96, 96); const coats = PP.SPECIES[s].coats; const co = s === pick ? coats[coatIdx] : coats[0];
-          PP.SPR.blit(ctx, PP.SPR.drawPet({ species: s, pal: PP.SPR.PAL[s][co], coatKey: co, facing: 1, anim: s === pick ? 'idle' : 'sit', jelly: { sy: 1 + Math.sin(G.t * 2.4) * 0.03, sx: 1, skew: 0, sway: Math.sin(G.t * 1.5) }, t: G.t, eyes: s === pick ? (Math.floor(G.t * 0.5) % 5 === 0 ? 'happy' : 'open') : 'open', look: [Math.sin(G.t * 0.9), Math.cos(G.t * 0.7) * 0.6], mouth: 'w' }), 0, 0, 3); });
-      }
-      const refresh = () => {
-        for (const s in cards) cards[s].classList.toggle('on', s === pick);
-        const sp = PP.SPECIES[pick];
-        const coatBox = box.querySelector('.coat');
-        coatBox.innerHTML = '花色：' + sp.coats.map((c, i) => `<button class="chip ${i === coatIdx ? 'on' : ''}" data-i="${i}">${PP.SPR.PAL[pick][c].name}</button>`).join('');
-        coatBox.querySelectorAll('.chip').forEach((b) => (b.onclick = () => { coatIdx = +b.dataset.i; refresh(); }));
-        box.querySelector('.desc').textContent = sp.desc;
-      };
-      refresh();
-      box.querySelector('.go').onclick = () => {
-        const name = nameIn.value.trim() || PP.randomName();
-        const p = PP.Pet.create(pick, PP.SPECIES[pick].coats[coatIdx], name);
-        if(!G.save.settings.mainId||!G.all.some(q=>q.d.id===G.save.settings.mainId&&!q.d.wild))G.save.settings.mainId=p.d.id;
-        if(!p.d.ownHome&&PP.canMoveIn?.(p))p.d.ownHome='castle';
-        PP.addPet(p);
-        PP.onboard?.step('adopted',p);PP.syncTray?.(true);
-        PP.petEmerge(p, U.rand(G.W * 0.3, G.W * 0.7));
-        if (!G.save.flags.firstAdopt) G.save.flags.firstAdopt = Date.now();
-        PP.diary.add(p, `来到了新家，名字叫${name}。`, 'love');
-        if (p.d.shiny) { PP.events.found('shiny'); ui.toast(`哇！${name}是罕见的闪光个体！`, 'egg'); }
-        ui.closePanel();
-        setTimeout(() => { p._forceSay = true; p.say(U.pick(['这里是哪里？', '你好…', '（好奇地看着你）'])); p._forceSay = false; }, 2600);
-        PP.save.write();
-      };
-      ui.panel('领养', box, { wide: true });
-    },
-
-    petPanel(p) {
-      const box = $(`<div class="profile"><div class="top"><canvas width="128" height="128"></canvas><div class="info"></div></div><div class="needs"></div><div class="more"></div></div>`);
-      const cv = box.querySelector('canvas');
-      anims.push(() => {
-        const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, 128, 128);
-        const rect=cv.getBoundingClientRect();
-        const face=PP.SPR.drawPet({
-          species:p.d.species, pal:p.pal, coatKey:p.d.shiny?'shiny':p.d.coat, facing:1,
-          anim:p.sleeping?'sleep':'idle', t:G.t, eyes:p.sleeping?'closed':PP.SPR.blinkEyes('open',p.blinking),
-          look:[G.mouse.x>rect.left+64?1:-1,G.mouse.y<rect.top+30?-1:0], mouth:'w', blush:p.affLevel>=3, lop:p.d.lop
-        });
-        PP.SPR.blitProfile(ctx,face);
-      });
-      const render = () => {
-        const days = U.daysBetween(new Date(U.dateKey(new Date(p.d.born))).getTime(), new Date(U.dateKey()).getTime()) + 1;
-        const traits = PP.TRAITS.map(([k, hi, lo]) => { const v = p.tr[k]; return v > 0.68 ? hi : v < 0.32 ? lo : null; }).filter(Boolean).slice(0, 4);
-        const hearts = '♥'.repeat(p.affLevel + 1) + '♡'.repeat(4 - p.affLevel);
-        box.querySelector('.info').innerHTML = `
-          <div class="nm"><b>${esc(p.name)}</b> <button class="rename small">改名</button></div>
-          <div>${PP.SPECIES[p.d.species].name} · ${esc(p.pal.name)}${p.d.shiny ? ' <span class="tag gold">闪光</span>' : ''}</div>
-          <div>相伴第 <b>${days}</b> 天</div>
-          <div class="tags">${traits.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
-          <div>对你：<span class="hearts">${hearts}</span> ${p.affName}</div>
-          ${!p.d.wild && PP.econ ? `<div>成长足迹　<b>${esc(PP.econ.growth(p).title)}</b> <small>${esc(PP.econ.growth(p).detail)}${p.d.trip ? ' · 正在远行' : ''}</small> <button class="small grow">背包 / 远行</button></div>` : ''}
-          <div>现在：${p.moodName}${p.action === 'eco' && p.ecoTask ? ` · ${esc(p.ecoTask.label || '')}` : p.action ? ` · ${actName(p.action)}` : ''}</div>`;
-        const gb = box.querySelector('.grow'); if (gb) gb.onclick = () => PP.econ.openPanel('bag', { pet: p.d.id });
-        box.querySelector('.rename').onclick = () => {
-          const nm = box.querySelector('.nm');
-          nm.innerHTML = `<input maxlength="8" value="${esc(p.name)}"> <button class="small ok">好</button>`;
-          const inp = nm.querySelector('input'); inp.focus(); inp.select();
-          const done = () => { const v = inp.value.trim(); if (v) { p.d.name = v.slice(0, 8); PP.diary.add(p, `有了新名字：${p.d.name}。`, 'note'); PP.save.soon(); } render(); };
-          nm.querySelector('.ok').onclick = done; inp.onkeydown = (e) => { if (e.key === 'Enter') done(); };
-        };
-        box.querySelector('.needs').innerHTML = Object.entries(PP.NEED_NAMES).map(([k, nm]) => {
-          const v = Math.round(p.n[k]);
-          return `<div class="need"><span>${nm}</span><i><em style="width:${v}%" class="${v < 25 ? 'low' : ''}"></em></i></div>`;
-        }).join('');
-        const rels = G.pets.filter((o) => o !== p).map((o) => { const r = p.relWith(o); return `${esc(o.name)} ${r > 70 ? '好朋友' : r > 45 ? '朋友' : r > 25 ? '一般' : '不太合'}`; });
-        const eco = PP.eco ? PP.eco.describe(p) : null;
-        box.querySelector('.more').innerHTML = `
-          ${eco ? `<div class="eco"><div><b>家</b>：${esc(eco.home)}</div><div><b>现在</b>：${esc(eco.now)}</div>
-            <div><b>醒着的时候</b>：${esc(eco.active)}${eco.hibernate ? ' · 冬天会冬眠' : ''}</div>
-            <div><b>吃什么</b>：${esc(eco.diet)}</div><div><b>喜欢</b>：${esc(eco.likes)}</div><div><b>讨厌</b>：${esc(eco.hates)}</div>
-            <details><summary>它的一天</summary><div class="muted" style="line-height:1.6">${esc(eco.about)}</div></details>
-            ${eco.year ? `<details><summary>一年四季</summary><div class="muted" style="line-height:1.7">${eco.year.map(([n, t]) => `<b>${n}</b>：${esc(t)}`).join('<br>')}</div></details>` : ''}</div>` : ''}
-          <div>最爱吃：${p.sp.favName} · 才艺：${p.sp.trick}（双击）</div>
-          ${p.sp.sig ? `<div>它的习性：${p.sp.sig}</div>` : ''}
-          <div>被摸了 ${p.d.stats.pets} 次 · 被戳了 ${p.d.stats.pokes} 次 · 送过你 ${p.d.stats.gifts} 份礼物</div>
-          ${rels.length ? `<div>关系：${rels.join('，')}</div>` : ''}
-          ${p.d.species === 'hamster' ? `<div>秘密粮仓：${p.d.stash} 颗</div>` : ''}
-          <div class="row"><button class="small diary">看它的日记</button><button class="small bye">送养…</button></div>`;
-        box.querySelector('.diary').onclick = () => ui.diaryPanel(p);
-        box.querySelector('.bye').onclick = (e) => {
-          if (e.target.dataset.c !== '1') { e.target.dataset.c = '1'; e.target.textContent = '真的要送走它吗？再点一次'; return; }
-          PP.removePet(p);
-          PP.diary.add(null, `${p.name}去了新的家。`, 'note');
-          ui.closePanel(); PP.save.write();
-        };
-      };
-      render();
-      const iv = setInterval(() => { if (!document.body.contains(box)) clearInterval(iv); else if (!box.querySelector('.nm input')) render(); }, 3000);
-      ui.panel(`${p.name}的档案`, box);
-    },
+    adopt(preset) { return PP.PET_FOLIO.adopt(preset); },
+    petPanel(p) { return PP.PET_FOLIO.profile(p,actName); },
 
     overview() {
+      if (!PP.scene.active()) return PP.JOURNEY.family();
       const box = $(`<div class="census"></div>`);
       const c = PP.wild.census();
       for (const k of Object.keys(PP.SCENES)) {
         const t = PP.wild.censusText(k, c[k]);
         const r = $(`<div class="sc"><button class="small">${esc(PP.SCENES[k].name)}</button><span>${t ? esc(t) : '<i class="muted">现在没人</i>'}</span></div>`);
-        r.querySelector('button').onclick = () => { ui.closePanel(); if (PP.scene.inside()) PP.scene.leave(); if (G.save.settings.mode === 'mini') PP.setMode('band'); PP.scene.go(k); };
+        r.querySelector('button').onclick = () => { ui.closePanel(); if (PP.scene.inside()) PP.scene.leave(); PP.scene.go(k); };
         box.appendChild(r);
       }
       const mine = PP.mine();
@@ -295,145 +443,19 @@
       ui.panel('彩蛋图鉴', box, { wide: true });
     },
 
-    /* 统一的设置页：分成几页，所有设置都在这儿（右键菜单里的那些也还在） */
-    settings(tab) {
-      const s = G.save.settings, R = (id) => PP.menuRun(id);
-      const TABS = [['base', '基本'], ['sound', '声音'], ['rem', '提醒'], ['quiet', '勿扰'], ['weather', '天气'], ['fp', '第一人称']];
-      let cur = tab || ui._setTab || 'base';
-      const box = $('<div class="settings setall"><div class="ecotabs stabs"></div><div class="sbody"></div></div>');
-      const opt = (list, v) => list.map(([k, n]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${esc(n)}</option>`).join('');
-      const chk = (cls, on, txt) => `<label><input type="checkbox" class="${cls}" ${on ? 'checked' : ''}> ${txt}</label>`;
-      const sleepV = s.sleepMode && s.sleepMode.on ? `${s.sleepMode.from}:${s.sleepMode.to}` : 'off';
-      const pages = {
-        base: () => `<label>宠物大小 <select class="size">${opt(PP.SIZES.map(([v, n, d]) => [v, `${n}（${d}）`]), s.size)}</select></label>
-          <label>菜单大小 <select class="ms">${opt(PP.MENU_SCALES || [], s.menuScale || 0.8)}</select></label>
-          <label>生活节奏 <select class="pace">${opt([[0.6, '慢（更贴近真实）'], [1, '正常'], [1.6, '快']], s.pace)}</select></label>
-          <label>名字牌 <select class="names">${opt([['hover', '鼠标经过时'], ['always', '一直显示']], s.names)}</select></label>
-          <label>它们怎么称呼你 <input class="owner" maxlength="6" placeholder="主人" value="${esc(s.ownerName || '')}"></label>
-          ${window.petAPI ? '<label><input type="checkbox" class="autostart"> 开机自动启动</label>' : ''}
-          <div class="row"><button class="small" data-r="appIcon">换软件图标…</button><button class="small" data-r="about">关于 & 检查更新${PP.APP_VERSION ? '（v' + PP.APP_VERSION + '）' : ''}</button></div>
-          <div class="row"><button class="small reset">清空存档…</button></div>`,
-        sound: () => `${chk('sound', s.sound, '宠物的声音（很小声的叫声和呼噜）')}${chk('amb', s.ambient, '环境声音（雨声、鸟叫、溪水……）')}
-          <label>环境声音量 <select class="avol" ${s.ambient ? '' : 'disabled'}>${opt([[0.25, '很轻'], [0.5, '适中'], [0.8, '大一点']], s.ambientVol != null ? s.ambientVol : 0.5)}</select></label>`,
-        rem: () => `<label>喝水提醒 每 <input type="number" class="water" min="0" max="240" step="5" style="width:64px" value="${s.rem.water}"> 分钟（0 = 关）</label>
-          <label>站立提醒 每 <input type="number" class="stretch" min="0" max="240" step="5" style="width:64px" value="${s.rem.stretch}"> 分钟（0 = 关）</label>
-          <label><input type="checkbox" class="care" ${s.care ? 'checked' : ''}> 久坐提醒 每 <input class="brk" type="number" min="20" max="240" step="10" style="width:56px" value="${s.breakMin}"> 分钟</label>
-          <div class="row"><button class="small" data-r="reminders">定时提醒（每天 / 每周）& 番茄钟…</button></div>`,
-        quiet: () => `${chk('autoq', s.autoQuiet !== false, '工作时自动安静（打字时不说话、不来找你、声音调小）')}${chk('quiet', s.quiet, '工作模式（不说话、不找你、不乱动，只跟着你的操作动）')}
-          <label>睡眠时间 <select class="sleep">${opt([['off', '关闭'], ['22:7', '22:00 – 7:00'], ['23:7', '23:00 – 7:00'], ['0:8', '0:00 – 8:00'], ['12:14', '12:00 – 14:00（午休）']].concat(sleepV !== 'off' && !['22:7', '23:7', '0:8', '12:14'].includes(sleepV) ? [[sleepV, sleepV.replace(':', ':00 – ') + ':00']] : []), sleepV)}</select> <button class="small" data-r="sleepCustom">自定义…</button></label>
-          <div class="muted">老板键：连按两下 Esc，马上收成最小。</div>`,
-        weather: () => `<label>天气 <select class="weather">${opt([['auto', s.city ? `跟随实时天气（${s.city.name}）` : '按季节模拟']].concat(PP.WEATHER.map(([k, n]) => [k, '一直' + n])), s.weather || 'auto')}</select></label>
-          <label>季节 <select class="season">${opt([['auto', '跟随日历和节气'], ['spring', '一直是春天'], ['summer', '一直是夏天'], ['autumn', '一直是秋天'], ['winter', '一直是冬天']], s.seasonFix || 'auto')}</select></label>
-          <div class="row"><button class="small" data-r="city">${s.city ? '换城市…（现在：' + esc(s.city.name) + '）' : '设置所在城市（实时天气）…'}</button></div>
-          <div class="muted">每个风景有自己的季节：沙漠、丛林一年都热，南极一直是冬天。</div>`,
-        fp: () => `<div class="muted">在浮岛里按 F 进第一人称。下面这些在第一人称的 ☰ 菜单里也能改。</div>
-          ${chk('fpmouse', s.fpMouse !== false, '动鼠标就转头（关掉的话按住拖动才转）')}${chk('fpinvx', s.fpInvX, '左右反过来')}${chk('fpinvy', s.fpInvY, '上下反过来')}
-          ${chk('fpmap', s.fpMap !== false, '显示小地图')}${chk('fpajump', s.fpAutoJump !== false, '自动跳（碰到矮东西自己跳上去）')}${chk('fpfull', s.fpFull, '进去就全屏（游戏里点右上角 ⛶ 切换）')}
-          <label>屋里的灯 <select class="lmode">${opt([['auto', '自动（天一暗就开）'], ['time', '按时段开'], ['on', '一直开着'], ['off', '一直关着']], s.lightMode || 'auto')}</select></label>
-          ${(s.lightMode || 'auto') === 'time' ? `<label>从 <select class="lfrom">${opt(Array.from({ length: 24 }, (_, h) => [String(h), h + ':00']), String(s.lightFrom != null ? s.lightFrom : 18))}</select> 开到 <select class="lto">${opt(Array.from({ length: 25 }, (_, h) => [String(h), h === 24 ? '24:00' : h + ':00']), String(s.lightTo != null ? s.lightTo : 24))}</select></label>` : ''}
-          <div class="muted">每间房门边的墙上有个电灯开关，第一人称里对准它点一下就能开 / 关这间的灯。</div>
-          <label>第一人称画质 <select class="fpq">${opt([['fine', '精细'], ['pixel', '像素风']], s.fpQ || 'fine')}</select></label>
-          <label>浮岛视图画质 <select class="isleq">${opt([['fine', '精细（按屏幕实际像素画）'], ['pixel', '像素风（一块块的）']], s.islePix === true ? 'pixel' : 'fine')}</select></label>
-          <label>视野 <select class="fpfov">${(() => { const v = U.clamp(+s.fpFov || 78, 50, 110), L = [[60, '窄 60°'], [78, '适中 78°'], [90, '宽 90°'], [105, '很宽 105°']]; if (!L.some(([k]) => k === v)) L.push([v, '现在 ' + v + '°']); return opt(L.sort((a, b) => a[0] - b[0]), v); })()}</select></label>`,
-      };
-      const draw = () => {
-        ui._setTab = cur;
-        box.querySelector('.stabs').innerHTML = TABS.map(([k, n]) => `<button class="tab ${cur === k ? 'on' : ''}" data-t="${k}">${n}</button>`).join('');
-        const b = box.querySelector('.sbody'); b.innerHTML = pages[cur]();
-        const q = (c) => b.querySelector(c), on = (c, ev, fn) => { const el = q(c); if (el) el[ev] = fn; };
-        const sv = () => PP.save.soon();
-        on('.size', 'onchange', (e) => R('size:' + e.target.value)); on('.ms', 'onchange', (e) => R('ms:' + e.target.value));
-        on('.pace', 'onchange', (e) => { s.pace = +e.target.value; sv(); }); on('.names', 'onchange', (e) => { s.names = e.target.value; sv(); });
-        on('.owner', 'oninput', (e) => { s.ownerName = e.target.value.trim(); sv(); });
-        if (q('.autostart') && window.petAPI) { const a = q('.autostart'); window.petAPI.getAutostart().then((v) => (a.checked = v)); a.onchange = (e) => window.petAPI.setAutostart(e.target.checked); }
-        on('.reset', 'onclick', (e) => { if (e.target.dataset.c !== '1') { e.target.dataset.c = '1'; e.target.textContent = '会删掉所有宠物和日记，再点一次确认'; return; } PP.save.reset(); });
-        on('.sound', 'onchange', (e) => { s.sound = e.target.checked; if (s.sound) PP.audio.unlock(); sv(); });
-        on('.amb', 'onchange', (e) => { if (!!s.ambient !== e.target.checked) R('ambient'); sv(); draw(); }); on('.avol', 'onchange', (e) => R('avol:' + e.target.value));
-        on('.water', 'onchange', (e) => R('rem:water:' + U.clamp(+e.target.value || 0, 0, 240))); on('.stretch', 'onchange', (e) => R('rem:stretch:' + U.clamp(+e.target.value || 0, 0, 240)));
-        on('.care', 'onchange', (e) => { s.care = e.target.checked; sv(); }); on('.brk', 'onchange', (e) => { s.breakMin = U.clamp(+e.target.value || 90, 20, 240); sv(); });
-        on('.autoq', 'onchange', (e) => { s.autoQuiet = e.target.checked; sv(); }); on('.quiet', 'onchange', (e) => { s.quiet = e.target.checked; sv(); });
-        on('.sleep', 'onchange', (e) => R(e.target.value === 'off' ? 'sleep:off' : 'sleep:' + e.target.value));
-        on('.weather', 'onchange', (e) => R('weather:' + e.target.value)); on('.season', 'onchange', (e) => R('season:' + e.target.value));
-        on('.fpmouse', 'onchange', (e) => { s.fpMouse = e.target.checked; sv(); }); on('.fpinvx', 'onchange', (e) => { s.fpInvX = e.target.checked; sv(); }); on('.fpinvy', 'onchange', (e) => { s.fpInvY = e.target.checked; sv(); });
-        on('.lmode', 'onchange', (e) => { s.lightMode = e.target.value; sv(); draw(); }); on('.lfrom', 'onchange', (e) => { s.lightFrom = +e.target.value; sv(); }); on('.lto', 'onchange', (e) => { s.lightTo = +e.target.value; sv(); });
-        on('.fpmap', 'onchange', (e) => { s.fpMap = e.target.checked; sv(); }); on('.fpajump', 'onchange', (e) => { s.fpAutoJump = e.target.checked; sv(); }); on('.fpfull', 'onchange', (e) => { s.fpFull = e.target.checked; sv(); });
-        on('.fpq', 'onchange', (e) => { s.fpQ = e.target.value; sv(); }); on('.isleq', 'onchange', (e) => { s.islePix = e.target.value === 'pixel'; sv(); PP.isle && PP.isle.redraw && PP.isle.redraw(); }); on('.fpfov', 'onchange', (e) => { s.fpFov = +e.target.value; sv(); });
-        b.querySelectorAll('[data-r]').forEach((x) => (x.onclick = () => R(x.dataset.r)));
-      };
-      box.querySelector('.stabs').addEventListener('click', (e) => { const t = e.target.closest('[data-t]'); if (t) { cur = t.dataset.t; draw(); } });
-      draw();
-      ui.panel('设置', box, { wide: true });
-    },
+    settings(tab) { return PP.SETTINGS_FOLIO.open(tab); },
 
     notePanel(p) {
-      const box = $(`<div class="settings"><label>便签内容 <input class="t" maxlength="14" placeholder="比如：今天要交周报"></label><div class="row"><button class="primary ok">贴上</button></div></div>`);
+      const box = $(`<div class="pet-memo"><label>便签内容 <input class="t" maxlength="14" placeholder="比如：今天要交周报"></label><div class="row"><button class="primary ok">贴上</button></div></div>`);
       const inp = box.querySelector('.t');
       const done = () => { p.d.note = inp.value.trim(); ui.closePanel(); PP.save.soon(); };
       box.querySelector('.ok').onclick = done; inp.onkeydown = (e) => { if (e.key === 'Enter') done(); };
       ui.panel('贴一张便签', box); setTimeout(() => inp.focus(), 50);
     },
 
-    coatPanel(p) {
-      const sp = p.d.species, P = PP.SPR.PAL[sp];
-      const presets = Object.keys(P).filter((k) => k !== 'shiny');
-      const cu = Object.assign({ base: P[presets[0]].base, stripe: P[presets[0]].dark, belly: P[presets[0]].light, pattern: sp === 'cat' ? 'tabby' : 'solid' }, p.d.custom || {});
-      const pats = sp === 'cat' ? '<option value="tabby">虎斑</option><option value="mackerel">狸花（白围兜）</option><option value="tux">奶牛（白胸口）</option><option value="point">重点色（暹罗）</option><option value="solid">纯色</option>' : '<option value="solid">默认</option>';
-      const box = $(`<div class="coat-ed"><div class="top"><canvas width="144" height="144"></canvas><div class="right">
-        <div>现成花色</div><div class="chips"></div>
-        <div style="margin-top:8px">或者照着你家的调一个：</div>
-        <label>底色 <input type="color" class="base"></label>
-        <label>深色/花纹 <input type="color" class="stripe"></label>
-        <label>浅色/肚皮 <input type="color" class="belly"></label>
-        <label>样式 <select class="pat">${pats}</select></label>
-      </div></div><div class="row"><button class="primary ok">就这样</button></div></div>`);
-      const cv = box.querySelector('canvas');
-      anims.push(() => { const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, 144, 144); PP.SPR.blit(ctx, PP.SPR.drawPet({ species: sp, pal: p.pal, facing: 1, anim: 'idle', t: G.t, eyes: 'open', look: [Math.sin(G.t * 0.8), Math.cos(G.t * 0.6) * 0.6], mouth: 'w', lop: p.d.lop, jelly: { sy: 1 + Math.sin(G.t * 3) * 0.02, sx: 1, skew: 0, sway: 0 } }), 8, 8, 4); });
-      const chips = box.querySelector('.chips');
-      chips.innerHTML = presets.map((k) => `<button class="chip ${!p.d.custom && p.d.coat === k ? 'on' : ''}" data-k="${k}">${P[k].name}</button>`).join('');
-      chips.querySelectorAll('.chip').forEach((b) => (b.onclick = () => { p.d.coat = b.dataset.k; p.d.custom = null; chips.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b)); }));
-      const q = (s) => box.querySelector(s);
-      q('.base').value = cu.base; q('.stripe').value = cu.stripe; q('.belly').value = cu.belly; q('.pat').value = cu.pattern;
-      const upd = () => { p.d.custom = { base: q('.base').value, stripe: q('.stripe').value, belly: q('.belly').value, pattern: q('.pat').value }; chips.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); };
-      ['.base', '.stripe', '.belly', '.pat'].forEach((s) => (q(s).oninput = upd));
-      q('.ok').onclick = () => { ui.closePanel(); PP.save.soon(); };
-      ui.panel(`${p.name}的花色`, box);
-    },
+    coatPanel(p) { return PP.PET_FOLIO.coat(p); },
 
-    reminders() {
-      const s = G.save.settings;
-      const box = $(`<div class="settings">
-        <label>它怎么叫你 <input class="owner" maxlength="6" placeholder="比如：小王"></label>
-        <label>喝水提醒 每 <input type="number" class="water" min="0" max="240" step="5" style="width:64px"> 分钟（0 = 关）</label>
-        <label>站立提醒 每 <input type="number" class="stretch" min="0" max="240" step="5" style="width:64px"> 分钟（0 = 关）</label>
-        <label>番茄钟 专注 <input type="number" class="pf" min="5" max="120" style="width:56px"> 分钟，休息 <input type="number" class="pb" min="1" max="60" style="width:56px"> 分钟</label>
-        <div><b>定时提醒</b>（每天，或者每周固定几天）</div><div class="list"></div>
-        <div class="row"><input class="nt" type="time" value="15:00"><input class="nx" maxlength="16" placeholder="提醒内容，比如：周会"><button class="small add">添加</button></div>
-        <div class="row weekdays"><span class="muted">重复：</span>${['一', '二', '三', '四', '五', '六', '日'].map((d, i) => `<label class="wd"><input type="checkbox" value="${i + 1}">周${d}</label>`).join('')}<span class="muted">（都不勾 = 每天）</span></div>
-        <div class="muted">提醒由“主角”宠物来做（右键宠物 → 设为主角）：喝水时它先跑去喝一口再叫你；站立提醒时它会变大、伸个大懒腰。只在你在电脑前时提醒，番茄钟专注期间不打扰。</div>
-      </div>`);
-      const q = (c) => box.querySelector(c);
-      q('.owner').value = s.ownerName || ''; q('.water').value = s.rem.water; q('.stretch').value = s.rem.stretch; q('.pf').value = s.pomo.focus; q('.pb').value = s.pomo.brk;
-      q('.owner').oninput = (e) => { s.ownerName = e.target.value.trim(); PP.save.soon(); };
-      q('.water').onchange = (e) => { s.rem.water = U.clamp(+e.target.value || 0, 0, 240); PP.F.lastWater = Date.now(); PP.save.soon(); };
-      q('.stretch').onchange = (e) => { s.rem.stretch = U.clamp(+e.target.value || 0, 0, 240); PP.F.lastStretch = Date.now(); PP.save.soon(); };
-      q('.pf').onchange = (e) => { s.pomo.focus = U.clamp(+e.target.value || 25, 5, 120); PP.save.soon(); };
-      q('.pb').onchange = (e) => { s.pomo.brk = U.clamp(+e.target.value || 5, 1, 60); PP.save.soon(); };
-      const renderList = () => {
-        const L = q('.list');
-        const when = (r) => !r.days || !r.days.length || r.days.length === 7 ? '每天' : r.days.length === 5 && [1, 2, 3, 4, 5].every((d) => r.days.includes(d)) ? '工作日' : '每周' + r.days.slice().sort().map((d) => '一二三四五六日'[d - 1]).join('、');
-        L.innerHTML = (s.rem.list || []).map((r, i) => `<div class="row" style="margin:2px 0"><label><input type="checkbox" data-i="${i}" ${r.on ? 'checked' : ''}> <b>${when(r)}</b> ${esc(r.time)} ${esc(r.text)}</label><button class="small del" data-i="${i}">删除</button></div>`).join('') || '<div class="muted">还没有</div>';
-        L.querySelectorAll('input[type=checkbox]').forEach((c) => (c.onchange = () => { s.rem.list[+c.dataset.i].on = c.checked; PP.save.soon(); }));
-        L.querySelectorAll('.del').forEach((b) => (b.onclick = () => { s.rem.list.splice(+b.dataset.i, 1); renderList(); PP.save.soon(); }));
-      };
-      renderList();
-      q('.add').onclick = () => {
-        const t = q('.nt').value, x = q('.nx').value.trim(); if (!t || !x) return;
-        const days = [...box.querySelectorAll('.weekdays input:checked')].map((c) => +c.value);
-        s.rem.list.push({ time: t, text: x, on: true, days: days.length && days.length < 7 ? days : null });
-        q('.nx').value = ''; box.querySelectorAll('.weekdays input').forEach((c) => (c.checked = false)); renderList(); PP.save.soon();
-      };
-      ui.panel('提醒 & 番茄钟', box, { wide: true });
-    },
+    reminders() { return PP.SETTINGS_FOLIO.open('rem',{goToTimer:true}); },
 
     // 软件图标：托盘、桌面快捷方式、开始菜单的图标换成喜欢的动物
     appIconPanel() {
@@ -445,28 +467,51 @@
         if (mine) { opts.push({ key: 'sp:' + k, label: PP.SPECIES[k].name, species: k, pal: mine.pal, coat: mine.d.shiny ? 'shiny' : mine.d.coat, lop: mine.d.lop }); continue; }
         const P = PP.SPR.PAL[k]; const c = Object.keys(P).find((x) => x !== 'shiny'); opts.push({ key: 'sp:' + k, label: PP.SPECIES[k].name, species: k, pal: P[c], coat: c });
       }
-      const draw = (o, size) => PP.iconCanvas(o, size);
-      const box = $(`<div class="appicon"><p class="lead">选一只，托盘图标${navigator.platform.startsWith('Win') ? '、桌面和开始菜单的快捷方式' : ''}就会变成它。</p><div class="grid"></div><div class="row"><button class="small reset">恢复默认图标</button></div><p class="muted tip"></p></div>`);
-      const grid = box.querySelector('.grid');
+      const draw = (o, size) => PP.iconCanvas(o, size),installed=!!api?.setAppIcon;
+      const box = $('<div class="appicon"><p class="lead"></p><p class="muted tip" role="status"></p><div class="grid"></div><div class="row"><button class="small reset">恢复默认图标</button></div></div>');
+      box.querySelector('.lead').textContent=installed?'选一只伙伴，换掉托盘图标。'+(api.platform==='win32'?'桌面和开始菜单里的快捷方式也会一起换。':''):'桌面版可更换托盘图标。这里可以预览图样。';
+      const grid=box.querySelector('.grid'),tip=box.querySelector('.tip');
+      const reset=box.querySelector('.reset');
+      reset.hidden=!installed;
+      function show(){
+        for(const x of grid.children){
+          x.classList.toggle('on',s.appIcon===x.dataset.icon);
+          x.setAttribute('aria-pressed',String(s.appIcon===x.dataset.icon));
+        }
+      }
+      let changing=false,hint;
+      async function change(o){
+        if(!installed||changing)return;
+        changing=true;
+        try{
+          const result=await api.setAppIcon(o?{png:draw(o,256).toDataURL('image/png')}:null);
+          if(!result?.ok)throw new Error();
+          s.appIcon=o?o.key:null;
+          PP.save.soon();show();
+          tip.textContent=o?'已换成'+o.label+'。'+(result.shortcuts?'桌面没有立刻变化时可按 F5 刷新。':''):'已恢复默认图标。';
+        }catch{
+          tip.textContent='没能更换图标，仍保留上次的选择。';
+        }finally{
+          changing=false;
+          // 在很长的图样列表里不把用户拉回页首。
+          hint?.();
+          if(box.isConnected&&tip.closest('.body').scrollTop>tip.offsetHeight)hint=PP.ui.toast(tip.textContent,'system',true);
+        }
+      }
       for (const o of opts) {
-        const b = $(`<button class="ic ${s.appIcon === o.key ? 'on' : ''}" title="${esc(o.label)}"><span>${esc(o.label)}</span></button>`);
-        b.prepend(draw(o, 64));
-        b.onclick = async () => {
-          s.appIcon = o.key; PP.save.soon();
-          grid.querySelectorAll('.ic').forEach((x) => x.classList.toggle('on', x === b));
-          if (!api || !api.setAppIcon) { box.querySelector('.tip').textContent = '网页试玩版不能换软件图标，安装桌面版后可以。'; return; }
-          const r = await api.setAppIcon({ png: draw(o, 256).toDataURL('image/png') });
-          box.querySelector('.tip').textContent = r.ok ? `换好了！${r.shortcuts ? '桌面图标如果没马上变，刷新一下桌面（F5）就好。' : ''}` : '没换成：' + (r.msg || '');
-        };
+        const b=$('<button class="ic"><span>'+esc(o.label)+'</span></button>');
+        b.dataset.icon=o.key;b.title=o.label;
+        b.prepend(draw(o,64));b.onclick=()=>change(o);
         grid.appendChild(b);
       }
-      box.querySelector('.reset').onclick = async () => { s.appIcon = null; PP.save.soon(); grid.querySelectorAll('.ic').forEach((x) => x.classList.remove('on')); if (api && api.setAppIcon) await api.setAppIcon(null); box.querySelector('.tip').textContent = '已恢复默认图标'; };
-      ui.panel('软件图标', box, { wide: true });
+      show();reset.onclick=()=>change(null);
+      const page=PP.SETTINGS_FOLIO.attach(ui.panel('软件图标',box,{wide:true}),'icon');
+      page.signal.addEventListener('abort',()=>hint?.(),{once:true});
     },
     dropTreat(x, sprite) { dropTreat(x, sprite); },
     thoughts(p) { thoughts(p); },
 
-    tick() { for (const f of anims) f(); },
+    tick() { panelEl?.paintPet?.(); },
   });
 
   // 画一级菜单；带子菜单的项鼠标移上去就在旁边展开
@@ -477,6 +522,10 @@
       if (it === '-') { el.appendChild($('<div class="sep"></div>')); continue; }
       const mark = it.type ? `<i class="ck">${it.checked ? (it.type === 'radio' ? '●' : '✓') : ''}</i>` : '';
       const b = $(`<button ${it.enabled === false ? 'disabled' : ''} class="${it.sub ? 'has-sub' : ''} ${it.type ? 'tick' : ''}">${mark}${esc(it.label)}${it.hint ? `<span>${esc(it.hint)}</span>` : ''}${it.sub ? '<em>▸</em>' : ''}</button>`);
+      if(it.id)b.dataset.command=it.id;
+      if(it.fn)b.dataset.action=String(it.label);
+      b.setAttribute('role',it.type?'menuitemcheckbox':'menuitem');
+      if(it.type)b.setAttribute('aria-checked',String(!!it.checked));
       b.addEventListener('mouseenter', () => {
         if (it.sub && it.enabled !== false) { const r = b.getBoundingClientRect(); openLevel(it.sub, level + 1, r.right - 2, r.top - 4, 'side'); }
         else while (menus.length > level + 1) menus.pop().remove();
@@ -484,10 +533,24 @@
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         if (it.sub) { const r = b.getBoundingClientRect(); openLevel(it.sub, level + 1, r.right - 2, r.top - 4, 'side'); return; }
-        ui.closeMenu(); if (it.id) PP.menuRun(it.id);
+        ui.closeMenu(); if (it.fn)it.fn();else if(it.id)PP.menuRun(it.id);
       });
       el.appendChild(b);
     }
+    el.setAttribute('role','menu');
+    el.onpointermove=()=>{delete el.dataset.keyboard;};
+    el.setAttribute('aria-label',level?'更多操作':'伙伴与世界');
+    el.addEventListener('keydown',e=>{
+      if(e.isComposing)return;
+      el.dataset.keyboard='true';
+      if(!['ArrowDown','ArrowUp','Home','End','Tab','Escape'].includes(e.key))return;
+      e.preventDefault();e.stopPropagation();
+      if(e.key==='Escape'){ui.closeMenu();return;}
+      const a=[...el.querySelectorAll('button:enabled')];
+      if(!a.length)return;
+      const index=a.indexOf(document.activeElement),dir=e.key==='ArrowUp'||e.shiftKey?-1:1;
+      a[e.key==='Home'?0:e.key==='End'?a.length-1:(index+dir+a.length)%a.length].focus();
+    });
     root.appendChild(el);
     menus.push(el);
     const r = el.getBoundingClientRect();
@@ -497,7 +560,8 @@
       el.style.top = U.clamp(y, 6, G.H - r.height - 6) + 'px';
     } else {
       el.style.left = U.clamp(x, 6, G.W - r.width - 6) + 'px';
-      el.style.top = U.clamp(y - r.height, 6, G.H - r.height - 6) + 'px';
+      el.style.top = U.clamp(y - r.height, 6, (PP.safeB?.()||G.H) - r.height - 6) + 'px';
+      el.querySelector('button:enabled')?.focus({preventScroll:true});
     }
     PP.refreshInteractive();
   }
@@ -532,8 +596,32 @@
   }
 
   // ---------- 声音（WebAudio 合成，默认关闭） ----------
-  let ac = null;
+  let ac = null, petBus=null, lastChime=-Infinity;
+  function petOutput(){
+    if (!G.save.settings.sound || G.save.settings.quiet || PP.F?.hushed?.() || PP.sleepTime?.()) return null;
+    PP.audio.unlock(); if(!ac)return null;
+    if(!petBus){ petBus=ac.createGain(); petBus.connect(ac.destination); }
+    return petBus;
+  }
   PP.audio = {
+    // 当前声道直接断开，避免开关切换时半声动物叫漏出来。铃声不经过此声道。
+    silencePets(){
+      if(petBus){petBus.disconnect();petBus=null;}
+    },
+    chime(){
+      const s=G.save.settings;
+      if (!(s.rem?.chime ?? s.sound) || PP.sleepTime?.() || performance.now()-lastChime<750) return;
+      PP.audio.unlock(); if(!ac)return;
+      if(ac.state==='suspended')ac.resume().catch(()=>{});
+      lastChime=performance.now();
+      [659.26,987.77].forEach((pitch,i)=>{
+        const t=ac.currentTime+i*.15, o=ac.createOscillator(), g=ac.createGain();
+        o.type='sine';o.frequency.value=pitch;
+        g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.075-i*.02,t+.016);
+        g.gain.exponentialRampToValueAtTime(.0001,t+.84);o.connect(g).connect(ac.destination);
+        o.start(t);o.stop(t+.86);
+      });
+    },
     instrument(){
       if(!G.save.settings.sound||G.save.settings.quiet||PP.sleepTime?.())return null;
       PP.audio.unlock();
@@ -547,21 +635,17 @@
     },
     unlock() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } },
     chirp(p) {
-      if (PP.sleepTime && PP.sleepTime()) return;
-      if (!G.save.settings.sound) return;
-      PP.audio.unlock(); if (!ac) return;
+      const out=petOutput(); if(!out)return;
       const o = ac.createOscillator(), g = ac.createGain();
       const f0 = p.sp.pitch * U.rand(0.9, 1.1);
       o.type = 'triangle'; o.frequency.setValueAtTime(f0, ac.currentTime);
       o.frequency.exponentialRampToValueAtTime(f0 * U.rand(1.15, 1.5), ac.currentTime + 0.08);
       o.frequency.exponentialRampToValueAtTime(f0 * 0.8, ac.currentTime + 0.22);
       g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.05, ac.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.25);
-      o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.3);
+      o.connect(g).connect(out); o.start(); o.stop(ac.currentTime + 0.3);
     },
     meow(p, sad) {
-      if (PP.sleepTime && PP.sleepTime()) return;
-      if (!G.save.settings.sound) return;
-      PP.audio.unlock(); if (!ac) return;
+      const out=petOutput(); if(!out)return;
       // 合成一声“喵”：音高先升后降，加一点颤音
       const t0 = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
       const base = sad ? 520 : 640 + Math.random() * 80;
@@ -570,18 +654,17 @@
       o.frequency.linearRampToValueAtTime(base * 1.35, t0 + 0.12);
       o.frequency.linearRampToValueAtTime(base * (sad ? 0.7 : 0.95), t0 + 0.45);
       g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.06, t0 + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
-      o.connect(f).connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 0.55);
+      o.connect(f).connect(g).connect(out); o.start(t0); o.stop(t0 + 0.55);
     },
     purr() { /* 已移除：低频锯齿波听起来像电流声 */ },
     pour() {
-      if (!G.save.settings.sound) return;
-      PP.audio.unlock(); if (!ac) return;
+      const out=petOutput(); if(!out)return;
       for (let i = 0; i < 5; i++) {
         const o = ac.createOscillator(), g = ac.createGain();
         o.type = 'sine'; o.frequency.value = U.rand(700, 1100);
         const t = ac.currentTime + i * 0.05;
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.02, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
-        o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.07);
+        o.connect(g).connect(out); o.start(t); o.stop(t + 0.07);
       }
     },
   };

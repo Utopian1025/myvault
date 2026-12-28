@@ -4,12 +4,11 @@
   'use strict';
   const PP = window.PP = window.PP || {};
   const biomes = {
-    metro:      {name:'metro',    m:.555,v:.543,air:[.92,1.,1.04]},
+    metro:      {name:'metro',    m:.555,v:.585,air:[.95,.98,1.02]},
     brook:      {name:'brook',    m:.33,v:.572,air:[.92,1.02,1.]},
     home:       {name:'aerie',    m:.60, v:.63},
-    forest:     {name:'canopy',   m:.29, v:.53, air:[.82,.98,.93]},
+    forest:     {name:'canopy',   m:.29, v:.53, air:[.926,.995,.995]},
     jungle:     {name:'monsoon',  m:.235,v:.506,air:[.93,1.01,.96]},
-    meadow:     {name:'downs',    m:.39, v:.533},
     lake:       {name:'lakeside', m:.801,v:.573,air:[.9,1.,1.02]},
     farm:       {name:'valley',   m:.62, v:.51, air:[1.07,1.01,.92]},
     garden:     {name:'garden',   m:.31, v:.515,air:[1.01,1.02,.98]},
@@ -17,19 +16,29 @@
     coffee:     {name:'cloudforest',m:.345,v:.532,air:[1.01,1.015,.96]},
     pasture:    {name:'pasture',  m:.24, v:.552,air:[.98,1.01,1.03]},
     academy:    {name:'orrery',   m:.646,v:.523,air:[1.01,.98,1.035]},
-    cave:       {name:'cavern',   m:.58, v:.54, rock:1},
-    undergrove: {name:'luminous', m:.56, v:.57, rock:2},
     beach:      {name:'shoals',   m:.57, v:.56, air:[.83,1.03,1.08]},
     sea:        {name:'atoll',    m:.239,v:.486, air:[.91,1,1.04]},
-    savanna:    {name:'grasssea', m:.43, v:.529,air:[1.09,1,.90]},
-    desert:     {name:'mesa',     m:.70, v:.52, air:[1.25,1,.79]},
-    snow:       {name:'glacier',  m:.59, v:.58, air:[.89,.98,1.12],polar:true},
+    savanna:    {name:'grasssea', m:.43, v:.529,air:[1.027,1,.978]},
+    desert:     {name:'mesa',     m:.70, v:.52, air:[.994,1.017,.994]},
+    snow:       {name:'glacier',  m:.59, v:.58, air:[.977,.992,1.027],polar:true},
     mountain:   {name:'highlands',m:.329,v:.548,air:[.96,.99,1.035]},
-    antarctic:  {name:'shelf',    m:.667,v:.625,air:[.94,1,1.05],polar:true}
+    antarctic:  {name:'shelf',    m:.667,v:.625,air:[.989,1.003,1.007],polar:true}
   };
   const profile = id => biomes[id] || biomes.home;
+  // 强度、林带距山脊的相对位置、针叶比例。无林区与洞窟不叠加树梢。
+  const woods={
+    home:[.41,.63,.41],metro:[.52,.48,.42],farm:[.77,.52,.32],garden:[.72,.65,.39],
+    orchard:[.64,.56,.26],coffee:[.78,.54,.34],pasture:[.77,.62,.74],brook:[.62,.61,.73],
+    forest:[.68,.59,.64],jungle:[.59,.47,.05],mountain:[.48,.75,.89],
+    academy:[.39,.66,.4],lake:[.68,.62,.73],snow:[.61,.69,1.]
+  };
   const images = new Map(), bundles = new WeakMap();
   // 接近传送门时就开始解码。保留当前和临近两个目的地，避免按地图数量累加显存。
+  // 冬季积雪应沿整片耕地跨越花树、草与麦垄。下缘以原画中云海的位置来收，保留山脊、积云和天空。
+  const farmland={
+    farm:[.449,.983],garden:[.413,.718],orchard:[.395,.667],pasture:[.432,.704],coffee:[.459,.917]
+  };
+  const noVale=[0,0];
   function prepare(id) {
     if(typeof Image==='undefined')return null;
     warmClouds();
@@ -66,12 +75,11 @@
   // 山脊、树梢和高塔会截断日轮。按各自原画的像素记折点，换原画时在这里重新标线。
   // 海线不能跟着山脊起伏。只在开阔的水域挂倒影，悬空的山谷继续向下看到云海。
   const ridges = {
-    metro: [0,338,148,328,310,315,460,331,695,320,852,332,918,324,945,292,950,332,1134,312,1238,329,1400,310,1610,334,1850,330,2021,342],
+    metro: [0,378,63,374,172,358,230,366,314,358,412,335,505,350,575,364,644,354,692,357,742,343,783,351,794,331,805,352,862,344,962,369,1012,360,1073,350,1147,359,1255,329,1308,340,1402,322,1507,347,1588,357,1672,342,1743,330,1868,353,2021,362],
     brook: [0,145,111,152,205,186,318,164,485,202,565,199,670,217,805,202,990,165,1055,223,1180,234,1240,258,1350,269,1482,292,1620,264,1810,251,1900,229,2021,224],
     home: [0,369,204,360,412,369,473,305,512,344,570,369,669,370,692,330,751,306,778,367,1230,358,1320,365,1360,310,1428,290,1466,268,1544,309,1554,367,1756,353,1830,372,2172,372],
     forest: [0,243,64,240,221,276,307,257,430,195,534,156,585,181,619,235,640,243,681,267,732,261,764,245,842,272,1210,283,1290,277,1860,281,2023,265,2140,240,2172,246],
     jungle: [0,302,120,295,228,262,300,242,471,230,529,262,532,314,684,304,848,284,923,299,933,345,1110,329,1140,351,1340,352,1490,313,1650,317,1790,280,1901,236,1980,256,2053,302,2172,294],
-    meadow: [0,390,163,387,230,376,254,364,337,365,380,387,1138,391,1217,355,1240,390,1590,392,1706,364,1769,365,1785,382,2021,390],
     lake: [0,324,114,311,208,332,311,358,398,351,470,375,641,372,802,387,1064,381,1210,391,1423,381,1780,383,1904,359,2040,369,2172,346],
     farm: [0,326,80,312,138,325,237,299,295,292,462,325,603,335,725,313,923,280,1057,254,1194,296,1277,290,1386,316,1540,322,1696,290,1770,292,1847,276,2010,319,2172,329],
     garden: [0,288,99,265,170,276,182,245,261,217,293,236,309,272,445,301,512,264,565,289,806,288,1090,309,1240,303,1315,276,1364,295,1511,280,1750,281,1873,302,1970,277,2021,285],
@@ -87,7 +95,7 @@
     mountain: [0,348,162,341,243,322,315,297,372,300,452,266,516,231,548,227,612,166,653,194,712,231,733,229,790,285,818,283,905,330,949,351,1114,349,1372,355,1590,367,1757,367,1970,354,2050,338,2172,352],
     antarctic: [0,423,211,412,319,380,355,416,552,391,679,373,908,355,1089,352,1187,341,1312,316,1380,323,1463,301,1579,334,1722,350,1936,352,2022,370,2172,369]
   };
-  const shore = {metro:.545,brook:.576,lake:.612,beach:.512,sea:.49,snow:.588,antarctic:.629};
+  const shore = {metro:.588,brook:.576,lake:.612,beach:.512,sea:.49,snow:.588,antarctic:.629};
   const ridgeCache = new Map();
   function ridgeLine(id) {
     id=id||'home';
@@ -173,36 +181,178 @@
   function lighting(e={},fx={},dim=0,season=e.season,id){
     const solar=bodies(e,season);
     const {sun:orb,day,night,twi,dir,morning,moonlight}=solar;
-    const fog=id==='desert'||profile(id).rock?0:clamp(fx.fog||0);
+    const fog=id==='desert'?0:clamp(fx.fog||0);
     const cloud=clamp(fx.cloud||0), storm=fx.storm?1:0;
     const polar=profile(id).polar, stable=polar||['coffee','jungle','desert','beach','sea','savanna'].includes(id);
     const gust=clamp((fx.wind||0)/3+.27*storm);
     Object.assign(solar,{cloud,fog,gust,season:stable?0:season==='winter'?1:season==='autumn'?.65:season==='spring'?-.3:0});
-    const warm=morning?[1.07,.774,.61]:[1.09,.606,.356];
-    const glow=morning?[1.,.8,.688]:[1.,.661,.449];
+    const warm=morning?[1.049,.821,.708]:[1.075,.674,.456];
+    const glow=morning?[.977,.841,.769]:[.977,.731,.601];
     const blue=smooth(-.195,-.02,orb[2]);
-    const skyNight=[.255+.028*moonlight,.337+.038*moonlight,.473+.049*moonlight];
-    let sun=mix([.321,.378,.542].map(x=>x*(.93+.216*moonlight)),warm,blue);
-    sun=mix(sun,[1.02,.96,.86],smooth(-.01,.33,orb[2]));
+    const skyNight=[.264+.035*moonlight,.335+.046*moonlight,.444+.056*moonlight];
+    let sun=mix([.335,.396,.527].map(x=>x*(.93+.216*moonlight)),warm,blue);
+    sun=mix(sun,[1.005,.975,.948],smooth(-.01,.33,orb[2]));
     const diffuse=smooth(-.21,-.092,orb[2])*(1-smooth(-.084,.027,orb[2]));
     if(diffuse>0)sun=sun.map(v=>v*(1-.651*diffuse));
     let sky=mix(skyNight,morning?[.50,.526,.708]:[.47,.411,.615],blue);
-    sky=mix(sky,[.58,.63,.74],smooth(-.022,.31,orb[2]));
-    const gnd=mix(mix([.185,.205,.275],[.375,.28,.325],blue),[.5,.47,.40],smooth(-.02,.325,orb[2]));
-    let top=mix([.035,.071,.193],morning?[.372,.51,.815]:[.262,.287,.603],blue);
-    top=mix(top,[.255,.521,.867],smooth(.04,.335,orb[2]));
-    let bot=mix([.124,.201,.393],glow,blue);
-    bot=mix(bot,[.807,.898,.974],smooth(.025,.316,orb[2]));
-    const gray=clamp(dim+.28*fog), damp=1-.1*storm;
+    sky=mix(sky,[.561,.642,.749],smooth(-.022,.31,orb[2]));
+    const gnd=mix(mix([.185,.205,.275],[.375,.28,.325],blue),[.465,.472,.461],smooth(-.02,.325,orb[2]));
+    let top=mix([.046,.077,.163],morning?[.387,.515,.77]:[.296,.336,.526],blue);
+    top=mix(top,[.265,.533,.774],smooth(.04,.335,orb[2]));
+    let bot=mix([.134,.209,.356],glow,blue);
+    bot=mix(bot,[.802,.873,.926],smooth(.025,.316,orb[2]));
+    const gray=clamp(dim+.205*fog), damp=1-.1*storm;
     if(gray>0){
-      sun=sun.map(v=>v*(1-.70*gray));
-      sky=mix(sky,mix([.213,.287,.423],[.48,.52,.58],day),gray*.36);
+      sun=mix(sun,[.644,.681,.729],.18*gray*day).map(v=>v*(1-.689*gray));
+      sky=mix(sky,mix([.213,.287,.423],[.503,.583,.672],day),gray*.46);
       top=mix(top,mix([.055,.091,.163],[.498,.577,.657],day),gray*.89);
       bot=mix(bot,mix([.151,.196,.297],[.714,.77,.816],day),gray*.877);
       if(storm){top=top.map(v=>v*damp);bot=bot.map(v=>v*damp);}
     }
     const lit=Math.max(night,1-day,twi*(morning?.28:.61),gray*.56);
     return {sun,sky,gnd,lit,dir,top,bot,solar};
+  }
+
+  // 地方光。冷暖来自不同方向，分别控制天穹、低空、背光面和脚下返光。
+  // 午间基色之外，保留原天文时钟、太阳/月亮的高度、风暴和能见度。
+  const hue=n=>[(n>>16)/255,((n>>8)&255)/255,(n&255)/255];
+  const lightBand=(top,bot,sky,ground,sun,lift,land,cloud,mist)=>({
+    top:hue(top),bot:hue(bot),sky:hue(sky),ground:hue(ground),sun,lift,veil:[land,cloud],mist
+  });
+  const airRegions={
+    // 高处的青天返在石灰、玻璃与木栏上。天光偏冷，屋内暖意由真实灯盏承担。
+    home:      lightBand(0x497fa9,0xc7dcea,0x91a9c1,0x777b77,[.979,.995,1.007],.128,.163,.136,.00146),
+    metro:     lightBand(0x5683aa,0xcbdde4,0x90a6be,0x807c71,[1.009,1.001,.99],.136,.174,.179,.00198),
+    brook:     lightBand(0x508199,0xc0d8da,0x89a4b4,0x707765,[1.015,1.007,.994],.153,.231,.192,.00268),
+    lake:      lightBand(0x518bb0,0xc7dfdf,0x8ca7ba,0x757d69,[1.012,1.008,.993],.144,.169,.18,.00229),
+    beach:     lightBand(0x4b93b3,0xc6e1e2,0x90a8bd,0x958a74,[1.004,1.002,.98],.115,.169,.176,.00168),
+    sea:       lightBand(0x4a8cb6,0xc5dfeb,0x8faabd,0x748387,[1.014,1.003,.98],.113,.141,.133,.00167),
+    academy:   lightBand(0x527ca5,0xcbd6e7,0x98a6be,0x767b79,[1.012,1.004,.99],.135,.169,.181,.00193),
+    // 磨坊的白墙接柔暖天光，麦穗吃日色。冷的侧光把胭脂屋瓦和田外丘陵分开。
+    farm:      lightBand(0x568ab3,0xd2e1e1,0x93a7bb,0x827a6b,[1.001,.998,.997],.111,.241,.126,.0026),
+    // 棚下要看得出浇湿的泥、叶背和玻璃，地面返色不能把菜都染黄。
+    garden:    lightBand(0x6595a8,0xc8dedc,0x97acba,0x727963,[1.012,1.009,.995],.124,.218,.174,.0031),
+    orchard:   lightBand(0x6d94ae,0xebe4d2,0x949fbc,0x967e69,[1.019,1.012,.998],.132,.182,.216,.0034),
+    pasture:   lightBand(0x6095b3,0xd5e3dd,0x92acba,0x778475,[1.039,1.008,.998],.138,.201,.134,.0021),
+    coffee:    lightBand(0x4e7f95,0xc9dcd2,0x8faab2,0x7b7064,[1.021,1.008,.994],.161,.28,.212,.0047),
+    // 天顶，地平线，天光，反射，直射 RGB 比例，夜间补光，山雾，云隙透光，近景空气衰减。
+    forest:    lightBand(0x5485a4,0xc3deda,0x93a8bb,0x887b66,[1.029,1.015,.997],.169,.132,.146,.0027),
+    jungle:    lightBand(0x4f8299,0xcde1d8,0x87a3b0,0x7c7d62,[1.027,1.012,.973],.141,.215,.173,.0046),
+    savanna:   lightBand(0x718fa6,0xede1c8,0x979eb2,0x907656,[.978,1.012,1.046],.146,.232,.148,.0029),
+    desert:    lightBand(0x6c9ca9,0xe4dfcb,0x91a1b3,0x987e64,[.977,1.017,1.032],.118,.343,.326,.0035),
+    mountain:  lightBand(0x4075a4,0xd3deea,0x909eba,0x887b69,[1.024,1.013,.988],.125,.156,.109,.0012),
+    snow:      lightBand(0x6187ae,0xd4dce5,0x9ba4b4,0x8b9193,[1.019,1.006,.981],.064,.186,.112,.0022),
+    antarctic: lightBand(0x608c9e,0xd2e2df,0x95a3aa,0x838c8b,[1.016,.999,.985],.051,.219,.146,.0021),
+  // 桌面保留三处旧生境的色带。它们不绑定 3D 远景、航线或图集。
+    meadow:    lightBand(0x508ac2,0xe2e8df,0x90a1b8,0x857f63,[1.018,1.014,1.012],.113,.151,.094,.0011),
+    cave:      lightBand(0x111928,0x5c8491,0x465d70,0x312d42,[.54,.698,.797],0,0,0,.0021),
+    undergrove:lightBand(0x222033,0x66768a,0x52516d,0x432f44,[.694,.709,.801],0,0,0,.0013)
+  };
+  function airLight(id,L,season,dim=0){
+    const region=airRegions[id||'home'];
+    if(!region)return L;
+    const {top,bot,sky,ground,sun,lift,veil,mist}=region;
+    const s=L.solar,day=s.day,twilight=s.twi||0,night=s.night||0;
+    const height=smooth(.034,.462,s.sun?.[2]??day);
+    const noon=height*day*(1-.788*dim);
+    const water=clamp((s.cloud||0)*.4+dim*.6);
+    // 地面的漫反射在季节交替时也随枯草、积雪和湿土改变。固定气候带沿用自己的地貌。
+    const foot=s.season>.84?mix(ground,[.583,.621,.678],.71):
+      s.season>.5?mix(ground,[.565,.406,.273],.397):season==='spring'&&s.season<0?
+        mix(ground,[.422,.484,.327],.194):ground;
+    const returnLight=(original,color,factor)=>original.map((v,i)=>{
+      const daylight=lerp(v,color[i],factor*noon);
+      const silver=v*(1+lift*(1-.38*water)*[1,.87,.596][i]);
+      return lerp(daylight,silver,night*(1-twilight));
+    });
+    const cover=profile(id).polar;
+    const dawn=cover?twilight*(1-.76*dim):0;
+    return {...L,
+      top:mix(L.top,top,.704*noon),bot:mix(L.bot,bot,.75*noon),
+      sun:L.sun.map((v,i)=>v*lerp(1,sun[i],noon+.17*twilight)),
+      sky:returnLight(L.sky,sky,.674).map((v,i)=>v+(.054-.046*i)*dawn),
+      gnd:returnLight(L.gnd,foot,.773),veil,
+      mist:mist*(.211+.789*day)*(1-.47*water)
+    };
+  }
+
+  // 一次求出同一时间和地点的天空、日照、地面反射与空气。远处的岛按自身气候取色。
+  const permanentSummer=new Set(['coffee','jungle','desert','beach','sea','savanna']);
+  function surfaceSeason(id,season,snow=0){
+    if(profile(id).polar)return 'winter';
+    if(permanentSummer.has(id))return 'summer';
+    return snow>.3?'winter':season;
+  }
+  function coverLevel(fx){
+    return clamp((fx.cloud||0)*.46+(fx.rain||0)*.344+(fx.snow||0)*.243+
+      (fx.dark||0)*.749+(fx.storm?.104:0));
+  }
+  function siteLight(e,id,season=e.season,fx=PP.env?.effectsAt?.(id,e.fx)||e.fx||{}){
+    const region=profile(id);
+    const dim=coverLevel(fx);
+    const L=lighting(e,fx,dim,season,id);
+    L.solar.season=({autumn:.65,winter:1,spring:-.3})[surfaceSeason(id,season,fx.snow)]||0;
+    // 原画校色只用于天边薄雾，避免把同一处暖色先叠到日照、再叠一次地表。
+    const air=region.air||[1,1,1],tint=air.map(v=>1+(v-1)*.253);
+    const state=airLight(id,L,season,dim);
+    return {...state,cave:0,dim,tint};
+  }
+  // 航行时镜头所在天空渐入本地大气，时间、太阳方向与风连续。
+  function skyBetween(day,site,amount){
+    const t=clamp(amount);
+    if(t<=0)return day;
+    if(t>=1)return site;
+    const result={...site};
+    for(const k of ['sky','gnd','sun','top','bot','tint','veil'])result[k]=mix(day[k],site[k],t);
+    for(const k of ['dim','lit','mist'])result[k]=lerp(day[k],site[k],t);
+    const u=day.solar,v=site.solar;
+    result.solar={...v,season:lerp(u.season,v.season,t),cloud:lerp(u.cloud,v.cloud,t),
+      fog:lerp(u.fog,v.fog,t),gust:lerp(u.gust,v.gust,t)};
+    return result;
+  }
+  // 多座岛在同一帧出现；每个地点只在天气或天文时刻变化后再算一次。
+  let lastEpoch,localSamples;
+  function outerLight(key,e=PP.env.get(),season=PP.season?.()||e.season){
+    const id=key;
+    const fx=e.fx||{},t=e.time||{};
+    const epoch=[+e.date,t.hour,t.phase,t.rise,t.set,season,e.fix,fx.wind,fx.rain,fx.snow,fx.dark,fx.cloud,fx.storm,fx.fog].join('/');
+    if(epoch!==lastEpoch){lastEpoch=epoch;localSamples=new Map();}
+    const name=id||'home';
+    let sample=localSamples.get(name);
+    if(!sample){
+      sample=siteLight(e,id,season);
+      localSamples.set(name,sample);
+    }
+    return sample;
+  }
+
+  // 2D 以相同的天体和云层为依据。只缓存当前环境对象，不在每个像素帧重算日月。
+  const books=new WeakMap();
+  function paperLight(e,id){
+    const region=id==='skyisle'||id==='castle'?'home':id;
+    const season=e.realSeason||e.season;
+    const sig=[region,season,e.time?.hour,e.date?.getSeconds?.(),e.fx?.cloud,e.fx?.rain,e.fx?.snow,e.fx?.fog,e.fx?.dark];
+    const old=books.get(e);
+    if(old&&sig.every((x,i)=>x===old.sig[i]))return old.result;
+    const cave=id==='cave'?1:id==='undergrove'?2:0;
+    let t=siteLight(e,region,season,e.fx);
+    const s=t.solar;
+    if(cave){
+      const {top,bot,sky,ground,sun,veil,mist}=airRegions[id];
+      const v=[.28,-.48,.83],r=Math.hypot(...v);
+      t={...t,top,bot,sky,gnd:ground,sun,veil,mist,cave,solar:{...s,season:0},dir:v.map(x=>x/r),dim:0,lit:.94};
+    }
+    const night=cave?1:clamp(s.night*(1-.323*s.twi));
+    const twilight=cave?0:s.twi*(1-t.dim*.63);
+    const accent=s.morning?[.92,.746,.691]:[.909,.61,.457];
+    const val=a=>a.map(v=>Math.round(255*clamp(v)));
+    const color=a=>'#'+val(a).map(v=>v.toString(16).padStart(2,'0')).join('');
+    const mid=mix(t.top,t.bot,.514+.163*twilight);
+    const result={night,twilight,cloud:t.dim,day:s.day,moon:s.phase,morning:s.morning,cave:t.cave,
+      sky:color(t.top),mid:color(mid),haze:color(t.bot),evening:color(accent),
+      fog:val(mix(t.bot,t.sky,.353)).join(','),shade:color(mix(t.sky,t.gnd,.489).map(x=>x*.53)),
+      air:t,lantern:cave?1:clamp(t.lit*1.065-.047)};
+    books.set(e,{sig,result});return result;
   }
 
   // 一次生成周期贴图。红通道放成簇的云泡，绿通道放破碎的薄边，蓝通道放缓慢移动的气团。
@@ -285,14 +435,15 @@
   const fragment = `#version 300 es
     precision highp float;
     uniform sampler2D uImage,uFields,uRidge;
-    uniform vec4 uLayout; // 中心、地平线、岩洞、极地（北 1 南 2）
+    uniform vec4 uLayout; // 中心、地平线、预留、极地（北 1 南 2）
+    uniform vec4 uAtlasEye;
     uniform vec4 uLight;  // 天光、星光、暮色、月光
     uniform vec4 uWind;   // 风、雨虹、降水（雪为负）、像素
     uniform vec4 uAir;    // 云量、雾、阴天程度、季节
     uniform vec4 uBasin;  // 海线、港湾灯火、云海、场景间的云量差
     uniform vec3 uMotion; // 云层平移、时间
-    uniform vec2 uPole;
-    uniform vec3 uTop,uHaze,uSolar,uLuna,uTint;
+    uniform vec2 uPole,uVeil,uVale;
+    uniform vec3 uTop,uHaze,uSolar,uLuna,uTint,uWoods;
     in vec3 vRay;
     out vec4 pixel;
 
@@ -409,9 +560,9 @@
       float shine=clamp(.18+.644*facing+.34*glaze-.547*depth+.11*(f.b-.5),0.,1.);
       float lining=glaze*(1.-smoothstep(threshold+.007,threshold+.18,density));
       float beam=smoothstep(.25,.997,dot(r,source));
-      vec3 bright=mix(vec3(.193,.287,.469),vec3(1.,.998,.963),day);
-      vec3 shade=mix(vec3(.039,.081,.172),vec3(.484,.62,.824),day);
-      shade=mix(shade,vec3(.654,.462,.593),twi*.61);
+      vec3 bright=mix(vec3(.219,.304,.432),vec3(1.,.977,.923),day);
+      vec3 shade=mix(vec3(.054,.094,.17),vec3(.553,.662,.787),day);
+      shade=mix(shade,vec3(.623,.487,.581),twi*.61);
       bright=mix(bright,mix(vec3(1.,.643,.484),vec3(1.,.86,.55),beam),twi);
       vec3 lit=mix(shade,bright,shine);
       lit+=lining*bright*(.091+.3*beam)*(1.-cover);
@@ -424,54 +575,109 @@
         rain=mix(vec3(.043,.082,.154)*pockets,rain,day);
         lit=mix(lit,rain,cover*.91);
       }
-      float veil=smoothstep(.465,.971,.64*curl.b+.21*curl.g+.15*f.g);
-      col=mix(col,bright,veil*ceiling*.097*(1.-cover));
-      float alpha=mix(glaze*.33+edge*.46,edge*.66+.32,cover);
-      return mix(col,lit,alpha*ceiling*(.84+.16*span)*(1.-occ*.22));
+      // 高处薄云顺风挽成几条横笔，低处积云的高度、投影距离与它不同。
+      // 高空风向跟地面大势一致，风速按高度递减。朝着光源看时，厚云挡光，薄边透光。
+      vec2 jet=vec2(.94*p.x+.24*p.y,-.24*p.x+.94*p.y);
+      vec4 feather=airAt(jet*vec2(.724,3.31)+vec2(.36,.231)+.54*drift);
+      float stratus=smoothstep(.438,.883,.68*feather.r+.24*feather.b+.08*curl.g);
+      float fibers=smoothstep(.262,.842,feather.g+.17*(curl.g-.5));
+      float veil=stratus*(.53+.47*fibers)*smoothstep(.12,.641,r.z);
+      col=mix(col,mix(shade,bright,.874),veil*ceiling*.294*(1.-cover));
+      float crown=smoothstep(.23,.88,facing+.43*lining);
+      float base=1.-smoothstep(.09,.78,r.z+.174*(f.b-.5));
+      float dark=glaze*base*depth*(1.-crown);
+      float halfLight=smoothstep(.512,.688,shine)*.157;
+      lit=mix(lit,bright,halfLight*crown*(.22+.78*day));
+      lit=mix(lit,shade,dark*.33);
+      float gold=lining*crown*(.054+.258*beam)*(.35+.65*twi)*(1.-cover);
+      lit+=bright*gold;
+      float alpha=mix(glaze*.382+edge*.459,edge*.64+.345,cover);
+      return mix(col,lit,alpha*ceiling*(.84+.16*span)*(1.-occ*.247));
     }
 
-    // 港湾灯火只在原画里的建筑和高架桥上。水中留下短而断开的反光。
+    // 山脊来自各地手绘远景。在山的背光面添一列更近的林带，避开海面和开阔稜线。
+    // 树列在环形方位上取整数周期，每簇都有疏密、高矮。太阳落下后仅保留一层剪影。
+    vec3 foothills(vec3 col,vec4 plate,vec2 uv,float az,float sky,float span,float px) {
+      float y=uv.y,shore=uBasin.x;
+      float day=uLight.x,twilight=uLight.z;
+      float location=1.-smoothstep(.126,.266,abs(y-uLayout.y));
+      if(uWoods.x<=.0||location<.002||sky>.996||span<.01||(shore>.0&&y>=shore))return col;
+      float end=shore>.0?min(shore-.011,uLayout.y):uLayout.y;
+      float diff=end-plate.a;
+      if(diff<.021)return col;
+      float alpha=location*span*(1.-sky)*smoothstep(.021,.112,diff);
+      vec3 fold=airAt(vec2(az*3.,uLayout.x+.131)).rgb;
+      float mist=smoothstep(.386,.792,fold.b+.271*(fold.g-.5));
+      float horizon=mix(plate.a,end,clamp(uWoods.y+.31*(fold.b-.5)+.126*(fold.r-.5),.184,.886));
+      vec3 clump=airAt(vec2(az*14.,uLayout.y+.197)).rgb;
+      float shade=smoothstep(.226,.721,clump.g+.34*(fold.g-.5));
+      horizon+=.055*(clump.b-.5)+.031*(clump.g-.5);
+      float low=y-horizon;
+      float moss=smoothstep(.024,.131,plate.g-.5*(plate.b+plate.r));
+      float treeSlope=clamp(.47+.52*moss+.26*(fold.r-.5),.22,1.);
+      float grove=az*713.+uLayout.x*69.+clump.r*1.557;
+      float tree=floor(grove);
+      vec3 k=hash3(vec3(mod(tree,713.),uLayout.y,.341));
+      float trunk=abs(fract(grove)-.5);
+      float tall=(.0017+.0148*k.b)*(.24+.56*clump.r+.37*fold.r);
+      float spruce=clamp(1.-2.*trunk,.0,1.);
+      float crown=pow(spruce,mix(.46,1.53,uWoods.z));
+      float height=crown*tall*treeSlope+(.0059*k.r-.0026)*clump.g;
+      float feather=clamp(.47*px,.00058,.006);
+      float wood=smoothstep(-feather,feather,low+height)*(1.-smoothstep(.014,.099,low));
+      float deep=smoothstep(-.006,.016,low);
+      float grain=airAt(vec2(az*19.,y*4.7+.1*fold.g)).g;
+      float light=.671+.298*grain+.115*k.g*(1.-deep)+.126*fold.r;
+      float cloud=airAt(vec2(az*2.,y*.827)-uMotion.xy*.63).b;
+      float gap=1.-smoothstep(.022,.048,abs(low+.009+.006*(grain-.5)));
+      vec3 blue=mix(uHaze,uTop,.336);
+      vec3 tint=mix(vec3(.397,.516,.557),vec3(.315,.459,.368),moss);
+      tint=mix(tint,vec3(.582,.683,.738),smoothstep(.67,.972,uAir.w)*.66);
+      vec3 cool=mix(col,tint*light,.617*day*(1.-.64*twilight));
+      vec3 basin=mix(cool,blue,.129+.137*mist);
+      float canopy=wood*(.19+.47*treeSlope)*(.12+.84*shade);
+      float haze=gap*(.124+.177*cloud)*(.34+.59*mist);
+      float power=alpha*uWoods.x*(1.-.67*uAir.z);
+      col=mix(col,basin,canopy*power);
+      col=mix(col,blue,haze*power);
+      return col;
+    }
+
+    // 平涂画卷在大屏容易露出等亮的青蓝色块。只压缩最艳的蓝绿和冰面亮部。
+    vec3 varnish(vec3 col,float sky,float weather) {
+      float lu=dot(col,vec3(.249,.645,.106));
+      float high=max(col.r,max(col.g,col.b));
+      float blue=max(col.g,col.b)-col.r;
+      float cold=smoothstep(.136,.611,blue);
+      float pastel=smoothstep(.185,.49,high-min(col.r,min(col.g,col.b)));
+      float veil=(.023+.083*pastel+.282*cold)*uLight.x*(1.-.61*uLight.z)*(1.-.53*weather);
+      vec3 milk=mix(vec3(lu),uHaze*vec3(1.016,1.,.976),.246+.206*sky);
+      col=mix(col,milk,veil);
+      float peak=max(col.r,max(col.g,col.b));
+      if(peak>.84)col*=(.84+.153*(1.-exp(-6.536*(peak-.84))))/peak;
+      return col;
+    }
+
+    // 维洛拉夜灯沿实际海湾与原画村落分布。石桥留暗，远堡只亮钟室。
     vec3 harbor(vec3 plate,vec2 uv,float wave) {
       float u=fract(uv.x)*.96;
-      float y=.542-uv.y;
-      vec2 grid=vec2(551.*(u+min(y,0.)*.024*(wave-.5)),153.*max(.0,y));
+      float y=.587-uv.y;
+      vec2 p=vec2(u,uv.y)*vec2(2021.,778.);
+      vec2 grid=vec2(457.*(u+min(y,0.)*.018*(wave-.5)),150.*max(.0,y));
       vec3 section=hash3(vec3(floor(grid.x),0.,.17));
-      float open=smoothstep(.24,.331,u)*(1.-smoothstep(.681,.796,u));
-      float roof=.012+.026*open+.039*exp(-28.*abs(u-.453));
-      float facade=smoothstep(.061,.162,plate.r-.64*plate.b);
-      float occupied=smoothstep(.0,.019,y)*(1.-smoothstep(roof-.009,roof+.012,y));
-      float lit=hash3(vec3(floor(grid),.67)).x;
-      float window=(1.-smoothstep(.09,.46,length(fract(grid)-.5)))*step(.65,lit);
-      float walk=1.-smoothstep(.0005,.0025,abs(y-.0047));
-      float bridge=1.-smoothstep(.0006,.0019,abs(y-.025));
-      float edge=smoothstep(.031,.115,u)*(1.-smoothstep(.772,.841,u));
-      float row=walk*edge+bridge*smoothstep(.811,.838,u);
-      float lamp=1.-smoothstep(.025,.229,abs(fract(grid.x)-.5));
-      float shoreLights=row*(.036+lamp*smoothstep(.32,.7,section.x)*(.33+.42*section.y));
-      float path=smoothstep(-.146,-.014,y)*(1.-smoothstep(-.007,.002,y));
-      float streak=path*edge*smoothstep(.62,.94,section.x)*smoothstep(.49,.79,wave);
-      vec3 tone=mix(vec3(1.,.688,.351),vec3(.429,.832,.931),smoothstep(.57,.77,section.y));
-      vec3 port=tone*(shoreLights+.73*window*occupied*facade+.404*streak);
-      // 玻璃塔原画偏蓝，不能用暖色屋面筛选。沿着斜顶和邻楼立面安排间断的办公室灯。
-      if(u>.404 && u<.487 && y>.019) {
-        vec2 p=vec2(u,uv.y)*vec2(2021.,778.);
-        vec2 tile=p*vec2(.437,.306);
-        vec2 spot=1.-smoothstep(vec2(.07,.05),vec2(.44,.34),abs(fract(tile)-.5));
-        vec3 key=hash3(vec3(floor(tile),.361));
-        float rim=mix(945.,923.,smoothstep(291.,312.,p.y))-5.*smoothstep(312.,365.,p.y);
-        bool central=p.x>rim&&p.x<946.&&p.y>293.&&p.y<401.;
-        bool west=(p.x>831.&&p.x<850.&&p.y>333.&&p.y<398.)||
-                  (p.x>880.&&p.x<900.&&p.y>336.&&p.y<397.);
-        if(central||west){
-          float windowLight=spot.x*spot.y*smoothstep(.518,.706,key.r);
-          vec3 lightColor=mix(vec3(.996,.797,.493),vec3(.406,.776,.997),smoothstep(.275,.42,key.g));
-          port+=lightColor*(.032+.686*windowLight*(.576+.424*key.b));
-          if(central)port+=vec3(.144,.279,.427)*(1.-smoothstep(.21,1.714,abs(p.x-rim-1.721)));
-        }
-        float pulse=.77+.23*sin(uMotion.z*1.707);
-        port+=vec3(.983,.292,.135)*pulse*(1.-smoothstep(.36,1.52,distance(p,vec2(944.,292.))));
-      }
-      return port;
+      float homes=max(max(1.-smoothstep(46.,87.,abs(p.x-176.)),1.-smoothstep(28.,66.,abs(p.x-503.))),
+        max(1.-smoothstep(45.,99.,abs(p.x-793.)),1.-smoothstep(49.,113.,abs(p.x-1328.))));
+      homes=max(homes,max(1.-smoothstep(38.,86.,abs(p.x-1552.)),1.-smoothstep(41.,70.,abs(p.x-1647.))));
+      float warm=smoothstep(.2,.32,plate.r-.64*plate.b);
+      float houses=(1.-smoothstep(.072,.099,y))*smoothstep(.004,.024,y)*warm*homes;
+      float occupied=smoothstep(.724,.795,hash3(vec3(floor(grid),.67)).x);
+      float window=1.-smoothstep(.045,.375,length(fract(grid)-.5));
+      float shoreLights=(1.-smoothstep(.0009,.0038,abs(y-.006)))*step(.751,section.x);
+      float path=smoothstep(-.093,-.014,y)*(1.-smoothstep(-.007,.002,y));
+      float streak=path*step(.751,section.x)*smoothstep(.48,.74,wave);
+      vec3 tone=mix(vec3(.978,.636,.298),vec3(.949,.811,.601),section.y);
+      float tower=1.-smoothstep(.3,2.3,length((p-vec2(793.,386.))*vec2(1.,.62)));
+      return tone*(.73*window*occupied*houses+homes*(.412*shoreLights+.298*streak)+.719*tower);
     }
 
     float reflection(vec3 r,vec3 source,float below) {
@@ -492,9 +698,16 @@
       vec2 p=vec2(az*16.,17.*r.z+.044*t);
       float glint=airAt(p+.13*wave).g;
       float glitter=smoothstep(.447,.787,.62*glint+.38*wave);
-      vec3 cool=mix(vec3(.064,.176,.239),vec3(.018,.049,.117),night);
+      vec3 cool=mix(vec3(.105,.222,.252),vec3(.025,.061,.115),night);
       float deep=smoothstep(.263,.64,-r.z);
       col=mix(col,mix(cool*1.6,uTop,.42),.15*below+.85*deep);
+      if(uBasin.y>.5){
+        // 内湾背风，远海在山脚保留亮雾；越接近可游区域，水下深色泥沙越明显。
+        float shallows=smoothstep(.003,.245,-r.z);
+        vec3 channel=mix(vec3(.029,.083,.147),vec3(.19,.399,.485),day);
+        channel+=vec3(.059,.071,.074)*(glint-.465);
+        col=mix(col,channel,shallows*(.518+.169*below)*(1.-.64*twi));
+      }
       col=mix(col,mix(uHaze,uTop,.612),weather*weather*(.346+.133*below));
       // 低角度只把朝向太阳的海面染成金色，背光水面仍能辨认出原画的浅滩与波峰。
       if(twi>.001){
@@ -513,42 +726,114 @@
       return col;
     }
 
+    // 云底是一片有世界坐标的海。层间的漂移和方向光刻出云沿，越过山脊时从下方穿过。
+    vec3 cloudTide(vec3 col,vec3 r,float az){
+      float down=max(0.,-r.z);
+      if(r.z>.107)return col;
+      float wet=uAir.z,day=uLight.x,twi=uLight.z;
+      vec3 source=mix(uLuna,uSolar,day);
+      float towards=clamp(dot(r,source),0.,1.);
+      vec3 silver=mix(vec3(.132,.223,.361),vec3(1.,.99,.942),day);
+      vec3 umber=mix(vec3(.025,.064,.133),vec3(.349,.537,.697),day);
+      silver=mix(silver,mix(vec3(.947,.699,.651),vec3(1.,.847,.586),towards),twi);
+      umber=mix(umber,vec3(.326,.308,.477),twi*.824);
+      // 低角度的薄雾遮住消失线，近处的云间空隙逐层显出深蓝。
+      float altitude=clamp((uAtlasEye.z+132.)/2.45,18.,176.);
+      vec2 drift=.62*uMotion.xy;
+      vec2 uv=(uAtlasEye.xy+r.xy*(34.+altitude)/(.069+down))*.00124-drift;
+      vec4 broad=airAt(uv);
+      vec2 detail=vec2(.783*uv.x-.62*uv.y,.62*uv.x+.783*uv.y);
+      vec3 paint=airAt(detail*3.24+drift*.21+.098*broad.bg).rgb;
+      float scale=.49+.452*smoothstep(.17,.69,down);
+      float bed=clamp(.8*broad.r+.648*broad.b+.236*scale*(paint.g+paint.b-.98),0.,1.);
+      float ridge=smoothstep(.26,.81,bed);
+      vec3 base=mix(umber,silver,.066+.496*ridge);
+      vec2 close=(uAtlasEye.xy+r.xy*altitude/(.081+down))*.00177-.92*uMotion.xy+.046*paint.br;
+      vec4 field=airAt(close);
+      vec3 grain=airAt(2.67*close+vec2(-.127,.469)+field.bg*.076).rgb;
+      float v=field.r+.245*(field.b-.5)+.13*(grain.r-.5)+.108*scale*(grain.g-.5);
+      float wall=airAt(close+source.xy*.048).r;
+      float face=clamp(.53+.47*field.b+1.88*(v-wall)+.237*(grain.g-.57),0.,1.);
+      float wisps=smoothstep(.366,.697,v);
+      float rim=smoothstep(.445,.582,v)*(1.-smoothstep(.57,.784,v));
+      float cloud=smoothstep(.462,.578,v);
+      vec3 low=mix(base*.926,base,.29+.71*wisps);
+      vec3 lit=mix(umber,silver,.28+.58*face+.13*grain.b);
+      low+=silver*(.062+.13*towards)*rim;
+      low=mix(low,lit,cloud*.984);
+      float mist=smoothstep(.032,.31,down);
+      vec3 haze=mix(uHaze,low,.265+.64*mist);
+      haze=mix(haze,mix(uHaze*.782,low,.63),wet);
+      float ends=airAt(vec2(az*2.,.116)-drift).b;
+      return mix(col,haze,smoothstep(-.031-.096*ends,.213-.059*ends,down-r.z*.68));
+    }
+
     void main(){
       vec3 r=normalize(vRay);
       float px=max(length(dFdx(r)),length(dFdy(r)));
       float az=atan(r.y,r.x+1e-8)*.159154943+.25;
       vec2 uv=vec2(az+uLayout.x,uLayout.y-asin(clamp(r.z,-1.,1.))*.68);
-      vec4 plate=vista(uv);
+      bool atlas=uAtlasEye.w>.5;
+      vec4 plate=atlas?vec4(0.):vista(uv);
+      if(atlas){
+        // 旧画卷含虚构建筑、岛屿和对岸。保留日色和云层的色阶，由三维群岛给出地平线。
+        float blue=smoothstep(-.033,.72,r.z);
+        float low=smoothstep(.02,.29,r.z);
+        vec3 clear=mix(vec3(.826,.889,.927),vec3(.354,.641,.892),blue);
+        vec2 band=vec2(az*2.,r.z*.97)-uMotion.xy;
+        vec4 field=airAt(band);
+        vec3 b=airAt(band*3.2+.14*field.br).rgb;
+        float crest=field.r+.16*(b.b-.5)+.114*(b.g-.5);
+        float cloud=smoothstep(.484,.711,crest)*(1.-low);
+        vec3 pearl=mix(vec3(.604,.749,.856),vec3(1.,.982,.925),smoothstep(.54,.864,crest));
+        plate=vec4(mix(clear,pearl,cloud*.95),uLayout.y+.057);
+      }
       float t=uMotion.z;
       float day=uLight.x,night=uLight.y,twi=uLight.z,thick=uAir.z;
       vec3 col;
-      if(uLayout.z>.5) {
-        // 石窟只留暗河雾，地底森林的亮菌与池中波纹相连，不受外面的日晒和雪影响。
-        float fungus=step(1.5,uLayout.z);
-        vec3 mist=airAt(vec2(az*2.-.0019*t,r.z*.81+.003*t)).rgb;
-        float floorMist=smoothstep(-.79,-.06,r.z)*(1.-smoothstep(.05,.43,r.z));
-        float crystal=smoothstep(.43,.92,max(plate.g,plate.r));
-        col=plate.rgb*mix(.745,.795,fungus)+vec3(.012,.036,.051);
-        col+=crystal*vec3(.071,.134,.131)*(.62+.46*mist.b);
-        vec3 haze=mix(vec3(.121,.331,.419),vec3(.354,.296,.589),fungus);
-        col=mix(col,haze,floorMist*(.05+.126*mist.b)*(1.-crystal));
-        if(fungus>.5)col+=vec3(.083,.097,.181)*(mist.g-.5)*smoothstep(.76,.88,uv.y);
-        col=mix(col,vec3(.028,.063,.119),1.-smoothstep(-.015,.085,uv.y)*smoothstep(-1.01,-.86,-uv.y));
-      } else {
+      {
         float luma=dot(plate.rgb,vec3(.25,.61,.14));
         float height=plate.a-uv.y;
         float sky=smoothstep(-.027,.044,height),clear=smoothstep(.002,.018,height);
         float span=smoothstep(.01,.177,uv.y)*smoothstep(-.998,-.796,-uv.y);
+        if(uVale.y>0. && sky<.999){
+          float slope=smoothstep(uVale.x-.021,uVale.x+.107,uv.y)*(1.-smoothstep(uVale.y-.091,uVale.y+.036,uv.y))*(1.-sky);
+          // 近处坡尾更暖，远树和山麓的色相差距逐渐合拢，保留林带和田界的明度差。
+          vec3 land=mix(plate.rgb,vec3(luma)*vec3(.943,1.01,1.042),.293);
+          if(uAir.w>.84){
+            float light=smoothstep(.243,.891,luma);
+            vec3 snow=mix(vec3(.291,.4,.456),vec3(.964,.943,.877),light);
+            land=mix(land,snow,vec3(.927,.86,.996));
+          }else if(uAir.w>.5){
+            vec3 autumn=mix(vec3(.281,.323,.296),vec3(.955,.738,.46),smoothstep(.243,.926,luma));
+            land=mix(land,autumn,.394);
+          }
+          plate.rgb=mix(plate.rgb,land,slope);
+          luma=dot(plate.rgb,vec3(.25,.61,.14));
+        }
         float fall=abs(uWind.z),fog=uAir.y;
         float painted=span*sky*smoothstep(.597,.879,plate.r)*smoothstep(.055,.36,r.z);
         float along=max(.0,dot(r,uSolar));
         float broad=along*along;
         float nearSun=pow(along,12.);
         vec3 air=mix(uHaze,uTop,smoothstep(-.113,.73,r.z));
-        vec3 daylight=mix(air,plate.rgb*uTint,span);
+        vec3 daylight=mix(air,plate.rgb*mix(vec3(1.),uTint,.76),span);
+        float thin=sky*smoothstep(.132,.551,r.z);
+        // 小丘下缘先隐入低空，云上的高光仍留给日照。过渡遵循远景图已有的山脊遮罩。
+        float localAir=mix(uVeil.x*(.4+.6*smoothstep(-.251,.024,r.z)),uVeil.y*(1.-.77*painted),sky);
+        float zenith=(.18+.16*smoothstep(.08,.267,1.-plate.r))*thin;
+        daylight=mix(daylight,air,zenith+localAir*span*(1.-zenith));
         // 山色随季节，热带、冰架、洞穴和海面不会盖上一层假雪。
-        if(abs(uAir.w)>.01 && height<.016 && (uBasin.x==0.||uv.y<uBasin.x)) {
+        if(uVale.y==0. && abs(uAir.w)>.01 && height<.016 && (uBasin.x==0.||uv.y<uBasin.x)) {
           float green=smoothstep(.016,.141,plate.g-min(plate.r,plate.b)-.59*abs(plate.b-plate.r));
+          if(uBasin.y>.5){
+            // 港湾的树林带着蓝雾，不能像近草地那样按纯绿色挑选。
+            // 限定在山腰以下、潮线以上，剔除浅色灰泥、暖屋面与山顶的薄云。
+            float slope=smoothstep(.466,.511,uv.y)*(1.-smoothstep(.569,.587,uv.y));
+            float haze=(plate.g-plate.r)-.52*(plate.b-plate.g);
+            float canopy=smoothstep(.014,.079,haze)*(1.-smoothstep(.573,.691,luma));
+            green=max(green,slope*canopy);
+          }
           float land=green*(1.-sky)*span;
           vec3 tint=uAir.w<0.?vec3(1.116,1.087,.922):vec3(1.27,.927,.75);
           vec3 season=mix(daylight,daylight*tint,land*.74);
@@ -563,14 +848,15 @@
           float heat=clamp(.21+.59*broad+.26*nearSun,0.,1.);
           float east=smoothstep(-.08,.08,uSolar.x);
           vec3 horizon=mix(vec3(1.,.529,.232),vec3(1.,.729,.483),east);
-          vec3 dusk=mix(vec3(.655,.516,.717),mix(horizon,uHaze,.29),heat);
+          vec3 dusk=mix(vec3(.621,.529,.667),mix(horizon,uHaze,.29),heat);
           vec3 skyline=mix(dusk,uTop,smoothstep(.024,.695,r.z));
-          vec3 sunward=mix(vec3(.798,.568,.727),vec3(1.,.828,.558),heat);
+          vec3 sunward=mix(vec3(.774,.583,.677),vec3(1.,.828,.558),heat);
           vec3 cloudlight=mix(skyline,sunward,painted*(.38+.39*nearSun));
           vec3 land=plate.rgb*mix(vec3(.543,.501,.632),vec3(.71,.529,.495),heat);
           land+=mix(vec3(.126,.081,.217),uHaze,.28*heat)*(.41+.57*luma);
           col=mix(col,mix(mix(air,land,span),cloudlight,sky),twi*(1.28-.28*twi));
         }
+        if(!atlas)col=foothills(col,plate,uv,az,sky,span,px);
         // 雨夜沿用冷色的夜雾，不叠白日的灰。远处先失去反差，再看到近处的云底。
         vec3 gray=air*clamp(.63+.46*luma,.62,1.08);
         col=mix(col,gray,thick*(.53+.34*sky));
@@ -600,7 +886,8 @@
           float bow=(1.-smoothstep(.014,.032,abs(d)))*uWind.y*visible;
           col=mix(col,spectrum,bow*.364)+bow*.044;
         }
-        if(uBasin.x>0. && uv.y>uBasin.x-.184) {
+        if(atlas)col=cloudTide(col,r,az);
+        else if(uBasin.x>0. && uv.y>uBasin.x-.184) {
           float sea=smoothstep(.0,.014,uv.y-uBasin.x);
           float wave=airAt(vec2(az*9.+.011*t,r.z*9.-.025*t)).g;
           if(sea>.0)col=mix(col,ocean(col,r,az,smoothstep(.0,.52,-r.z),wave),sea);
@@ -625,18 +912,27 @@
           dust=clamp(dust,0.,.887);
           col=mix(col,mix(uHaze,uTop,.184),dust);
         }
+        col=varnish(col,sky,thick);
       }
       if(uWind.w>0.)col=floor(col*uWind.w+.5)/uWind.w;
       pixel=vec4(clamp(col,0.,1.),1.);
     }
 `;
 
+  // 站间、空中和地表有真实群岛。远景原画并不参与它们的天空着色，
+  // 切换当地光色时更不能等下一张原画解码，否则车窗会有一帧全空。
+  const outsideInfo=Object.freeze({name:'archipelago',loaded:true,procedural:true});
+  function worldSky(h){
+    return h&&h.info!==outsideInfo?{...h,info:outsideInfo}:h;
+  }
   function bindImage(gl,data,b,h) {
     const list=data.textures;
     gl.activeTexture(gl.TEXTURE4);
-    let pair=list.get(b.name);
+    const exterior=h.info===outsideInfo;
+    const key=exterior?outsideInfo.name:b.name;
+    let pair=list.get(key);
     if(pair){
-      list.delete(b.name);
+      list.delete(key);
       gl.bindTexture(gl.TEXTURE_2D,pair.land);
       gl.activeTexture(gl.TEXTURE10);
       gl.bindTexture(gl.TEXTURE_2D,pair.ridge);
@@ -650,14 +946,15 @@
         return tex;
       };
       const land=create(gl.LINEAR_MIPMAP_LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,h.info.im);
+      if(exterior)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([218,229,237,255]));
+      else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,h.info.im);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE10);
-      const ridge=create(gl.LINEAR),line=ridgeLine(h.id);
+      const ridge=create(gl.LINEAR),line=exterior?new Uint8Array([255]):ridgeLine(h.id);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,line.length,1,0,gl.RED,gl.UNSIGNED_BYTE,line);
       pair={land,ridge};
     }
-    list.set(b.name,pair);
+    list.set(key,pair);
     if(list.size>3) {
       const first=list.keys().next().value,old=list.get(first);
       gl.deleteTexture(old.land);gl.deleteTexture(old.ridge);list.delete(first);
@@ -672,12 +969,23 @@
     } else gl.bindTexture(gl.TEXTURE_2D,data.fields);
   }
 
+  // 天球首次可见有时在入场后数帧。把链接放进已有的并行预热队列，
+  // 首次绘制仍走原有程序，未使用并行扩展的设备继续按需同步创建。
+  const pending=new WeakMap();
+  function prelink(gl,enqueue,collect){
+    if(bundles.has(gl)||pending.has(gl)||gl.isContextLost())return;
+    const pass=enqueue(vertex,fragment);
+    pending.set(gl,()=>collect(pass));
+    gl.canvas.addEventListener('webglcontextlost',()=>pending.delete(gl),{once:true});
+  }
   function draw(gl,o,make) {
     const h=o.horizon;
     if(!h?.info?.loaded||!o.fp)return false;
     let data=bundles.get(gl);
     if(!data) {
-      data={program:make(vertex,fragment),textures:new Map(),drift:0,last:null};
+      const ready=pending.get(gl);
+      pending.delete(gl);
+      data={program:ready?ready():make(vertex,fragment),textures:new Map(),drift:0,last:null};
       bundles.set(gl,data);
       gl.canvas.addEventListener('webglcontextlost',()=>bundles.delete(gl),{once:true});
     }
@@ -688,24 +996,30 @@
     else data.drift+=(t-data.last)*(.00061+.00176*(s.gust??o.wind??0));
     data.last=t;
     const polar=s.sidereal;
-    const deck=b.rock||shore[h.id]?0:['home','academy','mountain','pasture','garden'].includes(h.id||'home')?.94:.56;
+    const deck=shore[h.id]?0:['home','academy','mountain','pasture','garden'].includes(h.id||'home')?.94:.56;
     const offset=h.id==='desert'?.087:h.id==='coffee'||h.id==='jungle'?-.033:0;
     gl.bindVertexArray(null);gl.useProgram(p);
     bindImage(gl,data,b,h);
     gl.uniform1i(u.uImage,4);gl.uniform1i(u.uFields,5);gl.uniform1i(u.uRidge,10);
-    gl.uniform4f(u.uView,c.yaw,c.pitch,Math.tan((c.fov||1.15)/2),o.w/o.h);
-    gl.uniform4f(u.uLayout,b.m,b.v,b.rock||0,h.id==='antarctic'?2:b.polar?1:0);
+    gl.uniform4f(u.uView,c.yaw,c.pitch,Math.tan((c.fov||1.15)/2),o.projectionRatio||o.w/o.h);
+    const world=PP.SKYLANDS?.globalEye(o);
+    gl.uniform4f(u.uAtlasEye,world?.[0]||0,world?.[1]||0,world?.[2]||0,world?1:0);
+    gl.uniform4f(u.uLayout,b.m,b.v,0,h.id==='antarctic'?2:b.polar?1:0);
     gl.uniform4f(u.uLight,s.day,s.night,s.twi,s.moonlight);
     gl.uniform4f(u.uWind,o.wind||0,h.rainbow||0,o.rain||-(o.flakes||0),o.posterize||0);
     gl.uniform4f(u.uAir,s.cloud,s.fog,h.overcast||0,s.season);
     gl.uniform4f(u.uBasin,shore[h.id]||0,h.id==='metro'?1:0,deck,offset);
-    gl.uniform3f(u.uMotion,data.drift+b.m*2,.17*data.drift+b.v*7,t);
+    const drifts=world;
+    gl.uniform3f(u.uMotion,data.drift+(drifts?1.2:b.m*2),.17*data.drift+(drifts?4.41:b.v*7),t);
     gl.uniform2f(u.uPole,Math.cos(polar),Math.sin(polar));
+    gl.uniform2f(u.uVeil,h.veil?.[0]||0,h.veil?.[1]||0);
+    gl.uniform2f(u.uVale,...(farmland[h.id]||noVale));
     gl.uniform3fv(u.uTop,o.skyTop);
     gl.uniform3fv(u.uHaze,o.skyBot);
     gl.uniform3fv(u.uSolar,s.sun);
     gl.uniform3fv(u.uLuna,s.moon);
     gl.uniform3fv(u.uTint,h.tint);
+    gl.uniform3fv(u.uWoods,woods[h.id||'home']||[0,0,0]);
     gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.depthMask(true);
@@ -723,7 +1037,20 @@
     const left=(.50+.39*Math.sin(yaw-.55))*(im.naturalWidth-sw),top=(im.naturalHeight-sh)*.35;
     ctx.save();ctx.imageSmoothingEnabled=true;
     ctx.drawImage(im,left,top,sw,sh,x,y,w,h);
-    if(b.rock){ctx.restore();return true;}
+    // 等距视角与第一人称共用同一块低空色。雾沿实际的地平线位置铺开，头顶与山脚分开。
+    if(sky.veil&&o.skyTop&&o.skyBot){
+      const horizon=lerp(.041,.952,clamp((b.v*im.naturalHeight-top)/sh));
+      const glow=sky.solar?.day??1;
+      const light=sky.veil[1]*glow*.603;
+      const low=sky.veil[0]*glow*.69;
+      const at=(rgb,k)=>'rgba('+rgb.map(c=>Math.round(clamp(c)*255)).join(',')+','+k+')';
+      const air=ctx.createLinearGradient(0,y,0,y+h);
+      const roof=o.skyTop,below=o.skyBot;
+      air.addColorStop(0,at(roof,light));
+      air.addColorStop(horizon,at(below,low));
+      air.addColorStop(1,at(below,low*.37));
+      ctx.fillStyle=air;ctx.fillRect(x,y,w,h);
+    }
     const s=sky.solar||lighting({time:{phase:sky.phase}}, {},sky.overcast,'summer',sky.id).solar;
     const gray=clamp((sky.overcast||0)+.24*s.fog);
     const style=(a,k)=>'rgb('+a.map(v=>Math.round(255*clamp(v*k))).join(',')+')';
@@ -784,16 +1111,17 @@
       if(sky.id==='metro'){
         // 灯的位置随原画一起裁切，水面只留断续的暖色倒影。
         const power=s.night*(1-gray*.88);
-        for(let i=1;i<=428;i++){
-          const px=156+unit(Math.sin(i*92.61)*16681)*1480;
+        const rows=[[100,258,20],[440,527,14],[732,860,31],[1264,1377,31],[1500,1580,57],[1600,1688,21]];
+        for(let i=1;i<=155;i++){
+          const [l,r,roof]=rows[i%rows.length];
+          const px=l+unit(Math.sin(i*92.61)*16681)*(r-l);
           if(px<left||px>=left+sw)continue;
-          const tall=px>827&&px<981;
           const height=unit(Math.sin(i*31.89)*937);
-          const ax=x+w*(px-left)/sw,ay=y+h*(422-top)/sh;
+          const ax=x+w*(px-left)/sw,ay=y+h*(456-top)/sh;
           const size=(.8+.96*unit(i*.146))*K;
-          ctx.fillStyle=i%7<2?'#8dbfe9':i%3?'#ffc682':'#ffefc1';
+          ctx.fillStyle=i%3?'#ebaf6c':'#eed8a1';
           ctx.globalAlpha=power*(.34+.45*unit(i*.723));
-          ctx.fillRect(ax,ay-(3+height*height*(tall?67:21))*h/sh,size,.96*K);
+          ctx.fillRect(ax,ay-(3+height*height*roof)*h/sh,size,.96*K);
           if(i%3)continue;
           for(let j=1;j<=4;j++){
             const tilt=Math.sin(1.04*t+1.17*j+i);
@@ -847,5 +1175,5 @@
     ctx.restore();
     return true;
   }
-  PP.HORIZON={profile,prepare,lighting,moonPhase,paint,draw};
+  PP.HORIZON={profile,worldSky,prepare,lighting,airLight,siteLight,surfaceSeason,coverLevel,paperLight,outerLight,skyBetween,moonPhase,paint,draw,prelink};
 })();

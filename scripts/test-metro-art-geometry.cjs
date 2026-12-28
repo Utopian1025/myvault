@@ -25,12 +25,20 @@ for(const site of C.sites){
   assert.equal(C.room(...site.outside),null,site.nm+' 跨门');
   assert.equal(C.find(site.pk),site);
   assert.equal(C.find(site.id),site);
-  for(const u of [-site.w,site.w])for(const v of [-site.d,site.d]){
+  // 山地房屋的台基支撑檐角，室内每格及门槛必须接地。
+  for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){
+    const u=site.w*a/4,v=site.d*b/4;
     const [x,y]=site.pt(u,v);
     assert(D.inside(x,y,.12,'metro'),site.nm+' 外角越界 '+x+' '+y);
-    assert(Math.abs(C.floor(x,y)-1.25)<.001,site.nm+' 房屋悬空');
+    assert(C.floor(x,y)<=site.z+.018&&C.floor(x,y)>=site.z-.026,site.nm+' 地基不平 '+[x,y,C.floor(x,y)]);
   }
 }
+assert(C.sites.every(s=>Math.min(Math.abs(s.dx),Math.abs(s.dy))>.1),'建筑方向仍在沿用旧街道');
+assert(new Set(C.sites.map(s=>s.z)).size>=5,'没有分层的职业街坊');
+assert(C.lamps.length===8&&C.lampNames.length===8);
+assert(C.lanes.length>=12);
+assert.equal(C.height,PP.COVE.height);
+assert(C.floor(24,43.5)>14&&C.floor(24,24)<-.8,'应从高处看到月牙港湾');
 for(const s of C.spots){
   assert(C.walkZ(s.u,s.v)>.4,s.name+' 站位进水');
   let d=0;
@@ -40,6 +48,51 @@ for(const s of C.spots){
   }
   assert(d>3,s.name+' 鱼竿没有抛投净空');
 }
+// 根部安全不代表树枝安全。分别检查十户和六个公共室内的墙体、窗上沿和屋檐。
+// 在各栋自己的正交基上投影每片三角面，保守地把整栋沿两轴延伸到屋檐以上。
+function boughGaps(season,staticMesh,trees){
+  const H=PP.COVE.homes.map(h=>{
+    const b=C.sites.find(s=>s.id===h.id)||PP.QUARTER.find(h.id);
+    return {...h,r:Math.hypot(h.w,h.d)+1.75,top:b.room.height-h.z};
+  });
+  assert.equal(H.length,16);
+  const rooms=trees.map(([x,y])=>H.filter(h=>Math.abs(h.cx-x)<h.r+6.1&&Math.abs(h.cy-y)<h.r+6.1));
+  const near=Array(trees.length).fill(100),seen=new Set();let n=0,total=0;
+  function scan(m,detail){
+    for(let j=0;j<m.m.length;j+=3){
+      const id=(m.m[j]>>5)-D.PK.tree;
+      if(id<0||id>=trees.length)continue;
+      total++;
+      if(detail)seen.add(id);
+      const p=m.p,i=3*j;
+      const z0=Math.min(p[i+2],p[i+5],p[i+8]),z1=Math.max(p[i+2],p[i+5],p[i+8]);
+      for(const h of rooms[id]){
+        if(z1<h.z-.124||z0>h.z+h.top+8||Math.abs(p[i]-h.cx)>h.r+3||Math.abs(p[i+1]-h.cy)>h.r+3)continue;
+        let l=1e3,r=-1e3,a=1e3,b=-1e3;
+        for(let k=i;k<i+9;k+=3){
+          const x=p[k]-h.cx,y=p[k+1]-h.cy,u=h.dy*x-h.dx*y,v=h.dx*x+h.dy*y;
+          l=Math.min(l,u);r=Math.max(r,u);a=Math.min(a,v);b=Math.max(b,v);
+        }
+        const gap=Math.max(l-h.w,-r-h.w,a-h.d,-b-h.d);
+        const high=z0-h.z>h.top+2.35;
+        const needed=z1-h.z<2?.038:high?.144:.282;
+        if(gap<needed){
+          if(++n<13)console.error('树与房体相交',season,detail,h.id,id,+gap.toFixed(4),+(z0-h.z).toFixed(2),[l,r,a,b].map(t=>+t.toFixed(2)));
+        }
+        near[id]=Math.min(near[id],gap);
+      }
+    }
+  }
+  scan(staticMesh,false);
+  for(const [u,v,,z] of trees){
+    const mesh=new PP.g3.Mesh();
+    C.dyn(mesh,{player:{u,v,z},season,t:4.29,snow:season==='winter'});
+    scan(mesh,true);
+  }
+  console.log({season,trees:seen.size,checks:total,min:Math.min(...near),n});
+  assert.equal(seen.size,24,season+' 近景枝叶未加载');
+  assert.equal(n,0,season+' 树枝/叶/树下植物过近');
+}
 for(const season of ['spring','summer','autumn','winter']){
   const start=performance.now(),m=D.build('metro',{season,snow:season==='winter'});
   const n=m.p.length/9;
@@ -47,15 +100,29 @@ for(const season of ['spring','summer','autumn','winter']){
   assert.equal(m.pick,0);assert.equal(m.sway,0);
   const ids=new Set();
   const trees=D.trees('metro');
-  assert.equal(trees.length,20);
+  assert.equal(trees.length,24,'原有二十棵街树与潮墙四棵柏树');
+  assert.equal(trees.filter(q=>q[2]==='pine').length,4);
+  for(const [x,y]of PP.SEAWALL.pines)assert(trees.some(q=>q[0]===x&&q[1]===y),'潮墙树没有实际捡枝入口');
   for(const [u,v,sp,z] of trees){
     assert(!C.room(u,v)&&D.inside(u,v,1.2,'metro')&&Math.abs(C.floor(u,v)-z)<.02,sp+' 根部悬空或穿墙');
   }
-  for(let i=0;i<m.m.length;i+=3)ids.add(m.m[i]>>5);
+  boughGaps(season,m,trees);
+  const clearance=trees.map(()=>Infinity);
+  for(let i=0;i<m.m.length;i+=3){
+    const id=m.m[i]>>5,tree=id-D.PK.tree;ids.add(id);
+    if(tree<0||tree>=trees.length||m.m[i]%32!==PP.g3.MAT.leaf)continue;
+    // 从上坡、侧面贴着树冠走。只以根部做基准会漏掉南崖东侧的低枝。
+    for(let a=i*3;a<i*3+9;a+=3){
+      const x=m.p[a],y=m.p[a+1],z=m.p[a+2];
+      if(z<trees[tree][3]+3||!PP.COVE.inside(x,y,.31))continue;
+      clearance[tree]=Math.min(clearance[tree],z-PP.COVE.walkZ(x,y));
+    }
+  }
+  for(const [i,h]of clearance.entries())assert(Number.isFinite(h)&&h>8.3,season+' '+i+' 号树冠净高 '+h);
   for(const id of [D.PK.gate,...trees.map((_,i)=>D.PK.tree+i),...C.lamps.map((_,i)=>D.PK.lamp+i),...C.sites.map(s=>s.pk),...C.extras.map(s=>s.pk)])
     assert(ids.has(id),season+' 缺少拾取编号 '+id);
   for(const key of ['p','n','c','m','w'])assert(m[key].every(Number.isFinite),season+' 非法属性 '+key);
-  console.log({season,n,ms:Math.round(performance.now()-start)});
+  console.log({season,n,canopy:Math.min(...clearance),ms:Math.round(performance.now()-start)});
 }
 
 const schools=new Set();
@@ -72,7 +139,8 @@ for(let j=0;j<7200;j++){
 }
 assert.equal(schools.size,3);
 console.log({samples,schools:[...schools],roomBelow});
-let walkers=0,nearest=10,fastest=0;
+let walkers=0,nearest=10,fastest=0,nearestRail=Infinity;
+const arch=PP.COVE.bridges[0];
 for(const h of [5,6,7,10,15,18,19,20,21]){
   let last=[];
   for(let j=0;j<7200;j++){
@@ -85,6 +153,12 @@ for(const h of [5,6,7,10,15,18,19,20,21]){
       for(const q of crowd)if(q.pk!==p.pk)nearest=Math.min(nearest,Math.hypot(q.u-u,q.v-v));
       assert(!C.room(u,v)&&C.walkZ(u,v)>.9,p.nm+' 进入房屋或海中');
       assert(!C.lamps.some(([x,y])=>Math.hypot(x-u,y-v)<.553),p.nm+' 擦到灯柱');
+      // 石桥的两侧压顶从桥长的 1/16 开始。把斜向切过桥头的包和袖子也留在栏杆以外。
+      const [along,cross]=arch.local(u,v);
+      const clearance=Math.hypot(Math.max(0,arch.len/16-along,along-arch.len*15/16),
+        Math.max(0,Math.abs(Math.abs(cross)-(arch.width-.106))-.221));
+      nearestRail=Math.min(nearestRail,clearance);
+      assert(clearance>1.059,p.nm+' 擦到桥栏 '+clearance);
       assert(!D.trees('metro').some(([x,y])=>Math.hypot(x-u,y-v)<.651),p.nm+' 撞树');
     }
     last=crowd;
@@ -92,7 +166,7 @@ for(const h of [5,6,7,10,15,18,19,20,21]){
 }
 assert(fastest<.184,'让路时横移过快 '+fastest);
 assert(nearest>.794,'迎面相遇时太近 '+nearest);
-console.log({walkers,fastest,nearest});
+console.log({walkers,fastest,nearest,nearestRail});
 
 // 直接截取真实网格的三根钟针和公所面板，核对本机昼夜与只读社会数据。
 const board=PP.G={save:{econ:{metro:{pool:{power:60,water:35},boxes:28,projects:{solar:1,water:2,ferry:1}}}}};
@@ -101,10 +175,12 @@ for(const [hour,minute,second] of [[0,0,0],[6,15,41],[12,31,55],[15,37,24],[23,5
   epoch=new Date(2026,9,22,hour,minute,second).getTime();
   const mesh=new PP.g3.Mesh(),stems=[],fn=mesh.stem;
   mesh.stem=function(...args){if(stems.length<3)stems.push(args[1]);return fn.apply(this,args);};
-  C.dyn(mesh,{player:{u:24,v:10,z:1.25},t:5.44});
+  const s=C.sites[5];
+  C.dyn(mesh,{player:{u:s.stand[0],v:s.stand[1],z:s.z},t:5.44});
   const expected=[(hour+minute/60+second/3600)/12,(minute+second/60)/60,second/60];
   for(let i=0;i<3;i++){
-    const tip=stems[i],a=Math.atan2(tip[0]-24.6,(tip[2]-24.37)/2.45),b=expected[i]*Math.PI*2;
+    const tip=stems[i],dx=s.local(tip[0],tip[1])[0]+1.914;
+    const a=Math.atan2(dx,(tip[2]-s.z-29.923)*1.155/2.83),b=expected[i]*Math.PI*2;
     assert(Math.abs(Math.sin((a-b)*.5))<.000001,'钟针方向偏差');
   }
   let active=0;

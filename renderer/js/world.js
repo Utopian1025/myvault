@@ -193,7 +193,9 @@
   }
 
   function renderParticles(ctx) {
+    const minimal=PP.isMinimal?.();
     for (const p of G.particles) {
+      if(minimal&&p.ambient)continue;
       const a = U.clamp(p.life / Math.min(0.4, p.max), 0, 1);
       if (p.kind === 'icon') {
         const [w] = PP.SPR.iconSize(p.icon);
@@ -218,20 +220,23 @@
     }
   }
 
-  // 黑白像素风标签（Comnyang 的名字牌风格）
+  // 像素短签。与菜单用同一组墨蓝、亚麻与纸暖色，四角保留整像素台阶。
   function drawPixelLabel(ctx, text, cx, y, style = {}) {
     ctx.font = PP.FONT(style.size || 12);
     const w = Math.ceil(ctx.measureText(text).width) + 12, h = (style.size || 12) + 8;
-    const x = Math.round(cx - w / 2);
-    ctx.fillStyle = style.bg || '#ffffff';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = style.border || '#111';
-    ctx.fillRect(x, y, w, 2); ctx.fillRect(x, y + h - 2, w, 2); ctx.fillRect(x, y, 2, h); ctx.fillRect(x + w - 2, y, 2, h);
-    if (style.shadow !== false) { ctx.fillRect(x + 3, y + h, w - 1, 2); ctx.fillRect(x + w, y + 3, 2, h - 1); }
-    ctx.fillStyle = style.fg || '#111';
-    ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-    ctx.fillText(text, cx, y + h / 2 + 1);
-    ctx.textAlign = 'left';
+    const x=Math.round(Math.max(2,Math.min(cx-w/2,G.W-w-3)));
+    ctx.save();
+    if(style.shadow!==false){
+      ctx.fillStyle='rgba(37,29,47,.28)';ctx.fillRect(x+2,y+2,w-1,h);
+    }
+    ctx.fillStyle=style.border||'#463948';
+    ctx.fillRect(x+2,y,w-4,h);ctx.fillRect(x,y+2,w,h-4);
+    ctx.fillStyle=style.bg||'#f6e7c8';ctx.fillRect(x+2,y+1,w-4,h-2);ctx.fillRect(x+1,y+2,w-2,h-4);
+    ctx.fillStyle='rgba(255,255,243,.62)';ctx.fillRect(x+3,y+1,w-6,1);
+    ctx.fillStyle='rgba(114,69,46,.24)';ctx.fillRect(x+3,y+h-2,w-6,1);
+    ctx.fillStyle=style.fg||'#343348';
+    ctx.textBaseline='middle';ctx.textAlign='center';
+    ctx.fillText(text,x+w/2,y+h/2+.5);ctx.restore();
     return [w, h];
   }
   PP.drawPixelLabel = drawPixelLabel;
@@ -240,6 +245,12 @@
   // ---------- 环境：季节粒子、蝴蝶、流星 ----------
   function updateAmbient(dt) {
     const A = G.ambient;
+    // 极简只留主角自身的动作。暂停飞虫，避免伙伴追逐屏幕上看不到的目标。
+    if(PP.isMinimal?.()){
+      if(A.bug){A.restingBug=A.bug;A.bug=null;}
+      return;
+    }
+    if(A.restingBug){A.bug=A.restingBug;A.restingBug=null;}
     const season = PP.season();
     const h = new Date().getHours();
     const night = h >= 20 || h < 5;
@@ -249,7 +260,7 @@
       // 季节粒子（很稀疏，不打扰工作）
       // 有场景时，天气粒子（雨雪落叶）全部交给场景来画，这里不再重复
       const sceneOn = PP.scene && PP.scene.active();
-      // 极简模式：天气只在动物身边下（一小片），不铺满全屏
+      // 独立小景有自己的天气，其他视图的装饰粒子须和宠物互动区分开。
       const mp = !sceneOn && PP.F && PP.F.main && PP.F.main();
       const pe = mp && PP.env && (PP.env.at ? PP.env.at(mp.d.scene) : PP.env.get());
       const efx = pe && pe.fx;
@@ -257,18 +268,18 @@
       const rx = () => (mp ? mp.x : G.W / 2) + U.rand(-90, 90) * G.S / 2;
       if (Math.random() < rate) {
         if (efx && efx.snow)
-          PP.fx({ kind: 'snow', x: rx(), y: G.ground - U.rand(90, 150), vy: U.rand(18, 30), life: 4, seed: Math.random() * 9 });
+          PP.fx({ ambient: true, kind: 'snow', x: rx(), y: G.ground - U.rand(90, 150), vy: U.rand(18, 30), life: 4, seed: Math.random() * 9 });
         else if ((pe.season || season) === 'autumn')
-          PP.fx({ kind: 'leaf', x: rx(), y: G.ground - U.rand(90, 150), vy: U.rand(20, 34), life: 4, seed: Math.random() * 9, col: U.pick(['#e8913a', '#d9662a', '#c9a23a', '#b8552a']) });
+          PP.fx({ ambient: true, kind: 'leaf', x: rx(), y: G.ground - U.rand(90, 150), vy: U.rand(20, 34), life: 4, seed: Math.random() * 9, col: U.pick(['#e8913a', '#d9662a', '#c9a23a', '#b8552a']) });
         else if ((pe.season || season) === 'spring')
-          PP.fx({ kind: 'leaf', x: rx(), y: G.ground - U.rand(90, 150), vy: U.rand(16, 26), life: 5, seed: Math.random() * 9, col: U.pick(['#ffc4d8', '#ffb0c8', '#fff0f4']) });
+          PP.fx({ ambient: true, kind: 'leaf', x: rx(), y: G.ground - U.rand(90, 150), vy: U.rand(16, 26), life: 5, seed: Math.random() * 9, col: U.pick(['#ffc4d8', '#ffb0c8', '#fff0f4']) });
         else if ((pe.season || season) === 'summer' && night)
-          PP.fx({ kind: 'firefly', x: rx(), y: G.ground - U.rand(10, 80), life: 10, vy: 0, seed: Math.random() * 9 });
+          PP.fx({ ambient: true, kind: 'firefly', x: rx(), y: G.ground - U.rand(10, 80), life: 10, vy: 0, seed: Math.random() * 9 });
       }
       if (hol && (hol.deco === 'hearts') && Math.random() < dt * 0.3)
-        PP.fx({ kind: 'icon', icon: 'heart', x: rx(), y: G.ground - 10, vy: -U.rand(15, 30), life: 6, s: 2 });
+        PP.fx({ ambient: true, kind: 'icon', icon: 'heart', x: rx(), y: G.ground - 10, vy: -U.rand(15, 30), life: 6, s: 2 });
       if (hol && hol.deco === 'confetti' && Math.random() < dt * 0.6)
-        PP.fx({ kind: 'confetti', x: rx(), y: G.ground - 150, vy: U.rand(40, 80), vx: U.rand(-20, 20), life: 7, col: U.pick(['#ffcf33', '#ff3d6e', '#56c2ff', '#7be07b']), size: G.S * 2 });
+        PP.fx({ ambient: true, kind: 'confetti', x: rx(), y: G.ground - 150, vy: U.rand(40, 80), vx: U.rand(-20, 20), life: 7, col: U.pick(['#ffcf33', '#ff3d6e', '#56c2ff', '#7be07b']), size: G.S * 2 });
     }
 
     // 蝴蝶：偶尔飞过，好奇的宠物会去追
@@ -295,13 +306,14 @@
     if (A.nextStar <= 0) {
       A.nextStar = 60;
       if ((h >= 21 || h < 4) && Math.random() < 1 / 60) {
-        PP.fx({ kind: 'star', x: U.rand(G.W * 0.3, G.W), y: G.ground - U.rand(300, 420), vx: -420, vy: 130, life: 1.4 });
+        PP.fx({ ambient: true, kind: 'star', x: U.rand(G.W * 0.3, G.W), y: G.ground - U.rand(300, 420), vx: -420, vy: 130, life: 1.4 });
         PP.events && PP.events.shootingStar();
       }
     }
   }
 
   function renderAmbient(ctx) {
+    if(PP.isMinimal?.())return;
     const b = G.ambient.bug;
     if (b) {
       const flap = Math.floor(G.t * 10) % 2;

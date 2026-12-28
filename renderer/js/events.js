@@ -5,8 +5,7 @@
 
   // ---------- 日记 ----------
   const diary = (PP.diary = {
-    day() {
-      const k = U.dateKey();
+    day(k=U.dateKey()) {
       const D = G.save.diary;
       if (!D[k]) D[k] = { events: [], counts: {} };
       return D[k];
@@ -17,6 +16,23 @@
       const h = new Date();
       d.events.push({ t: h.getTime(), pid: pet ? pet.d.id : null, text, kind });
       if (d.events.length > 160) d.events.splice(0, d.events.length - 160);
+    },
+    // 写字台与桌面日记共用一天一页的记录。单独成段，不会被当日最后几条宠物事件挤掉。
+    handwriting(k,pet){
+      const entries=G.save.diary[k]?.hand;
+      return Array.isArray(entries)?entries.find(v=>v.pid===pet?.d?.id)?.text||'':'';
+    },
+    inscribe(k,pet,text){
+      // 如果写到午夜之后，仍放回打开的那页，待下次开卷再换日期。
+      if(!pet?.d||pet.d.wild||typeof text!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(k))return false;
+      const value=Array.from(text.replace(/\r\n?/g,'\n')).slice(0,320).join('');
+      const old=diary.handwriting(k,pet);
+      if(value===old)return true;
+      const page=diary.day(k),list=Array.isArray(page.hand)?page.hand:[];
+      page.hand=list.filter(line=>line.pid!==pet.d.id);
+      if(value.trim())page.hand.push({pid:pet.d.id,text:value});
+      if(!page.hand.length)delete page.hand;
+      PP.save.soon();return true;
     },
     count(pet, key, n = 1) {
       const d = diary.day();
@@ -29,7 +45,8 @@
       if (!d) return null;
       const c = d.counts[pet.d.id] || {};
       const evs = d.events.filter((e) => e.pid === pet.d.id);
-      if (!Object.keys(c).length && !evs.length) return null;
+      const margin=diary.handwriting(dateKey,pet);
+      if (!Object.keys(c).length && !evs.length&&!margin) return null;
       const lines = [];
       const owner = G.save.settings.ownerName || '主人';
       const parts = [];
@@ -53,6 +70,7 @@
       const aff = c.aff || 0;
       if (aff > 8) lines.push(`感觉今天更喜欢${owner}了。`);
       else if (aff < -2) lines.push(`今天有点不开心。`);
+      if(margin)lines.push(margin);
       return lines;
     },
   });
@@ -116,7 +134,7 @@
     // 每 5 秒检查一次的时间事件
     tick() {
       const d = new Date(), h = d.getHours(), m = d.getMinutes();
-      const workMode = !!G.save.settings.quiet; // 工作模式：小家伙们不参与任何小事件（许愿、跳舞、跑酷、催睡觉……）
+      const workMode = !!G.save.settings.quiet || PP.F?.hushed?.(); // 工作模式：小家伙们不参与任何小事件（许愿、跳舞、跑酷、催睡觉……）
       const awake = workMode ? [] : G.pets.filter((p) => !p.sleeping && !p.held && !p.airborne);
       const userActive = Date.now() - G.user.lastActive < 60000;
 
@@ -160,23 +178,6 @@
         const f = awake.find((p) => p.d.species === 'frog' && ['idle', 'wander', 'groom'].includes(p.action));
         if (f) { E.setCd('frogNight', 3600); f.run('special', PP.ACTIONS.special); }
       }
-      // 连续工作太久 → 关心一下
-      const activeFor = (Date.now() - G.user.activeSince) / 60000;
-      if (false && G.save.settings.care && userActive && activeFor > (G.save.settings.breakMin || 90) && E.cd('break') <= 0) {
-        E.setCd('break', (G.save.settings.breakMin || 90) * 60);
-        G.user.activeSince = Date.now();
-        const p = U.pick(G.pets.filter((q) => !q.held)) || null;
-        if (p) { p.run('breakCare', PP.ACTIONS.breakCare); E.found('break_care'); }
-      }
-      // 主人在打字 → 找一只在发呆的来踩奶陪着
-      if (false && G.user.typing && Date.now() - G.user.typingSince > 6000 && E.cd('knead') <= 0) {
-        E.setCd('knead', 180);
-        const p = awake.find((q) => q.d.species === 'cat' && ['idle', 'wander', 'explore', 'groom'].includes(q.action)) || awake.find((q) => (q.action === 'idle' || q.action === 'wander') && q.affLevel >= 1);
-        if (p) p.run('knead', PP.ACTIONS.knead);
-      }
-      // 杯子（给猫推的）
-      G.ambient.nextCup -= 5;
-      // （以前会在桌面上放一个给猫推的杯子：点了没反应、只能拖来拖去，去掉了）
       // 节日食物
       const hol = PP.holiday(d);
       if (hol) {

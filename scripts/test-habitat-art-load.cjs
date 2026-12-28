@@ -15,11 +15,13 @@ function take(pattern){
   assert(found,'无法从 island.js 取得 '+pattern);
   return found[0];
 }
-const defs=['VX','BODYC','surfTop','vAny','wallAt','portalLocal'].map(k=>take(new RegExp('^  const '+k+' = .*','m')));
-const fns=['voxStart','fillVox','surf','hitsVolume','portalFrame','fpCam1'].map(k=>take(new RegExp('^  function '+k+'\\([\\s\\S]*?^  \\}','m')));
+const defs=['VX','BODYC','surfTop','vAny','vAt','wallAt','portalLocal'].map(k=>take(new RegExp('^  const '+k+' = .*','m')));
+const fns=['voxStart','fillVox','surf','waterAt','hitsVolume','bodyHits','portalFrame','orbitClearance','fpCam1'].map(k=>take(new RegExp('^  function '+k+'\\([\\s\\S]*?^  \\}','m')));
+const figure=require('./shared-pose-fixture.cjs')();
 function prepare(folder){
   const ctx=vm.createContext({window:{},Math,performance,console});
   const P=require('./load-landscapes.cjs')(ctx);
+  P.PROTAGONIST=figure.A;ctx.player=figure.pet('cat');
   if(folder)for(const file of ['wildlands3d.js','dest3d.js']){
     vm.runInContext(fs.readFileSync(path.join(folder,file),'utf8'),ctx,{filename:file});
   }
@@ -30,12 +32,12 @@ function prepare(folder){
     '(()=>{const PP=window.PP,g3=PP.g3,companions=PP.HOME_PETS,F={GATEI:true};',
     'let V,fp,D;const U={clamp:(v,a,b)=>Math.max(a,Math.min(b,v))};',
     'const area=()=>null,lvAt=()=>1,voxels=()=>V,destId=()=>V.dest,destOpen=()=>0;',
-    'const EYE=7.2,fpDist=()=>D,fpFov=()=>Math.PI*78/180;',
+    'const ZK3=2.83/1.155,S=()=>({reduceMotion:true}),fpDist=()=>D,fpFov=()=>Math.PI*78/180;',
     ...defs,...fns,
-    'return {voxStart,fillVox,VX,VZ,MAT_SKIP,use(grid){V=grid;},surf,wallAt,',
+    'return {voxStart,fillVox,VX,VZ,MAT_SKIP,use(grid){V=grid;},surf,wallAt,waterAt,step:'+take(/(?<=STEP = )\d+(?:\.\d+)?(?=, BODY = )/)+',',
     'hits(u,v,z){return hitsVolume(V,u,v,z,.08,7.8,BODYC);},',
-    'cam(q,yaw,dist){D=dist;fp={q,p:{d:{species:"cat"}},camD:dist,pitch:0,yaw,keys:new Set(),bob:0};',
-    'return {...fpCam1(),at:q};}};})()'
+    'cam(q,yaw,dist){D=dist;fp={q,p:player,camD:dist,pitch:0,yaw,keys:new Set(),bob:0,last:1};',
+    'return {...fpCam1({eye:[q.u,q.v,q.z+PP.PROTAGONIST.eyeLevel(player)],yaw,pitch:0}),at:q};}};})()'
   ].join('\n'),ctx);
   const worker=[
     "const {parentPort}=require('node:worker_threads');let start;",
@@ -65,10 +67,40 @@ function inspect(site,id,grid){
   const D=site.P.DEST,m=site.model;
   m.use(grid);
   const routes={road:D.roads(id)};
-  if(id==='cave')for(const [k,u,v,a] of [['west',13.4,21.8,.03],['north',29,12.6,.1]]){
+  const bridges={antarctic:[13.19,15.2,.14],desert:[30.31,11.757,.212]};
+  if(bridges[id]){
+    const [u,v,a]=bridges[id],k='underArch';
     routes[k]=[4.8,-4.1].map(d=>[u-d*Math.sin(a),v+d*Math.cos(a)]);
   }
   const counts={},issues=[];
+  // 用移动和寻路真正调用的 STEP，不能把地面分析水深的高度直接拿来找脚位。
+  const b=D.B[id];
+  const walk=(u,v)=>D.walkZ?D.walkZ(id,u,v):D.surfZ(id,u,v);
+  if(site===current){
+    const audit=counts.footing={floor:0,ice:0,surface:0,shore:0,water:0,deep:0,under:0,top:0};
+    for(let y=0;y<=96;y++)for(let x=0;x<=96;x++){
+      const u=x*.5+.17,v=y*.5+.25;
+      if(!D.inside(u,v,.563,id))continue;
+      const bed=D.surfZ(id,u,v),base=walk(u,v),w=m.waterAt(u,v),wet=b.wl!=null&&(!b.wet||b.wet(u,v));
+      if(b.ice&&wet&&bed<b.wl){
+        audit.ice++;assert(!w&&base===b.wl,id+' 冰面误作可游泳水域');
+        const z=m.surf(u,v,base+m.step).z;
+        if(z>=base&&z<=base+.37&&!m.hits(u,v,z))audit.surface++;
+        if(Math.abs(bed-b.wl)<.21&&Math.abs(z-b.wl)<.37&&!m.hits(u,v,z))audit.shore++;
+      }else{
+        assert.equal(base,bed,id+' 原可踏地面发生变化');
+        audit.floor++;
+        if(w){
+          assert(!b.ice&&wet&&w.z===b.wl,id+' 可游水面与原有液位不符');
+          audit.water++;
+          if(w.z-bed>3.91)audit.deep++;
+        }else assert(!wet||b.ice,id+' 漏掉开放水面');
+      }
+    }
+    if(id==='antarctic')assert(audit.ice>100&&audit.surface>100&&audit.shore>2,'冰岸抽样覆盖不足 '+JSON.stringify(audit));
+    if(id==='sea'||id==='lake')assert(audit.water>80&&audit.deep>20,'深水回归覆盖不足 '+JSON.stringify(audit));
+    assert(audit.floor>300);
+  }
   for(const [name,way] of Object.entries(routes)){
     const n=counts[name]={points:0,blocked:0,eyes:0,steps:0,maxStep:0};
     for(let i=1;i<way.length;i++){
@@ -78,7 +110,12 @@ function inspect(site,id,grid){
         let last=null;
         for(let j=0;j<=samples;j++){
           const u=x+dx*j/samples+dy*shift/len,v=y+dy*j/samples-dx*shift/len;
-          const base=D.surfZ(id,u,v),z=m.surf(u,v,base+1.079).z;
+          const base=walk(u,v),z=m.surf(u,v,base+m.step).z;
+          if(site===current&&name==='underArch'){
+            const high=m.surf(u,v,base+31).z,stat=counts.footing;
+            stat.under++;
+            if(high>z+7.91)stat.top++;
+          }
           const climb=last===null?0:Math.abs(last-z);
           const solid=!Number.isFinite(z)||m.hits(u,v,z);
           const eye=m.wallAt(u,v,z+7.2);
@@ -91,6 +128,7 @@ function inspect(site,id,grid){
     }
   }
   // 天文台的外部观测位置独立于塔门。圆台半径 2.31 格，盘缘和脚边都需留出净空。
+  if(site===current&&bridges[id])assert(counts.footing.top>31,id+' 没有采到足够拱顶');
   if(id==='academy'){
     const z0=D.surfZ(id,15,23);
     const n=counts.instrument={points:0,blocked:0,eyes:0,steps:0,maxStep:0};

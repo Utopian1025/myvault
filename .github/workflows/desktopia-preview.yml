@@ -39,7 +39,11 @@ jobs:
             codesign --verify --deep --strict "$app"
             if [[ "$arch" == arm64 ]]; then
               npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund playwright-core@1.52.0
-              PLAYWRIGHT_MODULE="$RUNNER_TEMP/qa/node_modules/playwright-core" DESKTOPIA_TEST_EXE="$PWD/$app/Contents/MacOS/$exe" node scripts/test-native.cjs
+              export PLAYWRIGHT_MODULE="$RUNNER_TEMP/qa/node_modules/playwright-core"
+              export DESKTOPIA_TEST_EXE="$PWD/$app/Contents/MacOS/$exe"
+              node scripts/test-native.cjs
+              node scripts/test-native-keyboard.cjs "$RUNNER_TEMP/keyboard" --proof
+              node scripts/test-native-guide.cjs "$RUNNER_TEMP/guide"
             fi
             ln -s /Applications "$folder/Applications"
             dmg="dist/Desktopia-$(node -p 'require("./package.json").version')-$arch.dmg"

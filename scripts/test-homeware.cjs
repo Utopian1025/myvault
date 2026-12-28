@@ -112,7 +112,7 @@ function overlaps(a, b) {
   return true;
 }
 function checkRoom(id) {
-  const r = H.ROOMS.find(r => r.id === id), z = H.Z[r.lv];
+  const r = H.ROOMS.find(r => r.id === id), z = H.roomGround(id);
   const c = Math.cos(r.deg * Math.PI / 180), s = Math.sin(r.deg * Math.PI / 180);
   // 两个朝向分量同时设为零，整圈门窗与窗帘都会保留。
   const m = H.build({focus:id, cut:{vu:0, vv:0}, season:'summer', snow:false, furn:econ.layout});
@@ -265,6 +265,21 @@ function checkPoses() {
   }
   return n;
 }
+// 从灶台边斜看露台。门槛两头曾在厨房和外平台的交接处留下露草的三角缝。
+function sillTests(){
+  const mesh=H.build({season:'summer',furn:[]}),p=mesh.p,stone=[];
+  for(let j=0;j<p.length;j+=9){
+    if(mesh.m[j/3]%32!==P.g3.MAT.stone)continue;
+    if(p[j+2]>.21||p[j+2]<-.1||p[j]<31||p[j]>46||p[j+1]<31||p[j+1]>43)continue;
+    stone.push({p:[0,3,6].map(k=>p.slice(j+k,j+k+3))});
+  }
+  const sample=[[39.194,38.26],[38.878,38.614],[38.781,38.722],[38.693,38.821],[38.5,39.037]];
+  for(const [x,y] of sample){
+    assert(heights(stone,x,y).some(h=>h>=.025&&h<.16),'门槛没有接住地板 '+x+','+y);
+  }
+  return sample.length;
+}
+overview.thresholds=sillTests();
 if(process.argv.includes('--poses'))overview.animals=checkPoses();
 assert.equal(JSON.stringify(econ), before, '建模改变了家具或玩家数据');
 console.log(JSON.stringify(overview));

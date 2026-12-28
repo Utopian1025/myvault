@@ -20,7 +20,7 @@ function load(name){
   const full=path.resolve(__dirname,'../renderer/js/'+name+'.js');
   vm.runInContext(fs.readFileSync(full,'utf8'),sandbox,{filename:full});
 }
-for(const name of ['save','econ','craft','civ','life','coffee','country','metroGoods','metro','metro3d','brook3d','dest3d'])load(name);
+for(const name of ['save','econ','craft','civ','life','coffee','country','vellora','metroGoods','portEconomy','metro','isleRoots','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','gateCrown3d','dest3d','fieldwork'])load(name);
 const C=PP.econ,E=C.E,L=PP.LIFE,V=PP.CIV,M=PP.METRO;
 function pet(id,species='cat',saved){
   const d=saved||{id,name:id,species,stats:{feeds:0,gifts:0,tricks:0},affection:20,trust:80,needs:{
@@ -52,6 +52,23 @@ function stable(f){
   const bag=JSON.stringify(E().bag),fish=E().fish,n=events.length;
   assert(!f());assert.equal(JSON.stringify(E().bag),bag);assert.equal(E().fish,fish);assert.equal(events.length,n);
 }
+section('新家花房只送一株可照看的风铃草',()=>{
+  const {e}=fresh();
+  G.isle=true;
+  for(const k of [0,1,2])assert.equal(L.potInfo(k),null);
+  const seed=L.potInfo(3);
+  assert.equal(seed.id,'bellflower');assert.equal(seed.stage,2);assert(!seed.pol&&!seed.wet);
+  assert(L.potWater(3));assert(L.potPollinate(3));
+  now+=hours(1);
+  assert.equal(L.potInfo(3).stage,3);
+  assert(L.potHarvest(3));assert(C.has('r_bellflower')&&C.has('p_bellflower'));
+  const saved=JSON.parse(JSON.stringify(e));
+  G.save.econ=saved;
+  assert.equal(L.potInfo(3),null);
+  assert(L.potSow(3,'bellflower'));assert.equal(L.potInfo(3).stage,0);
+  delete saved.welcomed;E();
+  assert.equal(L.potInfo(3).stage,0,'不覆盖已经用过的花盆');
+});
 section('新档与库存',()=>{
   const {e}=fresh();
   assert.equal(e.fish,30);assert.equal(C.count('s_carrot'),2);assert.equal(C.count('biscuit'),2);
@@ -72,7 +89,7 @@ section('新档与库存',()=>{
   assert(C.give('berry',-Number.MAX_SAFE_INTEGER));assert.equal(C.count('berry'),0);
   return {starter:30,food:C.count('carrot')};
 });
-section('澄湾采购与价格',()=>{
+section('维洛拉采购与价格',()=>{
   const {p,e}=fresh();where='metro';G.isle=true;e.fish=600;
   const m=M.tick();assert.equal(M.ids.length,70);
   for(const id of M.ids){
@@ -109,6 +126,47 @@ section('喂食与主角控制',()=>{
   assert(!C.startTrip(q,'forest',15));assert(!C.startTrip(p,'forest',15));
   assert.equal(e.cooked.carrotsoup,1);
   return {feeds:p.d.stats.feeds,gifts:p.d.stats.gifts,actor:q.name};
+});
+section('封坛与揭盖只各结算一次',()=>{
+  const {e}=fresh(),r=PP.CRAFT,t=now;
+  const batch=r.RECIPES.find(k=>k.id==='pickle');
+  C.give('cabbage',2);
+  const prev=C.count('cabbage'),food=C.count('pickle');
+  assert.equal(r.jar(),'learn');assert(!r.tendJar('pack'));assert(!r.make(batch));
+  V.st().know.ferment=now;
+  assert.equal(r.jar(),'pack');assert(r.tendJar('pack'));assert(!r.tendJar('pack'));
+  assert.equal(C.count('cabbage'),prev-2);
+  const waited=now+30*MIN;
+  assert.equal(e.pickleAt,waited);
+  PP.save.write();reload();now=waited-1;
+  assert.equal(r.jar(),'rest');assert(!r.tendJar('lift'));assert.equal(C.count('pickle'),food);
+  now++;assert.equal(r.jar(),'lift');assert(r.tendJar('lift'));assert(!r.tendJar('lift'));
+  assert.equal(C.count('pickle'),food+3);assert(!E().pickleAt);
+  now=t;return {offline:true,cabbage:2,pickle:3};
+});
+section('餐桌的两口与腌菜间的一小碟',()=>{
+  let {p,q}=fresh();
+  p.action='fp';p.n.hunger=0;
+  const id='d_carrotsoup',cal=C.ITEMS[id].hunger;
+  C.give(id,2);C.give('pickle',1);
+  assert(!C.tableBite(p,id,{finish:true}));
+  assert(C.tableBite(p,id));
+  assert.equal(C.count(id),1);assert.equal(p.n.hunger,cal*.5);assert.equal(C.tableLeft(p),id);
+  assert.equal(p.action,'fp');
+  assert(!C.tableBite(p,id));assert.equal(C.count(id),1);
+  assert(!C.tableBite(q,id,{finish:true}));assert.equal(C.tableLeft(q),null);
+  assert.equal(p.d.stats.feeds,1);assert(!C.tableBite(p,'stone'));
+  PP.save.write();({p,q}=reload());
+  assert.equal(C.tableLeft(p),id);assert.equal(C.tableLeft(q),null);
+  assert(C.tableBite(p,id,{finish:true}));assert.equal(C.count(id),1);
+  assert.equal(p.n.hunger,cal);assert.equal(p.d.stats.feeds,1);assert.equal(C.tableLeft(p),null);
+  assert(!C.tableBite(p,id,{finish:true}));assert.equal(C.count(id),1);
+  assert(C.tableBite(q,id));assert(!C.tableBite(q,'pickle',{finish:true}));
+  assert(!C.tableBite(p,id));assert.equal(C.tableLeft(p),null);
+  assert(C.tableBite(q,'pickle'));assert.equal(C.count('pickle'),0);
+  assert.equal(C.tableLeft(q),id);assert(!C.tableBite(q,'pickle'));
+  const t=now;now+=240*MIN;assert.equal(C.tableLeft(q),null);assert(!C.tableBite(q,id,{finish:true}));now=t;
+  return {reloaded:true,feeds:p.d.stats.feeds,sample:q.d.stats.feeds};
 });
 section('逐批保鲜与野餐篮',()=>{
   const {p,e}=fresh();
@@ -197,7 +255,14 @@ section('地标取种与花房',()=>{
     assert(L.setTemp(plant.temp));assert(L.potSow(0,id));last('plant',p,'r_'+id,'castle');
     stable(()=>L.potSow(0,id));assert(L.potWater(0));last('water',p,'p_'+id,'castle');
     stable(()=>L.potWater(0));stable(()=>L.potPollinate(0));stable(()=>L.potHarvest(0));
-    if(++manual%2===1){
+    if(['moonfern','glowshroom','seagrape','mossball'].includes(id)){
+      e.econBees=false;
+      now+=Math.ceil(plant.min*.6*MIN);
+      assert.equal(L.potInfo(0).stage,2);assert(!L.potInfo(0).flowering);
+      assert(!e.gh.pots[0].visitor);stable(()=>L.potPollinate(0));
+      now+=Math.ceil(plant.min*.46*MIN);
+      e.econBees=true;
+    }else if(++manual%2===1){
       now+=Math.ceil(plant.min*.6*MIN);assert.equal(L.potInfo(0).stage,2);
       assert(L.potPollinate(0));stable(()=>L.potPollinate(0));
       now+=Math.ceil(plant.min*.46*MIN);
@@ -210,9 +275,14 @@ section('地标取种与花房',()=>{
   }
   assert(L.potSow(2,'moonfern'));const actions=events.length;assert(L.potWater(2,{auto:true}));assert.equal(actions,events.length);
   now+=DAY*7;assert(L.potHarvest(2));stable(()=>L.potHarvest(2));
-  assert(L.potSow(1,'moonfern'));e.econBees=false;now+=10*DAY;assert.equal(L.potInfo(1).stage,2);
+  assert(L.potSow(1,'moonfern'));e.econBees=false;
+  // 兼容旧档的 .55 花期锁定状态，野蜂禁用也会继续抽叶。
+  e.gh.pots[1].g=.55;e.gh.pots[1].visitor=now+40*MIN;
+  now+=10*DAY;assert.equal(L.potInfo(1).stage,3);assert(!L.potInfo(1).pol);
+  assert(L.potHarvest(1));
+  assert(L.potSow(1,'bellflower'));now+=10*DAY;assert.equal(L.potInfo(1).stage,2);
   assert(L.potPollinate(1));now+=5*DAY;assert(L.potHarvest(1));
-  return {samples:L.RARE_IDS.length,manual:Math.ceil(manual/2),bees:Math.floor(manual/2)};
+  return {samples:L.RARE_IDS.length,independent:L.RARE_IDS.length-manual,manual:Math.ceil(manual/2),bees:Math.floor(manual/2)};
 });
 section('厨房和手作',()=>{
   const {p,e}=fresh();
@@ -247,7 +317,7 @@ section('溪湾钓场鱼饵箱',()=>{
 });
 section('热气球规则和召回',()=>{
   const {p,q,e}=fresh(),r=pet('云团','dog');PP.addPet(r);where='sea';G.isle=true;
-  assert.equal(C.tripPlaces().length,21);assert.deepEqual([...C.tripPlaces()],[...PP.DEST.LIST]);
+  assert.equal(C.tripPlaces().length,18);assert.deepEqual([...C.tripPlaces()],[...PP.DEST.LIST]);
   const tr=(target=p,place='forest',duration=30,bento)=>()=>C.startTrip(target,place,duration,bento);
   stable(tr());stable(tr(q,'castle'));stable(tr(q,'no'));stable(tr(q,'forest',5));stable(tr(q,'forest',30,'carrot'));
   q.held=true;stable(tr(q));q.held=false;q.d.wild=true;stable(tr(q));q.d.wild=false;
@@ -268,6 +338,28 @@ section('热气球规则和召回',()=>{
   assert(C.startTrip(q,'forest',30));q.d.trip.end=now-1;assert.equal(C.settle(),0);assert(!q.d.trip);
   return {recall:true,repeatReward:false,staleTicket:false};
 });
+section('旧三岛在途票据',()=>{
+  const found={};
+  for(const id of Object.keys(C.valley)){
+    const {q,e}=fresh();assert(L.cook('carrotsoup'));const pack='d_carrotsoup';
+    stable(()=>C.startTrip(q,id,30,pack));assert.equal(C.preview(id,15),null);
+    // 旧版中该票在待撤岛仍可售；造一张已扣便当的在途票，除目的地外不改变票号与签发时间。
+    for(const action of ['recall','arrive']){
+      assert(C.startTrip(q,'forest',30,pack));q.d.trip.to=id;
+      const t={...q.d.trip};
+      if(action==='recall'){
+        assert(C.recall(q,t.ticket));assert(C.has(pack));assert(!e.mail.length);
+      }else{
+        now=t.end;assert.equal(C.settle(),1);assert.equal(C.settle(),0);
+        assert.equal(e.cards[0].scene,id);assert.equal(e.mail.length,1);assert(!C.has(pack));
+        assert(C.SOUV[id].some(([k])=>k===e.cards[0].memento));
+        found[id]=e.cards[0].memento;
+        q.d.trip=t;assert.equal(C.settle(),0);assert.equal(e.mail.length,1);
+      }
+    }
+  }
+  return found;
+});
 section('全部航线与纪念物',()=>{
   const {p,q,e}=fresh();G.isle=true;where='metro';
   const wanted=new Set();let trips=0;
@@ -283,8 +375,44 @@ section('全部航线与纪念物',()=>{
     }
     for(const id of ids)assert.equal(e.book[id],1);
   }
-  assert.equal(wanted.size,63);assert.equal(e.mail.length,40);assert.equal(e.cards.length,40);assert.equal(C.unread(),40);
-  assert.equal(C.growth(q).places.length,21);assert.equal(C.growth(p).places.length,0);
+  assert.equal(wanted.size,54);assert.equal(C.allPlaces().length,21);
+  const F=PP.FIELDWORK,deep=require('./test-depth-craft.cjs')(F,Clock);
+  deep.P.econ=C;where=null;
+  for(const id of Object.keys(C.valley)){
+    assert(!C.tripPlaces().includes(id));assert(!PP.DEST.B[id]);assert(!C.preview(id,15));
+    let day=0;
+    for(const [key] of C.SOUV[id]){
+      assert(!wanted.has(key));wanted.add(key);
+      const row=C.findDepth(id);assert.equal(row[0],key);assert.equal(e.book[key],undefined);
+      const i=C.SOUV[id].indexOf(row),{L}=deep.rooms[id],m=new deep.P.g3.Mesh();
+      deep.D.dyn(m,L,{t:3.14});const before=deep.mesh(m,i).length;
+      const snap=JSON.stringify(e);
+      assert.equal(C.findDepth(id,{}),null);assert.equal(JSON.stringify(e),snap);
+      let n=0;
+      while(!F.state(id).done){
+        const s=F.state(id),act=deep.operation(id,F.guide(id,s),s),res=act();
+        assert(res.changed);assert.equal(act(),null);
+        if(res.finished){assert.equal(res.found,key);assert(res.text.includes(row[1]));}
+        else assert.equal(e.book[key],undefined);
+        assert(++n<23);
+      }
+      assert.equal(C.findDepth(id),null);assert.equal(e.book[key],1);
+      assert.equal(C.findDepth(id,e.fieldwork[id]),null);
+      // 同一日换起手也不能再拿一件旧物。
+      const g=F.revisit(id);assert(deep.operation(id,g.i,F.state(id))().changed);
+      for(let k=0;k<23&&!F.state(id).done;k++){
+        const s=F.state(id);assert(deep.operation(id,F.guide(id,s),s)().changed);
+      }
+      assert(F.state(id).done&&C.findDepth(id)===null);
+      const seen=C.SOUV[id].filter(([k])=>e.book[k]);assert.equal(seen.length,++day);
+      assert(before>0);now+=DAY;
+    }
+    assert.equal(C.findDepth(id),null);
+    assert(e.samples[L.rareAt(id)]);assert(C.has('r_'+L.rareAt(id)));
+    for(const [k] of C.SOUV[id])assert.equal(e.book[k],1);
+  }
+  assert(V.has('logshroom'));assert.equal(wanted.size,63);assert.equal(e.mail.length,40);assert.equal(e.cards.length,40);assert.equal(C.unread(),40);
+  assert.equal(C.growth(q).places.length,18);assert.equal(C.growth(p).places.length,0);
   for(const id of L.RARE_IDS)assert(C.has('r_'+id),id);
   for(const [dish,d] of Object.entries(L.DISH)){
     const id='d_'+dish,t=trips%2?60:120;

@@ -81,15 +81,12 @@ runPlaytest(async page=>{
     // 起点、景物本身、相机对准的高度。近观位置由游戏内寻路决定。
     const places={
       forest:[21.12,38.96,21.94,37.47,.59],
-      meadow:[19.41,39.03,19.08,34.41,1.65],
       academy:[24,38.18,24,34.45,.09],
       jungle:[22.8,37.61,18.85,31.55,2.31],
       savanna:[22.77,38.36,20.51,33.22,2.62],
       mountain:[25.07,40.18,22.06,35.07,1.31],
       desert:[24.83,38.04,20.69,33.08,1.46],
-      snow:[25.07,38.94,26.46,34.71,.99],
-      undergrove:[24.84,38.19,28.6,35.05,1.15],
-      cave:[22.51,38.6,18.41,34.19,1.13],
+      snow:[25.07,38.94,25.14,34.38,.99],
       antarctic:[21.34,40.02,18.53,32.47,1.65]
     };
     function navigate(f,id,u,v,limit){
@@ -163,14 +160,14 @@ runPlaytest(async page=>{
       }
       return hit;
     }
-    async function caverns(f,shots){
+    async function caverns(f,id,shots){
       const crossings=[];
-      for(const [name,x,y,a] of [['west',13.4,21.8,.03],['north',29,12.6,.1]]){
+      for(const [name,x,y,a] of [id==='desert'?['stone',30.31,11.757,.212]:['ice',13.19,15.2,.14]]){
         const at=t=>[x-Math.sin(a)*t,y+Math.cos(a)*t],yaw=a-Math.PI/2;
-        const entry=navigate(f,'cave',...at(4.8),1350),steps=[];
+        const entry=navigate(f,id,...at(4.8),1350),steps=[];
         shots[name+'-mouth']=await shoot(f,yaw,.228);
         for(const d of [2,0,-2,-4.1]){
-          const frames=walk(f,'cave',at(d));
+          const frames=walk(f,id,at(d));
           steps.push({d,at:{...f.q},frames});
           if(d===2)shots[name+'-floor']=await shoot(f,yaw,-.587);
           if(d===0){
@@ -182,7 +179,7 @@ runPlaytest(async page=>{
         }
         shots[name+'-exit']=await shoot(f,yaw+Math.PI,.276);
         for(const d of [-2,0,2,4.8]){
-          const frames=walk(f,'cave',at(d));
+          const frames=walk(f,id,at(d));
           steps.push({d,at:{...f.q},frames});
         }
         crossings.push({name,entry,steps});
@@ -206,7 +203,7 @@ runPlaytest(async page=>{
       if(shots.third.third<.6||shots.first.third!==0)throw Error(id+' 第三人称未成功启用');
       zoom(f,0);
       if(mode==='entry')return row;
-      if(id==='meadow')shots.north=await shoot(f,-Math.PI/2,-.144);
+      if(id==='mountain')shots.north=await shoot(f,-Math.PI/2,-.144);
       const way=W.roads(id).slice(1),work=W.landmark(id);
       for(let k=1;k<way.length;k++){
         const [x,y]=way[k];
@@ -224,7 +221,7 @@ runPlaytest(async page=>{
         navigate(f,id,27.71,40.93,480);
         shots.bloom=await shoot(f,...aim(f,29.31,39.58,W.surfZ(id,29.31,39.58)+2.46));
       }
-      if(id==='cave')row.crossings=await caverns(f,shots);
+      if(id==='desert'||id==='antarctic')row.crossings=await caverns(f,id,shots);
       if(id==='academy')row.instrument=await armillary(f,shots);
       if(id==='lake')row.pier=await dock(f,shots);
       return row;

@@ -1,196 +1,396 @@
-/* 传送门的纸本手册。与浮岛地图共用苔绿、温白和黄铜。 */
-#ui .routebook {
-  --pine:#214d45;--olive:#607668;--brass:#ae763c;--rule:#d7d6bf;
-  --green:#296354;--tint:#dfebd9;
-  -webkit-font-smoothing:antialiased;
-  width:min(800px,calc(100vw - 20px));max-width:none;height:min(502px,calc(100vh - 64px));
-  min-height:190px;padding:0;gap:0;position:fixed;z-index:65;
-  display:grid;grid-template-rows:66px minmax(0,1fr) 68px;align-items:stretch;
-  color:var(--pine);font:14px/1.45 "PingFang SC","Microsoft YaHei",sans-serif;
-  background:radial-gradient(ellipse at 8% -30%,#fffbe9,transparent 63%),#f6f4e7;
-  border:1px solid #fffbe6;border-radius:21px;
-  box-shadow:0 14px 48px #112c2e47,0 3px 8px #0f231d36,inset 0 0 0 4px #faf9ed,inset 0 0 0 5px #d5caa9;
+/* 门上挂的旅行簿。翻开见左页实景、右页标本，装订阴影收在册心。 */
+#ui .routebook{
+  --side:clamp(15px,2.5vw,31px);
+  --gap:clamp(14px,3vw,34px);
+  width:min(971px,calc(100vw - 24px));max-width:none;height:min(620px,calc(100vh - 80px));
+  min-height:135px;padding:0;gap:0;position:fixed;z-index:65;
+  display:grid;grid-template-rows:72px minmax(0,1fr) 69px;align-items:stretch;isolation:isolate;
+  font:16px/1.4 var(--folio-hand);-webkit-font-smoothing:antialiased;
   overflow:hidden;text-align:left;outline:none;zoom:1;
 }
 #ui:has(>.routebook) :is(.cutbar,.petbar,.furnbar,.rtags,.fpbar,.sdock,.islebar,.isle-bar,.petstatus,.hud){visibility:hidden}
-#ui .routebook[data-section="1"]{--green:#285969;--tint:#dcebf0}
-#ui .routebook[data-section="2"]{--green:#524c75;--tint:#e6e2f1}
 #ui .routebook button{
   display:inline-flex;justify-content:center;align-items:center;gap:6px;min-width:0;
-  color:var(--olive);font:inherit;font-weight:500;
-  background:transparent;border:1px solid transparent;box-shadow:none;
-  padding:7px 12px;border-radius:11px;transition:background .14s,border-color .14s,color .14s;
-  transform:none;white-space:nowrap
+  color:var(--folio-notes);font:inherit;background:transparent;border:0;
+  box-shadow:none;padding:7px 10px;border-radius:2px;transform:none;white-space:nowrap;
+  text-shadow:var(--folio-bleed);cursor:pointer;
 }
-#ui .routebook button:enabled:hover{background:#e9e7d6;color:var(--pine)}
-#ui .routebook button:focus-visible{outline:2px solid #c88137;outline-offset:-2px}
+#ui .routebook button:enabled:hover{background-color:#ae6c4d19;color:var(--tale-deep)}
+#ui .routebook button:focus-visible{outline:1.5px dashed currentColor;outline-offset:-3px}
+#ui .routebook button:disabled{cursor:default}
 .routebook svg{flex-shrink:0}
-.routebook header,.routebook footer,.routebook header>b,.routebook nav,.routebook article span{display:flex;align-items:center}
-.routebook header{padding:5px 20px 0 24px;justify-content:space-between}
-.routebook header>b{gap:9px;font-size:20px;font-weight:700;letter-spacing:.08em}
-.routebook header>b svg{color:#af7944;width:29px;height:29px}
-.routebook nav{gap:6px}
-#ui .routebook nav button[aria-pressed=true],#ui .routebook nav button[aria-pressed=true]:hover{background:var(--green);color:#fffbec;transition:none}
-#ui .seedpick{z-index:62}
-#ui .soilpick{width:min(572px,calc(100vw - 24px));zoom:1;padding:14px;background:#f7f4e7;border-radius:18px;border:1px solid #e7dab8;box-shadow:0 10px 30px #132b2f42;color:#265349;font:14px/1.45 'PingFang SC','Microsoft YaHei',sans-serif}
-#ui .soilpick .sp-head{padding:1px 6px 8px}
-#ui .soilpick .sp-head b{font-size:17px}
-#ui .soilpick .sp-list {grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
-#ui .soilpick .sp svg{width:50px;height:45px}
-#ui .soilpick .sp .kn{font:12px/1.5 sans-serif;left:8px;top:5px;color:#88724b}
-#ui .soilpick .sp:is(.kfocus,:focus-visible){outline-color:#bc893f}
-@media(max-width:515px){#ui .soilpick .sp-list{grid-template-columns:1fr}#ui .soilpick .sp{display:grid;grid-template-columns:60px 1fr;gap:2px 5px}#ui .soilpick .sp svg{grid-row:span 3;margin-left:10px}}
-#ui .soilpick .sp {min-height:88px; padding:10px 5px; gap:6px; border-radius:13px; background:#fffaf0; border:1px solid #d9d4b7}
-#ui .soilpick .sp b {font-size:14px;color:#275543}
-#ui .soilpick .sp:hover:not(:disabled) {background:#e4eed7}
-#ui .soilpick .sp small,#ui .soilpick .sp em {font-size:12px}
-#ui .soilpick .sp:disabled em{color:#7e705a}
-#ui .soilpick .sp:disabled{background:#eeeddf;color:#6f7b66}
-body.reading-map #ui :is(.petbar,.fpbar,.toast),
-#ui:has(>.routebook) .toast, #ui:has(>.seedpick) .petbar{visibility:hidden}
-body.isle #ui .toast{
-  color:#fff7df;background:#18332eef;border:1px solid #e9dab070;border-radius:11px;
-  box-shadow:0 3px 10px #14292026;padding:8px 17px;
-  white-space:normal;max-width:min(78vw,560px);width:max-content;
-  text-align:center;font:13px/1.58 "PingFang SC","Microsoft YaHei",sans-serif;
-  -webkit-font-smoothing:antialiased
+.routebook :is(header,footer,header>b,nav,.rt-name,.rt-from){display:flex;align-items:center}
+.routebook header{
+  padding:7px var(--side) 1px;justify-content:space-between;gap:7px;
+  background:linear-gradient(90deg,transparent 2%,#87563d65 14%,#784e3926 78%,#59384775 93%,transparent 99%) center bottom/100% 1px no-repeat;
 }
-body.fpon #ui .toast {
-  left: var(--roam-notice-x, 50%);
-  top: auto;
-  bottom: var(--roam-notice-bottom, 60px);
-  max-width: min(var(--roam-notice-width, 80vw), 520px);
-  box-sizing: border-box;
-  text-wrap: balance;
+.routebook header>b{
+  gap:8px;font:400 30px/1.18 var(--folio-title);letter-spacing:.025em;color:var(--tale-night);
 }
-body.fpon .fphud>button i{background:#1c3d3ae0;border-color:#f8e6bb91}
-body.fpon .fphud>button[data-a=gate] i {background:#f8f4df;color:#826141;border-color:#d4bd91}
-body.fpon .petbar.is-folded:not(.is-compact){display:flex;align-items:center;gap:9px;padding:4px 12px 4px 5px;border-radius:22px;
-  background:linear-gradient(112deg,#123832f1,#183b39de);border-color:#ffefc281;box-shadow:0 2px 7px #10272830}
-body.fpon .petbar.is-folded .petmetric-label svg{color:var(--meter);stroke-width:2.3}
-body.fpon .petbar.is-folded .petmetric-label b{color:#fff9e8;font-weight:600;margin-left:4px}
-body.fpon .petbar.is-folded .petmeter{margin-top:3px;height:3px;background:#faf1cd38}
-body.fpon .petbar.is-folded .petmetric:nth-child(1){--meter:#c1de8c}
-body.fpon .petbar.is-folded .petmetric:nth-child(2){--meter:#88dce6}
-body.fpon .petbar.is-folded .petmetric:nth-child(3){--meter:#f5d27c}
-body.fpon .petbar.is-folded .petmetric:nth-child(4){--meter:#ffaea3}
-body.fpon .petbar.is-folded .petmetric.low{--meter:#ff865c}
-body.fpon .petbar.is-folded .petmetric.low b{color:#ffab88}
-body.fpon .petbar.is-folded :is(.petcard-switch,.petcard-fold,.petcard-quickfeed,.petcard-name){display:none}
-.petbar .petcard-emblem{border:1px solid #d4bd86;border-radius:50%;width:38px;height:38px;
-  background:linear-gradient(#fff7d4,#f7e0b6);box-shadow:inset 0 0 0 2px #fff9eb;cursor:pointer;overflow:hidden}
-.petbar .petcard-emblem canvas{image-rendering:pixelated;max-width:88%;max-height:88%;object-fit:contain}
-.petbar.needs-help .petcard-emblem{box-shadow:0 0 0 2px #f8874e}
-body.fpon .petbar.is-folded .petcard-emblem{width:31px;height:31px}
-body.fpon .petbar.is-tiny.is-folded:not(.is-compact){padding:3px;justify-content:center}
-body.fpon .petbar.is-tiny.is-folded .petcard-head{min-width:0}
-body.fpon .petbar.is-tiny.is-folded .petcard-needs{display:none}
-body.fpon .petbar.is-folded .petcard-head{gap:3px;min-width:33px;flex:0 1 auto}
-body.fpon .petbar.is-folded .petcard-needs{margin:0;flex:1;gap:7px}
-body.fpon .petbar.is-folded .petmetric-label{font-size:10px;gap:1px;justify-content:center}
-body.fpon .petbar.is-folded .petmetric-label svg{width:13px;height:13px}
-#ui .routebook button[data-cmd=close]{border-radius:50%;width:31px;height:31px;padding:4px;background:#ecebde}
-.routebook .rt-body{display:grid;grid-template-columns:1.32fr 1fr;gap:16px;min-height:0;padding:0 22px}
+.routebook header>b svg{color:var(--tale-wax);width:31px;height:31px;stroke-width:1.25}
+.routebook nav{gap:clamp(2px,1.5vw,17px)}
+#ui .routebook nav button{
+  color:var(--tale-night);padding:8px 9px 9px;font-size:19px;
+  position:relative;outline-offset:-2px
+}
+#ui .routebook nav button[aria-pressed=true]{
+  color:var(--tale-wax);text-shadow:.1px .1px .35px #832d2e;
+  background:url(art/penroll.svg) center bottom/98% 8px no-repeat;
+}
+#ui .routebook button[data-cmd=close]{
+  align-self:flex-start;min-height:34px;width:30px;flex:none;padding:0 3px 6px;
+  color:var(--tale-thread);background:var(--tale-wine);clip-path:var(--tale-pin)
+}
+#ui .routebook button[data-cmd=close]:is(:hover,:focus-visible){background:var(--tale-deep)}
+.routebook .rt-body{
+  display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:var(--gap);
+  min-height:0;padding:0 var(--side);margin-top:clamp(9px,2vh,18px)
+}
 .routebook article{
-  display:flex;flex-direction:column;background:#fffef6;border-radius:15px;
-  border:1px solid var(--rule);overflow:hidden;min-width:0
+  display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;
+  --fold:linear-gradient(90deg,transparent,#6e41331a 34%,#77463037 49%,#fff9d869 51%,#69473511 58%,transparent);
 }
-.routebook figure{position:relative;flex:1;min-height:0;margin:0;background:#ccd7bd;overflow:hidden}
-.routebook figure img{width:100%;height:100%;object-fit:cover;display:block}
-.routebook figcaption{position:absolute;bottom:9px;left:12px;color:white;font-size:11px;letter-spacing:.08em;font-weight:600;
-  border-radius:6px;background:#152e28b0;padding:4px 9px;backdrop-filter:blur(4px)}
-.routebook .rt-copy{padding:11px 17px 12px;display:grid;row-gap:5px}
-.routebook article strong{font-size:21px;line-height:1.3;letter-spacing:.06em;color:var(--green)}
-.routebook article p{color:#4b5b55;margin:0;font-size:13px;line-height:1.7;min-height:3.4em}
-.routebook article span{font-size:12px;font-weight:600;gap:6px;color:#975c27}
-.routebook article svg{width:16px;height:16px}
-.routebook .rt-list{display:flex;flex-direction:column;gap:8px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#adb7a4 transparent;min-width:0;overscroll-behavior:contain}
+.routebook article::after{
+  position:absolute;content:'';top:-8px;bottom:-15px;width:var(--gap);left:100%;opacity:.7;
+  background:var(--fold);pointer-events:none;clip-path:polygon(4% 0,90% 3%,94% 77%,100% 96%,10% 100%,0 57%)
+}
+.routebook figure{
+  position:relative;flex:1;min-height:0;margin:2px 3px 0 0;isolation:isolate;
+  padding:5px 6px 7px 5px;
+}
+.routebook figure::before{
+  content:'';position:absolute;inset:0;z-index:-1;background:#fff7dd;
+  clip-path:polygon(0 2%,28% 1%,34% 1.3%,71% .5%,91% .8%,100% .3%,99.7% 26%,100% 90%,98.5% 98%,50% 99%,30% 98.8%,0 100%,.4% 60%,0 46%);
+  box-shadow:inset 0 3px 3px #4d352c89,inset 0 -3px 3px #644633aa;
+}
+.routebook figure::after{
+  content:'';position:absolute;inset:-2px;background:
+    url(art/cornerMount.svg) left top/38px 37px no-repeat,
+    linear-gradient(134deg,transparent 27%,#5641386b 28%,#53342d3b 67%,transparent 68%) right bottom/20px 18px no-repeat;
+  pointer-events:none
+}
+.routebook figure img{
+  width:100%;height:100%;object-fit:cover;display:block;
+  clip-path:polygon(.1% 1.3%,20% .8%,39% 1%,79% .2%,100% .2%,99.8% 56%,99.5% 99%,51% 99.3%,22% 99.1%,.1% 100%,.4% 52%);
+}
+.routebook[data-place=farm] figure img,.routebook[data-place=academy] figure img{object-position:50% 21%}
+.routebook[data-place=antarctic] figure img{object-position:40% 61%}
+.routebook figcaption{
+  position:absolute;bottom:11px;left:13px;color:#fff5de;font:italic 14px/1.28 Georgia,var(--folio-hand);
+  letter-spacing:.04em;background:var(--tale-twill);padding:4px 11px 4px 9px;
+  clip-path:polygon(0 7%,39% 4%,99% 0,93% 48%,100% 94%,62% 100%,2% 98%)
+}
+.routebook .rt-copy{
+  margin:8px 7px 0 1px;display:grid;grid-template-columns:minmax(0,1fr);row-gap:4px;
+}
+.routebook .rt-name{gap:12px;justify-content:space-between;min-width:0;position:relative}
+.routebook .rt-name strong{
+  font:400 clamp(27px,3.1vw,34px)/1.18 var(--folio-title);
+  letter-spacing:.024em;color:var(--tale-deep);white-space:nowrap;
+}
+.routebook .rt-name span{
+  min-width:0;text-align:right;font-size:15px;line-height:1.28;color:var(--tale-night);
+  text-wrap:pretty;
+}
+.routebook article p{color:var(--folio-ink);margin:0;line-height:1.54;text-wrap:pretty}
+#ui .routebook .rt-hike{
+  justify-self:start;max-width:100%;gap:4px;min-height:29px;padding:3px 3px 4px 0;
+  font-size:17px;line-height:1.3;color:var(--tale-wax);text-align:left;white-space:normal;
+  text-decoration:underline;text-decoration-color:#8c453454;text-underline-offset:3px
+}
+#ui .routebook .rt-hike:enabled:is(:hover,:focus-visible){color:var(--tale-deep);text-decoration-color:currentColor}
+#ui .routebook .rt-hike[hidden]{display:none}
+#ui .routebook .rt-hike svg{width:16px;height:16px}
+.routebook .rt-list{
+  display:flex;flex-direction:column;gap:0;overflow-y:auto;scrollbar-width:thin;
+  scrollbar-color:#79544f85 transparent;min-width:0;overscroll-behavior:contain;
+}
 #ui .routebook .rt-list button{
-  flex:1 0 70px;justify-content:flex-start;gap:12px;background:#fffdf5a6;border:1px solid var(--rule);padding:8px 12px 8px 8px;
-  position:relative;overflow:hidden;min-height:65px;text-align:left
+  flex:0 0 auto;justify-content:flex-start;gap:12px;padding:7px 7px 7px 10px;
+  position:relative;min-height:58px;text-align:left;isolation:isolate
 }
-#ui .routebook .rt-list button:hover{background:#fffef6;border-color:#a7b39a}
-#ui .routebook .rt-list button[aria-pressed=true]{color:var(--green);background:var(--tint);border-color:var(--green);box-shadow:inset 0 0 0 .5px var(--green)}
-.routebook .rt-list img{width:30%;height:100%;max-height:85px;border-radius:7px;object-fit:cover;flex-shrink:0}
+#ui .routebook .rt-list button[data-dest]{flex:1 0 auto;max-height:84px}
+/* 使用实际右页高度分配整行，页脚上不切半个地名。港区另有驻留索引，不使用整行均分。 */
+@media(min-width:851px) and (min-height:574px){
+  .routebook .rt-list:has(>button[data-dest]){container:route-index / size}
+  @container route-index (min-height:455px) {
+    #ui .routebook .rt-list button[data-dest]{flex-basis:calc(100% / 7);padding-block:4px}
+  }
+  @container route-index (min-height:390px) and (max-height:454.99px) {
+    #ui .routebook .rt-list button[data-dest]{flex-basis:calc(100% / 6);padding-block:4px}
+  }
+  @container route-index (min-height:325px) and (max-height:389.99px) {
+    #ui .routebook .rt-list button[data-dest]{flex-basis:20%;padding-block:4px}
+  }
+}
+#ui .routebook .rt-list button[aria-pressed=true]{
+  color:var(--folio-wax);
+  background:linear-gradient(95deg,#97504623,#ba765315 84%,transparent);
+}
+.routebook .rt-list [data-dest][aria-pressed=true]::before{
+  position:absolute;content:'';left:0;top:5%;bottom:3%;width:4px;background:#8e4045;
+  clip-path:polygon(46% 0,94% 5%,83% 77%,100% 98%,10% 100%,0 26%)
+}
+.rt-mark{
+  flex:none;display:block;width:54px;aspect-ratio:1;
+  background:url(art/waymarks.svg) var(--pos)/700% 300% no-repeat;
+}
 .routebook .rt-list span{flex:1;min-width:0}
-.routebook .rt-list b,.routebook .rt-list small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.routebook .rt-list b{font-size:15px;color:var(--green);letter-spacing:.03em}
-.routebook .rt-list small{color:#606e65;font-size:12px;margin-top:4px}
-.routebook .rt-list i{display:none}
-.routebook .rt-list [aria-pressed=true] i{display:flex;border-radius:50%;align-items:center;justify-content:center;height:20px;width:20px;color:white;background:var(--green)}
-.routebook .rt-list i svg{width:14px;height:14px;stroke-width:2.5}
-.routebook[data-section="1"] .rt-list{gap:6px}
-#ui .routebook[data-section="1"] .rt-list button{flex-basis:58px;min-height:58px;padding:5px 10px 5px 6px}
-.routebook[data-section="1"] .rt-list small{margin-top:1px}
-.routebook footer{padding:0 22px 4px;gap:10px}
-.routebook footer span{flex:1}
-#ui .routebook footer button{padding:9px 17px;border-color:#cbd2b9;color:var(--green);font-weight:600}
-#ui .routebook footer [data-cmd=rand]{border-color:transparent;padding-left:4px;font-size:13px}
-#ui .routebook footer [data-cmd=go]{background:var(--green);color:#fffcef;border-color:transparent;min-width:122px}
-#ui .routebook footer [data-cmd=go]:enabled:hover{filter:brightness(1.17)}
-#ui .routebook footer [data-cmd=go]:disabled{background:#dae0d4;color:#6d8171}
-@media(max-width:700px),(max-height:497px){
-  #ui .routebook{grid-template-rows:53px minmax(0,1fr) 54px;font-size:12px}
-  .routebook header{padding:4px 15px 0 16px}
-  .routebook header>b{font-size:15px;gap:5px}
-  .routebook .rt-body{gap:9px;grid-template-columns:1.15fr 1fr;padding:0 14px}
-  #ui .routebook button,#ui .routebook footer button{padding:6px 8px}
-  .routebook footer{padding:0 14px 3px;gap:5px}
-  .routebook article strong{font-size:17px}
-  .routebook .rt-copy{padding:8px 10px}
-  .routebook article p{font-size:12px;line-height:1.4}
-  .routebook .rt-list small{font-size:11px}
-  #ui .routebook .rt-list button{gap:7px;padding:5px;min-height:52px;flex-basis:56px}
-  .routebook .rt-list b{font-size:13px}
+.routebook .rt-list b,.routebook .rt-list small{display:block}
+.routebook .rt-list b{font:400 21px/1.28 var(--folio-title);color:var(--folio-ink)}
+.routebook .rt-list small{font-size:14px;color:var(--folio-notes);margin-top:1px;line-height:1.3}
+.routebook .rt-tick{display:none}
+.routebook .rt-list :is([aria-pressed=true],[aria-current=location]) .rt-tick{
+  display:grid;flex:none;place-items:center;color:var(--tale-wax)
 }
-@media(max-width:545px){
-  .routebook header>b,.routebook nav svg,.routebook .rt-list img,.routebook .rt-list [aria-pressed=true] i{display:none}
-  .routebook .rt-body{grid-template-columns:1.6fr 1fr;gap:6px}
-  .routebook .rt-list small{font-size:10px}
-  .routebook nav{gap:0}
-  #ui .routebook footer [data-cmd=go]{min-width:0}
-  .routebook footer svg{display:none}
+.routebook .rt-list [aria-pressed=true] b{color:var(--tale-deep)}
+.routebook .rt-tick svg{width:18px;height:18px;stroke-width:2}
+.routebook footer{padding:3px var(--side) 5px;gap:9px}
+.routebook .rt-from{min-width:0;flex:1;gap:6px;font-size:15px;color:var(--folio-notes)}
+.routebook .rt-from b{
+  display:block;font:400 19px/1.32 var(--folio-title);color:var(--tale-night);
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis
 }
-@media(max-height:404px){
-  .routebook article p,.routebook figcaption{display:none}
-  .routebook .rt-copy{row-gap:1px}
+#ui .routebook footer button{padding:7px 12px;font-size:18px;color:var(--tale-night)}
+#ui .routebook footer [data-cmd=go],#ui .routebook.rt-here footer [data-cmd=home]{
+  background:var(--tale-stamp);color:var(--tale-thread);padding:9px 22px;
+  font:400 21px/1.24 var(--folio-title);
+}
+#ui .routebook footer [data-cmd=go]:enabled:is(:hover,:focus-visible),
+#ui .routebook.rt-here footer [data-cmd=home]:is(:hover,:focus-visible){background-color:transparent;filter:brightness(.87);color:var(--tale-thread)}
+#ui .routebook footer [data-cmd=go]:disabled{display:none}
+#ui .routebook .rt-list .rt-stop{min-height:52px;flex-basis:52px;padding:4px 9px;gap:10px;color:var(--folio-wax)}
+#ui .routebook .rt-stop em{font:italic 16px Georgia,serif;color:var(--folio-wax)}
+#ui .routebook .rt-stop b{font-size:19px}
+#ui .routebook .rt-stop small{font-size:14px}
+#ui .routebook .rt-shelves{
+  position:sticky;z-index:2;top:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;
+  background:var(--folio-paper);padding:0 0 5px;flex:none
+}
+#ui .routebook .rt-shelves button{
+  justify-content:center;min-height:31px;gap:0;padding:3px;font-size:17px;
+}
+#ui .routebook .rt-shelves button[aria-pressed=true]{
+  background:url(art/penroll.svg) center bottom/83% 6px no-repeat
+}
+#ui .routebook .rt-wharf{display:flex;flex-direction:column;flex:none}
+#ui .routebook .rt-wharf .rt-stop{width:100%;min-width:0;scroll-margin-block:39px 3px}
+#ui .routebook .rt-wharf .rt-stop:focus-visible{color:var(--folio-wax);background:var(--desk-lift)}
+@media(max-width:850px),(max-height:573px){
+  #ui .routebook{font-size:15px;grid-template-rows:59px minmax(0,1fr) 55px;height:calc(100vh - 73px)}
+  #ui .routebook header>b{font-size:23px;gap:4px}
+  #ui .routebook header>b svg{width:23px}
+  #ui .routebook nav button{font-size:17px;padding-inline:6px;gap:4px}
+  #ui .routebook nav{gap:5px}
+  #ui .routebook .rt-list button[data-dest]{gap:7px;padding:5px 7px;min-height:50px;max-height:67px}
+  .rt-mark{width:42px}
+  .routebook .rt-name strong{font-size:24px}
+  .routebook .rt-list b{font-size:18px}
+  .routebook .rt-copy{row-gap:1px;margin:3px 3px 0 0}
+  .routebook .rt-name span,.routebook .rt-list small{font-size:13px}
+  #ui .routebook .rt-hike{font-size:15px;padding-block:2px}
+  .routebook .rt-body{margin-top:6px}
+}
+@media(max-width:712px){
+  #ui .routebook header>b{font-size:0;gap:0}
+  #ui .routebook nav button svg{display:none}
+  #ui .routebook nav button{padding-inline:5px}
+  #ui .routebook .rt-name span{display:none}
+  #ui .routebook .rt-tick{display:none}
+  .routebook .rt-body{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+  #ui .routebook .rt-stop b{font-size:16px}
+  #ui .routebook .rt-stop small{font-size:13px}
+  #ui .routebook .rt-list .rt-stop{padding:4px 1px;gap:6px}
+  #ui .routebook .rt-list .rt-shelves button{font-size:14px}
+  #ui .routebook .rt-stop svg{display:none}
+  .routebook footer{gap:5px}
+  #ui .routebook footer button{font-size:16px;padding-inline:5px}
+  #ui .routebook footer [data-cmd=go],#ui .routebook.rt-here footer [data-cmd=home]{font-size:18px;padding-inline:15px}
+  .routebook .rt-from span{display:none}
+  .routebook .rt-from b{font-size:17px}
+}
+@media(max-width:540px){
+  #ui .routebook{--side:12px;--gap:11px}
+  #ui .routebook header>b{display:none}
+  #ui .routebook nav{gap:0;flex:1;justify-content:space-around}
+  #ui .routebook nav button{font-size:15px;padding-inline:2px}
+  #ui .routebook .rt-list .rt-mark{width:32px}
+  #ui .routebook .rt-list button[data-dest]{min-height:41px;max-height:56px;gap:3px;padding:4px}
+  #ui .routebook .rt-list [data-dest] small{display:none}
+  #ui .routebook .rt-stop em,.routebook footer button svg{display:none}
+  .routebook .rt-list b{font-size:16px;white-space:normal;line-height:1.16}
+  .routebook .rt-body{grid-template-columns:minmax(0,1.48fr) minmax(0,1fr)}
+  .routebook .rt-from{gap:2px}
+  .routebook .rt-from b{font-size:15px}
+  .routebook .rt-from svg{width:16px}
+  #ui .routebook header{gap:4px}
+  #ui .routebook .rt-list .rt-shelves button{font-size:13px;min-height:25px;padding:2px 0 4px}
+  #ui .routebook .rt-list .rt-stop{min-height:44px;flex-basis:auto}
+  #ui .routebook .rt-stop small{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:430px){
+  #ui .routebook footer button{font-size:14px;padding-inline:4px}
+  #ui .routebook footer [data-cmd=go],#ui .routebook.rt-here footer [data-cmd=home]{font-size:16px;padding-inline:13px}
+  #ui .routebook .rt-list .rt-mark{width:27px}
+  #ui .routebook nav button{font-size:14px}
+  #ui .routebook .rt-hike{font-size:14px}
+  #ui .routebook .rt-hike svg{display:none}
+  .routebook .rt-name strong{font-size:21px}
+  .routebook .rt-body{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}
+}
+@media(max-width:352px){
+  #ui .routebook nav button{font-size:13px;padding-inline:1px}
+  #ui .routebook .rt-list b{font-size:15px}
+  #ui .routebook .rt-list [data-dest]{gap:1px;padding-inline:2px}
+  .routebook header button[data-cmd=close]{width:26px}
+  .routebook .rt-from svg{display:none}
+}
+@media(max-height:501px){
+  #ui .routebook{height:calc(100vh - 70px);grid-template-rows:46px minmax(0,1fr) 48px}
+  #ui .routebook .rt-name span{display:none}
+  #ui .routebook .rt-hike{min-height:24px;font-size:14px}
+  #ui .routebook .rt-list button[data-dest]{padding-block:3px}
+  #ui .routebook nav button{padding-block:5px}
+  #ui .routebook .rt-copy{margin-top:1px}
+  .routebook footer{padding-block:1px 3px}
+  .routebook header{padding-top:3px}
+  .routebook article p{font-size:14px;line-height:1.32}
+  .routebook figure{padding:3px 3px 4px}
+  .routebook figcaption{font-size:11px;left:7px;bottom:6px;padding:3px 7px}
+  .routebook figure::after{background-size:15px 16px,16px 19px}
+}
+@media(max-height:389px),(max-width:490px) and (max-height:462px),(max-width:620px) and (max-height:412px){
+  .routebook article p{display:none}
+}
+@media(max-height:299px){
+  #ui .routebook .rt-list{min-height:0}
+  #ui .routebook article .rt-copy{min-height:0}
+  #ui .routebook figure{margin-block:0;padding:1px}
+  #ui .routebook .rt-copy:has(.rt-hike:not([hidden])) strong{display:none}
+  #ui .routebook{grid-template-rows:37px minmax(0,1fr) 40px}
+  #ui .routebook button[data-cmd=close]{min-height:30px}
+  #ui .routebook .rt-body{margin-top:2px}
+  #ui .routebook .rt-list .rt-shelves{padding:0}
+  #ui .routebook .rt-list button[data-dest],#ui .routebook .rt-list .rt-stop{min-height:34px;padding-block:1px}
+  #ui .routebook .rt-list small,.routebook figcaption{display:none}
+  #ui .routebook .rt-hike{font-size:13px;min-height:21px}
+  #ui .routebook footer button{padding-block:4px}
+  #ui .routebook .rt-name strong{font-size:17px}
 }
 
-#ui .routebook[data-section="3"]{--green:#235e69;--tint:#dff0ed}
-#ui .routebook .rt-list .rt-stop{min-height:53px;height:53px;flex-shrink:0;padding:5px 12px;gap:13px;color:var(--green)}
-#ui .routebook .rt-stop em{font:600 15px Georgia,serif;font-variant-numeric:tabular-nums;color:#ae7342}
-#ui .routebook .rt-stop b{font-size:13px}
-#ui .routebook .rt-stop small{font-size:11px;margin-top:1px}
-#ui .routebook .rt-stop-title{padding:6px 4px 0;font-size:12px;letter-spacing:.105em;color:var(--green)}
-#ui .routebook [data-cmd=rand]:disabled{visibility:hidden}
-@media(max-width:815px){#ui .routebook nav{gap:2px}#ui .routebook nav button{padding:7px 9px;font-size:13px}}
-@media(max-width:660px){#ui .routebook nav button svg{display:none}#ui .routebook nav button{padding:7px 5px}#ui .routebook header>b{font-size:0;gap:0}}
-@media(max-width:435px){#ui .routebook header>b{display:none}#ui .routebook header{padding-inline:8px}#ui .routebook nav button{font-size:12px;padding-inline:4px}}
-
-/* 随行伙伴。名单缩放保留伙伴画像，避免隐藏伙伴误选。 */
+/* 同行名册。只有一位伙伴时直接占满一行。 */
 #ui .actor-book{
-  box-sizing:border-box;display:flex;flex-direction:column;gap:14px;position:fixed;inset:50% auto auto 50%;
-  transform:translate(-50%,-50%);width:min(440px,95vw);max-width:none;max-height:min(84vh,570px);
-  padding:21px;background:#f9f7ee;color:#294d4e;box-shadow:0 18px 54px #162e3442;
-  border:1px solid #fffef7;border-radius:21px;text-align:left;overflow:hidden;
+  box-sizing:border-box;display:flex;flex-direction:column;gap:13px;position:fixed;
+  inset:calc(50dvh - 20px) auto auto 50%;transform:translate(-50%,-50%);
+  width:min(440px,95vw);max-width:none;max-height:min(calc(100dvh - 74px),570px);
+  padding:18px 22px 16px;text-align:left;overflow:hidden;font:15px/1.4 var(--folio-hand);
 }
-#ui .actor-book header{display:flex;align-items:center;justify-content:space-between}
-#ui .actor-book header small{display:block;font-size:11px;color:#916534;letter-spacing:.2em;margin-bottom:5px}
-#ui .actor-book strong{font-size:20px;letter-spacing:.03em}
-#ui .actor-book header button{display:grid;place-items:center;color:#396459;border:none;border-radius:50%;width:30px;height:30px;font-size:20px;padding:0;background:#e4ecdd}
-#ui .actor-book footer{color:#617571;font-size:12px}
-#ui .actor-book .actor-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;overflow-y:auto;scrollbar-width:thin;min-height:0;padding:4px}
-#ui .actor-list button{display:flex;align-items:center;justify-content:start;gap:9px;height:66px;padding:10px;font-family:inherit;
-  background:#fffefa;border:1px solid #dfdfcd;border-radius:13px;color:#234d4c;box-shadow:none;text-align:left}
-#ui .actor-list button[aria-pressed=true]{background:#deede1;border-color:#41847d}
-#ui .actor-list button:hover:not(:disabled){background:#e6f0e8}
-#ui .actor-list button:focus-visible{outline:2px solid #28726b;outline-offset:1px}
-#ui .actor-list button:disabled{opacity:.64;filter:grayscale(.62)}
-#ui .actor-list i{display:grid;place-items:center;width:43px;height:43px;flex-shrink:0;border-radius:10px;background:linear-gradient(#fffae7,#f4edce)}
-#ui .actor-list canvas{position:static;width:36px;height:36px;object-fit:contain;image-rendering:pixelated}
+#ui .actor-book header{
+  display:flex;align-items:center;justify-content:space-between;flex:none;
+  background:url(art/veil.svg) right 40px top/auto 82% no-repeat;
+}
+@media(max-width:410px){#ui .actor-book header{background-size:44% auto}}
+#ui .actor-book header small{display:block;color:var(--folio-wax);letter-spacing:.17em;margin-bottom:4px}
+#ui .actor-book strong{font:400 24px/1.28 var(--folio-title);letter-spacing:.04em}
+#ui .actor-book header button{display:grid;place-items:center;color:var(--folio-wax);border:none;width:31px;height:30px;font-size:24px;padding:0;background:none;box-shadow:none}
+#ui .actor-book footer{color:var(--folio-notes);font-size:14px}
+#ui .actor-book .actor-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;overflow-y:auto;scrollbar-width:thin;min-height:0;padding:2px}
+#ui .actor-list button:only-child{grid-column:1/-1}
+#ui .actor-list button{
+  min-width:0;display:flex;align-items:center;justify-content:start;gap:9px;height:65px;padding:9px;
+  background:transparent;border:0;border-bottom:1px dashed var(--folio-stroke);border-radius:0;
+  color:var(--folio-ink);box-shadow:none;text-align:left;
+}
+#ui .actor-list button[aria-pressed=true]{background:var(--desk-wash);box-shadow:inset 3px 0 var(--folio-wax)}
+#ui .actor-list button:hover:not(:disabled){background:var(--desk-lift)}
+#ui .actor-list button:disabled{opacity:.72;filter:grayscale(.62)}
+#ui .actor-list i{
+  display:grid;place-items:center;width:45px;height:45px;flex-shrink:0;border-radius:50%;
+  background:radial-gradient(circle,#fff3dd 0 40%,transparent 68%),url(art/porthole.svg) center/contain no-repeat;
+}
+#ui .actor-list canvas{position:static;width:37px;height:37px;object-fit:contain;image-rendering:pixelated}
 #ui .actor-list span{flex:1;min-width:0}
 #ui .actor-list b,#ui .actor-list small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ui .actor-list b{font-size:14px}
-#ui .actor-list small{margin-top:3px;font-size:11px;color:#698280}
-#ui .actor-list em{font-style:normal;color:#267062}
-@media(max-width:370px){#ui .actor-book{padding:12px}#ui .actor-list button{gap:5px;padding:5px}#ui .actor-list i{width:32px;height:32px}#ui .actor-list canvas{width:30px;height:30px}}
+#ui .actor-list b{font:400 18px/1.25 var(--folio-title)}
+#ui .actor-list small{margin-top:3px;font-size:13px;color:var(--folio-notes)}
+#ui .actor-list em{font-style:normal;color:var(--folio-wax)}
+@media(max-width:400px){
+  #ui .actor-book{padding:13px}
+  #ui .actor-list button{gap:5px;padding:5px}
+  #ui .actor-list i{width:34px;height:34px}
+  #ui .actor-list canvas{width:30px;height:30px}
+}
+@media(max-height:325px){
+  #ui .actor-book{gap:5px;padding-block:9px}
+  #ui .actor-book header small{display:none}
+}
+
+/* 地图与卷页打开后不在下方露出漫游悬浮条。 */
+body.reading-map #ui :is(.petbar,.fpbar,.toast:not(.remind,.system)),
+#ui:has(>.routebook) .toast:not(.remind,.system),#ui:has(>.seedpick) .petbar,
+#ui:has(>.actor-book) > .toast.info{visibility:hidden}
+body.isle #ui .toast{
+  color:#fff6e2;background:var(--desk-leather);border:1px solid #d6bc998c;border-radius:5px;
+  box-shadow:0 3px 10px #251f1a26;padding:8px 17px;
+  white-space:normal;max-width:min(78vw,560px);width:max-content;
+  text-align:center;font:15px/1.5 var(--folio-hand);-webkit-font-smoothing:antialiased;
+}
+body.fpon #ui .toast{
+  left:var(--roam-notice-x,50%);top:auto;bottom:var(--roam-notice-bottom,60px);
+  max-width:min(var(--roam-notice-width,80vw),520px);box-sizing:border-box;text-wrap:balance;
+}
+/* 提醒独立于操作回执。按通知队列从上往下排，避免下方对齐时把前一条挤出视口。 */
+body:is(.isle,.fpon) #ui > .toast:is(.remind,.system),
+#ui:has(>[data-scroll],>.jr-seeds) > .toast:is(.remind,.system){
+  visibility:visible;z-index:90;top:10px;bottom:auto;left:50%;
+  max-width:min(520px,calc(100vw - 94px));
+}
+@media(max-height:480px),(max-width:460px){
+  body:is(.isle,.fpon) #ui > .toast:is(.remind,.system){padding:4px 9px;font-size:14px;line-height:1.36}
+}
+/* 提醒贴着可用的空白排版。纸张和按钮一起收拢，卷芯跟随同一个边界。 */
+#ui > [data-notice-fit]{
+  scale:var(--notice-scale,1);translate:var(--notice-x,0) var(--notice-y,0);
+}
+#ui > [data-notice-fit="scroll"]{max-height:var(--notice-limit)!important}
+@media(max-height:520px),(max-width:530px){
+  /* 矮窗里卷端会盖住工具栏的键名。关页时工具栏随即复原，提醒与回执仍可见。 */
+  body.isle #ui:has(>.herb-page,>.pet-folio) > :is(.fpbar,.petbar,.fphot){visibility:hidden}
+}
+@media(max-height:480px),(max-width:520px){
+  #ui > .herb-page[data-notice-fit]{padding-block:6px}
+  #ui > .herb-page[data-notice-fit] .bar{padding-bottom:2px}
+  #ui > .herb-page[data-notice-fit] .potcard article{padding-block:2px 1px}
+  #ui > .herb-page[data-notice-fit] .potcard figure{flex-basis:56px}
+  #ui > .herb-page[data-notice-fit] .potcard section{padding-block:3px;margin-bottom:3px}
+}
+body #ui > .toast[data-notice][data-layer]{
+  box-sizing:border-box;bottom:auto!important;transform:none!important;transition-property:opacity;
+  max-width:min(520px,var(--notice-w,calc(100vw - 12px)))!important;
+  pointer-events:none!important;
+}
+body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer]{
+  z-index:90;zoom:1;padding:5px 11px;font-size:15px;line-height:1.37;
+}
+@media(max-height:320px),(max-width:320px){
+  /* 极矮桌面保留原来字号和信封，收紧空边，给悬停操作留出一整行。 */
+  body:not(.isle,.fpon) #ui > .toast[data-notice][data-layer]{
+    padding:2px 6px;line-height:1.35;gap:5px;
+  }
+}
+@media(max-height:480px),(max-width:520px){
+  body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer]{
+    padding:3px 7px;font-size:13px;line-height:1.29;border-radius:4px;
+  }
+}
+@media(max-height:342px),(max-width:350px){
+  body:is(.isle,.fpon) #ui:has(>.traveler-seal.is-open) > .toast[data-notice][data-layer]{
+    padding:2px 3px;line-height:1.26;
+  }
+}
+@media(max-width:275px){
+  body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer]{padding:2px 5px;line-height:1.24}
+  body:is(.isle,.fpon) #ui:has(>.traveler-seal.is-open) > .toast[data-notice][data-layer]{
+    padding:1px 3px;font-size:12px;line-height:1.2;
+  }
+}

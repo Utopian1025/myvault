@@ -316,6 +316,70 @@
     const m=W.mesh,T=M(),c=STORY[sp][1],light=shade(c,1.36),trim=shade(c,.75);
     const frost=icy(styleFor(sp));
     const ring=(z,h,r,col,mat=0)=>m.cyl(u,v,z,z+h,r,r+.21,col,mat,18);
+    const st=styleFor(sp),bedding=st==='sty'||st==='barn';
+    if(bedding){
+      // 畜棚用有挡木的干草铺，鸡的蛋窝用绕圈的细秸，不给所有物种复制同一只绒篮。
+      if(sp==='chick'){
+        ring(.1,1.76,4.5,'#925333',T.pthatch);ring(1.8,.82,4.95,'#bf915e',T.pthatch);
+        for(let i=0;i<19;i++){
+          const a=i*.33,b=a+.54;
+          m.stem([u+Math.cos(a)*4.47,v+Math.sin(a)*4.47,2.28],[u+5*Math.cos(b),v+5*Math.sin(b),3.4],.47,.33,i%2?'#d4ac65':'#f1d78c',T.pthatch,5);
+        }
+        m.ball(u,v,2.31,3.8,1.53,'#efe1b7',T.cloth,4,12);
+        for(let i=0;i<4;i++)m.ball(u-2.07+1.24*i,v-3.17,3.38,.87,1.76,i%2?'#e7c99b':'#f7e7bc',0,4,7);
+      }else{
+        m.box(u-6.28,v-4.82,.11,u+6.3,v+4.8,.78,'#83583a',T.pplank);
+        for(let s of [-1,1]){
+          m.box(u+s*6.06-.39,v-4.8,.57,u+s*6.06+.41,v+4.8,3.14,'#855841',T.pplank);
+          for(let d of [-1,1]){
+            m.cyl(u+s*6.06,v+d*4.46,.04,4.21,.64,.57,'#734732',T.pplank,6);
+            m.cyl(u+s*6.06,v+d*4.46,3.54,3.93,.66,.66,'#9e825a',T.metal,6);
+          }
+        }
+        m.box(u-6.03,v-4.85,.57,u+6.04,v-4.17,3.42,'#956345',T.pplank);
+        for(let i=0;i<9;i++){
+          const x=u-3.52+(i%3)*3.47,y=v-2.76+Math.floor(i/3)*2.64;
+          m.ball(x,y,1.04,2.65,1.54+R(i)*1.12,i%2?'#d4ad6a':'#deb474',T.pthatch,3,8,.16,i+24);
+        }
+        for(let i=0;i<26;i++){
+          const x=u+(R(i)-.5)*10.9,y=v+(R(i+13)-.5)*8.41;
+          m.stem([x,y,3.33],[x+R(i)*2.64-1,y+.9,3.15],.16,.08,i%2?'#e8c583':'#96643a',0,4);
+        }
+        if(sp==='sheep')for(let i=0;i<6;i++)m.ball(u-4+i*1.29,v-2+R(i),3.46,1.47,1.36,'#e7dcc4',T.cloth,3,7,.09,i);
+        if(sp==='pig')for(let i=0;i<3;i++)m.ball(u+4.2,v-2.72+i*1.89,3.56,1.3,1.43,'#c58d7a',T.cloth,3,7,.11,i);
+      }
+      return;
+    }
+    if(frost||sp==='albatross'){
+      const coast=sp==='penguin'||sp==='albatross',snow=sp==='seal'||sp==='polarbear'||sp==='snowleopard';
+      const base=snow?'#94b7c8':coast?'#787776':'#957765';
+      m.ball(u,v,.36,5.44,1.29,base,0,4,12,.08,7);
+      m.ball(u+.31,v,.79,4.79,1.36,snow?'#adcdd6':coast?'#b69a75':'#cfb896',0,4,11,.08,8);
+      for(let j=0;j<19;j++){
+        const a=j*.33,x=u+Math.cos(a)*(5.58+R(j)*.78),y=v+Math.sin(a)*4.76;
+        const col=shade(base,.83+R(j)*.46),h=R(j+41)+1.25;
+        m.ball(x,y,.61,1.45,h,col,0,3,7,.14,j);
+        if(snow||j%4===0)m.ball(x,y,h+.3,1.14,.79,'#e2ebec',T.psnow,3,7,.07,j);
+        if(!coast&&!snow)m.stem([x,y,2.44],[x-1.96*Math.sin(a),y+1.86*Math.cos(a),3.17],.34,.27,'#c5ac84',T.pthatch,5);
+      }
+      if(snow){
+        for(let j=0;j<5;j++)m.ball(u+Math.sin(j*2.34)*2.34,v+Math.cos(j*2.34)*1.58,2.05,.76,.22,j%2?'#98bacb':'#dce6e8',T.psnow,3,6);
+      }else{
+        for(let j=0;j<7;j++)m.leaf([u+Math.sin(j*2.34)*2.2,v+Math.cos(j*2.34)*2,1.92],j,.21,1.71,j%2?'#e5d7bb':'#b49973',0);
+      }
+      return;
+    }
+    if(st==='banyan'||st==='grove'||st==='canopy'||st==='pond'||st==='marsh'){
+      // 不同宽度的叶片从叶心叠压到外圈，形成树冠与湿地的软垫。
+      const crown=st==='canopy'||st==='grove';
+      m.ball(u,v,.93,5.87,1.49,'#6d7540',0,4,10,.12,17);
+      for(let i=0;i<21;i++){
+        const a=i*2.4,k=Math.sqrt(i/20),x=u+Math.cos(a)*k*4.93,y=v+Math.sin(a)*k*4.54;
+        m.leaf([x,y,2.68-k*.68],a+.57,.21+k*.61,2.08+R(i)*1.32,i%2?crown?'#8da34d':'#709856':'#c7b46c',0);
+        if(i%5===2)m.ball(x,y,2.83,.37,.61,light,0,3,6);
+      }
+      return;
+    }
     if(look.house){
       ring(.24,1.37,5.8,'#86532f',T.pthatch);ring(1.61,1.19,6.07,'#c38745',T.pthatch);
       ring(2.79,.55,6.43,'#f1c27a');
@@ -347,18 +411,13 @@
       for(let j=0;j<14;j++)Pp().shell(W,u+Math.cos(.45*j)*6.52,v+Math.sin(.45*j)*6.52,j%2?'#ffd4c4':'#ffeac3');
       return;
     }
-    if(frost){
-      ring(.18,.78,6.33,'#856945');ring(.96,1.34,6.2,'#d6b281');ring(2.31,.81,5.91,'#efe4cf');
-      m.ball(u,v,3.14,4.43,1.52,light,0,4,10);
-    }else{
-      ring(.16,1.8,5.98,'#9b692f',T.pthatch);ring(1.82,.84,5.21,'#c69342',T.pthatch);
-      m.ball(u,v,2.23,4.8,1.23,'#ddac5a',0,4,7);
-    }
+    ring(.16,1.8,5.98,'#9b692f',T.pthatch);ring(1.82,.84,5.21,'#c69342',T.pthatch);
+    m.ball(u,v,2.23,4.8,1.23,'#ddac5a',0,4,7);
     for(let i=0;i<27;i++){
       const a=i*.233,r=5.44+R(i)*.95,x=u+Math.cos(a)*r,y=v+Math.sin(a)*r;
-      const col=frost?i%2?'#f7ecd9':'#d7c4aa':['#dba74b','#ecc269','#b57543'][i%3];
-      m.ball(x,y,1.92+(i%3)*.4,1.1,1.58,col,frost?0:T.pthatch,3,6);
-      if(!frost)m.stem([x,y,2.85],[x-Math.sin(a)*2.18,y+Math.cos(a)*2.18,3.89],.28,.19,i%2?'#edcd72':'#a46339',0,4);
+      const col=['#dba74b','#ecc269','#b57543'][i%3];
+      m.ball(x,y,1.92+(i%3)*.4,1.1,1.58,col,T.pthatch,3,6);
+      m.stem([x,y,2.85],[x-Math.sin(a)*2.18,y+Math.cos(a)*2.18,3.89],.28,.19,i%2?'#edcd72':'#a46339',0,4);
     }
     for(let i=0;i<10;i++)m.leaf([u+Math.cos(i*2.4)*2.3,v+Math.sin(i*2.4)*2.3,3.46],i,.15,1.84,i%2?light:c,0);
   }
@@ -421,33 +480,89 @@
       for(let i=0;i<3;i++)m.leaf([u-.41,v+1.59,4+i*.68],i*2.1,.75,1.29,i?c:'#f3dfbd',0);
     }
   }
-  function walls(W,look,sp,st){
-    const T=M(),wood=look.house||look.blocks;
-    const dirt=st==='den'||st==='sand',jar=sp==='octopus',cold=icy(st);
-    const side=jar?'#945544':look.wall,sm=jar||cold||stone(st)||look.sea?0:T[look.wm];
-    const top=jar?'#d88767':look.top,tm=jar||stone(st)||look.sea?0:T[look.tmm];
-    // 从天井中心向剖面两边逐级变矮。立面高低、根须与岩沿共用同一张高度场。
-    W.each((u,v,i)=>{
-      const far=Math.max(u,v),near=Math.min(u,v);
-      let h=29.4;
-      if(wood){
-        if(near>1)return;
-      }else{
-        const width=3.7+Math.max(0,19-far)*.54+1.8*PP.DIO.NZ(u/4,v/6,57);
-        if(near>=width)return;
-        const wave=PP.DIO.NZ(u/9,v/8,13)*4.4;
-        const steep=look.sea?.42:stone(st)?.68:steppe(st)?.77:.54;
-        h=27.7+wave+1.08*Number(near<2)-Math.max(0,far-17)*steep;
-        if(jar)h=35-far*.37-near*.34;
-        if(dirt&&near>3)h-=1.36;
-        if(sp==='penguin'||sp==='albatross'||st==='shore')h*=.69;
-        if(st==='grass')h*=.47;
-        if(st==='grove')h*=.72;
-        if(st==='banyan')h*=.81;
-        if(st==='seal')h=22.7+wave-Math.max(0,far-23)*.33;
-        h=Math.round(h/1.6)*1.6;
+  // 天然小窝没有整面立方墙。左右断面共用中央的一组截面，岩脚、岩脉、覆土和洞口连续。
+  function denRim(W,look,sp,st) {
+    const m=W.mesh,T=M(),cold=icy(st),rock=stone(st),dune=steppe(st)||st==='sand'||st==='shore';
+    const top=sp==='octopus'?'#b9705b':look.top,wall=sp==='octopus'?'#9d5e4c':look.wall;
+    const seed=[...sp].reduce((n,s)=>n+s.codePointAt(0)*3,0),rim=[];
+    const sea=look.sea,crown=look.roots||st==='lodge';
+    const season=W.env.season,wintry=season==='winter'&&(st==='den'||st==='grove');
+    const skin=wintry?'#d5e3e7':season==='autumn'&&st==='den'?'#988042':top;
+    const texture=wintry?T.psnow:rock||sea?0:T[look.tmm],slope=cold&&!['penguin','seal'].includes(sp);
+    const wallMat=st==='canopy'?T.bark:0;
+    const sample=(j,t)=>{
+      const s=(t-9.6)/38.4,x=Math.max(0,s);
+      const n=(tag,w=5)=>PP.DIO.NZ(x*w,j*x*2.46,seed+tag);
+      const gust=(n(11)-.55)*3.56+(n(32,17)-.56)*1.47;
+      const near=4.17+5.43*Math.exp(-x*6.6)+Math.min(1,x*4)*gust*.64;
+      const lip=near+(cold?.88:rock?.61:.27)*Math.min(1,x*6);
+      const rough=st==='canopy'?8:rock?10:cold?8:6;
+      const wind=(n(14)-.55)*rough+gust;
+      let h=28.86+wind-Math.max(0,t-17)*(sea?.44:rock?.61:.54);
+      if(sp==='penguin'||sp==='albatross'||st==='shore')h*=.68;
+      if(steppe(st))h*=st==='grass'?.51:.74;
+      if(st==='grove'||st==='banyan')h*=.75;
+      if(st==='seal')h=22.2+wind-Math.max(0,t-23)*.36;
+      if(sp==='octopus')h=34-t*.37-near*.31+wind*.61;
+      h=Math.max(4,h);
+      const p=(a,z)=>j?[t,a,z]:[a,t,z];
+      const depth=(x,z)=>j?[x*t+(1-x)*48*s,lip*x,z]:[lip*x,x*t+(1-x)*48*s,z];
+      const d=(a)=>a*Math.min(1,x*4);
+      // 顶面的连续弧线绕过岩沿，切面上的色层随地貌而定。
+      const ring=[
+        p(near+d(.52),-.18),p(near+d(.68),h*.14),p(near-d(.55+n(35)),h*.39),
+        p(near-d(.71),h*(.49+n(63)*.09)),p(lip-d(.62),h*.78),
+        p(lip,h-.73),p(lip-d(.3),h+.15),
+        depth(.63,h+.61+n(13)*2.74),depth(.23,h+1.14+n(4)*3.1),
+        depth(0,h+1.21+n(7)*2.5),depth(0,0)
+      ];
+      return {t,h,ring,lip,p,n};
+    };
+    for(let side=0;side<2;side++){
+      let prev=null;
+      const row=[];
+      for(let i=0;i<=30;i++){
+        const t=9.6+i*1.28,k=sample(side,t);
+        row.push(k);
+        if(prev){
+          const tint=k.n(19,9)*.23;
+          const seam=cold?'#82acbd':sea?shade(wall,1.11):dune?'#b78156':rock?'#51485f':'#704f36';
+          const colors=[shade(wall,.67+tint),shade(wall,.82+tint),shade(seam,.88+tint),shade(wall,.87+tint),
+            shade(wall,.74+tint),shade(skin,.81+tint),shade(skin,.89+tint),shade(skin,.96+tint),shade(skin,.83+tint),wall];
+          const a=prev.ring,b=k.ring;
+          for(let s=0;s<10;s++)m.quad(a[s],b[s],b[s+1],a[s+1],colors[s],s>=5&&s<=8?texture:wallMat);
+          if(i===30){
+            const center=k.p(k.lip*.44,k.h*.6);
+            for(let s=0;s<b.length;s++)m.tri(center,b[s],b[(s+1)%b.length],s>=5&&s<9?shade(skin,.8):shade(wall,.84),0);
+          }
+        }
+        prev=k;
+        if(i===0||i>28)continue;
+        const [u,v,z]=k.ring[7],r=R(seed+i*7+side);
+        if(crown){
+          if(r<.72)m.ball(u,v,z+.13,1.48+r*1.47,1.49+1.37*r,shade(skin,.81+.38*r),texture,3,7,.19,seed+i);
+          else if(!wintry)for(let n=0;n<4;n++)m.leaf([u,v,z+.07],r*4+n*1.85,.72,2.01+n*.24,n%2?'#719052':'#4d7151',0);
+        }else if(cold||rock||sea){
+          if(i%3===0&&r>.21){
+            const radius=1.62+r*1.46,rockCol=shade(skin,.91+.25*r);
+            m.ball(u,v,z+.24,radius,(slope?5:3.25)*r,rockCol,texture,3,6,.22,i+seed);
+            if(r>.53&&cold)m.ball(u+.24,v-.2,z+3.9*r,radius*.81,1.15,'#deebed',T.psnow,3,6,.15,i);
+          }
+        }else if(dune&&r>.64)for(let j=0;j<5;j++){
+          m.stem([u,v,z-.37],[u+(j-2)*.39,v+j*.12,z+1.97+R(i+j+57)*3.16],.16,.04,j%2?'#ad8653':'#d8ac6b',T.pthatch,4);
+        }
       }
-      W.h[i]=h;W.side[i]=side;W.sm[i]=sm;W.top[i]=wood?top:shade(top,.91+.19*PP.DIO.NZ(u/6,v/6,14));W.tm[i]=tm;
+      rim.push(row);
+    }
+    W.rim=rim;
+  }
+  function walls(W,look,sp,st){
+    if(!look.house&&!look.blocks){denRim(W,look,sp,st);return;}
+    const T=M();
+    W.each((u,v,i)=>{
+      if(Math.min(u,v)>1)return;
+      if(look.house&&st!=='tent'&&v<2&&((u>=10&&u<20)||(u>=26&&u<37)))return;
+      W.h[i]=29.4;W.side[i]=look.wall;W.sm[i]=T[look.wm];W.top[i]=look.top;W.tm[i]=T[look.tmm];
     });
   }
   function rug(W,sp,look,st){
@@ -488,6 +603,81 @@
       m.cyl(26,30,.27,.35,4.5,4.5,'#e4e8ee',0,16);
     }
   }
+  // 房间横切在屋檐以下。突出一进的梁头和瓦沟，保留被切断的椽子，让窗口能真正看到外面。
+  function cottageRim(W,sp,st) {
+    const m=W.mesh,T=M(),P=Pp(),env=W.env.season,ice=env==='winter'&&st!=='tree';
+    const house=st==='house',barn=st==='barn'||st==='sty',loft=st==='tree';
+    const roof=ice?'#d6e4ed':loft?'#567053':st==='stone'?'#606479':barn?'#785448':sp==='dog'?'#486974':'#88493d';
+    const beam='#614135',join='#9e6f4a',copper='#567069';
+    const skin=ice?T.psnow:loft?T.pleaf:barn?T.pthatch:T.proof;
+    for(const right of [true,false]){
+      const pt=(t,r,z)=>right?[t,r,z]:[r,t,z];
+      const run=right?5.9:4.94;
+      // 屋脊在切面的后缘，两个檐口共用斜接木。
+      const tile=(a,b,ra,rb,h1,h2,col,mat)=>m.quad(pt(Math.max(a,ra),ra,h1),pt(b,ra,h1),pt(b,rb,h2),pt(Math.max(a,rb),rb,h2),col,mat);
+      tile(.1,47.9,.1,run,36.2,28.2,beam,T.pplank);
+      for(let row=0;row<3;row++){
+        const shift=(row%2)*.98;
+        const r=row*run/3,e=(row+1)*run/3;
+        for(let j=0;j<23;j++){
+          const lo=Math.max(.07,j*2.21-shift),hi=Math.min(47.88,lo+2.12);
+          if(hi<=lo||hi<=e)continue;
+          tile(lo,hi,r+.08,e+.12,36.34-row*2.66,33.93-row*2.66,shade(roof,.92+.14*R(j*7+row*2)),skin);
+        }
+      }
+      m.stem(pt(run,run,28.1),pt(47.8,run,28.1),.5,.51,copper,T.metal,6);
+      for(let x=8.3;x<47.8;x+=4.76){
+        m.stem(pt(x,2.54,27.32),pt(x,run+.82,27.32),.44,.42,beam,T.pplank,4);
+        m.stem(pt(x,2.62,24.33),pt(x,run+.36,27.31),.3,.26,join,T.pplank,5);
+        if(ice)m.stem(pt(x+.38,run,28.41),pt(x+.38,run,25.37+R(x)*2.71),.21,.02,'#deeef3',T.pice,5);
+      }
+      if(!ice&&!barn)for(let t of right?[7,22.7,44.88]:[15.44,41.47]){
+        const n=loft?12:6;
+        m.vine([pt(t,run,28.76),pt(t-.56,run+.5,26.66),pt(t+.21,run+.58,28-n)],{
+          seed:t*7,cols:env==='autumn'?['#774734','#997037','#afa050']:['#305449','#568053','#92a45d'],
+          drop:loft?5:3,bloom:env==='spring'?'#edc9c1':null});
+      }
+    }
+    if(house||st==='stone'){
+      // 火炉沿原有烟道穿出屋脊，木架上的药草与壁炉相邻。
+      m.box(3.68,20.02,24,5.95,23.02,38.07,'#96715e',T.pbrick);
+      m.box(3.44,19.87,38.07,6.2,23.26,39.37,'#695355',T.pstone);
+      m.box(4.03,20.42,39.38,5.6,22.67,39.42,'#3c3040',0);
+      W.smokes.push([4.8,21.52,39.48]);
+      for(let i=0;i<3;i++){
+        const x=5.3,y=25.83+i*1.81,z=22.69-R(i)*2.5;
+        m.stem([x,y,27.36],[x,y,z],.11,.11,join,0,4);
+        for(let j=0;j<5;j++){
+          const p=[x+.76*Math.cos(j*2.4),y+.74*Math.sin(j*2.4),z-2.74+R(i+j)];
+          m.stem([x,y,z],p,.14,.25,j%2?'#80a15e':'#4f7555',T.pleaf,4);
+          m.ball(...p,.29,.71,i===1?'#b98756':'#95779d',T.pleaf,2,4);
+        }
+      }
+    }
+    // 面向右侧透光窗的细桌。只放一组与屋主有关的实物。
+    const origin=house?15:31.55,base=8.95;
+    if(sp==='cow'){
+      for(const i of [-1,0,1]){
+        const u=origin+2.1*i;
+        m.cyl(u,3.62,base,11.19,.9,.66,'#996c45',T.pplank,8);
+        m.cyl(u,3.62,11.12,11.68,.69,.72,'#efe1bd',T.cloth,8);
+        m.cyl(u,3.62,10.56,10.86,.78,.78,copper,T.metal,8);
+      }
+    }else if(sp==='cat'||sp==='sheep'){
+      for(let j=0;j<3;j++){
+        const u=origin+1.57*(j-1);
+        m.cyl(u,3.65,base,base+2.46,.69,.68,join,T.pplank,7);
+        m.cyl(u,3.65,base+.22,base+2.28,.83,.83,[STORY[sp][1],'#8ca6a0','#ecdaa7'][j],T.cloth,8);
+      }
+    }else{
+      for(const sign of [-1,1]){
+        const u=origin+2.15*sign;
+        m.cyl(u,3.54,base,base+1.76,.69,1.07,'#a25d45',T.pbrick,7);
+        for(let i=0;i<6;i++)m.leaf([u,3.52,base+1.65],i*2.11,.7+R(i)*.41,1.24+R(i)*1.1,i%2?'#688c65':'#80ab70',0);
+        if(!ice)m.ball(u,3.58,base+3.49,.58,.98,STORY[sp][1],T.pleaf,3,6);
+      }
+    }
+  }
   function decorWalls(W,look,sp,st){
     const m=W.mesh,P=Pp(),T=M(),H=29.4,c=STORY[sp][1],light=shade(c,1.33),trim=shade(c,.71);
     const wood='#75482f',dark='#563630',cream='#f9dfab';
@@ -504,11 +694,14 @@
         m.stem([a,2.72,20],[a+6.4*s,2.72,27],.52,.52,'#9b6244',0,5);
         m.stem([2.72,a,20],[2.72,a+6.4*s,27],.52,.52,'#9b6244',0,5);
       }
-      for(const [u,w] of [[15,5.1],[31.6,5.1]]){
-        m.box(u-w-.74,2.13,8.2,u+w+.74,2.66,22.6,wood,T.pplank);
-        m.box(u-w,2.67,9,u+w,2.79,22,'#9adbea',T.glow);
-        m.box(u-w,2.78,9,u+w,2.87,12.5,'#8cba74',0);
-        m.disc(u+2.43,2.86,18.55,1.37,'v','#ffe3a2',T.glow,9);
+      cottageRim(W,sp,st);
+      for(const [u,w] of [[15,5],[31.5,5.5]]){
+        const left=u-w,right=u+w;
+        // 窗洞贯穿墙厚，天色、云、风和所在地点由同一远景承接。避免每扇窗都有一轮静止的太阳。
+        m.box(left,0,0,right,2.15,8.68,look.wall,T[look.wm]);
+        m.box(left,0,22.03,right,2.15,29.36,look.wall,T[look.wm]);
+        for(const side of [left,right])m.box(side-.33,1.92,8.5,side+.33,2.96,22.59,wood,T.pplank);
+        m.box(left,1.94,21.86,right,2.92,22.66,dark,T.pplank);
         m.box(u-.22,2.88,9,u+.22,3.15,22,dark,0);
         m.box(u-w,2.88,15.78,u+w,3.15,16.44,dark,0);
         m.box(u-w-1.23,2.15,8,u+w+1.23,4.05,8.92,'#a26c42',T.pplank);
@@ -579,10 +772,9 @@
     m.disc(a0,b0-.34,5.68,3.86,'v','#272334',0,12);
     for(const s of [-1,1])m.cyl(a0+s*4.71,b0,0,5.7,1.41,1.02,rim,0,7);
     for(let j=0;j<2;j++)for(let i=0;i<9;i++){
-      const t=13.4+i*3.94;
-      let d=1;
-      while(d<17&&W.H(j?t:d,j?d:t)>0)d++;
-      const u=j?t:d,v=j?d:t,h=W.H(j?t:d-1,j?d-1:t);
+      if((i+2*j)%4===1)continue;
+      const station=W.rim[j][3+i*3];
+      const [u,v]=station.ring[5],h=station.h;
       if(h<5)continue;
       const p=[u,v,h-.84],q=[u+.45,v+.3,Math.max(2.62,h-(3.65+R(j*14+i)*7.57))];
       if(jar){
@@ -615,7 +807,92 @@
     }
   }
   // 垂直方向留给树根、冰棱、海藻和吊架。食器及玩具在中间，两侧的布景不占用活动带。
+  // 挡风口与保温层是动物自己留下的痕迹。分组簇生，给门与食器留出一整段安静的过道。
+  function habitatRim(W,sp,look,st) {
+    const m=W.mesh,T=M(),seed=[...sp].reduce((n,c)=>n+c.charCodeAt(0)*31,0);
+    const cold=icy(st)||st==='albatross',green=look.roots||st==='lodge',rock=stone(st)&&!cold;
+    const hue=STORY[sp][1],winter=W.env.season==='winter'&&(st==='den'||st==='grove');
+    const season=st==='den'||st==='grove'?W.env.season:'summer';
+    const leaf=season==='autumn'?'#b07a42':season==='spring'?'#829d59':'#587852';
+    const drift=sp==='otter'||sp==='duck'||sp==='seagull';
+    const tip=(p,a,r,h)=>[p[0]+Math.cos(a)*r,p[1]+Math.sin(a)*r,p[2]+h];
+    // 将同一槽的生长痕迹固定在落脚点。冰层向上翻卷，根须沿坑壁下垂，珊瑚附着在向阳的侧面。
+    for(let side=0;side<2;side++)for(const id of [7,15,23]){
+      const j=seed+side*71+id,idx=id+Math.floor(R(j)*5)-2;
+      const k=W.rim[side][idx],p=k.ring[7],ankle=k.ring[5];
+      const at=(d,h=0)=>side?[ankle[0],ankle[1]+d,ankle[2]+h]:[ankle[0]+d,ankle[1],ankle[2]+h];
+      const climb=(a,b,c,w,e)=>m.stem(a,b,w,e,c,T.bark,6);
+      const shell=look.sea&&sp!=='crab';
+      if(drift){
+        if(id<10)continue;
+        const a=at(.13,2.12),b=at(.38,5.74);
+        climb(at(.09,-3.22),b,'#846549',.68,.49);
+        for(let z=0;z<3;z++)climb(at(.2,1.23+.51*z),at(.2,1.54+.51*z),'#c7a974',.78,.78);
+        if(id===15){
+          const next=W.rim[side][idx+7].ring[5];
+          const arc=tip(a,side?0:1.57,4.45,-3.08);
+          climb(a,arc,'#9b7b4e',.23,.21);climb(arc,next,'#9b7b4e',.24,.19);
+        }
+      }else if(green){
+        const oak=st==='banyan'||st==='grove',root=oak?'#594135':'#785335';
+        const start=at(.74,1.72),knot=at(.81,-3.74),foot=at(.65,-8.74);
+        const thick=oak?1.22:.85;
+        climb(start,knot,root,thick,thick*.77);climb(knot,foot,root,thick*.77,.28);
+        for(let i=0;i<3;i++){
+          const end=tip(foot,i*2.09+j,2.36,-2.35-R(i+j)*4.3);
+          climb(foot,end,root,.29,.05);
+          if(!winter&&i%2===0)m.vine([start,knot,end],{seed:i+j,cols:['#3c5e49',leaf,shade(leaf,1.24)],ls:.93,drop:4,bloom:season==='spring'?'#edafb5':null});
+        }
+        const top=tip(p,2.62,1.13,1.97+R(j)*4);
+        if(id!==15||st==='den')for(let i=0;i<6;i++){
+          const a=i*2.36,r=1.73+R(i+j)*1.62,base=tip(top,a,r,-2.26);
+          climb(p,base,root,.24,.1);
+          m.ball(...base,r*.63,1.28+R(i+j),winter?'#cfdde4':shade(leaf,.83+.22*(i%3)),winter?T.psnow:T.pleaf,3,6,.17,i);
+          if(i%3===0&&!winter)m.ball(...tip(base,a,.78,1.15),.52,.77,season==='spring'?'#f6c9c1':hue,T.pleaf,3,6);
+        }
+      }else if(cold||rock){
+        const base=cold?'#89afc8':'#5f556b';
+        for(let i=0;i<4;i++){
+          const a=i*2.37+j,pos=tip(p,a,.82+R(j)*.66,-.37);
+          const h=(i===1?6.23:3.47)*(1+R(j+i)*.71),bend=tip(pos,a,.84,h*.52),end=tip(bend,a,.71,h*.48);
+          m.stem(pos,bend,1.19,.84,shade(base,.98+.13*i),0,5);
+          m.stem(bend,end,.83,.12,cold?'#d6e6ef':i%2?shade(hue,.84):'#826f99',0,5);
+          if(!cold&&i===1)m.ball(...bend,.58,.96,hue,T.pcrys,3,6);
+        }
+        if(cold){
+          m.ball(...p,2.33,1.57,'#dce8f0',T.psnow,3,7,.18,j);
+          if(id===15)m.stem(at(.42,-.4),at(.94,-8.41),1.07,.05,'#85aeca',T.pice,6);
+        }
+      }else if(shell){
+        const fan=side?shade(hue,1.17):'#bc7868';
+        for(let i=0;i<4;i++){
+          const a=i*2.39+j,b=tip(p,a,1.57,1.69+R(i+j)*1.84);
+          m.stem(p,b,.41,.29,fan,T.pcrys,5);
+          for(const s of [-1,1])m.stem(b,tip(b,a+s*1.13,1.41,1.75+R(j+i+s)*1.83),.32,.1,shade(fan,1.13),0,5);
+        }
+      }else{
+        for(let i=0;i<6;i++){
+          const a=j+i*2.37,b=tip(p,a,1.45,1.82+R(j+i)*2.83);
+          m.stem(p,b,.18,.08,'#8e7044',T.pleaf,4);
+          m.stem(b,tip(b,a,.8,1.47),.31,.13,i%2?'#d3ad65':'#ab834b',T.pthatch,5);
+        }
+      }
+    }
+    // 休息处到食器之间的脚印或自然沉积，不覆盖中间的行动带。
+    const dust=cold?'#aec8d9':look.sea?'#a9906c':rock?'#7b687e':green?'#845532':'#ae7e54';
+    for(let i=0;i<10;i++){
+      const x=26.6+.58*i+R(i+seed),y=41.61-i*.97+.44*(i%2);
+      const a=R(seed+i*3)*2.7;
+      if(cold||st==='den'||steppe(st)||st==='sand'){
+        m.ball(x,y,.04,.44,.11,dust,0,2,6);
+        for(let n=-1;n<2;n++)m.ball(x-.53+n*.21,y-.48-n*.22,.064,.15,.11,dust,0,2,4);
+      }else if(green){
+        m.leaf([x,y,.07],a,.09,1.47,shade(leaf,.86+R(i)*.37),0);
+      }else m.ball(x,y,.03,.22+R(i)*.31,.31,i%2?dust:shade(dust,1.17),0,3,6);
+    }
+  }
   function habitat(W,sp,look,st){
+    habitatRim(W,sp,look,st);
     const m=W.mesh,P=Pp(),T=M(),c=STORY[sp][1];
     const root=(u,v,size=1,kind='oak')=>{
       const warm=kind==='acacia',palm=kind==='palm',jungle=kind==='banyan',h=(jungle?25:21)*size;
@@ -711,8 +988,11 @@
     }
     if(look.water){
       const steam=sp==='capybara';
-      W.fx.push({k:steam?'steam':'poolRings',u:40.4,v:10.2,z:-.61});
-      if(st!=='seal'&&sp!=='otter'){P.reeds(W,43,13.4,6);P.reeds(W,35,8,4);P.tallgrass(W,43,24,4);}
+      W.fx.push({k:steam?'poolSteam':'poolRings',u:41.23,v:9.63,z:-.61});
+      if(steam){
+        P.reeds(W,36.13,11.76,3);P.reeds(W,42.2,5.16,4);
+        P.tallgrass(W,43,24,4);
+      }else if(st!=='seal'&&sp!=='otter'){P.reeds(W,43,13.4,6);P.reeds(W,35,8,4);P.tallgrass(W,43,24,4);}
       if(st==='seal'){
         P.iceblock(W,8,31,1.4);P.iceblock(W,41,28,1.21);P.iceblock(W,36.7,6.24,1.12);
         pebbles(10,42,7,3.74,'#9abbd2');
@@ -723,8 +1003,27 @@
           P.starfish(W,38.4,7.7,'#c44e52');
         }else for(const [x,y] of [[6.6,35],[28,7.4],[42.55,35.4]])bunch(x,y,9.8,'#83a14e');
         if(steam){
-          for(let j=0;j<16;j++)m.blob(40+Math.sin(j*.393)*5.56,10+Math.cos(j*.393)*3.82,.38,1.02,1.77,j%2?'#87827a':'#968472',0,j,3,6);
-          for(let j=0;j<4;j++)m.ball(39+Math.cos(j*2.4)*2.3,10+Math.sin(j*2.4)*1.92,-.21,.79,1.18,'#f3a035',0,4,7);
+          // 湿石不等高，外缘较浅，靠水的石根深色。前方留出水线，细叶退到泉后。
+          const dry=['#887867','#9a8c7a','#767673','#9a927f','#8a7966'];
+          for(let j=0;j<15;j++){
+            const a=j*2*Math.PI/15+.079*Math.sin(5*j),rise=.5+.5*Math.sin(7.77*j);
+            const u=41.23+Math.sin(a)*(4.97+.37*rise),v=9.63+Math.cos(a)*(3.65+.55*rise);
+            const w=.81+.53*rise,h=.95+.52*rise+(u+v<49?.92:0);
+            m.blob(u,v,-.44,w*1.112,h*.91,'#4d534b',0,j+47,3,7);
+            m.blob(u+.21*Math.sin(a),v+.21*Math.cos(a),.16,w,h,dry[j%5],0,j+73,4,7);
+            if(j%3===1&&u+v<52){
+              m.blob(u+.09,v,h*.64,w*.66,.56,'#778848',0,j,3,6);
+              m.blob(u+.28,v-.32,h*.77,.33,.41,'#a8ae55',0,j+1,3,5);
+            }
+          }
+          // 三颗浮果的底部留在水面以下。果梗和柚皮的高光错开，不盖住水上的倒影。
+          for(const [u,v,r,a] of [[39.14,9.7,.66,-.41],[42.44,8.2,.74,1.12],[43.42,10.43,.53,2.74]]){
+            const top=-.554+r*1.47;
+            m.ball(u,v,-.554,r,r*1.47,'#eda237',0,5,7);
+            m.ball(u-.162,v+.04,top-.116,r*.48,.214,'#ffcc50',0,3,6);
+            m.stem([u,v,top-.09],[u+.15,v,top+.299],.098,.068,'#7d5a2a',0,4);
+            if(a<2)m.leaf([u+.13,v,top+.13],a,.37,.86,'#829138',0);
+          }
         }else if(sp==='frog'){
           for(const [x,y,h] of [[7.96,29.56,14],[6.35,38.24,9],[26,7.4,21],[39.2,32.8,10]]){
             m.stem([x,y,0],[x+.73,y-.64,h],.32,.21,'#3d7e46',0,6);
@@ -996,8 +1295,8 @@
         if (look.fm === 'pplank') W.paint(['r', 0, 0, D, D], (u, v) => (((u | 0) % 6 === 0) ? PP.DIO.shade(look.floor[0], 0.86) : (((u / 6) | 0) + (v | 0) % 2) % 2 ? look.floor[0] : look.floor[1]), fm);
         walls(W,look,sp,st);
         if(look.water){
-          W.pool(['e',40,10,5.33,3.65,.18],{z:-.6,deep:2,bed:'#4a6a5a'});
-          W.wspots.push([40,10,-.6]);
+          W.pool(['e',41.23,9.63,4.77,3.43,.12],{z:-.6,deep:2,bed:'#4a6a5a'});
+          W.wspots.push([41.23,9.63,-.6]);
         }
         // 按实物前沿放置设施点。门口向前投影到走道，不让伙伴走进墙里。
         W.spotsW={door:[17,24,0],bed:[16.1,27.3,0],eat:[29.5,24.6,0],play:[38,20,0],treasure:[19.1,40.1,0]};
@@ -1005,9 +1304,9 @@
       dress(W) {
         const [,c,tip,pattern]=STORY[sp];
         decorWalls(W,look,sp,st);
-        W.touch({action:'bed',tip:look.house?'拍拍小软垫':look.sea?'拂过海草床':'轻轻理一理小窝',pattern:'bed',color:c},()=>bed(W,14.7,24,look,sp));
+        W.touch({action:'bed',motion:'cushion',tip:look.house?'拍拍小软垫':look.sea?'拂过海草床':'轻轻理一理小窝',pattern:'bed',color:c},()=>bed(W,14.7,24,look,sp));
         W.touch({action:'eat',tip:'看看碗里的'+MEAL[FOOD[sp]],pattern:'food',color:'#ffbc62'},()=>food(W,26.8,21.7,sp,look));
-        W.touch({action:'play',tip:sp==='cat'?'碰碰猫爬架':look.sea?'看看海葵':'碰碰小玩具',pattern:look.sea?'reef':'music',color:shade(c,1.31)},()=>toy(W,36.1,17.2,sp,look,st));
+        W.touch({action:'play',motion:sp==='cat'||icy(st)?null:'bounce',tip:sp==='cat'?'碰碰猫爬架':look.sea?'看看海葵':'碰碰小玩具',pattern:look.sea?'reef':'music',color:shade(c,1.31)},()=>toy(W,36.1,17.2,sp,look,st));
         W.touch({action:'treasure',tip,pattern,color:c},()=>keepsake(W,sp,16.75,39));
         if(look.house)furnishings(W,sp,st);
         else habitat(W,sp,look,st);

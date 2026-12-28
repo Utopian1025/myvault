@@ -28,7 +28,7 @@ runPlaytest(async page=>{
       }
       const text=g.fillText.bind(g);
       g.fillText=(t,...args)=>{
-        check(typeof t!=='undefined'&&!/正在绘制|undefined|NaN/.test(t),'错误地图字样 '+t);
+        check(typeof t!=='undefined'&&!/正在绘制|手动游往|水下古城|古城入口|undefined|NaN/.test(t),'错误地图字样 '+t);
         text(t,...args);
       };
       function resize(w,h){
@@ -48,7 +48,7 @@ runPlaytest(async page=>{
         const btn=D.mapState().controls.find(b=>b[4]===k);check(btn,'没有 '+k);click(btn);return render();
       }
       function geometry(m){
-        const {x,y,w,h,labels,sites}=m.r;
+        const {x,y,w,h,labels}=m.r;
         check(x>=0&&y>=0&&x+w<=c.width&&y+h<=c.height&&w>0&&h>0,'投影溢出');
         const boxes=[...m.controls,...m.tabs,m.close,...m.links.map(b=>[b.x,b.y,b.w,b.h])];
         const overlap=([x,y,w,h],[a,b,c,d])=>Math.min(x+w,a+c)-Math.max(a,x)>.32&&Math.min(y+h,b+d)-Math.max(y,b)>.32;
@@ -62,7 +62,12 @@ runPlaytest(async page=>{
           check(l.x>=x+1&&l.y>=y+1&&l.x+l.w<=x+w-1&&l.y+l.h<=y+h-1,'标注溢出 '+l.p.t);
           check(A.labelAt(m.r,l.x+l.w/2,l.y+l.h/2)===l.p,'点地名目标错误');
         }
-        if(lv===0)check(sites.length===13,'海图地标丢失');
+        if(lv===0){
+          const pins=m.stops.map(p=>p.hollow||p.kind).sort();
+          check(pins.join('/')==='fog/pass/shelter/spring/stair','林谷步行地标缺失 '+pins);
+          const icons=m.stops.map(A.pinKind).sort();
+          check(icons.join('/')==='gate/home/site/stair/water','林谷地标图例错误 '+icons);
+        }
       }
       resize(1112,720);
       const small=D.mapRender(g,1112,720);
@@ -78,11 +83,13 @@ runPlaytest(async page=>{
       check(m.links.length>0,'首帧目录缺失');
       const art=A.warm(id,lv);
       check(await art.ready,'地图资源加载失败');
-      check(art.im.width===(lv===1&&home?1344:992)&&art.im.width===art.im.height,'图源长宽不符');
+      const [u0,v0,u1,v1]=A.area(id,lv),rate=lv===0?24:16;
+      check(art.im.width===(u1-u0)*rate&&art.im.height===(v1-v0)*rate&&art.im.width===art.im.height,'图源长宽与投影不符');
       if(id)for(let i=0;i<40&&!art.card;i++)await new Promise(r=>setTimeout(r,5));
       check(!id||art.card,'页眉风景缺失');
       m=render();check(m.r.baked,'底图未绘制');geometry(m);
       record.labels=m.r.labels.length;record.markers=m.stops.length;
+      if(lv===0)check(m.stops.every(p=>m.r.labels.some(l=>l.p.t===p.t)),'宽屏林谷地名不全');
       image('spread');
       const stage=document.getElementById('stage');
       const stageCtx=stage.getContext('2d');
@@ -99,27 +106,38 @@ runPlaytest(async page=>{
         const drawer=m.controls.some(b=>b[4]==='list');
         if(drawer){
           check(!m.links.length,'未展开的目录挡住小窗');
-          if(w===380&&['metro','home1','garden'].includes(name))image('phone');
+          if(w===380&&['metro','home1','home0','garden'].includes(name))image('phone');
           m=control('list');
         }
-        if(w===1112&&id){
-          const a=P.DEST.wildPositions(id);
-          check(a.length===m.links.filter(q=>q.p.animal).length,'动物索引没有优先展示');
-        }
         const expected=group(),seen=new Set();
-        for(let page=0;page<m.pages;page++){
-          check(m.page===page,'页码不同步');geometry(m);record.pages++;
-          if(w===380&&!page&&['metro','home1','garden'].includes(name))image('phone-menu');
-          for(const {p,x,y,w,h}of m.links){
-            check(Number.isFinite(p.u+p.v)&&p.t,'地点缺失 '+JSON.stringify(p));
-            const key=[p.t,p.key,p.room,p.address?.id,p.site?.i,p.animal,p.lamp,p.u,p.v].join('|');
-            check(!seen.has(key),'重复目标 '+key);seen.add(key);
-            check(x+w<=c.width&&y+h<=c.height,'超界 '+key);
-            record.links++;
+        const tabs=m.controls.filter(q=>String(q[4]).startsWith('shelf:')).map(q=>q[4]);
+        if(id==='metro'&&h>300)check(tabs.length===4,'港口应有四个分册');
+        const idKey=p=>[p.t,p.key,p.room,p.address?.id,p.site?.i,p.animal,p.lamp,p.u,p.v].join('|');
+        const animals=new Set();
+        for(const tab of tabs.length?tabs:[null]){
+          if(tab)m=control(tab);
+          const groupName=tab?.slice(6),current=new Set();
+          if(w===1112&&tab)image(groupName);
+          for(let page=0;page<m.pages;page++){
+            check(m.page===page,'页码不同步');geometry(m);record.pages++;
+            if(w===380&&!page&&['metro','home1','home0','garden'].includes(name))image('phone-menu'+(groupName?'-'+groupName:''));
+            for(const {p,x,y,w,h}of m.links){
+              check(Number.isFinite(p.u+p.v)&&p.t,'地点缺失 '+JSON.stringify(p));
+              const key=idKey(p);
+              check(!current.has(key)&&(!seen.has(key)||p.kind==='gate'),'重复目标 '+key);current.add(key);seen.add(key);
+              if(p.animal)animals.add(p.animal);
+              if(tab&&p.kind!=='gate')check(A.shelf(p)===groupName,'分册混淆 '+tab+' '+p.t);
+              check(x+w<=c.width&&y+h<=c.height,'超界 '+key);
+              record.links++;
+            }
+            if(m.pages>1)m=control('next');
           }
-          if(m.pages>1)m=control('next');
+          if(tab)check(current.size-1===({fair:6,trade:9,home:7})[groupName]||groupName==='walk','门牌有误 '+tab+' '+[...current]);
+          check(m.page===0,'未回到第一页');
         }
-        check(seen.size===expected.size&&m.page===0,'页数或位置缺失');
+        if(id)check(P.DEST.wildPositions(id).every(a=>animals.has(a.pk)),'动物索引不可达');
+        check(seen.size===expected.size&&[...expected].every(k=>seen.has(k)),'页数或位置缺失 '+[...expected].filter(k=>!seen.has(k)));
+        if(tabs.length)m=control(tabs[0]);
         if(drawer)m=control('list');
         const old=m.r;
         m=control('in');check(!m.links.length&&m.z>1,'缩放时目录抢点击');
@@ -158,7 +176,12 @@ runPlaytest(async page=>{
     for(const [k,raw] of Object.entries(shots))fs.writeFileSync(path.join(out,name+'-'+k+'.png'),Buffer.from(raw,'base64'));
     rows.push(record);console.error('PLAYTEST field chart',name,record.layouts,record.markers,record.pages);
   }
-  if(!selection)assert.equal(rows.length,25);
+  if(!selection){
+    // 旧外岛中的三处并入纵谷，检查全部可达站点及各楼层，避免重复图名顶数。
+    assert.equal(list.length,22);
+    assert.equal(new Set(list).size,list.length);
+    assert.deepEqual(rows.map(x=>x.name),list);
+  }
   return {rows,layouts:rows.reduce((s,r)=>s+r.layouts,0),links:rows.reduce((s,r)=>s+r.links,0)};
 },{viewport:{width:1112,height:720},async setup(page){
   await page.addInitScript(()=>{window.requestAnimationFrame=()=>0;});

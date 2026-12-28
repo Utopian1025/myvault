@@ -1,4 +1,4 @@
-// 将澄湾实际供需账本与渲染网格连起来。仅在独立内存中运行，无浏览器、无玩家存档。
+// 将维洛拉实际供需账本与渲染网格连起来。仅在独立内存中运行，无浏览器、无玩家存档。
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
 const at=h=>+new Date(2026,9,13,h,2);
@@ -12,7 +12,7 @@ const P={U:{clamp:(x,a,b)=>Math.min(b,Math.max(a,x))},G:{save:{},pets:[],all:[]}
   isle:{dest:()=>'metro'},save:{soon(){writes++;}},ui:{toast(){}}};
 const sandbox=vm.createContext({window:{PP:P,addEventListener(){}},console,Math,Date:Clock,performance:{now:()=>elapsed},
   setInterval(){},setTimeout(){}});
-for(const id of ['econ','craft','civ','life','coffee','country','metroGoods','metro']){
+for(const id of ['econ','craft','civ','life','coffee','country','vellora','metroGoods','portEconomy','metro']){
   const file=path.join(__dirname,'../renderer/js',id+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
 }
@@ -91,24 +91,28 @@ const checkUpload=(frame,player,t)=>{
   }
   return offsets;
 };
+// 货架与橱窗边沿由各铺的实际内径决定。下列范围在每个隔间内单独验货。
+const market=C.find('market'),counterX=(market.w+1.086)/2,depth=market.d,aisleX=market.w-.706;
+const rackEnd=Math.min(1.753,depth-2.12),rackBack=-depth+1.023;
+const rackMid=(rackEnd-.058+rackBack)/2,base=(C.find('works').w+1.066)/2;
 const displays=[
-  ['apple',[-3.662,-1.894,2.936,3.643,3.105,3.84]],
-  ['peach',[-3.662,-1.894,2.054,2.749,3.755,4.49]],
-  ['pear',[1.894,3.662,2.936,3.643,3.105,3.9]],
-  ['carrot',[1.894,3.662,2.054,2.749,3.755,4.74]],
-  ['henegg',[-4.189,-3.379,-.349,1.656,3.174,3.78]],
-  ['potato',[-4.189,-3.379,-2.984,-.986,3.174,3.67]],
-  ['tomato',[3.379,4.189,-.349,1.656,3.174,3.9]],
-  ['corn',[3.379,4.189,-2.984,-.986,3.174,4.21]],
-  ['berry',[3.379,4.189,-.349,1.656,5.948,6.48]],
-  ['cabbage',[3.379,4.189,-2.984,-.986,5.948,6.62]],
-  ['freshmilk',[-4.23,-3.39,-3.26,1.69,5.87,8.1]],
-  ['breadflour',[-3.84,-3.01,-2.84,1.71,3.01,4.727]],
+  ['apple',[-counterX-.889,-counterX+.889,depth-1.121,depth-.414,3.105,3.84]],
+  ['peach',[-counterX-.889,-counterX+.889,depth-2.003,depth-1.296,3.755,4.49]],
+  ['pear',[counterX-.889,counterX+.889,depth-1.121,depth-.414,3.105,3.9]],
+  ['carrot',[counterX-.889,counterX+.889,depth-2.003,depth-1.296,3.755,4.74]],
+  ['henegg',[-aisleX-.405,-aisleX+.405,rackMid,rackEnd-.058,3.174,3.78]],
+  ['potato',[-aisleX-.405,-aisleX+.405,rackBack,rackMid,3.174,3.67]],
+  ['tomato',[aisleX-.405,aisleX+.405,rackMid,rackEnd-.058,3.174,3.9]],
+  ['corn',[aisleX-.405,aisleX+.405,rackBack,rackMid,3.174,4.21]],
+  ['berry',[aisleX-.405,aisleX+.405,rackMid,rackEnd-.058,5.948,6.48]],
+  ['cabbage',[aisleX-.405,aisleX+.405,rackBack,rackMid,5.948,6.62]],
+  ['freshmilk',[-aisleX-.415,-aisleX+.415,-depth+.751,rackEnd-.04,5.87,8.1]],
+  ['breadflour',[-3.949,-3.139,-3.097,1.71,3.01,4.727]],
   ['d_milkbread',[-2.47,-.60,-1.11,-.17,4.473,6.706]],
   ['tulip',[-2.66,-1.45,-1.26,-.073,5.18,7.81]],
-  ['kit_oak',[-3.593,-1.69,3.38,3.99,2.941,4.21]],
-  ['kit_glass',[1.70,3.60,3.32,4.015,2.941,3.83]],
-  ['kit_clay',[-4,-3.09,-.812,1.75,3.01,5.62]],
+  ['kit_oak',[-base-.939,-base+.939,2.952,3.827,2.941,4.21]],
+  ['kit_glass',[base-.931,base+.931,2.952,3.827,2.941,3.83]],
+  ['kit_clay',[-4.071,-3.246,-.812,1.75,3.01,5.62]],
   ['bait_shrimp',[-2.304,-.956,-1.138,-.213,4.515,5.874]]
 ];
 const report={goods:[],clock:[],routes:[],season:'autumn'};
@@ -128,18 +132,67 @@ for(const [id,limit] of displays){
   P.G.save=JSON.parse(JSON.stringify(P.G.save));M.tick();
   assert.equal(total(model(),pk),n0,id+' 读档后货架回满');
   now+=8*M.STEP;
-  const again=M.tick().stock[id];
-  assert(again>0&&total(model(),pk)>n0,id+' 缺货后没有回补');
+  // 新日程中凌晨不送货。次日上午开工后再验收，柜台和店员都处在同一时刻。
+  assert.equal(M.advance(now,true).stock[id],0,id+' 无人在岗仍然补货');
+  now+=40*M.STEP;
+  const refill=M.advance(now,true).stock,again=refill[id],dayFull=total(model(),pk);
+  assert(again>0,id+' 次日 11:02 还没有回补');
+  refill[id]=0;const dayEmpty=total(model(),pk);refill[id]=again;
+  assert(dayFull>dayEmpty,id+' 到货后没能在柜上看到实物');
   // 单独装满一种货，其他货物置空。逐件检查贴在层板、柜台或瓶口内的真实网格。
   const stock=start().stock;
   for(const [k] of displays)stock[k]=0;
-  const empty=total(model(),pk);
+  const baseline=model(),empty=total(baseline,pk);
+  // 柜台木饰和货架跟商品共享拾取号。空柜时已有的静态网格仍应原位存在，
+  // 每次装货仅把新增的真实网格计入该商品所在格，不把整座铺子当成一个苹果。
+  const fixed=baseline.models.filter(x=>x.pk===pk).map(x=>{
+    validateModel(x);
+    return {tpl:x.tpl,positions:x.positions.slice()};
+  });
+  const fixture=fixed.reduce((sum,x)=>sum+x.tpl.I.length,0);
+  const vertexKey=(m,i)=>[m.m[i],m.p[i*3],m.p[i*3+1],m.p[i*3+2]].join('/');
+  const still=new Map();
+  let cabinet=0;
+  if(id==='bait_shrimp'){
+    // 空缸在两个时刻仍在冒泡。只有完全相同的顶点才属于秤盘，水泡和活虾都保留在原边界检查中。
+    for(const m of [baseline.m,shot(player,6.371).m]){
+      const current=new Map();
+      for(let i=0;i<m.m.length;i++)if(m.m[i]>>5===pk){
+        const k=vertexKey(m,i);current.set(k,(current.get(k)||0)+1);
+      }
+      if(m===baseline.m)for(const [key,n] of current)still.set(key,n);
+      else for(const [key,n] of still){
+        const count=Math.min(current.get(key)||0,n);
+        if(count){still.set(key,count);cabinet+=count;}else still.delete(key);
+      }
+    }
+    assert(cabinet>0&&cabinet<empty-fixture,'空缸应有静置秤盘和动态水泡');
+  }
   const points=(snap,f)=>{
+    const cargo=snap.models.filter(x=>x.pk===pk);
+    for(const obj of fixed){
+      const idx=cargo.findIndex(a=>a.tpl===obj.tpl);
+      assert(idx>=0,id+' 上架后空柜原有构件缺失');
+      const [v]=cargo.splice(idx,1);
+      assert.deepEqual(v.positions,obj.positions,id+' 上架后空柜原有构件移位');
+    }
     if(id==='bait_shrimp'){
+      assert.equal(cargo.length,0);
+      const original=new Map(still);
       const {m}=snap;
-      for(let i=0;i<m.m.length;i++)if(m.m[i]>>5===pk)f(...local(site,m.p[3*i],m.p[3*i+1],m.p[3*i+2]));
-    }else for(const item of snap.models){
-      if(item.pk!==pk)continue;
+      let added=0;
+      for(let i=0;i<m.m.length;i++)if(m.m[i]>>5===pk){
+        const k=vertexKey(m,i),n=original.get(k);
+        if(n){if(n===1)original.delete(k);else original.set(k,n-1);continue;}
+        added++;
+        f(...local(site,m.p[3*i],m.p[3*i+1],m.p[3*i+2]));
+      }
+      assert.equal(original.size,0,'补虾后柜台原来的构件缺失');
+      assert.equal(added,total(snap,pk)-cabinet-fixture,'虾缸增量与实际顶点数不同');
+      return;
+    }
+    assert.equal(cargo.reduce((sum,x)=>sum+x.tpl.I.length,0),total(snap,pk)-empty,id+' 新增陈列品与顶点增量不符');
+    for(const item of cargo){
       validateModel(item);
       const v=item.positions;
       for(let i=0;i<v.length;i+=3)f(...local(site,v[i],v[i+1],v[i+2]));
@@ -157,7 +210,7 @@ for(const [id,limit] of displays){
     if(q===M.goods[id].cap)points(snap,check);
   }
   if(id==='bait_shrimp')for(let i=0;i<79;i++)points(shot(player,i*.443),check);
-  const line={id,initial,again,counts:[n,n1,n0],vertices,lo,hi};
+  const line={id,initial,again,counts:[n,n1,n0],fixture,vertices,lo,hi};
   console.log(JSON.stringify(line));report.goods.push(line);
   assert(vertices>39);
   for(let k=0;k<3;k++)assert(lo[k]>=limit[k*2]-.001&&hi[k]<=limit[k*2+1]+.001,id+' 超出展示空间，轴 '+k);
@@ -251,14 +304,20 @@ report.twigs={trees:20,returnMs:1800000};
 start();
 for(const h of [5,7,10,18,19,20,21,23]){
   now=at(h);light=h===10?1:h===7||h===18?.33:0;
-  const t=22.726,player={u:22.914,v:24.207,z:1.25};
-  const frame=shot(player,t);
-  const windows=glows(frame,(x,y,z,id)=>id===0&&z>13.2&&x<18.44&&x>9&&y>26.9&&y<37.8);
-  const ovens=glows(frame,(x,y,z,id)=>id===7401&&z<10);
-  const west=glows(frame,(x,y,z)=>x<19&&z<1.35);
-  const cut=glows(shot(player,t,63),(x,y,z)=>x<19&&z<1.35);
+  const t=22.726,s=C.find(7401),player=eye(s),frame=shot(player,t);
+  const windows=glows(frame,(x,y,z,id)=>id===0&&z>s.z+2.51&&z<s.z+8.71&&P.COVE.lotGap(s,x,y)<.161);
+  const ovens=glows(frame,(x,y,z,id)=>id===7401&&z<s.z+10);
+  const lit=(_x,_y,_z,id)=>id>=P.DEST.PK.lamp&&id<P.DEST.PK.lamp+C.lamps.length;
+  const west=glows(frame,lit),cut=glows(shot(player,t,(1<<C.lamps.length)-1),lit);
   assert.equal(!!ovens,M.staffed(7401,h));
-  assert.equal(!!west,h!==10);assert.equal(cut,0);
+  // 每盏铸座内实际是六枚双色菱面，各两三角。逐盏核对，不能让亮得更多的邻灯补齐坏灯的总数。
+  const facets=h===10?0:6*2;
+  for(const [i,[u,v]] of C.lamps.entries()){
+    const z0=C.walkZ(u,v);
+    const count=glows(frame,(x,y,z,id)=>id===P.DEST.PK.lamp+i&&Math.hypot(x-u,y-v)<.16&&z>=z0+.97&&z<=z0+1.33);
+    assert.equal(count,facets,'第 '+(i+1)+' 根灯柱的透光刻花异常，时点 '+h);
+  }
+  assert.equal(west,facets*C.lamps.length);assert.equal(cut,0);
   report.clock.push({h,light,windows,ovens,west,cut});
   if(h===10||h===19){
     const list=checkUpload(frame,player,t);
@@ -268,4 +327,37 @@ for(const h of [5,7,10,18,19,20,21,23]){
 const windows=h=>report.clock.find(a=>a.h===h).windows;
 assert.equal(windows(10),0);
 assert(windows(18)>windows(23)&&windows(23)>0);
+// 所有正式岗位都走真实停复工，不在测试里直接改 staff。暂停时仅访客仍在街面。
+{
+  const town=start(10),workers=P.VELLORA.roster.slice(0,9);
+  const frame=()=>{
+    const {models}=shot(null,9.347),traffic=C.traffic();
+    assert.equal(traffic,C.traffic(),'同帧读取交通表不应重新排班');
+    assert(Object.isFrozen(traffic)&&traffic.every(Object.isFrozen));
+    assert.equal(new Set(traffic.map(p=>p.pk)).size,traffic.length);
+    for(const a of traffic){
+      assert([a.u,a.v,a.z,a.yaw,a.step].every(Number.isFinite));
+      assert(models.some(b=>b.pk===a.pk),'有站位没有人物 '+a.id);
+    }
+    return traffic;
+  };
+  const original=frame();
+  assert.equal(original.length,10);
+  for(const p of workers){
+    assert(M.ecology.act(town,p.id,'pause').ok);
+    assert(M.ecology.worker(town,p.id).paused);
+    const actors=frame();
+    assert(!actors.some(a=>a.id===p.id));
+    assert(actors.some(a=>a.id==='tourist'));
+  }
+  assert.deepEqual(Array.from(frame(),a=>a.id),['tourist']);
+  assert.equal(original.length,10,'新帧覆盖了之前持有的坐标');
+  for(const p of workers)assert(M.ecology.act(town,p.id,'resume').ok);
+  assert.deepEqual(frame(),original);
+  const evening=start(19);
+  assert(frame().some(a=>a.id==='after_bakery'));
+  assert(M.ecology.act(evening,'bakery','pause').ok);
+  assert(!frame().some(a=>a.id==='after_bakery'),'停工人员仍在工作日散步线上');
+  report.traffic={staff:workers.length,visitor:1,resumed:original.length,afterShift:true};
+}
 console.log(JSON.stringify({passed:true,...report}));

@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict');
 const {P,econ,context,load}=require('./isolated-castle.cjs')(),F=P.FORT,L=F.LIFT;
 require('./load-landscapes.cjs')(context);
-for(const n of ['coffee3d','fishdex','aqua3d','angling'])load('js/'+n);
+for(const n of ['coffee3d','fishdex','aqua3d','angling','actorEquipment','folkFaces','folkRig','protagonist'])load('js/'+n);
 P.save={soon(){}};
 load('art/walkableRooms');load('js/homeGrid');
 load('js/fort',src=>src.replace('  PP.FORT = {','  PP.rideMesh={liftBody,liftMotion,liftStation}; PP.FORT = {'));
@@ -15,7 +15,7 @@ load('js/island',src=>src.replace('  function voxels() {','  function voxels() {
     },
     reset(q,lv){
       liftFloor=lv;
-      const p={action:'fp',d:{id:1}};
+      const p={action:'fp',d:{id:1,species:'cat',coat:'tabby'}};
       G.pets=[p];fp={q,p,keys:new Set(),yaw:1.39,pitch:-.41,camD:0,bob:0,t0:0,last:0};
       return fp;
     },

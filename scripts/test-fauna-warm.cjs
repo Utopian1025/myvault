@@ -65,7 +65,7 @@ function isolated(previous=false){
     URL:{createObjectURL(blob){urls.set(++key,blob.source);return key;},revokeObjectURL(k){assert.ok(urls.delete(k));}}});
   ctx.window=ctx;
   const files=['core','sprites','data','beasts','isle3d','atelier','../art/meshes/faunaAuricles',
-    'fishdex','aqua3d','pets3dm','pet','homePets','coffeeGarden3d','country3d','cottages','wildlands3d','metro3d','brook3d','dest3d'];
+    'fishdex','aqua3d','pets3dm','pet','homePets','coffeeGarden3d','country3d','cottages','wildlands3d','isleRoots','vellora','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','gateCrown3d','dest3d'];
   for(const name of files){
     if(name==='pet')ctx.PP.G={isle:true,W:1000,ground:700,pets:[],save:{settings:{mode:'mini',isle:true,pet3d:true}}};
     const dir=previous&&original&&['pets3dm','aqua3d'].includes(name)?original:scripts;

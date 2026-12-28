@@ -3,8 +3,8 @@
 (function loadCoffee3d(){
   'use strict';
   const PP=window.PP,M=PP.g3.MAT,TAU=Math.PI*2;
-  const jade='#215e59', trim='#124445',patina='#60978a',wood='#6e3d2a',nut='#4d2c25';
-  const ivory='#f8e6c5', honey='#dfa359',copper='#b66035',tarnish='#90522f',night='#222c34';
+  const jade='#4a556a', trim='#363845',patina='#998775',wood='#76503b',nut='#503424';
+  const ivory='#eed9ba', honey='#c08655',copper='#ab6246',tarnish='#764832',night='#2a2930';
   const metal='#a8b4ad',shine='#ecebd9',coal='#3c4648',clay='#b65136';
   function point(st,x=0,y=0,z=0) {
     const c=Math.cos(st.angle),s=Math.sin(st.angle),k=st.scale||.8;
@@ -18,10 +18,13 @@
     const [u,v]=F.toW(f,it.u,it.v);
     return {u,v,z:F.Z[lv],angle:(f?.rot||0)+it.r*Math.PI/2,scale:F.FS,room,lv,id:pr.id};
   }
+  const teaRest=Object.freeze({x:1.571,y:.367,floor:3.787,size:.477,swivel:.719});
   const head=st=>point(st,-.628,.32,5.67);
   const tray=st=>point(st,-.628,.37,3.982);
   const wand=st=>point(st,.66,.516,4.585);
-  const standing=(st,d=2.55,x=0)=>point(st,x,d/st.scale,0);
+  // 人物肘间正对承杯台，柜沿外侧留出抬手和蒸汽杆旋转的空隙。
+  const approaches=[[1.889,-.27],[1.925,.018],[1.976,-.51],[2.071,-.224],[2.066,.156],[2.26,-.232]];
+  const standing=(st,d=approaches[0][0],x=approaches[0][1])=>point(st,x,d/st.scale,0);
   function build(t,opts={}) {
     const m=t.m, S=t.s, a=2.83/1.155*S;
     const P=([x,y,z])=>t.q([x,y,z/S]);
@@ -77,86 +80,130 @@
         }
       }
     }
-    function controls(){
-      // 压力表的针与盘面玻璃独立，短刻度沿弧线排布。
-      const x=-.623,h=6.623,y=.312;
-      rod([x,.218,h],[x,y+.036,h],.264,trim,M.metal,.254,24);
-      round(x,y+.054,h,.239,honey,M.metal,28);
-      round(x,y+.067,h,.196,ivory,M.flat,28);
-      for(let i=0;i<=10;i++){
-        const a0=(i/10*1.44-.22)*Math.PI;
-        const tick=r=>[x+r*Math.cos(a0),y+.085,h+r*Math.sin(a0)*a];
-        rod(tick(i%5?.138:.112),tick(.171),.0085,i<3?clay:night,M.flat,.008,4);
-      }
-      rod([x,y+.097,h],[x+.053,y+.097,h+.233],.011,clay,M.flat,.006,5);
-      round(x,y+.109,h,.03,coal,M.flat,9);
-      for(const sx of [-1,1]){
-        const X=x+sx*.697;
-        rod([X,.18,h],[X,.316,h],.166,trim,M.metal,.193,14);
-        rod([X,.309,h],[X,.371,h],.168,honey,M.metal,.169,16);
-        for(let j=0;j<9;j++){
-          const t=j*TAU/9;
-          rod([X,.34,h],[X+.098*Math.cos(t),.51,h+.098*a*Math.sin(t)],.081,nut,M.plank,.047,6);
-        }
-        round(X,.52,h,.067,copper);round(X,.53,h,.039,honey);
-        const bx=x+sx*.383;
-        round(bx,.306,h,.067,trim);round(bx,.322,h,.046,sx>0?'#ade7ad':'#ffe7a3',M.glow,9);
-      }
-    }
+    // 木架托住陶胎，曲颈铜釜靠手柄加压。取代原来的电灯、指针和整块直角箱体。
     function machine(){
-      const x=-.628;
-      // 青釉机身、黄铜腰线、杯托与冲煮头。
-      casing(x,-.503,1.102,.416,3.726,6.998,.127,trim);
-      casing(x,-.483,1.058,.427,4.129,6.355,.123,jade);
-      casing(x,-.326,1.147,.598,6.007,7.201,.152,jade);
-      casing(x,-.339,1.155,.634,6.048,6.197,.151,honey);
-      casing(x,-.326,1.168,.61,7.149,7.301,.141,tarnish);
-      casing(x,-.326,1.18,.616,7.265,7.36,.143,metal);
-      for(let i=0;i<12;i++)b(x-1.016+i*.168,-.782,7.355,x-.97+i*.168,.116,7.381,coal,M.metal);
-      for(const s of [-1,1]){
-        const X=x+s*1.016;
-        for(const y of [.16,-.81])rod([X,y,7.36],[X,y,7.673],.026,honey);
-        rod([X,.174,7.677],[X,-.869,7.677],.031,honey);
-        for(let i=0;i<6;i++){
-          const X=x+1.11*s, h=4.79+i*.165;
-          b(X-.01,-.691,h,X+.01,-.294,h+.047,night,M.metal);
-        }
+      const x=-.628,Y=-.365,cherry='#72402c',bark='#553727',band='#8a5236',clay='#a96749',rim='#bd8757';
+      const station=(q,p,z,h,r,R,col,mat=M.metal)=>c(q,p,z,h,r,R,col,mat,22);
+      // 机脚和沥水盘，前沿留给人手，出水口与奶缸的握点保持原位。
+      casing(x,-.043,1.106,.857,3.71,3.825,.19,bark,M.plank);
+      casing(x,.232,1.095,.593,3.807,3.93,.131,band);
+      casing(x,.303,1.031,.461,3.919,3.957,.096,night);
+      for(let i=-7;i<=7;i++){
+        const y=.725-.054*(i/7)**4;
+        b(x+i*.129-.048,-.114,3.954,x+i*.129+.047,y,3.982,i%2?'#976e51':'#b78c62',M.metal);
       }
-      rod([x-1.018,-.831,7.676],[x+1.018,-.831,7.676],.031,honey);
-      casing(x,-.062,1.116,.857,3.71,3.845,.146,jade);
-      casing(x,.232,1.095,.593,3.816,3.93,.117,metal);
-      casing(x,.303,1.031,.461,3.931,3.957,.096,night);
-      for(let i=-8;i<=8;i++)b(x+i*.115-.039,-.114,3.954,x+i*.115+.039,.732,3.982,metal,M.metal);
-      b(x-.32,-.086,5.741,x+.32,.338,6.018,coal,M.metal);
-      c(x,.32,5.815,6.138,.325,.311,tarnish,M.metal,20);
-      c(x,.32,5.738,5.825,.339,.334,honey,M.metal,20);
-      c(x,.32,5.67,5.753,.279,.267,metal,M.metal,20);
-      round(x,.64,5.918,.032,night,M.flat);
-      for(const s of [-1,1]){
-        const X=x+s*.82;
-        rod([X,-.128,5.841],[X,.187,5.841],.076,copper);
-        ball(X,.19,5.84,.097,.178,honey);
+      // 圆腹热罐与收分的肩。蓝灰陶釉能从柜台后面的胡桃木上分开。
+      const steps=[[3.79,.523,bark],[4.034,.603,band],[4.12,.638,rim],[4.23,.582,band],
+        [4.342,.562,trim],[4.61,.598,jade],[5.413,.628,jade],[5.584,.58,trim],
+        [5.72,.554,band],[5.846,.601,copper],[5.994,.602,clay],[6.56,.614,clay],
+        [6.84,.579,copper],[7.026,.586,band],[7.12,.614,rim],[7.182,.614,band],
+        [7.313,.575,clay],[7.489,.487,copper],[7.615,.343,clay],[7.713,.182,rim],
+        [7.765,.137,band],[7.914,.104,bark]];
+      for(let i=1;i<steps.length;i++){
+        const [z,r]=steps[i-1],[Z,R,col]=steps[i];station(x,Y,z,Z,r,R,col);
+      }
+      ball(x,Y,7.956,.109,.152,nut,M.plank);
+      // 梁头与左右旋木支柱，立面可读出每根梁怎样托住压柄。
+      for(const d of [-1,1]){
+        const px=x+d*.919;
+        for(const [z,Z,r,R,col] of [[3.829,4.211,.181,.133,cherry],[4.21,4.295,.146,.143,rim],
+          [4.293,4.521,.14,.083,cherry],[4.52,5.694,.091,.104,bark],[5.687,5.813,.12,.147,band],
+          [5.811,6.456,.144,.126,cherry],[6.45,6.641,.177,.163,rim],[6.637,6.874,.153,.094,cherry]]){
+            c(px,Y,z,Z,r,R,col,M.plank,10);
+          }
+        ball(px,Y,6.913,.105,.188,nut,M.plank);
+        const pts=arc(x,.009,5.437,.889,d>0?.121:Math.PI-.121,d>0?.943:Math.PI-.943,8);
+        path(pts,.05,cherry,M.plank,7);
+        path([[px,Y,6.429],[px,.044,6.487],[x+d*.672,.185,6.934],[x+d*.397,.193,7.14]],.056,band);
+        // 卷须形手阀，无现代指示灯。
+        const ax=x+d*.808;
+        rod([ax,Y,6.149],[ax,.064,6.146],.071,copper);
+        path(arc(ax,.125,6.15,.157,0,TAU,16),.021,bark,M.plank,5);
+        for(let j=0;j<4;j++)rod([ax,.12,6.15],[ax+.151*Math.cos(j*Math.PI/2),.125,6.15+.151*a*Math.sin(j*Math.PI/2)],.021,rim);
+        round(ax,.145,6.15,.061,rim);
+        const linePts=[[x+d*.351,-.106,6.816],[x+d*.516,.001,6.653],[x+d*.637,.102,6.395],[x+d*.83,.13,5.814]];
+        path(linePts,.051,copper);
+      }
+      // 分水头上方是手压杠杆和陶瓷握把，侧面接通原有打奶管。
+      station(x,.32,5.67,5.775,.275,.273,metal);
+      station(x,.32,5.771,5.845,.329,.331,rim);
+      station(x,.32,5.835,6.14,.322,.211,band);
+      station(x,.32,6.14,6.317,.213,.131,copper);
+      station(x,.32,6.31,6.562,.117,.113,metal);
+      rod([x,.15,6.492],[x,.509,6.492],.158,band,M.metal,.135,14);
+      round(x,.519,6.492,.112,rim,M.metal,15);
+      round(x,.532,6.492,.061,night,M.metal,12);
+      rod([x,.447,6.51],[x-.468,.534,7.236],.044,coal,M.metal,.035,9);
+      rod([x-.436,.523,7.191],[x-.76,.56,7.631],.088,bark,M.plank,.079,11);
+      ball(x-.735,.553,7.594,.083,.142,cherry,M.plank);
+      for(const d of [-1,1]){
+        const px=x+d*.82;
+        rod([px,-.31,5.841],[px,.187,5.841],.065,copper);
+        ball(px,.19,5.84,.087,.158,rim);
       }
       path([[.192,.19,5.84],[.192,.19,5.375],[.473,.388,5.25],[.651,.507,4.913],[.66,.516,4.655]],.043,metal);
       c(.66,.516,4.585,4.691,.053,.07,coal,M.metal);
       rod([.242,.224,5.351],[.449,.366,5.272],.071,night);
       path([[-1.448,.189,5.84],[-1.469,.222,5.434],[-1.572,.521,5.395],[-1.577,.533,5.183]],.044,metal);
       c(-1.577,.533,5.083,5.237,.063,.061,honey,M.metal,9);
-      controls();
     }
     function tea(){
       // 茶壶仍单独可用，不与咖啡杯共用拾取号。
       const pk=m.pick;if(opts.teaPK)m.pk(opts.teaPK);
-      const x=1.571,y=.367;
-      casing(x,y,.656,.501,3.71,3.787,.106,'#5e8377',M.cloth);
-      c(x,y,3.768,4.098,.295,.422,'#bb6638');c(x,y,4.098,4.461,.423,.34,copper);
-      c(x,y,4.46,4.572,.339,.214,copper);c(x,y,4.573,4.713,.255,.137,honey);
-      c(x,y,4.691,4.788,.053,.04,nut);ball(x,y,4.8,.078,.115,nut);
-      const spout=[[x-.24,y,4.055],[x-.45,y,4.106],[x-.551,y,4.251],[x-.582,y,4.481],[x-.62,y,4.674],[x-.692,y,4.724]];
-      for(let i=1;i<spout.length;i++)rod(spout[i-1],spout[i],.144-.019*i,copper,M.metal,.125-.019*i,9);
-      path(arc(x,y,4.25,.508,-.22,Math.PI+.22),.039,night,M.metal);
-      path(arc(x,y,4.25,.508,1.162,1.968,6),.07,nut,M.plank);
+      // 放回台面的铜壶与手中同一轮廓。横向用家具单位，竖向和手里一样按真实高度计算。
+      const {x,y,size:k,swivel,floor}=teaRest,d=k/a,base=floor+.534*k;
+      const gold='#c79350',brick='#ac6040',old='#774632',bark='#503629';
+      if(!opts.kettleOnly){
+        // 手缝布垫，壶底留下圆形热痕，边沿和靠窗处略褪色。
+        casing(x,y,.531,.434,3.71,3.761,.09,'#503e36',M.cloth);
+        casing(x,y,.52,.426,3.758,3.787,.087,'#7a5f52',M.cloth);
+        for(const r of [.529,.571]){
+          const p=Array.from({length:29},(_,i)=>[x+r*d*Math.cos(TAU*i/28),y+r*d*Math.sin(TAU*i/28),3.787]);
+          path(p,.0052,r<.55?'#594033':'#967057',M.cloth,4);
+        }
+        for(const sign of [-1,1])for(const side of [false,true]){
+          const span=side?.353:.437,w=side?.478:.386;
+          const point=i=>side?[x+sign*w,y+i,3.787]:[x+i,y+sign*w,3.787];
+          for(let i=0;i<8;i++){
+            const b=-span+i*span/4;
+            rod(point(b),point(b+span*.152),.0056,i%3?'#cb9e69':'#b48b63',M.cloth,.0054,4);
+          }
+        }
+      }
+      if(opts.kettleOnly||!opts.teaPK){
+        const C=Math.cos(swivel),D=Math.sin(swivel);
+        const q=([u,v,w])=>[x+(u*C+w*D)*d,y+(u*D-w*C)*d,base+v*k];
+        const seg=(p,e,s,S,col,mat=M.metal,n=10)=>rod(q(p),q(e),s*d,col,mat,S*d,n);
+        const bead=(p,s,h,col,mat=M.metal)=>ball(...q(p),s*d,h*k,col,mat);
+        const bowl=[[-.534,.423],[-.512,.496,old],[-.407,.617,old],[-.308,.679,brick],
+          [-.171,.699,brick],[-.154,.725,honey],[-.135,.703,honey],[-.109,.705,brick],[-.092,.714,gold],
+          [-.082,.7,brick],[.122,.66,brick],[.298,.568,'#bb7046'],[.353,.473,'#bd7747'],
+          [.365,.474,honey],[.379,.433,old],[.408,.416,old],[.42,.446,gold],
+          [.441,.416,honey],[.481,.363,brick],[.55,.223,brick],[.555,.065,brick]];
+        for(let i=1;i<bowl.length;i++){
+          const [z,R]=bowl[i-1],[Z,R1,col]=bowl[i];
+          c(x,y,base+z*k,base+Z*k,R*d,R1*d,col,M.metal,24,i===bowl.length-1);
+        }
+        seg([0,.539,0],[0,.654,0],.069,.069,bark,M.plank);
+        bead([0,.666,0],.136,.076,bark,M.plank);
+        const mouth=[[-.491,-.117,0],[-.76,-.065,0],[-.881,.053,0],[-.948,.296,0],[-1.009,.478,0],[-1.157,.575,0]];
+        const width=[.217,.177,.137,.119,.101,.117];
+        for(let i=1;i<mouth.length;i++)seg(mouth[i-1],mouth[i],width[i-1],width[i],brick);
+        seg([-1.105,.542,0],mouth.at(-1),.127,.127,gold);
+        seg(mouth.at(-1),[-1.17,.58,0],.083,.003,bark);
+        const h=(b,z)=>[b*Math.sin(.701),.061+b*Math.cos(.701),z];
+        for(const j of [-1,1]){
+          seg([0,.061,j*.615],[0,.061,j*.788],.087,.087,bark);
+          bead([0,.064,j*.782],.094,.094,honey);
+          const arc=[[0,.788],[.39,.816],[.74,.759],[1.563,.674],[1.655,.576],[1.689,.487]];
+          path(arc.map(([b,v])=>q(h(b,v*j))),.047*d,bark,M.metal,8);
+          seg(h(1.689,.426*j),h(1.689,.492*j),.091,.091,honey);
+        }
+        seg(h(1.689,-.492),h(1.689,.492),.082,.082,bark,M.plank,12);
+        for(let i=-2;i<=2;i++)bead([.671*Math.sin(.275*i),.094,-.67*Math.cos(.275*i)],.035,i?.069:.101,gold);
+      }
       m.pk(pk);
+      if(opts.kettleOnly)return;
       // 靠墙的三罐咖啡豆，标签从花蜜色到可可色。
       for(let j=0;j<3;j++){
         const X=.812+j*.535,Y=-.603,Z=4.74+(j%2)*.21;
@@ -169,8 +216,9 @@
         path([[X+.067,Y+.264,4.349],[X+.015,Y+.265,4.272],[X+.005,Y+.265,4.153],[X-.069,Y+.264,4.073]],.009,ivory,M.flat,4);
       }
     }
-    cabinet();machine();tea();
+    if(!opts.kettleOnly){cabinet();machine();}
+    tea();
   }
-  PP.COFFEE3D={station,point,head,tray,wand,standing,build};
+  PP.COFFEE3D={station,point,head,tray,wand,standing,approaches,build,teaRest};
   (window.PP.geometryModules ||= {}).coffee3d=loadCoffee3d;
 })();

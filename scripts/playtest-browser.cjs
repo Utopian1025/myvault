@@ -5,7 +5,10 @@ async function runPlaytest(run, options = {}) {
   const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   const native = options.nativeGPU ?? process.env.DESKTOPIA_GPU === '1';
   const driver = native ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-  const browser = await chromium.launch({headless:true, ignoreDefaultArgs:native?['--enable-unsafe-swiftshader']:[], executablePath:process.env.BROWSER_PATH || undefined, args:[...driver, '--disable-background-networking']});
+  const ignoreDefaultArgs = native ? ['--enable-unsafe-swiftshader'] : [];
+  // 无头浏览器默认藏起滚动条。需要复查实际正文宽度和鼠标滚动的页面可显式开启。
+  if (options.scrollbars) ignoreDefaultArgs.push('--hide-scrollbars');
+  const browser = await chromium.launch({headless:true, ignoreDefaultArgs, executablePath:process.env.BROWSER_PATH || undefined, args:[...driver, '--disable-background-networking']});
   try {
     const page = await browser.newPage({viewport:options.viewport||{width:1000, height:720}}), errors = [];
     if(options.setup) await options.setup(page);
@@ -20,7 +23,8 @@ async function runPlaytest(run, options = {}) {
       }
     });
     page.on('crash', () => problem('Renderer process crashed'));
-    await page.addInitScript(() => localStorage.setItem('pixelpets.save.v1', JSON.stringify({v:1, savedAt:Date.now(), settings:{mode:'band', isle:false, scene:'forest', sound:false, ambient:false, weather:'sun', autoQuiet:false, mainId:'qa-cat', fpFull:true, islePix:false, fpMouse:false}, pets:[{id:'qa-cat', species:'cat', coat:'orange', name:'测试伙伴', wild:false, ownHome:'castle', born:Date.now(), traits:{}, needs:{}, affection:5, trust:50, rel:{}, stats:{pets:0,pokes:0,feeds:0,gifts:0,fetch:0,tricks:0}, memories:[], adapt:new Array(24).fill(0), stash:0,x:null}], flags:{welcomed:1, onboard:9}})));
+    // 重开测试第二次导航保留上次写出的真实档，普通用例仍按每次启动重新置入隔离档。
+    await page.addInitScript(({keep,settings}) => keep&&localStorage.getItem('pixelpets.save.v1')?undefined:localStorage.setItem('pixelpets.save.v1', JSON.stringify({v:1, savedAt:Date.now(), settings:{mode:'band', isle:false, scene:'forest', sound:false, ambient:false, weather:'sun', autoQuiet:false, mainId:'qa-cat', fpFull:true, islePix:false, fpMouse:false, ...settings}, pets:[{id:'qa-cat', species:'cat', coat:'orange', name:'测试伙伴', wild:false, ownHome:'castle', born:Date.now(), traits:{}, needs:{}, affection:5, trust:50, rel:{}, stats:{pets:0,pokes:0,feeds:0,gifts:0,fetch:0,tricks:0}, memories:[], adapt:new Array(24).fill(0), stash:0,x:null}], flags:{welcomed:1, onboard:9}})),{keep:!!options.persistOnReload,settings:options.initialSettings});
     await page.goto(pathToFileURL(path.resolve(__dirname, '../renderer/index.html')).href);
     await page.waitForFunction(() => window.PP && PP.started,null,{polling:40});
     const report = await run(page);

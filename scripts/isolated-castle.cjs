@@ -7,7 +7,7 @@ function castle(){
     const file=path.resolve(__dirname,'../renderer/'+n+'.js');
     vm.runInContext(patch(fs.readFileSync(file,'utf8')),context,{filename:n+'.js'});
   };
-  for(const n of ['isle3d','furn','isle_models','fort_city','fort'])load('js/'+n);
+  for(const n of ['groundStep','isle3d','limewash','isleRoots','furn','isle_models','fort_city','botany','ravine','ravineSill','ravineGrove','highFrame','dewHouse','pierPump','fort'])load('js/'+n);
   const econ={layout:[],isleDeco:[],room:{}};
   P.econ={E:()=>econ};
   P.FURN.setScale(P.FORT.FS);

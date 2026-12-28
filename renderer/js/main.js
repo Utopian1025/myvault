@@ -45,7 +45,11 @@
     if (s.items && s.items.length) s.items.filter((o) => !['food', 'water', 'bed', 'litter', 'poop', 'cup'].includes(o.type)).forEach((o) => PP.addItem(o));
     G.all = (s.pets || []).filter((d) => PP.SPECIES[d.species]).map((d) => new PP.Pet(d));
     for (const p of G.all) { p.y = G.ground; if (p.d.lane != null) p.lane = p.d.lane; p.d.hidden = false; p.d.calm = false; p.d.headOnly = false; }
-    G.save.settings.work = false; G.save.settings.headOnly = false;
+    if(!had)PP.JOURNEY.seed();
+    // 过去的“展开”存档也从主角接着走，保留原有选择过的控制方式和镜头。
+    if(s.settings.isle&&s.settings.mode==='mini'&&!s.settings.taskbar&&s.settings.journeyOpen==null)
+      s.settings.journeyOpen=true;
+    G.save.settings.headOnly = false;
     G.save.settings.allAway = false; // 每次打开大家都在（以前“都回电脑里”会被记住，下次打开就一只都看不见）
     // 在场景预热、手记和离线照料之前，整个世界先走到同一刻。
     safe(() => PP.worldTime.resume(), 'world.load');
@@ -102,7 +106,8 @@
     if (api && api.onRescue) api.onRescue((force) => { try { rescue(force); } catch (e) { oops(e, 'rescue'); } });
     // 给已就绪的伙伴网格一次回填机会，加载慢或不支持 Worker 仍然直接进世界。
     if(G.isle){
-      if(PP.firstWalk?.active())safe(PP.firstWalk.resume,'walk.resume');
+      if(s.settings.journeyOpen)safe(()=>PP.JOURNEY.enter(true),'world.reopen');
+      else if(PP.firstWalk?.active())safe(PP.firstWalk.resume,'walk.resume');
       else safe(()=>PP.isle?.primeView?.(),'isle.prime');
       if(PP.PET3DM?.warm)await new Promise(resolve=>setTimeout(resolve,0));
     }
@@ -122,7 +127,10 @@
       const bad = !Number.isFinite(p.x) || !Number.isFinite(p.y);
       if (bad || p.x < -60 || p.x > G.W + 60 || p.y < -300 || p.y > G.H + 80) {
         LOG(`${p.name} 位置异常 (${p.x}, ${p.y})，拉回来`);
-        p.interrupt(true); p.airborne = false; p.target = null;
+        // 缩窗可能让桌面上的投影越界。主角仍在世界里，打断 fp 会让它从旧位置重新出发。
+        if (!(G.isle && p.action === 'fp' && PP.isle?.fpState?.()?.p === p)) {
+          p.interrupt(true); p.airborne = false; p.target = null;
+        }
         p.x = U.clamp(Number.isFinite(p.x) ? p.x : G.W * 0.7, 40, G.W - 40); p.y = p.floor != null && Number.isFinite(p.floor) ? p.floor : G.ground;
         if (!Number.isFinite(p.y)) p.y = G.H - 2;
       }
@@ -153,19 +161,81 @@
   // 30fps 足够像素风，也更省电
   let last = performance.now(), acc = 0, lastBeat = 0;
   const STEP = 1 / 30;
-  function loop() {
+  let displayTimer=0,recentRAF=-Infinity;
+  // 刷新偶尔迟到时只补一帧。合成队列仍在消化旧画面，紧接着再交一帧容易卡住。
+  // 两段等待都从最后一次真实刷新开始。还没收到过刷新时，沿用启动时钟。
+  // 轻负荷时继续跟随高刷屏。若一张画面已用去近一半的 60 Hz 帧预算，
+  // 当次展开或收拢留出合成时间，避免玻璃和方窗连续交图把透明窗口的队列堵住。
+  // 只记在这段行程里，折返沿用，结束即丢弃。正常游玩和桌宠不受影响。
+  // 连续丢失约三个游戏节拍才补画，避免透明窗口正在缩放时把队列塞满。
+  const bridgeSilence=108,bridgeResume=370;
+  let bridgeDelay=bridgeSilence;
+  // 桌面版恢复上次的水晶球后，第一条刷新信号可能还没送到。先接好通知，切换时才开时钟。
+  if(typeof api?.beat==='function')PP.bridgeFrames=bridgeFrames;
+  // 有些 Windows 透明窗口在鼠标不动时会暂停投递刷新信号，此时普通时钟仍然准时。
+  // 只有两种取景之间才启用后备节拍。沿用上次真正绘制的时间，每一刻最多推进一次。
+  function bridgeFrames(enable){
+    if(displayTimer)clearTimeout(displayTimer);
+    displayTimer=0;
+    if(enable)displayTimer=setTimeout(rescueFrame,34);
+  }
+  function rescueFrame(){
+    displayTimer=0;
+    if(!PP.WORLD_WINDOW?.transition?.())return;
+    const now=performance.now();
+    if(now-recentRAF>=bridgeDelay&&now-last>=31.5){
+      bridgeDelay=bridgeResume;
+      tickFrame(now);
+    }
+    if(!displayTimer&&PP.WORLD_WINDOW?.transition?.()){
+      const at=performance.now();
+      displayTimer=setTimeout(rescueFrame,Math.max(6,bridgeDelay-(at-recentRAF),33.34-(at-last)));
+    }
+  }
+  function loop(stamp){
     requestAnimationFrame(loop);
-    const now = performance.now();
+    // 网页等浏览器真正开始刷新再接管，保留手动逐帧预览。首帧前已动身时从当前位置接上。
+    if(stamp!=null&&!PP.bridgeFrames){
+      PP.bridgeFrames=bridgeFrames;
+      if(PP.WORLD_WINDOW?.transition?.())bridgeFrames(true);
+    }
+    const now=performance.now();
+    if(stamp!=null){
+      recentRAF=now;
+      // 哪怕这次与上一帧太近而跳过绘制，也要重新计时，以免刚恢复一次又断流。
+      if(bridgeDelay!==bridgeSilence){
+        bridgeDelay=bridgeSilence;
+        if(displayTimer){
+          clearTimeout(displayTimer);
+          displayTimer=setTimeout(rescueFrame,bridgeSilence);
+        }
+      }
+    }
+    const travel=PP.WORLD_WINDOW?.transition?.();
+    if(travel&&now-last<(travel.paced?23:13))return;
+    tickFrame(now);
+    if(travel&&!travel.paced&&performance.now()-now>=7)travel.paced=true;
+  }
+  function tickFrame(now){
     acc += Math.min(0.25, (now - last) / 1000); last = now;
     if (api && api.beat && now - lastBeat > 2000) { lastBeat = now; api.beat(); } // 报平安：主进程 15 秒收不到就重新载入页面
     // 保留显示器刷新和游戏节拍的余数，避免 60Hz 下两帧、三帧交替。
-    if (acc + 0.0005 < STEP) return;
-    const elapsed = Math.floor((acc + 0.0005) / STEP) * STEP;
+    // 499.5 ms 等恰好落在容差边缘的帧，减去既往步长后可能低几个浮点末位。
+    const steps = Math.floor((acc + 0.0005 + 1e-10) / STEP);
+    if (steps < 1) {
+      // 遛宠和经济仍按 30Hz 推进，玻璃行程期间跟随显示刷新。fpTick 自行累计实际帧间隔。
+      if(PP.WORLD_WINDOW?.transition?.())safe(render,'world travel');
+      return;
+    }
+    const elapsed = steps * STEP;
     acc -= elapsed;
     const dt = Math.min(elapsed, 0.1);
     try { update(dt); } catch (e) { oops(e, 'update'); }
     try { render(); } catch (e) { oops(e, 'render'); }
+    if(PP.WORLD_WINDOW?.spherical()||PP.WORLD_WINDOW?.transition?.())return;
+    if(PP.GUIDE?.inField())safe(PP.GUIDE.tick,'guide');
     if(PP.firstWalk?.active())safe(PP.firstWalk.tick,'walk');
+    else if(PP.onboard.active())safe(PP.onboard.tick,'invitation');
   }
   // 某一处出错不能让整个画面停掉：记下来、提示一次、接着跑
   const seen = {};
@@ -176,7 +246,7 @@
     console.error(where, e);
     try { api && api.log && api.log(msg + ' | ' + String((e && e.stack) || '').split('\n').slice(1, 5).join(' | ')); } catch (x) {}
     try { const f = G.save.flags; f.errs = (f.errs || []).slice(-9); f.errs.push({ t: Date.now(), m: msg, s: String((e && e.stack) || '').split('\n').slice(1, 4).join(' | ').slice(0, 300) }); } catch (x) {}
-    try { PP.ui.toast('遇到一个小故障，已自动跳过（' + msg.slice(0, 60) + '）'); } catch (x) {}
+    try { PP.ui.toast('遇到一个小故障，已自动跳过（' + msg.slice(0, 60) + '）', 'system'); } catch (x) {}
   }
   PP.oops = oops;
   window.addEventListener('error', (e) => oops(e.error || e.message, 'window'));
@@ -191,7 +261,13 @@
     const vz = !G.bar && !G.isle && PP.scene && PP.scene.vzone && PP.scene.vzone();
     if (vz) {
       G.ground = PP.scene.vground() || G._g0 || G.ground;
-      for (const p of G.pets) if (!p.held && !p.airborne && !p.edgePeek && !p.inDoor && (p.x < vz[0] - 6 || p.x > vz[1] + 6)) { p.x = U.clamp(p.x, vz[0], vz[1]); if (p.target != null) p.target = U.clamp(p.target, vz[0], vz[1]); }
+      for (const p of G.pets) if (!p.held && !p.airborne && !p.edgePeek && !p.inDoor && (p.x < vz[0] - 6 || p.x > vz[1] + 6)) {
+        // 只放行当前场景已验证的入水、泳道和返岸范围。
+        const w=p.swimLane;
+        if (w && p.action==='eco' && (p.surf?.swimming || p.transit) && w.scene===PP.scene.view() &&
+          p.x>=Math.max(0,Math.min(w.bank,w.left)-1) && p.x<=Math.min(G.W,Math.max(w.bank,w.right)+1)) continue;
+        p.x = U.clamp(p.x, vz[0], vz[1]); if (p.target != null) p.target = U.clamp(p.target, vz[0], vz[1]);
+      }
       for (const it of G.items) if (!it.held && PP.itemShown(it) && (it.x < vz[0] || it.x > vz[1])) it.x = U.clamp(it.x, vz[0], vz[1]);
     } else if (!G.bar && !G.isle && G._g0) G.ground = G._g0;
     separate();
@@ -221,7 +297,14 @@
   }
 
   function render() {
+    // isContextLost 可能比事件早数帧变成 true，清屏后再截取只剩恢复提示。
+    if (G.isle && PP.g3?.lost?.()) PP.isle?.holdLastFrame?.();
     ctx.clearRect(0, 0, G.W, G.H);
+    if((PP.WORLD_WINDOW?.spherical()||PP.WORLD_WINDOW?.transition?.())&&PP.isle.fpOn()){
+      safe(()=>PP.isle.renderBack(ctx),'crystal');
+      PP.ui.tick();
+      return;
+    }
     safe(() => PP.scene.render(ctx), 'scene.render');
     const order = { bed: 0, litter: 1, food: 2, water: 2 };
     const items = G.items.filter((i) => PP.itemShown(i)).sort((a, b) => (order[a.type] ?? 5) - (order[b.type] ?? 5) || a.y - b.y);

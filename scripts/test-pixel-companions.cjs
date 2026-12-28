@@ -163,7 +163,7 @@ async function run(page) {
   assert.equal((await snap()).opaque,0);
   report.realTimeout=true;
   write();
-  // 字母只能来自聚焦的游戏窗口。编辑框没有响应，匿名节拍不补猜字形。
+  // 聚焦的游戏窗口按实体键面显示。编辑框没有响应，匿名节拍和快捷键不猜字形。
   await reset();
   await page.keyboard.press('a'); verify(await snap(),A);
   await page.evaluate(()=>{
@@ -175,9 +175,15 @@ async function run(page) {
   assert.equal((await snap()).opaque,0);
   await page.evaluate(()=>document.getElementById('qa-field').remove());
   await reset();
-  await page.keyboard.press('Shift+KeyA');verify(await snap(),paw);
+  await page.keyboard.press('Shift+KeyA');verify(await snap(),A);
   await reset();
-  await page.keyboard.press('7');verify(await snap(),paw);
+  await page.keyboard.press('7');verify(await snap(),[31,1,2,4,8,8,8]);
+  await reset();await page.keyboard.press('Control+KeyA');verify(await snap(),paw);
+  await reset();await page.keyboard.press('ArrowRight');verify(await snap(),[0,4,2,31,2,4,0]);
+  await reset();await page.keyboard.press('Space');verify(await snap(),[0,0,0,0,17,31,0]);
+  await reset();await page.keyboard.press('KeyZ');await page.keyboard.press('KeyA');
+  verify(await snap(),A);
+  await page.evaluate(()=>pix.F.onKey());verify(await snap(),paw);
   await reset();
   await page.evaluate(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'a',isComposing:true})));
   verify(await snap(),paw);
@@ -347,6 +353,12 @@ async function run(page) {
     await advance(75); await page.mouse.wheel(0,i<12?-100:100);
     const size=i<12?1+.25*(i+1):4-.25*(i-11);
     await page.waitForFunction(size=>pix.G.S===size,size,{timeout:3000});
+    const blocked=await page.evaluate(()=>{
+      const {p}=pix;PP.debug.render();
+      const r=document.querySelector('.hoverbar.jy-pair')?.getBoundingClientRect();
+      return !!r&&r.left<=p.x&&r.right>=p.x&&r.bottom>p.y-p.bodyH()&&r.top<p.y;
+    });
+    assert.ok(!blocked,'滚轮缩放时按钮盖住了主角 '+size);
     sizes.push(size);
     assert.equal((await at()).anim,'idle');
   }
@@ -366,7 +378,7 @@ async function run(page) {
   await shot('stroke');
   report.stroke=await page.evaluate(()=>{
     const {p}=pix,draw=PP.drawPixelLabel;
-    const btns=[...document.querySelectorAll('.petring button')].map(b=>b.getBoundingClientRect());
+    const btns=[...document.querySelectorAll('.hoverbar.jy-pair button')].map(b=>b.getBoundingClientRect());
     let found=false,overlap=0;
     PP.drawPixelLabel=(ctx,label,x,y,style)=>{
       const [w,h]=draw(ctx,label,x,y,style);
@@ -377,9 +389,10 @@ async function run(page) {
       return [w,h];
     };
     try {PP.debug.render();}finally {PP.drawPixelLabel=draw;}
-    return {found,buttons:btns.length,overlap};
+    const face=btns.some(b=>b.bottom>p.y-p.bodyH()&&b.top<p.y);
+    return {found,buttons:btns.length,expected:PP.JOURNEY.planet?3:2,overlap,face};
   });
-  assert.ok(report.stroke.found && report.stroke.buttons && !report.stroke.overlap,JSON.stringify(report.stroke));
+  assert.ok(report.stroke.found && report.stroke.buttons===report.stroke.expected && !report.stroke.overlap && !report.stroke.face,JSON.stringify(report.stroke));
   await tick(25);assert.equal((await at()).eyes,'open');
   await advance(250);await page.mouse.move(6,y);await tick(8);
   assert.equal((await at()).facing,-1);

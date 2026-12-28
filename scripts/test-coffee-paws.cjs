@@ -1,67 +1,61 @@
 // node scripts/test-coffee-paws.cjs
-// 第一人称咖啡动作的几何、时序与接触点检查。工位固定在局部原点，不读写游戏存档。
+// 咖啡工位和端杯动作。直接提交正式装配的角色与道具，不调用屏幕手或改写模型实现。
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const src=path.resolve(__dirname,'../renderer/js');
-const ctx={console,Math,Date,Float32Array,Uint16Array,Uint8Array,Uint32Array,Int32Array,Set,Map,
-  PP:{ACTIONS:{}},setTimeout(){},setInterval(){}};
-ctx.window=ctx;vm.createContext(ctx);
-for(const file of ['core','sprites','data','beasts','isle3d','coffee3d','coffeeGarden3d','hands3d','coffeeHands3d']){
-  vm.runInContext(fs.readFileSync(path.join(src,file+'.js'),'utf8'),ctx,{filename:file});
-}
-const P=ctx.PP,build=P.HANDS.build,original=P.COFFEE_HANDS;
-const pet=species=>({d:{species},pal:P.SPR.PAL[species][P.SPECIES[species].coats[0]]});
-const cat=pet('cat'),station=Object.freeze({u:0,v:0,z:0,angle:0,scale:.8});
-const camera={eye:[0,2.55,7.2],yaw:-Math.PI*.5,pitch:-.36,fov:78*Math.PI/180};
-P.DEST={surfZ:()=>0};
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {ctx,P,A,pet,make,draw,pair,load,near}=require('./inspect-traveler.cjs')();
+load('coffee');load('country');load('coffee3d');
+require('./load-landscapes.cjs')(ctx);
+const state={coffee:{}};
+P.econ.E=()=>state;P.G.save.econ=state;
+const station=Object.freeze({u:0,v:0,z:0,angle:0,scale:.8});
 const durations={cplant:1.45,cpick:1.68,cdry:1.8,cturn:1.55,ccollect:1.4,chull:2.3,roastBeans:3.2,
   grindBeans:2.2,tamp:1.7,espresso:3.1,steam:2.3,art:2.8,bloom:1.8,pour:3.2,dilute:1.9,sip:1.75,carry:0};
 const drinks=['latte','cappuccino','icedLatte','espresso','americano','icedAmericano','filter','flash'];
 const baseQ={drink:'latte',roast:'medium',grind:'fine',art:'leaf',ice:false,sips:3,station};
-let latest=null,templates=new Set();
-P.COFFEE_HANDS=api=>{
-  const kit=original(api);
-  return {...kit,render(c){
-    latest={hands:[],items:[]};
-    kit.render({...c,
-      emit:(m,f)=>{templates.add(m);latest.items.push({m,f});return c.emit(m,f);},
-      held:(side,p,...args)=>{latest.hands.push({side,p});return c.held(side,p,...args);}
-    });
-  }};
-};
+const templates=new Set(),cat=pet('cat');
 function frame(action='carry',phase=.47,options={}){
   const {drink='latte',species='cat',art=drink==='cappuccino'?'heart':'leaf',sips=3,
-    roast='medium',grind='fine',time=2.43,walk=0,w=1024,h=618,view=camera,extras={}}=options;
+    roast='medium',grind='fine',time=2.43,walk=0,w=1024,h=618,extras={}}=options;
   const q=Object.freeze({...baseQ,drink,art,sips,roast,grind,
     ice:['flash','icedLatte','icedAmericano'].includes(drink),...extras});
   const dur=durations[action],el=phase*dur,carry=action==='carry';
-  const field=action!=='carry'&&action.startsWith('c');
-  const fp={p:species==='cat'?cat:pet(species),_hwk:walk,cup:carry||action==='sip'?q:null,
-    work:carry?null:{verb:action,coffee:field?null:q,site:field?{u:0,v:0}:null}};
-  const ps={w,h,t:time,dt:1/60,ph:time*4,dur,el,kind:carry?'hand':'use',tap:1};
-  latest=null;
-  const angle=action==='cplant'||action==='cpick'?-.487:-.653;
-  const lens=field?{...view,pitch:angle}:view;
-  const mesh=build(ps,lens,fp);
-  return {mesh,ps,view:lens,q,latest};
+  const field=!carry&&action.startsWith('c');
+  const fp={p:species==='cat'?cat:pet(species),cup:carry||action==='sip'?q:null,
+    work:carry?null:{tool:'use',verb:action,coffee:field?null:q}};
+  const ps={w,h,t:time,dt:1/60,ph:time*4,dur,el,kind:carry?'hand':'use',tap:1,walking:walk>0,moving:walk>0,walk};
+  if(field){
+    const tree=action==='cplant'||action==='cpick',mill=action==='chull',k=tree?'coffeeTree':mill?'coffeeMill':'coffeeBed';
+    const site=P.COUNTRY.sites('coffee').find(s=>s.kind===k&&(!tree||s.i===(action==='cplant'?2:0)));
+    const u=site.u,v=site.v+(tree?2.7:2.5),z=P.DEST.surfZ('coffee',u,v);
+    Object.assign(fp,{q:{u,v,z,lv:1},yaw:-Math.PI/2,pitch:tree?-.487:-.653});
+    Object.assign(fp.work,{site,id:'coffee',record:state,origin:[u,v]});
+  }else{
+    const [u,v,z]=P.COFFEE3D.standing(q.station);
+    Object.assign(fp,{q:{u,v,z,lv:1},yaw:q.station.angle-Math.PI/2,pitch:-.36});
+  }
+  const a=make(fp,ps,{id:field?'coffee':null});
+  const hands=a.actualGrips?.map((p,i)=>({side:i?1:-1,p}))||[];
+  const items=a.objects.map(({shape:m,transform:f})=>({m,f}));
+  for(const item of items)templates.add(item.m);
+  return {a,hands,items};
 }
 function run(){
-  const data={branches:0,frames:0,carryFrames:0,peak:0,peakKind:'',coffeeMeshes:0};
+  const data={branches:0,frames:0,carryFrames:0,peak:0,peakKind:'',coffeeMeshes:0,paired:0,grips:0,maxGap:0,maxMouth:0};
   const validate=(action,t,o={})=>{
-    const {mesh:m,latest:q}=frame(action,t,o);
-    if(!q||q.hands.length!==2||q.hands[0].side*q.hands[1].side!==-1)throw Error('缺少双爪 '+action);
-    const n=m.m.length;
-    assert(n>12000&&n<65536&&n%3===0,action+' 顶点数 '+n);
-    if(n>data.peak){data.peak=n;data.peakKind=action;}
-    assert(m.p.length===3*n&&m.c.length===3*n&&m.n.length===3*n&&m.w.length===n);
-    for(const h of q.hands)assert(h.p.every(Number.isFinite),'握点异常 '+action);
-    for(let j=0;j<n;j++){
-      const a=3*j,b=a+1,c=a+2;
-      const l=m.n[a]**2+m.n[b]**2+m.n[c]**2;
-      if(!Number.isFinite(l+m.p[a]+m.p[b]+m.p[c])||Math.abs(l-1)>.002||
-        !(m.c[a]>=0&&m.c[a]<=1&&m.c[b]>=0&&m.c[b]<=1&&m.c[c]>=0&&m.c[c]<=1))
-        throw Error('顶点异常 '+action+' @'+t+' #'+j);
-      if(m.w[j]!==0||![0,11,12].includes(m.m[j]))throw Error('材质异常 '+action);
+    const q=frame(action,t,o),a=q.a;
+    assert(q.hands.length===2&&q.hands.every(h=>h.p),'缺少双手 '+action);
+    const paired=t===.5||action==='sip'&&t>.431&&t<.7;
+    const result=paired?pair(a):draw(a);
+    if(paired)data.paired++;
+    if(result.vertices>data.peak){data.peak=result.vertices;data.peakKind=action;}
+    for(const [i,h] of q.hands.entries()){
+      const miss=near(h.p,a.frame.fore[i]);
+      data.maxGap=Math.max(data.maxGap,miss);data.grips++;
+      assert(miss<.003,action+' '+t+' '+a.who+' 握点分离 '+miss);
+    }
+    if(action==='sip'&&t>=.431&&t<=.718){
+      assert(a.toMouth<.071*a.frame.height,'杯沿离嘴 '+a.who+' '+a.toMouth);
+      data.maxMouth=Math.max(data.maxMouth,a.toMouth/a.frame.height);
     }
     data.frames++;
     if(action==='carry'||action==='sip')data.carryFrames++;
@@ -102,14 +96,12 @@ function run(){
     const base=validate(step,.517);
     for(let i=1;i<=3;i++){
       const angle=i*Math.PI*.5,st={...station,u:23.64,v:18.61,z:7.4,angle};
-      const [x,y,z]=P.COFFEE3D.standing(st);
-      const view={...camera,eye:[x,y,z+7.2],yaw:angle-Math.PI/2};
-      const rotated=validate(step,.517,{view,extras:{station:st}});
+      const rotated=validate(step,.517,{extras:{station:st}});
       for(let j=0;j<2;j++)for(let k=0;k<3;k++)assert(Math.abs(base.hands[j].p[k]-rotated.hands[j].p[k])<.001,'工位旋转后的握点不一致 '+step);
     }
   }
   const open=frame('carry',0,{extras:{stowed:true}});
-  assert.equal(open.latest,null,'已收纳的杯子仍显示在手中');
+  assert(!open.items.length&&!open.hands.length,'已收纳的杯子仍在手中');
   const hold=validate('carry',.5),start=hold.items[0].m;
   assert.equal(start,validate('carry',.7).items[0].m,'杯体模板未复用');
   for(const drink of ['latte','cappuccino','icedLatte','icedAmericano']){
@@ -128,12 +120,13 @@ function run(){
     const values=[];
     for(let j=0;j<210;j++){
       const start=performance.now();
-      frame(action,(j%60)/60,{time:j/60});
+      const q=frame(action,(j%60)/60,{time:j/60});
+      draw(q.a,false,false);
       if(j>=30)values.push(performance.now()-start);
     }
     values.sort((a,b)=>a-b);
     times[action]={median:+values[90].toFixed(3),p95:+values[171].toFixed(3)};
-    if(action==='carry')data.carryVertices=frame(action).mesh.m.length;
+    if(action==='carry')data.carryVertices=draw(frame(action).a).vertices;
   }
   console.log(JSON.stringify({passed:true,...data,ms:times},null,2));
 }
@@ -156,35 +149,33 @@ async function gpu(){
     }
   };
   await runPlaytest(async page=>{
-    const gpu=await page.evaluate(durations=>{
+    await page.evaluate(require('./observe-traveler.cjs'));
+    const gpu=await page.evaluate(async durations=>{
       const I=PP.isle,D=I.fpDebug,pc=PP.COFFEE3D,g=PP.g3;
       if(!g.init()||!PP.COFFEE_HANDS)throw Error('手部模型或 WebGL 2 未加载');
       const gl=g.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
       const env=PP.env.get();let sky='day';
       PP.env.get=()=>({...env,time:{...env.time,phase:sky},fx:{}});PP.season=()=>'summer';
-      Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,
+      Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,pet3d:true,worldHigh:false,fpMouse:false,
         isleBg:true,fpQ:'fine',islePix:false,fpDist:0});
-      PP.setView('isle');I.sync();I.fpStart();
+      await PP.HORIZON?.prepare(null).ready;
+      if(!PP.JOURNEY.enter(true))throw Error('无法进入 3D 场景');
       const canvas=document.createElement('canvas');canvas.width=PP.G.W;canvas.height=PP.G.H;
       const x=canvas.getContext('2d');
       const labels={cplant:'栽下咖啡苗',cpick:'摘一篮红果',cdry:'铺开红果',cturn:'翻动红果',
         ccollect:'收起干果',chull:'手摇脱壳',roastBeans:'摇锅烘焙',grindBeans:'手磨咖啡豆',
         tamp:'压实咖啡粉',espresso:'萃取浓缩',steam:'打奶泡',art:'注奶拉花',bloom:'闷蒸',
         pour:'注水',dilute:'加水',sip:'品饮'};
-      const build=PP.HANDS.build;
+      const probe=window.travelerProbe;
       let last,hit=0;
-      PP.HANDS.build=(ps,cam,fp)=>{
-        const start=performance.now(),m=build(ps,cam,fp);
-        last={count:m.m.length,ms:+(performance.now()-start).toFixed(3),kind:ps.kind,
-          action:fp.work?.verb||(fp.cup?'carry':'hand'),phase:ps.dur?+(ps.el/ps.dur).toFixed(3):null};
-        hit++;return m;
-      };
       const paint=(fp,phase)=>{
         const now=performance.now();
         if(fp.work)fp.work.t0=now-phase*fp.work.dur;
         fp.last=now;fp.fade=0;
         x.clearRect(0,0,canvas.width,canvas.height);I.renderBack(x);I.renderFront(x);
-        if(fp._herr)throw Error(fp._herr);
+        if(fp._herr||fp._err)throw Error(fp._herr||fp._err);
+        if(probe.frames===hit||!probe.last?.eyes)throw Error('当前第一视角没有送显');
+        hit=probe.frames;last=probe.last;
         if(gl.isContextLost()||gl.getError())throw Error('WebGL 错误');
       };
       window.poseShot=async id=>{
@@ -215,8 +206,8 @@ async function gpu(){
           if(name==='chull')PP.econ.give('coffeeDried',1);
           PP.DEST.tend?.(dest,name);
           const dist=tree?2.7:2.5,u=site.u,v=site.v+dist,z=PP.DEST.surfZ(dest,u,v);
-          const h=PP.DEST.surfZ(dest,site.u,site.v)+(tree?3.7:mill?2.4:2.2);
-          Object.assign(fp.q,{u,v,z,lv:1});fp.yaw=-Math.PI/2;fp.pitch=Math.atan2(h-z-7.2,dist*2.45);
+          const h=PP.DEST.surfZ(dest,site.u,site.v)+(tree?3.42:mill?2.4:2.2);
+          Object.assign(fp.q,{u,v,z,lv:1});fp.yaw=-Math.PI/2;fp.pitch=Math.atan2(h-z-PP.PROTAGONIST.eyeLevel(fp.p),dist*2.45);
           Object.assign(task,{id:dest,pk:site.pk,origin:[u,v],record:e,site});
         }else{
           const [u,v,z]=pc.standing(station);
@@ -233,7 +224,7 @@ async function gpu(){
         const r=I.rect(),c=document.createElement('canvas');c.width=r.vw;c.height=r.vh;
         c.getContext('2d').drawImage(canvas,-r.vx0,-r.vy0);
         const png=c.toDataURL().split(',')[1];
-        const shot={id,...last,png};
+        const shot={...last,id,png};
         if(name==='carry'&&light==='live'){
           coffee.id='test-'+drink;shot.sips=[];
           for(let n=3;n>0;n--){
@@ -269,4 +260,4 @@ if(require.main===module){
   if(process.argv[2]==='--gpu')gpu().catch(e=>{console.error(e);process.exitCode=1;});
   else run();
 }
-module.exports={frame,camera,durations};
+module.exports={frame,durations};

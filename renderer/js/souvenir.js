@@ -6,24 +6,24 @@
     ['brook','听溪游鱼','木架上悬一轮小月，铜弦下的鱼朝着水声。','og','living',1.41],
     ['forest','榛果守夜','沿着果壳的纹路绕上铜丝，压一圈常青的树叶。','oc','bedroom',1.14],
     ['jungle','雨林鹤望兰','狭长的花瓣从阔叶间探出来，像鸟儿昂起的头。','cg','green',1.27],
-    ['meadow','风种子','把草原上的蒲公英收拢成四十一枚小小的光点。','og','living',1.32],
+    ['meadow','风种子','把谷口梯野的蒲公英收拢成四十一枚小小的光点。','og','living',1.32],
     ['savanna','金合欢落日','一棵张开树冠的金合欢，留住了草海半轮落日。','oc','library',1.20],
     ['desert','沙海时计','沙漏腰间缠着黄铜轨道。太阳走过，留下细小的金砂。','og','library',1.16],
     ['lake','映水莲','两层花瓣从青釉水盘中舒展开来，倒映着湖心的晚霞。','cg','hall',1.28],
     ['beach','贝里藏珠','顺扇贝的生长纹雕出放射的脊，给一颗珍珠安家。','cg','bedroom',1.23],
     ['sea','海月浮伞','乳白伞缘下垂着九缕曲线，仿佛有海流轻轻经过。','og','living',1.49],
     ['mountain','日照远峰','薄铜背板托起夕阳，雪线沿着四重山峰落下。','oc','attic',1.36],
-    ['cave','晶洞微光','六棱晶簇从深处生长，金丝像一条勘探过的路线。','cg','workshop',1.24],
+    ['cave','晶洞微光','星潮窟里的六棱晶簇向上生长，金丝勾出石室间的小径。','cg','workshop',1.24],
     ['snow','六出霜花','照着雪晶的分枝打磨冰蓝色的釉面，再镶一圈细金。','cg','bedroom',1.26],
     ['antarctic','鲸尾拂晓','鲸尾破开海浪，背后升起极夜后的第一束晨光。','og','cockpit',1.23],
     ['academy','环星仪','四道黄铜轨道以不同倾角相交，中心是一枚小太阳。','og','attic',1.28],
-    ['undergrove','菌伞小径','把洞底的发光菌群搬到苔床上，保留伞缘的起伏。','oc','store',1.35],
+    ['undergrove','菌伞小径','把雨冠林倒木上的微光搬到苔床上，保留菌伞的起伏。','oc','store',1.35],
     ['farm','麦田风车','从晒谷场望见的风车，叶片镶着丰收时的麦穗色。','oc','dining',1.18],
     ['garden','向阳花','细长的花梗托起一轮夏天，花盘由里向外螺旋铺开。','oc','green',1.35],
     ['orchard','橘子熟了','六枚手捏的果实垂在枝头，灯光透过橙黄的釉面。','cg','dining',1.25],
     ['pasture','云朵绵羊','把绵羊的卷毛做成一簇簇柔光，脖子上留一颗小铃铛。','oc','bedroom',1.1],
     ['coffee','清晨手冲','沿着滤杯的棱线镶上细瓷，铜线上挂着将落未落的一滴。','oc','kitchen',1.41],
-    ['metro','归港航标','从澄湾码头望出去，红白相间的灯塔正等晚船靠岸。','og','cockpit',1.4]
+    ['metro','归港航标','从维洛拉码头望出去，红白相间的灯塔正等晚船靠岸。','og','cockpit',1.4]
   ];
   const kits={o:'kit_oak',g:'kit_glass',c:'kit_clay'};
   const finishes=[
@@ -39,7 +39,7 @@
     materials:Object.fromEntries([...recipe].map(k=>[kits[k],1]))
   }));
   const byPlace=p=>all.find(v=>v.place===p);
-  const localTitle=place=>P.DEST?.B[place]?P.DEST.N(place):place==='brook'?'溪湾钓场':'远方';
+  const localTitle=place=>P.journal?.depth?.(place)?P.journal.name(place):P.DEST?.B[place]?P.DEST.N(place):place==='brook'?'溪湾钓场':'远方';
   const piece=p=>E().keepsakes?.[p];
   const valid=(idx,a)=>Number.isInteger(idx)&&idx>=0&&idx<a.length?idx:0;
   const palette=(choice={})=>{
@@ -56,9 +56,11 @@
     });
   }
   D.CATS.push(['travel','旅行灯']);
+  // 给带长窗座的窄附室用小灯。蒸汽间多一道踏脚板，余宽只有 0.75 格。
+  const scaleAt=room=>room==='hut10'?.52:room==='hut0'||room==='hut2'?.7:1;
   for(const v of all)D.D[v.id]={
     id:v.id,lv:[0],name:v.name,act:'开关灯或再去看看',cat:'travel',souvenir:v.place,
-    use:'voyage',w:1.54,d:1.54,
+    use:'voyage',w:1.54,d:1.54,scaleAt,
     build(t){
       const p=t.p(0,0);
       P.ATELIER.draw(t.m,'castle_'+v.place,p[0],p[1],t.z,t.s*.817,t.r*Math.PI/2,palette(piece(v.place)));
@@ -107,7 +109,7 @@
       const v=byPlace(place),item=piece(place);if(!item||item.off)continue;
       const [x,y]=F.toW(F.frameOf(it.room),it.u,it.v);
       const level=F.roomLv(it.room);
-      list.push({x,y,z:F.Z[level]+v.h*4*F.FS*.817,lv:level,blue:item.glaze===1,pink:item.glaze===2});
+      list.push({x,y,z:F.Z[level]+v.h*4*F.FS*.817*scaleAt(it.room),lv:level,blue:item.glaze===1,pink:item.glaze===2});
     }
     return list;
   }
@@ -140,7 +142,7 @@
       const changed=p&&(p.finish!==opts.finish||p.glaze!==opts.glaze);
       const materials=Object.entries(v.materials).map(([id,n])=>{
         const owned=E().bag[id]||0,t=P.econ.ITEMS[id],missing=owned<n;
-        return '<button data-mat="'+id+'" class="sv-kit '+(missing?'missing':'')+'" title="前往澄湾市经纬工房">'+
+        return '<button data-mat="'+id+'" class="sv-kit '+(missing?'missing':'')+'" title="前往维洛拉港的飞梭工坊">'+
           '<span>'+esc(t?.name||id)+'</span><small>'+owned+' / '+n+'　↗</small></button>';
       }).join('');
       const swatch=(items,key,title)=>'<div class="sv-swatches" role="group" aria-label="'+title+'"><span>'+title+'</span>'+items.map(([name,c,d],i)=>
@@ -187,14 +189,14 @@
       const data=c.dataset,op=data.do;
       if(data.mat){
         const src=P.METRO?.source(data.mat);
-        if(!src){tip='经纬工房暂时没有这件材料。';render();return;}
+        if(!src){tip='飞梭工坊暂时没有这件材料。';render();return;}
         P.METRO.preselect(data.mat);shut();P.isle.journalGo('metro',src.pk);return;
       }
       for(const k of ['finish','glaze'])if(data[k]!=null){opts[k]=+data[k];tip='';render();el.querySelector('[data-'+k+'="'+data[k]+'"]')?.focus();return;}
       if(op==='exit')return shut();
       if(op==='right'||op==='left')return spin(turn+(op==='right'?1:-1));
       if(op==='next'||op==='prev')return change(all[(v.index+all.length+(op==='next'?1:-1))%all.length].place);
-      if(op==='revisit'){shut();return P.isle.journalGo(v.place,v.place==='metro'?7403:!P.DEST.B[v.place]?.country&&v.place!=='brook'?'learn':undefined);}
+      if(op==='revisit'){shut();return P.journal.travel(v.place,v.place==='metro'?7403:!P.DEST.B[v.place]?.country&&v.place!=='brook'?'learn':undefined);}
       if(op==='make'){
         tip=make(v.place,{...opts,room})?'做好了。现在就可以把它放进房间。':check(v);
       }

@@ -1,9 +1,9 @@
-// 独立加载正式网格构建器，检查两季岛壳、八件遗物、花盆各阶段和运动中的水滴。
-// 浏览器里整程的通行、准星和回档检查见 test-city-relics 与 test-city-greenhouse。
+// 北岸、树根、蛙栖睡莲、温室和崖居。实走与鱼群见 test-swim-dock 及 test-home-shoals。
+// node scripts/test-city-geometry.cjs
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
 const env=vm.createContext({console,performance,setInterval(){},PP:{G:{},ACTIONS:{}}});
 env.window=env;
-for(const id of ['isle3d','isle_models','econ','life','aqua3d','fort_city']){
+for(const id of ['isle3d','limewash','isleRoots','isle_models','econ','life','aqua3d','fort_city','botany','ravine']){
   const file=path.resolve(__dirname,'../renderer/js',id+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),env,{filename:file});
 }
@@ -35,23 +35,52 @@ const inspect=(m,name,picks=[0])=>{
 function build(snow){
   const m=new Mesh(),tag=snow?'winter':'summer';
   C.build(m,{snow},{pkFish:8});
-  const result=inspect(m,tag,[0,8,C.ARCHIVE.pk]);
+  const result=inspect(m,tag,[0,8,165]);
+  assert.ok(m.m.some(k=>(k>>5)===165),'暖管与活动气窗沿用室内阀门编号');
   const deck=new Mesh();
   C.gateBridge(deck,{snow},gate);
   const bridge=inspect(deck,tag+' 吊桥');
-  assert.equal(C.HOUSES.length,5,'五户民居');
-  for(const {door,hatch,levels} of C.HOUSES){
-    assert.ok([...door,...hatch,...levels].every(Number.isFinite),'门槛和楼板坐标');
-    assert.ok(levels.length>=2&&levels.every((h,i)=>i===0||h>levels[i-1]+1.3),'楼层净空不足');
+  assert.equal(m.pick,0,'泉边拾取状态须复位');
+  assert.equal(m.m.filter(x=>x===8*32+MAT.lake).length,9*C.SHORE.length,'可钓鱼水面覆盖岸线');
+  assert.equal(C.SHORE.length>136,true);
+  for(const [x,y] of C.SHORE)assert.ok(Number.isFinite(C.shoreDist(x,y))&&Math.abs(C.shoreDist(x,y))<.00001,'水缘偏离样条');
+  // 从钓岸和水面曾经看到顶端平切的六角圆管。由上向下直接投影，水面之上不能命中孤立的树根截面。
+  const roots=[[20.9,3.38],[29.4,5.81],[22.82,8.29]];
+  const bark={p:[]},leaf={p:[]},areas=[0,0,0,0],surfaces=[0,0,0,0],seen=new Set();
+  for(let i=0;i<m.w.length;i+=3){
+    const mat=m.m[i]%32,x=m.p[3*i],y=m.p[3*i+1],z=m.p[3*i+2];
+    if(y>11||x<16||x>34||z>17.6)continue;
+    const code=m.w[i];
+    if(code>=2097152&&code<4194304){
+      assert.equal(mat,MAT.leaf,'植株材质');
+      const shape=Math.floor((code-2097152)/65536)%4;
+      for(let k=0;k<3;k++){
+        assert.equal(Math.floor((m.w[i+k]-2097152)/65536)%4,shape,'同一表面错用了两种叶轴');
+        assert.equal(Math.fround(m.w[i+k]),m.w[i+k],'叶片坐标在 GPU 上传时溢出');
+      }
+      areas[shape]++;
+    }
+    if(code>=-995&&code<=-992)surfaces[code+995]++;
+    if(mat===MAT.bark)bark.p.push(...m.p.slice(i*3,i*3+9));
+    if(mat===MAT.leaf&&z<C.WL+.311&&z>C.WL)leaf.p.push(...m.p.slice(i*3,i*3+9));
+    if(mat===MAT.lake&&code===-996){
+      if(m.c[i*3]>.93)seen.add('foam');
+      else seen.add('jet');
+    }
   }
-  const kinds=new Set(C.HABITATS.map(h=>h.kind));
-  for(const id of ['shrimp','fish','loach','snail','crab'])assert.ok(kinds.has(id),'水草附近缺少 '+id+' 栖点');
-  assert.equal(m.pick,0,'城市拾取状态须复位');
-  assert.equal(m.m.filter(x=>x===8*32+MAT.lake).length,6,'可钓鱼水面');
-  assert.ok(C.lights.length>0&&C.lights.length<=10,'灯数');
-  for(const [u,v,z,power] of C.lights){
-    assert.ok(C.inBasin(u,v)&&z>C.FLOOR&&z<C.CEIL&&Number.isFinite(power)&&power!==0,'水下灯位');
+  for(const [x,y] of roots)assert.ok(support(bark,x,y)<C.WL-.018,'旧切口再次露出水面 '+[x,y]);
+  assert.ok(seen.has('jet')&&seen.has('foam'),'支流和泡沫都要可见');
+  assert.ok(surfaces[0]>0&&surfaces[3]>0,'裸岩和原木表面缺失');
+  if(!snow){
+    assert.ok(areas.every(x=>x>10),'四种叶轴');
+    assert.ok(surfaces.every(x=>x>10),'裸岩、泥砂、苔和桤根');
+    assert.ok(support(leaf,20.643,3.351)>C.WL,'遮挡修复后睡莲消失');
   }
+  const {RAVINE:R}=env.PP;
+  assert.equal(R.home.z,-18);
+  assert(R.floor(20.751,24.707)<-33);
+  assert(!C.ARCHIVE&&!C.HOMES&&!C.HOUSES&&!C.relicSites);
+
   const near=new Mesh(),late=new Mesh(),far=new Mesh();
   C.drawSpray(near,0,[54,15,-5]);C.drawSpray(late,.623,[54,15,-5]);C.drawSpray(far,.623,[-212,4,7]);
   assert.equal(far.p.length,0,'远处飞沫裁剪');
@@ -64,38 +93,9 @@ function build(snow){
     assert.ok(near.p.some((q,i)=>Math.abs(q-late.p[i])>.07),'飞沫未移动');
     assert.ok(near.m.every(x=>x===MAT.water)&&near.p.length/9<=200,'动态水滴材质或预算');
   }
-  return {tag,...result,bridge,homes:C.HOMES.length,habitats:C.HABITATS.length,lights:C.lights.length,drops:near.p.length/9};
+  return {tag,...result,bridge,areas,surfaces,drops:near.p.length/9};
 }
-const locations=()=>JSON.stringify([C.HOMES,C.HABITATS,C.lights,C.HOUSES]);
-const summer=build(false),ecology=locations(),winter=build(true);
-assert.equal(locations(),ecology,'换季后水下灯位、民居或栖息地变化');
-assert.equal(summer.bridge.triangles,winter.bridge.triangles,'换季后吊桥几何变化');
-const relics={};
-assert.equal(Object.keys(C.relicSites).length,8,'遗物数');
-for(const [i,[id,[u,v,z]]] of Object.entries(C.relicSites).entries()){
-  const r={id,i,u,v,z,col:'#dba858'},pick=180+i,a=new Mesh().pk(pick),b=new Mesh().pk(pick);
-  C.drawRelic(a,r,0);C.drawRelic(b,r,1.24);
-  const h=inspect(a,id,[pick]);
-  assert.deepEqual(h,inspect(b,id+' 光标脉动',[pick]));
-  const n=C.relicBody(r,false).frameEnd;
-  assert.ok(b.p.slice(0,n).some((v,i)=>Math.abs(v-a.p[i])>.001),id+' 光标静止');
-  const dz=Math.min(...a.p.slice(n+2).filter((_,i)=>i%3===0))-z;
-  if(id==='shard'){
-    assert.ok(dz>.935&&dz<1.115,'浮石过高或过低');
-    assert.ok(a.p.slice(n).some((v,i)=>Math.abs(v-b.p[n+i])>.041),'浮石静止');
-  }else{
-    assert.ok(Math.abs(dz-.851)<.0001,id+' 未接触凹面 '+dz);
-    assert.deepEqual(a.p.slice(n),b.p.slice(n),id+' 底座上不应转动');
-  }
-  const hit=(x,y,h,end,got)=>C.hitsTreasure(x,y,h,end,.2,.08,1.3,got);
-  assert.ok(hit(u,v,z+1.15,null),id+' 穿模');
-  assert.ok(hit(u-1,v,z+1.15,[u+1,v,z+1.15]),id+' 横游穿模');
-  assert.ok(hit(u,v,z+4,[u,v,z-.5]),id+' 下潜穿模');
-  assert.ok(!hit(u,v,z+3.1,null),id+' 头顶游过');
-  assert.ok(!hit(u-.9,v,z+1.15,[u-.9,v+1,z]),id+' 旁边游过');
-  assert.ok(!hit(u,v,z+1.15,null,{[id]:true}),id+' 拾取后仍阻挡');
-  relics[id]=h.triangles;
-}
+const summer=build(false),winter=build(true);
 const plants={};
 for(const id of LIFE.RARE_IDS){
   const item=LIFE.PL[id],stages=[];
@@ -149,4 +149,5 @@ for(const [x,y] of C.FROG_PADS)for(const lod of [0,1])for(let k=0;k<12;k++){
   frogPads.maxClearance=Math.max(frogPads.maxClearance,gap);
 }
 assert.ok(frogPads.high-frogPads.low>.042,'莲叶应轻微浮动');
-console.log(JSON.stringify({passed:true,summer,winter,relics,plants,frogPads},null,2));
+
+console.log(JSON.stringify({summer,winter,plants,frogPads}));

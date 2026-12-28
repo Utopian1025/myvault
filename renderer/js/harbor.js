@@ -18,13 +18,13 @@
   const i=(k,n=17)=>icon[k]?`<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icon[k]}"/></svg>`:A.icon(k,n);
   const game=()=>PP.G?.save?.econ?.metro;
   const settings=()=>PP.G.save.settings;
-  const quiet=()=>!!settings().quiet||!!PP.sleepTime?.();
+  const quiet=()=>!!settings().quiet||!!PP.F?.hushed?.()||!!PP.sleepTime?.();
   const audible=()=>settings().sound&&!quiet()&&!document.hidden;
   const valid=t=>Number.isInteger(t)&&t>=0&&t<5;
   const score=m=>Array.isArray(m?.chime)?m.chime.filter(valid).slice(-8):[];
   const inTown=()=>PP.isle?.dest?.()==='metro'&&PP.isle?.fpState?.();
   const beside=(pk,dist=3.95)=>{
-    const f=inTown(),s=PP.METRO3D?.find(pk);
+    const f=inTown(),s=pk===7470?PP.QUARTER?.arch:PP.METRO3D?.find(pk);
     return !!(f&&s&&!f.swim&&!f.air&&Math.hypot(f.q.u-s.u,f.q.v-s.v)<=dist&&Math.abs(f.q.z-s.z)<=3.5);
   };
   const view=id=>`<span class="hp-crop">${A.item(id)}</span>`;
@@ -41,8 +41,8 @@
     }
     voices.clear();
   }
-  function strike(n,auto=false){
-    if(!valid(n)||!beside(SHELL,auto?5.25:3.95))return false;
+  function strike(n,auto=false,origin=SHELL){
+    if(!valid(n)||!beside(origin,auto?5.25:3.95))return false;
     pulse={at:performance.now(),tone:n};
     if(!audible())return false;
     try{
@@ -75,15 +75,15 @@
     if(concert){clearTimeout(concert.timer);const end=concert.end;concert=null;end?.();}
     if(clear){pulse=null;damp();}
   }
-  function play(notes,auto,show,end){
+  function play(notes,auto,show,end,origin=SHELL){
     stop();
     if(!notes.length)return;
     const track=concert={timer:0,end},t0=performance.now(),step=auto?375:334;
     function advance(index){
       if(concert!==track)return;
-      if(document.hidden||!beside(SHELL,auto?5.25:3.95))return stop();
+      if(document.hidden||!beside(origin,auto?5.25:3.95))return stop();
       if(index===notes.length)return stop(false);
-      const heard=strike(notes[index],auto);
+      const heard=strike(notes[index],auto,origin);
       show?.(index,notes[index],heard);
       const delay=t0+(index+1)*step-performance.now();
       if(delay<0)return stop();
@@ -92,13 +92,13 @@
     advance(0);
   }
   function label(pk){
-    if(pk===HELM)return Array.isArray(game()?.road)&&M.activeBoat(game())?'潮光号 · 查看补给航程':'潮光号 · 调一艇补给';
-    if(pk===SHELL)return score(game()).length?'潮音贝雕 · 我的回声':'潮音贝雕 · 留一段旋律';
+    if(pk===HELM)return Array.isArray(game()?.road)&&M.activeBoat(game())?'暮星号 · 查看补给航程':'暮星号 · 调一艇补给';
+    if(pk===SHELL)return score(game()).length?'塞壬之螺 · 我的回声':'塞壬之螺 · 留一段旋律';
     return '';
   }
   function station(pk){
     const el=document.createElement('section'),shell=pk===SHELL;
-    const title=shell?'潮音贝雕':'潮光号驾驶台';
+    const title=shell?'塞壬之螺':'暮星号驾驶台';
     el.className='orb-pop map2 size-L harbor-life '+(shell?'hp-echo':'hp-bill');
     el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',title);el.tabIndex=-1;
     const z=active={el,pk,close:()=>{if(active===z)PP.hud.close();}};
@@ -122,7 +122,9 @@
       return el;
     };
     el.addEventListener('click',e=>{
-      const b=e.target.closest('button[data-hp]');
+      // 可以直接敲贝雕上的五枚铜片，和下方的音键走同一条录音及静音路径。
+      const rib=shell&&e.target.closest('[data-rib]');
+      const b=rib?el.querySelector('button[data-hp="key-'+rib.dataset.rib+'"]'):e.target.closest('button[data-hp]');
       if(!b||b.disabled||!el.contains(b)||active!==z)return;
       if(!beside(pk)||b.dataset.hp==='close'){z.close();return;}
       z.action?.(b.dataset.hp,b);
@@ -142,7 +144,7 @@
     };
     const summary=()=>{
       const m=v.m;
-      return `<div class="hp-budget"><span>${i('power')}储能 <b>${m.pool.power}</b></span><span>${i('box')}空箱 <b>${m.boxes}</b></span><span>${i('time')}航程 <b>${v.seconds} 秒</b></span></div>`;
+      return `<div class="hp-budget"><span>${i('power')}薪炭 <b>${m.pool.power}</b></span><span>${i('box')}空箱 <b>${m.boxes}</b></span><span>${i('time')}航程 <b>${v.seconds} 秒</b></span></div>`;
     };
     const filtered=()=>v.items.filter(it=>!district||M.goods[it.id].shop===district);
     const listRow=it=>`<button type="button" class="hp-goods" data-hp="cargo-${it.id}" aria-pressed="${it.id===choice}">
@@ -174,7 +176,7 @@
         <p>在架 ${it.amount}${pending?' · 待到店 '+pending:''} · 可放 ${it.capacity}</p></div></div>
         <div class="hp-meter" role="img" aria-label="当前在架 ${it.amount} 份，待到 ${pending} 份，本次补给 ${it.n} 份">
           <b style="width:${100*it.amount/it.capacity}%"></b><i style="width:${100*pending/it.capacity}%"></i><u style="width:${100*it.n/it.capacity}%"></u></div>
-        <h4>本批占用<span>城市公用物资</span></h4><div class="hp-inputs">${mat}${line('周转箱','1 个')}</div>${line('储能 <small>生产 '+power+' ＋ 航行 '+v.charge+'</small>',(power+v.charge)+' 格')}
+        <h4>本批占用<span>镇内共用</span></h4><div class="hp-inputs">${mat}${line('周转箱','1 个')}</div>${line('薪炭 <small>备货 '+power+' ＋ 船灶 '+v.charge+'</small>',(power+v.charge)+' 捆')}
         <p class="hp-rule">送达后自动上架。你可以先离开。</p>`;
       $('.hp-confirm').innerHTML=key('send',i('sail',20)+'发往'+esc(it.to),'hp-primary');
     }
@@ -196,7 +198,7 @@
           <div><small><span class="hp-phase">正在运送</span> · ${esc(s.name)}</small><h3>${esc(g.name)} × ${b.n}</h3></div>
           <span class="hp-clock"></span></div>
         <div class="hp-stage"><b></b><i>${i('sail',23)}</i></div>
-        <div class="hp-harbors"><span>潮光号</span><span>${clock(b.until)} 到港</span></div>
+        <div class="hp-harbors"><span>暮星号</span><span>${clock(b.until)} 到港</span></div>
         <p>已为这批货留好位置。靠岸卸货后，店里的库存才会增加。</p>
         <div class="hp-done">${key('close','回甲板','hp-outline')}${key('go-'+b.id,i('route')+'去'+esc(s.name),'hp-primary')}</div></section>`;
     }
@@ -209,14 +211,14 @@
       el.classList.toggle('hp-sent',!!hide);
       if(boat)trip=boat.until;
       el.innerHTML=`<header class="hp-head">${S.harbor(night)}
-        <div><small>澄湾市 · ${boat?'航行中':'沿港补给'}</small><h2>潮光号驾驶台</h2></div>${closeKey()}</header>
+        <div><small>维洛拉港 · ${boat?'航行中':'沿港补给'}</small><h2>暮星号驾驶台</h2></div>${closeKey()}</header>
         ${summary()}<div class="hp-content"></div><output class="hp-msg" role="status" hidden></output>`;
       if(boat){
         $('.hp-content').innerHTML=sailing(boat);status();
       }else if(empty){
-        const cause=m.boxes<1?'空箱用完了，等驿站清洗后再装货。':m.pool.power<=v.charge?'储能站的电力暂时不够，等下一次供电。':'店里已备足货，或还缺少本批生产要用的原料。';
+        const cause=m.boxes<1?'空箱用完了，等驿站清洗后再装货。':m.pool.power<=v.charge?'薪炭快用完了，等下一批干柴送来。':'店里已备足货，或还缺少本批生产要用的原料。';
         $('.hp-content').innerHTML=`<section class="hp-empty">${i('box',42)}<h3>暂时不用出航</h3><p>${cause}</p><p>${clock(M.nextAt(m))} 再盘点</p>${recent(m)}
-          <div class="hp-done">${key('close','回甲板','hp-outline')}${key('pier',i('route')+'去蓝港驿站','hp-primary')}</div></section>`;
+          <div class="hp-done">${key('close','回甲板','hp-outline')}${key('pier',i('route')+'去铁锚驿站','hp-primary')}</div></section>`;
       }else{
         $('.hp-content').innerHTML=`<div class="hp-cargo"><nav class="hp-filters" aria-label="收货地点"></nav>
           <div class="hp-list" role="group" aria-label="待补货物，按紧缺程度排序"></div></div>
@@ -273,7 +275,7 @@
     const stored=score(m);let notes=stored.slice(),playIndex=-1,running=false,flash=0;
     const pressed=k=>el.querySelector('[data-hp="key-'+k+'"]');
     el.innerHTML=`<header class="hp-instrument">${S.shell()}
-      <div class="hp-brand"><small>澄湾市</small><h2>潮音贝雕</h2></div>${closeKey()}
+      <div class="hp-brand"><small>维洛拉港</small><h2>塞壬之螺</h2></div>${closeKey()}
       <div class="hp-pearls" aria-label="回声，最多八个音"></div></header>
       <section class="hp-music"><div class="hp-readout"><p>留下一段靠近时响起的旋律</p><span class="hp-mute"></span></div>
       <div class="hp-keys" aria-label="用数字键 1 至 5 演奏">
@@ -283,7 +285,7 @@
     const info=(text,ms=2600)=>{
       $('output').textContent=text;flash=performance.now()+ms;
     };
-    const normal=()=>notes.length===8?'已经写满，再敲会替换最早的一音':'点音键或按 1–5 演奏';
+    const normal=()=>notes.length===8?'已经写满，再敲会替换最早的一音':'点贝壳、音键，或按 1–5';
     function soundState(){
       const name=quiet()?'quiet':settings().sound?'on':'off';
       const cell=$('.hp-mute');if(cell.dataset.sound===name)return;
@@ -387,12 +389,18 @@
   function approach(){
     if(!inTown()){reset();return;}
     if(wasNear){
-      if(!beside(SHELL,6.18)){wasNear=false;if(!active)stop();}
+      if(!beside(SHELL,6.18)){wasNear=false;if(!active&&!beside(7470))stop();}
       return;
     }
     if(active||document.hidden||PP.hud?.isOpen()||!beside(SHELL,3.57))return;
     const m=game();if(!m)return;
     wasNear=true;const notes=score(m);if(notes.length)play(notes,true);
   }
-  PP.HARBOR={open,label,approach,reset,light:()=>pulse};
+  function chimes(shape,show){
+    if(!beside(7470))return false;
+    const notes=score(game());
+    play(notes.length?notes:[[2,4,1,2],[3,2,0,3],[4,3,1,4]][shape]||[2,4,1,2],false,show,undefined,7470);
+    return true;
+  }
+  PP.HARBOR={open,label,approach,reset,chimes,light:()=>pulse};
 })();

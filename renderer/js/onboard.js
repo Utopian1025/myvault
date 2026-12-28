@@ -1,97 +1,106 @@
-// 初见只递一张可以收起的邀请。玩家点了出发，才开始散步。
-(function () {
+// 一张可略过、可从手记找回的邀请。新档先陪伴，第一次主动展开才邀请散步。
+(function(){
   'use strict';
   const P=window.PP,G=P.G;
-  let card,timer;
+  let card,timer,boxKey='';
+  const eligible=()=>!P.JOURNEY?.inTransit?.()&&!P.GUIDE?.active()&&G.save?.flags?.starter&&!G.save.flags.journalWelcome&&
+    !P.firstWalk?.read()&&!P.isle.dest()&&P.isle.fpOn()&&!G.save.settings.quiet&&!document.pointerLockElement;
   function hide(){
-    clearTimeout(timer);
-    if(card) {
-      card.remove();card=null;
-      window.removeEventListener('resize',place);
-      observer.disconnect();
-      P.refreshInteractive?.();
-    }
-    if(G.save?.flags && !G.save.flags.journalWelcome){
-      G.save.flags.journalWelcome=1;
-      P.save.soon();
-    }
+    clearTimeout(timer);timer=null;
+    if(!card)return;
+    card.remove();card=null;boxKey='';
+    window.removeEventListener('resize',place);
+    observer.disconnect();P.refreshInteractive?.();
   }
   function place(){
     if(!card)return;
-    const v=P.scene?.vrect?.(),w=card.offsetWidth,h=card.offsetHeight;
-    const above=(v?.y0||0)>h+18,aside=(v?.x0||0)>w+18;
-    const clamp=P.U.clamp,bottom=P.safeB?.()||G.H;
-    const leftSpace=v?.x0||0,rightSpace=G.W-(v?.x1||0);
-    const x=above?v.x1-w:aside?v.x0-w-10:leftSpace>rightSpace?12:G.W-w-14;
-    const y=above?v.y0-h-10:aside?v.y0:10;
-    card.style.left=Math.max(6,clamp(x,6,G.W-w-6))+'px';
-    card.style.top=Math.max(6,clamp(y,6,bottom-h-6))+'px';
+    const trip=card.classList.contains('walk-invite'),r=trip&&P.isle.rect();
+    if(trip&&!r)return hide();
+    const {vx0=0,vy0=0,vw=G.W,vh=Math.max(50,(P.safeB?.()||G.H)-12)}=r||{};
+    const small=vw<500||vh<365,key=[vx0,vy0,vw,vh].join();
+    if(boxKey===key)return;
+    boxKey=key;card.classList.toggle('small',small);
+    const above=trip&&vw<535?Math.min(vh*.29,54):12;
+    card.style.left=vx0+vw*.5+'px';
+    card.style.top=vy0+vh-above+'px';
+    card.style.maxWidth=Math.max(140,vw-16)+'px';
+    P.refreshInteractive?.();
   }
-  const observer=new MutationObserver(()=>{
-    if(card && (G.isle || G.save.settings.quiet || P.ui.modalOpen()))hide();
-  });
-  function welcome(){
-    if(G.save.flags.journalWelcome || G.save.settings.quiet || P.mine().length || G.isle || P.ui.modalOpen())return;
-    const {icon,scene}=P.journal.art;
-    const walks=[['field','garden','去田园'],['fish','brook','去水边'],['city','metro','逛澄湾']];
-    card=document.createElement('aside');card.className='guide jr-welcome';
-    card.innerHTML=`<header>${icon('home',21)}云上的家</header>
-      <button data-start="close" class="jr-close" aria-label="收起邀请" title="先自己看看">${icon('close',18)}</button>
-      <figure class="jr-invite">${scene('forest')}</figure>
-      <p>你住在云上的城堡。第一次出门，去森林看看小鹿，带张照片回家吧。</p>
-      <nav class="jr-begin"><button data-start="walk" class="jr-primary">${icon('travel',18)}出发去看鹿</button>
-        <button data-start="more" aria-expanded="false" aria-controls="jr-other">自己探索</button></nav>
-      <div id="jr-other" hidden>
-        <nav><button data-start="castle">${icon('home',17)}进城堡</button>
-          <button data-start="adopt">${icon('desk',17)}挑伙伴</button>
-          <button data-start="desk">${icon('book',17)}生活手记</button></nav>
-        <nav class="jr-walks" aria-label="先去走走">${walks.map(([key,id,label])=>
-          `<button data-start="${key}"><span>${scene(id)}</span>${label}</button>`).join('')}</nav>
-      </div>`;
-    card.addEventListener('mousedown',e=>e.stopPropagation());
-    card.addEventListener('click',e=>{
-      const key=e.target.closest('[data-start]')?.dataset.start;
-      if(!key)return;
-      if(key==='more'){
-        const choices=card.querySelector('#jr-other'),toggle=card.querySelector('[data-start=more]');
-        choices.hidden=!choices.hidden;
-        toggle.setAttribute('aria-expanded',String(!choices.hidden));
-        toggle.textContent=choices.hidden?'自己探索':'收起选择';
-        card.querySelector('.jr-invite').hidden=!choices.hidden;
-        place();P.refreshInteractive?.();return;
-      }
-      hide();
-      if(key==='walk')return P.firstWalk.resume();
-      if(key==='castle')P.isle.journalGo('castle','home');
-      else if(key==='adopt')P.ui.adopt();
-      else if(key!=='close')P.journal.open(key,key==='field'?'garden':key==='fish'?'brook':undefined);
+  function interrupt(){
+    return G.save.settings.quiet||P.JOURNEY?.inTransit?.()||P.ui.modalOpen()||P.firstWalk.active()||!!document.pointerLockElement||
+      !!document.querySelector('.orb-pop,.homepop,.fpmenu,.petbar.is-open,.furnbar')||
+      card?.classList.contains('walk-invite')&&(!P.isle.fpOn()||P.isle.dest()||P.isle.reading());
+  }
+  const observer=new MutationObserver(()=>{if(card&&interrupt())hide();});
+  function act(){
+    const el=card;
+    if(!el||el.hasAttribute('aria-busy'))return;
+    if(!el.classList.contains('walk-invite')){hide();P.ui.adopt();return;}
+    const action=el.querySelector('[data-start]'),caption=el.querySelector('strong');
+    el.setAttribute('aria-busy','true');action.disabled=true;action.textContent='准备中…';
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(card!==el)return;
+      if(interrupt())return hide();
+      let ok=false;
+      try{ok=P.firstWalk.resume();}catch(e){console.error('[Desktopia] 散步',e);}
+      if(ok||card!==el)return hide();
+      el.removeAttribute('aria-busy');action.disabled=false;action.textContent='再试一次';
+      caption.setAttribute('role','status');caption.textContent='还没能出发';place();
+    }));
+  }
+  function show(trip){
+    timer=null;
+    if(card||P.ui.modalOpen()||G.save.settings.quiet||trip&&!eligible()||!trip&&P.mine().length)return;
+    if(trip&&(interrupt()||P.isle.fpState()?.swim))return;
+    const el=card=document.createElement('aside');
+    el.className='walk-card '+(trip?'walk-invite':'walk-adopt');
+    el.setAttribute('aria-label',trip?'初次散步邀请':'领养伙伴');
+    el.innerHTML='<div><small>'+(trip?'初次散步':'新伙伴')+'</small><strong>'+
+      (trip?'去森林看小鹿':'选一位桌面伙伴')+'</strong></div>'+
+      (trip?'<button data-start="walk" title="结伴去森林，随时能停下">出发<kbd>↵</kbd></button>':
+      '<button data-start="adopt">领养</button>')+
+      '<button data-walk-pause title="'+(trip?'先自己走走，按 N 可从手记找回':'以后再从伙伴中领养')+
+      '" aria-label="收起提示">'+P.journal.art.icon('close',17)+'</button>';
+    for(const type of ['pointerdown','mousedown'])el.addEventListener(type,e=>e.stopPropagation());
+    el.addEventListener('click',e=>{
+      e.stopPropagation();
+      if(e.target.closest('[data-walk-pause]'))hide();
+      else if(e.target.closest('[data-start]'))act();
     });
-    const ui=document.getElementById('ui');
-    ui.appendChild(card);place();P.refreshInteractive?.();
-    window.addEventListener('resize',place);
-    observer.observe(ui,{childList:true});
+    const ui=document.getElementById('ui');ui.appendChild(el);
+    window.addEventListener('resize',place);observer.observe(ui,{childList:true});place();
+    if(trip)G.save.flags.journalWelcome=1;
+    else G.save.flags.adoptInvite=true;
+    P.save.soon();
   }
+  function invite(){
+    if(card||timer||!eligible())return;
+    timer=setTimeout(()=>show(true),850);
+  }
+  function isWorldHint(){return card?.classList.contains('walk-invite')||timer&&G.isle;}
+  window.addEventListener('pointerdown',e=>{
+    if(isWorldHint()&&!card?.contains(e.target))hide();
+  },true);
+  window.addEventListener('keydown',e=>{
+    if(!isWorldHint()||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(e.code==='Enter'&&card&&!e.target?.closest?.('button,input,select,textarea')){
+      e.preventDefault();e.stopImmediatePropagation();act();
+    }else if(/^(Arrow|Key|Space|Tab)/.test(e.code))hide();
+  },true);
   P.onboard={
+    invite,hide,active:()=>!!card,waiting:()=>!!card||timer!=null||P.GUIDE?.active(),
+    tick(){if(card){if(interrupt())hide();else place();}},
     start(){
-      if(card || G.save.flags.journalWelcome || P.mine().length)return;
-      clearTimeout(timer);timer=setTimeout(welcome,1250);
+      if(card||G.save.flags.adoptInvite||P.mine().length)return;
+      clearTimeout(timer);timer=setTimeout(()=>show(false),1250);
     },
     step(ev,p){
-      if(ev!=='adopted' || !p || p.d.wild)return;
+      if(ev!=='adopted'||!p||p.d.wild)return;
       hide();
-      // 空档先去田园或钓场时，漫游由一位野外访客带路。首位伙伴到家后，两套视角都跟它。
       const first=P.mine().length===1,s=G.save.settings;
-      if(first && s.mode==='mini' && s.miniMain!==p.d.id){
-        s.miniMain=p.d.id;
-        P.syncPets();
-      }
+      if(first&&s.mode==='mini'&&s.miniMain!==p.d.id){s.miniMain=p.d.id;P.syncPets();}
       P.journal.note('adopt',{pet:p});
-      if(first && !s.quiet){
-        const food=P.journal.picnic.basket().length;
-        const open=P.isle?.fpOn()?'按 N':G.isle?'点浮岛旁的绿皮书':'右键'+p.name;
-        P.ui.toast(open+'打开「生活手记」，'+(food?'篮子装好了，找个地方一起吃吧。':'可以一起回城堡，也能只在桌面玩。'),4);
-      }
-    },
-    active:()=>!!card,hide
+      if(first&&!s.quiet)P.ui.toast(G.isle?'按 N 打开生活手记，选一件想做的事。':'指向伙伴，点「展开世界」就能一起出门。',3.5);
+    }
   };
 })();

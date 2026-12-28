@@ -3,7 +3,7 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
 const {P,context,econ,load}=require('./isolated-castle.cjs')(),F=P.FORT;
-for(const id of ['js/atelier','art/meshes/cityTreasures','js/coffee3d'])load(id);
+for(const id of ['js/atelier','js/coffee3d'])load(id);
 const source=n=>fs.readFileSync(path.resolve(__dirname,'../renderer/js',n+'.js'),'utf8').replace(/\r\n/g,'\n');
 const island=source('island'),gpu=source('isle3d');
 const part=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j);};

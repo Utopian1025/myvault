@@ -59,9 +59,12 @@ async function walk(page){
     check(holds>=60&&m.stock[item.id]===item.amount&&b.until-result.until>1000,'没有等游泳者',{holds,q:f.q,p:H.pose(),ship:b});
     const savedDelay=b.until-result.until;
     f.keys.add('sink');
+    // 先检查短按时仍需避让，再按到足以让船底通过的水深。
     for(let i=0;i<17;i++)move(1/60);
+    check(f.q.z<-.96&&f.q.z>-1.32&&H.waiting(),'短按下潜过快或货艇提前启动',f.q);
+    for(let i=17;i<39;i++)move(1/60);
     f.keys.clear();
-    const depth=f.q.z;check(depth< -2.6&&!H.waiting(),'未潜至船底',{depth,q:f.q,p:H.pose()});
+    const depth=f.q.z;check(depth< -2.6&&depth>-3.12&&!H.waiting(),'未潜至船底',{depth,q:f.q,p:H.pose()});
     for(let i=0;i<177;i++)move(1/60);
     const passed=H.pose().v;
     check(passed<f.q.v,'艇未通过泳者上方',{passed,depth});

@@ -1,17 +1,17 @@
 // 按实际角色的游泳碰撞体做三维连通性检查。只在隔离内存中构造岛屿，实机按键另见 test-wildlands.cjs swim。
-// node scripts/test-shore-art-passages.cjs [证据目录] [sea,beach]
+// node scripts/test-shore-art-passages.cjs [证据目录] [sea,beach 或 all 加测湖与溪] [summer]
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {P,load,context}=require('./isolated-castle.cjs')();
 require('./load-landscapes.cjs')(context);
-for(const f of ['coffee3d','fishdex','aqua3d','angling'])load('js/'+f);
+for(const f of ['coffee3d','fishdex','aqua3d','angling','actorEquipment','folkFaces','folkRig','protagonist'])load('js/'+f);
 load('art/walkableRooms');load('js/homeGrid');
 load('js/island',src=>src.replace('  function voxels() {','  function voxels() { if(vox)return vox;')
   .replace('  PP.isle = {',`  PP.shoreQA={
     prepare(id,mesh){
       S().dest=id;
       const b=voxStart(mesh,id);fillVox(b,null);vox=b.V;navC=navB=null;
-      fp={q:{lv:1},keys:new Set(),p:{}};
+      fp={q:{lv:1},keys:new Set(),p:{d:{species:'cat'}}};
       return PP.DEST.B[id].wl-SWE+.35;
     },
     vx:VX,vz:VZ,waterAt,bodyHits,surf,
@@ -20,8 +20,13 @@ load('js/island',src=>src.replace('  function voxels() {','  function voxels() {
     },
     step(u,v,z){
       fp.keys.add('sink');
-      if(fp.q.z!==z)swimVertical(z);
-      else if(!swimStep(u,v))return false;
+      // 升降每步的累加会在 -.2、-.4 水面留下浮点尾差。与实际 swimVertical 的精度一致，
+      // 目标同高时仍要真正执行横游，再核对整个人体的位置和碰撞。
+      if(Math.abs(fp.q.z-z)>1e-8)swimVertical(z);
+      else {
+        if(fp.q.z!==z)this.rounding=Math.max(this.rounding||0,Math.abs(fp.q.z-z));
+        if(!swimStep(u,v))return false;
+      }
       return fp.swim&&Math.hypot(fp.q.u-u,fp.q.v-v,fp.q.z-z)<.0001&&!bodyHits(u,v,z);
     },
     land(u,v){
@@ -30,11 +35,14 @@ load('js/island',src=>src.replace('  function voxels() {','  function voxels() {
     }
   }; PP.isle = {`));
 const D=P.DEST,T=P.shoreQA;
-const out=process.argv[2],ids=(process.argv[3]||'sea,beach').split(',');
-assert(ids.every(id=>id==='sea'||id==='beach'));
+const sites=['sea','beach','lake','brook'];
+const out=process.argv[2],ids=process.argv[3]==='all'?sites:(process.argv[3]||'sea,beach').split(',');
+assert(ids.every(id=>sites.includes(id)));
+const season=process.argv[4]||'summer';
+assert(['spring','summer','autumn','winter'].includes(season));
 function check(id){
   const step=T.vx,zstep=T.vz,N=Math.round(56/step),span=N*N,K=42*span;
-  const top=T.prepare(id,D.build(id,{season:'summer'}));
+  const top=T.prepare(id,D.build(id,{season,snow:season==='winter'}));
   const world=i=>(i+.5)*step-4;
   const position=i=>[world(i%N),world(Math.floor(i/N)%N),top-Math.floor(i/span)*zstep];
   // 海床以下、实心体素内部以及不可游水的地图区域都不是玩家能站立的候选。
@@ -89,19 +97,21 @@ function check(id){
     if(i<span){
       noExit++;
       const [u,v]=position(i),g=T.surf(u,v,top+32);
-      if(g.z<top+.09)sky.push([u,v,g.z]);
+      if(g.z<top+.09||!T.bodyHits(u,v,top,32))sky.push([u,v,g.z]);
       cells.push([u,v,g.z]);
     }
     if(isolated.length<4)isolated.push(position(i));
   }
   const route=[];
   for(let i=far;i>0;i=back[i])route.push(i);
-  const result={id,inputs,blocked,swims,surface,exits,reached:seen,noExit,isolated,air:sky.length,samples:sky.slice(0,4),longest:route.length};
+  const result={id,season,inputs,blocked,swims,surface,exits,reached:seen,noExit,isolated,air:sky.length,samples:sky.slice(0,4),longest:route.length};
   console.log(JSON.stringify(result));
   assert(!sky.length,id+' 发现露天无出口点 '+JSON.stringify(result.samples));
   assert(exits>0&&surface>0&&route.length,id+' 无可用上岸点');
   T.start(...position(far));
+  T.rounding=0;
   for(const i of route.slice(1))assert(T.step(...position(i)),id+' 游泳碰撞 '+position(i));
+  result.rounding=T.rounding;
   const goal=position(-back[route.at(-1)]);
   assert(T.land(goal[0],goal[1]),id+' 上岸失败 '+goal);
   return {...result,route:route.map(position),goal:goal.slice(0,2),sky,cells};

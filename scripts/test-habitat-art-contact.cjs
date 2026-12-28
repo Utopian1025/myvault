@@ -1,5 +1,5 @@
 // 用游戏实绘顶点检查动物与工坊、路灯、树干的净空。重叠只表示包围盒的交集，需要结合实拍复核。
-// node scripts/test-habitat-art-contact.cjs 输出目录 [岛名列表] [summer] [自由活动秒数] [近身绕行秒数]
+// node scripts/test-habitat-art-contact.cjs 输出目录 [岛名列表] [summer] [自由活动秒数] [近身绕行秒数] [--rocks]
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {nature}=require('./test-habitat-art.cjs'),{models}=require('./test-fauna-turns.cjs');
@@ -11,6 +11,8 @@ const P=require('./load-landscapes.cjs')(vm.createContext({window:{},Math,perfor
 const {SPR,PET3DM}=models(),D=P.DEST,M=P.g3.MAT;
 P.SPR=SPR;P.PET3DM=PET3DM;
 const {min,max,cos,sin,hypot,floor}=Math;
+const rocks=process.argv.includes('--rocks');
+const stone=new Set([M.stone,M.rock,M.bark,M.moss,M.snow,M.pice]);
 const rounded=q=>Math.round(q*1e4)/1e4;
 function bounds(p,from,to){
   let x=Infinity,y=Infinity,z=Infinity,u=-Infinity,v=-Infinity,w=-Infinity;
@@ -36,8 +38,15 @@ function station(id){
       const offset=hypot(p[i]-center.u,p[i+1]-center.v);
       if(offset>reach){reach=offset;stand=[p[i],p[i+1],p[i+2]].map(rounded);}
     }
-    if(!tag||w[j]>0||w[j+1]>0||w[j+2]>0||[M.leaf,M.pleaf,M.grass,M.glow,M.water,M.lake].includes(mat))continue;
+    if((!tag&&!(rocks&&stone.has(mat)))||w[j]>0||w[j+1]>0||w[j+2]>0||[M.leaf,M.pleaf,M.grass,M.glow,M.water,M.lake].includes(mat))continue;
     const box=bounds(p,j*3,j*3+9);
+    if(!tag){
+      if(!animals.some(a=>box[0]<=a.u+6&&box[3]>=a.u-6&&box[1]<=a.v+6&&box[4]>=a.v-6))continue;
+      // 无拾取号的岩壁和枯干也检查。避开原始地面、雪痕以及贴地碎石本身。
+      let high=false;
+      for(let k=j*3;k<j*3+9;k+=3)if(p[k+2]-D.surfZ(id,p[k],p[k+1])>.84){high=true;break;}
+      if(!high)continue;
+    }
     for(const a of animals){
       if(box[0]>a.u+7||box[3]<a.u-7||box[1]>a.v+7||box[4]<a.v-7)continue;
       a.faces.push({tag,box});
@@ -53,6 +62,9 @@ function station(id){
     player.z=D.surfZ(id,player.u,player.v);
     let count=0;
     D.dyn(id,{t,season,player,capturePet(mesh,vertices,n,tag){
+      // 细部实例也通过这个回调提交。门叶等仍应画入遮挡层，只把本岛居民分入单独检查。
+      const pick=floor(tag/32);
+      if(!animals.some(a=>a.pk===pick))return false;
       const a=animals[count++],body=bounds(vertices,0,mesh.P.length);
       assert.equal(a.pk,floor(tag/32));
       let closest=Infinity,where;
@@ -72,7 +84,7 @@ function station(id){
     a.candidates=a.faces.length;delete a.faces;
     if(a.closest){a.closest.gap=rounded(Math.sqrt(a.closest.d));delete a.closest.d;}
   }
-  return {id,season,reach:rounded(reach),stand,animals};
+  return {id,season,rocks,reach:rounded(reach),stand,animals};
 }
 const report=[],bad=[];
 for(const id of ids.split(',')){

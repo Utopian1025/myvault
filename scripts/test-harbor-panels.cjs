@@ -36,7 +36,7 @@ async function run(){
       };
     });
     const add=async n=>page.addScriptTag({content:read('js/'+n+'.js')});
-    for(const n of ['isle3d','econ','craft','civ','life','coffee','country','metroGoods','metro','metroArt','metro3d','harborArt','harbor'])await add(n);
+    for(const n of ['isle3d','econ','craft','civ','life','coffee','country','vellora','metroGoods','portEconomy','metro','metroArt','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','harborArt','harbor'])await add(n);
     await page.evaluate(()=>{PP.econ.E().fish=50;});
     if(errors.length)throw Error(errors[0]);
     const click=key=>page.locator('[data-hp="'+key+'"]').click();
@@ -67,6 +67,12 @@ async function run(){
         const pref=(pk===7420?'ship':'shell')+w+'x'+h;
         await page.evaluate(k=>openAt(k),pk);
         if(pk===7421){
+          // 触摸端和鼠标可以直接敲击贝雕。不能只让键盘参与视口测试。
+          for(let i=0;i<5;i++){
+            await page.locator('[data-rib="'+i+'"] .hp-bright circle').click({timeout:3500});
+            assert.equal(await page.locator('.hp-pearls .full').count(),i+1,'铜片未命中 '+pref+' '+i);
+          }
+          await click('clear');
           await page.keyboard.type('123514');
         }
         await photo(pref);frames.push(await check(pref));await close();

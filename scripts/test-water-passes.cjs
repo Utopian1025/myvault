@@ -38,6 +38,7 @@ runPlaytest(async page=>{
       frame.getContext('2d').drawImage(c,-r.vx0,-r.vy0);
       return frame.toDataURL().split(',')[1];
     };
+    await P.g3.fullWorld();
     return window.patched;
   });
   assert.ok(patches,'No shader found');
@@ -56,13 +57,13 @@ runPlaytest(async page=>{
       const use=proto.useProgram,source=proto.shaderSource,locs=new WeakMap();
       window.patched=window.currentPass=0;
       proto.shaderSource=function(shader,s){
-        if(s.includes('o=vec4(lit,1.0);')&&s.includes('uPond')){
+        if(s.includes('o=vec4(lit*coverage,coverage);')&&s.includes('uPond')){
           s=s.replace('out vec4 o;', 'out vec4 o; uniform int uPass; vec3 layer=vec3(0.);')
           .replace('c=mix(c,sediment,loose*.53);',
              'if(uPass==8)layer=vec3(loose,wedge,ripple);if(uPass==9)layer=c;if(uPass==10)layer=vec3(fleck,grit,fine);c=mix(c,sediment,loose*.53);')
           .replace('vec2 q=vW.xy*1.2+vW.z*vec2(.067,-.12);','if(uPass==11)layer=c;vec2 q=vW.xy*1.2+vW.z*vec2(.067,-.12);')
           .replace('lit=c*Lw*','if(uPass==5)layer=Lw*.6;lit=c*Lw*')
-          .replace('o=vec4(lit,1.0);',[
+          .replace('o=vec4(lit*coverage,coverage);',[
            'if(uPass==1)lit=n*.5+.5;',
            'if(uPass==2)lit=vC;',
            'if(uPass==3)lit=vec3(aoK,skyV,float(m)*.03);',
@@ -71,7 +72,7 @@ runPlaytest(async page=>{
            'if(uPass==7)lit=vec3(ns(vW.xy*.38),ns(vW.xy*2.1),ns(vW.xy*.54));',
            'if(uPass==5||(uPass>=8&&uPass<=11))lit=layer;',
            'if(uPass==12)lit=lamps;',
-           'o=vec4(lit,1.0);'
+           'o=vec4(lit*coverage,coverage);'
           ].join('\n'));
           window.patched++;
         }

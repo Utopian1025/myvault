@@ -342,9 +342,10 @@
   }
 
   function floorCushions(t) {
-    pad(t, -1.82, .34, 0, 1.84, 1.80, 1.25, '#e4b368', LINEN, .08, true, 0, 2);
-    pad(t, 1.81, .38, 0, 1.84, 1.79, 1.22, '#638b91', '#e2c694', -.13, true, 0, 3);
-    pad(t, 0, -.55, 0, 1.83, 1.73, 1.40, '#c77666', '#f0c990', .07, true, 0, 1);
+    // 可踩的扁坐垫。最高扣子也要比完整一步低一格体素，不能在走道上形成矮墙。
+    pad(t, -1.82, .34, 0, 1.84, 1.80, .874, '#e4b368', LINEN, .08, true, 0, 2);
+    pad(t, 1.81, .38, 0, 1.84, 1.79, .842, '#638b91', '#e2c694', -.13, true, 0, 3);
+    pad(t, 0, -.55, 0, 1.83, 1.73, .94, '#c77666', '#f0c990', .07, true, 0, 1);
   }
 
   // 摇椅的两根弯木在中心落地，扶手、背柱和后垫都随椅架支撑。
@@ -753,6 +754,24 @@
       t.cyl(x, y, z + s * low[1], z + s * high[1], s * low[0], s * high[0], b[2], b[3] || M.flat, n, false);
     }
   }
+  // 拉坯沿轮廓算平滑法线。色釉和窑口的几道金线用独立色带，避免圆壶看成多面体。
+  function thrown(t,x,y,z,scale,profile,n=22){
+    const rings=profile.map(([r,h])=>Array.from({length:n},(_,j)=>{
+      const a=j*TAU/n;
+      return t.q([x+scale*r*Math.cos(a),y+scale*r*Math.sin(a),z+h*scale]);
+    }));
+    const normals=ringNormals(rings);
+    for(let k=1;k<profile.length;k++){
+      const [radius,,c,mat=M.flat]=profile[k];
+      const a=rings[k-1],b=rings[k],na=normals[k-1],nb=normals[k],center=[0,0,1];
+      const pen=Array.from({length:n},(_,j)=>tone(c,1+.036*Math.cos(j*1.897+.419*k)+.023*Math.cos(j*.973+k)));
+      for(let j=0;j<n;j++){
+        const h=(j+1)%n;
+        t.m.triN(a[j],a[h],b[h],na[j],na[h],radius?nb[h]:center,pen[j],pen[h],radius?pen[h]:c,mat);
+        if(radius)t.m.triN(a[j],b[h],b[j],na[j],nb[h],nb[j],pen[j],pen[h],pen[j],mat);
+      }
+    }
+  }
   function teaCup(t, x, y, z, side = 1, saucer = true) {
     const s = saucer ? 1.826 : 1;
     if (saucer) {
@@ -760,9 +779,12 @@
         [.439, .153, LINEN], [.322, .082, '#88a99a'], [0, .083, '#c2d6be']]);
       z += .083;
     }
-    porcelain(t, x, y, z, s, [[.09, 0], [.099, .047, '#376363'], [.137, .122, '#cac3a6'],
-      [.16, .245, '#f3e2c1'], [.163, .351, '#fff1d7'], [.162, .383, JADE],
-      [.14, .391, BRASS, M.metal], [.134, .333, '#d7bb97'], [0, .334, '#975c39']], 8);
+    const vessel=saucer?porcelain:thrown;
+    // 未入座的杯子保持空杯，内壁可见拉坯时留下的浅青釉。
+    vessel(t,x,y,z,s,[[.081,0],[.098,.028,'#477067'],[.092,.063,JADE],[.143,.142,'#90a899'],
+      [.156,.227,'#ecdfca'],[.161,.316,'#ddd4ba'],[.162,.349,JADE],[.164,.375,'#f7ead1'],
+      [.16,.389,BRASS,M.metal],[.142,.387,'#dfc48b'],[.14,.331,'#ede2c0'],
+      [.128,.196,'#c7d8c8'],[.097,.114,'#8caba2'],[0,.109,'#98b5a9']],saucer?12:16);
     const grip = Array.from({length:7}, (_, i) => {
       const a = Math.PI * i / 6, r = side * s * (.137 + .099 * Math.sin(a));
       return [x + r * .976, y + r * .219, z + s * (.236 + .098 * Math.cos(a))];
@@ -772,9 +794,9 @@
 
   function placeSetting(t, x, y, z, side, large, style) {
     const s = large ? 1.748 : 1, glaze = style ? '#437479' : '#618274';
-    porcelain(t, x, y, z, s, [[.188, 0], [.216, .035, '#af9673'], [.339, .11, '#d0b691'],
+    (large?porcelain:thrown)(t, x, y, z, s, [[.188, 0], [.216, .035, '#af9673'], [.339, .11, '#d0b691'],
       [.348, .145, glaze], [.313, .149, '#f0c18c'], [.28, .116, '#fff0d1'],
-      [.265, .105, glaze], [.233, .08, '#ddc7a6'], [0, .081, '#fff0d8']], large ? 8 : 9);
+      [.265, .105, glaze], [.233, .08, '#ddc7a6'], [0, .081, '#fff0d8']], large ? 12 : 22);
     // 餐巾沿折线隆起，缎带沿同一截面包裹。折角都收在盘心以内。
     const p = (u, v, h) => [x + side * s * u, y + side * s * v, z + s * h];
     const pleat = [[-.103, .081], [-.069, .143], [-.005, .101], [.052, .156], [.111, .081]];
@@ -1262,18 +1284,19 @@
   }
 
   function hallBench(t) {
-    for (const x of [-1.766, .536]) for (const y of [-4.518, -3.93]) {
+    // 加深长凳，坐在前沿时，背后的巾角、长尾与衣钩之间同时有余量。
+    for (const x of [-1.766, .536]) for (const y of [-4.518, -3.502]) {
       turn(t, x, y, [[0, .075, WALNUT], [.116, .086, BRASS, M.metal],
         [.252, .092, CHESTNUT, M.plank], [1.276, .118]], 7, false);
     }
-    board(t, -.615, -4.178, 2.71, .926, 1.127, .403, CHESTNUT, PEAR);
+    board(t, -.615, -3.964, 2.71, 1.354, 1.127, .403, CHESTNUT, PEAR);
     for (let i = 0; i < 3; i++)
-      pad(t, -1.465 + .838 * i, -4.149, 1.518, .804, .82, .428, i === 1 ? '#62857c' : '#77968b', LINEN);
+      pad(t, -1.465 + .838 * i, -3.935, 1.518, .804, 1.248, .428, i === 1 ? '#62857c' : '#77968b', LINEN);
     for (const side of [-1, 1]) {
       const x = 1.242 * side - .615;
       t.cyl(x, -4.594, 1.46, 3.2, .072, .077, CHESTNUT, M.plank, 6);
-      t.cyl(x, -3.871, 1.46, 2.573, .075, .053, CHESTNUT, M.plank, 6);
-      board(t, x, -4.184, .182, .824, 2.467, .241, CHESTNUT, PEAR);
+      t.cyl(x, -3.443, 1.46, 2.573, .075, .053, CHESTNUT, M.plank, 6);
+      board(t, x, -3.97, .182, 1.252, 2.467, .241, CHESTNUT, PEAR);
     }
     for (let i = 0; i < 6; i++) {
       const x = -1.638 + .411 * i;
@@ -1400,18 +1423,55 @@
     cord(t, [[2.917, -2.016, 2.124], [2.879, -1.957, 2.124], [2.879, -.84, 2.124], [2.917, -.781, 2.124]],
       .023, BRASS, M.metal, 6);
     const x = 3.541;
-    for (const y of [-1.919, -.961]) {
-      t.cyl(x, y, 3.163, 3.287, .411, .406, '#262f32', M.metal, 12);
-      turn(t, x, y, [[3.287, .304, '#88523c', M.metal], [3.44, .352, '#b87348', M.metal],
-        [3.733, .382, '#dba065', M.metal], [3.794, .393, '#884c35', M.metal],
-        [3.824, .393, '#355955', M.metal], [3.87, .405, '#528279', M.metal],
-        [3.97, .323, '#689689', M.metal], [4.042, .137, '#deac6a', M.metal],
-        [4.057, .075, WALNUT], [4.123, .092, CHESTNUT], [4.168, .071]], 10);
-      for (const s of [-1, 1]) {
-        const p = (u, d) => [x + u, y + s * d, 3.651];
-        cord(t, [p(-.108, .332), p(-.101, .425), p(-.073, .439), p(.073, .439), p(.101, .425), p(.108, .332)],
-          .023, BRASS, M.metal, 5);
+    const y0=-1.919,y1=-.961;
+    for(const y of [y0,y1]){
+      t.cyl(x,y,3.163,3.263,.418,.425,'#292c32',M.metal,22);
+      t.cyl(x,y,3.263,3.287,.425,.391,'#5c5350',M.metal,22);
+      for(let j=0;j<8;j++){
+        const a=j*TAU/8,p=(r,h)=>[x+Math.cos(a)*r,y+Math.sin(a)*r,h];
+        rod(t,p(.278,3.264),p(.388,3.263),.019,'#303239',M.metal,.021,5);
       }
+    }
+    // 短铜锅的提耳与汤煲的锅把错开，保留原来两圈火焰的锅底和高度。
+    const enamel='#324e53',rim='#edc384',oxide='#a3603b';
+    thrown(t,x,y0,0,1,[[.284,3.287],[.313,3.344,'#633c2d',M.metal],[.34,3.411,oxide,M.metal],
+      [.365,3.637,'#cd7949',M.metal],[.369,3.742,'#db8450',M.metal],[.366,3.767,BRASS,M.metal],
+      [.355,3.793,CHESTNUT],[.381,3.811,'#dc9967',M.metal],[.373,3.886,oxide,M.metal],
+      [.337,3.963,'#c78252',M.metal],[.211,4.061,'#e5ad71',M.metal],[.068,4.092,BRASS,M.metal],
+      [.069,4.145,WALNUT],[.109,4.168,CHESTNUT],[.101,4.229,'#845034'],[.079,4.251,BRASS],[0,4.251,BRASS]],24);
+    const handle=[[3.221,y0,3.631],[3.103,y0,3.673],[2.981,y0,3.764],[2.826,y0,3.838]];
+    // 提梁和木柄共用等比截面。木芯、两圈铜箍和端面沿同一条轴线车出，
+    // 避免弯管从木柄里冒出，或让半径接近的两层薄壁在远处反复交替。
+    cord(t,handle.slice(0,3),.035,BRASS,M.metal,10);
+    tube(t,handle[2],handle[3],[
+      [-.132,.024,OLD_BRASS],[-.08,.048,BRASS],[-.047,.054,'#edc387'],
+      [.006,.055,BRASS],[.119,.055,OLD_BRASS],[.146,.051,WALNUT,M.plank],
+      [.219,.05,CHESTNUT,M.plank],[.584,.056,'#814a31',M.plank],
+      [.747,.059,WALNUT,M.plank],[.779,.063,OLD_BRASS],[.815,.064,BRASS],
+      [.901,.064,'#e6b771'],[.93,.062,'#865238',M.plank],[.989,.054,CHESTNUT,M.plank],
+      [1,.045,WALNUT,M.plank],[1.009,.018,BRASS],[1.026,.014,'#f0c281'],[1.031,0]
+    ],12);
+    // 釉面汤煲。釉下浪纹、铜口和吊耳各自立体成型。
+    thrown(t,x,y1,0,1,[[.241,3.287],[.314,3.329,'#353838'],[.336,3.422,enamel,M.metal],
+      [.371,3.589,'#456c6b'],[.384,3.826,JADE],[.377,3.962,'#669586'],
+      [.368,4.039,'#f2e0b4'],[.382,4.106,JADE],[.394,4.136,rim,M.metal],
+      [.39,4.194,enamel],[.364,4.232,rim,M.metal],[.368,4.264,'#285558'],
+      [.329,4.338,JADE],[.273,4.425,'#649489'],[.194,4.499,'#96ac8e'],
+      [.106,4.532,JADE],[.112,4.563,BRASS,M.metal],[0,4.568,enamel]],24);
+    cord(t,[[x-.082,y1,4.557],[x-.104,y1,4.696],[x-.078,y1,4.727],[x+.096,y1,4.727],
+      [x+.117,y1,4.695],[x+.082,y1,4.555]],.028,CHESTNUT,M.plank,8);
+    const mark=(a,r,h)=>[x+r*Math.cos(a),y1+r*Math.sin(a),h];
+    for(let j=0;j<20;j++){
+      const a=j*TAU/20;
+      const p=mark(a,.389,3.829),q=mark(a-.166,.383,3.742),s=mark(a+.167,.383,3.742);
+      const r=mark(a+.021,.382,3.668);
+      t.tri(q,r,p,LINEN);t.tri(p,r,s,rim);
+    }
+    for(const d of [-1,1]){
+      const p=(s,a,h)=>[x+s,y1+a*d,h];
+      cord(t,[p(-.127,.342,3.956),p(-.128,.427,3.978),p(-.091,.482,4.101),
+        p(.091,.482,4.101),p(.128,.427,3.978),p(.127,.342,3.956)],.023,BRASS,M.metal,7);
+      for(const a of [-1,1])rod(t,p(a*.124,.335,3.951),p(a*.124,.374,3.964),.041,rim,M.metal,.034,7);
     }
     turn(t, 3.909, -1.437, [[3.108, .166, OLD_BRASS, M.metal], [3.418, .164, '#605047', M.metal],
       [6.239, .158, COPPER, M.metal], [6.418, .179, '#645650', M.metal], [9.347, .166, COPPER, M.metal],
@@ -1427,11 +1487,7 @@
     ]);
     t.box(2.798, -2.965, .546, 2.918, -1.738, 2.527, '#412e26', M.metal);
     for (const h of [.733, 2.367]) t.box(2.722, -3.09, h, 2.855, -1.65, h + .13, IRON, M.metal);
-    for (let i = 0; i < 5; i++) {
-      const y = -2.833 + i * .242;
-      turn(t, 2.758, y, [[.787, .035, BRASS, M.metal], [1.033, .041, IRON, M.metal],
-        [2.166, .032, OLD_BRASS, M.metal], [2.39, .035]], 6);
-    }
+    // 炉口的铰链固定。铁栅跟着添柴的动作开合，由城堡动态层绘制。
     for (const y of [-3.018, -1.715]) {
       t.box(2.737, y - .049, .806, 2.841, y + .049, 2.437, ENAMEL, M.metal);
       for (const h of [.798, 2.43]) t.disc(2.72, y, h, .031, 'u', BRASS, M.metal, 7);
@@ -1462,7 +1518,7 @@
     pad(t, 0, 0, 1.811, w - .068, .966, .384, color, LINEN);
     for (const i of [-1, 0, 1]) {
       const x = .882 * i;
-      if (i) pad(t, x*1.298, -.345, 2.145, .759, 1.166, .412, i === 1 ? LINEN : '#6d8c88',
+      if (i) pad(t, x*1.459, -.279, 2.145, .49, 1.097, .412, i === 1 ? LINEN : '#6d8c88',
         '#d8a96f', 0, true, .044);
       t.box(x - .37, .483, .352, x + .37, .518, 1.344, '#a66d46', M.plank);
       t.disc(x, .52, .94, .084, 'v', OLD_BRASS, M.metal, 8);
@@ -1472,17 +1528,18 @@
 
   // 固定阅读椅的布面坐高、椅背和外宽沿用图书室的就坐点。
   function readingChair(t, compact = false) {
-    const width = compact ? .675 : 1;
-    for (const x of [-.667 * width, .667 * width]) {
-      for (const y of [-.621 * width, .651 * width]) {
+    const width = compact ? .975 : 1, depth = compact ? .812 : 1;
+    for (const x of [-.846 * width, .846 * width]) {
+      for (const y of [-.691 * depth, .684 * depth]) {
         turn(t, x, y, [[0, .068, WALNUT], [.123, .079, BRASS, M.metal],
           [.19, .083, CHESTNUT], [.633, .096, PEAR], [.718, .112, CHESTNUT], [.927, .105]], 7, false);
       }
-      pad(t, x * (compact ? 1.178 : 1.12), .137 * width, 1.295, (compact ? .209 : .283) * width, 1.447 * width, 1.531, '#426675', '#74968c');
+      // 包布扶手靠近前缘，后半留出长尾绕过臀侧的开口。
+      pad(t, x, .49 * depth, 1.295, .161, .69 * depth, 1.362, '#426675', '#74968c');
     }
-    board(t, 0, 0, 1.8 * width, 1.8 * width, .82, .514, WALNUT, '#996b44');
-    pad(t, 0, .127 * width, 1.309, (compact ? 1.363 : 1.239) * width, 1.492 * width, .604, '#6c9093', '#ddba78');
-    pad(t, 0, -.776 * width, 1.328, 1.718 * width, compact ? 2.475 : 2.782, (compact ? .207 : .301) * width, '#507787', '#d9bb89', 0, true, .041 * width);
+    board(t, 0, 0, 1.958 * width, 1.827 * depth, .82, .514, WALNUT, '#996b44');
+    pad(t, 0, .055 * depth, 1.309, 1.581 * width, 1.65 * depth, .604, '#6c9093', '#ddba78');
+    pad(t, 0, -.824 * depth, 1.328, 1.91 * width, compact ? 2.475 : 2.782, .186, '#507787', '#d9bb89', 0, true, .041 * width);
   }
 
   // 软包家具保留原互动高度；扶手和布背之间留出坐下、起身的空间。
@@ -1511,7 +1568,7 @@
 
   // 被尾的两道织带和布面使用同一批顶点，褶皱上不会浮起两根直线。
   function quilt(t, cloth, trim) {
-    const warp = [-.901, -.381, .183, 1.183, 2.243, 2.939, 2.961, 3.061, 3.074,
+    const warp = [-2.215, -1.319, -.251, 1.183, 2.243, 2.939, 2.961, 3.061, 3.074,
       3.216, 3.23, 3.33, 3.349, 3.923, 4.344, 4.612];
     const row = (x, i) => {
       const v = (i - 8) / 8, u = Math.max(0, (x - .11) / 4.612);
@@ -1521,13 +1578,26 @@
     };
     const rows = warp.map(x => Array.from({length:17}, (_, i) => row(x, i)));
     const colors = warp.map((_, j) => Array(17).fill([6,7,10,11].includes(j) ? trim : cloth));
-    surface(t, rows.map(pts => pts.map(p => t.q(p))), colors, M.cloth, false);
+    // 正面按从床尾到床头的顺序织，法线朝上。沿一圈包边接到底布，
+    // 让床脚、侧面和床垫下方近看都保持同一个闭合表面。
+    surface(t, rows.map(pts => pts.map(p => t.q(p))).reverse(), colors.reverse(), M.cloth, false);
     const tucked = ([x, y]) => [.931 * x, .867 * y, 3.341];
-    const hem = (a, b, c) => t.quad(a, b, tucked(b), tucked(a), c, M.cloth);
-    for (const i of [0, 16]) for (let j = 1; j < rows.length; j++)
-      hem(rows[j-1][i], rows[j][i], j === 7 || j === 11 ? trim : cloth);
-    for (const row of [rows[0], rows[rows.length - 1]]) for (let i = 1; i < row.length; i++)
-      hem(row[i-1], row[i], cloth);
+    const center=[1.72,0,3.341];
+    function hem(a,b,c){
+      const u=tucked(a),v=tucked(b);
+      t.quad(b,a,u,v,c,M.cloth);
+      t.tri(u,center,v,cloth,M.cloth);
+    }
+    const end=rows.length-1;
+    for(let j=1;j<=end;j++){
+      const c=j===7||j===11?trim:cloth;
+      hem(rows[j-1][0],rows[j][0],c);
+      hem(rows[j][16],rows[j-1][16],c);
+    }
+    for(let i=1;i<=16;i++){
+      hem(rows[end][i-1],rows[end][i],cloth);
+      hem(rows[0][i],rows[0][i-1],cloth);
+    }
   }
 
   function woodenBed(t, o) {
@@ -1549,7 +1619,7 @@
     for (const s of [-1, 1]) pad(t, -3.172, 1.112 * s, 3.73, 2.126, 2.193, 1.079,
       o.pinkBed ? '#f0c1ce' : '#f8ecd7', '#d5ad7c', s * .053);
     quilt(t, fabric, edge);
-    pad(t, -.419, 0, 4.162, 1.002, 5.211, .466, edge, fabric);
+    pad(t, -1.844, 0, 4.074, .785, 5.211, .411, edge, fabric);
   }
   function petNest(t) {
     // 低入口延续到内衬，编柳在接头处一上一下换向。
@@ -2047,10 +2117,18 @@
     runner(t, false);
     for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) placeSetting(t, i * 1.47, .866 * s, 2.976, s, false, i);
     const z = 3.016;
-    porcelain(t, 0, 0, z, 1, [[.137, 0], [.201, .096, '#335652'], [.269, .433, JADE],
-      [.263, .544, '#decca1'], [.221, .708, '#85aba0'], [.13, .902, '#acccae'],
-      [.119, 1.016, '#345f5b'], [.147, 1.139, BRASS, M.metal], [.103, 1.139, LINEN],
-      [.089, 1.026, '#3c5847'], [0, 1.027, '#28483d']]);
+    thrown(t,0,0,z,1,[[.119,0],[.154,.024,'#224842'],[.166,.068,BRASS,M.metal],
+      [.173,.102,'#345955'],[.233,.208,'#427578'],[.263,.332,JADE],[.274,.485,'#70968c'],
+      [.269,.538,'#ecce94'],[.266,.597,'#467a72'],[.242,.698,JADE],[.213,.739,'#ecdfb6'],
+      [.189,.777,LINEN],[.141,.817,'#6d9f92'],[.119,.924,'#739f93'],[.129,1.006,'#436f6c'],
+      [.157,1.067,'#427270'],[.161,1.107,BRASS,M.metal],[.138,1.141,LINEN],[.102,1.131,'#fce8b8'],
+      [.093,1.028,'#34514a'],[0,1.028,'#253934']],28);
+    for(let i=0;i<13;i++){
+      const a=i*TAU/13,at=(h,r,d)=>[r*Math.cos(a+d),r*Math.sin(a+d),z+h];
+      const right=at(.335,.269,.141),left=at(.335,.269,-.141),low=at(.223,.242,0),high=at(.443,.278,0);
+      const ridge=at(.337,.274,0);
+      for(const [p,q] of [[left,low],[low,right],[right,high],[high,left]])t.tri(ridge,p,q,'#e7cb92');
+    }
     for (let i = 0; i < 5; i++) {
       const x = i < 4 ? .381 * Math.sin(2.39 * i) : 0, y = i < 4 ? .297 * Math.cos(2.39 * i) : 0;
       const color = ['#d57761', '#fbdda7', '#dc8e67', '#f2bb63', '#fff1cf'][i];
@@ -2520,7 +2598,7 @@
 
 
   // ---------- 家具库：按房间分类，所有能进去的房间都能摆 ----------
-  const PICK0 = 256; // 家具独立使用 256–383，避免与吊篮、遗物、门及电灯重叠。
+  const PICK0 = 256; // 家具独立使用 256–383，避免与吊篮、门及电灯重叠。
   const CATS = [['living', '起居'], ['bedroom', '卧室'], ['kitchen', '厨房'], ['dining', '餐厅'], ['bath', '浴室'], ['study', '书房'], ['work', '工作间'], ['garden', '花草'], ['attic', '阁楼杂物'], ['common', '通用']];
   const CAT0 = { armchair: 'living', rocker0: 'living', flamp: 'living', cattree: 'living', yarn: 'living', cushions: 'living', rug0: 'common', stool: 'common', bed: 'bedroom', desk: 'study', trunk: 'attic', potplant: 'garden', rug: 'common', lamp: 'common', table: 'living', plant: 'garden', shelf: 'study', piano: 'living', rocker: 'living', sofa: 'common', petbed: 'bedroom', beanbag: 'living', gramophone: 'living' };
   for (const k in CAT0) if (D[k]) D[k].cat = CAT0[k];
@@ -2541,7 +2619,7 @@
   // 浴室
   nd('washstand', 'bath', { name: '洗手台', w: 3.6, d: 2.2, use: 'look', act: '洗洗手', say: ["哗啦啦，手洗干净了", "水好凉"], build: basin });
   nd('towel', 'bath', { name: '毛巾架', w: 3, d: 1, use: 'look', act: '擦擦脸', say: ["软软的，香香的", "毛巾晒过太阳的味道"], build: towelRail });
-  nd('tub', 'bath', { name: '木桶浴缸', w: 5.2, d: 5.2, use: 'nap', seat: [0, 0, 2.6], build: bathTub });
+  nd('tub', 'bath', { name: '木桶浴缸', w: 5.2, d: 5.2, use: 'bath', act: '坐进水里泡一会儿', seat: [0, 0, 2.6], build: bathTub });
   nd('mirror', 'bath', { name: '落地镜', w: 2.6, d: 1.2, use: 'look', act: '照照镜子', say: ["今天毛很顺！", "镜子里的我也在看我"], build: floorMirror });
   nd('duck', 'bath', { name: '小黄鸭和肥皂', w: 2, d: 1.6, use: 'play', act: '捏一捏，吱吱叫', build: duckSoap });
   // 书房
@@ -2591,7 +2669,6 @@
     const placed=new Set(Array.isArray(e.layout)?e.layout.map(it=>it?.f):[]);
     return Object.keys(D).filter(k=>{
       const d=D[k];
-      if(d.exhibit)return !!e.relics?.[d.exhibit]&&!placed.has(k);
       if(d.souvenir)return !!e.keepsakes?.[d.souvenir]&&!placed.has(k);
       return !d.shop||e.owned?.[d.shop];
     });
@@ -2608,23 +2685,52 @@
     if (!rm.c3 || rm.c3 === 'piano') add('piano', 31, 27.2); else if (rm.c3 === 'rocker') add('rocker', 30.8, 26.6, 3);
     return L;
   }
+  // 旧展柜没有通用商店物品。只退掉旧档的八种藏品标记，保留旅行灯、图鉴、房间和其它进度。
+  const retired=['candle','seal','shield','jar','bell','astro','boat','shard'];
+  const knownFurniture=it=>typeof it?.f==='string'&&Object.hasOwn(D,it.f);
   function layout(e) {
-    if (!Array.isArray(e.layout)) e.layout = defaultLayout(e);
-    // 没有了的（比如存档里有、但物品被移除）就去掉
-    if (e.layout.some((it) => !D[it.f])) e.layout = e.layout.filter((it) => D[it.f]);
+    if(e.relics&&typeof e.relics==='object'&&!Array.isArray(e.relics)){
+      for(const id of retired)delete e.relics[id];
+      if(!Object.keys(e.relics).length)delete e.relics;
+    }
+    if(typeof e.chartRead==='boolean')delete e.chartRead;
+    if(!Array.isArray(e.layout))e.layout=defaultLayout(e);
+    if(!e.layout.every(knownFurniture))e.layout=e.layout.filter(knownFurniture);
     return e.layout;
   }
   // 世界里的占地矩形 [u0, v0, u1, v1]
   let SC = 1; // 浮岛里的家具比原来的小屋小一号
-  function rect(it, pad = 0) { const d = D[it.f], odd = it.r % 2; const hw = (odd ? d.d : d.w) / 2 * SC + pad, hd = (odd ? d.w : d.d) / 2 * SC + pad; return [it.u - hw, it.v - hd, it.u + hw, it.v + hd]; }
-  // 正面前面站的位置（宠物走到这儿再用它）
-  function front(it, dist) { const d = D[it.f], k = d.d / 2 + (dist == null ? 1.8 : dist) / SC; return new TM(null, it.u, it.v, it.r, 0, SC).p(0, k); }
+  // 小窗间的短灯与正厅的落地灯共用一个图样。试摆、实物、操作距离使用同一尺寸。
+  const roomScale=(d,it)=>d.scaleAt?.(it.room)??1;
+  function rect(it, pad = 0) {
+    const d=D[it.f],odd=it.r%2,s=SC*roomScale(d,it);
+    const hw=(odd?d.d:d.w)*s*.5+pad,hd=(odd?d.w:d.d)*s*.5+pad;
+    return [it.u-hw,it.v-hd,it.u+hw,it.v+hd];
+  }
+  // 靠垫可以踩上去玩，但坐摇椅前的转身处需要双脚都落到地板。
+  function front(it, dist, layout) {
+    const d=D[it.f],k=d.d*.5*roomScale(d,it)+(dist==null?1.8:dist)/SC;
+    const t=new TM(null,it.u,it.v,it.r,0,SC),at=t.p(0,k);
+    if(!layout||it.f!=='rocker0'&&it.f!=='rocker')return at;
+    const near=layout.filter(p=>p!==it&&(p.room||'living')===(it.room||'living'));
+    const inside=([x,y],[a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d;
+    if(!near.some(p=>p.f==='cushions'&&inside(at,rect(p,.544))))return at;
+    const solid=near.filter(p=>p.f==='cushions'||!D[p.f].walk).map(p=>rect(p,p.f==='cushions'?.916:.648));
+    for(const along of [k-.472/SC,k,k+.47/SC])for(const side of [1.18,1.63,1.972,2.327]){
+      for(const sign of [-1,1]){
+        const p=t.p(sign*side/SC,along);
+        if(!solid.some(r=>inside(p,r)))return p;
+      }
+    }
+    return at;
+  }
   function seat(it) { const d = D[it.f]; if (!d.seat) return null; const [x, y, z] = d.seat; const p = new TM(null, it.u, it.v, it.r, 0, SC).p(x, y); return { u: p[0], v: p[1], z: z * SC }; }
   function build(m, list, o = {}) {
     list.forEach((it, i) => {
       if (o.skip === i) return;
       const d = D[it.f]; if (!d) return; const k = o.idx ? o.idx(it) : i;
-      m.pk(k >= 0 ? PICK0 + k : 0); d.build(new TM(m, it.u, it.v, it.r, o.zOf ? o.zOf(it) : it.lv ? o.LOFT : 0, o.S || 1), o, it); m.pk(0);
+      const scale=(o.S||1)*roomScale(d,it);
+      m.pk(k >= 0 ? PICK0 + k : 0); d.build(new TM(m, it.u, it.v, it.r, o.zOf ? o.zOf(it) : it.lv ? o.LOFT : 0, scale), o, it); m.pk(0);
     });
   }
   const setScale = (s) => { SC = s; };
@@ -2633,10 +2739,9 @@
     ["flamp","living",5.058579881656806,27.251748251748253,0],
     ["yarn","living",8,21,0],
     ["cushions","living",7,24,0],
-    ["desk","bedroom",24.5,8.5,0],
+    ["desk","bedroom",8,23.5,3],
     ["potrack","kitchen",34.5,35,3],
     ["rugrun","hall",24,40.5,0],
-    ["screen","hall",23,38.5,0],
     ["toolwall","workshop",7,24,1],
     ["vise","workshop",7,27.5,2],
     ["parts","workshop",8.5,24,1],
@@ -2648,8 +2753,7 @@
     ["crates","store",14.5,10.5,0],
     ["towel","laundry",33,11.5,0],
     ["hangplant","laundry",34.5,13,0],
-    ["rugsq","cockpit",13,35,0],
-    ["vase","hall",23,42.5,0],
+    ["rugsq","cockpit",24,40.5,0],
     ["vase","kitchen",36,36.5,2],
     ["rocker0","living",8,26.5,2]
   ];
@@ -2658,6 +2762,7 @@
       (e.layout&&JSON.stringify(e.layout)!==JSON.stringify(defaultLayout(e))))return false;
     e.layout=homePlan.map(([f,room,u,v,r])=>({f,room,u,v,r}));
     e.layoutV=10;
+    e.harborPlan=1;
     e.glassWalk=1;
     return true;
   }

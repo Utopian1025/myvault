@@ -43,9 +43,9 @@
   function adoptPanel(p) {
     const ui = PP.ui;
     const box = $(`<div class="adopt-wild"><div class="top"><canvas width="96" height="96"></canvas><div><p><b>${esc(p.sp.name)}</b>${p.d.shiny ? ' ✨罕见花色' : ''}<br><span class="muted">${esc(PP.SPR.PAL[p.d.species][p.d.coat] ? PP.SPR.PAL[p.d.species][p.d.coat].name : '')} · 住在${esc(PP.SCENES[PP.HAB[p.d.species].home].name)}的${esc(PP.HOME_NAME[p.d.species] || '家')}</span></p>
-      <p class="muted" style="line-height:1.5">${PP.canMoveIn(p) ? '认养以后它就是你的伙伴了：先陪在你身边，之后住进你的浮岛（也可以选别的地方）。' : '它离不开水，认养以后还是住在原来的家；你给它取名字，它会更亲近你。'}</p>
+      <p class="muted" style="line-height:1.5">${PP.canMoveIn(p) ? '认养后先陪在身边，再住进选好的地方。' : '它离不开水。认养后仍住在水里，可以取名字、去探望。'}</p>
       ${PP.canMoveIn(p) ? `<div class="row homes"><span class="muted">住在：</span>${HOMES().map((k, i) => `<button class="small ${i === 0 ? 'on' : ''}" data-h="${k}">${esc(homeName(k))}</button>`).join('')}</div>` : ''}</div></div>
-      <div class="row"><input class="nm" maxlength="12" placeholder="给它取个名字"><button class="small dice" title="随机一个">🎲</button></div>
+      <div class="row"><input class="nm" maxlength="12" placeholder="给它取个名字"><button class="small dice" title="随机一个">换一个</button></div>
       <div class="row"><button class="primary go">认养</button></div></div>`);
     const nm = box.querySelector('.nm'); nm.value = PP.randomName();
     box.querySelector('.dice').onclick = () => (nm.value = PP.randomName());
@@ -135,7 +135,7 @@
 
   // ---------- 改名字 ----------
   PP.renamePanel = function (p) {
-    const box = $(`<div class="settings"><div class="row"><input class="t" maxlength="12" value="${esc(p.name)}"><button class="small dice">🎲</button></div><div class="row"><button class="primary ok">好了</button></div></div>`);
+    const box = $(`<div class="pet-memo"><div class="row"><input class="t" maxlength="12" value="${esc(p.name)}"><button class="small dice">换一个</button></div><div class="row"><button class="primary ok">好了</button></div></div>`);
     const inp = box.querySelector('.t');
     box.querySelector('.dice').onclick = () => (inp.value = PP.randomName());
     const done = () => { const v = inp.value.trim(); if (v) { p.d.name = v; PP.save.soon(); PP.syncTray && PP.syncTray(true); } PP.ui.closePanel(); };
@@ -143,15 +143,23 @@
     PP.ui.panel(`给${p.sp.name}改名字`, box); setTimeout(() => inp.focus(), 50);
   };
   // ---------- 睡眠时间（自定义） ----------
-  PP.sleepPanel = function () {
-    const s = G.save.settings, sm = s.sleepMode || { from: 23, to: 7 };
-    const opt = (v) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === v ? 'selected' : ''}>${h}:00</option>`).join('');
-    const box = $(`<div class="settings"><p class="lead">在这段时间里：大家都回去睡觉，不说话、不出声（环境声也关掉），极简模式的伙伴也趴下睡着。</p>
-      <div class="row">从 <select class="a">${opt(sm.from)}</select> 到 <select class="b">${opt(sm.to)}</select></div>
-      <div class="row"><button class="primary ok">开启</button><button class="small off">关闭</button></div></div>`);
-    box.querySelector('.ok').onclick = () => { s.sleepMode = { on: true, from: +box.querySelector('.a').value, to: +box.querySelector('.b').value }; PP.save.soon(); PP.syncTray && PP.syncTray(true); PP.ui.closePanel(); PP.ui.toast(`睡眠时间：${s.sleepMode.from}:00–${s.sleepMode.to}:00`); };
-    box.querySelector('.off').onclick = () => { s.sleepMode = Object.assign({}, sm, { on: false }); PP.save.soon(); PP.syncTray && PP.syncTray(true); PP.ui.closePanel(); };
-    PP.ui.panel('睡眠时间', box);
+  PP.sleepPanel=function(){
+    const s=G.save.settings,sm=s.sleepMode||{from:23,to:7};
+    const opt=v=>Array.from({length:24},(_,h)=>'<option value="'+h+'" '+(h===v?'selected':'')+'>'+String(h).padStart(2,'0')+':00</option>').join('');
+    const box=$('<div class="sf-sleep">'+
+      '<p class="lead">伙伴会在这个时段入睡，环境声和铃声暂停。提醒仍会显示。</p>'+
+      '<div class="sf-pair"><label class="sf-field">入睡<select class="a">'+opt(sm.from)+'</select></label><label class="sf-field">醒来<select class="b">'+opt(sm.to)+'</select></label></div>'+
+      '<p role="status" class="sf-say"></p><div class="row"><button class="primary ok">启用时段</button><button class="off">关闭时段</button></div></div>');
+    const get=cls=>box.querySelector('.'+cls);
+    const page=PP.SETTINGS_FOLIO.attach(PP.ui.panel('睡眠时段',box),'sleep');
+    const hint=()=>{
+      const a=+get('a').value,b=+get('b').value;
+      get('ok').disabled=a===b;
+      get('sf-say').textContent=a===b?'入睡和醒来需要选不同的时间。':a>b?'次日醒来':'当日醒来';
+    };
+    get('a').onchange=hint;get('b').onchange=hint;hint();
+    get('ok').onclick=()=>{PP.menuRun('sleep:'+get('a').value+':'+get('b').value);page.back();};
+    get('off').onclick=()=>{PP.menuRun('sleep:off');page.back();};
   };
   // 现在是不是睡眠时间
   PP.sleepTime = function () {

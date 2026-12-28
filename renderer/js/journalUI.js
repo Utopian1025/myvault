@@ -20,7 +20,7 @@
     b.fade=setTimeout(()=>{b.notice='';b.el.querySelector('.jr-feedback')?.remove();},2800);
   }
   const close=()=>`<button class="jr-close" data-jr="close" aria-label="收起手记" title="收起手记　Esc">${i('close')}</button>`;
-  const navLabels={desk:'陪在身边',home:'我的城堡',travel:'看山海',field:'田园生活',fish:'去水边',city:'城市采购',meal:'做一顿饭',picnic:'带上野餐'};
+  const navLabels={desk:'陪在身边',home:'我的城堡',travel:'看山海',field:'田园生活',fish:'去水边',city:'港镇采购',meal:'做一顿饭',picnic:'带上野餐'};
   const bookTabs={today:'此刻',album:'影集',history:'足迹'};
   const byKind={adopt:'desk',feed:'desk',gift:'desk',pat:'desk',cook:'meal',trip:'travel',return:'travel',recall:'travel',
     focus:'desk',build:'home',place:'home',use:'home',picnic:'picnic',metro:'city',observe:'travel',landmark:'travel',visit:'travel',fish:'fish'};
@@ -164,12 +164,13 @@
     const dishes=list.map(o=>action(b,{kind:'eat',value:o.key},
       `<span class="jr-china">${A.food(o.id)}</span><b>${esc(J.item(o.id))}</b>`,'jr-serve')).join('');
     const prompt=last?'照片已收好':served.length?'还能带回去':list.length>1?'先尝哪份？':'点盘子尝尝';
+    const seat=place==='desktop'&&P.scene?.active?.()?'桌面小景':J.name(place);
     return `<div class="jr-picnic" data-finished="${last}">
         <div class="jr-toast" role="status">${avatar}<span><b>${esc(p.name)}</b>${esc(text)}</span></div>
         <div class="jr-table">${A.mat()}<div class="jr-helping">${dishes||
           `<span class="jr-china jr-clean">${i('star',28)}</span>`}</div>
           <span class="jr-hamper">${A.basket()}</span></div>
-        <div class="jr-pic-bottom"><span>${i('pin',15)}<small>${esc(J.name(place))} · </small>${prompt}</span>
+        <div class="jr-pic-bottom"><span>${i('pin',15)}<small>${esc(seat)} · </small>${prompt}</span>
           ${card&&b.session.spot&&A.frame()?'<button data-jr="camera">'+i('camera',17)+' 取景</button>':''}
           ${card?'<button data-jr="photo">'+i('album',16)+' 看照片</button>':''}
           <button class="jr-end" data-jr="close">收好</button></div>
@@ -209,10 +210,12 @@
     if(!w.done)return '';
     const actor=ev.pet&&J.mine().find(p=>p.d.id===ev.pet);
     const caption=(actor?'和'+actor.name+'一起':'')+ev.text;
+    const plant=w.seeded&&P.econ.has('r_moonfern')&&[0,1,2,3].some(i=>!P.LIFE.potInfo(i));
+    const grow=plant?'<button class="jr-nursery" data-jr="grow">去花房种月光蕨</button>':'';
     const pic=B.imageData(w.shot)?`<img alt="第一次散步的照片" src="${w.shot}">`:A.scene('forest');
     return `<section class="jr-walk-finish ${b.firstTrip?'jr-arrived':''}"><figure>${pic}</figure>
       <div><small>第一次散步　${esc(day(ev.at))}</small><h3>${esc(caption)}</h3>
-      ${b.firstTrip?'<p>以后想去哪儿由你定。按 G 挑去处，穿回原来的门就能回家。按 N 随时翻看手记。</p><button class="jr-primary" data-jr="close">自由探索</button>':''}</div></section>`;
+      ${b.firstTrip?'<p>'+(plant?'也带回了一株月光蕨苗。':'')+'按 G 挑下一处，按 N 随时翻看手记。</p><button class="jr-primary" data-jr="close">自由探索</button>':''}${grow}</div></section>`;
   }
   function history(b){
     const rows=J.read().rows||[];
@@ -404,7 +407,7 @@
   }
   function travel(place,goal,crop){
     P.METRO.preselect(null);
-    if(!P.isle.journalGo(place,goal))return;
+    if(!J.travel(place,goal))return;
     J.planSeed(goal,crop);
     dismiss();
   }
@@ -455,7 +458,21 @@
       case 'menu':
         if(value==='quiet'){P.menuRun(value);paint(b,true);return;}
         dismiss();P.menuRun(value);return;
-      case 'view':dismiss();P.setView(value);return;
+      case 'view':{
+        const picnic=value==='band'&&goal==='picnic';
+        dismiss();
+        // 和 Q 共用完整的收回动作，关闭三维控件，保留地点和桌宠的停靠偏好。
+        if(value==='top')return P.JOURNEY.fold();
+        if(G.isle&&value==='band')P.JOURNEY.fold('band');
+        else P.setView(value,picnic);
+        // 玩家选了独立小景才继续这页。普通收回不会自动摊开手记。
+        if(value==='band'&&goal==='undergrove'){
+          if(P.scene.inside?.())P.scene.leave();
+          P.scene.go(goal);
+        }
+        if(picnic)open('picnic','desktop');
+        return;
+      }
       case 'focus':{
         if(value==='start' && P.F.pomo.phase==='off')P.F.pomoStart();
         else if(value==='stop' && P.F.pomo.phase!=='off')P.F.pomoStop();
@@ -528,7 +545,7 @@
       e.stopPropagation();
       if(e.isComposing)return;
       if(e.repeat&&['Space','Enter'].includes(e.code)&&!e.target.matches('input,select')){e.preventDefault();return;}
-      if(e.target.matches('input') && e.key!=='Tab'){
+      if(e.target.matches('input') && e.key!=='Tab'&&e.key!=='Escape'){
         if(e.key==='Enter'){e.preventDefault();e.target.blur();b.el.focus({preventScroll:true});}
         return;
       }
@@ -550,6 +567,7 @@
       if(ev.detail>1&&['pack','unpack','eat','repeat','addProject','removeProject','focus','favorite'].includes(d.kind))return;
       if(d.jr==='close')return dismiss();
       if(d.jr==='walk'){dismiss();P.firstWalk.resume();return;}
+      if(d.jr==='grow')return travel('castle','glass');
       if(d.jr==='unpin')return change(b,'');
       if(d.jr==='photo')return openPhoto(b,b.session.card.key);
       if(d.jr==='camera'){
@@ -588,6 +606,7 @@
       }
     },1200);
     paint(b);
+    P.SCROLLWORK?.bind(el);
     return true;
   }
   Object.assign(J,{open,dismiss});

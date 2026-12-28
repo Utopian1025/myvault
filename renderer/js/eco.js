@@ -637,20 +637,136 @@
 
   // ---------- 行为脚本 ----------
   const SZ = () => G.S;
+  // 竖景的水在陆地活动带以外。按实际可见水面找一段连续的横向水道，
+  // 再按同一份投影查找岸边落脚点。只在开始一次游泳时扫描，不另建地图。
+  function swimLane(p,pos) {
+    const {g,L}=lay(), V=L.v, px=V.fishPixels;
+    if(!px?.length||!V.wpx?.length||!V.waterAt||!V.banks?.length)return null;
+    const u=g.u,s=V.p,x0=V.cx0,y0=g.y0, [lo,hi]=PP.scene.vzone();
+    const target=pos.x, ty=y0+u*pos.r, others=G.pets.filter(q=>q!==p&&q.swimLane);
+    const margin=p.d.species==='frog'?5:7;
+    // 角色的胸腹应在开阔水面，避开码头、屋门和艇身的拾取范围。
+    function openWater(x,y) {
+      const n=Math.round((y-y0)/s)*V.cw+Math.round((x-x0)/s);
+      let a=0,b=px.length;
+      while(a<b) {const m=(a+b)>>1;if(px[m]<n)a=m+1;else b=m;}
+      return px[a]===n;
+    }
+    let best=Infinity,pick;
+    for(let i=0;i<px.length;) {
+      const start=px[i++], row=Math.floor(start/V.cw);
+      while(i<px.length&&px[i]===px[i-1]+1&&px[i]%V.cw!==0)i++;
+      const left=x0+(start%V.cw)*s+margin*u, right=x0+(px[i-1]%V.cw)*s-margin*u;
+      const y=y0+row*s;
+      if(right-left<3*u||y<34*u||y>G.H-3*u||Math.abs(y-ty)>70*u)continue;
+      const n=Math.ceil((right-left)/(7*u));
+      for(let j=0;j<=n;j++) {
+        const x=Math.round(left+(right-left)*j/n);
+        if(x<17*u||x>G.W-17*u||Math.abs(x-U.clamp(x,lo,hi))>46*u)continue;
+        let score=((x-target)/u)**2+((y-ty)/u)**2+((x-U.clamp(x,lo,hi))/u)**2*.42;
+        for(const q of others) {
+          const dx=Math.abs(x-q.swimLane.x)/u, dy=Math.abs(y-q.swimLane.y)/u;
+          const d=Math.max(dx/27,dy/20);
+          if(d<1)score+=24000*(1-d)**2;
+          if(dx<13&&dy<30)score+=(13-dx)*(30-dy)*8;
+        }
+        if(score>=best)continue;
+        for(const step of [-5,0,5]) {
+          if(!openWater(x+step*u,y-5*u))score+=220;
+          if(!openWater(x+step*u,y+2*u))score+=100;
+          const above=(row-Math.round(9*u/s))*V.cw+Math.round((x+step*u-x0)/s);
+          if(V.pick?.[above])score+=580;
+        }
+        if(score>=best)continue;
+        best=score;pick={x,y,left:Math.max(left,x-6*u),right:Math.min(right,x+6*u)};
+      }
+    }
+    if(!pick)return null;
+    const {x,y}=pick;
+    const cx=Math.round((x-x0)/s),cy=Math.round((y-y0)/s);
+    const hit=V.waterAt(cx,cy);
+    if(!hit||hit.ice)return null;
+    // 在钓鱼用的同一批可站立点中寻找返程的岸。避免几只动物上岸时同时落在一个点。
+    let bank=U.clamp(hit.shoreX,lo,hi),ground=y0+hit.shoreY;
+    best=Infinity;
+    for(const [a,b,shade] of V.banks) {
+      const bx=x0+a*s, by=y0+b*s,dist=Math.hypot(x-bx,y-by)/u;
+      if(bx<lo+2*u||bx>hi-2*u||dist>65)continue;
+      let score=dist*dist+shade*126;
+      for(const q of others) {
+        const dx=Math.abs(q.swimLane.bank-bx)/u,dy=Math.abs(q.swimLane.ground-by)/u;
+        if(dx<23&&dy<16)score+=42*(23-dx)*(16-dy);
+      }
+      if(score<best){best=score;bank=bx;ground=by;}
+    }
+    const lane=U.clamp(1+(ground-PP.scene.vground())/PP.scene.vdepth(),0,1);
+    if(Math.hypot(x-bank,y-ground)>65*u)return null;
+    return {...pick,scene:view(),bank,ground,lane,u,x0,y0,water:true,r:(y-y0)/u,c:x/u,swimming:true};
+  }
+  function swimmingHere(spec) {
+    const l=lay();
+    return !!l?.L?.v&&!G.isle&&spec.scene===view()&&spec.u===l.g.u&&spec.x0===l.L.v.cx0&&spec.y0===l.g.y0;
+  }
+  function finishSwim(p) {
+    const path=p.swimLane;
+    if(!path)return;
+    // 正常收尾沿起跳处回岸。途中任务取消才兜底，拖起或换景时交给新场景。
+    if(!p.held&&swimmingHere(path)&&(p.surf?.swimming||p.transit)) {
+      p.lane=path.lane;p.x=path.bank;
+    }
+    p.swimLane=null;p.transit=false;p.surf=null;p.wade=0;
+    if(!p.held)p.y=floorY(p);
+  }
   function* hopTo(p, surf, lane) {
-    // 跳到新的“地面”（上岸 / 下水 / 跳上高处）
-    const y0 = p.y;
-    p.surf = surf; if (lane != null) p.lane = lane;
-    const y1 = floorY(p);
-    p.transit = true;
-    // 大块头、游的不会蹦：慢慢走下去 / 走上去（不腾空）
-    const mo = PP.motionOf ? PP.motionOf(p.d.species) : 'normal', grounded = mo === 'heavy' || mo === 'swim' || mo === 'fixed';
-    const n = grounded ? 14 : 8, h = grounded ? 0 : Math.max(10, Math.abs(y1 - y0) * 0.4 + 10);
-    for (let k = 1; k <= n; k++) { const a = k / n; p.y = y0 + (y1 - y0) * a - Math.sin(a * Math.PI) * h; p.anim = grounded ? 'walk' : a < 0.5 ? 'jump' : 'fall'; yield 0.04; }
-    p.transit = false; p.y = y1; p.anim = 'land'; p.jolt(-2, 0); yield 0.15; p.anim = 'idle';
+    const y0=p.y,x0=p.x, pool=p.swimLane;
+    const crossing=pool&&(surf?.swimming||p.surf?.swimming);
+    const x1=crossing?(surf?pool.x:pool.bank):x0;
+    const from=p.wade||0,to=surf?.swimming?Math.min(7*SZ(),wadeOf(p,p.ecoTask)):0;
+    p.surf=surf;if(lane!=null)p.lane=lane;
+    const y1=floorY(p);
+    p.transit=true;
+    const mo=PP.motionOf?PP.motionOf(p.d.species):'normal', grounded=mo==='heavy'||mo==='swim'||mo==='fixed';
+    const n=crossing?Math.max(12,Math.ceil(Math.hypot(y1-y0,x1-x0)/(1.75*SZ()))):grounded?14:8;
+    const h=grounded?0:Math.max(10,Math.abs(y1-y0)*.4+10);
+    if(crossing&&x1!==x0)p.facing=Math.sign(x1-x0);
+    for(let k=1;k<=n;k++) {
+      const a=k/n;
+      if(crossing) {
+        p.x=x0+(x1-x0)*a;
+        p.wade=surf?to*Math.max(0,a*4-3):from*Math.max(0,1-a*4);
+      }
+      p.y=y0+(y1-y0)*a-Math.sin(a*Math.PI)*h;
+      p.anim=grounded?'walk':a<.5?'jump':'fall';
+      yield crossing?1/30:.04;
+    }
+    p.transit=false;p.y=y1;p.anim='land';p.jolt(-2,0);yield .15;p.anim='idle';
   }
   function* walkTo(p, pos, task, run) {
     if (!pos) { yield p.goto(p.x + U.rand(-120, 120), run); return; }
+    if(task?.kind==='swim'&&!task.home&&p.d.wild&&!G.isle&&lay()?.L.v&&view()!=='sea') {
+      if(p.surf) {p.wade=0;yield* hopTo(p,null,.5);}
+      const path=swimLane(p,pos);
+      if(!path) {
+        // 水面完全结冰或没有安全入口，停在岸上观察，不在陆地原地划水。
+        const [l,r]=PP.scene.vzone();
+        yield p.goto(U.clamp(pos.x,l,r),false,pos.lane);
+        return;
+      }
+      p.swimLane=path;
+      let landed=false;
+      try {
+        const arrived=p.goto(path.bank,false,path.lane);
+        p._herdGoal=false;
+        yield arrived;
+        if(!swimmingHere(path))return;
+        yield* hopTo(p,path,null);
+        PP.scene.splash(path.c,path.r);
+        landed=true;
+      } finally {
+        if(!landed)finishSwim(p);
+      }
+      return;
+    }
     const tx = U.clamp(pos.x + (task && task.jit != null ? task.jit : U.rand(-14, 14) * SZ()), 20, G.W - 20);
     // 先从水里 / 高处下来
     if (p.surf && !(pos.water && p.surf.water) && !(pos.perch && p.surf.perch && Math.abs(p.surf.c - pos.c) < 3)) {
@@ -869,6 +985,31 @@
       }
     },
     *swim(p, t) {
+      const path=p.swimLane;
+      if(!path&&p.d.wild&&!G.isle&&lay()?.L.v&&view()!=='sea') {
+        p.anim='sit';yield Math.min(3,t.dur||3);p.anim='idle';return;
+      }
+      if(path) {
+        try {
+          let left=t.dur,dir=path.x-path.left>path.right-path.x?-1:1;
+          while(left>0&&swimmingHere(path)) {
+            const x=p.x, dst=dir<0?path.left:path.right;
+            const n=Math.max(8,Math.ceil(Math.abs(x-dst)/path.u*3.2));
+            p.facing=dir;p.anim='walk';
+            for(let i=1;i<=n;i++) {
+              p.x=x+(dst-x)*(.5-.5*Math.cos(Math.PI*i/n));
+              yield 1/30;
+            }
+            const rest=r(.9,1.7);
+            p.anim='idle';yield rest;left-=rest+n/30;dir=-dir;
+          }
+          if(swimmingHere(path)) {
+            PP.scene.splash(p.x/path.u,path.r);
+            yield* hopTo(p,null,path.lane);
+          }
+        } finally { finishSwim(p); }
+        return;
+      }
       let left = t.dur;
       while (left > 0) { yield p.goto(U.clamp(p.x + r(-160, 160), G.W * 0.08, G.W * 0.64)); if (Math.random() < 0.5) PP.scene.splash(p.x / lay().g.u, p.surf ? p.surf.r : 0); p.anim = 'idle'; const d = r(1.5, 4); yield d; left -= d + 3; }
     },

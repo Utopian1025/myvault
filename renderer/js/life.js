@@ -47,11 +47,11 @@
   pl('orchid', { name: '兰花', rare: true, shape: 'flower', orchid: true, c: ['#3f7a44', '#6aa858', '#f0a8e8', '#c060b8'], from: 'jungle', temp: 'warm', min: 160, about: '雨林里挂在树上长的花，怕冷。' });
   pl('seagrape', { name: '海葡萄', rare: true, shape: 'vine', bunch: true, c: ['#3f8a6a', '#6ab88a', '#5ac8a8', '#2a8a7a'], from: 'beach', temp: 'warm', min: 100, about: '海边的藻，一颗颗像绿珍珠，咬起来会爆。' });
   pl('snowdrop', { name: '雪滴花', rare: true, shape: 'flower', bell: true, c: ['#4c8a5a', '#7cb88a', '#ffffff', '#d8e8f0'], from: 'snow', temp: 'cool', min: 110, about: '雪还没化就从雪里钻出来开花。' });
-  pl('glowshroom', { name: '荧光蘑菇', rare: true, shape: 'shroom', c: ['#5a6a8a', '#8a9ab8', '#7af0d8', '#3ab8a8'], from: 'cave', temp: 'cool', min: 90, about: '山洞里的蘑菇，晚上会发出青绿色的光。' });
+  pl('glowshroom', { name: '荧光蘑菇', rare: true, shape: 'shroom', c: ['#5a6a8a', '#8a9ab8', '#7af0d8', '#3ab8a8'], from: 'cave', temp: 'cool', min: 90, about: '星潮窟水边的蘑菇，入夜后会泛起青绿色的光。' });
   pl('baobab', { name: '猴面包树苗', rare: true, shape: 'tree', c: ['#4c8a44', '#86cc6a', '#c8a07a', '#8a6a4a'], from: 'savanna', temp: 'warm', min: 200, about: '长大了树干又粗又胖，能存很多水。' });
   pl('cloudflower', { name: '云朵花', rare: true, shape: 'flower', puff: true, c: ['#6a9ab8', '#a8c8e0', '#ffffff', '#d8e8f8'], from: 'farm', temp: 'mild', min: 130, about: '开出来像一小团云，会慢慢飘起来一点点。' });
   pl('starlily', { name: '星星百合', rare: true, shape: 'flower', star: true, c: ['#3f6a8a', '#6a9ab8', '#ffe070', '#f0a830'], from: 'academy', temp: 'mild', min: 160, about: '魔法学院后院的花，花心里有一颗小星星。' });
-  pl('mossball', { name: '青苔球', rare: true, shape: 'shroom', moss: true, c: ['#3f7a3a', '#6aa858', '#86cc6a', '#4c8a44'], from: 'undergrove', temp: 'mild', min: 80, about: '地下森林里圆滚滚的青苔，摸起来软软的。' });
+  pl('mossball', { name: '青苔球', rare: true, shape: 'shroom', moss: true, c: ['#3f7a3a', '#6aa858', '#86cc6a', '#4c8a44'], from: 'undergrove', temp: 'mild', min: 80, about: '雨冠林的风倒木上长出的小苔球，摸起来软软的。' });
   const PLANTS = Object.keys(PL), CROPS_IDS = PLANTS.filter((k) => !PL[k].rare), RARE_IDS = PLANTS.filter((k) => PL[k].rare);
   const ICON_OF = { root: 'carrot', bush: 'berry', vine: 'melon', stalk: 'corn', leafy: 'leaf', flower: 'flower', cactus: 'leaf', fern: 'leaf', shroom: 'sparkle', tree: 'leaf' };
   // 把新作物登记进商店 / 背包 / 菜地
@@ -65,9 +65,20 @@
     I[sid].desc = `${timeText(C[id].min)}成熟 · 当季：${P.sea.map((x) => SN[x]).join('')}`;
     P.seed = sid;
   }
+  // 物品编号沿用背包的栽培材料。非开花类保留自己的生长阶段，也不等待访花蜂。
+  const nonFlower={
+    moonfern:['蕨苗','定植','抽叶','展叶','成株'],
+    glowshroom:['菌种','入盆','菌丝','出菇','成熟'],
+    mossball:['分株','分株','返青','铺展','成团'],
+    seagrape:['藻枝','着生','长枝','结珠','成串']
+  };
   for (const id of RARE_IDS) {
-    const P = PL[id];
-    I['r_' + id] = { kind: 'rseed', name: P.name + '种子', icon: 'seed', plant: id, desc: `来自${sceneName(P.from)}，种在城堡花房` };
+    const P = PL[id],cycle=nonFlower[id];
+    P.flowering=!cycle;
+    P.aquatic=!!(P.water||id==='seagrape');
+    P.starts=cycle?.[0]||'种子';
+    P.stages=cycle?cycle.slice(1):['播种','发芽','开花','成熟'];
+    I['r_' + id] = { kind: 'rseed', name: P.name+(id==='moonfern'?'苗':P.starts), icon: 'seed', plant: id, desc: `来自${sceneName(P.from)}，种在城堡花房` };
     I['p_' + id] = { kind: 'crop', name: P.name, sell: 20, icon: 'flower', aff: 4, desc: `花房收获的${P.name}，可以送给伙伴` };
     P.seed = 'r_' + id;
   }
@@ -102,6 +113,10 @@
       const speed=(P.temp===e.gh.temp?1:.5)/(P.min*60000);
       const advance=(until,rate)=>{
         if(from>=until)return;
+        if(!P.flowering){
+          pt.g=Math.min(1,pt.g+(until-from)*rate);
+          from=until;return;
+        }
         if(pt.g<.55 && !pt.pol){
           const opens=from+(.55-pt.g)/rate;
           if(until<opens){pt.g+=(until-from)*rate;from=until;return;}
@@ -127,11 +142,32 @@
     if(!pt||!PL[pt.id]?.rare)return null;
     ghTick();
     const P=PL[pt.id];
-    return {id:pt.id,name:P.name,stage:potStage(pt),g:pt.g,wet:Date.now()<(pt.wet||0),pol:!!pt.pol,tempOk:L0().gh.temp===P.temp,temp:P.temp};
+    return {id:pt.id,name:P.name,stage:potStage(pt),g:pt.g,wet:Date.now()<(pt.wet||0),pol:P.flowering&&!!pt.pol,flowering:P.flowering,tempOk:L0().gh.temp===P.temp,temp:P.temp};
+  }
+  // 剪走花与果串以后，水盘、根垫仍在。它们不占栽种名额，也不参与成长、领水或再次收成。
+  function potBed(i){
+    if(!slot(i))return null;
+    const gh=L0().gh,b=gh.beds?.[i];
+    if(gh.pots[i]||!PL[b?.id]?.aquatic)return null;
+    return {id:b.id,stage:3,wet:Number(b.wet)>Date.now(),spent:true};
+  }
+  function potView(i){
+    const f=potInfo(i);
+    if(!f)return potBed(i);
+    const p={id:f.id,stage:f.stage,wet:f.wet};
+    // 刚换下水盘时泥炭比普通植床深；原水分不冒充给新苗浇过水。
+    if(!f.stage&&inPot(i).mulch)p.mulch=true;
+    return p;
   }
   function potSow(i,id){
     if(!slot(i)||inPot(i)||!RARE_IDS.includes(id)||!EC.give('r_'+id,-1))return false;
-    L0().gh.pots[i]={id,g:0,tl:Date.now(),wet:0,pol:false};
+    const gh=L0().gh,bed=potBed(i),next={id,g:0,tl:Date.now(),wet:0,pol:false};
+    if(bed&&!PL[id].aquatic)next.mulch=true;
+    if(gh.beds){
+      delete gh.beds[i];
+      if(!Object.keys(gh.beds).length)delete gh.beds;
+    }
+    gh.pots[i]=next;
     seen(id,0);EC.act('plant','r_'+id,EC.main(),'castle');save();return true;
   }
   function potWater(i,{auto=false,pet=EC.main()}={}){
@@ -149,27 +185,29 @@
     const pt=inPot(i);
     if(!pt)return false;
     ghTick();
-    if(potStage(pt)!==2||pt.pol)return false;
+    if(!PL[pt.id]?.flowering||potStage(pt)!==2||pt.pol)return false;
     pt.pol='paw';save();return true;
   }
   function potHarvest(i){
     const pt=inPot(i);
     if(!pt)return false;
     ghTick();
-    if(potStage(pt)!==3||!pt.pol)return false;
+    if(potStage(pt)!==3||!PL[pt.id]?.rare||PL[pt.id].flowering&&!pt.pol)return false;
     const flowers=1+Number(Math.random()<.5),seeds=1+Number(Math.random()<.4);
     const id='p_'+pt.id,seed='r_'+pt.id;
     if(!EC.fits(id,flowers)||!EC.fits(seed,seeds))return false;
-    L0().gh.pots[i]=null;
+    const gh=L0().gh;
+    if(PL[pt.id].aquatic)(gh.beds??={})[i]={id:pt.id,wet:pt.wet||0};
+    gh.pots[i]=null;
     EC.give(id,flowers);EC.give(seed,seeds);harvested(pt.id,1);
     EC.act('harvest',id,EC.main(),'castle');
-    PP.ui.toast('花房收获 '+PL[pt.id].name+' × '+flowers+' · 留种 '+seeds,'gift');save();return true;
+    PP.ui.toast('花房收获 '+PL[pt.id].name+' × '+flowers+' · 留下'+PL[pt.id].starts+' × '+seeds,'gift');save();return true;
   }
   function setTemp(t){
     if(!TEMPS.some(([id])=>id===t))return false;
     ghTick();L0().gh.temp=t;save();return true;
   }
-  const ghKey=()=>{const e=L0();return e.gh.temp+'|'+e.gh.pots.map(pt=>pt?pt.id+potStage(pt)+(Date.now()<(pt.wet||0)?'w':''):'-').join(',');};
+  const ghKey=()=>{const e=L0();return e.gh.temp+'|'+e.gh.pots.map((pt,i)=>{const b=pt||potBed(i);return b?(pt?pt.id+potStage(pt)+(pt.mulch?'m':''):'~'+b.id)+((pt?Date.now()<pt.wet:b.wet)?'w':''):'-';}).join(',');};
   const rareAt=place=>RARE_IDS.find(id=>PL[id].from===place);
   // 一个人也可以带回当地的种子。采样只给一次，之后可在花房留种或让伙伴带种回来。
   function takeSeed(place){
@@ -187,7 +225,7 @@
     const {name,icon,hunger,thirst,aff,energy,desc}=o;
     I['d_'+id]={kind:'dish',name,icon,hunger,thirst,aff,energy,desc};
   }
-  const TRIPN={fish:'多带回 2 条小鱼干',souv:'多带一件纪念物',seed:'多带当地花种或两份菜种',supply:'顺路带两块饼干',luck:'有一半机会找到神秘蛋'};
+  const TRIPN={fish:'多带回 2 条小鱼干',souv:'多带一件纪念物',seed:'多带本地种苗或两份菜种',supply:'顺路带两块饼干',luck:'有一半机会找到神秘蛋'};
   dish('carrotsoup', { name: '胡萝卜浓汤', icon: 'bowl', need: { carrot: 2 }, hunger: 50, trip: 'supply', desc: '暖暖的一碗，喝完浑身是劲' });
   dish('tomatoegg', { name: '番茄炒蛋', icon: 'bowl', need: { tomato: 2, henegg: 1 }, hunger: 55, aff: 1, trip: 'fish', desc: '家常味道' });
   dish('mash', { name: '土豆泥', icon: 'bowl', need: { potato: 2 }, hunger: 50, trip: 'souv', desc: '绵绵软软，配什么都好吃' });
@@ -209,7 +247,7 @@
   dish('peasoup', { name: '豌豆汤', icon: 'bowl', need: { pea: 3 }, hunger: 40, trip: 'fish', desc: '绿油油的一碗' });
   dish('flowerjelly', { name: '花瓣果冻', icon: 'cake', need: { rose: 1, honeyjar: 1 }, hunger: 20, aff: 6, trip: 'luck', desc: '玫瑰花瓣冻在里面，舍不得吃' });
   dish('seagrapebowl', { name: '海葡萄盖饭', icon: 'bowl', need: { p_seagrape: 1, rice: 1 }, hunger: 60, aff: 3, trip: 'seed', desc: '用花房里种的海葡萄做的稀有料理' });
-  dish('glowstew', { name: '荧光蘑菇炖菜', icon: 'bowl', need: { p_glowshroom: 1, potato: 1, onion: 1 }, hunger: 65, energy: 40, trip: 'luck', desc: '一碗地底森林的热乎炖菜' });
+  dish('glowstew', { name: '荧光蘑菇炖菜', icon: 'bowl', need: { p_glowshroom: 1, potato: 1, onion: 1 }, hunger: 65, energy: 40, trip: 'luck', desc: '用星潮窟带回的菌种，种一茬蘑菇炖得热乎乎的' });
 
   function canCook(id){
     return Object.hasOwn(DISH,id)&&EC.fits('d_'+id)&&Object.entries(DISH[id].need).every(([k,n])=>EC.has(k,n));
@@ -262,10 +300,231 @@
     // 土和盆
     const soilY = 19; rect(3, soilY, 18, 3, '#6a4a34'); rect(4, soilY + 3, 16, 1, '#5a3e2c'); for (let x = 4; x < 20; x += 3) set(x, soilY, '#7a5a3e');
     const L1 = cs[0], L2 = cs[1], F1 = cs[2], F2 = cs[3], mx = 12;
-    if (st === 0) { // 种子：几颗种子躺在土上
-      for (const [x, y] of [[9, 18], [12, 17], [15, 18]]) { ell(x, y, 1.3, 0.9, P.rare ? sh(F1, F2) : sh('#d8b878', '#a8844a')); set(x - 0.5, y - 0.5, '#fff4d8'); }
+    // 玻璃房里同一品种的轮廓、盆釉与生长方式也进入桌面图鉴。
+    // 每盆 24×24，深描边由末尾统一生成。花期和成熟各有可辨认的形状。
+    function pressedPlant() {
+      const hi='#f8efce',honey='#e7b968',shade='#825736',water='#69aaad',pot=P.aquatic?'#507591':P.temp==='cool'?'#47756a':P.temp==='warm'?'#9e5443':'#b77949';
+      const leafTip=lighten(L2),ink=darken(L1),late=st===3;
+      const branch=(points,c=L1)=>{for(let i=1;i<points.length;i++)line(...points[i-1],...points[i],c);};
+      const dust=(points,c)=>{for(const a of points)set(a[0],a[1],c);};
+      const fan=(w,h,d,sy=18)=>{
+        for(const n of [-1,1]){
+          leaf(12,sy,n*.93,-h/w,w,L2,L1);
+          leaf(12,sy,n*.44,-1,h+d,L1,ink);
+          set(12+n,sy-1,leafTip);
+        }
+      };
+      const petal=(x,y,dx,dy,c=F1,edge=F2)=>{
+        const len=Math.max(Math.abs(dx),Math.abs(dy));
+        line(x,y,x+dx,y+dy,edge);
+        for(let k=1;k<len;k++) {
+          const px=x+dx*k/len,py=y+dy*k/len;
+          set(px-dy/len,py+dx/len,c);
+          set(px,py,c);
+        }
+        set(x+dx,y+dy,lighten(c));
+      };
+      const star=(x,y,size=3,c=F1,rays=5)=>{
+        for(let i=0;i<rays;i++) {
+          const a=i*6.283/rays-1.7;
+          petal(x,y,Math.round(size*Math.cos(a)),Math.round(size*Math.sin(a)),c);
+        }
+        if(size>=4){
+          // 深色底会吃掉相邻的花瓣，用花苞本色收住齿状的缝隙。
+          for(let a=0;a<8;a++)set(x+Math.round(2*Math.cos(a*Math.PI/4)),y+Math.round(2*Math.sin(a*Math.PI/4)),c);
+          ell(x,y,1.5,1.5,honey);
+        }
+        set(x,y,honey);set(x+1,y,shade);set(x,y-1,hi);
+      };
+      const curl=(x,y,s)=>{
+        branch([[x,18],[x,y+1],[x+s,y],[x+3*s,y],[x+3*s,y+2],[x+s,y+2]],L2);
+        set(x+s,y,leafTip);set(x+2*s,y+1,L1);
+      };
+      const pearl=(x,y,large)=>{
+        ell(x,y,large?1.42:1,large?1.41:1,sh(F1,F2));
+        set(x,y-1,large?'#d4edc3':'#9dd9a4');set(x+1,y,F2);
+      };
+      const cap=(x,y,r)=>{
+        const tray='#e4d9c6',edge='#438893';
+        for(let i=18;i>=y;i--){set(x,i,tray);set(x+1,i,'#a29287');}
+        line(x-1,18,x,18,tray);
+        ell(x,y,r,r*.88,(u,v)=>v>.38?edge:v>.12?F2:u+v<-.5?'#a5e7d1':'#65bcb0');
+        rect(x-r,y+1,r*2+1,1,'#95dacc');rect(x-r+1,y+2,Math.max(1,r*2-1),1,'#457082');
+        set(x-r+1,y,hi);set(x+1,y-1,hi);if(r>3)set(x-1,y-2,hi);
+      };
+      // 带波纹釉边的陶盘。水生种类从第一格起就能看到水面。
+      px.fill(null);
+      ell(11.5,18.83,9.5,2.54,pot);
+      rect(4,20,16,2,darken(pot));rect(5,22,14,1,shade);
+      ell(11.5,18.45,8.5,1.63,P.aquatic?sh(water,'#478399'):sh('#855a3f','#593c34'));
+      rect(3,20,18,1,pot);rect(5,21,14,1,pot);set(4,20,hi);
+      for(let j=7;j<=17;j+=4){set(j,21,'#f6ca85');set(j+1,20,'#e5bb81');}
+      if(P.aquatic){line(5,18,7,18,'#bfddd8');line(15,19,18,19,'#a5cdc7');set(17,17,hi);}
+      else dust([[6,18],[10,19],[16,18],[14,17]],'#be895b');
+      if(id==='moonfern'){
+        if(st<2){curl(11,st===0?14:10,1);if(st===1)curl(9,13,-1);return;}
+        const frond=(x,y,h,tilt,c)=>{
+          let prev=[x,y];
+          for(let i=1;i<=h;i++){
+            const k=i/h,X=Math.round(x+tilt*k*k),Y=y-i;
+            line(...prev,X,Y,ink);prev=[X,Y];
+            if(i>1&&i%2===1&&i<h){
+              const width=i>h*.73?1:2;
+              for(const s of [-1,1]){
+                line(X,Y,X+s*width,Y-1,c);set(X+s,Y,c);
+                if(width===2){
+                  set(X+s*2,Y-1,s===1?L2:leafTip);
+                  set(X+s,Y-1,c===L1?L2:leafTip);
+                }
+              }
+            }
+          }
+          set(...prev,late?'#d4ebd6':leafTip);
+        };
+        frond(10,18,late?12:9,-5,L1);frond(14,18,late?10:7,5,L1);
+        frond(12,18,late?16:12,2,L2);
+        if(late){curl(8,14,-1);dust([[9,7],[15,6],[12,3],[19,9]],'#c3e1ee');}
+        return;
+      }
+      if(id==='glowshroom'){
+        if(st<=1){
+          ell(11,17,4,1.5,sh('#a0785b','#6b4840'));
+          branch([[8,18],[10,17],[12,17],[14,18],[16,18]],'#e3c6a0');
+          if(st){branch([[7,18],[9,16],[13,16],[15,14],[17,15]],'#c9cab5');dust([[10,18],[12,15],[13,17],[8,15],[14,13]],'#83bfad');}
+        }else{
+          cap(11,late?7:12,late?5:3);
+          if(late){cap(6,13,3);cap(17,12,3);dust([[5,8],[16,5],[19,9]],'#c5f1d7');}
+        }
+        return;
+      }
+      if(id==='mossball'){
+        const h=[2,3,4,6][st],y=19-h;
+        ell(12,y,h+1,h,(u,v)=>v+u<-.56?'#a6c474':u+v>.64?ink:L2);
+        for(let j=0;j<=h*2;j++){
+          const x=12+Math.round(Math.cos(j*2.4)*h*.845),yy=y+Math.round(Math.sin(j*2.4)*h*.85);
+          set(x,yy,j%3===0?L1:j%2?F1:'#afc473');set(x+1,yy-1,j%2?L1:L2);
+        }
+        if(late)for(let s=-1;s<=1;s++){
+          const x=12+s*3;line(x,9,x+s,4+Math.abs(s)*2,'#8d7342');set(x+s,4+Math.abs(s)*2,honey);set(x+s+1,3+Math.abs(s)*2,'#b77c44');
+        }
+        return;
+      }
+      if(id==='seagrape'){
+        const alg=(X,T,S)=>{
+          branch([[12,18],[X,T+3],[X+S,T]],ink);
+          if(st<2){set(X+S,T,L2);set(X,T+1,L1);return;}
+          for(let j=0;j<=(late?3:1);j++){
+            const y=T+j*3;
+            pearl(X+(j===0?S:0)+(j%2?1:-1),y,late&&j%2===0);
+          }
+        };
+        alg(11,st===0?15:st===1?11:late?4:8,1);
+        if(st){alg(6,late?8:14,-1);alg(17,late?7:13,1);}
+        if(late){pearl(9,15,true);pearl(14,16,false);}
+        return;
+      }
+      if(st===0){
+        // 同样是留种，树种、睡莲的果粒及细碎花种大小不同。
+        const large=id==='baobab',pair=P.aquatic||large;
+        for(const [x,y] of pair?[[10,17],[14,16]]:[[8,17],[12,16],[15,17]]){
+          ell(x,y,large?1.6:1,large?1.91:1,sh('#bf8a59','#8b5235'));
+          set(x,y-1,hi);set(x-1,y,P.water?'#bed8b7':honey);
+        }
+        return;
+      }
+      if(id==='lotus'){
+        ell(8,16,5,2,sh(L2,L1));line(5,16,8,16,ink);
+        if(st>=2){
+          ell(16,17,4,1.5,sh(L2,L1));line(16,17,19,18,ink);
+          line(12,16,12,13,L1);
+          if(late){
+            for(const dx of [0,-4,4,-6,6,-3,3])petal(12,13,dx,-7+Math.abs(dx),F1,F2);
+            rect(10,11,4,2,honey);rect(11,11,2,1,hi);
+            for(const d of [-1,1])petal(12,14,d*4,-1,lighten(F1),F2);
+          }else{
+            for(const x of [-2,0,2])petal(12,13,x,-5,F1,F2);
+            rect(10,12,4,1,hi);
+          }
+        }
+        return;
+      }
+      if(st===1){
+        if(id==='cactus'){ell(12,15,3,3.5,sh(L2,L1));dust([[10,15],[13,13],[13,17],[14,15]],hi);}
+        else if(id==='baobab'){rect(11,13,2,6,F2);leaf(11,13,-1,-.46,5,L2,L1);leaf(11,13,1,-.53,5,L1,L2);}
+        else if(id==='snowdrop'||id==='bellflower'||id==='starlily')fan(4,3,2);
+        else fan(6,2,2);
+        return;
+      }
+      if(id==='baobab'){
+        rect(10,9,5,10,F1);rect(13,10,2,9,F2);line(11,12,11,16,'#d8bc86');
+        for(const s of [-1,1]){line(12,9,12+s*6,5,F2);line(12+s,15,12+s*4,18,F2);}
+        ell(6,6,4,2.5,sh(L2,L1));ell(17,6,4,3,sh(L2,L1));ell(11,4,5,3,sh(L2,L1));
+        line(8,7,7,10,L1);star(7,11,2,hi,5);
+        if(late){line(17,6,17,10,L1);ell(17,12,1.5,2.5,sh(honey,'#a0583c'));}
+      }else if(id==='cactus'){
+        ell(11,13,4.2,6,sh(L2,L1));line(10,8,10,17,ink);
+        line(13,9,13,17,L1);line(11,9,11,17,leafTip);
+        ell(16,12,2,3,sh(L2,L1));if(late)ell(6,14,2,2,sh(L2,L1));
+        dust([[8,12],[8,15],[10,13],[11,10],[14,15],[16,11],[13,12],[11,16]],hi);
+        star(11,late?5:6,late?4:2,F1,7);
+      }else if(id==='bellflower'||id==='snowdrop'){
+        const snow=id==='snowdrop';fan(7,snow?6:4,2);
+        const bell=(x,y,s,h)=>{
+          branch([[11,17],[x-s*3,y+6],[x-s*3,y],[x-s,y-2],[x,y-2],[x,y]],L1);
+          ell(x,y+1,1.95,h,sh(F1,F2));
+          line(x-1,y,x-1,y+2,lighten(F1));
+          if(!snow)rect(x-2,y+2,5,1,F2);
+          for(const n of [-1,1])set(x+n,y+h+1,snow?L2:lighten(F1));
+          set(x,y+h,late?honey:F2);set(x-1,y,hi);
+        };
+        bell(14,5,1,2.65);if(late){bell(6,9,-1,2.15);bell(18,10,1,2.05);}else{leaf(11,16,-.69,-1,6,L2,L1);set(8,11,leafTip);}
+      }else if(id==='orchid'){
+        fan(7,4,1);branch([[12,17],[10,10],[11,6],[16,4]],L1);
+        const moth=(x,y)=>{
+          for(const n of [-1,1])ell(x+2*n,y,2,1.71,sh(F1,F2));
+          ell(x,y+2,1.55,2,sh('#eba1be','#b76383'));set(x,y,hi);set(x,y+1,honey);
+        };
+        moth(15,5);if(late)moth(8,10);
+      }else if(id==='cloudflower'){
+        fan(6,3,2);
+        const puff=(x,y)=>{
+          line(12,18,x,y,L1);ell(x,y,4,2,sh(F1,L2));
+          ell(x+2,y,2.58,2.24,sh(F1,'#b8d1db'));
+          ell(x-3,y+.4,2,1.8,sh(F1,'#b8d1db'));
+          ell(x-1,y-1,2.83,2.51,sh('#fffaea',F2));
+          line(x-3,y+2,x+2,y+2,L2);set(x+4,y,hi);
+        };
+        puff(14,6);if(late){puff(7,10);puff(17,13);}
+      }else{
+        const snow=id==='edelweiss';fan(7,3,2);
+        line(12,18,12,7,ink);
+        if(snow){
+          star(12,7,late?5:4,F1,8);
+          dust([[12,6],[11,7],[12,8],[13,6]],'#ce9a57');
+          dust([[12,7],[11,8],[13,7]],'#f8da92');
+        }else{
+          const len=late?6:4;
+          for(const s of [-1,1]){
+            petal(12,8,s*len,-2,F1,F2);petal(12,8,s*(len-2),3,honey,F2);
+          }
+          petal(12,8,1,-len,F1,F2);petal(12,8,0,4,honey,F2);
+          ell(12,8,1.7,1.49,'#d08042');set(12,7,hi);
+        }
+        if(late){
+          for(const s of [-1,1]){
+            line(12,18,12+6*s,12,L1);
+            if(snow||s<0)star(12+s*6,snow?13:12,3,F1,snow?8:5);
+            else{petal(18,12,2,-3,F1,F2);set(18,12,L1);}
+          }
+          if(!snow)dust([[11,6],[13,7],[11,8],[12,8]],hi);
+        }
+      }
+    }
+    if(P.rare)pressedPlant();
+    else if (st === 0) { // 普通作物
+      for (const [x, y] of [[9, 18], [12, 17], [15, 18]]) { ell(x, y, 1.3, 0.9, sh('#d8b878', '#a8844a')); set(x - 0.5, y - 0.5, '#fff4d8'); }
     } else if (st === 1) { // 发芽：两片子叶
-      line(mx, soilY, mx, soilY - 4, L1); leaf(mx, soilY - 4, -1, -0.4, 4, L2, L1); leaf(mx, soilY - 4, 1, -0.4, 4, L2, L1); if (P.shape === 'shroom') { ell(mx, soilY - 2, 2.2, 1.6, sh(F1, F2)); }
+      line(mx, soilY, mx, soilY - 4, L1); leaf(mx, soilY - 4, -1, -0.4, 4, L2, L1); leaf(mx, soilY - 4, 1, -0.4, 4, L2, L1);
     } else {
       const big = st === 3, s = P.shape;
       if (s === 'root') { for (let i = 0; i < 5; i++) leaf(mx, soilY - 1, (i - 2) * 0.45, -1, P.tall ? 9 : 7, i % 2 ? L1 : L2, L1); if (big || st === 2 && P.flw) { if (big) { if (P.round) ell(mx, soilY + 0.5, 3.4, 2.4, sh(F1, F2)); else for (let y = 0; y < 5; y++) rect(mx - 2 + (y >> 1), soilY - 1 + y, 4 - y, 1, y > 2 ? F2 : F1); set(mx - 1, soilY - 1, lighten(F1)); } else ell(mx, soilY - 9, 1.6, 1.2, P.flw); } }
@@ -296,15 +555,10 @@
           else if (P.puff) { for (let i = 0; i < 5; i++) ell(x + Math.cos(i * 1.3) * 2, top + Math.sin(i * 1.3) * 1.4, 2, 1.6, sh(F1, F2)); }
           else if (P.water) { for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28; ell(x + Math.cos(a) * 2.2, top + Math.sin(a) * 1.2, 1.4, 1, sh(F1, F2)); } ell(x, top - 0.5, 1.2, 1, '#ffe070'); }
           else { ell(x, top + 1, 2.4, 2.6, sh(F1, F2)); line(x, top - 1, x, top + 3, darken(F1)); set(x - 1, top, lighten(F1)); } } }
-      else if (s === 'cactus') { ell(mx, soilY - 6, 3, 6.5, sh(L2, L1)); ell(mx - 5, soilY - 7, 1.6, 3, sh(L2, L1)); line(mx - 5, soilY - 4, mx - 3, soilY - 4, L1); ell(mx + 5, soilY - 9, 1.6, 3, sh(L2, L1)); line(mx + 5, soilY - 6, mx + 3, soilY - 6, L1); for (let y = soilY - 11; y < soilY; y += 2) { set(mx - 1, y, '#f4f0e0'); set(mx + 1, y + 1, '#f4f0e0'); } if (big) { ell(mx, soilY - 13, 3, 2.2, sh(F1, F2)); ell(mx, soilY - 13, 1, 0.8, '#ffe070'); } else if (st === 2) ell(mx, soilY - 13, 1.2, 1.6, sh(L2, F2)); }
-      else if (s === 'fern') { for (let k = 0; k < 5; k++) { const a = -2.4 + k * 0.45, len = 9 + (k % 2) * 2; for (let i = 0; i < len; i++) { const x = mx + Math.cos(a) * i, y = soilY - 1 + Math.sin(a) * i * 1.2; set(x, y, L1); if (i > 1 && i % 2 === 0) { set(x - Math.sin(a) * 1.5, y + Math.cos(a) * 1.5, L2); set(x + Math.sin(a) * 1.5, y - Math.cos(a) * 1.5, L2); } } if (big) set(mx + Math.cos(a) * len, soilY - 1 + Math.sin(a) * len * 1.2, F1); } if (big) for (let i = 0; i < 4; i++) set(mx - 4 + i * 3, soilY - 12 + (i % 2), F2); }
-      else if (s === 'shroom') { if (P.moss) { ell(mx, soilY - 4, big ? 6 : 4.5, big ? 5 : 4, sh(F1, L1)); for (let i = 0; i < 10; i++) set(mx - 4 + (i * 7) % 9, soilY - 7 + ((i * 3) % 6), L2); if (big) for (let i = 0; i < 3; i++) { line(mx - 2 + i * 2, soilY - 9, mx - 2 + i * 2, soilY - 11, L1); set(mx - 2 + i * 2, soilY - 12, '#f2a6c2'); } }
-        else { const ks = big ? [[mx, 9, 4], [mx - 6, 13, 2.6], [mx + 6, 14, 2.2]] : [[mx, 12, 3]]; for (const [x, y, r] of ks) { rect(x - 1, y, 2, soilY - y, '#e8e0d0'); ell(x, y, r, r * 0.7, sh(F1, F2)); for (let i = 0; i < 3; i++) set(x - r * 0.5 + i * r * 0.5, y - r * 0.3, '#ffffff'); } } }
-      else if (s === 'tree') { rect(mx - (big ? 3 : 2), soilY - 9, big ? 6 : 4, 9, F1); rect(mx + (big ? 1 : 0), soilY - 9, 2, 9, F2); for (let i = 0; i < 5; i++) line(mx, soilY - 9, mx - 6 + i * 3, soilY - 13 - (i % 2) * 2, F2); ell(mx, soilY - 14, big ? 8 : 6, big ? 3.6 : 3, sh(L2, L1)); if (big) for (let i = 0; i < 3; i++) ell(mx - 4 + i * 4, soilY - 11, 1, 1.6, sh('#f0e0c0', '#c8a878')); }
     }
     // 描一圈深色边
     const cv = document.createElement('canvas'); cv.width = W + 2; cv.height = H + 2; const c = cv.getContext('2d');
-    const out = '#2e2430';
+    const out = P.rare?'#49383a':'#2e2430';
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!px[y * W + x]) { const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const X = x + dx, Y = y + dy; return X >= 0 && Y >= 0 && X < W && Y < H && px[Y * W + X] && px[Y * W + X] !== '#6a4a34' && px[Y * W + X] !== '#5a3e2c' && px[Y * W + X] !== '#7a5a3e'; }); if (nb) { c.fillStyle = out; c.fillRect(x + 1, y + 1, 1, 1); } }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = px[y * W + x]; if (v) { c.fillStyle = v; c.fillRect(x + 1, y + 1, 1, 1); } }
     return (artCache[key] = cv);
@@ -318,15 +572,15 @@
   const TEMPN = { cool: '凉爽', mild: '温和', warm: '暖和' };
   function plantHtml(open) {
     const e = L0(), got = PLANTS.filter((k) => e.pdex[k] && e.pdex[k].st >= 0).length, sel = open.plant && PL[open.plant] ? open.plant : null;
-    let h = `<div class="sec">植物图鉴 · 已观察 ${got} / ${PLANTS.length}</div><p class="muted">点开一株查看生长阶段和产地。当季作物长得快，稀有种子可以从地标带回，也能请远行的伙伴代劳。</p>`;
+    let h = `<div class="sec">植物图鉴 · 已观察 ${got} / ${PLANTS.length}</div><p class="muted">点开一株查看生长阶段和产地。当季作物长得快，稀有种苗可以从地标带回，也能请远行的伙伴代劳。</p>`;
     if (sel) {
       const P = PL[sel], d = e.pdex[sel] || { st: -1, n: 0 }, uses = Object.values(DISH).filter((x) => x.need[sel] || x.need['p_' + sel]).map((x) => x.name);
-      h += `<div class="pdetail"><div class="pstages">${[0, 1, 2, 3].map((st) => `<div class="pst ${d.st >= st ? '' : 'no'}"><canvas data-part="${sel}:${st}:4"></canvas><small>${['种子', '发芽', P.rare || P.shape === 'flower' ? '开花' : '长大', P.rare ? '结种' : '收获'][st]}</small></div>`).join('')}</div>
+      h += `<div class="pdetail"><div class="pstages">${[0, 1, 2, 3].map((st) => `<div class="pst ${d.st >= st ? '' : 'no'}"><canvas data-part="${sel}:${st}:4"></canvas><small>${(P.stages||['种子','发芽',P.shape==='flower'?'开花':'长大','收获'])[st]}</small></div>`).join('')}</div>
         <b>${esc(P.name)}</b> ${P.rare ? '<span class="tagr">稀有</span>' : ''}<p>${esc(P.about || '')}</p>
-        <p class="muted">${P.rare ? `来自：${esc(sceneName(P.from))} · 花房温度：${TEMPN[P.temp]} · 约 ${Math.round(P.min / 60 * 10) / 10} 小时（湿土和适温能长得更快，开花后可以帮它授粉）` : `当季：${P.sea.map((x) => SN[x]).join(' ')} · ${timeText(C[sel].min)}成熟`}${d.n ? ` · 收获过 ${d.n} 次` : ''}</p>
+        <p class="muted">${P.rare ? `来自：${esc(sceneName(P.from))} · 花房温度：${TEMPN[P.temp]} · 约 ${Math.round(P.min / 60 * 10) / 10} 小时（水分和温度合适时长得更快${P.flowering?'，开花后可授粉':''}）` : `当季：${P.sea.map((x) => SN[x]).join(' ')} · ${timeText(C[sel].min)}成熟`}${d.n ? ` · 收获过 ${d.n} 次` : ''}</p>
         ${uses.length ? `<p class="muted">能做：${esc(uses.join('、'))}</p>` : ''}<div class="row"><button data-plant="">返回</button>${P.rare?'<button data-way="'+P.from+'" data-target="learn">去原产地</button><button data-tab="gh">看花房</button>':'<button data-way="garden" data-target="plant">去种植</button>'}</div></div>`;
     }
-    h += `<div class="pgrid">${PLANTS.map((k) => { const d = e.pdex[k]; const st = d ? d.st : -1; return `<button class="pcell ${st < 0 ? 'no' : ''} ${PL[k].rare ? 'rare' : ''}" data-plant="${k}"><canvas data-part="${k}:${st < 0 ? 3 : st}:2" ${st < 0 ? 'data-sil="1"' : ''}></canvas><small>${esc(PL[k].name)}</small>${st<0?'':'<em>'+(['播种','发芽','长成','收获'][st])+'</em>'}</button>`; }).join('')}</div>`;
+    h += `<div class="pgrid">${PLANTS.map((k) => { const d = e.pdex[k]; const st = d ? d.st : -1; return `<button class="pcell ${st < 0 ? 'no' : ''} ${PL[k].rare ? 'rare' : ''}" data-plant="${k}"><canvas data-part="${k}:${st < 0 ? 3 : st}:2" ${st < 0 ? 'data-sil="1"' : ''}></canvas><small>${esc(PL[k].name)}</small>${st<0?'':'<em>'+((PL[k].stages||['播种','发芽','长成','收获'])[st])+'</em>'}</button>`; }).join('')}</div>`;
     return h;
   }
   function bindArt(body) {
@@ -340,38 +594,39 @@
     const next=RARE_IDS.find(id=>!e.samples?.[id]&&!seeds.includes(id))||RARE_IDS.find(id=>!e.samples?.[id]);
     let h=`<div class="ex-summary"><b>城堡花房</b>
       <button data-tab="plant">植物图鉴 ${RARE_IDS.filter(id=>e.pdex[id]).length} / ${RARE_IDS.length}</button></div>
-      <p class="muted">每盆浇半升水，保湿 12 小时。开花后可以用小刷子授粉，野蜂约 40 分钟后也会来帮忙。</p>
+      <p class="muted">每盆补半升水，约 12 小时后再看。开花后可以轻刷花心${e.econBees===false?'':'，也能等野蜂来'}。</p>
       <div class="row"><span>室温</span>${TEMPS.map(([k,n])=>`<button aria-pressed="${e.gh.temp===k}" data-ghtemp="${k}">${n}</button>`).join('')}
-      ${choice?`<select aria-label="挑选花种" data-select="bloom">${seeds.map(k=>`<option value="${k}" ${choice===k?'selected':''}>${esc(PL[k].name)} × ${EC.count('r_'+k)} · ${TEMPN[PL[k].temp]}</option>`).join('')}</select>`:''}</div>
+      ${choice?`<select aria-label="挑选种苗" data-select="bloom">${seeds.map(k=>`<option value="${k}" ${choice===k?'selected':''}>${esc(PL[k].name)} × ${EC.count('r_'+k)} · ${TEMPN[PL[k].temp]}</option>`).join('')}</select>`:''}</div>
       <div class="pots">`;
     e.gh.pots.forEach((pt,i)=>{
       if(!pt){
         h+=`<div class="pot"><b>花盆 ${i+1}</b>
           ${choice?`<canvas data-part="${choice}:3:3" data-sil="1"></canvas><button data-ghsow="${i}:${choice}">种${esc(PL[choice].name)}</button>`:
-          '<small>等一粒种子</small>'}</div>`;
+          '<small>还空着</small>'}</div>`;
         return;
       }
       const f=potInfo(i),P=PL[f.id],ready=f.stage===3;
       const wait=pt.visitor&&e.econBees!==false?Math.max(1,Math.ceil((pt.visitor-Date.now())/60000)):0;
-      const stage=f.stage===0?'刚种下':f.stage===1?'发芽了':ready?'可以收获':f.pol?'已经授粉':wait?'野蜂约 '+wait+' 分钟后来':'等你授粉';
+      const stage=ready?'可以收获':!P.flowering||f.stage!==2?P.stages[f.stage]:f.pol?'已经授粉':wait?'野蜂约 '+wait+' 分钟后来':'等你授粉';
       h+=`<div class="pot"><b>${esc(P.name)}</b><canvas data-part="${f.id}:${f.stage}:3"></canvas>
         <progress value="${f.g}" max="1" aria-label="生长进度"></progress>
         <small>${stage}</small>
-        ${ready?'':`<small>${f.wet?'土壤湿润':'土壤偏干'} · ${f.tempOk?'温度刚好':'喜欢'+TEMPN[f.temp]}</small>`}
-        <div class="row">${f.wet||ready?'':`<button data-ghwater="${i}">浇水</button>`}
-        ${f.stage===2&&!f.pol?`<button data-ghpol="${i}">帮它授粉</button>`:''}
+        ${ready?'':`<small>${P.aquatic?(f.wet?'水位正常':'需要补水'):f.wet?'土壤湿润':'土壤偏干'} · ${f.tempOk?'温度刚好':'喜欢'+TEMPN[f.temp]}</small>`}
+        <div class="row">${f.wet||ready?'':`<button data-ghwater="${i}">${P.aquatic?'补水':'浇水'}</button>`}
+        ${P.flowering&&f.stage===2&&!f.pol?`<button data-ghpol="${i}">帮它授粉</button>`:''}
         ${ready?`<button class="primary" data-ghharv="${i}">收获</button>`:''}</div></div>`;
     });
     h+='</div>';
     if(next){
-      const P=PL[next],name=sceneName(P.from);
-      h+=`<article class="ex-sample"><figure><img src="art/routes/${esc(P.from)}.webp" alt="${esc(name)}"></figure>
+      const P=PL[next],name=sceneName(P.from),pin=PP.journal?.depth?.(P.from);
+      const picture=pin?PP.journal.art.scene(P.from):`<img src="art/routes/${esc(P.from)}.webp" alt="${esc(name)}">`;
+      h+=`<article class="ex-sample"><figure>${picture}</figure>
         <div><b>${esc(name)} · ${esc(P.name)}</b><p>${esc(P.about)}</p>
-        <button data-way="${esc(P.from)}" data-target="learn">到地标取种</button></div></article>`;
-    }else h+='<p>各地的种子都带回来过了。花房收获时会留种，伙伴远行也能带回种子。</p>';
+        <button data-way="${esc(P.from)}" data-target="learn">${pin?'到'+esc(pin.label.split(' · ')[1])+'取种':'到地标取种'}</button></div></article>`;
+    }else h+='<p>各地的种苗都带回来过了。收获时记得留种，也能请远行的伙伴捎回来。</p>';
     return h;
   }
   PP.LIFE={PL,PLANTS,CROPS_IDS,RARE_IDS,DISH,TRIPN,CRAFT,art,artCanvas,cook,canCook,craft,
-    potInfo,potSow,potWater,potPollinate,potHarvest,setTemp,ghKey,ghTick,seen,harvested,season,rareAt,takeSeed,TEMPN,
+    potInfo,potView,potBed,potSow,potWater,potPollinate,potHarvest,setTemp,ghKey,ghTick,seen,harvested,season,rareAt,takeSeed,TEMPN,
     plantHtml,ghHtml,bindArt};
 })();

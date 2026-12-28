@@ -155,8 +155,32 @@
     fence(W, u0, v0, u1, v1, o = {}) { const m = W.mesh, M = T(), c = o.col || '#9e744c', h = o.h || 5, n = Math.max(1, Math.round(Math.hypot(u1 - u0, v1 - v0) / (o.gap || 2.2))); for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n, v = v0 + (v1 - v0) * i / n, z = Z(W, u, v); m.box(u - 0.2, v - 0.2, z, u + 0.2, v + 0.2, z + h, sh(c, 0.9), M.pplank); m.box(u - 0.26, v - 0.26, z + h, u + 0.26, v + 0.26, z + h + 0.4, sh(c, 1.1), 0); if (W.snowy) m.box(u - 0.26, v - 0.26, z + h + 0.4, u + 0.26, v + 0.26, z + h + 0.9, '#f4f8fc', T().psnow); }
       for (const hh of [h * 0.4, h * 0.8]) for (let i = 0; i < n; i++) { const a = [u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * i / n], b = [u0 + (u1 - u0) * (i + 1) / n, v0 + (v1 - v0) * (i + 1) / n], za = Z(W, ...a), zb = Z(W, ...b), w = 0.12; m.quad([a[0] - w, a[1] + w, za + hh], [b[0] - w, b[1] + w, zb + hh], [b[0] - w, b[1] + w, zb + hh + 0.8], [a[0] - w, a[1] + w, za + hh + 0.8], c, M.pplank); m.quad([a[0] + w, a[1] - w, za + hh], [b[0] + w, b[1] - w, zb + hh], [b[0] + w, b[1] - w, zb + hh + 0.8], [a[0] + w, a[1] - w, za + hh + 0.8], c, M.pplank); } },
     // 路灯 / 灯笼
-    lamp(W, u, v, o = {}) { const m = W.mesh, z = Z(W, u, v), M = T(), h = o.h || 13; m.box(u - 0.5, v - 0.5, z, u + 0.5, v + 0.5, z + 1, '#3c3846', 0); m.cyl(u, v, z + 1, z + h, 0.18, 0.16, '#3c3846', M.metal, 6); m.box(u - 0.55, v - 0.55, z + h, u + 0.55, v + 0.55, z + h + 2.6, '#f8d872', M.glow); m.cyl(u, v, z + h + 2.6, z + h + 3.8, 0.85, 0.1, '#2e2a38', 0, 4); W.light(u, v, z + h + 1.3, { r: 8, col: '#ffcc70' }); W.claim(u, v, 0.6); },
-    lantern(W, u, v, z, o = {}) { const m = W.mesh; m.box(u - 0.04, v - 0.04, z, u + 0.04, v + 0.04, z + 2, '#2e2a38', 0); m.box(u - 0.4, v - 0.4, z - 1.8, u + 0.4, v + 0.4, z, o.col || '#f0bc56', T().glow); W.light(u, v, z - 0.9, { r: 6, col: o.light || '#ffcc70' }); },
+    lamp(W,u,v,o={}) {
+      const m=W.mesh,M=T(),z=W.H(u,v),h=o.h||13,wood='#62463b',cap='#455057';
+      m.cyl(u,v,z,z+1.38,.93,.77,'#76685c',M.pstone,7);
+      m.cyl(u,v,z+1.38,z+h+.53,.39,.26,wood,M.pplank,6);
+      for(const b of [1.58,3.14,h-.66])m.cyl(u,v,z+b,z+b+.39,.46,.46,cap,M.metal,6);
+      m.stem([u,v,z+h-4.2],[u+1.88,v,z+h-.06],.18,.16,wood,M.pplank,5);
+      m.stem([u-.61,v,z+h],[u+2.84,v,z+h],.25,.23,wood,M.pplank,6);
+      m.cyl(u,v,z+h+.45,z+h+1.49,.47,.08,cap,M.metal,6);
+      if(W.snowy)m.box(u-.61,v-.22,z+h+.19,u+2.67,v+.24,z+h+.58,'#dde5e9',M.psnow);
+      P.lantern(W,u+2.46,v,z+h-2,{r:8,large:true});
+      W.claim(u,v,.65);
+    },
+    lantern(W,u,v,z,o={}) {
+      const m=W.mesh,M=T(),r=o.large?.81:.54,bronze='#534340';
+      m.box(u-.09,v-.09,z+.35,u+.09,v+.09,z+2.11,bronze,M.metal);
+      m.cyl(u,v,z-1.98,z+.03,.82*r,r,o.col||'#f2c27a',M.glow,6);
+      m.cyl(u,v,z,z+.94,r*1.27,r*.27,'#48615f',M.metal,6);
+      m.cyl(u,v,z-2.37,z-1.96,r*.54,r*1.09,bronze,M.metal,6);
+      if(o.large)for(let i=0;i<3;i++){
+        const a=i*1.047;
+        const p=t=>[u+Math.cos(a)*r*t,v+Math.sin(a)*r*t,z+(t-1)*10.8];
+        m.stem(p(.81),p(1.01),.083,.092,bronze,M.metal,4);
+      }
+      W.light(u,v,z-.9,{r:o.r||6,col:o.light||'#ffcd80'});
+    },
+
     // 一串小彩灯 / 彩旗（两点之间，中间往下垂）
     bunting(W, a, b, o = {}) { const m = W.mesh, n = 10, cols = o.cols || ['#c66252', '#f0bc56', '#5ea8bc', '#80b84e', '#e07a98']; for (let i = 0; i <= n; i++) { const t = i / n, u = a[0] + (b[0] - a[0]) * t, v = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t - Math.sin(t * Math.PI) * (o.sag || 2.5); if (i < n) { const t2 = (i + 1) / n, u2 = a[0] + (b[0] - a[0]) * t2, v2 = a[1] + (b[1] - a[1]) * t2, z2 = a[2] + (b[2] - a[2]) * t2 - Math.sin(t2 * Math.PI) * (o.sag || 2.5); m.quad([u, v, z], [u2, v2, z2], [u2, v2, z2 + 0.15], [u, v, z + 0.15], '#3a241c', 0); } if (i && i < n) { if (o.lights) { m.box(u - 0.2, v - 0.2, z - 0.6, u + 0.2, v + 0.2, z - 0.1, cols[i % cols.length], T().glow); if (i % 3 === 0) W.light(u, v, z - 0.3, { r: 3, col: cols[i % cols.length], w: 1, h: 1 }); } else m.tri([u - 0.4, v + 0.4, z], [u + 0.4, v - 0.4, z], [u, v, z - 1.8], cols[i % cols.length], T().cloth); } } },
     // 木凳、木桶、木箱、水井、路牌
@@ -167,7 +191,36 @@
     sign(W, u, v, o = {}) { const m = W.mesh, z = Z(W, u, v), M = T(); m.box(u - 0.2, v - 0.2, z, u + 0.2, v + 0.2, z + 8, '#5e3e2c', M.pplank); m.box(u - 1.8, v - 0.1, z + 5, u + 1.8, v + 0.25, z + 7.6, o.col || '#b4885a', M.pplank); if (o.arrow) m.box(u + 1.8, v - 0.1, z + 5.5, u + 2.4, v + 0.25, z + 7.1, o.col || '#b4885a', M.pplank); W.claim(u, v, 0.6); },
     campfire(W, u, v) { const m = W.mesh, z = Z(W, u, v), M = T(); for (let i = 0; i < 8; i++) { const a = i * 0.785; P.rock(W, u + Math.cos(a) * 1.4, v + Math.sin(a) * 1.4, 0.32, { moss: false, col: '#74707e' }); } for (let i = 0; i < 3; i++) { const a = i * 2.1; m.quad([u + Math.cos(a) * 1.1, v + Math.sin(a) * 1.1, z + 0.3], [u + Math.cos(a) * 1.1 + 0.3, v + Math.sin(a) * 1.1, z + 0.3], [u + 0.15, v, z + 3], [u, v, z + 3], '#5e3e2c', 0); } m.box(u - 0.6, v - 0.6, z, u + 0.6, v + 0.6, z + 0.5, '#e49a42', M.glow); W.fires.push([u, v, z + 1]); W.light(u, v, z + 1.5, { r: 12, col: '#ffa050', always: false }); W.claim(u, v, 1.6); },
     // 一条踩出来的小路 / 石板路（只改地面颜色）
-    path(W, pts, w = 2.2, o = {}) { W.paint(['l', pts, w, 1.2], o.col || ((u, v) => (PP.DIO.H2(u, v, 3) < 0.5 ? '#b4885a' : '#9e744c')), o.mat != null ? o.mat : T().pdirt); if (o.stones) for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.4); for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, u = a[0] + (b[0] - a[0]) * t + (R(j + i * 9) - 0.5), v = a[1] + (b[1] - a[1]) * t + (R(j * 3 + i) - 0.5), z = Z(W, u, v); W.mesh.cyl(u, v, z, z + 0.4, 0.75, 0.7, '#a0968a', T().prock, 6, true, '#b8ae9e'); } } },
+    path(W,pts,w=2.2,o={}) {
+      const m=W.mesh,M=T(),chalk=o.col||'#b39166';
+      const tone=(a,b)=>PP.DIO.NZ(a/3,b/4,2);
+      W.paint(['l',pts,w,1.2],typeof chalk==='function'?chalk:(u,v)=>sh(chalk,.86+tone(u,v)*.24),o.mat??M.pdirt);
+      const stone=o.stones||W.scene==='farm'||W.scene==='meadow';
+      // 路面从门槛延伸出来。中间是反复踩平的石板，边缘让杂草重新长回去。
+      for(let i=1;i<pts.length;i++){
+        const [a,b]=pts[i-1],[c,d]=pts[i],length=Math.hypot(c-a,d-b);
+        const count=Math.max(1,Math.round(length/1.88)),wedge=Math.atan2(d-b,c-a);
+        for(let j=0;j<count;j++){
+          const id=31*i+5*j+a,t=(j+.5)/count,x=a+(c-a)*t,y=b+(d-b)*t;
+          for(let side of [-1,0,1]){
+            const shift=(side*(w*.39+.27)+(R(id+side)-.5)*.59);
+            const u=x-Math.sin(wedge)*shift,v=y+Math.cos(wedge)*shift,z=W.H(u,v);
+            const h=W.i(Math.floor(u),Math.floor(v));
+            if(u<.68||v<.68||u>47.32||v>47.32||!Number.isNaN(W.water[h]))continue;
+            if(side&&R(id-side)>.45&&!W.snowy){
+              const gr=W.season==='autumn'?'#98834a':W.season==='spring'?'#79994f':'#638451';
+              for(let k=-1;k<2;k++)m.tri([u-.13,v+.13,z],[u+.13,v-.13,z],[u+k*.35,v-k*.33,z+1.21+R(k+id)],k?gr:sh(gr,1.2),M.pleaf);
+              continue;
+            }
+            const radius=side?.19+.22*R(id):.63+.19*R(id+1);
+            if(!side&&!stone)continue;
+            if(Math.abs(W.H(u-radius,v)-z)>.45||Math.abs(W.H(u+radius,v)-z)>.45||Math.abs(W.H(u,v-radius)-z)>.45||Math.abs(W.H(u,v+radius)-z)>.45)continue;
+            const col=W.snowy?'#bac8d4':sh('#bdab89',.82+.24*R(id+v));
+            m.cyl(u,v,z,z+.23,radius*1.1,radius,'#866f58',0,6,true,col);
+          }
+        }
+      }
+    },
     // 小溪：沿折线挖一条水沟
     stream(W, pts, w = 2.6, o = {}) { W.shape(['l', pts, w, 0.8], (u, v, i) => { if (W.lock[i]) return; W.water[i] = o.z != null ? o.z : -0.9; W.h[i] = -2.6; W.top[i] = '#6a7a6a'; W.tm[i] = T().pdirt; W.side[i] = '#6a5a48'; W.sm[i] = T().pdirt; }); },
     // 木桥：横跨 (u0,v0)→(u1,v1)，带栏杆
@@ -178,26 +231,118 @@
       const m = W.mesh, M = T(), n = o.n || Math.max(2, Math.round(Math.abs(z1 - z0) / 1.25)), len = Math.hypot(u1 - u0, v1 - v0) || 1, du = (u1 - u0) / len, dv = (v1 - v0) / len, w = o.w || 1.6, pu = -dv * w, pv = du * w;
       for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, a = [u0 + (u1 - u0) * t0, v0 + (v1 - v0) * t0], b = [u0 + (u1 - u0) * t1, v0 + (v1 - v0) * t1], zz = z0 + (z1 - z0) * (z1 > z0 ? t1 : t0), lo = Math.min(z0, z1) - 0.5;
         const us = [a[0] - pu, a[0] + pu, b[0] - pu, b[0] + pu], vs = [a[1] - pv, a[1] + pv, b[1] - pv, b[1] + pv]; m.box(Math.min(...us), Math.min(...vs), lo, Math.max(...us), Math.max(...vs), zz, o.col || (i % 2 ? '#a0968a' : '#b8ae9e'), M.pstone); } },
-    // 小木屋：墙、门、窗、人字顶、烟囱（烟）
-    cabin(W, u0, v0, u1, v1, o = {}) {
-      const m = W.mesh, M = T(), z = Math.max(Z(W, u0, v0), Z(W, u1, v1)), h = o.h || 13, wall = o.wall || '#e8cc9c', roof = o.roof || '#90363a', trim = o.trim || '#5e3e2c';
-      m.box(u0 - 0.4, v0 - 0.4, z - 1, u1 + 0.4, v1 + 0.4, z + 1.2, '#8a8076', M.pstone);
-      m.box(u0, v0, z + 1.2, u1, v1, z + h, wall, o.wallMat != null ? o.wallMat : M.plaster);
-      for (const [a, b] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]) m.box(a - 0.3, b - 0.3, z + 1.2, a + 0.3, b + 0.3, z + h, trim, M.pplank);
-      m.box(u0, v0, z + h - 0.6, u1, v1, z + h, trim, M.pplank);
-      const axis = o.axis || (u1 - u0 >= v1 - v0 ? 'u' : 'v'), rh = o.rh || 8;
-      m.gable(u0, v0, u1, v1, z + h, rh, axis, roof, M.proof, 0.8, o.gableWall || wall, M.plaster);
-      // 门在 +v 面（左前）
-      const dm = o.door != null ? o.door : (u0 + u1) / 2; m.box(dm - 1.2, v1 - 0.1, z + 1.2, dm + 1.2, v1 + 0.25, z + 9.5, o.doorCol || '#724e36', M.pplank); m.box(dm - 1.5, v1, z + 9.5, dm + 1.5, v1 + 0.35, z + 10.2, trim, 0); m.box(dm + 0.6, v1 + 0.25, z + 5, dm + 0.85, v1 + 0.4, z + 5.4, '#f0bc56', 0);
-      m.box(dm - 1.8, v1 + 0.1, z, dm + 1.8, v1 + 1.6, z + 1.2, '#a0968a', M.pstone);
-      // 窗
-      const ws = o.wins || [[u0 + 1.6, u0 + 3.2], [u1 - 3.2, u1 - 1.6]]; for (const [a, b] of ws) if (b < dm - 1.5 || a > dm + 1.5) m.win('v', a, b, z + 5, z + 9.5, v1, { frame: trim, shut: o.shut, box: o.flowers === false ? null : '#e07a98' });
-      const wv = o.winsU || [[(v0 + v1) / 2 - 0.8, (v0 + v1) / 2 + 0.8]]; for (const [a, b] of wv) m.win('u', a, b, z + 5, z + 9.5, u1, { frame: trim, shut: o.shut });
-      if (o.chimney !== false) { const cu = o.chimney ? o.chimney[0] : u0 + (u1 - u0) * 0.25, cv = o.chimney ? o.chimney[1] : v0 + (v1 - v0) * 0.3; m.box(cu - 0.9, cv - 0.9, z + h, cu + 0.9, cv + 0.9, z + h + rh + 3, '#8a6a5a', M.pbrick); m.box(cu - 1.1, cv - 1.1, z + h + rh + 3, cu + 1.1, cv + 1.1, z + h + rh + 3.6, '#5e5650', 0); W.smokes.push([cu, cv, z + h + rh + 4]); }
-      if (W.snowy) m.gable(u0, v0, u1, v1, z + h + 0.5, rh, axis, '#f4f8fc', M.psnow, 0.85);
-      W.light(dm + 2, v1 + 0.5, z + 8, { r: 6 });
-      for (let v = Math.floor(v0) - 1; v <= Math.ceil(v1) + 1; v++) for (let u = Math.floor(u0) - 1; u <= Math.ceil(u1) + 1; u++) if (W.ok(u, v)) W.busy[W.i(u, v)] = 1;
-      return { du: dm, dv: v1 + 1.5, box: [[u0, v0, z], [u1, v1, z + h + rh]] };
+    // 迎风的墙留出挑檐，背风的山墙同时收住横梁与藤蔓。叶片沿墙生长，不侵入门洞。
+    ivy(W,u,v,z,len,seed,side=1,flower=false) {
+      const m=W.mesh,M=T(),rand=PP.DIO.rng(Math.round(seed*71));
+      const alt=W.season==='autumn',colors=alt?['#80443d','#ad6136','#ddb44a']:['#26554a','#427445','#8caa4a'];
+      let x=u;
+      for(let j=0;j<len;j++){
+        const y=z-j*.89,dx=side*(.19+rand()*.64);
+        m.stem([x,v,y+.1],[x+dx,v+.05,y-.86],.1,.07,'#58633a',M.bark,4);
+        x+=dx*.47;
+        for(let i=0;i<2;i++){
+          if(W.snowy&&j%3)continue;
+          m.leaf([x+side*(i-.5)*.82,v+.14,y-i*.57],i?-.45:.62,.9,1.04+rand()*.26,W.snowy?'#d4e4eb':colors[(i+j)%3],0);
+        }
+        if(flower&&!W.snowy&&!alt&&j%3===0)m.disc(x,v+.27,y-.44,.26,'v',j%2?'#f8cad1':'#ffe690',0,5);
+      }
+    },
+    // 面向镜头的坡面逐排铺叠鱼鳞瓦。上沿留暗缝，滴水处留一线陶胎，避免屋顶像一整块斜板。
+    tiledRoof(W,u0,v0,u1,v1,top,rise,axis,hue,overhang,wall,material) {
+      const m=W.mesh,M=T(),alongU=axis==='u',s=W.snowy;
+      m.gable(u0,v0,u1,v1,top,rise,axis,s?'#e3edf2':hue,s?M.psnow:M.proof,overhang,wall,material);
+      const a=(alongU?u0:v0)-overhang,b=(alongU?u1:v1)+overhang;
+      const center=alongU?(v1+v0)/2:(u1+u0)/2,r=(alongU?v1:u1)-center;
+      const proj=(t,x,z=0)=>{
+        const p=center+t*(r+overhang),h=top+rise-t*rise*(1+overhang/r)+z;
+        return alongU?[x,p,h]:[p,x,h];
+      };
+      // 瓦沟在屋檐下方，山墙的木包边会遮住侧面第一排瓦的薄边。
+      m.stem(proj(1,a),proj(1,b),.22,.22,'#503438',M.pplank,5);
+      m.stem(proj(0,b),proj(1,b),.2,.22,'#704541',M.pplank,5);
+      if(s){
+        for(let j=a+.45;j<b-.1;j+=.79){
+          const h=R(j+top);
+          if(h>.6)m.stem(proj(1,j),proj(1,j,-.6-3.2*(h-.6)),.15,.02,'#cedee2',M.pice,4);
+        }
+        return;
+      }
+      const rows=Math.max(2,Math.round((rise+overhang*rise/r)/2.5)),count=Math.max(3,Math.round((b-a)/1.42));
+      const step=(b-a)/count;
+      for(let i=0;i<rows;i++)for(let j=0;j<count+i%2;j++){
+        const x=a+(j-.5*(i%2))*step,lo=Math.max(a,x+.018),hi=Math.min(b,x+step-.018);
+        const t=(i+.06)/rows,e=(i+.89)/rows,f=(i+1.055)/rows,h=R(i*7+j+top);
+        const c=PP.DIO.shade(hue,.9+h*.17),tip=proj(f,(lo+hi)*.5,.245);
+        m.quad(proj(t,lo,.09),proj(t,hi,.09),proj(e,hi,.21),proj(e,lo,.21),c,0);
+        m.tri(proj(e,lo,.207),proj(e,hi,.207),tip,PP.DIO.shade(c,1.09),0);
+        m.tri(proj(e,hi,.20),proj(e,hi,-.15),tip,PP.DIO.shade(c,.69),0);
+        m.tri(proj(e,lo,.20),proj(e,lo,-.15),tip,PP.DIO.shade(c,.69),0);
+        if(i===0&&h<.3)m.stem(proj(0,lo,.71),proj(0,hi,.71),.19,.18,'#826454',M.pbrick,5);
+      }
+    },
+    // 十字撑和出挑斜撑。柱间比例随屋主和用途变化，额外横梁避开窗洞。
+    timber(W,u0,v0,u1,v1,z,h,rh,axis,trim) {
+      const m=W.mesh,M=T(),cap=z+h,cx=(u0+u1)*.5,cy=(v0+v1)*.5;
+      const face=axis==='u'?'u':'v',w=face==='u'?u1:v1;
+      const edge=face==='u'?v1:u1,mid=face==='u'?cy:cx;
+      const line=(a,b,y0,y1,r=.18)=>{
+        const p=(g,y)=>face==='u'?[w+.25,g,y]:[g,w+.25,y];
+        m.stem(p(a,y0),p(b,y1),r,r,trim,M.pplank,4);
+      };
+      const span=edge-mid;
+      line(mid-span,mid+span,cap-.19,cap-.19,.29);
+      line(mid,mid,cap,cap+rh-.12,.23);
+      for(const side of [-1,1]){
+        line(mid+side*span,mid,cap,cap+rh,.23);
+        line(mid+side*span*.59,mid+side*span*.18,cap,cap+rh*.63);
+        line(mid+side*(span-.28),mid+side*span*.55,cap-4,cap-.55,.23);
+      }
+      m.box(u0-.27,v1+.02,z+1.38,u1+.31,v1+.2,z+2.06,trim,M.pplank);
+      m.box(u1+.02,v0-.27,z+1.38,u1+.18,v1+.3,z+2.06,trim,M.pplank);
+      for(let u=u0;u<=u1;u+=2.4)m.box(u-.16,v1-.15,cap-1.1,u+.16,v1+.68,cap-.36,trim,M.pplank);
+    },
+    // 砌石脚、灰泥山墙与坡瓦。低檐畜栏和海岬灯屋使用不同的门高、坡度和山墙方向。
+    cabin(W,u0,v0,u1,v1,o={}) {
+      const m=W.mesh,M=T(),z=Math.max(Z(W,u0,v0),Z(W,u1,v1)),h=o.h||13,rh=o.rh||8;
+      const wall=o.wall||'#f3d49b',roof=o.roof||'#9d4946',trim=o.trim||'#58392d',dm=o.door??(u0+u1)/2;
+      const axis=o.axis||(u1-u0>=v1-v0?'u':'v'),gable=o.gableWall||'#f1deb5',top=z+h;
+      m.box(u0-.37,v0-.35,z-1,u1+.38,v1+.4,z+1.41,'#988877',M.pstone);
+      m.box(u0,v0,z+1.33,u1,v1,top,wall,o.wallMat??M.plaster);
+      for(const a of [u0,u1])for(const b of [v0,v1])m.box(a-.24,b-.24,z+1.3,a+.24,b+.24,top,trim,M.pplank);
+      m.box(u0-.2,v0-.18,top-.56,u1+.21,v1+.22,top+.1,trim,M.pplank);
+      P.tiledRoof(W,u0,v0,u1,v1,top,rh,axis,roof,.72,gable,M.plaster);
+      P.timber(W,u0,v0,u1,v1,z,h,rh,axis,trim);
+      const r=o.wide?1.65:1.07,head=z+Math.min(h-2.1,7.2);
+      m.box(dm-r-.26,v1,z+1.41,dm+r+.26,v1+.27,head,trim,M.pplank);
+      m.disc(dm,v1+.27,head,r+.23,'v',trim,M.pplank,11);
+      const door=o.doorCol||'#7e493a';
+      m.disc(dm,v1+.34,head,r,'v',door,M.pplank,11);
+      m.box(dm-r,v1+.25,z+1.42,dm+r,v1+.36,head,door,M.pplank);
+      m.box(dm-r-.6,v1+.1,z,dm+r+.6,v1+1.6,z+1.4,'#a0968a',M.pstone);
+      m.box(dm-r-.35,v1+1.6,z,dm+r+.35,v1+2.12,z+.69,'#978870',M.pstone);
+      m.box(dm-.05,v1+.37,z+1.41,dm+.05,v1+.45,head+.7,'#422c27');
+      for(const i of [2.72,5.32])m.box(dm-r,v1+.34,z+i,dm+r,v1+.45,z+i+.34,'#4a3433');
+      m.disc(dm+.45,v1+.48,z+4.22,.18,'v','#efba5d',M.metal,6);
+      const wins=o.wins||[[u0+1.14,u0+2.26],[u1-2.26,u1-1.14]];
+      for(const [a,b] of wins)if(b<dm-r-.22||a>dm+r+.22)m.win('v',a,b,z+4.8,head+1.1,v1,{frame:trim,shut:o.shut,box:o.flowers===false||W.snowy?null:'#dd7178'});
+      const cv=(v0+v1)/2,wv=o.winsU||[[cv-.87,cv+.87]];
+      for(const [a,b] of wv)m.win('u',a,b,z+4.6,head+1.3,u1,{frame:trim,shut:o.shut});
+      const lamp=o.wide?dm-r-.62:dm-.36;
+      if(o.wide){
+        m.box(lamp-.13,v1,z+9.6,lamp+.13,v1+1,z+10.2,trim);
+        P.lantern(W,lamp,v1+.66,z+7.8);
+      }
+      else m.disc(dm,v1+.42,head+.48,.37,'v','#f9dda2',M.glass,9);
+      W.light(lamp,v1+.63,head+.68,{r:7});
+      if(o.chimney!==false){
+        const [chu,chv]=o.chimney||[u0+(u1-u0)*.25,v0+(v1-v0)*.3];
+        m.box(chu-.72,chv-.72,top,chu+.72,chv+.72,top+rh+2.7,'#9d6b53',M.pbrick);
+        m.box(chu-.94,chv-.94,top+rh+2.7,chu+.94,chv+.94,top+rh+3.6,'#58474a',M.pstone);
+        W.smokes.push([chu,chv,top+rh+3.86]);
+      }
+      if(o.garden!==false)P.ivy(W,u0+.25,v1+.5,top-1,Math.min(6,h-4),u0+v1,1,true);
+      for(let v=Math.floor(v0)-1;v<=Math.ceil(v1)+1;v++)for(let u=Math.floor(u0)-1;u<=Math.ceil(u1)+1;u++)if(W.ok(u,v))W.busy[W.i(u,v)]=1;
+      return {du:dm,dv:v1+1.5,box:[[u0,v0,z],[u1,v1,top+rh]]};
     },
   };
 
@@ -310,13 +455,60 @@
     },
     grasshut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 6, 3.3, 3.3, '#b4885a', M.pthatch, 10); m.cyl(u, v, z + 6, z + 14, 4, 0.2, '#c8a85a', M.pthatch, 10); m.box(u - 1, v + 3.1, z, u + 1, v + 3.4, z + 5, '#3a241c', 0); return { du: u, dv: v + 4.2, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 14]] }; },
     mudhut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.blob(u, v, z, 4, 8, '#886040', M.pdirt, u, 4, 9); holeDoor(m, u, v + 3.6, z + 2.4, 1.5, o); return { du: u, dv: v + 4.5, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 9]] }; },
-    cottage(W, u, v, o) { return P.cabin(W, u - 4, v - 3, u + 4, v + 3, { wall: '#f4e2bc', roof: '#c66252', h: 11, rh: 7, chimney: [u + 2, v - 1.5] }); },
+    cottage(W,u,v) {
+      const m=W.mesh,z=Z(W,u,v);
+      const r=P.cabin(W,u-4.45,v-3.2,u+4.45,v+3.2,{axis:'v',wall:'#f1d9b0',roof:'#af5142',shut:'#346457',h:12,rh:10,door:u+.92,
+        chimney:[u-2.14,v-1.55],wins:[[u-2.93,u-1.16]],winsU:[[v-1.94,v-.52],[v+.52,v+1.94]]});
+      // 凸出的阁楼窗、门边枯枝花篓、短烟道。
+      m.disc(u,v+3.57,z+15.4,1.19,'v','#573b31',0,11);
+      m.disc(u,v+3.65,z+15.4,.86,'v','#e8c36e',T().glass,11);
+      m.box(u-.12,v+3.68,z+13.37,u+.12,v+3.8,z+17.47,'#754635');
+      m.box(u-.85,v+3.68,z+15.1,u+.85,v+3.8,z+15.52,'#754635');
+      W.light(u,v+3.8,z+15.4,{r:5});
+      m.cyl(u+3.11,v+4.2,z,z+1.73,.53,.86,'#a75c39',T().pbrick,8);
+      if(!W.snowy)for(let i=0;i<7;i++)m.leaf([u+3.11+.3*Math.sin(i),v+4.2+.41*Math.cos(i),z+2.23],i*.84,.92,1.27,i%3?'#678338':'#ffb989',0);
+      return r;
+    },
     kennel(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.box(u - 2.6, v - 2.2, z, u + 2.6, v + 2.2, z + 6.5, '#b4885a', M.pplank); m.gable(u - 2.6, v - 2.2, u + 2.6, v + 2.2, z + 6.5, 4, 'u', '#90363a', M.proof, 0.5, '#b4885a', M.pplank); holeDoor(m, u, v + 2.25, z + 2.6, 1.3, o); m.box(u - 1.3, v + 2.2, z, u + 1.3, v + 2.3, z + 2.6, dcol(o), T().pplank); m.box(u - 1.2, v + 2.3, z + 7, u + 1.2, v + 2.5, z + 8.4, '#f4e2bc', 0); m.cyl(u + 3.4, v + 2.8, z, z + 0.8, 0.9, 1.0, '#c66252', 0, 8); return { du: u, dv: v + 3.4, box: [[u - 2.6, v - 2.2, z], [u + 2.6, v + 2.2, z + 10]] }; },
     coop(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); for (const [a, b] of [[u - 2.5, v - 2], [u + 2.5, v - 2], [u - 2.5, v + 2], [u + 2.5, v + 2]]) m.box(a - 0.2, b - 0.2, z, a + 0.2, b + 0.2, z + 4, '#5e3e2c', 0); m.box(u - 2.8, v - 2.3, z + 4, u + 2.8, v + 2.3, z + 9, '#e8cc9c', M.pplank); m.gable(u - 2.8, v - 2.3, u + 2.8, v + 2.3, z + 9, 3.5, 'u', '#c66252', M.proof, 0.4, '#e8cc9c', M.pplank); m.box(u - 0.9, v + 2.25, z + 4.5, u + 0.9, v + 2.4, z + 7.6, '#3a241c', 0); m.quad([u - 0.7, v + 2.4, z + 4.5], [u + 0.7, v + 2.4, z + 4.5], [u + 0.7, v + 5, z], [u - 0.7, v + 5, z], '#9e744c', M.pplank); for (let i = 0; i < 3; i++) m.box(u - 1.5 + i * 1.2, v + 4, z, u - 1.0 + i * 1.2, v + 4.4, z + 0.3, '#f4e2bc', 0); return { du: u, dv: v + 5, box: [[u - 2.8, v - 2.3, z], [u + 2.8, v + 2.3, z + 12.5]] }; },
-    sty(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); W.paint(['e', u, v + 1, 4.6, 3.6, 0.3], '#724e36', M.pdirt); m.box(u - 3, v - 3, z, u + 3, v - 1, z + 7, '#b4885a', M.pplank); m.quad([u - 3.4, v - 3.4, z + 8], [u + 3.4, v - 3.4, z + 8], [u + 3.4, v + 0, z + 6], [u - 3.4, v + 0, z + 6], '#90a0a8', M.metal); P.fence(W, u - 4.5, v + 3.5, u + 4.5, v + 3.5, { h: 4 }); P.fence(W, u - 4.5, v - 3, u - 4.5, v + 3.5, { h: 4 }); return { du: u, dv: v + 4.5, box: [[u - 4.5, v - 3.4, z], [u + 4.5, v + 3.5, z + 8]] }; },
-    shed(W, u, v, o) { return P.cabin(W, u - 3.5, v - 2.8, u + 3.5, v + 2.8, { wall: '#c89e6c', wallMat: T().pplank, roof: '#5e5650', h: 9, rh: 5, chimney: false, flowers: false, wins: [] }); },
-    barn(W, u, v, o) { const r = P.cabin(W, u - 5.5, v - 4, u + 5.5, v + 4, { wall: '#ac4a44', wallMat: T().pplank, roof: '#5e5650', h: 14, rh: 8, chimney: false, flowers: false, trim: '#f4e2bc', wins: [], doorCol: '#ac4a44' }); W.perches.push([u, v, Z(W, u, v) + 23]); return r; },
-    stonehut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 8, 3.6, 3.4, '#a0968a', M.pstone, 10); m.cyl(u, v, z + 8, z + 13, 4.2, 0.4, W.snowy ? '#f4f8fc' : '#b4885a', W.snowy ? M.psnow : M.pthatch, 10); m.box(u - 1.1, v + 3.2, z, u + 1.1, v + 3.6, z + 6, '#5e3e2c', M.pplank); W.mesh.box(u + 3.5, v + 2, z, u + 3.9, v + 2.4, z + 7, '#5e3e2c', 0); W.mesh.box(u + 3.4, v + 1.9, z + 7, u + 4, v + 2.5, z + 8, '#c66252', M.cloth); return { du: u, dv: v + 4.3, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 13]] }; },
+    sty(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); W.paint(['e', u, v + 1, 4.6, 3.6, 0.3], '#724e36', M.pdirt); m.box(u - 3, v - 3, z, u + 3, v - 1, z + 7, '#b4885a', M.pplank); m.quad([u - 3.4, v - 3.4, z + 8], [u + 3.4, v - 3.4, z + 8], [u + 3.4, v + 0, z + 6], [u - 3.4, v + 0, z + 6], W.snowy?'#f2f7fd':'#b7955a', W.snowy?M.psnow:M.pthatch); P.fence(W, u - 4.5, v + 3.5, u + 4.5, v + 3.5, { h: 4 }); P.fence(W, u - 4.5, v - 3, u - 4.5, v + 3.5, { h: 4 }); return { du: u, dv: v + 4.5, box: [[u - 4.5, v - 3.4, z], [u + 4.5, v + 3.5, z + 8]] }; },
+    shed(W, u, v, o) { return P.cabin(W, u - 3.5, v - 2.8, u + 3.5, v + 2.8, { wall: '#c89e6c', wallMat: T().pplank, roof: '#915438', h: 9, rh: 7.2, axis:'v', garden:false, chimney: false, flowers: false, wins: [] }); },
+    barn(W,u,v) {
+      const m=W.mesh,M=T(),z=Z(W,u,v);
+      const r=P.cabin(W,u-5.5,v-4,u+5.5,v+4,{wall:'#e6be84',roof:'#625263',h:14,rh:8,chimney:false,flowers:false,
+        trim:'#5b3933',wins:[[u-4.36,u-3.11],[u+3.1,u+4.4]],wide:true,doorCol:'#904332'});
+      // 装卸粮草的老虎窗和吊杆。小平台依然留有让伙伴落脚的位置。
+      m.box(u-1.52,v+1.9,z+13.2,u+1.52,v+4.47,z+17.3,'#dfc9a5',M.plaster);
+      m.gable(u-1.61,v+1.6,u+1.61,v+4.47,z+17.3,4.2,'v',W.snowy?'#eff6fc':'#a65843',W.snowy?M.psnow:M.proof,.34,'#dfc9a5',M.plaster);
+      m.win('v',u-.86,u+.86,z+14.29,z+17.67,v+4.47,{frame:'#5e4032',glass:'#ddae74'});
+      m.box(u-.15,v+3,z+18.52,u+.15,v+5.96,z+19.13,'#5b3f32');
+      m.stem([u,v+5.77,z+18.6],[u,v+5.77,z+13.11],.08,.08,'#785634',M.cloth,4);
+      m.disc(u,v+5.88,z+12.91,.35,'v','#c7965c',M.metal,7);
+      W.perches.push([u,v,z+23]);return r;
+    },
+    stonehut(W,u,v,o) {
+      const m=W.mesh,M=T(),z=Z(W,u,v),r=o.species==='yak';
+      if(r){
+        const b=P.cabin(W,u-4.24,v-3,u+4.24,v+3,{wall:'#b59f86',wallMat:M.pstone,roof:'#55617a',h:9.8,rh:7.5,
+          wins:[],garden:false,chimney:[u+2.72,v-1.34],doorCol:'#6d4636',flowers:false});
+        for(let i=0;i<4;i++)m.stem([u-2.59,v+3.86,z+.78+i*.82],[u-4.1,v+3.86,z+.78+i*.82],.38,.38,'#805639',M.bark,7);
+        return b;
+      }
+      // 高山羊驼的石碉，顺坡收分两次。旋出的矮墙遮住风口。
+      m.cyl(u,v,z,z+8,3.61,3.38,'#aa967c',M.pstone,12);
+      m.cyl(u,v,z+8,z+12,3.48,3.25,'#f1d9a5',M.plaster,12);
+      for(const h of [7.6,11.66])m.cyl(u,v,z+h,z+h+.69,3.59,3.6,'#6b4533',M.pplank,12,false);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;m.stem([u+3.43*Math.cos(a),v+3.43*Math.sin(a),z+8],[u+3.26*Math.cos(a),v+3.26*Math.sin(a),z+12],.19,.16,'#6b4533',M.pplank,5);
+      }
+      for(const [h,rr,r1] of [[12,4.26,2.41],[15,2.78,.3]])m.cyl(u,v,z+h,z+h+3.46,rr,r1,W.snowy?'#e1edf8':'#b56f49',W.snowy?M.psnow:M.pthatch,12);
+      m.cyl(u,v,z+18.45,z+20.17,.43,.13,'#985539',M.pbrick,8);
+      m.box(u-1.1,v+3.16,z,u+1.1,v+3.6,z+6,'#653c31',M.pplank);m.disc(u,v+3.61,z+6,1.1,'v','#653c31',M.pplank,9);
+      m.win('u',v-.67,v+.67,z+3.4,z+5.9,u+3.49,{shut:'#807041'});
+      m.box(u+1.6,v+3.31,z,u+3.69,v+4,z+2.1,'#9f8b6f',M.pstone);
+      W.light(u+3.74,v+.1,z+5,{r:6});
+      return {du:u,dv:v+4.3,box:[[u-4,v-4,z],[u+4,v+4,z+20.2]]};
+    },
     duckhouse(W, u, v, o) { const m = W.mesh, M = T(), z = -0.8; for (const [a, b] of [[u - 1.8, v - 1.5], [u + 1.8, v - 1.5], [u - 1.8, v + 1.5], [u + 1.8, v + 1.5]]) m.box(a - 0.15, b - 0.15, -3, a + 0.15, b + 0.15, z + 3, '#5e3e2c', 0); m.box(u - 2.6, v - 2.2, z + 3, u + 2.6, v + 2.2, z + 3.5, '#9e744c', M.pplank); m.box(u - 2, v - 1.7, z + 3.5, u + 2, v + 1.7, z + 7.5, '#f0bc56', M.pplank); m.gable(u - 2, v - 1.7, u + 2, v + 1.7, z + 7.5, 3, 'u', '#5ea8bc', M.proof, 0.4, '#f0bc56', M.pplank); holeDoor(m, u, v + 1.75, z + 5.2, 0.9, o); m.quad([u - 0.6, v + 2.2, z + 3.5], [u + 0.6, v + 2.2, z + 3.5], [u + 0.6, v + 4.5, z], [u - 0.6, v + 4.5, z], '#9e744c', M.pplank); return { du: u, dv: v + 4.5, box: [[u - 2.6, v - 2.2, z], [u + 2.6, v + 2.2, z + 10.5]] }; },
     lilyhut(W, u, v, o) { const m = W.mesh, M = T(), z = -0.7; m.cyl(u, v, z, z + 0.3, 3.4, 3.4, '#579642', M.pleaf, 12); m.cyl(u, v, z + 0.3, z + 5, 1.6, 1.4, '#c66252', 0, 10); m.cyl(u, v, z + 5, z + 7.5, 2.4, 0.2, '#f0a2b8', M.pleaf, 10); holeDoor(m, u, v + 1.45, z + 1.8, 0.7, o); return { du: u, dv: v + 3.5, box: [[u - 3.4, v - 3.4, z], [u + 3.4, v + 3.4, z + 8]] }; },
     reedhut(W, u, v, o) { const m = W.mesh, M = T(), z = Z(W, u, v); m.cyl(u, v, z, z + 9, 4, 1.2, '#b4885a', M.pthatch, 10); holeDoor(m, u, v + 3.4, z + 2.4, 1.4, o); P.tufts(W, u - 4, v + 2, 4, { cols: ['#9e744c', '#b4885a', '#6aa848'], h: 6 }); return { du: u, dv: v + 4.4, box: [[u - 4, v - 4, z], [u + 4, v + 4, z + 10]] }; },

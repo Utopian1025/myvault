@@ -12,7 +12,7 @@ function load(name){
   const file=path.resolve(__dirname,'../renderer/js',name+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
 }
-for(const name of ['econ','craft','civ','life','coffee','country','metroGoods'])load(name);
+for(const name of ['econ','craft','civ','life','coffee','country','vellora','metroGoods','portEconomy'])load(name);
 load('metro');
 const M=PP.METRO,E=PP.econ.E;
 
@@ -42,7 +42,7 @@ function invariant(m){
 }
 where='forest';
 const initial=all();assert.equal(M.tick(),null);assert.equal(M.view(7400),null);
-assert.equal(M.site(7402).name,'叶舟花房');assert.equal(M.site('__proto__'),undefined);
+assert.equal(M.site(7402).name,'百合花房');assert.equal(M.site('__proto__'),undefined);
 for(const p of M.sites){
   assert(!M.staffed(p.id,p.start-1));assert(M.staffed(p.id,p.start));assert(!M.staffed(p.pk,p.end));
   if(p.home)for(let h=0;h<24;h++)assert(!(M.staffed(p.id,h)&&M.staffed(p.home,h)),'店员同时在路上和店里');
@@ -188,6 +188,16 @@ function quayRegression(){
   PP.METRO3D={find:id=>id===7420?driver:id===7421?shell:null};
   const f={q:{...driver}};PP.isle.fpState=()=>f;
   let voyages=0,samples=0,chimes=0;
+  // 前一组是连续大雪，旧规则仍能出海。现在核对雪、风、雷暴和人工禁航，再在晴天逐项验艇。
+  for(const k of ['heavysnow','windy','storm','heavyrain']){
+    weather=k;const m=begin();const order=M.manifest();
+    assert(order.sea.closed&&order.sea.reason&&order.items.length===0,k+' 错误放行');
+    noChange(()=>M.launch(order,'freshmilk'),k+' 强行出港');samples++;
+    assert(M.ecology.act(m,'pier','close').ok);
+    assert(M.ecology.act(m,'pier','open').ok);
+    assert(M.manifest().sea.closed,k+' 人工解禁穿过坏天气');
+  }
+  weather='clear';
   for(const grade of [0,1,2])for(const second of [0,875,898]){
     now=Math.ceil(now/M.STEP)*M.STEP+second*1000;
     let port=begin(25);port.projects.ferry=grade;
@@ -199,7 +209,7 @@ function quayRegression(){
     noChange(()=>M.launch(v,'constructor'),'非法货号');
     const sent=M.launch(v,item.id);assert(sent.ok);assert.equal(sent.until,now+v.seconds*1000);
     assert.equal(port.stock[item.id],old);assert.equal(port.boxes,M.CRATES-1);assert.equal(E().fish,25);
-    assert.equal(charge-port.pool.power,v.charge+item.parts.find(([k])=>k==='储能站')[1]);
+    assert.equal(charge-port.pool.power,v.charge+item.parts.find(([k])=>k==='薪炭')[1]);
     noChange(()=>M.launch(v,item.id),'重复点击');noChange(()=>M.launch(M.manifest(),item.id),'同艇叠单');
     assert.equal(M.activeBoat(M.tick()).n,item.n);
     invariant(port);
@@ -226,6 +236,66 @@ function quayRegression(){
   port=reload();assert.equal(port.chime[0],0);assert(M.setChime([]));assert(!port.chime);
   return {voyages,samples,chimes};
 }
-const dock=quayRegression();
-console.log(JSON.stringify({passed:true,dock,goods:M.ids.length,nodes:used.size,edges,questions,allActions,steps,stockSeen:stockSeen.size,
+// 咖啡园和农场都取正式采收入口。给镇上设置两种缺货现场，不跳过工班、装箱或发车。
+function harvestRegression(){
+  require('./load-landscapes.cjs')(sandbox);PP.G.isle=true;
+  const C=PP.COUNTRY,take=(pk,verb)=>{
+    const s=C.byPk(where,pk);assert.equal(C.action(s).verb,verb);
+    assert.equal(C.perform(where,s,verb),true,where+' '+verb);
+  };
+  const chains=[];
+  for(const coffee of [true,false]){
+    now=+new Date(2026,6,13,14,1);weather='sun';season='summer';
+    let city=begin();
+    const item=coffee?'coffeeGreen':'breadflour',output=coffee?'beansMedium':'d_milkbread',expected=coffee?5:1;
+    E().bag={};where=coffee?'coffee':'farm';
+    if(coffee){
+      take(7140,'cpick');take(7143,'cdry');now+=92000;
+      take(7143,'ccollect');take(7144,'chull');
+      assert.equal(E().bag.coffeeHusk,1);
+    }else{take(7100,'wheat');take(7103,'grind');}
+    assert.equal(E().bag[item],1);
+    where='metro';city.stock[item]=coffee?0:1;city.stock[output]=0;city.want[output]=6;
+    city.request.id='pear';
+    const a=M.view('neighbour'),before=all(),{order,alternate}=M.tasks(a);
+    assert.equal(all(),before,'打开委托擅自动用背包');
+    assert(!order.have&&alternate.allowed);assert.equal(alternate.id,item);
+    assert.equal(alternate.product,output);assert(!!alternate.origin);
+    for(const k of ['coffeeHusk','fieldMulch','coffeeDried','coffeeCherry','__proto__','apple',null])
+      noChange(()=>M.job(a,'order',k),'错领 '+k);
+    noChange(()=>M.job(M.view('pier'),'order',item),'错站交货');
+    where='farm';noChange(()=>M.job(a,'order',item),'离镇交货');where='metro';
+    const first=E().fish;
+    assert(M.job(a,'order',item).ok);assert(!E().bag[item]);assert.equal(E().fish,first+alternate.pay);
+    assert.equal(city.merit,1);assert.equal(city.life.orders,1);
+    noChange(()=>M.job(a,'order',item),'同一柜台连按两次');
+    noChange(()=>M.job(M.view('neighbour'),'order',item),'换店领第二次钱');
+    const stages=[];
+    for(let k=0;k<7;k++){
+      city=reload();const info=M.tasks(M.view('neighbour')).receipt;stages.push(info.phase);
+      invariant(city);
+      if(info.phase==='arrived')break;
+      now+=M.STEP;M.tick();
+    }
+    assert.deepEqual(stages,['shelf',...Array(M.goods[output].recipe.ticks).fill('making'),'driving','arrived']);
+    assert.equal(city.harvest.product,output);assert.equal(city.harvest.n,expected);
+    assert.equal(city.stock[output],expected);assert.equal(city.port.counter.processed[item],1);
+    assert(M.buy(M.view('bakery'),output,1).ok);assert.equal(E().bag[output],1);
+    if(coffee)assert.equal(E().bag.coffeeHusk,1);
+    now+=17*M.STEP;M.tick();city=reload();
+    assert(!city.request.done);assert.equal(M.tasks(M.view('neighbour')).receipt.phase,'arrived');
+    const saved=all();reload();assert.equal(all(),saved);
+    chains.push({item,output,units:expected,stages});
+  }
+  for(const id of ['apple','pear','peach','wheat','freshmilk','breadflour','henegg','honeyjar','coffeeGreen','combedwool','berry','melon','cabbage','tomato']){
+    const city=begin(50);city.request.id=id;E().bag={[id]:1};
+    const order=M.tasks(M.view('neighbour')).order;
+    assert(Number.isSafeInteger(order.pay)&&order.pay>0&&order.pay<=M.trade(city,id).unit);
+    assert(M.job(M.view(order.to),'order',id).ok,id);
+    assert.equal(E().fish,50+order.pay);assert(!E().bag[id]);
+  }
+  return chains;
+}
+const dock=quayRegression(),supply=harvestRegression();
+console.log(JSON.stringify({passed:true,dock,supply,goods:M.ids.length,nodes:used.size,edges,questions,allActions,steps,stockSeen:stockSeen.size,
   peakProduction:harvested,peakConsumption:spent,saveBytes:Buffer.byteLength(JSON.stringify(m)),saves:saved}));

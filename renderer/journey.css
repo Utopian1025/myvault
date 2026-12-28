@@ -1,0 +1,165 @@
+/* 桌宠的一枚书签、照料札和同行名册。图标随纸签一起画，文字不随像素尺缩放。 */
+#ui .jy-pair,#ui .journey-arrival,#ui .journey-card {
+  --jy-night:var(--tale-night,#34394f);--jy-ink:var(--tale-ink,#322d39);
+  --jy-wax:var(--tale-wax,#913f42);--jy-paper:var(--tale-paper,#f4e7cb);
+  --jy-bright:var(--tale-bright,#fff4dc);--jy-note:var(--tale-note,#604d49);
+  --jy-font:var(--folio-hand,"Kaiti SC","Microsoft YaHei",sans-serif);
+  --jy-title:var(--folio-title,var(--jy-font));
+}
+#ui .hoverbar.jy-pair,#ui .journey-arrival{
+  box-sizing:border-box;display:inline-flex;position:fixed;height:36px;width:max-content;
+  max-width:calc(100vw - 12px);align-items:stretch;gap:2px;white-space:nowrap;
+  padding:3px 5px 3px 3px;isolation:isolate;color:var(--jy-ink);
+  background:linear-gradient(164deg,var(--jy-bright),var(--jy-paper) 62%,#e2c798);
+  border:1px solid #5a4041;border-radius:10px 4px 11px 5px;
+  box-shadow:inset 0 1px var(--jy-bright),inset 0 -2px #a4654029,0 1px 0 #f7e1b2,0 4px 9px #251d2e3a;
+  font:normal 14px/1.2 var(--jy-font);text-shadow:none;transform-origin:50% 100%;
+  transition:opacity .14s ease-out,transform .14s ease-out;
+}
+#ui .hoverbar.jy-pair{pointer-events:auto;opacity:0;transform:translateY(4px)}
+#ui .hoverbar.jy-pair.in{opacity:1;transform:none}
+#ui .journey-arrival{padding:6px 11px;gap:7px;align-items:center;pointer-events:none;z-index:48}
+#ui .journey-arrival::after{content:"";position:absolute;bottom:1px;left:8%;width:84%;height:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent 35%,var(--jy-wax),transparent 65%) 0 0/280% 100%;
+  animation:jy-crossing 1.9s ease-in-out alternate infinite}
+@keyframes jy-crossing{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){#ui .journey-arrival::after{animation:none;background-position:50% 0}}
+#ui .hoverbar.jy-pair button{
+  position:relative;display:flex;align-items:center;justify-content:center;gap:4px;
+  border:none;border-radius:6px 3px 7px 3px;box-shadow:none;height:28px;width:auto;min-width:0;letter-spacing:0;flex:0 0 auto;
+  padding:0 7px;background:transparent;color:var(--jy-night);font:normal 14px/1.2 var(--jy-title);
+  text-shadow:none;transform:none;outline-offset:-2px;cursor:pointer;transition:background .14s;
+}
+#ui .hoverbar.jy-pair button:first-child{background:var(--jy-night);color:var(--jy-bright);padding:0 10px 0 8px}
+#ui .hoverbar.jy-pair button:hover{background:#953e3420;color:var(--jy-wax)}
+#ui .hoverbar.jy-pair button:first-child:hover{color:var(--jy-bright);background:var(--jy-wax)}
+#ui .hoverbar.jy-pair button:active{box-shadow:inset 0 2px 3px #33234b40;translate:0 1px}
+#ui .jy-pair button:focus-visible,#ui .journey-card button:focus-visible{outline:2px dashed currentColor;outline-offset:-3px}
+#ui .journey-card svg,#ui .jy-pair svg{display:block;flex-shrink:0;pointer-events:none}
+#ui .panel.pet-folio.journey-card{width:min(392px,100vw - 26px);color:var(--jy-ink);font:normal 15px/1.36 var(--jy-font)}
+#ui .panel.pet-folio.journey-card[data-folio=journey-care]{width:min(268px,100vw - 22px)}
+#ui .journey-card .body{padding:6px 16px 14px;overscroll-behavior:contain}
+#ui .journey-card .body button{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;
+  font:normal 15px/1.2 var(--jy-font);cursor:pointer;box-shadow:none;color:var(--jy-night);text-shadow:none;
+  background:transparent;border:1px solid transparent;border-radius:2px 7px 3px 7px;padding:4px 7px;
+}
+#ui .journey-card .body button:hover{background:#95412c16;border-color:#91685145;color:var(--jy-wax)}
+#ui .journey-card .body button:active{translate:0 1px}
+#ui .journey-card .body canvas{image-rendering:pixelated;width:70px;display:block;flex:none}
+#ui .journey-care .jy-self{width:100%;padding:4px 1px 6px;gap:11px}
+#ui .journey-care .jy-measure{display:grid;flex:1;gap:5px}
+#ui .journey-care .jy-measure span{display:flex;gap:7px;align-items:center;color:var(--jy-note);font-size:13px;white-space:nowrap}
+#ui .journey-care .jy-measure b{font-weight:normal}
+#ui .journey-care .jy-measure em{font:12px Georgia,serif;width:20px;text-align:right;color:var(--jy-ink)}
+#ui .journey-care meter{border:none;appearance:none;background:none;width:0;flex:1;min-width:20px;height:7px}
+#ui .journey-care meter::-webkit-meter-bar{background:#94715a38;border:none;height:5px}
+#ui .journey-care meter::-webkit-meter-optimum-value{background:#535f7a;border-radius:2px}
+#ui .journey-care .low meter::-webkit-meter-optimum-value{background:var(--jy-wax)}
+#ui .journey-care .jy-action,#ui .journey-care .jy-tail{display:flex;align-items:center;justify-content:space-between;gap:3px}
+#ui .journey-care .jy-action{margin-top:6px;padding:6px 0 5px;border:1px solid #91685145;border-width:1px 0}
+#ui .journey-care .jy-action button{flex:auto;background:#fef5dc82;border:1px solid #91685150;padding:5px 2px;font-size:15px}
+#ui .journey-care .jy-tail button{padding:6px 2px 1px;gap:2px;font-size:13px;color:var(--jy-note)}
+#ui .journey-family .jy-heading,#ui .journey-family .jy-stamp{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#ui .journey-family .jy-heading{padding:2px 4px 8px;font-size:14px;color:var(--jy-note)}
+#ui .journey-family button[data-act=adopt],#ui .journey-family button[data-act=adopt]:hover{color:var(--jy-bright);background:var(--jy-wax);padding:5px 13px}
+#ui .journey-family button[data-act=adopt]:hover{background:#a34c48}
+#ui .journey-family .jy-stamp{border-block-start:1px solid #91685145;min-height:61px;text-align:left}
+#ui .journey-family .jy-stamp button:first-child{display:flex;flex:1;min-width:0;gap:9px;padding-left:0;justify-content:flex-start;text-align:left}
+#ui .journey-family .jy-stamp canvas{width:60px}
+#ui .journey-family .jy-stamp button span{display:flex;flex-direction:column;gap:4px;min-width:0}
+#ui .journey-family .jy-stamp b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:normal 17px/1.23 var(--jy-title)}
+#ui .journey-family .jy-stamp small{font:normal 12px/1.2 var(--jy-font);color:var(--jy-note)}
+#ui .journey-family .is-main small{color:var(--jy-wax)}
+#ui .journey-family .jy-stamp button+button{flex:none;border-color:#91685155;min-width:77px}
+#ui .journey-scenery .jy-places{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#ui .journey-scenery .jy-place{display:flex;flex-direction:column;font-weight:normal;min-width:0}
+#ui .journey-scenery .jy-place span{display:block;width:100%;height:56px;overflow:hidden;border-radius:2px 10px}
+#ui .journey-scenery .jy-place span>*{width:100%;height:100%;object-fit:cover}
+#ui .journey-scenery .jy-place b{font-weight:normal}
+#ui .journey-scenery .jy-place[aria-pressed=true]{border-color:var(--jy-wax)}
+@media (prefers-reduced-motion: reduce){#ui .hoverbar.jy-pair,#ui .hoverbar.jy-pair button{transition:none}}
+/* 世界工具带与栖息地的窄书签。控件的字用织物浅色，在明亮天空上也有足够对比。 */
+#ui .sdock.journey-dock,body.fpon #ui .fpbar.journey-tools{
+  background:var(--tale-twill);border:1px solid #222433b5;outline:1px solid #fbebcf88;
+  border-radius:9px 4px 8px 4px;color:var(--tale-thread);padding:2px 3px;
+  box-shadow:inset 0 1px #ffe9d333,inset 0 -2px #27202a43,0 3px 8px #2117293d;
+}
+body.fpon #ui .fpbar.journey-tools{gap:0;isolation:isolate;zoom:1}
+body.fpon #ui .fpbar.journey-tools>button[data-a],#ui .sdock.journey-dock button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  color:var(--tale-thread);padding:1px 0;background:transparent;border:0;
+  border-radius:6px 2px 6px 3px;box-shadow:none;text-shadow:none;
+  transition:background-color .15s,color .15s;cursor:pointer;
+}
+#ui .sdock.journey-dock button{width:30px;height:30px}
+#ui .sdock.journey-dock button svg{pointer-events:none}
+body.fpon #ui .fpbar.journey-tools>button[data-a] small{
+  color:inherit;font:normal 14px/1.14 var(--folio-hand);letter-spacing:.018em;text-shadow:none;
+}
+body.fpon #ui .fpbar.journey-tools.is-slim>button[data-a] small{font-size:12px}
+body.fpon #ui .fpbar.journey-tools>button[data-a]::before{display:none}
+body.fpon #ui .fpbar.journey-tools>button[data-a=out]::before{display:block;border-color:#edd9b45e}
+body.fpon #ui .fpbar.journey-tools>button[data-a]:is(:hover,:focus-visible,.on),#ui .sdock.journey-dock button:hover{
+  color:var(--tale-ink);background:var(--tale-paper);transform:none;
+}
+body.fpon #ui .fpbar.journey-tools>button[data-a]:active,
+body.fpon #ui .fpbar.journey-tools>button[data-a=out]:hover{background:var(--tale-wax);color:var(--tale-bright)}
+body.fpon #ui .fpbar.journey-tools .jy-index{
+  border-color:#604942;border-radius:5px 5px 12px 5px;background:var(--folio-paper);
+  box-shadow:inset 0 0 0 3px #dab78152,inset 0 0 0 4px #80523d40,0 6px 14px #201a2b54;
+  max-width:326px;
+}
+body.fpon #ui .journey-tools .jy-index header{
+  background:var(--tale-sky);color:var(--tale-thread);padding:4px 5px 4px 15px;
+  border-bottom:2px solid #bf967a;min-height:41px;gap:7px;
+}
+body.fpon #ui .journey-tools .jy-index h3{
+  color:inherit;letter-spacing:.03em;font:normal 20px/1.31 var(--folio-title);
+  white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0;text-shadow:0 1px #252438;
+}
+body.fpon #ui .journey-tools .jy-index button[data-a=closeMenu]{
+  color:var(--tale-thread);height:30px;width:30px;padding:1px 4px;line-height:1;
+  font:normal 22px/1.2 Georgia,serif;flex:none;
+}
+body.fpon #ui .journey-tools .jy-index button[data-a=closeMenu]:hover{background:var(--tale-wax)}
+body.fpon #ui .journey-tools .jy-index .roam-body{
+  display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:0;box-sizing:border-box;
+  padding:10px 14px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+}
+#ui .jy-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;flex:none}
+body.fpon #ui .journey-tools .jy-index .jy-actions button{
+  display:flex;align-items:center;justify-content:flex-start;flex-direction:row;gap:9px;
+  min-width:0;height:40px;padding:3px 9px 3px 12px;white-space:nowrap;
+  background:#fff9e859;color:var(--tale-ink);border:1px solid #82543f36;
+  border-radius:3px 7px 2px 5px;font:normal 16px/1.25 var(--folio-title);
+}
+body.fpon #ui .journey-tools .jy-index .jy-actions svg{flex:none;color:var(--tale-blue)}
+body.fpon #ui .journey-tools .jy-index .jy-actions button[data-a=gate] svg{color:var(--tale-wax)}
+body.fpon #ui .journey-tools .jy-index button[class^=jy-]{
+  font:normal 14px/1.3 var(--folio-hand);color:var(--tale-note);background:none;
+  flex:none;align-self:center;display:flex;flex-direction:row;align-items:center;gap:4px;height:25px;padding:0 8px;border:none;
+}
+body.fpon #ui .journey-tools .jy-index :is(.jy-actions button,button.jy-guide,button.jy-sip):is(:hover,:focus-visible){
+  background:var(--tale-night);color:var(--tale-bright);outline-offset:-3px;outline-color:var(--tale-rule);
+}
+body.fpon #ui .journey-tools .jy-index button:is(:hover,:focus-visible) svg{color:inherit}
+body.fpon #ui .journey-tools .jy-index button:active{translate:0 1px}
+#ui .journey-card[data-folio=journey-care] .bar>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ui .journey-card[data-folio=journey-care] .bar{padding-right:6px}
+#ui .journey-card .jy-self:focus:not(:focus-visible){outline:none}
+@media(max-width:312px){
+  body.fpon #ui .journey-tools .jy-index .jy-actions button{font-size:14px;gap:4px;padding-inline:6px}
+  body.fpon #ui .journey-tools .jy-index .jy-actions svg{width:16px}
+}
+/* 第一眼只保留邀请和略过。和散步中使用同一高度，任务菜单随时可找。 */
+body.walk-guided #ui .fpbar>button[data-a=menu]{display:inline-flex}
+#ui .walk-card:is(.walk-invite,.walk-adopt){color:var(--tale-paper,#fff2da);border:1px solid #cbb99b;background:linear-gradient(115deg,#423747f5,#2e3249f7);box-shadow:0 3px 12px #15102338,inset 0 0 0 3px #f6d49412}
+#ui .walk-card.walk-invite strong{line-height:1.34}
+#ui .walk-card.walk-invite [data-start]:disabled{opacity:.88}
+#ui .walk-card:is(.walk-invite,.walk-adopt) [data-start]{background:#f4e4c5;color:#392b3c}
+#ui .walk-card:is(.walk-invite,.walk-adopt) [data-start]:hover{background:#fff4d9;color:#682e39}
+#ui .walk-card:is(.walk-invite,.walk-adopt) button:focus-visible{outline:2px solid #ffd59c;outline-offset:1px}
+#ui .jy-return.cutbar{display:flex;gap:4px;padding:4px;background:var(--tale-night,#313148);color:var(--tale-paper,#f6e5c6);border:1px solid #d6c5ab}
+#ui .jy-return.cutbar button{display:flex;width:auto;min-height:34px;align-items:center;gap:5px;padding:4px 8px;color:inherit;font:16px/1.25 var(--folio-hand);background:transparent;border-radius:3px}
+#ui .jy-return.cutbar button:hover{background:#ffffff1c}

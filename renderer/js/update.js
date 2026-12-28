@@ -43,6 +43,12 @@
   function renderAbout() {
     if (!panelBody || !panelBody.isConnected) { panelBody = null; return; }
     const s = G.save.settings;
+    // 异步进度与勾选项更新会重画变更说明，保留读到的位置及正在使用的键盘焦点。
+    const current = panelBody.contains(document.activeElement) && document.activeElement.dataset.a;
+    const offset = panelBody.parentElement.scrollTop;
+    const notesOffset = panelBody.querySelector('.upd-notes')?.scrollTop;
+    const wasReading = panelBody.querySelector('.upd-local')?.open;
+    const edition = changelog.find(v => v.version === ver);
     const latestNotes = st.latest && cmp(st.latest.version, ver) > 0 ? notesHTML(newerThan(ver, st.latest)) : '';
     panelBody.innerHTML = `<p class="lead">Desktopia 桌面乌托邦 <b>v${esc(ver || '?')}</b></p>
       <p class="upd-status">${statusLine()}</p>
@@ -58,6 +64,14 @@
       <label class="row"><input type="checkbox" data-a="auto" ${s.autoUpdate !== false ? 'checked' : ''}> 自动检查并在后台下载新版</label>
       ${isMac ? '<p class="muted">打开磁盘映像后，退出 Desktopia，把新版拖入“应用程序”完成更新。</p>' :
         `<label class="row" ${s.autoUpdate === false ? 'style="opacity:.45"' : ''}><input type="checkbox" data-a="quiet" ${s.quietUpdate !== false ? 'checked' : ''} ${s.autoUpdate === false ? 'disabled' : ''}> 悄悄更新：不弹任何提示，等你锁屏、离开电脑 15 分钟或退出时自动装好</label>`}`;
+    // 独立保留随包说明。网络进度变化时，别合上正在读的本机版本，也别把下载中的说明当成本机说明。
+    if (edition) panelBody.insertAdjacentHTML('beforeend', `<details class="upd-local" ${wasReading ? 'open' : ''}>
+      <summary data-a="edition">这一版改了什么</summary><div class="upd-local-list">${notesHTML([edition])}</div>
+    </details>`);
+    panelBody.parentElement.scrollTop = offset;
+    const notes = panelBody.querySelector('.upd-notes');
+    if (notes && notesOffset) notes.scrollTop = notesOffset;
+    if (current) panelBody.querySelector('[data-a="'+current+'"]:not(:disabled)')?.focus({preventScroll:true});
   }
   // 迷你更新条：右下角半透明小条（能拖到别处，位置记住）。按钮：文字（点开详情）· 立即更新（下好以后才有）· －（缩成一根细线）· ×（停止更新）
   let bg = false, manual = false; // manual：这次检查 / 下载是你自己点的（不是开机自动的）
@@ -157,19 +171,6 @@
   }
 
   // 刚更新完：第一次打开时说一下更新了什么
-  function whatsNew(from) {
-    const list = cmp(ver, from) > 0 ? changelog.filter((v) => v.version === ver).slice(0, 1) : [];
-    if (!list.length) return;
-    const open = () => {
-      const box = $(`<div class="about"><p class="lead">已经更新到 <b>v${esc(ver)}</b>，这次有这些变化：</p><div class="upd-notes">${notesHTML(list)}</div><div class="row"><button class="primary" data-a="ok">知道啦</button></div></div>`);
-      box.addEventListener('click', (e) => { if (e.target.closest('[data-a=ok]')) PP.ui.closePanel(); });
-      PP.ui.panel('更新好了', box, { wide: true, corner: true, onMin: () => showChip(`已更新 v${ver} · 看看`, open) });
-    };
-    // 悄悄更新多半是你不在的时候装的：等你回到电脑前（动了鼠标键盘）再冒出来，30 秒后自己消失
-    const go = () => { if (!hushed) showChip(`已更新 v${ver} · 看看`, open, 30000); };
-    if (sysIdle > 20) { const t = setInterval(() => { if (sysIdle < 3) { clearInterval(t); go(); } }, 1000); } else go();
-  }
-
   function auto() {
     const s = G.save && G.save.settings;
     if (!s || s.autoUpdate === false || stoppedRun || !api || !api.updateCheck) return;
@@ -183,9 +184,12 @@
     if (!api || !api.appVersion) return;
     ver = await api.appVersion();
     PP.APP_VERSION = ver;
-    changelog = (await api.changelog()) || [];
     const s = G.save.settings;
-    if (s.lastVersion && cmp(ver, s.lastVersion) > 0) setTimeout(() => whatsNew(s.lastVersion), 7000);
+    // 新版指南取代第二个更新弹窗，本版说明仍在「关于与更新」。
+    PP.GUIDE?.schedule(ver,s.lastVersion,cmp);
+    const editions = await api.changelog();
+    changelog = Array.isArray(editions) ? editions : [];
+    if (panelBody?.isConnected) renderAbout();
     s.lastVersion = ver; PP.save.soon();
     sendQuiet();
     if (api.onIdle) api.onIdle((x) => { sysIdle = +x || 0; });

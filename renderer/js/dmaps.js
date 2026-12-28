@@ -264,10 +264,10 @@
     },
   };
 
-  // ---------- 农场：红谷仓 + 筒仓、主人的小屋、鸡舍、狗窝、猪圈、羊棚；后面一层台地是菜地（卷心菜、南瓜、胡萝卜）和稻草人；干草垛、水槽、苹果树、水井、小推车 ----------
+  // ---------- 农场：木架谷仓与八角谷楼、主人的小屋、鸡舍、狗窝、猪圈、羊棚；后面一层台地是菜地（卷心菜、南瓜、胡萝卜）和稻草人；干草垛、水槽、苹果树、水井、小推车 ----------
   MAPS.farm = {
     meta: { ground: '#80b84e', cliff: '#8a7a5a' },
-    homes: [{ u: 9, v: 13 }, { u: 19, v: 21 }, { u: 6, v: 40 }, { u: 44, v: 26 }, { u: 26, v: 6 }, { u: 38, v: 8 }],
+    homes: [{ u: 9, v: 13 }, { u: 19, v: 21 }, { u: 6, v: 40 }, { u: 44, v: 26 }, { u: 25, v: 6 }, { u: 36.2, v: 9.7 }],
     build(W) {
       const P = Pp(), MT = M();
       W.paint(['r', 0, 0, D, D], greens(W, '#80b84e', '#6aa848'));
@@ -275,13 +275,19 @@
       W.raise(['p', t1], CUBE * 2, { side: '#8a7a5a', sm: MT.pdirt }); W.paint(['p', t1], greens(W, '#80b84e', '#6aa848'));
       P.path(W, [[24, 36], [22, 28], [20, 24]], 2.6, { col: '#c89e6c' }); P.path(W, [[34, 32], [38, 22], [38, 14]], 3, { col: '#c89e6c' });
       W.paint(['e', 44, 30, 3, 2.4, 0.3], '#724e36', MT.pdirt);
-      W.spotsW.barnroof = [38, 8, CUBE * 2 + 23]; W.spotsW.mud = [44, 31, 0]; W.spotsW.veg = [8, 26, CUBE * 2];
+      W.spotsW.barnroof = [36.2, 9.7, CUBE * 2 + 23]; W.spotsW.mud = [44, 31, 0]; W.spotsW.veg = [8, 26, CUBE * 2];
     },
     dress(W) {
       const P = Pp();
-      P.silo(W, 46, 3); P.crops(W, 1, 18, 9, 26, 'cabbage'); P.crops(W, 10, 23, 18, 28, 'pumpkin'); P.crops(W, 1, 27, 7, 32, 'carrot'); P.scarecrow(W, 9.5, 21);
-      P.fence(W, 0.5, 17, 19, 17, { h: 4 }); P.fence(W, 33, 36, 47, 36, { h: 4 }); P.fence(W, 33, 36, 33, 46, { h: 4 });
-      P.hay(W, 30, 12, { round: true }); P.hay(W, 31, 15); P.hay(W, 46, 12); P.trough(W, 40, 33); P.cart(W, 28, 4);
+      discover(W,'pigeons','让谷楼的白鸽起飞','flight','#ffefcc',()=>P.granary(W,44.65,3.4));
+      P.crops(W,1,18,7,26,'cabbage');P.crops(W,10,23,18,28,'pumpkin');P.crops(W,1,27,7,32,'carrot');P.scarecrow(W,5.55,21);
+      P.path(W,[[9,17.85],[9.37,20.71],[14.8,21.3],[17.2,24]],2.12);
+      P.steps(W,22.3,27,22.3,31.16,CUBE*2,0,{w:1.64});
+      P.steps(W,37.6,16.4,37.6,21,CUBE*2,0,{w:1.73});
+      // 围栏为屋门和麦田入口让出一条通道。
+      for(const [a,b] of [[.5,7.14],[10.89,18.2]])P.fence(W,a,17,b,17,{h:4});
+      P.fence(W,33,36,36.04,36,{h:4});P.fence(W,39.62,36,47,36,{h:4});P.fence(W,33,36,33,46,{h:4});
+      P.hay(W, 28.8, 11.8, { round: true }); P.hay(W, 29, 15); P.hay(W, 45.2, 12); P.trough(W, 40, 33); P.cart(W, 28, 4);
       P.oak(W, 15, 2, 1.25, { fruit: '#c66252' }); P.oak(W, 2, 6, 1.1, { fruit: '#c66252' }); P.oak(W, 46, 40, 1.0); discover(W,'well','听听井里的回声','drops','#9ae9ec',()=>P.well(W, 24, 14));
       P.crops(W, 36, 40, 46, 46, 'wheat'); P.lamp(W, 29, 33); P.barrel(W, 34, 19, { water: 1 }); P.crate(W, 33, 22); P.crate(W, 34.6, 22.4, 0.8);
       if(W.snowy){
@@ -317,10 +323,11 @@
     },
     dress(W) {
       const P = Pp();
-      P.dock(W, 30, 13.5, 33.5, 8, {}); P.dock(W, 30, 13.5, 32, 15.5, {}); P.rowboat(W, 36, 10.5, { col: '#c66252' });
-      P.willow(W, 9, 6, 1.25); discover(W,'willow','轻摇垂柳','wind','#bce17c',()=>P.willow(W, 45, 34, 0.95));
-      for (const [u, v] of [[23, 12], [27, 14.5], [36, 16], [42, 20], [20, 6], [46, 24], [8, 34], [3, 30]]) P.reeds(W, u, v, 7);
-      for (const [u, v, f] of [[24, 4, 1], [26, 9, 0], [34, 3, 1], [44, 6, 0], [41, 15, 1], [30, 2, 0], [46, 12, 1]]) P.lily(W, u, v, { flower: f });
+      P.dock(W, 30, 13.5, 33.5, 8, {}); P.dock(W, 30, 13.5, 32, 15.5, {}); // 船系到水屋背面的木桩，码头前方留给下水与靠岸。
+      P.rowboat(W,43.56,2.78,{col:'#995145',tie:[39.85,4.5,2.04]});
+      P.willow(W, 9, 6, 1.25); discover(W,'willow','轻摇垂柳','wind','#bce17c',()=>P.willow(W,4.32,22.64,.98));
+      for (const [u, v] of [[23, 12], [27, 14.5], [44.57, 21.84], [20, 6], [46, 24], [8, 34], [3, 30]]) P.reeds(W, u, v, 7);
+      for (const [u, v, f] of [[24, 4, 1], [26, 9, 0], [34, 3, 1], [45, 7.4, 0], [44.8, 14.64, 1], [30, 2, 0], [46.32, 10.71, 1]]) P.lily(W, u, v, { flower: f });
       P.oak(W, 3, 3, 1.3); P.pine(W, 14, 2, 1.4); P.birch(W, 2, 12, 1.2); P.bench(W, 18, 34, 'v'); P.lamp(W, 24, 34);
       P.boulders(W, 18, 14, 3, 0.8); P.tufts(W, 12, 22, 6);
       dress(W, { kinds: [['bush', 3], ['flowers', 4], ['tufts', 6], ['birch', 1], ['oak', 1], ['rock', 1]], n: 120 });
@@ -328,14 +335,14 @@
     },
   };
 
-  // ---------- 海岸：右边是海（一层层浪花），左后方礁石上的红白灯塔；沙滩上遮阳伞、毛巾、沙堡、潮池里的海星，搁浅的小船、漂流木；后面沙丘上长着海草和棕榈 ----------
+  // ---------- 海岸：石烽塔守望进港的渔船。近岸修网，背风处用旧帆遮住鱼干和盐。 ----------
   MAPS.beach = {
     meta: { ground: '#e8cc9c', groundMat: 21 - 2, cliff: '#c89e6c', cliffMat: 19, water: '#2a90b0', waves: true, slab: ['#c89e6c', '#b4885a', '#8a8076', '#6a6470'], noSnow: true },
     homes: [{ u: 20, v: 46 }, { u: 46, v: 22 }, { u: 6, v: 38 }],
     homeKind: { otter: 'lodge' },
     build(W) {
       const P = Pp(), MT = M();
-      W.paint(['r', 0, 0, D, D], (u, v) => (PP.DIO.NZ(u / 5, v / 5, 3) > 0.55 ? '#e8cc9c' : '#dab682'), MT.psand);
+      W.paint(['r', 0, 0, D, D], (u,v)=>PP.DIO.mixh('#dbc096','#e4ccaa',PP.DIO.NZ(u/8,v/5,3)), MT.psand);
       W.raise(['p', [[0, 0], [28, 0], [22, 6], [14, 11], [6, 16], [0, 18]]], CUBE * 2, { side: '#c89e6c', sm: MT.psand, top: '#dab682', tm: MT.psand });
       W.raise(['e', 7, 6, 8, 6, 0.4], CUBE * 4, { side: '#8a8076', sm: MT.prock, top: '#9a9488', tm: MT.prock });
       W.pool(['p', [[30, 0], [D, 0], [D, D], [44, 40], [42, 30], [38, 22], [34, 14], [31, 6]]], { z: -0.8, deep: 4, bed: '#c8b08a' });
@@ -345,10 +352,24 @@
     },
     dress(W) {
       const P = Pp();
-      discover(W,'light','转动灯塔的探照灯','light','#ffdb68',()=>P.lighthouse(W, 7, 6, 1.0)); P.boulders(W, 13, 4, 3, 1); P.boulders(W, 30, 4, 2, 0.9, { col: '#74707e' });
+      discover(W,'light','转动烽塔的铜灯','light','#ffdb68',()=>P.lighthouse(W, 7, 6, 1.0)); P.boulders(W, 13, 4, 3, 1); P.boulders(W, 30, 4, 2, 0.9, { col: '#74707e' });
       P.palm(W, 20, 4, 1.15, { lean: [1, 0.6] }); P.palm(W, 3, 20, 1.0, { lean: [0.6, 1] }); P.palm(W, 25, 10, 0.9, { lean: [1, 0.2] });
-      P.umbrella(W, 28, 34, '#c66252'); P.towel(W, 30, 37, '#4c68b0'); P.umbrella(W, 12, 30, '#40b89c'); P.towel(W, 14, 33, '#f0bc56'); P.sandcastle(W, 23, 30);
-      P.rowboat(W, 40, 44, { z: 0, col: '#3a86a6' }); P.driftwood(W, 4, 28); P.dock(W, 33, 18, 38, 14, { z: 0.4 });
+      P.fishRack(W,8.12,25.34,true);
+      discover(W,'net','轻轻抖落渔网上的海水','drops','#acdbda',()=>P.fishRack(W,31.34,42,false));
+      P.sandcastle(W,14.34,39.62);
+      P.rowboat(W,40.62,42.72,{z:0,col:'#537c82',tie:[35.76,42,2.64]});
+      P.driftwood(W,3.17,29.35); P.dock(W,33,18,39.5,14,{z:.4});
+      // 系船处的拖痕在干沙中消失。鸥足迹绕过潮池，有意避开桌宠的中央行动带。
+      for(let j=0;j<11;j++){
+        const x=39.2-j*2.06,y=20.6+j*1.21+Math.cos(j*.43)*1.26;
+        if(Number.isFinite(W.water[W.i(x|0,y|0)]))continue;
+        const z=W.H(x,y)+.08;
+        for(const k of [-1,0,1])W.mesh.tri([x,y,z],[x-.32+k*.34,y+.55+k*.16,z],[x+.12,y+.16,z],'#a28561',0);
+      }
+      for(const i of [-1,1])for(let j=0;j<7;j++){
+        const x=43.14-j*.92,y=42.72+i*1.18+Math.sin(j*.44)*.49;
+        W.mesh.quad([x,y,.09],[x-.82,y+.12,.09],[x-.83,y+.32,.09],[x,y+.16,.09],'#b99b74',0);
+      }
       P.starfish(W, 18.5, 37.6); P.starfish(W, 24.4, 42.5, '#c66252'); for (let i = 0; i < 12; i++) P.shell(W, 8 + R(i) * 30, 24 + R(i + 9) * 22, ['#f8d4c4', '#f4e2bc', '#e89a7e'][i % 3]);
       for (const [u, v] of [[2, 8], [10, 14], [18, 10], [4, 14], [24, 2]]) P.tallgrass(W, u, v, 5);
     },
@@ -460,7 +481,7 @@
     dress(W) {
       const P = Pp();
       wetBanks(W);
-      P.giant(W,39,5,1.3); P.giant(W, 6, 5, 1.1); discover(W,'macaw','听听林间的鸟鸣','music','#9bf19d',()=>P.giant(W, 30, 22, 0.8)); P.giant(W, 46, 14, 0.9);
+      P.giant(W,37.8,5.57,1.15); P.giant(W,6.4,6.1,.96); discover(W,'macaw','听听林间的鸟鸣','music','#9bf19d',()=>P.giant(W, 30, 22, 0.8)); P.giant(W, 46, 14, 0.9);
       P.ropebridge(W, [10, 12 + 4.5, CUBE * 3 + 17], [30, 8 + 4.5, CUBE * 3 + 17]);
       for (const [u, v] of [[14, 22], [26, 14], [4, 22], [44, 32], [36, 26], [2, 36], [18, 4], [12, 34]]) P.monstera(W, u, v, 0.9 + R(u) * 0.3);
       for (let i = 0; i < 8; i++) P.flowers(W, 4 + R(i) * 40, 4 + R(i + 5) * 40, 5, { cols: ['#c8587a', '#e49a42', '#f8d872', '#a688cc'] });
@@ -571,7 +592,19 @@
       W.paint(['r', 0, 0, D, D], (u, v) => (PP.DIO.NZ(u / 6, v / 6, 3) > 0.6 ? '#f4f8fc' : '#e6eef6'), MT.psnow);
       const t1 = [[0, 0], [D, 0], [D, 8], [36, 10], [26, 15], [16, 20], [6, 26], [0, 28]];
       W.raise(['p', t1], CUBE * 3, { side: '#b4cce0', sm: MT.pice, top: '#eef2f8', tm: MT.psnow }); W.raise(['e', 10, 4, 10, 5, 0.4], CUBE * 6, { side: '#94b4d0', sm: MT.pice, top: '#f4f8fc', tm: MT.psnow });
-      W.pool(['e', 8, 32, 5, 3.5, 0.4], { z: -0.3, deep: 1, bed: '#94b4d0' }); W.wspots.push([8, 32, -0.3]);
+      // 雪檐下是薄浅滩，迎着冰崖的泉脉把中部冲成两处相通的冷坑。
+      // 取实际高差标冰色与鱼群。冰面和原来的滑冰路线保持同高。
+      const basin=['e',7.83,31.86,6.809,4.222,.425],z=-.3;
+      W.pool(basin,{z,deep:.266,bed:'#768da4',bank:'#92abc2'});
+      W.shape(basin,(u,v,i)=>{
+        if(!Number.isFinite(W.water[i]))return;
+        const r=Math.hypot((u+.5-7.83)/6.809,(v+.5-31.86)/4.222);
+        const bed=Math.min(1,Math.max(0,(1.02-r)*1.395));
+        const current=.4*Math.sin(u*.779+v*.674)+.48*Math.cos(u*.58-v*.363);
+        const d=.279+bed*bed*(3-2*bed)*(3.806+current);
+        W.h[i]=z-d;
+      });
+      W.wspots.push([8,32,z]);
       W.spotsW.pond = [9, 33, 0]; W.perches.push([10, 4, CUBE * 6 + 1]); W.spotsW.slidetop = [10, 4, CUBE * 6];
     },
     dress(W) {
@@ -602,7 +635,12 @@
       const P = Pp();
       snowDrift(W,true);
       P.iceberg(W, 42, 10, 1.2); P.iceberg(W, 45, 32, 0.8); P.iceberg(W, 38, 3, 0.7);
-      P.cabin(W, 20, 26, 27, 31, { wall: '#c66252', wallMat: M().pplank, roof: '#5e5650', trim: '#f4f2f6', h: 10, rh: 5, flowers: false });
+      discover(W,'hearth','生起避风屋的炉火','hearth','#ffd399',()=>{
+        P.cabin(W,18.5,24.5,28.3,31.3,{wall:'#b27750',wallMat:M().pplank,roof:'#554149',trim:'#663f37',
+          h:11,rh:9.2,axis:'v',chimney:[20.4,26.5],flowers:false,garden:false,shut:'#3f6561'});
+        W.fx.push({k:'hearth',u:23.4,v:31.8,z:7.4});
+        for(let j=0;j<5;j++)W.mesh.stem([17.63,28,1+j*.89],[17.63,31.6,1+j*.89],.44,.44,'#714936',M().bark,6);
+      });
       { W.mesh.box(29, 30, 0, 29.3, 30.3, 16, '#3c3846', 0); W.fx.push({ k: 'flag', u: 29.2, v: 30.2, z: 16, col: '#4c68b0' }); }
       discover(W,'ice','听冰棱的回响','snow','#bdeaff',()=>P.iceblock(W, 14, 30, 1)); P.iceblock(W, 4, 26, 1.2); P.iceblock(W, 30, 40, 0.8); P.boulders(W, 16, 44, 2, 0.8, { col: '#d8e2ee', moss: false });
       W.fx.push({ k: 'sparkle', n: 10 });
@@ -646,29 +684,34 @@
     },
     dress(W) {
       const P = Pp(), MT = M();
-      P.hall(W, 12, 2, 34, 11, { h: 18, rh: 9, door: 23, roof: '#3a5090' });
+      discover(W,'chime','敲响星象厅的钟','music','#ffd683',()=>P.hall(W,12,2,34,11,{h:18,rh:11.6,door:23,roof:'#385281'}));
       {
-        const m=W.mesh,y=11.25,z=W.H(23,8)+15;
+        const m=W.mesh,y=12.99,z=W.H(23,8)+16.72;
         for(const [dy,r,col] of [[0,3.08,'#4c3a4b'],[.12,2.67,'#e6ba65'],[.26,2.28,'#425486']])m.disc(23,y+dy,z,r,'v',col,0,16);
         for(let i=0;i<8;i++){
           const a=i*Math.PI/4;
           m.disc(23+Math.cos(a)*1.55,y+.3,z+Math.sin(a)*1.55,.52,'v',i%2?'#80e3cd':'#c1a1e9',MT.glow,6);
         }
         m.disc(23,y+.36,z,.7,'v','#fce698',MT.glow,8);
-        for(const x of [13,33]){
-          m.box(x-1,11.18,z-9,x+1,11.38,z+1,'#a73f53',0);
-          m.tri([x-1,11.38,z-9],[x+1,11.38,z-9],[x,11.38,z-11],'#a73f53',0);
-          m.disc(x,11.44,z-5.3,.77,'v','#f4c975',0,4);
+        for(const x of [12.95,33.05]){
+          m.box(x-.82,11.72,z-9,x+.82,11.82,z+1,'#a73f53',0);
+          m.tri([x-.82,11.82,z-9],[x+.82,11.82,z-9],[x,11.82,z-11],'#a73f53',0);
+          m.disc(x,11.86,z-5.3,.67,'v','#f4c975',0,4);
         }
       }
       P.tower(W, 6, 6, 3.4, 30, { roof: '#3a5090', flag: '#c66252', wins: 4, door: true }); P.tower(W, 40, 6, 3.2, 26, { roof: '#5a4484', flag: '#f0bc56', wins: 3 }); P.tower(W, 46, 18, 2.4, 20, { roof: '#3a5090', flag: '#40b89c', wins: 2 });
-      P.telescope(W, 40, 6); W.perches.push([6, 6, CUBE * 2 + 31]);
+      P.telescope(W,4.7,20.3);W.perches.push([6,6,CUBE*2+31]);
+      P.ivy(W,3.7,16.09,7.1,7,42,1,true);P.ivy(W,9.3,16.1,7,5,39,-1);
+      P.ivy(W,12.4,11.91,CUBE*2+16,9,15,1,true);
+      P.ivy(W,33.6,11.95,CUBE*2+16,7,73,-1);
+      // 主门穿过原来的树篱，在石阶处接回庭院。
+      P.steps(W,23,13.72,23,17.8,CUBE*2,0,{w:2.6,n:5});
       P.wall(W, 0.5, 15, 10, 15, 7); P.wall(W, 0.5, 15, 0.5, 30, 7);
       P.pedestal(W, 14, 22, { col: '#64d4b4' }); P.pedestal(W, 36, 18, { col: '#a688cc' }); P.cauldron(W, 42, 30); P.bookstack(W, 9, 34); P.bookstack(W, 10.5, 32);
       P.lamp(W, 18, 18); P.lamp(W, 32, 16);
       // 草药温室
       discover(W,'herbs','唤醒温室的花苞','bloom','#f899af',()=>conservatory(W));
-      P.hedge(W, 20, 14.5, 28, 14.5, { cols: ['#386a37', '#46803c', '#579642'] }); P.blossom(W, 44, 40, 1.0);
+      P.hedge(W,15,14.5,19.4,14.5);P.hedge(W,26.8,14.5,31.4,14.5); P.blossom(W, 44, 40, 1.0);
       for (let i = 0; i < 6; i++) P.flowers(W, 30 + R(i) * 16, 36 + R(i + 2) * 10, 5, { cols: ['#a688cc', '#c4a8e0', '#88aae0', '#f8d872'] });
       // 魔法阵：画在中庭的地上
       W.fx.push({ k: 'rune', u: 30, v: 30, z: 0.1, r: 16 });
@@ -694,11 +737,11 @@
     },
     dress(W) {
       const P = Pp();
-      discover(W,'spore','点亮菌伞','spores','#78fce5',()=>P.glowshroom(W, 8, 8, 1.5, '#40b89c')); P.glowshroom(W, 24, 6, 1.1, '#8a6cb4'); P.glowshroom(W, 40, 8, 1.3, '#4c68b0'); P.glowshroom(W, 44, 30, 0.9, '#40b89c'); P.glowshroom(W, 3, 24, 0.8, '#8a6cb4');
+      discover(W,'spore','点亮菌伞','spores','#78fce5',()=>P.glowshroom(W,10,11,1.34,'#42968b')); P.glowshroom(W,26,10,1.08,'#986f9d'); P.glowshroom(W,40,7,1.25,'#50799f'); P.glowshroom(W, 44, 30, 0.9, '#40b89c'); P.glowshroom(W, 3, 24, 0.8, '#8a6cb4');
       for (const [u, v, c] of [[16, 14, '#88aae0'], [32, 12, '#64d4b4'], [42, 40, '#a688cc'], [4, 40, '#64d4b4']]) P.crystal(W, u, v, { col: c });
       for (let i = 0; i < 10; i++) P.mushroom(W, 4 + R(i) * 40, 6 + R(i + 4) * 38, 0.8, { col: ['#40b89c', '#8a6cb4', '#64d4b4'][i % 3], glow: '#9aeccc', dots: false });
       // 从后面岩壁里钻出来的大树根，拱成门洞，上面挂着发光的藤
-      for(const [a,b,h] of [[[1,17],[16,3],28],[[19,9],[35,3],24],[[36,14],[46,26],19]]){
+      for(const [a,b,h] of [[[1,13],[14,1],34],[[20,5],[34,1],29]]){
         const m=W.mesh,n=12,za=W.H(...a),zb=W.H(...b);
         let prev=null,tip=null;
         for(let i=0;i<=n;i++){
@@ -707,7 +750,7 @@
           const pt=[u,v,z],curl=[u+1.12*Math.sin(t*13),v+1.16,z+1.4*Math.cos(t*13)];
           if(prev){m.stem(prev,pt,r*1.1,r,'#624158',M().bark,7);m.stem(tip,curl,.43,.36,'#916258',M().bark,5);}
           prev=pt;tip=curl;
-          if(i%2===1)m.vine([pt,[u+.3,v+.3,z-6-(i%4)*3]],{seed:i+a[0],cols:['#386a56','#2c5a4a','#64d4b4'],drop:4,bloom:'#9aeccc'});
+          if(i%2===1&&i>=2&&i<=10)m.vine([pt,[u+.3,v+.3,z-3.6-(i%4)*1.53]],{seed:i+a[0],cols:['#386a56','#2c5a4a','#64d4b4'],drop:4,bloom:'#9aeccc'});
           if(i%3===2)m.ball(u,v+.4,z+1.22,1.4,1.12,'#5d9c68',M().pleaf,3,7,.17,i);
         }
       }

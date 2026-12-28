@@ -14,7 +14,9 @@ async function runCastleWalk(page, seed0=775655){
     };
     const countHuts=I.props().filter(q=>q.id>=110&&q.id<130).length;
     const mesh=F.fixtureMesh(null,null,{}),present=ids(mesh);
-    check(fix.length===42&&fix.filter(f=>f.kind==='quay').length===2&&fix.every(f=>present.has(f.id)),'门灯、花箱与铜荷灯等 42 个动态网格不完整');
+    const counts={street:4,wall:12,flowers:12,gallery:9,quay:2};
+    for(const [kind,n] of Object.entries(counts))check(fix.filter(f=>f.kind===kind).length===n,'灯饰数量变化 '+kind);
+    check(new Set(fix.map(f=>f.id)).size===fix.length&&fix.every(f=>present.has(f.id)),'门灯、花箱或铜荷灯缺失或重复');
     check(countHuts===12,'凸窗互动缺失');
     const use=id=>I.click({k:'fixture',id},0,0);
     for(const f of fix)use(f.id);

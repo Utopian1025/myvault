@@ -1,4 +1,4 @@
-// 小桌上的棉麻、竹编、釉面餐盘和手绘点心。与澄湾商铺共用同一种物资的图样。
+// 小桌上的棉麻、竹编、釉面餐盘和手绘点心。与维洛拉商铺共用同一种物资的图样。
 (function(){
   'use strict';
   const P=window.PP, J=P.journal;
@@ -96,14 +96,16 @@
     }
   }
   function drink(id){
-    const juice=id==='d_grapejuice',tea=id==='d_lavendertea';
-    const tone=tea?'#baa0d3':juice?'#864170':'#ee665b';
+    const apple=id==='applejuice',juice=id==='d_grapejuice',tea=id==='d_lavendertea';
+    const tone=apple?'#d9913d':tea?'#baa0d3':juice?'#864170':'#ee665b';
     const garnish=tea?group('rotate(29 53 28)',path('M53 28V3','none',mint,2)+rep(5,i=>ellipse(i%2?50:55,7+4*i,4,3,'#a480cb','#65427c',1))):
+      apple?path('M46 14Q63 4 70 20Q61 37 46 14Z','#ffedbd','#a24732',3)+
+        path('M54 15Q52 6 44 8Q44 14 54 15Z','#8b9956','#596451',1.3)+ellipse(58,18,1.1,2,ink):
       juice?berries(55,52,.86,'#5f428a','#ae77c9'):
       path('M46 9L72 19Q54 38 46 9Z','#fa7378','#408751',3)+circle(55,17,1.5,ink)+circle(61,20,1.5,ink);
     return (tea?path('M60 32Q84 24 69 48Q64 53 58 50','none','#6c7182',4):path('M38 34L27 10L18 8','none',mint,4))+
       path('M19 25Q42 17 65 25L59 64Q42 72 25 64Z','#e7f2e9',ink,2)+path('M22 31H62L57 62Q42 68 27 62Z',tone)+
-      ellipse(42,30,20,6,tea?'#f9d9c7':juice?'#ae6da1':'#ff9889')+
+      ellipse(42,30,20,6,apple?'#f4c986':tea?'#f9d9c7':juice?'#ae6da1':'#ff9889')+
       rep(3,i=>circle(34+7*i,29+i%2*3,3.8,cream))+path('M29 39L31 52M32 58v1','none','#fff5e0',3)+garnish;
   }
   function special(id){
@@ -143,7 +145,7 @@
         ellipse(42,25,20,7,'#ffbcc3','#a7515c')+path('M27 34L24 46','none',cream,3)+daisy(45,42,.89)+daisy(33,21,.55)+herb(43,24,53,.46);
       case 'mushroom':case 'p_glowshroom':return group('translate(-33 -20) scale(1.8)',cap(35,35,-16,id==='mushroom'?'#cc8862':'#76dcd9')+cap(49,36,22,id==='mushroom'?'#e7b078':'#bc91db'));
       case 'p_seagrape':return herb(42,28,53,.6)+berries(42,31,1.94,'#588e48','#9cca47');
-      case 'd_grapejuice':case 'd_melonslush':case 'd_lavendertea':return drink(id);
+      case 'applejuice':case 'd_grapejuice':case 'd_melonslush':case 'd_lavendertea':return drink(id);
       default:return soup(id);
     }
   }
@@ -193,22 +195,113 @@
       rotate(-12,462,56,ellipse(462,56,9,16,'#e9b66c','#a76238',2)+ellipse(461,55,6,11,'#cc8947')),
       '0 0 600 165','jr-mat');
   }
-  function scene(id) {
-    if(id==='castle'){
-      return svg(path('M0 0H300V160H0Z','#c3ded5')+circle(229,34,22,'#ffedb3')+
-        path('M0 98L62 29 101 67 162 24 244 91 263 66 300 97V160H0Z','#93b5aa')+
-        path('M0 110L44 70 112 112 204 57 300 117V160H0Z','#6b9685')+
-        path('M0 152Q119 100 300 139V160H0Z','#91b271')+
-        path('M94 139Q141 115 125 9H177Q169 123 214 140L156 134Z','#926442')+
-        ellipse(161,3,109,39,'#47805f')+ellipse(127,3,105,31,'#63955c')+ellipse(212,0,70,22,'#84a356')+
-        rep(3,i=>group(`translate(${60+i*55} ${80-28*(i%2)})`,
-         path('M0 10H56V52H0Z','#f5dcb2','#744f39',2)+path('M-6 13Q24-39 62 13Z','#cc7c54','#834f36',2)+
-         path('M19 52V32a9 9 0 0 1 18 0v20Z','#5c5640')+
-         rep(2,j=>path(`M${5+j*37} 23h8v12h-8Z`,'#ffd370','#905839',1.5))))+
-        herb(27,157,-10,1.45)+herb(256,159,21,1.75)+daisy(231,140,.87),'0 0 300 160');
+  // 手记上的家徽。古树穿过甲板，双塔一青一陶；下沿留出温室、浮桥、垂藤与瀑口。
+  // 只在手记中绘一次，避免正文刷新时反复构造路径。
+  function homeStamp(){
+    const wood='#674634',ash='#896345',sun='#f3cb80';
+    const house=(x,y,k,roof,glint)=>group(`translate(${x} ${y}) scale(${k})`,
+      path('M-24 1V51Q-2 61 24 51V1Z','#efd7ac',wood,2)+
+      path('M-22 4V50L-10 54V7L15 5V53L23 50V2','#ad81624d')+
+      path('M-24 22Q0 30 24 22M-23 26Q0 35 24 26M-12 1V54M12 1V54M-23 33l10 15M23 33L12 49','none',wood,2.4)+
+      rep(3,j=>group(`translate(${(j-1)*16} ${j===1?14:11})`,
+        path('M-4 9V2a4 4 0 0 1 8 0v7Z',sun,wood,1.5)+path('M0-1V9M-4 3H4','none',ash,1)))+
+      path('M-7 55V43a7 7 0 0 1 14 0v12Z','#5c4538',wood,1.6)+
+      path('M-30 0Q-9-11 0-37Q6-15 30 0Q0 15-30 0Z',roof,wood,2)+
+      path('M0-35Q-7-13-23 2L-16 5Q-5-11 0-35Z',glint)+
+      path('M-24-3Q0 8 24-3M-15-12Q0-6 15-12M0-35V-44','none',glint,1.45)+
+      path('M0-44l12 4-12 2Z','#bb653e',wood,.9));
+    const tuft=(x,y,r,c)=>group(`translate(${x} ${y}) scale(${r})`,
+      path('M-23 6Q-31-5-16-8Q-17-17-6-13Q2-24 10-13Q18-18 18-9Q30-8 24 4Q27 15 11 12Q5 20-6 12Q-23 17-23 6Z',c)+
+      path('M-23 6Q-14 13-8 6Q-3 12 6 6Q12 11 23 3Q24 14 11 12Q5 20-6 12Q-23 17-23 6Z','#233e394b')+
+      path('M-19-5q4-5 9-2m7-6q6-4 9 0m4 8 5-2','none','#f2dc8e79',2.2));
+    const cloud=(x,y,k)=>group(`translate(${x} ${y}) scale(${k})`,
+      path('M0 0Q3-7 15-6Q16-17 26-12Q37-24 50-8Q65-10 67 0Z','#fff5d8bc'));
+    const ground=path('M38 101 50 132 83 141 123 150 155 157 178 143 213 137 245 117 255 96Z','#79645c',wood,1.7)+
+      path('M47 110 64 132 82 137 83 120 102 144 132 148 113 117M151 150l15-27 16 15 20-18 23 8-15 10-35 8Z','#51494a')+
+      ellipse(147,100,110,27,'#849153',wood,2)+ellipse(142,95,97,19,'#b5b26a')+
+      path('M226 112q8 2 16-4 13 22 7 55h-15q10-27-8-51Z','#99c4cb')+
+      path('M232 112q16 24 5 49m3-49q10 23 7 36','none','#d5e6d6',2);
+    const trunk=path('M101 110Q141 89 126 48L100 22 131 33 143 12 155 38 205 17 182 49Q151 79 182 109Z','#826045',wood,3)+
+      path('M143 47q11 26-8 49m12-43q12 17 5 39m8-49 19-11','none','#ac8252',3)+
+      path('M109 72Q154 81 184 64l-2 10Q151 92 109 81Z','#d6a060',wood,1.7);
+    const balloon=group('translate(58 98)',ellipse(0,-6,12,15,'#b57353',wood,1)+
+      path('M-1-20Q-11-5-1 9H4Q12-5 3-20Z','#efba69')+
+      path('M-5 8l2 7h6l3-7M-4 15h8v4h-8Z',wood,wood));
+    const bridge=path('M68 114Q109 127 155 122L216 110v8l-59 10Q111 134 68 121Z','#c68b53',wood,1.6)+
+      path('M67 108Q109 121 154 116L218 104','none',wood,2)+
+      rep(11,j=>path(`M${68+j*15} ${106+Math.round(9*Math.sin(j*.34))}v9`,'none',wood,1.8));
+    return svg(path('M0 0H300V160H0Z','#9fbfc6')+circle(232,35,20,'#f6dfaa')+
+      cloud(-21,43,1.4)+cloud(233,65,1.4)+cloud(14,66,.58)+
+      path('M0 104 31 64 55 99 85 77 143 102 190 80 232 106 278 65 300 88V160H0Z','#749798')+
+      cloud(-31,144,2.1)+cloud(207,150,1.9)+ground+trunk+
+      house(103,54,.91,'#356467','#769d90')+house(214,71,.67,'#516171','#83969e')+
+      [[113,22,.86,'#6e834b'],[161,15,1.25,'#859552'],[202,29,1.16,'#677c45'],[135,32,1.1,'#7e944d'],
+       [169,38,.96,'#5d733f'],[136,15,.83,'#93a652'],[194,18,.68,'#909a52'],[235,46,.6,'#677c4d'],
+       [116,44,.77,'#647b43'],[62,87,.64,'#688343'],[218,96,.62,'#637845']].map(a=>tuft(...a)).join('')+
+      house(173,67,1,'#a64f3a','#cc8248')+house(111,89,.66,'#b16945','#e9a576')+
+      balloon+bridge+rep(6,i=>path(`M${83+i*24} ${i>3?122:126}q-4 9 1 ${7+(i*11)%12}`,'none','#526444',2))+
+      path('M247 20q4-2 7 3 2-5 8-5m0 13q3-2 6 1 2-4 6-4','none','#455955',1.8),'0 0 300 160');
+  }
+  // 谷中手艺没有独立的外景画片。用同一本手记里的彩墨和暖灰纸，画读者到了现场能认出的路标。
+  const impressions={};
+  function valley(id){
+    if(impressions[id])return impressions[id];
+    const ground=id==='meadow',wood=id==='undergrove';
+    const sky=ground?'#e8d6aa':wood?'#abbbaa':'#273b4c';
+    let pic='<rect width="300" height="160" rx="5" fill="'+sky+'"/>';
+    if(ground){
+      pic+=circle(203,41,24,'#f8ebc6')+
+        path('M0 73L37 42 62 50 81 36 122 63 154 54 199 77 254 45 300 54V151H0Z','#91a397')+
+        path('M0 72Q49 51 107 77T227 76Q262 64 300 69V160H0Z','#748767')+
+        path('M0 93Q84 74 178 80Q220 82 251 80Q213 92 181 92Q118 96 0 122Z','#bdab6a')+
+        path('M300 82Q209 96 159 105Q116 113 34 121L0 139 300 155Z','#929456')+
+        path('M0 143Q45 112 125 109T300 87V93Q224 107 153 113T0 156Z','#d8bb7b')+
+        path('M0 132Q54 110 140 130T300 111V160H0Z','#525e42');
+      for(let k=0;k<15;k++){
+        const x=9+k*20,y=133+12*Math.sin(2.4*k);
+        pic+=herb(x,y+26,-32+17*Math.sin(k),.53);
+        pic+=group('translate('+x+' '+y+') rotate('+(12*k)+')',
+          rep(6,j=>rotate(j*60,0,0,ellipse(0,5,3,6,['#ce755c','#ddaf52','#899cbe'][k%3])))+
+          circle(0,0,3.35,'#f3cf85','#8f6847',.56));
+      }
+      pic+=path('M129 39q7-3 12 3 2-7 10-8m-36 13q6-2 8 2 2-5 7-6','none','#716553',1.6);
+    }else if(wood){
+      pic+=path('M0 20L31 23 32 80 63 99 79 16 88 13 87 58 100 77 107 56 111 89 131 102 179 64 193 26 191 79 218 67 227 20 238 92 300 41V160H0Z','#738775')+
+        path('M0 0H300V32Q269 53 227 37Q201 13 149 31T60 65L0 83Z','#506855')+
+        path('M0 159V0H31Q50 14 36 61Q101 51 138 0H150Q127 40 68 69Q46 84 74 107Q122 150 172 128T300 73V160Z','#3a4c46')+
+        path('M300 0H282Q276 42 261 78L226 107Q252 100 271 83L300 76Z','#31433d')+
+        path('M30 134Q52 96 104 101L251 87Q271 91 275 108L129 146Z','#72553f','#423f33',2.2)+
+        path('M52 115Q72 93 119 98L256 85Q269 89 269 93L119 110Z','#879852')+
+        rep(8,k=>herb(22+36*k,148+8*Math.cos(k*1.4),-45+k*11,.674));
+      for(let k=0;k<9;k++){
+        const x=68+k*20,y=107-19*Math.sin(1.58*k)-k*2.3;
+        pic+=group('translate('+x+' '+y+') rotate('+(17*Math.sin(k*2.36))+')',
+          path('M-3 20Q1 10 -2 -2L2 -4Q5 14 3 21Z','#b5b188')+
+          path('M-14 2Q-6 -20 7 -12Q14 -9 16 1Q3 6 -14 2Z',k%3?'#b56d4e':'#749392','#594939',.92)+
+          ellipse(1,1,13,3,'#dbd298'));
+      }
+      pic+=rep(19,k=>circle(36+(k*127)%245,19+(k*97)%74,.61+k%3*.34,'#ebdfa1'));
+    }else{
+      pic+=path('M0 0H300V74L262 63 243 17 218 20 213 47 190 26 141 42 109 89 90 15 66 10 38 89 0 94Z','#152836')+
+        path('M0 54L19 103 51 45 62 95 85 85 116 107 168 83 195 96 247 54 267 37 276 74 300 12V139H0Z','#3c5962')+
+        path('M0 93Q77 106 123 98T300 87V160H0Z','#496d74')+
+        rep(19,i=>path('M'+((i*87)%280)+' '+(108+(i*17)%47)+'h'+(4+i%4*4),'none',i%4?'#7b958d':'#98b8ab',1.3));
+      for(let k=0;k<3;k++)pic+=group('translate('+(87+61*k)+' '+(125-5*k)+')',
+        path('M-28 0L-21 -42 -14 '+(-63-k*14)+' -3 '+(-76-k*14)+' 16 '+(-60-k*14)+' 21 -28 28 0Z','#435267','#263947',2)+
+        path('M2 -3V'+(-58-k*13)+'L-3 '+(-76-14*k)+' -14 '+(-62-14*k)+' -21 -42 -14 -43 -14 0Z','#667c83')+
+        rep(k+1,i=>path('M-17 '+(-27-i*8)+'q16 6 34 -2','none','#a9cebe',2.6))+
+        ellipse(-1,5,29,3,'none','#7ea79e',1.6));
+      pic+=path('M0 89L62 134 93 141 118 160H0ZM300 76L276 122 227 160H300Z','#213442')+
+        rep(17,k=>circle(45+(k*67)%216,10+(k*97)%58,.56+k%3*.37,'#d2cc9e'));
     }
+    return impressions[id]=svg(pic,'0 0 300 160','jr-scene');
+  }
+  let stamped;
+  function scene(id) {
+    if(id==='castle')return stamped||(stamped=homeStamp());
     // 与传送门共用实景画片。
-    const route=J.placeOK(id)?id:'meadow';
+    if(J.depth(id))return valley(id);
+    const route=J.placeOK(id)?id:'forest';
     return `<img class="jr-scene" alt="" draggable="false" src="art/routes/${route}.webp">`;
   }
   function portrait(canvas,pet) {
@@ -216,7 +309,7 @@
     const d=pet.d||pet,sp=d.species||d.sp;
     const colors=P.SPR.PAL[sp];
     if(!colors)return;
-    const pal=pet.pal || (d.custom?P.SPR.customPal(sp,d.custom):null) || (d.shiny&&colors.shiny) || colors[d.coat] || Object.values(colors)[0];
+    const pal=pet.pal || (d.custom?P.SPR.customPal(sp,d.custom):null) || (d.shiny&&!d.coatOverride&&colors.shiny) || colors[d.coat] || Object.values(colors)[0];
     const hat=P.econ.ITEMS[d.outfit]?.kind==='hat'?d.outfit:null;
     const buf=P.SPR.drawPet({species:sp,pal,coatKey:d.coat,custom:d.custom,hat,portrait:true,facing:1,anim:'sit',
       t:0,eyes:'happy',mouth:'smile',look:[0,0],blush:true});

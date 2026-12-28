@@ -61,6 +61,62 @@
     claim(u, v, r = 1) { for (let y = Math.floor(v - r); y <= Math.ceil(v + r); y++) for (let x = Math.floor(u - r); x <= Math.ceil(u + r); x++) if (this.ok(x, y)) this.busy[this.i(x, y)] = 1; }
     flat(u, v, r = 1) { const z = this.H(u, v); for (let y = Math.floor(v - r); y <= Math.ceil(v + r); y++) for (let x = Math.floor(u - r); x <= Math.ceil(u + r); x++) if (!this.ok(x, y) || Math.abs(this.H(x, y) - z) > 0.01) return false; return true; }
     // 地面网格：每格一个顶面，比旁边高就补侧面（上面一小条是顶面的“唇”，下面是崖壁）；四周切开，露出一层层的土和石头
+    // 两相邻面的矿脉共用端点，拐过角仍然连续。只给可见的前切面加风化细节。
+    strata(a,b,z,nz,cut,tm,root,water) {
+      const m=this.mesh,M=this.MAT,home=this.meta.inside,joinery=home&&!this.meta.cavity;
+      const ice=this.meta.snowy||tm===M.pice||(home&&tm===M.psnow);
+      const sea=this.meta.under,rock=this.scene==='cave'||this.scene==='undergrove';
+      const near=a[0]===D&&b[0]===D||a[1]===D&&b[1]===D;
+      const n=near&&!joinery?NZ(a[0]/6,a[1]/6,47):.52;
+      const d=near&&!joinery?NZ(b[0]/6,b[1]/6,47):n;
+      const soil=tm===M.psand,loop=joinery?M.pplank:ice?M.pice:soil?M.psand:M.pdirt;
+      const vein=ice?'#c3efff':sea?'#d7bfa0':soil?'#dfb07a':rock?'#776f96':'#b8936b';
+      let l=z,r=z;
+      const band=(az,bz,color,mat)=>{
+        const x=Math.max(nz,Math.min(l,az)),y=Math.max(nz,Math.min(r,bz));
+        if(l-x>.001||r-y>.001)m.quad([a[0],a[1],x],[b[0],b[1],y],[b[0],b[1],r],[a[0],a[1],l],color,mat);
+        l=x;r=y;
+      };
+      // 村屋底座保留木榫与踢脚线。自然地层从浅色淋溶层，过到零碎的岩脉。
+      if(joinery){
+        band(-1.25,-1.25,shade(cut[0],1.17),loop);
+        band(-8,-8,cut[1],loop);
+        band(-9,-9,cut[0],loop);
+        band(nz,nz,cut[3],loop);
+        return;
+      }
+      const hair=NZ((a[0]+a[1])/3,7,13);
+      const v=near?shade(cut[0],.86+.25*hair):cut[0];
+      band(-2.6-4*n,-2.6-4*d,v,loop);
+      if(d<.38||n<.38||ice)band(-3.23-4*n,-3.23-4*d,vein,0);
+      band(-11+3.6*n,-11+3.6*d,near?shade(cut[1],.79+.33*hair):cut[1],loop);
+      band(-12.7+1.53*n,-12.7+1.53*d,cut[2],ice?M.pice:M.prock);
+      band(nz,nz,cut[3],ice?M.pice:M.prock);
+      if(!near)return;
+      const id=a[0]*13+a[1]*23,seed=H2(...a,53),slope=(a[0]===b[0]);
+      const at=(p,h,t=.05)=>[a[0]+(b[0]-a[0])*p+(slope?t:0),a[1]+(b[1]-a[1])*p+(slope?0:t),h];
+      if(seed<.36&&!water){
+        const lower=Math.min(z-2,-4.8-seed*17);
+        if(lower>-13)m.quad(at(.08,lower),at(.64,lower-.54),at(.81,lower+.7),at(.44,lower+1.02),ice?'#dcfcfa':rock?'#aba0d6':vein,0);
+      }
+      if(ice&&seed>.71){
+        const tip=z-2-6*H2(...a,12);
+        m.tri(at(.41,tip,.18),at(.89,z),at(.03,z),'#e0ffff',M.pice);
+      }else if(root&&!water&&!ice&&tm===M.pgrass&&seed>.71){
+        const lush=seed>.83;
+        const len=(lush?4.6:3.6)+H2(...a,41)*6;
+        const green=rock?'#487777':this.season==='autumn'?'#9a6346':'#3c744c';
+        for(let i=0;i<3;i++){
+          const j=i/3,x=.42+.43*Math.sin(id+i*1.6),y=.42+.43*Math.sin(id+(i+1)*1.6);
+          const h=z+.23-len*j,end=h-len/3-.06,w=.32-.08*i;
+          m.quad(at(y-w*.42,end),at(y+w*.42,end),at(x+w,h),at(x-w,h),lush?green:'#533735',0);
+          if(lush){
+            const dx=i%2?.92:-.9;
+            m.quad(at(y,end-.77,.22),at(y+dx,end+.62,.22),at(y+dx*.5,end+1.46,.22),at(y-.11*dx,end+.88,.23),shade(green,1.24-.09*i),M.pleaf);
+          }
+        }
+      }
+    }
     terrain() {
       const m = this.mesh, MT = this.MAT, sn = this.snowy;
       const cut = this.meta.slab || ['#6a4e3a', '#8a6a4a', '#5a5a66', '#4a4856'];
@@ -91,11 +147,7 @@
           if (edge) { // 切面：表土、土层、石层
             let zz = z; const lp = lipc ? Math.min(0.9, z - nz) : 0; if (lp) { Q(zz, zz - lp, lipc, tm === MT.psnow ? MT.psnow : MT.pgrass); zz -= lp; }
             const w = this.water[i]; if (!isNaN(w) && w > z) Q(w, z, shade(this.wcol, 1.1), MT.pwater);
-            // 切面一层层：表土 → 黄土（夹着树根、小石子）→ 灰石 → 深色岩
-            const L = [Math.min(zz, -4), -9, -13, nz]; Q(zz, Math.max(nz, L[0]), cut[0], MT.pdirt); Q(Math.max(nz, L[0]), Math.max(nz, L[1]), cut[1], MT.pdirt); Q(Math.max(nz, L[1]), Math.max(nz, L[2]), cut[2], MT.prock); Q(Math.max(nz, L[2]), nz, cut[3], MT.prock);
-            const hs = PP.DIO.H2(u, v, 77); const fu = du === 1, cx = fu ? u + 1.02 : u + 0.5, cyv = fu ? v + 0.5 : v + 1.02;
-            if (hs < 0.22) m.box(fu ? cx : cx - 0.35, fu ? cyv - 0.35 : cyv, -7 - hs * 12, fu ? cx + 0.12 : cx + 0.35, fu ? cyv + 0.35 : cyv + 0.12, -6 - hs * 12, '#a0968a', MT.prock);
-            else if (hs > 0.9 && tm === MT.pgrass) m.quad(fu ? [cx, cyv - 0.1, z - 0.5] : [cx - 0.1, cyv, z - 0.5], fu ? [cx, cyv + 0.1, z - 0.5] : [cx + 0.1, cyv, z - 0.5], fu ? [cx, cyv + 0.4, z - 4 - hs * 3] : [cx + 0.4, cyv, z - 4 - hs * 3], fu ? [cx, cyv + 0.2, z - 4 - hs * 3] : [cx + 0.2, cyv, z - 4 - hs * 3], '#4c3024', 0);
+            this.strata(a,b,zz,nz,cut,tm,!!lipc,!isNaN(w));
           } else {
             const lp = lipc ? Math.min(0.9, z - nz) : 0; if (lp) Q(z, z - lp, lipc, tm === MT.psnow ? MT.psnow : MT.pgrass);
             const cliff=this.sm[i], stone=cliff===MT.prock || (cliff===MT.pstone && !this.scene.startsWith('home:'));
@@ -119,7 +171,9 @@
           const winter=sn&&!this.meta.noIce, shallow=!(this.water[i+1]===w&&this.water[i-1]===w&&this.water[i+D]===w&&this.water[i-D]===w);
           const ice=this.meta.frozen || (winter&&shallow&&NZ(u/3,v/3,5)>.44);
           const water=shallow?mixh(this.wcol,'#6bdcc3',.38):this.wcol;
-          const col=ice?mixh('#84bfde','#e1f6fa',NZ(u/4,v/4,2)):winter?mixh(water,'#264978',.27):water;
+          const col=this.meta.frozen?
+            mixh('#d8e9f0','#568da8',Math.min(1,Math.max(0,(w-this.h[i]-.24)*.209+.19*NZ(u/2,v/3,5)))):
+            ice?mixh('#84bfde','#e1f6fa',NZ(u/4,v/4,2)):winter?mixh(water,'#264978',.27):water;
           m.quad([u,v,w],[u+1,v,w],[u+1,v+1,w],[u,v+1,w],col,ice?MT.pice:MT.pwater);
         }
       }
@@ -166,22 +220,111 @@
     // 雪 / 冰
     '#d8e2ee', '#e6eef6', '#f4f8fc', '#ffffff', '#b4cce0', '#94b4d0'];
   const PALRGB = PAL.map(hexn);
-  const qcache = new Map();
-  function nearest(r, g, b) { const key = (r << 16) | (g << 8) | b; let o = qcache.get(key); if (o !== undefined) return o; let best = 0, bd = 1e12; for (let i = 0; i < PALRGB.length; i++) { const [pr, pg, pb] = PALRGB[i], dr = r - pr, dg = g - pg, db = b - pb, rm = (r + pr) / 2, d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db; if (d < bd) { bd = d; best = i; } } o = PALRGB[best]; if (qcache.size > 60000) qcache.clear(); qcache.set(key, o); return o; }
+  // 近似调色仅用于地台。每通道 6 位的固定表占 256 KiB，避免地图来回切换时反复清空大 Map。
+  // 角色的 qhex 仍取精确最近色，保留瞳孔、眼白和毛色原有分界。
+  let qcache;
+  function nearestIndex(r,g,b){
+    let best=0,bd=1e12;
+    for(let i=0;i<PALRGB.length;i++){
+      const c=PALRGB[i],dr=r-c[0],dg=g-c[1],db=b-c[2],rm=(r+c[0])*.5;
+      const d=(2+rm/256)*dr*dr+4*dg*dg+(2+(255-rm)/256)*db*db;
+      if(d<bd){bd=d;best=i;}
+    }
+    return best;
+  }
+  function groundColor(r,g,b){
+    const key=((r>>2)<<12)|((g>>2)<<6)|(b>>2);
+    if(!qcache[key])qcache[key]=1+nearestIndex((r&252)+1.5,(g&252)+1.5,(b&252)+1.5);
+    return PALRGB[qcache[key]-1];
+  }
 
+  // 与可点表面共用固定机位的像素中心、重心坐标和深度，避免无显卡时靠矩形猜测家具位置。
+  function scanFaces(verts,first,last,cam,cw,ch,put,eps=1e-7){
+    const {ox,oy,k}=cam;
+    for(let i=first;i<last;i+=9){
+      const a=verts[i],b=verts[i+1],z=verts[i+2],c=verts[i+3],d=verts[i+4],h=verts[i+5],e=verts[i+6],f=verts[i+7],g=verts[i+8];
+      const ax=(2*(a-b)+ox)*k,ay=(a+b-z+oy)*k,az=a+b+z*2;
+      const bx=(2*(c-d)+ox)*k,by=(c+d-h+oy)*k,bz=c+d+h*2;
+      const cx=(2*(e-f)+ox)*k,cy=(e+f-g+oy)*k,cz=e+f+g*2;
+      const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5)),x1=Math.min(cw-1,Math.floor(Math.max(ax,bx,cx)-.5));
+      const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),y1=Math.min(ch-1,Math.floor(Math.max(ay,by,cy)-.5));
+      if(x1<x0||y1<y0)continue;
+      const dx=bx-ax,dy=by-ay,ex=cx-ax,ey=cy-ay,area=dx*ey-dy*ex;
+      if(Math.abs(area)<.001)continue;
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+        const xx=x+.5-ax,yy=y+.5-ay,t=(xx*ey-yy*ex)/area,s=(yy*dx-xx*dy)/area;
+        if(s< -eps||t< -eps||s+t>1+eps)continue;
+        put(y*cw+x,az+(bz-az)*t+(cz-az)*s,i,t,s);
+      }
+    }
+  }
+  // WebGL 不可用时，只在生成桌面小景时绘制一次。昼夜共用深度，无第二套模型、帧循环或阴影贴图。
+  function paperRaster(mesh,cw,ch,cam,o){
+    const day=new ImageData(cw,ch),night=new ImageData(cw,ch),d=day.data,b=night.data;
+    const info=surface(cw*ch),{dep,mat,face,has}=info,{p,n,c,m}=mesh;
+    const remap=[0,21,17,16,15,5,6,18,20,9,10,11,12,13,23],{sun,sunCol,sky,gnd}=o;
+    scanFaces(p,0,p.length,cam,cw,ch,(ix,at,i,t,s)=>{
+      const depth=Math.fround(.5-at/1400);
+      if(has[ix]&&depth>dep[ix])return;
+      const h=1-t-s,k=ix*4,tag=Math.round(m[i/3])&31,type=remap[tag]??tag;
+      let nx=n[i]*h+n[i+3]*t+n[i+6]*s,ny=n[i+1]*h+n[i+4]*t+n[i+7]*s,nz=n[i+2]*h+n[i+5]*t+n[i+8]*s;
+      const length=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
+      const sign=(nx+ny+nz*.816<0?-1:1)/length;
+      nx*=sign;ny*=sign;nz*=sign;
+      dep[ix]=depth;has[ix]=1;mat[ix]=type;
+      face[ix]=nz>.6?0:nz<-.6?3:Math.abs(nx)>Math.abs(ny)?1:2;
+      const nl=sun[0]*nx+sun[1]*ny+sun[2]*nz,fill=nl>.5?1:nl>.18?.58:.22,top=.5+.5*nz;
+      const glow=type===6?1.26:type===24?1.14:0;
+      // 只给木板和瓦片一点压缝。草叶、灯影、岩层、水面倒影由 lightStudy 统一补画。
+      let grain=1;
+      if(type===17||type===21||type===16){
+        const x=p[i]*h+p[i+3]*t+p[i+6]*s,y=p[i+1]*h+p[i+4]*t+p[i+7]*s,z=p[i+2]*h+p[i+5]*t+p[i+8]*s;
+        const u=face[ix]===1?y:x,v=(face[ix]?z:y)/(type===17?1.35:1.9);
+        const row=Math.floor(v),stripe=Math.floor(u/(type===17?7:2.5)+(row&1)*.5);
+        grain=(.90+.15*H2(stripe,row,type))*(v-row<.14?.85:1);
+      }
+      const red=glow||(gnd[0]+(sky[0]-gnd[0])*top+sunCol[0]*fill)*(.93+.12*fill);
+      const green=glow||(gnd[1]+(sky[1]-gnd[1])*top+sunCol[1]*fill)*(.95+.05*fill);
+      const blue=glow||(gnd[2]+(sky[2]-gnd[2])*top+sunCol[2]*fill)*(1.08-.18*fill);
+      let r=(c[i]*h+c[i+3]*t+c[i+6]*s)*grain*red;
+      let g=(c[i+1]*h+c[i+4]*t+c[i+7]*s)*grain*green;
+      let l=(c[i+2]*h+c[i+5]*t+c[i+8]*s)*grain*blue;
+      if(type===5){r=r*.68+.17;g=g*.68+.28;l=l*.68+.32;}
+      const peak=Math.max(r,g,l),f=peak>.72?(.72+.28*(1-Math.exp(-((peak-.72)/.28))))/peak:1;
+      d[k]=r*245*f+5;d[k+1]=g*245*f+6;d[k+2]=l*245*f+7;d[k+3]=255;
+      b[k]=type===5?255:d[k];b[k+1]=type===5?221:d[k+1];b[k+2]=type===5?146:d[k+2];b[k+3]=255;
+    });
+    return {day,night,info};
+  }
   function render(W, cw, ch, cam, o) {
-    const g3 = PP.g3; if (!g3.ok()) return null;
-    const meshes = [g3.upload(W.mesh)];
-    const base = { diorama: true, w: cw, h: ch, ox: cam.ox, oy: cam.oy, k: cam.k, sun: o.sun, sunCol: o.sunCol, sky: o.sky, gnd: o.gnd, time: 0, center: [D / 2, D / 2, 4], radius: 120, yaw: 0, pitch: [1, 1], camC: [D / 2, D / 2], skyTop: o.skyTop, skyBot: o.skyBot, cel: true, vox: false, shadow: true };
-    const grab = (opt) => { const c = g3.draw(meshes, Object.assign({}, base, opt)); const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const x = cv.getContext('2d'); x.drawImage(c, 0, 0); return x.getImageData(0, 0, cw, ch); };
-    try {
-      const day=grab({lit:0}), night=o.night?grab({lit:1}):null, info=grab({mode:2,shadow:false});
-      return {day,night,info};
-    } finally { meshes.forEach(m=>g3.release(m)); }
+    const g3=PP.g3;
+    if(!g3.ok())return null;
+    const meshes=[];
+    try{
+      meshes.push(g3.upload(W.mesh));
+      const base = { diorama: true, w: cw, h: ch, ox: cam.ox, oy: cam.oy, k: cam.k, sun: o.sun, sunCol: o.sunCol, sky: o.sky, gnd: o.gnd, time: 0, center: [D / 2, D / 2, 4], radius: 120, yaw: 0, pitch: [1, 1], camC: [D / 2, D / 2], skyTop: o.skyTop, skyBot: o.skyBot, cel: true, vox: false, shadow: true };
+      const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+      const x=cv.getContext('2d',{willReadFrequently:true});
+      const grab=opt=>{
+        const c=g3.draw(meshes,{...base,...opt});
+        if(!c||g3.lost?.())return null;
+        x.clearRect(0,0,cw,ch);x.drawImage(c,0,0);return x.getImageData(0,0,cw,ch);
+      };
+      const day=grab({lit:0}),night=day&&grab({lit:1}),raw=night&&grab({mode:2,shadow:false});
+      if(!raw)return null;
+      const info=buffers(raw,cw*ch);
+      return info.has.includes(1)?{day,night,info}:null;
+    }catch(err){
+      if(g3.lost?.())return null;
+      throw err;
+    }finally{ meshes.forEach(m=>g3.release(m)); }
+  }
+  function surface(n){
+    return {dep:new Float32Array(n),mat:new Uint8Array(n),face:new Uint8Array(n),has:new Uint8Array(n)};
   }
   // 像素后期：描边（前面的东西在后面的东西上压一条暗线）、顶边提亮、对齐调色板
   function buffers(info,N) {
-    const f=info.data, dep=new Float32Array(N), mat=new Uint8Array(N), face=new Uint8Array(N), has=new Uint8Array(N);
+    const f=info.data, {dep,mat,face,has}=surface(N);
     for(let i=0;i<N;i++) {
       if(f[i*4+3]<128)continue;
       has[i]=1;dep[i]=f[i*4]/255+f[i*4+1]/65025;
@@ -192,6 +335,7 @@
   // 在同一个深度缓冲里描两版昼夜轮廓。暗线按材质保留色相，不给每片草叶加纯黑边。
   function post(img,info,cw,ch,o,cam) {
     const d=img.data, N=cw*ch, out=new Uint8ClampedArray(d),{dep,mat,face,has}=info;
+    if(!qcache)qcache=new Uint8Array(64*64*64);
     const TH=o.th||.0029, OL=o.ol||[36,31,56], adj=[1,-1,cw,-cw];
     for(let y=0;y<ch;y++)for(let x=0;x<cw;x++) {
       const i=y*cw+x,p=i*4;
@@ -219,7 +363,7 @@
         b=b*o.tint[2]+(o.tintAdd?.[2]||0);
       }
       if(o.palette!==false){
-        const q=nearest(Math.min(255,r)|0,Math.min(255,g)|0,Math.min(255,b)|0);
+        const q=groundColor(Math.max(0,Math.min(255,r))|0,Math.max(0,Math.min(255,g))|0,Math.max(0,Math.min(255,b))|0);
         r=r*.45+q[0]*.55;g=g*.45+q[1]*.55;b=b*.45+q[2]*.55;
       }
       if(mat[i]===23){
@@ -238,31 +382,188 @@
     img.data.set(out);
   }
 
+  // 从已有的深度、材质还原物体高度。昼夜共享同一遍接触阴影、树影和岸线采样。
+  // 不增加一次 WebGL 绘制，也不在桌宠每帧循环里做像素后处理。
+  function lightStudy(W,info,day,night,cam){
+    const {dep,mat,face,has}=info,a=day.data,b=night.data,w=day.width,h=day.height;
+    const {inside,under,dark}=W.meta;
+    const near=new Uint8Array(w*h),cool=new Uint8Array(w*h);
+    const yBank=new Int16Array(w),zBank=new Float32Array(w);
+    const emit=(u,v,z,r,col,amount=1)=>{
+      const [x,y]=W.toPx(u,v,z),k=cam.k;
+      const warm=!col||parseInt(col.slice(1,3),16)>parseInt(col.slice(5,7),16);
+      const paint=warm?near:cool,area=Math.max(k*9,r*k*2.15);
+      // 灯罩本身一圈亮，光锥落在脚下的石板和草上。
+      for(let j=0;j<2;j++){
+        const ry=area*(j?.64:1),rx=area*(j?1.3:1);
+        const cy=j?y+Math.max(0,(z-W.H(u,v))*k):y;
+        const x0=Math.max(0,Math.floor(x-rx)),x1=Math.min(w,Math.ceil(x+rx));
+        const y0=Math.max(0,Math.floor(cy-ry)),y1=Math.min(h,Math.ceil(cy+ry));
+        for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x1;xx++){
+          const i=yy*w+xx;if(!has[i]||j&&face[i])continue;
+          const falloff=1-((xx-x)/rx)**2-((yy-cy)/ry)**2;
+          if(falloff<=0)continue;
+          const height=(1400*(.5-dep[i])-((yy+.5)/k-cam.oy))/3;
+          if(height>z+5||height< -2.8)continue;
+          const v0=Math.floor((j?139:206)*amount*falloff*falloff);
+          if(v0>paint[i])paint[i]=v0;
+        }
+      }
+    };
+    for(const l of W.lights)emit(l.u,l.v,l.z,l.r||8,l.col);
+    for(const q of W.homes)if(q.lamp)emit(...q.lamp,8);
+    for(const [u,v,z] of W.fires)emit(u,v,z,9);
+    const outside=!inside&&!under&&!dark;
+    const sweep=new Float32Array(D*D);
+    for(let v=0;v<D;v++)for(let u=0;u<D;u++){
+      const stroke=NZ((u+v*.44)/7.2,v/3.6,12)*.64+NZ(u/3,v/2,13)*.36;
+      // 草坡上有斜向云影，拐角处接回清凉的天光。
+      sweep[v*D+u]=outside?1-Math.max(0,.48-stroke)*(W.snowy?.29:.64):1;
+    }
+    const pitch=Math.max(1,Math.round(cam.k*1.25));
+    const sideN=inside?.62:dark?.94:under?.56:.38,sideB=inside?.74:dark?.94:under?.69:W.snowy?.53:.6;
+    const dry=W.scene==='savanna'||W.scene==='desert';
+    for(let y=0;y<h;y++){
+      const sy=(y+.5)/cam.k-cam.oy;
+      for(let x=0;x<w;x++){
+        const i=y*w+x,p=i*4;
+        if(!a[p+3])continue;
+        const m=mat[i];
+        const z=(1400*(.5-dep[i])-sy)/3,dx=((x+.5)/cam.k-cam.ox)*.5;
+        const fu=(sy+z+dx)*.5,fv=(sy+z-dx)*.5,u=fu|0,v=fv|0;
+        const onTop=has[i]&&!face[i],floor=onTop&&z>=-1.5&&z<2.25;
+        let r=a[p],g=a[p+1],l=a[p+2];
+        const light=(r*.29+g*.57+l*.14)/255;
+        let warm=near[i]/255,frost=cool[i]/255;
+        if(m===22&&onTop){
+          // 水位改变或遮挡中断时重取岸线。纵向镜像在同一水面上随细浪错位。
+          if(mat[i-w]!==22||face[i-w]||Math.abs(zBank[x]-z)>.4){
+            yBank[x]=y;zBank[x]=z;
+          }
+          const d=y-yBank[x],mirror=(yBank[x]-1-d)*w+x+Math.round(Math.sin(y)*1.3);
+          if(has[mirror]&&mat[mirror]!==22&&d<cam.k*11){
+            const src=mirror*4,k=(1-d/(cam.k*11))*(.19+.29*H2(x>>2,y,51));
+            r+=(a[src]-r)*k;g+=(a[src+1]-g)*k;l+=(a[src+2]-l)*k;
+            if(mat[mirror]===5||mat[mirror]===6)warm=Math.max(warm,k*1.65);
+          }else{
+            const k=(H2(x>>3,y,2)>.93?.34:.062);
+            r+=(150-r)*k;g+=(229-g)*k;l+=(229-l)*k;
+          }
+        }else if(m===20||m===15){
+          // 让茂密的树冠分出小叶簇，草坪有冷色背光和稀疏的受光细叶。
+          const n=H2((x+(y%3===1?1:0))>>1,y>>1,25);
+          const h0=m===20?(n>.9?1.17:n<.16?.83:1):(n>.978?1.16:n<.052?.85:1);
+          const deep=1-light;
+          r=r*h0*(1-.21*deep)+(h0>1?5:0);g=g*h0*.97;l=l*h0+deep*19;
+        }
+        if((floor||m===20)&&outside){
+          // 云影用连续的世界坐标插值，避免整格阶梯横穿沙滩、田埂和积雪。
+          const id=v*D+u,du=fu-u,dv=fv-v;
+          const scale=u>=0&&u<D-1&&v>=0&&v<D-1?
+            (sweep[id]*(1-du)+sweep[id+1]*du)*(1-dv)+(sweep[id+D]*(1-du)+sweep[id+D+1]*du)*dv:1;
+          r*=scale;g*=.20+.80*scale;l*=.57+.43*scale;
+          if(floor&&m===19){
+            // 风沙沿等高线留下浅弧与云母，不按地形单元重复铺贴。
+            const across=fu*.47-fv*.3,along=fu*.27+fv*.62;
+            const bend=NZ(across*.48,along*.28,7);
+            const sand=Math.sin(along*3.43+Math.sin(across*.87)*2.42+4.34*bend);
+            const mica=H2(x,y,7),line=sand>.83||sand<-.9;
+            const lift=(mica>.992?27:mica<.012?-23:0)+(line?sand*9:0)*bend+(bend-.43)*16;
+            const w=light>.62?.21:.04;
+            r+=(213-r)*w+lift;g+=(180-g)*w+lift;l+=(146-l)*w+lift*.89;
+          }
+        }
+        if(onTop&&m!==5&&m!==6&&m!==24){
+          // 遮蔽只算身边几个像素，排除相距很远的下一层和悬在空中的屋檐。
+          const d0=dep[i];
+          let shadow=0;
+          for(let j=0;j<4;j++){
+            const t=i+(j===0?-1:j===1?1:j===2?-w:w)*pitch;
+            const d=d0-dep[t];if(d>.0028&&d<.039)shadow++;
+          }
+          if(shadow){r*=1-shadow*.082;g*=1-shadow*.06;l*=1-shadow*.032;}
+        }
+        if(z< -2.2&&face[i]&&m!==22){
+          // 岩土断面往下压暗，冰层让出蓝色的边光。
+          const q=Math.min(.41,Math.max(0,-z-2)*.031);
+          r*=1-q;g*=1-q*.9;l=l*(1-q*.79)+q*18;
+        }
+        if(outside){
+          const sun=Math.max(0,light-.46);
+          r+=sun*17-(1-light)*3;g+=sun*6;l+=(1-light)*10;
+        }
+        if(inside&&!dark&&!under){
+          // 透过窗框和树冠的斜光，在屋内铺出一条暖色的通道。
+          const x0=u-v*.51,clamp=Math.max(0,1-Math.abs(x0-13)*.165);
+          const band=floor?.22*clamp:0;
+          const f=.83+band+.11*light;
+          r*=f+.04;g*=f;l*=f+.025;
+        }
+        if(dark){
+          r+=warm*77+frost*9;g+=warm*43+frost*48;l+=frost*65;
+          if(m===24||m===6){r*=1.16;g*=1.2;l*=1.2;}
+        }
+        // 灰青与苔绿来自叶冠的反射，麦色留给干土，木纹偏陶红。只给窗光、花心与晶体留高彩。
+        // 直接在材料构色时收住极亮的肩部。宠物、文字和用户放入的物件不经过这道场景调色。
+        const glowing=m===5||m===6||m===24;
+        const grass=m===15||m===20||m===4||m===8;
+        if(!glowing){
+          const mid=r*.23+g*.68+l*.09;
+          const t=Math.max(0,Math.min(1,(mid-60)/141));
+          if(m===23||m===25){
+            // 雪面保留冰蓝背光。雪顶从蓝灰转成象牙暖白，亮度随坡度和光照渐次展开。
+            const f=1-.10*t*t;
+            r=r*f+t*3;g=g*f;l=l*f+3*(1-t);
+          }else if(dry&&r>g&&g>l&&(grass||m===19||m===28||m===18)){
+            // 耐旱草和砂砾分别转向低彩的禾黄与赤陶，保持方山本身的红色剪影。
+            const k=grass?.39:m===28?.26:.33;
+            r+=(mid-r)*k-t*4;g+=(mid-g)*k;l+=(mid-l)*k+6*t;
+          }else if(grass&&g>r&&g>l){
+            const leafy=m===20||m===8;
+            const fresh=W.season==='spring';
+            const sun=leafy?.19:.28;
+            r+=sun*(mid-r)+t*(fresh?8:3)-4*(1-t);
+            g+=(mid-g)*(leafy?.38:.51)-t*(fresh?3:7);
+            l+=(mid-l)*(leafy?.26:.38)+(1-t)*8;
+          }else if(m===22||under){
+            r+=(mid-r)*.19;g+=(mid-g)*.31;l+=(mid-l)*.25+(1-t)*5;
+          }else{
+            const k=m===17||m===21||m===19||m===27?.23:.14;
+            r+=(mid-r)*k;g+=(mid-g)*k;l+=(mid-l)*k+4*(1-t);
+          }
+          // 阳光落在石材、布匹与木材上的反光缓和一些，仍保留原始刻纹。
+          const edge=Math.max(0,Math.max(r,g,l)-216);
+          const shade=1-edge*.00172;
+          r*=shade;g*=shade;l*=shade;
+        }
+        a[p]=r;a[p+1]=g;a[p+2]=l;
+        // 夜间从灯色和材质着手。留住火光、玻璃和夜明晶体，草地与积雪则吃蓝色天光。
+        const moon=light*light;
+        let nr=r*sideN+(dark?0:5),ng=g*(sideN*2+sideB)*.333+(dark?0:7),nb=l*sideB+(dark?0:18)+moon*13;
+        if(m===5){
+          nr=b[p]*1.05;ng=b[p+1]*.96;nb=b[p+2]*.72;
+        }else if(m===6||m===24){
+          nr=b[p]*1.03;ng=b[p+1]*1.04;nb=b[p+2]*1.07;
+        }else if(!dark){
+          nr+=warm*(96+.22*r)+frost*8;ng+=warm*(49+.12*g)+frost*59;nb+=warm*6+frost*84;
+          if(outside&&onTop&&light>.59){ng+=moon*13;nb+=moon*16;}
+        }
+        b[p]=nr;b[p+1]=ng;b[p+2]=nb;
+      }
+    }
+  }
+
   // 可互动表面与渲染共用同一投影、可见深度。只投影可点模型的三角面，不为每个入口单独建一张图。
   function visibleParts(W,V,info,cam,u,lay) {
-    const {cw,ch,p}=V,{ox,oy,k}=cam,verts=W.mesh.p;
+    const {cw,ch,p}=V,verts=W.mesh.p;
     V.parts=W.parts.map(({first,last,...part})=>({...part,n:0,x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity}));
     if(!info||!V.parts.length)return;
     const hits=V.pick=new Uint8Array(cw*ch);
     for(let j=0;j<W.parts.length;j++){
       const {first,last}=W.parts[j];
-      for(let i=first;i<last;i+=9){
-        const a=verts[i],b=verts[i+1],z=verts[i+2],c=verts[i+3],d=verts[i+4],h=verts[i+5],e=verts[i+6],f=verts[i+7],g=verts[i+8];
-        const ax=(2*(a-b)+ox)*k,ay=(a+b-z+oy)*k,az=a+b+z*2;
-        const bx=(2*(c-d)+ox)*k,by=(c+d-h+oy)*k,bz=c+d+h*2;
-        const cx=(2*(e-f)+ox)*k,cy=(e+f-g+oy)*k,cz=e+f+g*2;
-        const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5)),x1=Math.min(cw-1,Math.floor(Math.max(ax,bx,cx)-.5));
-        const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),y1=Math.min(ch-1,Math.floor(Math.max(ay,by,cy)-.5));
-        const dx=bx-ax,dy=by-ay,ex=cx-ax,ey=cy-ay,area=dx*ey-dy*ex;
-        if(Math.abs(area)<.001)continue;
-        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-          const ix=y*cw+x,xx=x+.5-ax,yy=y+.5-ay;
-          const t=(xx*ey-yy*ex)/area,s=(yy*dx-xx*dy)/area;
-          if(s<-.001||t<-.001||s+t>1.001||!info.has[ix])continue;
-          const at=az+(bz-az)*t+(cz-az)*s;
-          if(Math.abs(1400*(.5-info.dep[ix])-at)<.095)hits[ix]=j+1;
-        }
-      }
+      scanFaces(verts,first,last,cam,cw,ch,(ix,at)=>{
+        if(info.has[ix]&&Math.abs(1400*(.5-info.dep[ix])-at)<.095)hits[ix]=j+1;
+      },.001);
     }
     for(let i=0;i<hits.length;i++)if(hits[i]){
       const part=V.parts[hits[i]-1],x=V.ox+(i%cw)*p/u,y=((i/cw)|0)*p/u;
@@ -273,7 +574,19 @@
       if(!part.n)continue;
       if(part.home){
         const home=lay.homes.find(h=>h.species===part.home);
-        if(home)Object.assign(home,{x0:part.x0,x1:part.x1,y0:part.y0,y1:part.y1,top:part.y0});
+        if(!home)continue;
+        Object.assign(home,{x0:part.x0,x1:part.x1,y0:part.y0,y1:part.y1,top:part.y0});
+        // 在可见的屋檐上打钉，不用包围盒的虚空上沿。树屋被枝条遮住时也只能钉到实物像素。
+        const tag=V.parts.indexOf(part)+1;
+        const x0=Math.max(0,Math.floor((part.x0-V.ox)*u/p)),x1=Math.min(cw,Math.ceil((part.x1-V.ox)*u/p));
+        const y0=Math.max(0,Math.floor(part.y0*u/p)),y1=Math.min(ch,Math.ceil(part.y1*u/p));
+        const tx=x0+(x1-x0)*.78,ty=y0+(y1-y0)*.25;
+        let best=Infinity;
+        for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+          if(hits[y*cw+x]!==tag)continue;
+          const d=(x-tx)**2+(y-ty)**2;
+          if(d<best){best=d;home.peg=[V.cx0+x*p,y*p];}
+        }
       }
     }
   }
@@ -324,7 +637,8 @@
       const s=(y+.5)/k-oy, z=(1400*(.5-info.dep[i])-s)/3, d=((x+.5)/k-ox)/2;
       const a=(s+z+d)/2, b=(s+z-d)/2;
       if(face!==0){
-        if(a<D-.02&&b<D-.02&&a>.02&&b>.02)V.wfall.push(i);
+        // 冰潭与冰崖共享 pice。只有液态水的立面产生瀑布飞沫。
+        if(m===mt.pwater&&a<D-.02&&b<D-.02&&a>.02&&b>.02)V.wfall.push(i);
         continue;
       }
       if(!W.ok(a,b))continue;
@@ -343,6 +657,16 @@
     }
     if(!kind)return;
     const scene=W.scene,ice=!!W.meta.frozen,walk=W.walk;
+    const poolAt=PP.FISHERY?.surveyDesk(W);
+    // 门牌随鼠标进入才显现。把它挂在最上方一排可钓水面之上，
+    // 避免上一帧能下钩的位置下一帧成了房屋入口。这里只看已有的水面索引。
+    V.dryTagY=(x0,x1,y0,y1)=>{
+      const left=Math.max(0,Math.floor(x0)),right=Math.min(cw-1,Math.floor(x1));
+      const top=Math.max(0,Math.floor(y0)),bottom=Math.min(ch-1,Math.floor(y1));
+      for(let y=top;y<=bottom;y++)for(let i=y*cw+left,end=y*cw+right;i<=end;i++)
+        if(Number.isFinite(levels[i]))return y;
+      return null;
+    };
     V.waterAt=(x,y,occupied)=>{
       const i=(y|0)*cw+(x|0),z=levels[i];
       if(!Number.isFinite(z))return null;
@@ -366,7 +690,7 @@
           if(score<best){best=score;X=xx;Y=yy;}
         }
       }
-      return {scene,kind,u:a,v:b,z,ice,shoreX:Math.round(V.cx0+X*p),shoreY:Math.round(Y*p)};
+      return {scene,kind,u:a,v:b,z,ice,poolFloor:poolAt?.(a,b),shoreX:Math.round(V.cx0+X*p),shoreY:Math.round(Y*p)};
     };
   }
 
@@ -399,18 +723,29 @@
     }
     cam.k=k=Math.min(k,(ch-7)/(2*D+SLAB+high),(cw-5)/(wide*2||1));
     cam.ox=cw/(cam.k*2);cam.oy=(ch-3)/cam.k-2*D-SLAB;
-    const sky = PP.env && env.time ? env.time : null;
-    const o = { sun: meta.sun || [-0.25, 0.45, 0.86], sunCol: meta.sunCol || [0.92, 0.86, 0.74], sky: meta.amb || [0.42, 0.47, 0.6], gnd: meta.gnd || [0.3, 0.28, 0.34], skyTop: [0.48, 0.72, 0.91], skyBot: [0.81, 0.92, 0.98], night: true };
-    const R = render(W, cw, ch, cam, o);
+    // 用实景正午的日照、天光与地面返色分烘两张像素底图，临场由同一刻的天光混合。
+    // 保留小画幅专用受光方向和有意指定的室内灯色。
+    const sunClock=PP.HORIZON?.siteLight?.({season:env.realSeason||env.season,fix:true,
+      time:{phase:'day',hour:12,rise:6,set:18},fx:{}},scene==='skyisle'?'home':scene);
+    const tint=(src,base,r)=>src?src.map((v,i)=>v*base[i]*r):base;
+    const o={sun:meta.sun||[-.25,.45,.86],
+      sunCol:meta.sunCol||tint(sunClock?.sun,[.915,.914,.893],1),
+      sky:meta.amb||tint(sunClock?.sky,[.778,.763,.814],1),
+      gnd:meta.gnd||tint(sunClock?.gnd,[.685,.694,.739],1),
+      skyTop:sunClock?.top||[.328,.573,.791],skyBot:sunClock?.bot||[.798,.884,.921],night:true};
+    if(!sunClock)Object.assign(o,{sunCol:meta.sunCol||[.916,.899,.831],sky:meta.amb||[.441,.486,.61],gnd:meta.gnd||[.32,.318,.339]});
+    const R=render(W,cw,ch,cam,o)||paperRaster(W.mesh,cw,ch,cam,o);
     const lay = { cols: Math.ceil(G().W / u), rows: Nn, hots: [], lights: [], lanterns: [], xmas: [], boxes: [], items: [], season: W.season, scene, full: false, water: null, spots: {}, homes: [] };
     const toG = (px, py) => [(g.ox * u + px * p) / u, (py * p) / u]; // 画布像素 → 场景格子（绝对列、行）
     const P = (uu, vv, zz) => { const [x, y] = W.toPx(uu, vv, zz); return toG(x, y); };
-    let cv = null, cvN = null, info = null;
-    if (R) {
-      info=buffers(R.info,cw*ch); post(R.day,info,cw,ch,meta,cam);
-      cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; cv.getContext('2d').putImageData(R.day, 0, 0);
-      if (R.night) { post(R.night, info, cw, ch, meta,cam); cvN = document.createElement('canvas'); cvN.width = cw; cvN.height = ch; cvN.getContext('2d').putImageData(R.night, 0, 0); }
-    } else { cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; }
+    const {day,night,info}=R;
+    post(day,info,cw,ch,meta,cam);post(night,info,cw,ch,meta,cam);
+    lightStudy(W,info,day,night,cam);
+    const bake=frame=>{
+      const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+      cv.getContext('2d').putImageData(frame,0,0);return cv;
+    };
+    const cv=bake(day),cvN=bake(night);
     cv.px = p; cv.ox = g.ox * u; if (cvN) { cvN.px = p; cvN.ox = g.ox * u; }
     // 宠物走的范围（格子）
     const [wx0] = toG((W.walk.X0 + cam.ox) * k, 0), [wx1] = toG((W.walk.X1 + cam.ox) * k, 0), wy0 = toG(0, (W.walk.Y0 + cam.oy) * k)[1], wy1 = toG(0, (W.walk.Y1 + cam.oy) * k)[1];
@@ -419,6 +754,11 @@
     lay.v = V; lay.cvN = cvN; lay.dark = !!meta.dark; lay.cave = scene === 'cave'; lay.under = !!meta.under;
     // 动画要用的像素：水面、瀑布
     V.cam=cam; V.opaque=info?.has;
+    if(meta.inside&&V.opaque){
+      let y=0;
+      while(y<ch&&!V.opaque[y*cw+Math.floor(cw*.5)])y++;
+      if(y<ch)V.gableY=y*p;
+    }
     V.smokes = W.smokes.map((q) => W.toPx(...q)); V.fires = W.fires.map((q) => W.toPx(...q)); V.fx = W.fx.map((q) => { const o = Object.assign({}, q, { at: q.u != null ? W.toPx(q.u, q.v, q.z || 0) : null }); for (const [a, b, n] of [['fx', 'x', cw], ['fy', 'y', ch], ['fx0', 'x0', cw], ['fx1', 'x1', cw], ['fy0', 'y0', ch], ['fy1', 'y1', ch], ['fh', 'h', ch]]) if (q[a] != null) o[b] = q[a] * n; return o; });
     // 家
     for (const h of W.homes) {
@@ -508,11 +848,47 @@
 
   // ---------- 每帧：会动的东西（画在框里，画布像素坐标） ----------
   // 所有发现都在被点击的模型本地生成，沿屏幕像素格运动，退出或换景即结束。
+  // 只有手指压下软垫或拨动玩具时才计算局部轮廓。实际的遮挡掩码同时用于点选和受力。
+  // 木床沿保持不动，软垫的上缘按衰减弹簧回到原位。没有整屏重绘或逐帧读回像素。
+  function pressSoftSurface(ctx,V,g,t) {
+    const q=V.pulse;
+    if(!q?.part.motion||!V.pick||typeof Path2D==='undefined')return;
+    const dt=t-q.at,bed=q.part.motion==='cushion';
+    if(dt<0||dt>1.25)return;
+    const phase=dt*(bed?6.78:10.8),force=Math.abs(Math.sin(phase))*Math.exp(-dt*(bed?2.82:3.13));
+    const drop=Math.round(V.cam.k*force*(bed?2.85:1.88));
+    if(!drop)return;
+    const p=V.p,id=V.parts.indexOf(q.part)+1;
+    if(!id)return;
+    if(!q.soft){
+      const left=Math.max(0,Math.floor((q.part.x0*g.u-V.cx0)/p));
+      const right=Math.min(V.cw,Math.ceil((q.part.x1*g.u-V.cx0)/p));
+      const top=Math.max(0,Math.floor(q.part.y0*g.u/p)),end=Math.min(V.ch,Math.ceil(q.part.y1*g.u/p));
+      const shape=new Path2D();
+      for(let y=top;y<end;y++){
+        let start=-1;
+        for(let x=left;x<=right;x++){
+          if(x<right&&V.pick[y*V.cw+x]===id){if(start<0)start=x;}
+          else if(start>=0){
+            shape.rect(start*p,y*p,(x-start)*p,p);start=-1;
+          }
+        }
+      }
+      q.soft={shape,x:left*p,y:top*p,w:(right-left)*p,h:(end-top)*p};
+    }
+    const {shape,x,y,w,h}=q.soft;
+    if(!w||!h||y<drop*p)return;
+    ctx.save();
+    ctx.translate(V.cx0,g.y0);ctx.clip(shape);
+    ctx.drawImage(ctx.canvas,V.cx0+x,g.y0+y-drop*p,w,h+drop*p,x,y,w,h);
+    ctx.restore();
+  }
   function react(V,px,t,ctx) {
     const q=V.pulse;
     if(!q)return;
     const d=t-q.at,frac=d/q.life;
     if(frac>=1||frac<0){V.pulse=null;return;}
+    if(q.part.action==='pigeons'||q.part.action==='hearth')return;
     const {pattern:k,color:c}=q.part,s=Math.max(1,Math.round(V.cw/470)),tau=Math.PI*2;
     const draw=(x,y,col,w=1,h=1)=>px(q.x+x*s,q.y+y*s,col,w*s,h*s);
     const halo=(r,g,b)=>{
@@ -524,7 +900,7 @@
     const alpha=ctx.globalAlpha;
     ctx.globalAlpha*=Math.min(1,(1-frac)*3.3);
     if(k==='light'||k==='spores')halo(k==='light'?255:70,k==='light'?209:237,k==='light'?87:215);
-    for(let i=0;i<(k==='reef'?4:k==='music'?5:k==='bed'?3:16);i++){
+    for(let i=0;i<(k==='reef'?4:k==='music'?4:k==='bed'?3:k==='food'?6:12);i++){
       const a=i*2.395+d*.7, f=(frac*1.38-i*.141+2)%1;
       let x=Math.cos(a)*(3+f*12),y=-f*(14+8*H2(i,17,3));
       if(k==='wind'){
@@ -535,7 +911,16 @@
         draw(x,y,'#493457',3,3);draw(x+2,y-5,'#493457',2,7);
         draw(x,y,c,2,2);draw(x+2,y-5,c,1,6);draw(x+3,y-5,c,2,2);draw(x+5,y-4,c);
       }else if(k==='bed'){
-        draw(x,y,'#fff4d8',4,1);draw(x+1,y-1,'#ffecb5',2,1);draw(x+2,y-2,'#fff4d8',2,1);draw(x,y-3,'#fff4d8',4,1);
+        // 轻拍后绒羽缓慢翻面落回窝沿，不写悬浮语句。
+        x=(i-1)*9+Math.sin(a+frac*7)*5;
+        y=-Math.sin(frac*Math.PI)*(12+i*5)+frac*6;
+        draw(x,y,'#a87955',2,2);draw(x+1,y-1,'#f0d5ae',3,2);
+        draw(x+2,y-2,'#fcf0da',3,1);draw(x+2,y-3,'#fff4dc',1+(Math.cos(a)>0?2:0),1);
+      }else if(k==='food'){
+        const f0=Math.min(1,Math.max(0,(d-i*.09)/.76));
+        if(f0===0||f0===1)continue;
+        x=Math.sin(i*6.98)*10*f0;y=-4*f0*(1-f0)*(6+i)+2*f0;
+        draw(x,y+1,'#775337',3,1);draw(x,y,i%2?'#f6d198':c,2,1);
       }else if(k==='reef'){
         x=-19+f*36;y=Math.sin(i+a)*3-i*4;
         draw(x-2,y-1,'#225266',6,3);draw(x-3,y-2,'#f9ae4d',5,4);draw(x-1,y-2,'#fff3c6',1,4);
@@ -559,6 +944,7 @@
     const dt = Math.min(0.1, Math.max(0, t - (fx.lt == null ? t : fx.lt))); fx.lt = t;
     const p = V.p, X0 = V.cx0, Y0 = g.y0, cw = V.cw, ch = V.ch, night = e.time.phase === 'night', F = e.fx, meta = V.meta;
     const px = (x, y, col, w = 1, h = 1) => { ctx.fillStyle = col; ctx.fillRect(X0 + Math.round(x) * p, Y0 + Math.round(y) * p, w * p, h * p); };
+    pressSoftSurface(ctx,V,g,t);
     // 水面闪光
     if (V.wpx.length && !meta.frozen) for (const i of V.wpx) { const ph = Math.sin(t * 1.4 + (i % 97) * 0.7 + i / 131); if (ph > 0.9) { const x = i % cw, y = (i / cw) | 0; px(x, y, '#e8f6f2'); if (ph > 0.97) px(x + 1, y, '#c8e8e4'); } }
     // 岸边的浪花：一圈白沫，涨涨落落
@@ -590,6 +976,52 @@
   }
   // 场景特效：每种一个函数，q 是设计里登记的参数
   const FX = {
+    // 按到谷楼，白鸽从窗洞先后跃出，借风划弧。翼幅和腹部随拍翼变化。
+    pigeons(q,c){
+      const pulse=c.V.pulse;
+      if(pulse?.part.action!=='pigeons')return;
+      const [x,y]=q.at,k=c.V.cam.k,s=Math.max(1,Math.round(c.cw/414));
+      for(let j=0;j<4;j++){
+        const d=(c.t-pulse.at-j*.16)/1.9;
+        if(d<=0||d>1)continue;
+        const px=x-k*d*(43+5*j),py=y-k*(26*d+Math.sin(Math.PI*d)*(14+j*1.9));
+        const wing=Math.round(3*Math.sin(d*31+2.31*j));
+        c.ctx.globalAlpha=Math.min(1,d*13,(1-d)*7);
+        const dot=(a,b,col,w=1,h=1)=>c.px(px+s*a,py+s*b,col,w*s,h*s);
+        dot(-3,0,'#5c5665',7,2);dot(-3,-1,'#fff7dc',6,2);dot(-4,-1,'#d28e48');
+        dot(-2,-1,'#413c4e');dot(2,-1,'#c8d7eb',3);dot(1,0,'#e7ebfb',3);
+        for(let l=0;l<4;l++)dot(l-1,Math.round(l*wing/3),'#fffcea',2,1);
+      }
+      c.ctx.globalAlpha=1;
+    },
+    // 避风屋的门窗透出炉火，炉烟顺风飘走。图层受原来的建筑轮廓和地台边界约束。
+    hearth(q,c){
+      const pulse=c.V.pulse;
+      if(pulse?.part.action!=='hearth')return;
+      const [x,y]=q.at,dt=c.t-pulse.at,k=c.V.cam.k;
+      const heat=Math.max(0,Math.min(1,dt*4,(pulse.life-dt)*1.45))*(.95+.05*Math.sin(dt*8.2));
+      for(const [dx,dy,r]of [[0,0,7],[7.35,1.65,6],[-5.78,-4.13,5]]){
+        const gx=c.X0+(x+dx*k)*c.p,gy=c.Y0+(y+dy*k)*c.p,w=r*k*c.p;
+        const g=c.ctx.createRadialGradient(gx,gy,0,gx,gy,w);
+        g.addColorStop(0,'#fff4b4');g.addColorStop(.38,'#ffab56a3');g.addColorStop(1,'#ffa35400');
+        c.ctx.globalAlpha=heat;c.ctx.fillStyle=g;c.ctx.fillRect(gx-w,gy-w,2*w,2*w);
+      }
+      c.ctx.globalAlpha=1;
+    },
+    // 拨动钟厅后的玫瑰花窗。投影与圆窗的 v 平面对齐。
+    chime(q,c){
+      const pulse=c.V.pulse;
+      if(pulse?.part.action!=='chime')return;
+      const d=Math.min(1,(c.t-pulse.at)/pulse.life),[x,y]=q.at,s=c.V.cam.k;
+      c.ctx.globalAlpha=Math.min(1,d*9,(1-d)*5);
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI*.25+Math.PI*2*(1-(1-d)**3);
+        const u=Math.cos(a)*1.58,z=Math.sin(a)*3.94;
+        const w=Math.max(1,Math.round(s*.79));
+        c.px(x+2*u*s-w*.5,y+(u-z)*s-w*.5,j%2?'#fff2bc':'#a1fff4',w,w);
+      }
+      c.ctx.globalAlpha=1;
+    },
     poolRings(q,c){
       const [x,y]=q.at,s=c.V.cam.k;
       for(let i=0;i<2;i++){
@@ -603,14 +1035,18 @@
       }
       c.ctx.globalAlpha=1;
     },
-    steam(q,c){
+    poolSteam(q,c){
+      if(!q.at)return;
       FX.poolRings(q,c);
       const [x,y]=q.at,s=c.V.cam.k;
       for(let j=0;j<3;j++)for(let i=0;i<9;i++){
-        const phase=(c.t*.37+i/9+j*.235)%1;
-        c.ctx.globalAlpha=.27*(1-phase);
-        const bx=x+(j-1)*3.63*s+Math.sin(phase*5.3+c.t+j)*s;
-        c.px(bx,y-phase*16*s,'#effbfd',Math.ceil((.74+phase)*s),Math.ceil(1.76*s));
+        const phase=(c.t*(.222+j*.029)+i/9+j*.235)%1;
+        const bend=phase*6.03+c.t*1.21+j*.83;
+        const bx=x+(j-1)*2.862*s+(.846+phase*.31)*Math.sin(bend)*s;
+        const by=y-(.82+phase*(12.7+j*.623))*s;
+        const wide=Math.ceil((.85+1.671*phase)*s),tall=Math.ceil((1.89+phase*.7)*s);
+        c.ctx.globalAlpha=(.46+.088*Math.cos(bend*1.14))*(1-phase*phase)*(.49+.51*Math.min(1,phase*6));
+        c.px(bx-wide*.5,by,'#effbfd',wide,tall);
       }
       c.ctx.globalAlpha=1;
     },
@@ -724,7 +1160,7 @@
     sparkle(q, c) { for (let i = 0; i < (q.n || 10); i++) { const x = (i * 97) % c.cw, y = c.ch * 0.3 + ((i * 53) % Math.round(c.ch * 0.6)); if (Math.sin(c.t * 2.5 + i * 3.7) > 0.93) { c.px(x, y, '#ffffff'); c.px(x - 1, y, '#e6eef6'); c.px(x + 1, y, '#e6eef6'); c.px(x, y - 1, '#e6eef6'); c.px(x, y + 1, '#e6eef6'); } } },
     // 海草 / 水草摆（2D 叠在模型上）
     kelp(q, c) { if (!q.at) return; const h = q.h || 20; for (let j = 0; j < h; j++) { const s = Math.sin(c.t * 1.3 + j * 0.25 + (q.ph || 0)) * (j / h) * 3; c.px(q.at[0] + s, q.at[1] - j, j % 4 === 0 ? '#80b84e' : j % 2 ? '#46803c' : '#579642'); if (j % 5 === 2) c.px(q.at[0] + s + (j % 10 ? 1 : -1), q.at[1] - j, '#6aa848'); } },
-    // 岩浆 / 魔药锅 / 温泉冒的热气
+    // 岩浆、魔药锅的彩色热气。温泉水纹另由 poolSteam 绘制。
     steam(q, c) { if (!q.at) return; for (let i = 0; i < 6; i++) { const a = (c.t * 0.5 + i / 6) % 1; c.ctx.globalAlpha = 0.45 * (1 - a); c.px(q.at[0] + Math.sin(c.t * 1.5 + i) * 3, q.at[1] - a * 16, q.col || '#f2f0f2', 2, 2); c.ctx.globalAlpha = 1; } },
     // 极光：夜里天上一条条飘着的绿、紫光带
     aurora(q, c) { if (!c.night) return; for (let k = 0; k < 3; k++) { c.ctx.globalAlpha = 0.16; for (let x = 0; x < c.cw; x += 2) { const y = c.ch * 0.08 + k * 10 + Math.sin(x * 0.03 + c.t * 0.3 + k) * 10 + Math.sin(x * 0.011 - c.t * 0.2) * 8, h = 8 + Math.sin(x * 0.05 + c.t + k) * 5; c.px(x, y, ['#64d4b4', '#9aeccc', '#a688cc'][k], 2, Math.max(2, h)); } } c.ctx.globalAlpha = 1; },
@@ -735,7 +1171,7 @@
   };
   const qh = new Map();
   // 把一个颜色对齐到场景调色板（给动物用：和场景同一套颜色）
-  function qhex(h) { if (!h || h[0] !== '#') return h; let o = qh.get(h); if (o) return o; const [r, g, b] = hexn(h.length === 4 ? '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3] : h.slice(0, 7)); const q = nearest(r, g, b); o = '#' + q.map((v) => v.toString(16).padStart(2, '0')).join(''); qh.set(h, o); return o; }
+  function qhex(h) { if (!h || h[0] !== '#') return h; let o = qh.get(h); if (o) return o; const [r, g, b] = hexn(h.length === 4 ? '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3] : h.slice(0, 7)); const q = PALRGB[nearestIndex(r,g,b)]; o = '#' + q.map((v) => v.toString(16).padStart(2, '0')).join(''); qh.set(h, o); return o; }
   PP.DIO = { D, CUBE, World, build, anim, mixh, shade, NZ, H2, rng, PAL, qhex, HOMEKIND };
   PP.VSCENE = { build, anim, reset() { fx.parts = []; fx.rip = []; fx.lt = null; } };
 })();

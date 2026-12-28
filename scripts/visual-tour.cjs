@@ -2,7 +2,7 @@
 // node scripts/visual-tour.cjs <目录> [逗号分隔的机位] [宽度]；若要测默认硬件驱动，设置 DESKTOPIA_GPU=1。
 const {runPlaytest}=require('./playtest-browser.cjs');
 const path=require('node:path'), fs=require('node:fs');
-const def=['isle','moon','dock','hall','living','hallNight','porch','third','pond','dive','avenue','forest','academy','savanna','snow','beach','cave'];
+const def=['isle','moon','dock','hall','living','hallNight','porch','third','pond','dive','avenue','forest','academy','savanna','snow','beach','mountain'];
 const out=path.resolve(process.argv[2]||'dist/visual-tour');
 const ids=process.argv[3]?process.argv[3].split(','):def;
 const width=Number(process.argv[4])||960,height=Math.round(width*.603)+44;

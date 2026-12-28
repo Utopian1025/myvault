@@ -5,6 +5,7 @@ const {runPlaytest}=require('./playtest-browser.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const out=path.resolve(process.argv[2]||'../Desktopia-evidence/angling');
 const ids=process.argv[3]?.split(',')||null;
+const release=process.argv.includes('--release')||process.argv.includes('--moon');
 fs.mkdirSync(out,{recursive:true});
 const options={viewport:{width:880,height:584},nativeGPU:process.env.DESKTOPIA_GPU==='1',
  async setup(page){
@@ -17,10 +18,11 @@ async function play(page){
   const rows=[],errors=[];
   const groups=await page.evaluate(async requested=>{
     const P=PP,I=P.isle,D=I.fpDebug;
-    if(!P.g3.init())throw Error('WebGL 2');
+    if(!P.g3.init()||!await P.g3.fullWorld())throw Error('WebGL 2');
     Object.assign(P.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpDist:0,isleBg:true,fpQ:'fine',islePix:false});
     const env=P.env.get();P.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
-    P.setView('isle');I.sync();I.fpStart();
+    P.G.save.flags.journalWelcome=1;
+    if(!P.JOURNEY.enter(true))throw Error('无法展开世界');
     const f=I.fpState(),c=document.querySelector('#stage'), A=PP.ANGLING;
     c.width=P.G.W;c.height=P.G.H;const ctx=c.getContext('2d'),gl=P.g3.canvas().getContext('webgl2');
     function paint(){
@@ -39,7 +41,26 @@ async function play(page){
     function positions(id){
       const b=PP.DEST.B[id],z=b?.wl||0,ice=b?.ice,rows=[],spots=PP.DEST.local(id)?.spots||[];
       if(id==='home'){
-        for(const [u,v] of [[22.6,9.6],[25,9.6],[27.1,9.4]]){set({u,v,z:0,lv:1},-Math.PI/2,-.54);const at=D.castAt(null,null,true);if(at)rows.push({q:{...f.q},yaw:f.yaw,pitch:f.pitch,at});}
+        // 老方池横桥已经撤去。保留原来的三个玩家落点，逐个检查新岸线、礁石、浮漂净空和真实投竿视线。
+        const C=PP.CITY,{u0,u1,v0,v1}=C.POND;
+        let shore=0,blocked=0;
+        for(const [x,y] of C.SHORE){
+          if(D.openWater('home',x,y,C.WL))throw Error('石岸上的水线不能落漂');
+          shore++;
+        }
+        for(let x=u0;x<u1;x+=.12)for(let y=v0;y<v1;y+=.12){
+          if(C.inPond(x,y,-.32)&&!D.openWater('home',x,y,C.WL))blocked++;
+        }
+        if(shore<16||!blocked)throw Error('没有测到岸边和水内的真实障碍');
+        for(const [u,v] of [[22.6,9.6],[25,9.6],[27.1,9.4]]){
+          set({u,v,z:0,lv:1},-Math.PI/2,-.54);
+          const at=D.castAt(null,null,true);
+          if(!at||f.swim||f.air)throw Error('岸边不能站稳抛竿 '+JSON.stringify({u,v,q:f.q,at}));
+          if(!C.inPond(at.u,at.v,-.32)||!D.openWater('home',at.u,at.v,at.z)||
+             !D.clearCast(at.u,at.v,at.z,false)||at.z!==C.WL||at.clearDepth<=0)
+            throw Error('浮漂落点没有足够净空 '+JSON.stringify(at));
+          rows.push({q:{...f.q},yaw:f.yaw,pitch:f.pitch,at,shore,blocked});
+        }
         return rows;
       }
       function sample(u,v,yaw){
@@ -65,7 +86,53 @@ async function play(page){
       }
       return rows;
     }
-    window.ang={I,D,P,f,A,paint,photo,set,positions};return requested||['home',...PP.DEST.LIST.filter(k=>PP.DEST.B[k].wl!=null)];
+    function checkBite(fish){
+      const H=P.FISHERY,env=H.place(fish.scene,fish);
+      if(fish.body.cm>H.room(env,fish.sp))throw Error('超出生境上限');
+      const report={id:fish.body.id,size:fish.body.cm,u:fish.u,v:fish.v,depth:env.depth,sweep:fish.sweep,phases:[],vertices:0};
+      if(fish.ice||!H.animal(fish.sp)){
+        if(fish.lane)throw Error('杂物或冰面出现追饵鱼');
+        return report;
+      }
+      if(!fish.lane||fish.lane.length<fish.len*.47)throw Error('缺少能容下这条鱼的通道 '+JSON.stringify(report));
+      const {ph,nibT,fleeT}=fish,span=fish.arrive-fish.come;
+      let surface=Infinity,bed=Infinity;
+      const here=performance.now();
+      try{
+        for(const [key,n,t,step] of [['come',9,fish.come,span/8],['nibble',6,here,81],['bite',4,here,152],['flee',13,here,182]]){
+          report.phases.push(key);
+          fish.ph=key;fish.nibT=fish.fleeT=here;
+          for(let j=0;j<n;j++){
+            const now=t+j*step,q=D.fishBite(now);
+            if(!q||q.id!==fish.body.id||Math.abs(q.len*45-report.size)>.001)throw Error('图鉴与追饵鱼不符');
+            const m=new P.g3.Mesh();
+            P.AQUA.put(m,q.id,q.u,q.v,q.z,q.yaw,q.len,P.AQUA.bitePose(q,now/1000));
+            if(!m.p.length)throw Error('鱼体不可见');
+            // 每个顶点查实心体素。实地水深开销高，另查头尾与体侧的极点、每 79 个顶点及中心。
+            const ends=[0,0,0,0,0,0];
+            for(let k=0;k<m.p.length;k+=3){
+              const u=m.p[k],v=m.p[k+1],z=m.p[k+2];
+              surface=Math.min(surface,fish.z-z);
+              if(!Number.isFinite(u+v+z)||D.col(u,v,z-.01,z).length)throw Error('鱼体穿过实心面 '+JSON.stringify({key,j,q,u,v,z,report}));
+              for(let h=0;h<3;h++){
+                if(m.p[k+h]<m.p[ends[h]+h])ends[h]=k;
+                if(m.p[k+h]>m.p[ends[h+3]+h])ends[h+3]=k;
+              }
+              if(k%237===0)ends.push(k);
+            }
+            for(const k of ends){
+              const x=m.p[k],y=m.p[k+1],z=m.p[k+2];
+              const depth=fish.scene==='home'?fish.z-P.CITY.groundZ(x,y):P.DEST.depth(fish.scene,x,y);
+              bed=Math.min(bed,z-fish.z+depth);
+              if(!D.waterAt(x,y)||surface<0||bed<-.001)throw Error('追鱼离水或穿底 '+JSON.stringify({x,y,z,depth,surface,bed,key,j,q,report}));
+            }
+            report.vertices+=m.p.length/3;
+          }
+        }
+      }finally{Object.assign(fish,{ph,nibT,fleeT});}
+      return {...report,surface,bed,run:fish.lane.length};
+    }
+    window.ang={I,D,P,f,A,paint,photo,set,positions,checkBite};return requested||['home',...PP.DEST.LIST.filter(k=>PP.DEST.B[k].wl!=null)];
   },ids);
   for(const id of groups){
     try{
@@ -81,15 +148,15 @@ async function play(page){
       },id);
       if(sites.length<2)throw Error('通过的钓位少于两处');
       if(id==='home'){
-        if(sites.length!==3||sites.some(r=>Math.abs(r.at.v-4)<1.17))throw Error('桥下或靠岸不能抛竿 '+JSON.stringify(sites));
-        console.log('古池 '+JSON.stringify(sites.map(s=>[s.q.u,s.q.v,s.at.u,s.at.v])));
+        if(sites.length!==3||new Set(sites.map(s=>s.at.u.toFixed(1))).size!==3)throw Error('未保留三处独立落漂水面 '+JSON.stringify(sites));
+        console.log('林间泉 '+JSON.stringify(sites.map(s=>[s.q.u,s.q.v,s.at.u,s.at.v])));
       }
-      for(let i=0;i<2;i++){
+      for(let i=0;i<(release&&id==='home'?3:2);i++){
         const site=sites[i];
         await page.evaluate(s=>{const {set,paint}=ang;set(s.q,s.yaw,s.pitch);paint();},site);
         const key=i===1&&id!=='home'?'e':'l';
         await page.keyboard.press(key);
-        const bait=i===0?'worm':'lure',sel='.tidepick button[data-b="'+bait+'"]';
+        const bait=i===0?'worm':i===1?'lure':'blood',sel='.tidepick button[data-b="'+bait+'"]';
         if(!await page.locator(sel).count()){
           const diag=await page.evaluate(()=>({hot:ang.D.hot()?.k,at:ang.D.castAt(null,null,true),q:ang.f.q,ui:document.querySelector('.orb-pop')?.className}));
           throw Error('按 '+key+' 没有选饵 '+JSON.stringify(diag));
@@ -100,6 +167,12 @@ async function play(page){
         });
         if(clipped.length)throw Error('饵料栏遮挡 '+JSON.stringify(clipped));
         if(id===groups[0]&&i===0)await page.screenshot({path:path.join(out,'bait.png')});
+        if(i===2){
+          const box=page.locator('.tidepick input[data-release]');
+          await box.check();
+          if(!await box.isChecked())throw Error('没有勾选这竿放流');
+          await require('./seed-moonfish.cjs')(page,id,'medaka');
+        }
         const pt=await page.locator(sel).evaluate(el=>{
           el.scrollIntoView({block:'nearest'});
           const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
@@ -107,13 +180,16 @@ async function play(page){
           return {x,y};
         });
         await page.mouse.click(pt.x,pt.y);
+        const sample=i===2?await page.evaluate(()=>window.qaBaitSample):null;
+        if(i===2&&!(sample?.depth>0&&sample.sample>0))throw Error('放流没有按实际水深选鱼');
         const before=await page.evaluate(async ({id,i,bait})=>{
           const {D,f,paint,photo}=ang,fish=f.fish;
           if(!fish||fish.bait!==bait||f.p.tool?.k!=='rod')throw Error('未抛竿 '+JSON.stringify({id,i,bait,q:f.q,at:D.castAt(null,null,true),fish:fish?.bait,actual:f.p.tool?.k}));
           const n=performance.now(),e=PP.econ.E();
-          fish.t0=n-710;paint();fish.come=n-100;paint();fish.arrive=n-100;paint();
+          fish.t0=n-710;paint();const journey=fish.arrive-fish.come;
+          fish.come=n-100-journey;paint();fish.arrive=n-100;paint();
           if(i===0)await photo(id);
-          const info={id,phase:fish.ph,species:fish.sp.id,kind:fish.kind,count:e.dex?.[fish.sp.id]?.n||0,uses:e.lureUses||8,worm:e.bag.bait_worm};
+          const info={id,probe:ang.checkBite(fish),phase:fish.ph,species:fish.sp.id,kind:fish.kind,count:e.dex?.[fish.sp.id]?.n||0,uses:e.lureUses||8,worm:e.bag.bait_worm,blood:e.bag.bait_blood,minnow:e.bag.bait_minnow||0,fresh:e.bag.fish_fresh||0};
           if(i===0){if(fish.ph==='bite'){fish.biteEnd=performance.now()+2000;}else if(fish.ph!=='nibble')throw Error('试探时序错误 '+JSON.stringify(info));}
           else {
             for(let j=0;j<7&&fish.ph==='nibble';j++){fish.probe=performance.now()-100;paint();}
@@ -124,10 +200,11 @@ async function play(page){
         },{id,i,bait});
         await page.keyboard.press('e');
         const after=await page.evaluate(b=>{
-          const e=PP.econ.E();return {ended:!ang.f.fish&&!ang.f.p.tool,n:e.dex?.[b.species]?.n||0,uses:e.lureUses||8,worm:e.bag.bait_worm};
+          const e=PP.econ.E();return {ended:!ang.f.fish&&!ang.f.p.tool,n:e.dex?.[b.species]?.n||0,uses:e.lureUses||8,worm:e.bag.bait_worm,blood:e.bag.bait_blood,minnow:e.bag.bait_minnow||0,fresh:e.bag.fish_fresh||0};
         },before);
         const success=!!i||before.phase==='bite';
-        if(!after.ended||after.n!==before.count+Number(success)||i&&after.uses!==(before.uses===1?8:before.uses-1)||!i&&after.worm!==before.worm-Number(success))throw Error(JSON.stringify({before,after}));
+        if(!after.ended||after.n!==before.count+Number(success)||i===1&&after.uses!==(before.uses===1?8:before.uses-1)||!i&&after.worm!==before.worm-Number(success))throw Error(JSON.stringify({before,after}));
+        if(i===2&&(before.species!=='medaka'||after.blood!==before.blood-1||after.fresh!==before.fresh||after.minnow!==before.minnow))throw Error('青鳉消耗或放流异常 '+JSON.stringify({before,after}));
         if(success){
           const receipt=await page.evaluate(async ({id,i})=>{
             const {f,paint,photo}=ang,c=f.catchShow;
@@ -135,16 +212,17 @@ async function play(page){
             c.t=performance.now()-490;paint();
             if(!c.image||f.aim||document.querySelector('.fishcard')||
               f.pops?.some(x=>x.tx?.includes('钓到了'))||document.body.textContent.includes('咬钩了！按 E'))throw Error('鱼获反馈重叠');
-            if(i)await photo(id+'-catch');
+            if(i)await photo(id+(i===2?'-release':'-catch'));
             const {image,...r}=c;
             c.t=performance.now()-3170;paint();
             if(f.catchShow)throw Error('鱼获签没有收起');
             return r;
           },{id,i});
-          if(receipt.id!==before.species)throw Error('鱼获种类错误');
+          if(receipt.id!==before.species||receipt.size!==before.probe.size)throw Error('鱼获种类或尺寸错误');
+          if(i===2&&(receipt.water!=='林间泉'||!receipt.reward.includes('已放流')||receipt.reward.includes('鲜鱼')))throw Error('放流签错误 '+JSON.stringify(receipt));
           after.receipt=receipt;
         }
-        rows.push({id,site,before,after});
+        rows.push({id,site,before,after,sample});
       }
       console.log(id+' 实测钓位 '+sites.length);
     }catch(err){errors.push([id,err.message]);console.error(id,err.message.slice(0,275));}

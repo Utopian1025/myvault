@@ -1,0 +1,182 @@
+/* 纸页在不同画面中保持相同的笔触。正文保留露白，标题才用浓墨。 */
+:root{
+  --desk-seam:#855e4199;
+  --desk-wash:#7a493716;
+  --desk-lift:#fff3d655;
+  --desk-leather:linear-gradient(101deg,#403332f2 2%,#302729ef 70%,#352a28f5);
+  --desk-shadow:0 8px 27px #25161050,inset 0 0 14px #7c4b232a;
+  --desk-seal:linear-gradient(173deg,#934937,#803829);
+}
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book:not(.jr-camera,.jr-serving),.ecopanel){
+  color:var(--folio-ink);font-family:var(--folio-hand);
+  background:var(--folio-paper);border:1px solid #9d7654;border-radius:2px;
+  box-shadow:var(--desk-shadow);text-shadow:var(--folio-bleed);
+  scrollbar-width:thin;scrollbar-color:#9877568c transparent;
+}
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book:not(.jr-camera,.jr-serving),.ecopanel)::before{
+  content:'';position:absolute;inset:4px 6px;border-inline:1px dashed var(--desk-seam);
+  pointer-events:none;opacity:.8;
+}
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.ecopanel,.furnbar,.fpmenu) :is(button,select,input){
+  font-family:var(--folio-hand);
+}
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.ecopanel,.furnbar,.fpmenu) :is(button,input,select):focus-visible{
+  outline:2px solid var(--folio-wax);outline-offset:-2px;
+}
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.ecopanel,.furnbar,.fpmenu) :is(button,select):disabled{
+  cursor:default;
+}
+#ui > .journal-book:is(.jr-camera,.jr-serving) + .scrollwork{display:none}
+#ui:has(>:is(.actor-book,.ecopanel,.seedpick)) :is(.cutbar,.petbar,.fphot,.hud,.sdock,.islebar,.rtags),
+#ui:has(>.fpbar .fpmenu) .petbar{visibility:hidden}
+
+/* 旅途中把工具收进同一条缝边皮套，避免图标分别悬在高光处。 */
+body.fpon .cutbar.fphud{
+  display:flex;align-items:center;gap:0;
+  background:var(--desk-leather);border:1px solid #d6bc999c;border-radius:7px 4px 6px 5px;
+  box-shadow:0 3px 9px #21131743,inset 0 1px #fff7da12,inset 0 -2px #1c121331;
+  color:#f9efd8;
+}
+body.fpon .cutbar.fphud{padding:1px 3px}
+body.fpon .cutbar.fphud>button[data-a]{
+  position:relative;width:var(--key-step,40px);height:var(--key-height,47px);gap:2px;
+  justify-content:center;border:0;box-shadow:none;background:none;border-radius:4px;
+  color:#fff1d8;transform:none;
+}
+body.fpon .cutbar.fphud>button[data-a] i{
+  width:100%;height:21px;border:0;border-radius:0;background:none;color:inherit;box-shadow:none;
+}
+body.fpon .cutbar.fphud>button[data-a] small{
+  color:inherit;font:500 12px/1.08 "Segoe UI",var(--folio-hand);text-shadow:0 1px 1px #160f10;
+}
+body.fpon .cutbar.fphud>button:is([data-a=menu],[data-a=out],[data-a=gate])::before{
+  content:'';position:absolute;left:0;top:15%;bottom:15%;border-left:1px dashed #dbc3a269;
+}
+body.fpon .cutbar.fphud>button[data-a=sip]{color:#ffcd9c}
+body.fpon .cutbar.fphud>button[data-a=out]{color:#f5b69f}
+body.fpon .cutbar.fphud.is-slim>button:is([data-a=journal],[data-a=gate],[data-a=coffee],[data-a=sip]){display:none}
+body.fpon .cutbar.fphud.is-slim>button[data-a] small{font-size:11px}
+body.fpon .cutbar.fphud.is-short>button[data-a] small{display:none}
+body.fpon .cutbar.fphud.is-short>button[data-a] svg{width:17px;height:17px}
+body.fpon .cutbar.fphud>button[data-a]:is(:hover,:focus-visible,.on){
+  background:#f2deba;color:#492d28;
+}
+body.fpon .cutbar.fphud>button[data-a]:is(:hover,:focus-visible,.on) small{text-shadow:none}
+body.fpon .cutbar.fphud>button:focus-visible{outline:2px solid #fff3ce;outline-offset:0}
+@media (max-width:440px){
+  body.fpon .cutbar.fphud>button[data-a] small{font-size:11px}
+  body.fpon .cutbar.fphud>button[data-a] svg{width:18px;height:18px}
+}
+
+@media(prefers-reduced-motion:reduce){
+  body.fpon .cutbar.fphud>button[data-a] i{transform:none;transition:none}
+  #ui :is(.petbar,.actor-book,.routebook,.seedpick,.ecopanel,.journal-book,.relic-book,.souvenir-book,.furnbar,.fpmenu) button{animation:none;transition:none}
+}
+
+/* 种植、工坊、喂食、吊篮等短笺。浮岛远近只影响场景，不再连字号一起缩放。 */
+body.isle #ui .orb-pop.seedpick:not(.jr-seeds){zoom:1}
+#ui .seedpick{
+  --ivy:var(--folio-wax);--muted:var(--folio-notes);
+  z-index:62;box-sizing:border-box;max-width:calc(100vw - 22px);font:15px/1.4 var(--folio-hand);
+}
+#ui .seedpick:not(.tidepick,.jr-seeds){
+  --sp-lift:14px;--sp-side:16px;padding:var(--sp-lift) var(--sp-side) 13px;gap:6px;max-height:calc(100dvh - 72px);overflow:hidden;
+}
+#ui .seedpick .sp-head b{font:400 21px/1.33 var(--folio-title);color:var(--folio-ink)}
+#ui .seedpick .sp-head:has(.sp-close){display:flex;align-items:center;gap:8px;padding:0 0 2px;line-height:1.3}
+#ui .seedpick .sp-head:has(.sp-close)>b{margin-right:auto;white-space:nowrap}
+#ui .seedpick .sp-head .sp-close{
+  flex:none;width:27px;height:29px;background:var(--tale-wine);clip-path:var(--tale-pin);border:none;box-shadow:none;
+  color:var(--tale-thread);font-size:23px;line-height:1;padding:0 0 4px;display:grid;place-items:center;
+}
+#ui .seedpick .sp-head .sp-close:is(:hover,:focus-visible){background:var(--tale-deep);outline-color:currentColor;outline-offset:-3px}
+#ui .seedpick .sp-head :is(.muted,small){font:400 13px/1.4 var(--folio-hand);color:var(--folio-notes)}
+#ui .seedpick:not(.jr-seeds,.tidepick) .sp-head:has(.sp-close){
+  position:relative;isolation:isolate;
+}
+#ui .seedpick:not(.jr-seeds,.tidepick) .sp-head:has(.sp-close)::before{
+  content:'';position:absolute;bottom:0;left:-3px;right:6px;height:1px;pointer-events:none;
+  background:linear-gradient(87deg,transparent,#87645460 12%,#8e765641 71%,transparent 98%);
+}
+#ui .seedpick:not(.jr-seeds,.tidepick) .sp-head:has(.sp-close)>b{
+  font-size:22px;letter-spacing:.026em;color:var(--tale-night)
+}
+#ui .seedpick:not(.jr-seeds,.tidepick) .sp-head:has(.sp-close) .sp-close{
+  align-self:flex-start;margin-top:calc(2px - var(--sp-lift));height:35px
+}
+#ui .seedpick .sp-list{
+  min-height:0;grid-auto-rows:max-content;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9674558f transparent;
+  scroll-padding:2px;
+}
+#ui .seedpick:not(.tidepick,.jr-seeds) .sp{
+  min-width:0;justify-content:center;gap:4px;padding:8px 5px;white-space:normal;
+  color:var(--folio-ink);background:transparent;border:1px solid transparent;
+  border-radius:2px 3px 2px 2px;line-height:1.27;font-size:14px;text-shadow:none;
+}
+#ui .seedpick:not(.tidepick) .sp:not(:disabled):hover{background:#fff5e5a1;border-color:var(--desk-seam);box-shadow:inset 0 -2px var(--tale-wax)}
+#ui .seedpick:not(.tidepick) .sp:not(:disabled):is(.kfocus,:focus-visible){
+  outline:2px solid var(--folio-wax);outline-offset:-2px;background:var(--desk-wash);box-shadow:none;
+  border-radius:13px 9% 12px 8% / 11% 15px 16% 8px;
+}
+#ui .seedpick .sp .kn{font:500 13px/1.35 var(--folio-hand);color:var(--folio-wax)}
+#ui .seedpick .creek-ways .sp .kn{color:#fff0ca}
+#ui .seedpick:not(.tidepick) .sp b{font:400 15px/1.35 var(--folio-hand)}
+#ui .seedpick:not(.tidepick) .sp small{font:400 13px/1.3 var(--folio-hand);color:var(--folio-notes)}
+#ui .seedpick:not(.tidepick) .sp em{font:400 13px/1.28 var(--folio-hand);color:var(--folio-wax)}
+#ui .seedpick:not(.tidepick) .sp:disabled{background:none;opacity:1;filter:none;color:var(--tale-note)}
+#ui .seedpick:not(.tidepick) .sp:disabled :is(.ico,.bico){opacity:.76}
+#ui .seedpick .sp:disabled small.lack{color:var(--folio-wax)}
+#ui .seedpick :is(.sp-sub,.sp-foot){font-size:13px;color:var(--folio-notes)}
+#ui .seedpick .sp-foot{padding:6px 1px 0;border-top:1px dashed var(--folio-stroke)}
+#ui .seedpick :is(.sp-head,.sp-foot){flex:none}
+#ui .soilpick{width:min(572px,calc(100vw - 24px))}
+#ui .soilpick .sp-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#ui .soilpick .sp svg{width:50px;height:45px}
+#ui .soilpick .sp{min-height:88px}
+#ui .seedpick.liftpick .sp-list button.sp{justify-content:flex-start;gap:10px;text-align:left}
+#ui .liftpick .lift-number{font-weight:400}
+#ui .seedpick.craftpick{width:min(625px,calc(100vw - 22px))}
+#ui .seedpick.craftpick .sp-list{grid-template-columns:repeat(3,minmax(0,1fr));max-height:440px;gap:6px}
+#ui .seedpick.craftpick .sp{justify-content:flex-start;text-wrap:balance;overflow-wrap:anywhere;padding:9px 7px;min-height:96px}
+/* 工坊清单按行靠近配方。左上是可直接按的数字，未学会的页下注简短列出地点。 */
+#ui .seedpick.craftpick .sp:not(:disabled){border-color:transparent;background:linear-gradient(111deg,#fff9e747,transparent)}
+#ui .seedpick.craftpick .sp:nth-child(n+4){border-top:1px dashed var(--folio-stroke)}
+#ui .seedpick.craftpick .sp b{color:var(--tale-ink);font-size:16px}
+#ui .seedpick.craftpick .sp:disabled b{color:var(--tale-note)}
+#ui .seedpick.craftpick .sp:enabled:is(:hover,.kfocus,:focus-visible){background:#8c493216}
+#ui .seedpick.craftpick .sp:enabled :is(.kn){text-decoration:underline;text-underline-offset:3px}
+#ui .seedpick.craftpick .sp:disabled :is(.kn){visibility:hidden}
+@media(max-width:535px){#ui .seedpick.craftpick .sp b{font-size:14px}}
+#ui .seedpick.craftpick .sp :is(.ico,.bico){height:30px;min-height:30px;width:auto}
+#ui .seedpick.craftpick .sp :is(.kn){left:7px;top:4px}
+#ui .seedpick.shrinepop{width:min(365px,calc(100vw - 24px));overflow-y:auto}
+#ui .seedpick.shrinepop .sp-list{grid-template-columns:1fr 1fr;flex:none}
+#ui .seedpick.shrinepop .wishform{align-items:center;gap:5px}
+#ui .seedpick.shrinepop .wishform input{flex:1;padding:6px 9px}
+#ui .seedpick.shrinepop .wishrow{display:flex;align-items:center;gap:8px;padding-block:5px}
+#ui .seedpick.shrinepop .wishrow small{color:var(--folio-notes);display:block}
+#ui .seedpick.shrinepop .sp.small{padding:6px 12px 6px 19px;min-height:36px;min-width:max-content}
+#ui .seedpick.shrinepop .sp.small .kn{top:9px}
+#ui .seedpick.shrinepop .wishform input{
+  min-width:0;border:1px solid var(--folio-stroke);background:var(--desk-lift);color:var(--folio-ink);font-size:14px;
+}
+#ui .seedpick.shrinepop .wishrow{border-bottom:1px dashed var(--folio-stroke)}
+#ui .seedpick.shrinepop .wishrow span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:530px){
+  #ui .soilpick .sp-list{grid-template-columns:1fr}
+  #ui .soilpick .sp{display:grid;grid-template-columns:60px 1fr;gap:2px 5px}
+  #ui .soilpick .sp svg{grid-row:span 3;margin-left:10px}
+  #ui .seedpick.craftpick .sp-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-height:410px),(max-width:400px){
+  #ui .seedpick:not(.tidepick,.jr-seeds){--sp-lift:9px;--sp-side:13px;padding-block:var(--sp-lift);gap:4px}
+  #ui .seedpick .sp-head b{font-size:18px}
+  #ui .seedpick .sp-head :is(.muted,small){font-size:12px}
+  #ui .seedpick .sp-foot{font-size:12px;padding-top:4px}
+}
+
+#ui .seedpick :is(.sp-etch,.sp-sample){width:36px;height:33px;display:grid;place-items:center;flex:none;color:var(--folio-wax)}
+#ui .seedpick .sp-sample :is(canvas,svg,img){width:35px;height:33px;object-fit:contain}
+#ui .seedpick .sp:not([data-b],[data-lv],[data-stock]){height:auto}
+#ui .seedpick .sp-list:has(>button:nth-child(2):last-child):not(.tidepick *,.jr-seeds *){grid-template-columns:1fr 1fr}
+#ui .seedpick.liftpick .sp-list{grid-auto-rows:max-content}

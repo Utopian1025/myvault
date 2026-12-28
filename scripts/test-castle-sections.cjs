@@ -51,6 +51,22 @@ function plateSupport(m,dm,pk){
   }
   return false;
 }
+// 取勺时桶里没有第二把。炉冷时不能画出亮着的煤，临界值与动作一致。
+{
+  const view=makeView(F.RM.hut10,0);
+  function layers(fire,dipper){
+    const m=F.dyn({t:1.33,cut:view,lights:F.ROOMS.map(()=>0),fire,dipper});
+    finite(m);
+    const d=picks(m);
+    const glow=m.m.reduce((n,b)=>n+((b>>5)===120&&(b&31)===6?1:0),0)/3;
+    return [(d.get(120)||0)-glow,glow];
+  }
+  const [shelf,glow]=layers(.641,false);
+  assert(shelf>0&&glow>0,'热炉和勺子需可见');
+  assert.deepEqual(layers(.8,true),[0,glow],'已取用的木勺仍留在桶中');
+  assert.deepEqual(layers(.08,false),[shelf,0],'冷炉有亮光');
+  assert.deepEqual(layers(0,true),[0,0]);
+}
 for(const [index,r] of F.ROOMS.entries()){
   const record={id:r.id,min:Infinity,max:0,switch:0,invalid:0};
   const pks=new Set(F.FIX.filter(q=>q.room===r.id).map(q=>q.id));
@@ -70,7 +86,16 @@ for(const [index,r] of F.ROOMS.entries()){
       assert(plateSupport(m,dm,F.SW_PK+index),id+' 开关悬空');
       record.switch++;
     }
-    for(const pk of dynamic.keys())assert.equal(pk,F.SW_PK+index,id+' 其它房间开关');
+    // 柴架、炉门、挂画、铜壶和蒸汽间的木勺有独立状态。每件只能出现在所属房间，不能遮蔽其他室的开关错挂。
+    for(const pk of dynamic.keys()){
+      if(pk>=207&&pk<=212)assert.equal(r.id,'hut9',id+' 雨具串到别的房间 '+pk);
+      else if([114,116,120,152,155].includes(pk))assert(pks.has(pk),id+' 其它房间的活动器物 '+pk);
+      else assert.equal(pk,F.SW_PK+index,id+' 其它房间开关');
+    }
+    if(pks.has(152)||pks.has(155)||pks.has(114)||pks.has(120)){
+      const pk=[152,155,114,120].find(n=>pks.has(n));
+      assert(dynamic.has(pk),id+' 缺活动器物 '+pk);
+    }
     for(const geo of [m,dm]){
       finite(geo);
       for(let j=0;j<geo.p.length;j+=3){
@@ -82,7 +107,19 @@ for(const [index,r] of F.ROOMS.entries()){
       }
     }
     const owned=picks(m);
-    for(const pk of owned.keys())assert(pks.has(pk),id+' 其它物件 '+pk);
+    if(r.id==='hut9'){
+      for(const n of [209,213])assert(owned.has(n),id+' 缺鞋托或伞筒');
+      for(const n of [209,210,211,212])assert(dynamic.has(n),id+' 缺雨具 '+n);
+      const red=picks(F.dyn({cut,t:k,rainRack:{rainCape:'madder',rainBoots:true,rainParasol:5}}));
+      const gold=picks(F.dyn({cut,t:k,rainRack:{rainCape:'wax',rainParasol:6}}));
+      for(const n of [208,209,211])assert(!red.has(n),id+' 取走的雨具未消失 '+n);
+      for(const n of [207,212])assert(!gold.has(n),id+' 取走的雨具未消失 '+n);
+      for(const n of [210,212])assert(red.has(n),id+' 其他伞被带走 '+n);
+      assert.equal(dynamic.has(207),dynamic.has(208),id+' 同侧披风悬挂方向不一致');
+      assert.equal(red.has(207),dynamic.has(207),id+' 红披风取走后黄披风显示异常');
+      assert.equal(gold.has(208),dynamic.has(208),id+' 黄披风取走后红披风显示异常');
+    }
+    for(const pk of owned.keys())assert(pks.has(pk)||r.id==='hut9'&&[207,208,209,213].includes(pk),id+' 其它物件 '+pk);
     for(const pk of pks)assert(owned.has(pk),id+' 物件缺失 '+pk);
     for(const [pk,n] of owned)if(pk>=140&&pk<=167){
       if(!objects.has(pk))objects.set(pk,n);

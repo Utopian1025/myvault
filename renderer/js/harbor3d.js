@@ -8,7 +8,7 @@
   const collect=.267,loaded=.352,unload=.942,journey=straight+2*arc;
   const city=()=>PP.G?.save?.econ?.metro;
   const active=m=>m?.v===1&&Array.isArray(m.road)?m.road.find(b=>b.sail&&b.until>b.sail):null;
-  // 先空艇驶往潮光号，靠船装箱，再走外侧航道回到驿站。直道和两处转弯相切。
+  // 先空艇驶往暮星号，靠船装箱，再走外侧航道回到驿站。直道和两处转弯相切。
   // 短暂提速、匀速和制动按航程而非帧数插值。靠岸时保留空周转箱。
   function ease(t){
     const r=.15;
@@ -85,13 +85,13 @@
   const pose=()=>{const b=active(city());return state?.b===b&&b?state.p:sailing(b,Date.now());};
   function detail(){
     const b=active(city());
-    if(!b)return '补给艇停泊中 · 登上潮光号可以调货';
+    if(!b)return '补给艇停泊中 · 登上暮星号可以调货';
     const name=PP.METRO?.goods?.[b.id]?.name||'货物';
     return (state?.waiting?'礼让游泳者':phase(b))+' · '+name+' × '+b.n+' · '+Math.max(0,Math.ceil((b.until-Date.now())/1000))+' 秒';
   }
   function phase(b){
     const t=timePart(b,Date.now());
-    return t<collect?'前往潮光号':t<loaded?'正装货':t<unload?'运往驿站':'正在卸货';
+    return t<collect?'前往暮星号':t<loaded?'正装货':t<unload?'运往驿站':'正在卸货';
   }
   // 船体和周转箱都在 Blender 的米制空间中造型。只在第一次进港时拆分不同材质共用的顶点。
   const fleet=new Map();
@@ -180,11 +180,11 @@
     };
     // 周转箱留在船上反复使用。出货后每份物资扣上送货地颜色的封签，到港依次解开。
     if(b){
-      const hue={market:'#56eac0',bakery:'#ffc857',works:'#a1c7ff',garden:'#a8e87b',pier:'#ff936a'};
+      const hue={market:'#85ac91',bakery:'#d7a156',works:'#9da8b6',garden:'#a5b271',pier:'#c27c50'};
       const tag=hue[PP.METRO?.goods?.[b.id]?.shop]||'#ffcb88';
       const count=b.n||1;
       const blink=.5+.5*sin(5.04*t);
-      signal(state?.waiting?'#ff8853':stageColor(p.part,tag),blink);
+      signal(state?.waiting?'#c67849':stageColor(p.part,tag),blink);
       for(let l=0;l<count;l++){
         if(p.part<collect+.019*(l+1)||p.part>unload+.017*(count-l))continue;
         const a=[[.313,.36,1],[.313,.734,.87],[.646,.36,.742]][l];if(!a)break;
@@ -197,14 +197,15 @@
     }else if(dusk>.45)signal('#ffe69f',.1);
     m.pk(0);wakes(m,p,t);
   }
-  const stageColor=(q,hue)=>q<collect?'#e1f2ff':q<loaded||q>=unload?'#ffc761':hue;
+  const stageColor=(q,hue)=>q<collect?'#dddac0':q<loaded||q>=unload?'#d6a653':hue;
   function bells(m,dusk){
     if(!PP.ATELIER?.has('metroShell'))return;
     const M=PP.g3.MAT,hues=PP.HARBOR_ART?.paint||['#81ddd4','#acd48a','#fbd285','#f3a990','#b69bd5'];
     const light=PP.HARBOR?.light(),age=light?(performance.now()-light.at)/1000:2;
     const warm=age>=0&&age<1.3?Math.exp(-3.61*age):0;
     const c=cos(.39),s=sin(.39),xy=4*1.155/2.83*.737;
-    const point=(a,b,z)=>[30.7+xy*(c*a-s*b),15.75+xy*(s*a+c*b),1.25+2.948*z];
+    const shell=PP.METRO3D.find(7421);
+    const point=(a,b,z)=>[shell.u+xy*(c*a-s*b),shell.v+xy*(s*a+c*b),shell.z+2.948*z];
     m.pk(7421);
     for(let j=0;j<5;j++){
       const t=2.423-(j-2)*.457;
@@ -238,9 +239,9 @@
     m.ball(...a,.014,.03,'#846433',M.metal,4,9);
     const p=pose(),x=.907+.028*(p.u-mid),y=-.013+.028*(p.v-23.175);
     const marker=panelPoint(x,y,.219),to=panelPoint(x+sin(p.yaw)*.032,y-cos(p.yaw)*.032,.22);
-    const signal=state?.waiting?'#ff7049':active(data)?'#ffd463':'#9ef5e4';
-    m.stem(marker,to,.009,.002,'#fff5c2',M.glow,6);
-    m.ball(...marker,.0145+.002*sin(4*t),.035,signal,M.glow,4,9);
+    const signal=state?.waiting?'#b54832':active(data)?'#b57132':'#537576';
+    m.stem(marker,to,.009,.002,'#77462f',M.metal,6);
+    m.ball(...marker,.0145+.002*sin(4*t),.035,signal,M.metal,4,9);
     m.pk(0);
   }
   function draw(m,o,dusk){boat(m,o,dusk);bells(m,dusk);instruments(m,o.t||0);}

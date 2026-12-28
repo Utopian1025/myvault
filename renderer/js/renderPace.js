@@ -13,7 +13,7 @@
   }
   function create(){
     let mode,last=0,tier=0,elapsed=0,count=0,long=0,bad=0,good=0,since=0,retry=0;
-    let trials=0;
+    let trials=0,probing=false;
     const reset=()=>{elapsed=count=long=0;};
     return {
       get tier(){return tier;},
@@ -21,7 +21,7 @@
       // 切场、查看地图、后台、窗口拖动都不能用来估计转动镜头时的负载。
       sample(now,tag,paused=false,hz=30){
         if(tag!==mode){
-          mode=tag;since=last=now;bad=good=tier=retry=0;reset();return 0;
+          mode=tag;since=last=now;bad=good=tier=retry=0;probing=false;reset();return 0;
         }
         const dt=now-last;last=now;
         if(paused||dt<3||dt>240){
@@ -44,8 +44,11 @@
         // 连续约八秒平稳才试探一档更高精度。试探后再次变慢则延长稳定窗口。
         if(good>=9+retry*6&&tier>0)next--;
         if(next!==tier){
-          if(next>tier&&now-since<5700&&trials)retry=Math.min(4,retry+1);
-          else if(now-since>35000)retry=Math.max(0,retry-1);
+          // 只有刚尝试升档便掉帧才延长下次等待。其他场景的历史、初次寻找
+          // 合适分辨率时的连续降档，都不能误算成升档失败。
+          if(probing&&next>tier&&now-since<5700)retry=Math.min(4,retry+1);
+          else if((probing&&next<tier)||now-since>35000)retry=Math.max(0,retry-1);
+          probing=next<tier;
           tier=next;trials++;bad=good=0;since=now;
         }
         return tier;

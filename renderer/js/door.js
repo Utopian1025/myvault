@@ -21,11 +21,25 @@
     p.interrupt(true); p.held = false; p.airborne = false;
     const arrival=Symbol('door');
     p.desktopArrival=arrival;
-    p.x = U.clamp(x != null ? x : U.rand(G.W * 0.25, G.W * 0.75), 40, G.W - 40); p.y = G.ground;
+    // 小门和出门的第一步都留在实际可活动的桌面范围里。
+    const position=()=>{
+      if(G.save.settings.mode!=='mini'||!PP.miniZone)return x??U.rand(G.W*.25,G.W*.75);
+      const [a,b]=PP.miniZone(),mid=(a+b)/2;
+      return Number.isFinite(x)&&x>=a&&x<=b?U.clamp(x,a+(mid-a)*.45,b-(b-mid)*.45):mid;
+    };
+    p.x=U.clamp(position(),40,G.W-40);p.y=G.ground;
     p.inDoor = true;
     const go=()=>{
       if(arrival!==p.desktopArrival||G.isle||!p.inDoor)return;
-      p.desktopArrival=null;p.run('emerge',PP.ACTIONS.emerge);
+      if(PP.modes?.initialDock&&G.save.settings.taskbar){
+        PP.modes.initialDock.then(go,go);return;
+      }
+      p.desktopArrival=null;
+      // 开机、换角之间可能只隔了一两帧。延迟回调不能让已离开桌面的旧主角在后台卡住。
+      if(!G.pets.includes(p)||p.held||p.airborne){p.inDoor=false;p.doorClip=null;return;}
+      // 延时入场前的坐标可能在另一个桌面区。按最终停靠点安放门和主角。
+      if(G.save.settings.mode==='mini'){p.x=U.clamp(position(),40,G.W-40);p.y=G.ground;}
+      p.run('emerge',PP.ACTIONS.emerge);
     };
     if (delay) setTimeout(go, delay); else go();
   };
@@ -57,7 +71,26 @@
     const p = this, S = G.S;
     const style = STYLE[p.d.species] || 'walk';
     const door = PP.openDoor(p.x, { slow: style === 'chill' });
-    p.facing = U.chance(0.5) ? 1 : -1; p.anim = 'idle'; p.eyes = 'open';
+    let complete=false;
+    try { yield* stepThrough(p, S, style, door); complete=true; }
+    finally {
+      // 换角、展开或中断入场，门按当时的高度与开合度原路收回，不留在桌面等超时。
+      p.inDoor=false;
+      if(p.doorClip===door)p.doorClip=null;
+      if(door.phase==='rise'){
+        door.t=(1-rise(door))*RISE;
+        door.phase='sink';
+      }else if(door.phase==='opening'||door.phase==='open'){
+        door._c=(1-openness(door))*OPEN;
+        door.phase='close';
+      }
+      if(G.bar?.landing)PP.modes?.landed?.(p,complete);
+    }
+  };
+  function* stepThrough(p, S, style, door) {
+    const zone=G.save.settings.mode==='mini'?PP.miniZone?.():null;
+    p.facing=zone?(p.x>(zone[0]+zone[1])/2?-1:1):U.chance(.5)?1:-1;
+    p.anim='idle';p.eyes='open';
     yield () => door.phase === 'open';
     p.inDoor = false; p.doorClip = door;
     const out = door.x + p.facing * 26 * S;
@@ -98,7 +131,7 @@
     if (style !== 'chill') { p.facing = -p.facing; yield 0.25; p.facing = -p.facing; } // 回头看一眼门
     if (Math.random() < 0.6) { p._forceSay = true; p.say(U.pick(Math.random() < 0.5 ? LINES[style] || ['出来啦！'] : ['出来啦！', '外面好亮', '今天也来陪你']), 2); p._forceSay = false; }
     p.anim = p.anim === 'sit' ? 'sit' : 'idle'; yield 0.6;
-  };
+  }
   PP.ACTIONS.enterDoor = function* (done) {
     const p = this, S = G.S;
     const side = p.x > G.W - 80 ? -1 : 1;

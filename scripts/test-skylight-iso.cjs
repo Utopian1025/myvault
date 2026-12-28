@@ -17,11 +17,11 @@ for(const name of ['env','horizons','weather3d']){
 const H=P.HORIZON,samples=[];
 async function image(id){
   const f=path.join(source,'art/vistas',H.profile(id).name+'.js');
-  const data=fs.readFileSync(f,'utf8').split('base64,')[1].split('"')[0];
+  const {url,width,height}=require('./vista-image.cjs').readVista(f);
   const im=new Image();
-  im.src='data:image/png;base64,'+data;
+  im.src=url;
   await im.decode();
-  assert(im.naturalWidth>1900&&im.naturalHeight>700);
+  assert.equal(im.naturalWidth,width);assert.equal(im.naturalHeight,height);
   return {im,loaded:true};
 }
 function options(info,id,hour,kind){
@@ -47,7 +47,7 @@ function compare(a,b,w,x0=0,x1=w,y0=0,y1=a.length/(w*4)){
   return {n,peak};
 }
 async function main(){
-  for(const id of ['snow','antarctic','metro','sea','lake','cave']){
+  for(const id of ['snow','antarctic','metro','sea','lake','forest']){
     const info=await image(id),b=H.profile(id);
     for(const [w,h] of [[515,525],[767,293],[283,541]]){
       const cv=createCanvas(w,h),ctx=cv.getContext('2d');

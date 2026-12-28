@@ -34,7 +34,7 @@
       state.left=0;return;
     }
     if(d<.002)return;
-    const [kind,r]=pattern(sp);
+    const [kind,r]=f.p?.d?.rainBoots?sole:pattern(sp);
     const speed=d/Math.max(dt,.001),stride=kind===8?.255:Math.max(.58,r*3.06)*(f.crouch?.84:1+.32*Math.min(1,speed/13));
     const a=du/d,b=dv/d;
     let step=state.left;
@@ -86,13 +86,11 @@
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,2,state.count,gl.RGBA,gl.FLOAT,state.data);
       gl.uniform4fv(u.uTrackBounds,state.bounds);
     }
+    gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,stamp);gl.uniform1i(u.uTrackMark,13);
     gl.uniform1i(u.uTrackData,11);gl.uniform1i(u.uTrackCount,state?.count||0);
     gl.activeTexture(gl.TEXTURE0);
   }
-  const shader=`
-  uniform highp sampler2D uTrackData;
-  uniform highp int uTrackCount;
-  uniform vec4 uTrackBounds;
+  const outline=`
   float trackEllipse(vec2 p,vec2 r){return (length(p/r)-1.)*min(r.x,r.y);}
   float trackLine(vec2 p,vec2 start,vec2 end,float width){
     vec2 v=end-start,d=p-start;
@@ -137,6 +135,79 @@
       min(trackLine(q,vec2(.52,-.086),vec2(.74,.174),.093),length(q-vec2(.45,.54))-.133));
     return min(trackEllipse(p-vec2(.082,.386),vec2(.448,.555)),trackEllipse(q+vec2(0.,.535),vec2(.368,.341)));
   }
+  `;
+  // 脚印的轮廓与时间无关。让 GPU 画一次十二组有符号距离，共用一张 384 KiB 图。
+  // 每格的留边比足迹最大半径和斜光偏移都宽。两通道分别保存高低位，两者独立线性插值。
+  const glyphVertex=`#version 300 es
+  void main(){
+    vec2 p=vec2(ivec2(gl_VertexID<<1,gl_VertexID)&2);
+    gl_Position=vec4(p*2.-1.,0.,1.);
+  }`;
+  const glyphFragment=`#version 300 es
+  precision highp float;
+  ${outline}
+  out vec4 mark;
+  void main(){
+    vec2 cell=gl_FragCoord.xy/128.;
+    int kind=int(cell.x)+4*int(cell.y);
+    float distanceToEdge=impression((fract(cell)-.5)*2.75,kind);
+    float q=clamp(distanceToEdge*.5+.5,0.,1.)*255.;
+    mark=vec4(floor(q)/255.,fract(q),0.,1.);
+  }`;
+  let stamp,context;
+  const pending=new WeakMap();
+  function prelink(gl,enqueue,collect){
+    if(context===gl&&stamp||pending.has(gl)||gl.isContextLost())return;
+    const job=enqueue(glyphVertex,glyphFragment);
+    pending.set(gl,()=>collect(job));
+  }
+  function prepare(gl,compile,dispose=program=>gl.deleteProgram(program)){
+    if(context===gl&&stamp)return;
+    const ready=pending.get(gl);
+    pending.delete(gl);
+    const program=ready?ready():compile(glyphVertex,glyphFragment);
+    // 足印仅创建一次。导图和传送门常已绑定各自的帧缓冲，保存并还原现场。
+    const read=k=>gl.getParameter(k),viewport=read(gl.VIEWPORT),mask=read(gl.COLOR_WRITEMASK);
+    const draw=read(gl.DRAW_FRAMEBUFFER_BINDING),old=read(gl.CURRENT_PROGRAM);
+    const active=read(gl.ACTIVE_TEXTURE),vao=read(gl.VERTEX_ARRAY_BINDING);
+    const disabled=[gl.DITHER,gl.CULL_FACE,gl.SCISSOR_TEST,gl.BLEND,gl.DEPTH_TEST];
+    const enabled=disabled.filter(k=>gl.isEnabled(k));
+    gl.activeTexture(gl.TEXTURE13);
+    const slot=read(gl.TEXTURE_BINDING_2D);
+    const fb=gl.createFramebuffer(),tex=gl.createTexture();
+    try{
+      gl.bindTexture(gl.TEXTURE_2D,tex);
+      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RG8,512,384);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fb);
+      gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+      if(gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('足迹材质无法绘制');
+      gl.viewport(0,0,512,384);gl.colorMask(true,true,true,true);
+      for(const k of disabled)gl.disable(k);
+      gl.useProgram(program);gl.bindVertexArray(null);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      stamp=tex;context=gl;
+    }finally{
+      gl.useProgram(old);gl.bindVertexArray(vao);dispose(program);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,draw);gl.deleteFramebuffer(fb);
+      gl.bindTexture(gl.TEXTURE_2D,slot);gl.activeTexture(active);
+      gl.viewport(...viewport);gl.colorMask(...mask);
+      for(const k of enabled)gl.enable(k);
+      if(stamp!==tex)gl.deleteTexture(tex);
+    }
+  }
+  const shader=`
+  uniform highp sampler2D uTrackData;
+  uniform highp int uTrackCount;
+  uniform vec4 uTrackBounds;
+  uniform highp sampler2D uTrackMark;
+  float impression(vec2 uv,int kind){
+    vec2 tile=vec2(kind&3,kind>>2);
+    vec2 coord=(tile+.5+uv/2.75)/vec2(4.,3.);
+    vec2 bits=textureLod(uTrackMark,coord,0.).rg;
+    return 2.*(bits.r+bits.g/255.)-1.;
+  }
   vec3 tracked(vec3 c,vec3 p,vec3 n,bool snow){
     if(uTrackCount==0||n.z<.6||any(lessThan(p.xy,uTrackBounds.xy))||any(greaterThan(p.xy,uTrackBounds.zw)))return c;
     vec2 footprint=vec2(0.);
@@ -172,5 +243,10 @@
     return c*mix(vec3(1.),shade,footprint.x)+lip*footprint.y*(1.-.63*uLit);
   }
   `;
-  P.TRACKS={make,walk,collect,pattern,bind,shader,MAX};
+  function forget(gl){
+    pending.delete(gl);
+    if(owner===gl)owner=texture=null;
+    if(context===gl)context=stamp=null;
+  }
+  P.TRACKS={make,walk,collect,pattern,bind,prepare,prelink,forget,shader,MAX};
 })();

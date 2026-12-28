@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 47" fill="#654c48">
+  <!-- 印泥未擦净，左脚后掌沾得最深。 -->
+  <defs>
+    <g id="tap"><path d="M-2-2Q0-6 3-3C5-2 9 0 8 3 7 6 3 4 0 4S-5 7-7 4c-1-2 1-5 5-6Z"/>
+    <ellipse cx="-8" cy="-3.6" rx="2" ry="3.1" transform="rotate(-24 -8 -4)"/>
+    <ellipse cx="-3.6" cy="-7" rx="2.35" ry="3.3" transform="rotate(-7)"/>
+    <ellipse cx="2.4" cy="-7.7" rx="2.05" ry="3.1"/>
+    <ellipse cx="7.5" cy="-5" rx="1.95" ry="3" transform="rotate(5)"/>
+    <path d="M-6 2Q-1 4 0 2l-1 1-4 1M1-3l1 2 3 1-2-2" fill="#e7d3af" opacity=".65"/></g>
+  </defs>
+  <use href="#tap" transform="translate(16 36) rotate(42)" opacity=".46"/>
+  <use href="#tap" transform="translate(48 35) rotate(77) scale(.82)" opacity=".36"/>
+  <use href="#tap" transform="translate(65 15) rotate(52)" opacity=".43"/>
+  <use href="#tap" transform="translate(100 22) rotate(77)" opacity=".29"/>
+  <use href="#tap" transform="translate(131 10) rotate(64) scale(.75)" opacity=".20"/>
+  <use href="#tap" transform="translate(160 24) rotate(97) scale(.8)" opacity=".15"/>
+</svg>

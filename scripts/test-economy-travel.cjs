@@ -1,5 +1,6 @@
 // 仅在原生显卡、隔离档下跑完整出行与实际柜台联动。
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const kitchenSteps=require('./kitchen-steps.cjs');
 const {runPlaytest}=require('./playtest-browser.cjs'), out=process.argv[2]&&path.resolve(process.argv[2]);
 if(out)fs.mkdirSync(out,{recursive:true});
 async function run(page){
@@ -53,17 +54,43 @@ async function run(page){
     return {ate,item,action,spent:before-PP.econ.count('biscuit'),allowRestored:PP.fpAllow===allow,main:PP.isle.fpState().p.d.id};
   });
   record(self);assert(self.ate&&self.spent===1&&self.item==='biscuit'&&self.action==='fed'&&self.allowRestored&&self.main===start.main);
+  const chewed=await page.evaluate(()=>{
+    const i=PP.isle,p=i.fpState().p;
+    let ticks=0,chews=0;
+    while(ticks<360&&p.action==='fed'){
+      p.update(1/60);i.fpDebug.tick(1/60);ticks++;
+      if(p.anim==='eat')chews++;
+    }
+    return {ticks,chews,done:!p.fpFood&&p.action!=='fed'};
+  });
+  record(chewed);assert(chewed.chews>0&&chewed.done);
   await page.evaluate(()=>{
     PP.econ.openPanel('cook',{dish:'milkbread'});
     document.querySelector('[data-way="castle"][data-target="cook"]').click();
   });
-  await page.waitForFunction(()=>!PP.isle.dest()&&document.querySelector('.ecopanel [data-cook]'),undefined,{polling:100});
-  const finish=await page.evaluate(()=>{
-    const C=PP.econ;
+  await page.waitForFunction(()=>{
+    const I=PP.isle,f=I.fpState();
+    if(!I.dest()&&f&&(f.auto||f.mapGoal))for(let k=0;k<12&&(f.auto||f.mapGoal);k++)I.fpDebug.tick(1/60);
+    return !I.dest()&&!!document.querySelector('.ecopanel [data-cook]');
+  },undefined,{polling:85,timeout:49000}).catch(async error=>{
+    record(await page.evaluate(()=>{
+      const I=PP.isle,f=I.fpState();return {dest:I.dest(),q:f&&[f.q.u,f.q.v,f.q.lv],auto:!!f?.auto,
+        act:f?.p?.action,panel:document.querySelector('.ecopanel,.toast')?.innerText.slice(0,160)};
+    }));throw error;
+  });
+  await page.evaluate(()=>{
     const b=document.querySelector('[data-cook="milkbread"]');if(!b||b.disabled)throw Error(document.querySelector('.ecopanel').innerText);
-    b.click();return {cooked:C.count('d_milkbread'),location:PP.isle.dest(),main:PP.mainPet().d.id};
+    b.click();
+  });
+  record(await kitchenSteps(page,{recipe:'milkbread',manual:true,
+    onOven:async state=>{if(out)await page.screenshot({path:path.join(out,'milk-oven-'+state+'.png')});},
+    onReady:async phase=>{if(out)await page.screenshot({path:path.join(out,'milk-'+phase+'.png')});}}));
+  const finish=await page.evaluate(()=>{
+    return {cooked:PP.econ.count('d_milkbread'),location:PP.isle.dest(),main:PP.mainPet().d.id};
   });
   record(finish);assert(finish.cooked&&finish.main===start.main);
+  await page.keyboard.press('n');
+  await page.waitForFunction(()=>document.querySelectorAll('.journal-book').length===1,null,{polling:70,timeout:5000});
   if(out)fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(log,null,2));
   return log;
 }

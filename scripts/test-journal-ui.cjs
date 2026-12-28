@@ -1,49 +1,74 @@
-// 只开全新的浏览器档。禁用逐帧循环，3D 只在确认硬件后由测试手动绘出需要的那几帧。
+// 临时空白存档，启用真实游戏循环和硬件渲染，按玩家实际入口进出生活手记。
+// 缺省验证两地野餐、合影与灯。--field 验证种菜和浓汤，--field --roam 留在菜园邀请另一位伙伴。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
+const kitchenSteps=require('./kitchen-steps.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
-const out=path.resolve(process.argv[2]||'../Desktopia-evidence/B8journal');
+const out=path.resolve(process.argv.slice(2).find(x=>!x.startsWith('--'))||'../Desktopia-evidence/B9/journal');
 const url=pathToFileURL(path.resolve(__dirname,'../renderer/index.html')).href;
-const native=process.env.DESKTOPIA_GPU==='1';
+const native=process.env.DESKTOPIA_GPU==='1',version=require('../package.json').version;
+const fieldRoute=process.argv.includes('--field'),roam=process.argv.includes('--roam');
+assert(!roam||fieldRoute,'--roam 用于菜园里的第二位伙伴，请一起指定 --field');
 async function run(){
   if(!native)throw Error('先指定 DESKTOPIA_GPU=1，禁止软件模拟');
   const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_PATH||undefined,
-    ignoreDefaultArgs:['--enable-unsafe-swiftshader'],args:['--disable-background-networking']});
-  const errors=[],report={};
+    ignoreDefaultArgs:['--enable-unsafe-swiftshader'],args:['--disable-background-networking','--disable-software-rasterizer']});
+  const errors=[],report={version,passed:false,route:roam?'roam':fieldRoute?'field':'default',shots:[],errors};
+  const write=()=>fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));
   fs.mkdirSync(out,{recursive:true});
-  try {
-    const page=await browser.newPage({viewport:{width:1080,height:760}});
+  let page;
+  try{
+    page=await browser.newPage({viewport:{width:1080,height:760}});
+    await page.context().setOffline(true);
     page.on('pageerror',e=>{errors.push(e.stack);console.error(e.stack);});
-    page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text().slice(0,250));}});
-    page.setDefaultTimeout(20000);
-    await page.addInitScript(daylight=>{
-      window.requestAnimationFrame=()=>0;
+    page.on('crash',()=>{errors.push('页面崩溃');write();});
+    page.on('console',m=>{
+      if(m.type()==='error'||/context.*lost|GL_INVALID|save failed/i.test(m.text())){
+        errors.push(m.text());console.error(m.text().slice(0,250));write();
+      }
+    });
+    page.setDefaultTimeout(16500);
+    await page.addInitScript(({daylight,version})=>{
+      const key='pixelpets.save.v1';
+      window.freshJournal=localStorage.getItem(key)===null;
+      window.petAPI={
+        platform:'win32',load:async()=>localStorage.getItem(key),save:text=>localStorage.setItem(key,text),
+        onWindowHidden(){},setInteractive(){},onCursor(){},onIdle(){},onHotkey(){},onTray(){},setTrayMenu(){},setOnTop(){},
+        appVersion:async()=>version,changelog:async()=>[],onUpdate(){},updateCheck:async()=>({status:'latest'}),
+        getAutostart:async()=>false,setAutostart(){},setAppIcon:async()=>({ok:true})
+      };
       if(daylight){
-        const Real=Date,delta=+new Real(2026,5,12,10,45)-Real.now();
+        const Real=Date;
+        if(!sessionStorage.journalStart)sessionStorage.journalStart=String(Real.now());
+        const delta=+new Real(2026,5,12,10,45)-Number(sessionStorage.journalStart);
         window.Date=class extends Real{
           constructor(...a){super(...(a.length?a:[Real.now()+delta]));}
           static now(){return Real.now()+delta;}
         };
       }
       let seed=9991;Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-    },process.argv.includes('--daylight'));
-    const js=async (fn,v)=>page.evaluate(fn,v);
-    const wait=async(fn)=>page.waitForFunction(fn,null,{polling:40});
-    const click=async sel=>{
-      if(sel.startsWith('[data-start=') && sel!=='[data-start=more]' && await js(()=>!!document.querySelector('#jr-other[hidden]')))await click('[data-start=more]');
-      const xy=await js(s=>{
-        const el=document.querySelector(s);if(!el || el.disabled)throw Error('找不到操作 '+s);
-        el.scrollIntoView({block:'nearest',inline:'nearest'});
-        const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-        if(!el.contains(document.elementFromPoint(x,y)))throw Error('点击被遮挡 '+s+' '+x+' '+y);
-        return {x,y};
-      },sel);
-      await page.mouse.click(xy.x,xy.y);
+    },{version,daylight:process.argv.includes('--daylight')});
+    const js=(fn,v)=>page.evaluate(fn,v);
+    const wait=(fn,v=null,timeout=20000)=>page.waitForFunction(fn,v,{polling:95,timeout});
+    const el=s=>page.locator(s).first(),press=k=>page.keyboard.press(k);
+    const click=async(sel,words)=>{
+      const b=words?page.locator(sel).filter({hasText:words}).first():el(sel);
+      await b.waitFor();await b.scrollIntoViewIfNeeded();
+      const ok=await b.evaluate(async button=>{
+        const end=performance.now()+900;
+        while(performance.now()<end&&!PP.seen(button))await new Promise(requestAnimationFrame);
+        const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+        return !button.disabled&&PP.seen(button)&&button.contains(document.elementFromPoint(x,y));
+      });
+      assert(ok,'实际点击位置不可用 '+sel+' '+(words||''));
+      await b.click();
     };
     const shot=async name=>{
       await js(()=>Promise.all(Array.from(document.images,el=>el.decode())));
-      await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled',timeout:10000});
+      await page.waitForTimeout(90);
+      await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled',omitBackground:true,timeout:14000});
+      report.shots.push(name);write();
     };
     const layout=async()=>{
       const geometry=await js(()=>{
@@ -53,69 +78,118 @@ async function run(){
       assert(geometry.x>=0 && geometry.y>=0 && geometry.right<=geometry.w+.1 && geometry.bottom<=geometry.h+.1 && geometry.ow<2,JSON.stringify(geometry));
       return geometry;
     };
-    await page.goto(url);
-    await wait(()=>window.PP?.started);
-    await js(()=>{
-      const G=PP.G;
-      if(G.all.some(p=>!p.d.wild))throw Error('初始档不是空档');
-      PP.noWarm=true;Object.assign(G.save.settings,{sound:false,ambient:false,autoQuiet:false,weather:'sun'});
-      PP.debug.render();
+    const enter=async()=>{
+      if(await js(()=>PP.scene.active())){
+        const xy=await js(()=>{const r=PP.scene.vrect();return [(r.x0+r.x1)/2,(r.y0+r.y1)/2];});
+        await page.mouse.move(...xy);await click('.sdock:not([inert]) [data-h=expand]');
+      }else if(await js(()=>PP.isMinimal())){
+        await wait(()=>!PP.mainPet().doorBusy()&&PP.journal.activePet()===PP.mainPet());
+        await page.mouse.move(16,12);
+        await press('Tab');await click('.hoverbar.in [data-h=expand]');
+      }
+      await wait(()=>PP.isle.fpOn()&&!PP.JOURNEY.busy()&&!PP.WORLD_WINDOW.spherical(),null,65000);
+    };
+    const openBook=async()=>{
+      if(!await el('.journal-book').isVisible()){
+        await enter();await press('n');await el('.journal-book').waitFor();
+      }
+      assert.equal(await page.locator('.journal-book').count(),1);
+    };
+    const section=async k=>{
+      await openBook();
+      if(!await el('.jr-tabs').isVisible())await click('[data-page=today]');
+      await click('.jr-tabs [data-topic='+k+']');assert.equal(await js(()=>PP.journal.current()),k);
+    };
+    const pick=value=>el('.jr-hero [data-pick]').selectOption(value);
+    const desktop=async()=>{
+      await section('picnic');await pick('desktop');
+      if(!await js(()=>PP.scene.active()))await click('[data-kind=view]','去桌面小景');
+      await wait(()=>PP.scene.active()&&!PP.scene.hidden()&&!!PP.journal.activePet()&&
+        document.querySelectorAll('.journal-book').length===1&&!!document.querySelector('.journal-book [data-kind=spread]'));
+      assert.equal(await el('.jr-hero [data-pick]').inputValue(),'desktop');
+    };
+    const walk=async(place,kind,pk)=>{
+      await wait(({place,kind,pk})=>{
+        const I=PP.isle,f=I.fpState();
+        if(!f||I.dest()!==place||f.auto||f.mapGoal)return false;
+        const hit=I.fpDebug.hot();
+        return hit?.k===kind&&hit.pk===pk&&!I.fpDebug.fpRange(hit);
+      },{place,kind,pk},45000);
+    };
+    async function invite(name){
+      // 现有伙伴会留下。通过手记的「邀伙伴」认养第二只，再从「主角」选择它。
+      const from=await js(()=>PP.journal.here());
+      await section('desk');await click('.jr-company [data-kind=adopt]');
+      await el('.adopt input[type=search]').fill(await js(()=>PP.SPECIES.rabbit.name));
+      await click('.adopt .card[data-species=rabbit]');
+      await el('.adopt input.name').fill(name);await click('.adopt .go');
+      await wait(n=>PP.journal.companions().some(p=>p.name===n&&!p.wait),name);
+      if(await el('.journey-family').isVisible()){await press('Escape');await el('.journey-family').waitFor({state:'detached'});}
+      const next=await js(n=>PP.mine().find(p=>p.name===n)?.d.id,name);
+      assert(next&&next!==report.start.id);
+      await section('desk');await el('.jr-company [data-main]').selectOption(next);
+      await wait(id=>PP.journal.activePet()?.d.id===id&&PP.G.save.settings.mainId===id&&
+        PP.mainPet()?.d.id===id&&PP.isle.fpState()?.p.d.id===id,next);
+      const result=await js(id=>{
+        const p=PP.mainPet(),j=PP.journal;
+        return {name:p.name,id:p.d.id,species:p.d.species,all:PP.mine().length,where:j.here(),
+          previous:PP.mine().some(q=>q.d.id===id),present:j.activePet()===p&&!p.doorBusy()&&!p.inDoor,
+          remembered:j.read().rows.some(q=>q.kind==='adopt'&&q.pet===p.d.id)};
+      },report.start.id);
+      assert.deepEqual(result,{name,id:next,species:'rabbit',all:2,where:from,previous:true,present:true,remembered:true});
+      return result;
+    }
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:80000});
+    await wait(()=>window.PP?.started&&PP.GUIDE?.active()&&document.querySelector('.sf-guide'));
+    report.start=await js(()=>{
+      const g=PP.G,p=PP.mainPet();
+      return {blank:window.freshJournal,version:g.save.settings.guideVersion,owned:PP.mine().length,
+        id:p?.d.id,starter:g.save.flags.starter,leader:g.save.settings.mainId,animal:p?.d.species,name:p?.name,mini:PP.isMinimal()};
     });
-    await wait(()=>PP.onboard.active());
+    const id=report.start.id;
+    assert(id);assert.deepEqual(report.start,{blank:true,version,owned:1,id,starter:id,leader:id,animal:'cat',name:'榛果',mini:true});
     await shot('00-invitation');
-    if(process.argv.includes('--field')){
-      const begin=Date.now();
-      await click('[data-start=field]');
-      assert.equal(await js(()=>PP.journal.current()),'field');
-      await shot('01-first-garden');
-      report.driver=await js(()=>{
-        const g=PP.g3;
-        if(!g.init())throw Error('无法初始化 WebGL');
-        const gl=g.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
-        const str=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'';
-        if(!str||/swiftshader|llvmpipe|software|basic render/i.test(str))throw Error('禁止软件渲染 '+str);
-        Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpDist:0,fpQ:'fine',islePix:false});
-        return str;
-      });
+    // 另一套完整经历测试负责 V / Tab / Q 四页实操。这里独立验「跳过」仍可立即探索。
+    await click('[data-guide=skip]');await wait(()=>!PP.GUIDE.active()&&!PP.ui.modalOpen());
+    await enter();await el('.walk-invite [data-start=walk]').waitFor();
+    await shot('00-walk');await click('.walk-invite [data-walk-pause]');
+    await wait(()=>!PP.onboard.waiting()&&!PP.firstWalk.active());
+    report.driver=await js(()=>{
+      const gl=PP.g3.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
+      return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'';
+    });
+    assert(report.driver&&!/swiftshader|llvmpipe|software|basic render|WARP/i.test(report.driver),report.driver);
+    assert.equal(await js(()=>PP.isle.fpState().p.d.id),id);
+    if(fieldRoute){
+      const begin=Date.now();await section('field');await pick('garden');await shot('01-first-garden');
       const go=await js(()=>PP.journal.plan().rows[0].acts[0]);
       assert.equal(go.value,'garden');assert.equal(go.goal,7110);
-      await click('[data-kind=go]');
-      await js(()=>{
-        if(!PP.F.main())throw Error('访客没有可用主角 '+JSON.stringify({pets:PP.G.pets.length,all:PP.G.all.length,isle:PP.G.isle}));
+      await click('[data-kind=go]','去1号地');await walk('garden','country',7110);
+      const stock=await js(()=>{
+        if(PP.journal.mine().length!==1||PP.journal.has('garden'))throw Error('新手尚未播种就获得了田园经历');
+        return PP.econ.count('s_carrot');
       });
-      await page.waitForFunction(()=>PP.isle.fpOn()&&PP.isle.dest()==='garden',null,{polling:80,timeout:75000});
+      await press('e');await click('.jr-seeds [data-k=s_carrot]');
+      await wait(()=>PP.econ.plotInfo(0)?.crop==='carrot'&&PP.journal.has('garden'));
       report.garden=await js(()=>{
-        const i=PP.isle,j=PP.journal,c=PP.COUNTRY;
-        i.fpDebug.tick(1/60);PP.debug.render();
-        if(j.mine().length||j.has('garden'))throw Error('新手步骤提前结算');
-        const p=c.byPk('garden',7110),before=PP.econ.count('s_carrot');
-        if(!c.perform('garden',p,'sow','s_carrot'))throw Error('访客不能种菜');
-        if(!j.has('garden')||PP.econ.count('s_carrot')!==before-1)throw Error('田园物资或经历未生效');
-        PP.debug.render();return {first:j.read().rows[0].text,adopted:j.mine().length};
+        const j=PP.journal,entry=j.read().rows.find(x=>x.kind==='plant');
+        return {first:entry?.text,actor:entry?.pet,place:entry?.place,seeds:PP.econ.count('s_carrot'),adopted:j.mine().length};
       });
-      await page.keyboard.press('n');
-      await shot('02-working');
-      if(process.argv.includes('--roam')){
-        await click('[data-topic=picnic]');
-        await click('[data-kind=pack]');
+      assert.equal(report.garden.seeds,stock-1);assert.equal(report.garden.adopted,1);
+      assert.equal(report.garden.actor,id);assert.equal(report.garden.place,'garden');
+      await openBook();await shot('02-working');
+      if(roam){
+        await section('picnic');await pick('garden');await click('.jr-pantry [data-kind=pack]');
         const packed=await js(()=>PP.journal.picnic.basket()[0].id);
-        await click('[data-kind=adopt]');
-        await js(()=>{document.querySelector('.adopt .name').value='银杏';PP.debug.render();});
-        await click('.adopt .go');
+        report.adopt=await invite('银杏');
         report.retarget=await js(()=>{
-          for(let i=0;i<120&&!PP.journal.activePet();i++){
-            PP.debug.update(1/30);
-            PP.isle.fpDebug.tick(1/30);
-          }
-          PP.debug.render();
           const q=PP.journal.activePet(),s=PP.G.save.settings;
           return {name:q?.name,same:q&&s.miniMain===q.d.id&&s.mainId===q.d.id&&PP.isle.fpState().p===q,
             fp:PP.isle.fpOn(),place:PP.journal.here(),wild:!!q?.d.wild};
         });
         assert.deepEqual(report.retarget,{name:'银杏',same:true,fp:true,place:'garden',wild:false});
-        await page.keyboard.press('n');await shot('03-new-guide');
-        await click('[data-kind=spread]');
-        await js(()=>{PP.isle.fpDebug.tick(1/60);PP.debug.render();});
+        await section('picnic');await pick('garden');await shot('03-new-guide');
+        await click('[data-kind=spread]','铺开野餐布');
         await shot('04-here');await click('[data-kind=eat]');
         await click('[data-jr=photo]');await shot('05-summer');
         report.first=await js(()=>{
@@ -125,44 +199,21 @@ async function run(){
         });
         assert.deepEqual(report.first.foods,[packed]);assert.equal(report.first.person,'银杏');
         assert.equal(report.first.place,'garden');assert(report.first.shot>100);assert.equal(report.first.basket,0);
-        assert.deepEqual(errors,[]);report.ms=Date.now()-begin;
-        fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));
-        console.log(JSON.stringify(report,null,2));return;
+        assert(report.first.timeline.indexOf('plant')>=0&&report.first.timeline.indexOf('plant')<report.first.timeline.indexOf('adopt'));
+        assert.deepEqual(errors,[]);report.ms=Date.now()-begin;report.passed=true;
+        write();console.log(JSON.stringify(report,null,2));return;
       }
-      await click('[data-topic=meal]');
-      await js(()=>{const el=document.querySelector('[data-pick]');el.value='carrotsoup';el.dispatchEvent(new Event('change',{bubbles:true}));});
-      await shot('03-ready');await click('[data-kind=go]');
-      await page.waitForFunction(()=>!PP.isle.dest()&&document.querySelector('[data-cook=carrotsoup]'),null,{polling:80,timeout:75000});
-      await js(()=>PP.debug.render());
+      await section('meal');await pick('carrotsoup');
+      await shot('03-ready');await click('[data-kind=go]','去厨房');
+      await wait(()=>!PP.isle.dest()&&!!document.querySelector('[data-cook=carrotsoup]'),null,75000);
       await shot('04-kitchen');await click('[data-cook=carrotsoup]');
-      await js(()=>{
-        if(PP.econ.count('carrot')||PP.econ.count('d_carrotsoup')!==1)throw Error('厨房结算有误');
-        PP.ui.closePanel();PP.menuRun('journal');
-      });
-      await shot('05-soup');await click('[data-kind=pack]');
+      report.soup=await kitchenSteps(page,{recipe:'carrotsoup',onReady:phase=>shot('04-kitchen-'+phase)});
+      assert.equal(await js(()=>PP.econ.count('carrot')),0);assert.equal(await js(()=>PP.econ.count('d_carrotsoup')),1);
+      await section('meal');await pick('carrotsoup');await shot('05-soup');await click('[data-kind=pack]','装一份');
       assert.equal(await js(()=>PP.journal.picnic.basket()[0].id),'d_carrotsoup');
-      await shot('06-carry');await click('[data-kind=adopt]');
-      await js(()=>{document.querySelector('.adopt .name').value='豆花';PP.debug.render();});
-      await click('.adopt .go');
-      report.adopt=await js(()=>{
-        if(PP.isle.fpOn())PP.isle.fpDebug.tick(1/60);
-        for(let n=0;n<180&&!PP.journal.activePet();n++)PP.debug.update(1/30);
-        PP.debug.render();
-        PP.journal.open('picnic','castle');
-        const q=PP.journal.main(),j=PP.journal;
-        const state={name:q?.name,active:!!j.activePet(),visible:PP.G.pets.includes(q),hidden:q?.isleHide,door:q?.inDoor,
-          trip:q?.d.trip,outing:!!q?.outing,mode:q?.action,fp:PP.isle.fpOn(),actions:j.plan().rows.map(row=>row.acts.map(a=>a.kind))};
-        if(!state.active)throw Error('俯瞰视角邀请失败 '+JSON.stringify(state));
-        return state;
-      });
-      await shot('06-invite');
-      if(!await js(()=>PP.isle.fpOn())){
-        await click('[data-kind=go]');
-        await wait(()=>PP.isle.fpOn());await js(()=>{PP.isle.fpDebug.tick(1/60);PP.debug.render();});
-        await page.keyboard.press('n');
-      }
-      await click('[data-kind=spread]');
-      await js(()=>{PP.isle.fpDebug.tick(1/60);PP.debug.render();});
+      await shot('06-carry');report.adopt=await invite('豆花');
+      assert.equal(report.adopt.where,'castle');await section('picnic');await pick('castle');
+      await shot('06-invite');await click('[data-kind=spread]','铺开野餐布');
       await shot('07-on-the-mat');await click('[data-kind=eat]');
       await click('[data-jr=photo]');await shot('08-memory');
       report.first=await js(()=>{
@@ -171,32 +222,21 @@ async function run(){
         if(PP.econ.E().quest||PP.econ.E().starter)throw Error('旧委托仍在');
         return {foods:r.photos[0].food,timeline:r.rows.slice().reverse().map(x=>x.kind),places:j.places()};
       });
-      assert(report.first.timeline.indexOf('plant')<report.first.timeline.indexOf('adopt'));
+      assert(report.first.timeline.indexOf('plant')>=0&&report.first.timeline.indexOf('plant')<report.first.timeline.indexOf('adopt'));
       assert.deepEqual(report.first.foods,['d_carrotsoup']);assert.deepEqual(errors,[]);
-      report.ms=Date.now()-begin;
-      fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));
+      report.ms=Date.now()-begin;report.passed=true;write();
       console.log(JSON.stringify(report,null,2));return;
     }
-    await click('[data-start=fish]');
-    assert.equal(await js(()=>PP.journal.current()),'fish');
+    const prior=await js(()=>PP.journal.read().rows||[]);
+    await section('fish');
+    // 展开世界在城堡。钓场默认跟随身处的水域，仍可直接选溪湾。
+    assert.deepEqual(await js(()=>[PP.journal.here(),PP.journal.plan().select.id]),['castle','castle']);
+    await shot('01-pool');await pick('brook');
     assert.equal(await js(()=>PP.journal.plan().select.id),'brook');
-    assert.equal(await js(()=>PP.journal.read().rows?.length||0),0);
+    assert.deepEqual(await js(()=>PP.journal.read().rows||[]),prior,'仅浏览钓场就写入进度');
+    assert.equal(prior.length,0);
     await shot('01-water');
-    await click('[data-topic=desk]');
-    await click('[data-kind=adopt]');
-    await js(()=>{document.querySelector('.adopt .name').value='小绒';PP.debug.render();});
-    await click('.adopt .go');
-    report.adopt=await js(()=>{
-      const p=PP.mainPet();
-      if(p.name!=='小绒')throw Error('认养失败');
-      const j=PP.journal;
-      if(j.read().rows[0].kind!=='adopt')throw Error('认养没有记一笔');
-      for(let n=0;n<180&&!j.activePet();n++)PP.debug.update(1/30);
-      if(!j.activePet())throw Error('伙伴没有走出小门');
-      PP.debug.render();
-      PP.menuRun('journal');
-      return {name:p.name,where:j.here(),present:!!j.activePet(),all:PP.G.pets.length};
-    });
+    report.adopt=await invite('小绒');
     await shot('02-companion');
     report.topics=await js(()=>{
       const j=PP.journal;
@@ -231,15 +271,17 @@ async function run(){
       await click('[data-topic='+topic+']');
       await layout();await shot('03-'+topic);
     }
-    await click('[data-kind=pack]');await click('.jr-pantry [data-kind=pack]:last-child');
-    await shot('04-basket');
+    // 两份不同口味的小食。退到小景，关闭再用同一条可见路径回来。
+    await click('.jr-pantry [data-kind=pack]',await js(()=>PP.journal.item('biscuit')));
+    await click('.jr-pantry [data-kind=pack]',await js(()=>PP.journal.item('carrot')));
+    assert.deepEqual(await js(()=>PP.journal.picnic.basket().map(x=>x.id)),['biscuit','carrot']);
+    await desktop();await shot('04-basket');
     const saved=await js(()=>JSON.stringify(PP.journal.read().basket));
-    await click('[data-kind=spread]');await shot('05-spread');
-    await page.keyboard.press('Escape');
-    assert.equal(await js(()=>document.querySelectorAll('.journal-book').length),0);
+    await click('[data-kind=spread]','铺开野餐布');await shot('05-spread');
+    await press('Escape');await el('.journal-book').waitFor({state:'detached'});
     assert.equal(await js(()=>JSON.stringify(PP.journal.read().basket)),saved);
-    await js(()=>PP.menuRun('journal'));
-    await click('[data-kind=spread]');await click('[data-kind=eat]');
+    await desktop();
+    await click('[data-kind=spread]','铺开野餐布');await click('[data-kind=eat]');
     await shot('06-tasted');
     await click('[data-kind=eat]');await click('[data-jr=photo]');
     await click('[data-caption]');
@@ -260,49 +302,32 @@ async function run(){
     await click('[data-kind=repeat]');
     await click('[data-page=history]');await shot('08-history');
     await click('[data-page=today]');
+    report.variants=[];
     for(const [width,height] of [[360,566],[648,406],[816,611]]){
-      await page.setViewportSize({width,height});await js(()=>PP.debug.render());
+      await page.setViewportSize({width,height});await wait(()=>PP.G.W===innerWidth&&PP.G.H===innerHeight);
       for(const k of ['picnic','meal','fish','home','city','travel','desk','field']){
-        await click('[data-topic='+k+']');
-        await layout();
+        await section(k);report.variants.push({page:k,...await layout()});
         if(['picnic','city'].includes(k))await shot('09-'+width+'-'+k);
       }
-      await click('[data-topic=picnic]');await click('[data-kind=spread]');
-      await layout();await shot('09-'+width+'-spread');await click('[data-jr=close]');
-      await js(()=>PP.menuRun('journal'));
+      await section('picnic');await click('[data-kind=spread]','铺开野餐布');
+      report.variants.push({page:'spread',...await layout()});
+      await shot('09-'+width+'-spread');await click('[data-jr=close]');
+      await el('.journal-book').waitFor({state:'detached'});
+      // 恢复普通桌面宽度再经过同一入口，下一轮只改变可用面积。
+      await page.setViewportSize({width:1000,height:684});await wait(()=>PP.G.W===innerWidth&&PP.G.H===innerHeight);
+      if(width!==816)await desktop();
     }
-    await page.setViewportSize({width:1000,height:684});
-    report.driver=await js(async()=>{
-      PP.journal.dismiss();const g=PP.g3;
-      if(!g.init())throw Error('无法初始化 WebGL');
-      const gl=g.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
-      const str=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'';
-      if(!str||/swiftshader|llvmpipe|software|basic render/i.test(str))throw Error('禁止软件渲染 '+str);
-      Object.assign(PP.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpFov:78,fpDist:0,isleBg:true,fpQ:'fine',islePix:false});
-      await PP.HORIZON?.prepare(null).ready;
-      PP.setView('isle');PP.syncPets();PP.isle.sync();PP.isle.fpStart();PP.debug.render();
-      return str;
-    });
-    await page.keyboard.press('n');
-    await click('[data-topic=picnic]');
-    await js(()=>{
-      const el=document.querySelector('[data-pick]');el.value='orchard';el.dispatchEvent(new Event('change',{bubbles:true}));
-    });
-    await click('[data-kind=go]');
-    await wait(()=>PP.isle.fpOn()&&PP.isle.dest()==='orchard');
-    await js(()=>{
-      PP.isle.fpDebug.tick(1/60);PP.debug.render();
-      if(PP.journal.has('orchard'))throw Error('传送就算经历');
-    });
-    await page.keyboard.press('n');
+    await enter();await section('picnic');await pick('orchard');
+    await click('[data-kind=go]','去'+await js(()=>PP.journal.name('orchard')));
+    await wait(()=>PP.isle.fpOn()&&PP.isle.dest()==='orchard',null,61000);
+    assert.equal(await js(()=>PP.journal.has('orchard')),false,'传送就算经历');
+    await openBook();
     await shot('10-arrival');
-    await click('[data-kind=spread]');
-    await js(()=>{PP.isle.fpDebug.tick(1/60);PP.debug.render();});
+    await click('[data-kind=spread]','铺开野餐布');
     await shot('11-place');
     await click('[data-kind=eat]');
     await js(()=>{
       if(!PP.journal.has('orchard')||!PP.journal.read().photos[0].shot)throw Error('实地野餐没有留下回忆或照片');
-      PP.debug.render();
     });
     await shot('12-taste');
     const original=await js(()=>PP.journal.read().photos[0].shot);
@@ -329,24 +354,37 @@ async function run(){
       const j=PP.journal,r=j.read(),photos=r.photos.map(x=>({place:x.place,star:x.star,size:x.shot?.length||0}));
       return {places:j.places(),rows:r.rows.length,photos,catalog:PP.SOUVENIR?.catalog().length,pantry:r.basket.length};
     });
-    await click('[data-kind=shop]');
-    await wait(()=>PP.isle.fpOn()&&PP.isle.dest()==='metro');
-    report.metropolis=await js(()=>{
-      PP.isle.fpDebug.tick(1/60);PP.debug.render();
-      const M=PP.METRO,j=PP.journal,v=PP.SOUVENIR.catalog().find(x=>x.place==='orchard');
-      if(j.has('metro'))throw Error('进城就算经历');
-      const prior=j.count('fish');
-      let paid=0;
-      for(const [id,n]of Object.entries(v.materials)){
-        const s=M.source(id),r=M.buy(M.view(s.pk),id,n);
-        if(!r.ok)throw Error('工房购料失败 '+r.why);
-        paid+=r.total;
-        if(!j.has('metro')||j.read().rows[0].id!==id)throw Error('城市交易没有写入手记 '+id);
-      }
-      if(prior-paid!==j.count('fish'))throw Error('购料核算出错');
-      return {paid,materials:v.materials,lamp:v.name};
+    // 选购沿用旅行灯缺料清单，走到真实柜台再按 E。没有把购买或材料直接写入存档。
+    const lamp=await js(()=>{
+      const q=PP.SOUVENIR.catalog().find(x=>x.place==='orchard');
+      return {name:q.name,materials:q.materials,cash:PP.journal.count('fish')};
     });
-    await page.keyboard.press('n');
+    let spent=0;const purchases=[];
+    for(const [material,n] of Object.entries(lamp.materials)){
+      const shop=await js(id=>{
+        const j=PP.journal,offer=j.plan().rows.flatMap(r=>r.acts).find(a=>a.kind==='shop');
+        return {id:offer?.value,pk:PP.METRO.source(id)?.pk,before:j.count(id),cash:j.count('fish')};
+      },material);
+      assert.equal(shop.id,material,'缺料页的下一件与灯所需的材料不符');assert.equal(shop.before,0);
+      await click('.jr-offer [data-kind=shop]');await walk('metro','harbor',shop.pk);
+      if(!purchases.length)assert(!await js(()=>PP.journal.has('metro')),'进城就算经历');
+      await press('e');await el('.metro-book [data-bay="sel:'+material+'"][aria-pressed=true]').waitFor();
+      for(let k=1;k<=n;k++){
+        await click('.metro-book [data-bay=buy]');
+        await wait(([id,want])=>PP.journal.count(id)===want,[material,k]);
+      }
+      const receipt=await js(id=>{
+        const j=PP.journal;
+        return {item:id,count:j.count(id),cash:j.count('fish'),last:j.read().rows[0].id,stamped:j.has('metro')};
+      },material);
+      assert(receipt.stamped);assert.equal(receipt.last,material);
+      assert.equal(receipt.count,n);assert(shop.cash>receipt.cash);
+      spent+=shop.cash-receipt.cash;purchases.push(receipt);
+      await press('Escape');await el('.metro-book').waitFor({state:'detached'});
+      await section('home');await pick('orchard');
+    }
+    assert.equal(await js(()=>PP.journal.count('fish')),lamp.cash-spent);
+    report.metropolis={paid:spent,materials:lamp.materials,lamp:lamp.name,purchases};
     await shot('15-ready');await click('[data-kind=build]');
     await click('[data-finish="1"]');await click('[data-glaze="1"]');await shot('16-craft');
     await click('[data-do=make]');
@@ -389,37 +427,66 @@ async function run(){
         firstRender:Math.round(performance.now()-unblocked)};
     });
     report.placementMs=Object.values(report.placementBreakdown).reduce((sum,x)=>sum+x,0);
+    await click('.furnbar [data-a=switchLamp]');
+    assert.equal(await js(()=>PP.journal.econ().keepsakes.orchard.off),true);
+    await click('.furnbar [data-a=switchLamp]');
+    assert.equal(await js(()=>PP.journal.econ().keepsakes.orchard.off),false);
     report.lamp=await js(()=>{
-      PP.debug.render();const s=PP.SOUVENIR,j=PP.journal,v=s.catalog().find(x=>x.place==='orchard');
-      if(!s.toggle('orchard')||!s.toggle('orchard'))throw Error('灯光切换失败');
+      const j=PP.journal,v=PP.SOUVENIR.catalog().find(x=>x.place==='orchard');
       const rows=j.read().rows.filter(x=>['build','place','use'].includes(x.kind));
       if(rows.map(r=>r.kind).join('/')!=='use/place/build')throw Error('旅行灯经历不全 '+JSON.stringify(rows));
       return {lamp:v.name,room:v.room,events:rows.map(r=>r.text)};
     });
-    await js(()=>{for(let i=0;i<24;i++)PP.debug.update(1/30);PP.debug.render();});
     report.furnbar=await js(()=>{
       const el=document.querySelector('.furnbar'),r=el.getBoundingClientRect();
       const done=el.querySelector('[data-a=done]').getBoundingClientRect();
       return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,scale:getComputedStyle(el).zoom,done:done.right<PP.G.W&&done.bottom<PP.safeB()};
     });
-    await shot('17-at-home');
-    await js(()=>PP.journal.open('history'));await shot('18-return');
+    assert(report.furnbar.done,'布置完成按钮超出可视范围');
+    await shot('17-at-home');await click('.furnbar [data-a=done]');
+    await el('.furnbar').waitFor({state:'detached'});
+    await openBook();await click('[data-page=history]');await shot('18-return');
     const snapshot=()=>js(()=>{
       const j=PP.journal,c=j.read(),lamp=PP.SOUVENIR.catalog().find(v=>v.place==='orchard');
       return {caption:j.memory('orchard'),photos:c.photos.map(x=>[x.key,x.caption,!!x.star,x.shot?.length||0]),
         basket:c.basket.map(o=>[o.key,o.id]),money:j.count('fish'),stamps:j.places(),room:lamp.room,placed:lamp.placed};
     });
+    // 记录完整材质可用的时刻，单独核对存档与重新加载。
+    const before=await js(()=>PP.g3.worldStage()),startWarm=Date.now();
+    await page.waitForFunction(async()=>{
+      if(!await PP.g3.fullWorld())throw Error('完整材质未能就绪');
+      return true;
+    },null,{polling:150,timeout:160000});
+    report.preReload={before,stage:await js(()=>PP.g3.worldStage()),waitMs:Date.now()-startWarm};
     const savedState=await snapshot();
-    await js(()=>{PP.journal.dismiss();PP.setView('band');PP.save.write();});
+    await press('Escape');await el('.journal-book').waitFor({state:'detached'});
+    await press('q');await wait(()=>PP.isMinimal()&&!PP.ui.modalOpen()&&!PP.G.isle);
+    const startReload=Date.now();
     await page.reload();
     await wait(()=>window.PP?.started);
+    report.reloadMs=Date.now()-startReload;
+    await wait(()=>PP.isMinimal()&&!PP.mainPet().doorBusy()&&!!PP.mainPet()._stamp);
+    assert(!await js(()=>window.freshJournal||PP.GUIDE.active()||PP.onboard.waiting()||PP.ui.modalOpen()));
     report.reopened=await snapshot();
     assert.deepEqual(report.reopened,savedState,'重开后手记、库存、照片或家具变化');
-    await js(()=>{PP.debug.render();PP.journal.open('album');});
-    await shot('19-after-reload');
-    assert.deepEqual(errors,[]);
-    fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));
+    assert.equal(await js(()=>PP.mainPet().d.id),report.adopt.id);
+    await enter();await openBook();await click('[data-page=album]');
+    await shot('19-after-reload');await press('Escape');await press('q');
+    await wait(()=>PP.isMinimal()&&!PP.ui.modalOpen()&&!PP.G.isle);
+    assert.deepEqual(errors,[]);report.passed=true;write();
     console.log(JSON.stringify(report,null,2));
-  } finally {await browser.close();}
+  }catch(error){
+    report.issue=String(error.stack);
+    report.state=await page?.evaluate(()=>{
+      const p=window.PP,f=p?.isle?.fpState?.(),h=p?.mainPet?.(),j=p?.journal;
+      return {view:p?.curView?.(),tab:j?.current?.(),dest:p?.isle?.dest?.(),who:h?.name,action:h?.action,
+        coordinates:f?[f.q.u,f.q.v,f.q.lv]:null,auto:!!f?.auto,goal:!!f?.mapGoal,at:f&&p.isle.fpDebug.hot()?.k,
+        journal:j?.read()?.rows?.slice(0,3),focus:document.activeElement?.className,
+        panel:[...document.querySelectorAll('.toast,.panel,.walk-invite,.journal-book,.metro-book,.furnbar')].map(x=>[x.className,x.innerText.slice(0,245)])};
+    }).catch(String);
+    write();console.error('现场',JSON.stringify(report.state));
+    await page?.screenshot({path:path.join(out,'failed.png'),omitBackground:true,timeout:12000}).catch(()=>{});
+    throw error;
+  }finally{await browser.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

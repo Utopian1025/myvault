@@ -3,7 +3,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const assert=require('node:assert/strict'),crypto=require('node:crypto');
-const [ids='forest,meadow,savanna,jungle,lake,snow,mountain,academy,coffee,sea,beach,desert,farm,garden,orchard,pasture',
+const [ids='forest,savanna,jungle,lake,snow,mountain,academy,coffee,sea,beach,desert,farm,garden,orchard,pasture',
   seasons='summer,winter',oldFile,rounds='0']=process.argv.slice(2);
 const env=vm.createContext({window:{},Math,performance,console});
 const P=require('./load-landscapes.cjs')(env),D=P.DEST,W=P.WILDLANDS,M=P.g3.MAT;

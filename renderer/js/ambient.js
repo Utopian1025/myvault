@@ -4,7 +4,7 @@
   'use strict';
   const PP=window.PP, G=PP.G, U=PP.U, clamp=x=>Math.max(0,Math.min(1,x));
   const SOURCES=[
-    ['scene','场景本身','树叶、溪水、海浪、码头和洞穴回声'],
+    ['scene','场景本身','树叶、溪水、海浪、列车和洞穴回声'],
     ['weather','天气','雨、雪、风和雷声，随当地天气改变'],
     ['creature','小动物','鸟叫、虫鸣、蛙鸣、海鸥和牛铃'],
     ['indoor','屋里','室内底声和地窖石炉里的柴火']
@@ -29,12 +29,16 @@
     surf:['海浪','scene','brown','lowpass',520,.6],
     surfHiss:['浪退沙沙','scene','pink','highpass',1800,.5,'lowpass',6000],
     city:['街巷远响','scene','brown','bandpass',235,.65,'lowpass',860],
+    steel:['轮轨低鸣','scene','brown','bandpass',157,1.76,'lowpass',496],
+    wake:['轮缘水花','scene','pink','bandpass',875,.92,'lowpass',3116],
+    cable:['绞盘转动','scene','brown','bandpass',246,3.3,'lowpass',769],
     launch:['补给艇引擎','scene','brown','bandpass',108,3,'lowpass',420],
     bees:['蜂箱嗡鸣','creature','pink','bandpass',224,14,'lowpass',520],
     room:['屋内微响','indoor','brown','bandpass',185,.6],
     fire:['炉火','indoor','brown','lowpass',320,.6]
   };
   let ac=null, master, outBus, inBus, outLP, echo, echoBus;
+  let insideTide=false;
   let nextWave=0,nextLap=0,last=0,place='',pageAway=false,windowHidden=false;
   const heard=new Map(), beds={}, buffers={}, playing=new Set();
   let worker=null, currentJob=null, workerBlocked=false, sleeping=false;
@@ -191,6 +195,8 @@
       modulate(swell.gain,23,.22);
     }
     if(k==='bees')modulate(swell.gain,5.6,.19);
+    if(k==='steel')modulate(swell.gain,4.3,.077);
+    if(k==='cable')modulate(swell.gain,2.7,.158);
     if(k==='launch')modulate(swell.gain,12,.13);
     // 只有具有世界坐标的声源做声像定位。环绕背景和雨幕仍然铺满双耳。
     const pan=['bees','launch','stream','streamLow','water','fire'].includes(k)?ac.createStereoPanner?.():null;
@@ -222,6 +228,7 @@
     playing.clear();heard.clear();nextWave=nextLap=last=0;
   }
   function stop(immediate=false){
+    insideTide=false;
     cancelJob();
     if(!ac)return;
     const context=ac;
@@ -312,6 +319,16 @@
     return i<0?'':'room'+i;
   }
   // 使用游戏里的交互点。镜头向右的世界方向与第一人称相机一致，转身时声像会随之翻转。
+  // 维洛拉的水声来自浮漂落在水里的位置，不能把执竿人脚下的高桥当作水面。
+  let shoreMarks,waveSources;
+  function waveSites(port){
+    if(!port?.spots)return null;
+    if(port.spots!==shoreMarks){
+      shoreMarks=port.spots;
+      waveSources=shoreMarks.map(s=>({u:s.aim?.[0]??s.u,v:s.aim?.[1]??s.v,z:port.water??0}));
+    }
+    return waveSources;
+  }
   function closest(fp,points,radius){
     const q=fp?.q;
     if(!q||!points?.length)return null;
@@ -345,6 +362,41 @@
   const songbirds=new Set(['castle','skyisle','forest','jungle','meadow','mountain','lake','garden','orchard',
     'farm','pasture','coffee','brook','academy']);
   const chirp=new Set([...songbirds,'savanna']);
+  // 只由真实的车轴、门闩和海上钟标触发，不能在展开桌宠或读档时补播。
+  // 这里复用场景环境声的两种噪声，不用独立播放器，不读音频文件。
+  function rail(f,prior,phase){
+    if(ac?.state!=='running'||!insideTide||!G.isle||document.hidden||windowHidden||pageAway)return;
+    const s=G.save?.settings;
+    if(!s?.ambient||s.quiet||off('scene')||s.ambientVol===0||PP.sleepTime?.())return;
+    if(phase!==f.phase&&(f.phase==='close'||f.phase==='open')){
+      const shuts=f.phase==='close',at=shuts?.013:.285;
+      hear(shuts?'车门合拢':'车门开启','scene');
+      burst(inBus,buffers.pink,'bandpass',shuts?1670:1980,.74,.014,.61,at);
+      burst(inBus,buffers.brown,'bandpass',191,2.4,.066,.68,at+.051);
+      tone(inBus,shuts?139:112,71,.161,.012,'sine',at+.86);
+      burst(inBus,buffers.pink,'bandpass',721,1.7,.021,.127,at+.85);
+    }
+    const now=f.train.s,v=clamp(Math.abs(f.train.speed)*.107),rails=PP.TIDE_RAILS;
+    if(!rails||v<.04||now===prior||Math.abs(now-prior)>3.2)return;
+    const j=rails.joint;
+    for(const x of PP.TIDE_CAR.axles){
+      if(Math.floor((now+x)/j)===Math.floor((prior+x)/j))continue;
+      const d=Math.abs((f.seat>=0?PP.TIDE_CAR.seats[f.seat].x:f.x)-x),a=v*(1.1-.048*d);
+      hear('轮对过缝','scene');
+      // 木地板的低响和短促钢声随距离分别衰减，前后两组车轮先后压过接缝。
+      burst(inBus,buffers.brown,'bandpass',123,1.4,.089*a,.172);
+      tone(inBus,119+x*.81,73,.113,.012*a);
+      burst(inBus,buffers.pink,'bandpass',714+x*4,2.5,.018*a*a,.065,.006);
+    }
+    for(const m of rails.marks){
+      if(m.kind!=='sound'||(prior<m.s)===(now<m.s))continue;
+      // 浮筒里铜片碰铃，只留一次散去的非谐和余响。隔着关上的窗更轻。
+      hear('浮标铜铃','scene');
+      const a=clamp(1-Math.hypot(m.frame.x-f.train.x,m.frame.y-f.train.y)/48);
+      const hz=583+41*Math.sin(.61*m.s);
+      for(const [r,g,d] of [[1,.013,1.68],[2.471,.006,.88],[3.859,.0013,.41]])tone(outBus,hz*r,hz*r,d,g*a);
+    }
+  }
   function listen(){
     const s=G.save?.settings;
     if(!s?.ambient||s.quiet||pageAway||windowHidden||document.hidden||!PP.started||PP.sleepTime?.())return null;
@@ -352,12 +404,16 @@
     if(!volume||SOURCES.every(([k])=>off(k)))return null;
     const island=!!G.isle;
     if(!island&&(!PP.scene?.active?.()||PP.scene.hidden?.()))return null;
-    const id=island?(PP.isle.dest?.()||'castle'):PP.scene.view(), fp=island?PP.isle.fpState?.():null;
-    const room=island?roomAt(id,fp):PP.scene.inside?.();
+    const fp=island?PP.isle.fpState?.():null,r=fp?.rail;
+    // 坐到海上后不能还听见出发岛炉火、蝉鸣和林鸟。以当前最近岛的气候修正风雨。
+    const id=r?'tide':island?(PP.isle.dest?.()||'castle'):PP.scene.view();
+    const cabin=r&&r.view==='eyes'&&PP.TIDE_RIDE?.inside(r)&&r.door<.46;
+    const room=r?(cabin?'coach':''):island?roomAt(id,fp):PP.scene.inside?.();
     const under=island?!!fp?.under:id==='sea'&&!room;
     const cave=!under&&(id==='cave'||id==='undergrove'),inside=!under&&!cave&&!!room;
     const e=island?PP.env.get():PP.env.at(id),raw=e.fx||{};
-    const local=island?PP.WEATHER3D?.climate?.(id,raw):null;
+    const climate=r?r.layer||r.st.key:id;
+    const local=island?PP.WEATHER3D?.climate?.(climate==='home'?null:climate,raw):null;
     const air=!under&&!cave,ice=id==='snow'||id==='antarctic';
     const rain=air&&!ice&&id!=='desert'?(local?.rain??raw.rain??0):0;
     const snow=air&&id!=='desert'?(ice?Math.max(raw.rain||0,raw.snow||0):local?.flakes??raw.snow??0):0;
@@ -385,7 +441,19 @@
     level('wind',([0,.018,.04,.065][wind]||0)*(1+Math.sin(t*.21)*.35));
     if(rain>0&&rain<.6)note('weather',4,rainTick,'pink');
     if(storm&&island)note('weather',.03,()=>thunder(false),'brown');
-    if(under){
+    const roll=r?clamp(Math.abs(r.train.speed)*.106):0;
+    if(r){
+      const swash=.038+.009*Math.sin(t*.573)+.006*Math.sin(t*1.42);
+      level('water',swash*(.61+.39*clamp(1-r.hoist.z/68)));
+      level('steel',roll*(cabin?.222:.116));
+      level('wake',roll*roll*(cabin?.031:.021));
+      if(cabin)level('room',.008);
+      if(r.hoist.to)level('cable',.058);
+      // 离开浅滩便不再有海鸥跟着车厢叫，隔窗和室外使用同一套环境滤波。
+      const gull=!night&&calm&&PP.TIDE_GULLS?.audible(r.train,performance.now()*.001);
+      if(!night&&calm)note('creature',gull?(cabin?.011:.068):0,gullCall);
+      if(!off('scene'))wanted.add('pink');
+    }else if(under){
       level('under',.09);
       level('water',.08+Math.sin(t*.25)*.02);
       note('scene',.25,bubbles);
@@ -412,7 +480,7 @@
         level(k,v,brook&&k.startsWith('stream')?{...brook,volume:.26+.74*brook.volume}:null);
       }
       if(id==='castle'&&fp?.q){
-        // 古城水面大部分在甲板下。只有北侧池口通向空气，东侧出水口冬季结冰。
+        // 溶洞上方是岩石，只有林间泉通向空气，东侧出水口冬季结冰。
         const fall=PP.FORT?.FALL,pool=PP.CITY?.POND||PP.FORT?.POOL_L;
         if(fall&&season!=='winter'&&snow<=.3){
           const point=closest(fp,[{u:fall[0],v:fall[1],z:0}],18);
@@ -424,7 +492,7 @@
         }
       }
       if(id==='metro'&&fp?.q){
-        const shore=PP.METRO3D?.spots,water=closest(fp,shore,12);
+        const shore=PP.METRO3D?.spots,water=closest(fp,waveSites(PP.METRO3D),12);
         if(water)level('water',.052,water);
         const m=G.save.econ?.metro,batch=Array.isArray(m?.road)&&PP.METRO?.activeBoat?.(m);
         const dock=shore?.find(s=>s.id==='landing');
@@ -482,7 +550,7 @@
     const key=[island,id,under,room,season,phase,rain,snow,storm,levels.fire>0,
       ...SOURCES.map(([src])=>off(src)),...notes.map(n=>n[1].name)].join('|');
     const duck=s.autoQuiet!==false&&PP.F?.working?.() ? .45 : 1;
-    return {key,levels,pan,wanted,notes,inside,under,waves,lapOn,t,wind,rain,storm,gain:.9*volume*duck};
+    return {key,rail:!!r,roll,levels,pan,wanted,notes,inside,under,waves,lapOn,t,wind,rain,storm,gain:.9*volume*duck};
   }
   function bell(){
     hear('学院钟声','scene');
@@ -493,6 +561,7 @@
     const p=listen();
     if(!p){stop(document.hidden||pageAway||windowHidden);return;}
     if(!init())return;
+    insideTide=p.rail;
     const t=ac.currentTime;
     if(place!==p.key){
       stopNotes();place=p.key;
@@ -511,6 +580,8 @@
       b.pan?.pan.setTargetAtTime(p.pan[k]??0,t,.11);
       if(k==='rain')b.f.frequency.setTargetAtTime(700-p.rain*250,t,2);
       if(k==='wind')b.f.frequency.setTargetAtTime(330+Math.sin(p.t*.13)*120+p.wind*40,t,1.5);
+      if(k==='steel')b.f.frequency.setTargetAtTime(86+113*p.roll,t,.148);
+      if(k==='wake')b.f.frequency.setTargetAtTime(637+838*p.roll,t,.24);
       if(k==='whistle')b.f.frequency.setTargetAtTime(600+Math.sin(p.t*.07)*260+Math.sin(p.t*.19)*90,t,2);
     }
     if(buffers.echo&&!echo){
@@ -545,7 +616,7 @@
   PP.ambientThunder=near=>{
     if(ac?.state==='running'&&buffers.brown&&listen()?.storm)thunder(near);
   };
-  PP.ambient={tick,layers,SOURCES,stop};
+  PP.ambient={tick,layers,SOURCES,stop,rail};
   function gesture(){if(ac&&ac.state!=='running'&&listen())resume(true);}
   window.addEventListener('pointerdown',gesture,true);
   window.addEventListener('keydown',gesture,true);

@@ -7,7 +7,6 @@ const assert=require('node:assert/strict');
 const ctx=vm.createContext({window:{},Math,performance,console});
 const P=require('./load-landscapes.cjs')(ctx),D=P.DEST,M=P.g3.MAT;
 const [ids='all',dir=path.join(__dirname,'../renderer/art/atlas'),density='16']=process.argv.slice(2);
-const rate=+density;
 const bundle=path.resolve(dir)===path.resolve(__dirname,'../renderer/art/atlas');
 function save(id,image){
   if(!bundle)return fs.writeFileSync(path.join(dir,id+'.png'),image);
@@ -18,31 +17,42 @@ function save(id,image){
   fs.writeFileSync(path.join(dir,id+'.js'),'document.currentScript.plate='+JSON.stringify(info)+';\n');
 }
 let W,H,N,originU,originV;
-assert.ok(Number.isInteger(rate)&&rate>=6&&rate<=30);
+assert.ok(Number.isInteger(+density)&&+density>=6&&+density<=30);
 fs.mkdirSync(dir,{recursive:true});
 const clip=(v,max=1)=>Math.max(0,Math.min(max,v));
 const dot=(t,a,b)=>a+(b-a)*t;
 function paint(id){
-  const home=/^home[0-3]$/.test(id),lv=home?+id.at(-1):-1,city=lv===0;
-  const size=lv===1?84:62;W=H=size*rate;N=W*H;
-  originU=lv===1?-18:-7;originV=lv===1?-22:city?-7:-8;
-  let m,F,C,level;
+  const home=/^home[0-3]$/.test(id),lv=home?+id.at(-1):-1,hollow=lv===0;
+  const rate=hollow?Math.round(+density*1.5):+density;
+  const homeKit=home?require('./isolated-castle.cjs')():null;
+  const box=home?homeKit.P.FORT.HOME_ATLAS[lv]:D.sheetBox(id);
+  const size=box[2]-box[0];assert.equal(size,box[3]-box[1]);W=H=size*rate;N=W*H;
+  [originU,originV]=box;
+  let m,F,R,level;
   if(home){
-    const {P,load}=require('./isolated-castle.cjs')();load('js/coffee3d');
-    F=P.FORT;C=P.CITY;level=F.Z[lv];
-    // Furniture is player-owned and drawn by the live layout. The underwater
-    // plan cuts the surface away at the pool and retains the real ruin heights.
-    m=F.build({season:'summer',snow:false,cityOnly:city,cut:{lv:Math.max(1,lv),low:1,vu:1,vv:1},furn:[],finishes:{},deco:[]});
+    const {P,load}=homeKit;load('js/coffee3d');
+    F=P.FORT;R=P.RAVINE;level=F.Z[lv];
+    const opt={season:'summer',snow:false,furn:[],finishes:{},deco:[]};
+    if(hollow){
+      // Separate the actual valley from the houses above it. Keep its spring, path and dew collector's cabin.
+      m=new P.g3.Mesh();
+      P.RAVINE_ART.build(m,opt,F);
+    }else m=F.build({...opt,cut:{lv,low:1,vu:1,vv:1}});
   }else m=D.build(id,{season:'summer',snow:false});
   const p=m.p,n=m.n,c=m.c;
   const az=new Float32Array(N).fill(-999),mat=new Uint8Array(N),rgb=new Float32Array(3*N);
-  const ground=new Float32Array(66*66);
-  if(!home)for(let i=0;i<ground.length;i++)ground[i]=D.surfZ(id,i%66+originU-1,Math.floor(i/66)+originV-1);
+  const stride=size+4,ground=new Float32Array(stride*stride);
+  if(!home)for(let i=0;i<ground.length;i++)ground[i]=D.surfZ(id,i%stride+originU-1,Math.floor(i/stride)+originV-1);
   function floor(x,y){
-    if(home)return city?C.FLOOR:level;
-    const u=clip(x-originU+1,64.99),v=clip(y-originV+1,64.99);
-    const l=Math.floor(u),t=Math.floor(v),i=t*66+l;
-    return dot(v-t,dot(u-l,ground[i],ground[i+1]),dot(u-l,ground[i+66],ground[i+67]));
+    if(hollow){
+      const u=x-24,v=y-24,a=Math.atan2(v,u);
+      if(Math.hypot(u,v)<R.cove(a)+.23)return -34.92;
+      return R.floor(x,y)??R.levels(a).height;
+    }
+    if(home)return level;
+    const u=clip(x-originU+1,stride-1.01),v=clip(y-originV+1,stride-1.01);
+    const l=Math.floor(u),t=Math.floor(v),i=t*stride+l;
+    return dot(v-t,dot(u-l,ground[i],ground[i+1]),dot(u-l,ground[i+stride],ground[i+stride+1]));
   }
   // Only raised details lean toward the north. A street, bridge or beach does not drift.
   function Y(x,y,h){
@@ -53,11 +63,10 @@ function paint(id){
     const kind=m.m[k]%32;
     const A=p[j+2],B=p[j+5],C=p[j+8];
     if(home){
-      if(city){
-        if(Math.max(A,B,C)>-2.42||kind===M.lake||kind===M.water)continue;
+      if(hollow){
+        if(Math.max(A,B,C)>-5.7)continue;
       }else if(Math.max(A,B,C)<level-(lv===1?1.52:1.04)||Math.min(A,B,C)>level+13.5)continue;
     }else if(Math.max(A,B,C)<-17)continue;
-    if((id==='cave'||id==='undergrove')&&Math.min(A,B,C)>26&&m.m[k]<32)continue;
     const a=(p[j]-originU)*rate-.5,b=Y(p[j],p[j+1],A);
     const u=(p[j+3]-originU)*rate-.5,v=Y(p[j+3],p[j+4],B);
     const e=(p[j+6]-originU)*rate-.5,f=Y(p[j+6],p[j+7],C);
@@ -70,6 +79,11 @@ function paint(id){
       const r=((f-b)*(x-e)+(a-e)*(y-f))/d;
       const t=1-l-r;if(Math.min(l,r,t)<-1e-6)continue;
       const i=y*W+x,h=l*A+r*B+t*C;
+      if(hollow&&h>-31.91){
+        // Show the spring and the two footpaths, not the underside of the two projecting cliffs.
+        const u=originU+(x+.5)/rate-24,v=originV+(y+.5)/rate-24;
+        if(Math.hypot(u,v)<R.yonder(Math.atan2(v,u))-.505)continue;
+      }
       if(h<=az[i])continue;
       az[i]=h;mat[i]=kind;
       const nx=n[j]*l+n[j+3]*r+n[j+6]*t,ny=n[j+1]*l+n[j+4]*r+n[j+7]*t,nz=n[j+2]*l+n[j+5]*r+n[j+8]*t;
@@ -83,12 +97,11 @@ function paint(id){
   const offsets=[1,-1,W,-W],far=[2+2*W,-2+2*W,-2-2*W,2-2*W];
   const marine=id==='beach'||id==='sea'||id==='metro';
   const dry=['desert','savanna','beach','sea'].includes(id);
-  const dim=id==='cave'||id==='undergrove';
   const ray=[.17,.45,.79,1.24,1.87,2.69,3.81,5.44].map(d=>[Math.round(.754*d*rate)+W*Math.round(.656*d*rate),d*3.253]);
   for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){
     const k=j*W+i,h=az[k];if(h<-90)continue;
     const x=originU+(i+.5)/rate,y=originV+(j+.5)/rate,g=floor(x,y);
-    if(city&&!C.inBasin(x,y,-.04))continue;
+    if(hollow&&Math.hypot(x-24,y-24)>R.outer(Math.atan2(y-24,x-24))+.36&&!(x>=7&&x<14&&Math.abs(y-24)<2))continue;
     if(lv===1&&h<level-1.49)continue;
     if(lv>1&&(h<level-1.06||Math.hypot(x-24,y-24)>30||
       !F.AREA.inF(lv,x,y)&&!F.AREA.inF(lv,x,y+.51)&&!F.AREA.inF(lv,x,y-.27)&&
@@ -130,25 +143,20 @@ function paint(id){
       r*=.943+.107*tone;gr*=.987+.045*tone;bl+=.083;ink*=.54;
     }
     const contrast=clip(.82+.19*lift+tone*.043,1.1);
-    const wash=clip((dim?.143:.093)+(.075-.043*lift)*(1+tone*.46)+tooth*.02);
+    const wash=clip(.093+(.075-.043*lift)*(1+tone*.46)+tooth*.02);
     let darken=1.-.247*shadow-.193*ao-.174*ink-.061*edge;
     if(kind===M.glow)darken=1;
     const relief=darken*contrast*(1+tone*.014+tooth*.013);
-    if(city){
-      const age=clip((h+27)/13),moss=clip((gr-bl)*2.7);
-      r=dot(.47+age*.38,.037,r*.98)+.19*age;
-      gr=dot(.41+age*.47,.542,gr*.98)+.069*moss+.126*age;
-      bl=dot(.35+age*.53,.639,bl*1.13)+.082*age;
-    }
-    const red=dot(wash,r*relief+.027,dim?.81:1);
-    const green=dot(wash,gr*relief+.044+.016*shadow,dim?.865:.951);
-    const blue=dot(wash,bl*relief+.045+.071*shadow+.033*edge,dim?.943:.791);
+    const red=dot(wash,r*relief+.027,1);
+    const green=dot(wash,gr*relief+.044+.016*shadow,.951);
+    const blue=dot(wash,bl*relief+.045+.071*shadow+.033*edge,.791);
     const dither=((i^j)&1)?.002:-.002;
     raw[3*k]=Math.round(clip(red+dither)*255);
     raw[3*k+1]=Math.round(clip(green+dither)*255);
     raw[3*k+2]=Math.round(clip(blue+dither)*255);
     used[k]=1;surface++;
   }
+  if(hollow&&water<rate*rate*3)throw Error('Spring hidden by a projecting cliff');
   if(surface<N*(lv>1?.071:.19))throw Error('Incomplete coast '+id+' '+surface);
   const image=encode(raw,used);
   save(id,image);

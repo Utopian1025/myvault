@@ -52,6 +52,25 @@
     const xy=unit*scale,up=4*scale,ox=m.ox+u,oy=m.oy+v,oz=m.oz+z;
     const sw=options.sway??m.sway,pk=32*(options.pick??m.pick);
     const colors=options.palette||options.unlit?paletteOf(palette,options):palette;
+    // 斜屋和转动的构件会临时安装 triN 变换。直接写顶点会跳过整间屋的变换：
+    // 图纸上空着的地板，在城堡里可能变成窗座内部。普通世界批次仍走下方直写。
+    if(Object.hasOwn(m,'triN')&&typeof m.triN==='function'){
+      const pts=[],normals=[];
+      for(let j=0;j<src.length;j+=6){
+        const x=src[j],y=src[j+1],nx=src[j+3],ny=src[j+4];
+        pts.push([u+xy*(x*c-y*s),v+xy*(x*s+y*c),z+src[j+2]*up]);
+        normals.push([nx*c-ny*s,nx*s+ny*c,src[j+5]]);
+      }
+      const {pick,sway}=m;
+      try{
+        m.pick=options.pick??pick;m.sway=sw;
+        for(let i=0;i<f.length;i+=4){
+          const a=f[i],b=f[i+1],d=f[i+2],{col,mat}=colors[f[i+3]];
+          m.triN(pts[a],pts[b],pts[d],normals[a],normals[b],normals[d],col,col,col,mat);
+        }
+      }finally{m.pick=pick;m.sway=sway;}
+      return m;
+    }
     for(let i=0;i<f.length;i+=4){
       const k=f[i+3],slot=colors[k],col=slot.col,mat=pk+slot.mat;
       for(let a=i;a<i+3;a++){
