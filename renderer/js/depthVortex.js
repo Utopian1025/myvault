@@ -293,6 +293,7 @@
         const wrist=radial(tip,theta,.818,-.11);
         const hooks=[toe,radial(ankle,theta,.221,-5.334),ankle,wrist,off(end,0,0,.578)];
         strand(m,hooks,.446,.051,night,j%2?ice:ash,5,M.rock,.49,j);
+        hard(data,toe,.473,hooks[1][2]-toe[2]+.641);
         strand(m,hooks.map((v,l)=>radial(v,theta,l>2?.041:.278)),.043,.023,j%3===2?ore:cold,j%3===2?gold:ice,4,pearl,.739,j);
       }
       hard(L,base,1.621,guide[2]-base[2]+1.063);
@@ -475,6 +476,17 @@
       rib.push(band);
     }
     sheet(m,rib,M.rock,true);
+    // 拱脚和拱腰各截面间的实高随岸坡变化。中央的洞口留通，斜撑下方依旧可以弯腰钻过。
+    for(let j=1;j<path.length;j++){
+      const mid=blend(path[j-1],path[j],.5);
+      let z=Infinity,top=-Infinity,r=.06,rise=Infinity;
+      for(const ring of [rib[j-1],rib[j]])for(const {p:v} of ring){
+        z=min(z,v[2]);top=max(top,v[2]);
+        rise=min(rise,v[2]-(L.ground(v[0],v[1])??v[2]));
+        r=max(r,hypot(v[0]-mid[0],v[1]-mid[1]));
+      }
+      if(rise<12.066)hard(data,[mid[0],mid[1],z],r-.087,top-z);
+    }
     // 水线以下是旧钙层，第一排仍在生长的瓣附着于其上。保留原网格相邻顶点，稍后沿水线求交。
     for(const j of [0,22]){
       const inner=rib[j===0?1:21],base=rib[j],end=path[j];
@@ -516,6 +528,7 @@
       const arm=radial(root,b,r*.494,-.173);
       const fin=radial(root,b+.274,r*.621,-.617-r*.787);
       strand(m,[q,root,arm,fin],.416,.049,lo,bright,4,M.rock,.623,j);
+      if(fin[2]-(L.ground(fin[0],fin[1])??fin[2])<11.448)hard(data,fin,.479,root[2]-fin[2]+.311);
       if(j%4===1)dew(m,fin,.079,soft?'#c39b66':'#70b8b1',1.713,k+j,5,true);
       if(rnd(k,j+87)>.317)tuft(m,arm,b,r*1.117,j*49+k,!soft,8,true);
       if(j>5&&j<18&&rnd(k,j)>.716)fan(m,root,b+1.63,.713*r,k+j,!soft);
@@ -605,6 +618,7 @@
       const top=sheet(m,basin,[M.rock,M.rock,M.rock,M.rock,heavy?pearl:M.rock,M.flat,M.flat],true);
       const drop=[land[0],land[1],fill];
       lid(m,top,drop,sea,M.flat);
+      if(!heavy&&basin.some(row=>row.some(({p:v})=>v[2]-(L.ground(v[0],v[1])??v[2])>.561)))hard(data,land,r*.912,.531);
       if(!heavy)for(let j=0;j<3;j++){
         const index=(i*8+4+[0,3,18][j])%n,dir=T*index/n,q=basin[2][index].p,v=basin[1][index].p;
         data.rakes.push([q,v,.438+.297*rnd(i,j),dir,[.571,.377,.239][j]+.146*rnd(i,j+217),i*172.773+j+883,2]);
@@ -872,7 +886,7 @@
         if(depth<-1.873||depth>5.34)continue;
         const size=.941+.791*rnd(j,i+332),h=min(max(.918,depth+.241),2.461)*size;
         const tip=tooth(m,L,p,h,.531*size,a,k,night,slate,{n:6,slant:.328});
-        if(h>1.01)hard(L,p,.633*size,h+.63);
+        hard(h>1.01?L:data,p,.633*size,h+.63);
         if(j%3===1||i===7&&count%2){
           fan(m,tip,a+1.61,.65*size,k,j%4!==1);
           tuft(m,tip,a+.63,size,k,j%2===1,7,true);
@@ -898,11 +912,11 @@
     const rows=[0,1].map(j=>Array.from({length:n},(_,i)=>{
       const r=w*(.871+.204*rnd(i,k))*(j?.829:1),s=i*T/n;
       const x=cos(s)*r,y=sin(s)*r*.572,u=p[0]+x*X-y*Y,v=p[1]+x*Y+y*X;
-      const z=j?p[2]+h*(.862+.203*sin(s+.434*k)):(L.ground(u,v)??p[2])-.113;
+      const g=L.ground(u,v)??p[2],z=j?min(p[2]+h*(.862+.203*sin(s+.434*k)),h<.79?g+.471:Infinity):g-.113;
       return {p:[u,v,z],c:tone(j?color:night,.714+.316*rnd(i+7,k)+.161*j)};
     }));
     const cap=sheet(m,rows,M.rock,true);
-    lid(m,cap,off(p,0,0,h*1.104),color);
+    lid(m,cap,off(p,0,0,h<.79?min(h*1.104,.51):h*1.104),color);
     // 水磨石嵌在斜坡时，下侧会露出薄边。逐片按真实上下沿限镜头，抬脚越不过的才占用步道。
     let lo=p[2],high=lo+h*1.104,r=0,raised=0;
     for(const row of rows)for(const q of row){
@@ -1509,7 +1523,7 @@
             const g=L.ground(q[0],q[1]);
             const reach=z+.062*cos(k+2*dir);
             const target=[g-.081,reach-.113,reach,reach+.071,h+.18][j];
-            q[2]=min(g+.793,max(g-.081,target));
+            q[2]=min(g+.471,max(g-.081,target));
             const edge=[night,base,fresh,ivory,base][j];
             points.push({p:q,c:tone(edge,.813+.183*fan+.113*cos(7*dir+k))});
           }
@@ -1806,7 +1820,7 @@
     P.DEPTH_AIR?.beginFrame?.(L);
     const count=m.m.length,primary=count+3*95500,limit=count+3*124700;
     for(let i=L.solids.length-1;i>=0;i--)if(L.solids[i].vortex)L.solids.splice(i,1);
-    const data={drops:[],estuary:[],lanes:[],wetSites:[],rakes:[]};
+    const data={solids:[],drops:[],estuary:[],lanes:[],wetSites:[],rakes:[]};
     floorWash(m,L,count);
     for(const pin of L.pins)if(pin.kind==='work')worksite(m,L,pin);
     const arches=m.m.length;
@@ -1848,6 +1862,8 @@
       if(marks.some(v=>dist(v,q)<5.31))continue;
       lights.push(q);marks.push(q);
     }
+    // 实体小石在全层采样结束后再登记，鱼群、潮区和主要景物仍按原来的种子生成。
+    L.solids.push(...data.solids);delete data.solids;
     L.vortexData=data;
     m.pk(0);
   }

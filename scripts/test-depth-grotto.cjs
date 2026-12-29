@@ -122,8 +122,12 @@ function cpu(){
    P.DEPTH_AIR.build(extra,complete);
    if(fine)stat.ledges=require('./depth-ledge-contact.cjs')(complete,extra,ridge);
    stat.scene=stat.background+plan.stats.total+extra.w.length/3;
-   const {core,beds,total,mats,cotton,traces,threads}=plan.stats;
-   assert(core<=110000&&core>69000&&beds<=43000&&core+beds+traces===total);
+   const {core,beds,total,mats,cotton,traces,threads,mistWall,brow}=plan.stats;
+   // 壁上雾园另记，净空、实体共边和照相机范围见 test-depth-fen-ribs。共用原草岸附加面数。
+   assert(mistWall.faces>3000&&mistWall.faces<=9700&&mistWall.gardens>=19&&mistWall.ledges>=30);
+   assert(brow&&brow.clumps>=4&&brow.faces<=1652&&brow.tips>=12,'雾谷采光口未接实');
+   const skirts=beds+mistWall.faces+brow.faces;
+   assert(core<=110000&&core>69000&&skirts<=43000&&core+skirts+traces===total);
    assert(traces>17000&&traces<=46000&&threads.twigs>=1500&&threads.husk>=90&&threads.bales>=465);
    const tree=stat.tree={stems:0,faces:0,thin:Infinity,dot:1,below:0,top:0,seams:0,tip:0,split:0};
    const stems=P.stemSections;
@@ -175,7 +179,7 @@ function cpu(){
    }
    assert(tide.wet>5000&&tide.dry>39000&&tide.lip>2000&&tide.edge>39000&&tide.trail>2400&&tide.maxDelta<.0052,JSON.stringify(tide));
    const shore=stat.shore={...threads,above:0,below:0,runway:0,emerged:0,drowned:0,out:[]};
-   for(let j=3*(core+beds);j<m.w.length;j++){
+   for(let j=3*(core+skirts);j<m.w.length;j++){
      const i=j*3,x=m.p[i],y=m.p[i+1],z=m.p[i+2];
      const g=L.ground(x,y),clear=L.clear(x,y),h=L.water(x,y),depth=z-g;
      if(g==null||!Number.isFinite(depth)||depth<-.16||depth>1.19){

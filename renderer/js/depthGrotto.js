@@ -661,7 +661,7 @@
       }
     }
     const foot=r*(through?1.563:1.353);
-    if(through||h>.664)obstacle(plan,L,p,foot,h+.27);
+    if(through||h>.664)obstacle(plan,L,[x,y,toe-.561],foot,z-toe+h+.831);
     if(through)plan.vault.push({p,r,a,h,skin});
     return skin;
   }
@@ -882,7 +882,7 @@
       };
       const dark=water?'#293f47':'#41414a';
       const pale=water?'#738883':'#77716a';
-      const height=.329+.205*rnd(s,9),top=point(p,0,0,height);
+      const height=.257+.163*rnd(s,9),top=point(p,0,0,height);
       for(let j=0;j<n;j++){
         const b=T*j/n,d=T*(j+1)/n;
         const left=slab(b,1,-.21),right=slab(d,1,-.21);
@@ -905,7 +905,7 @@
       // 小滩石不可变成挡腿的浮边，尤其是落叶伸到深槽的一面。
       for(let i=first*3;i<m.p.length;i+=3){
         const z=L.ground(m.p[i],m.p[i+1]);
-        if(z!=null)m.p[i+2]=min(m.p[i+2],z+.889);
+        if(z!=null)m.p[i+2]=min(m.p[i+2],z+.601);
       }
       bank.push([x,y,r]);
     }

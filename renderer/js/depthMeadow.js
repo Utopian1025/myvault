@@ -4,7 +4,7 @@
   const P=window.PP,U=P.DEPTH_UPLAND,D=P.DEPTH_LAND,A=P.DEPTH_ART,B=P.DEPTH_BOUGHS,M=P.g3.MAT;
   const {cos,sin,min,max,abs,hypot,sqrt,PI}=Math,{K,TAU,rnd,ease,clamp,mix}=D;
   const {off,line,blend}=U,{normal,tone,tint,V,rocklet}=A;
-  const clay='#985330',wood='#6a462f',under='#47312a',wood2='#9e7546',steel='#414444',brass='#b78043',twine='#b89968';
+  const clay='#985330',wood='#6a462f',under='#47312a',wood2='#9e7546',steel='#414444',brass='#805945',hubAlloy='#966a4c',wetCollar='#60716a',twine='#b89968';
   const point=(s,x,y,h)=>[s.x+s.dx*x-s.dy*y,s.y+s.dy*x+s.dx*y,s.z+h*K];
   function plate(m,o,r,h,a,k,stone){
     const upper=[],lower=[];
@@ -101,7 +101,7 @@
     // 井泵向下接活塞，坡向那一侧的剖半木槽把水送到低处。木槽底部一直嵌在泥土中。
     const pump=Q(.813,0,.775),spout=Q(1.161,0,1.773);
     m.cyl(pump[0],pump[1],pump[2],z+K*2.14,.226,.244,'#39605a',M.metal,10);
-    for(const h of [.89,1.859,2.144])m.cyl(pump[0],pump[1],z+h*K-.118,z+h*K+.113,.254,.26,brass,M.metal,9);
+    for(const h of [.89,1.859,2.144])m.cyl(pump[0],pump[1],z+h*K-.118,z+h*K+.113,.254,.26,h<1?wetCollar:brass,M.metal,9);
     line(m,[Q(.831,0,1.772),spout,Q(1.396,0,1.722),Q(1.48,0,1.549)],.136,.116,'#706149',9,M.metal);
 
     const way=s.way=[];
@@ -151,7 +151,7 @@
     beam(C(.681,0,0),nose,.166,.061,steel,7,M.metal);
     beam(C(1.421,0,0),C(1.881,0,0),.463,.307,wood,9);
     beam(C(1.755,0,0),C(1.848,0,0),.368,.348,brass,10,M.metal);
-    U.ball(m,nose,.122,.235,brass,6,M.metal);
+    U.ball(m,nose,.122,.235,hubAlloy,6,M.metal);
     const tilt=theta+.318;
     const pin=C(.818,.365*sin(tilt),.365*cos(tilt));
     const rod=.365*cos(tilt)+W-sqrt(6.28**2-(.365*sin(tilt))**2);
@@ -159,7 +159,7 @@
     beam(C(.818,0,0),pin,.11,.094,steel,6,M.metal);
     beam(pin,slide,.064,.064,wood2);
     beam(slide,Q(.818,0,2.024),.07,.07,steel,5,M.metal);
-    U.ball(m,pin,.132,.289,brass,7,M.metal);
+    U.ball(m,pin,.132,.289,hubAlloy,7,M.metal);
     U.ball(m,slide,.139,.347,under,7);
     for(let i=0;i<count;i++){
       const a=theta+TAU*i/count,b=sin(a),c=cos(a),r=s.r;
@@ -185,7 +185,7 @@
       const seam=sail(1,1).p;
       beam(hub,tip,.104,.051,i%3?wood:wood2,5);
       if(near){
-        beam(tip,F(r+.144,0),.073,.063,brass,5,M.metal);
+        beam(tip,F(r+.144,0),.073,.063,steel,5,M.metal);
         beam(nose,tip,.012,.012,'#5e5143',3);
         beam(F(tieRadius-.048,0),F(tieRadius+.048,0),.077,.073,twine,5);
         beam(tip,seam,.017,.017,under,3);
@@ -245,51 +245,48 @@
   // 一丛里的茎、叶和枝头以同一高度计风，从地面向上渐强。根不飘，花也不会甩脱茎。
   const UP=normal(0,0,1);
   function leaf(m,p,a,len,bend,h,w,base,light){
-    // 叶脉弯过最高点，两半叶的明暗分开，收尖端不产生重叠的面。
+    // 叶腹顺主脉折起，外缘用真叶面裁切，斜侧看仍留圆弧。
     const spine=V(p,a,len*.462,h*.539+bend),tip=V(p,a,len,h);
     const l=V(spine,a-PI/2,w,-.34*w),r=V(spine,a+PI/2,w,-.34*w);
-    const u=normal(-cos(a)*h,-sin(a)*h,len*K+.431);
-    const left=normal(u[0]+.342*sin(a),u[1]-.342*cos(a),u[2]);
-    const right=normal(u[0]-.342*sin(a),u[1]+.342*cos(a),u[2]);
-    const pale=tint(base,light,.827),rim=tint(base,light,.537);
-    m.triN(p,l,spine,u,left,u,base,rim,pale,M.leaf);
-    m.triN(p,spine,r,u,u,right,base,pale,rim,M.leaf);
-    m.triN(l,tip,spine,left,UP,u,rim,light,pale,M.leaf);
-    m.triN(r,spine,tip,right,u,UP,rim,pale,light,M.leaf);
+    A.lamina(m,p,l,spine,r,tip,base,light,2);
   }
   function bells(m,p,s,a,k){
     // 阳坡的沙参花。竖茎上两节轮生，短梗先上挑再垂下，蓝灰从萼下向外口变浅。
-    const stem='#4e6435',low=tone('#425934',1),hi=tone('#a8b568',1);
+    const stem='#4e6034',low=tone('#35513b',1),hi=tone('#778d58',1);
     const u=V(p,a,.067*s,1.086*s);
     const v=V(u,a+.385,.155*s,.856*s);
     const top=V(v,a+.272,.176*s,.519*s);
     line(m,[p,u,v,top],.017*s,.009*s,stem,3,M.leaf);
     for(let j=0;j<5;j++){
       const center=j<3?u:v;
-      leaf(m,center,a+j*2.391+.804,(j<3?.361:.216)*s,.146*s,.081*s*sin(j*4),.069*s,low,hi);
+      leaf(m,center,a+j*2.391+.804,(j<3?.372:.236)*s,.083*s,.147*s*sin(j*4)-.068*s,.082*s,low,hi);
     }
-    const pale=tint('#dfdddf','#c2cddd',rnd(k,91));
-    const blue=tint('#8085ac','#9da9bd',rnd(k,23));
+    const pale=tint('#cbd4df','#b6c6da',rnd(k,91));
+    const blue=tint('#776ea1','#7d97af',rnd(k,23));
     for(let j=0;j<3;j++){
       const node=j===2?top:v,t=a+j*2.787+.377*sin(k+j);
-      const turn=V(node,t,.156*s,.224*s),neck=V(node,t,.268*s,.104*s);
+      const turn=V(node,t,.159*s,.211*s),neck=V(node,t,(.241+.078*rnd(k,j))*s,(.059+.117*rnd(j,k))*s);
       const r=(.091+.027*rnd(71,k+j))*s;
       line(m,[node,turn,neck],.009*s,.006*s,stem,3,M.leaf);
-      const inside=V(neck,t,.124*r,-.732*r),mouth=V(neck,t,.674*r,-2.742*r);
-      const lip=tone(pale,.968+.048*sin(k+j));
+      const inside=V(neck,t,.143*r,-.836*r),mouth=V(neck,t,.789*r,-(2.277+.817*rnd(j,k+21))*r);
+      const lip=tint(blue,pale,.547+.122*sin(k+j));
       const upper=i=>V(inside,t+TAU*i/5,.642*r);
       const lower=i=>V(mouth,t+TAU*i/5,r,-.235*r*cos(TAU*i/5));
       const N=i=>normal(cos(t+TAU*i/5),sin(t+TAU*i/5),.458);
       let A=upper(0),C=lower(0),n=N(0);
       for(let i=1;i<=5;i++){
         const theta=t+TAU*(i-.5)/5;
-        const B=upper(i),D=lower(i),v=N(i),q=V(mouth,theta,1.26*r,-.726*r);
+        const B=upper(i),D=lower(i),v=N(i);
         const bract=V(inside,theta,.754*r,-.417*r);
         m.triN(neck,A,B,UP,n,v,low,blue,blue,M.flat);
         m.triN(neck,V(neck,theta+.449,.197*r),bract,UP,n,N(i-.5),low,low,hi,M.leaf);
         m.triN(A,C,B,n,n,v,blue,lip,blue,M.flat);
         m.triN(B,C,D,v,n,v,blue,lip,lip,M.flat);
-        m.triN(C,q,D,n,N(i-.5),v,lip,pale,lip,M.flat);
+        const q=V(mouth,theta-.301,1.194*r,-.471*r),l=V(mouth,theta,1.252*r,-(.618+.227*sin(i+j+k))*r);
+        const r0=V(mouth,theta+.297,1.199*r,-.528*r);
+        m.triN(C,q,l,n,N(i-.741),N(i-.5),lip,pale,pale,M.flat);
+        m.triN(C,l,D,n,N(i-.5),v,lip,pale,lip,M.flat);
+        m.triN(l,r0,D,N(i-.5),N(i-.293),v,pale,pale,lip,M.flat);
         A=B;C=D;n=v;
       }
       // 略长于花筒的花柱，接到萼底。只在低头近看时显出一根淡色细丝。
@@ -426,7 +423,12 @@
         const begin=m.w.length;
         plant(m,p,size,t,key);
         const end=m.w.length;
-        for(let n=begin;n<end;n++)m.w[n]=.133*ease(.02,2.242,m.p[3*n+2]-z);
+        // 草茎和叶柄按真实高度同相弯曲。叶片还带有脉络、轮廓和卷边，不可整段改写成普通风场。
+        for(let n=begin;n<end;n++){
+          const tex=m.w[n],weight=Math.round(7*ease(.02,2.242,m.p[3*n+2]-z));
+          m.w[n]=(m.m[n]&31)===M.leaf&&tex>=2097152&&tex<4194304?
+            2097152+(tex&262143)+weight*262144:weight/64;
+        }
         sample?.(id,p,begin,end,key);
       }
     }
@@ -591,7 +593,7 @@
       rod(along(0,0,-2.204),p,.104,side===1?C[2]:C[0],.089);
       rod(along(0,0,-2.017),q,.086,C[2],.077);
       rod(along(.413*side,-.94,-.224),along(.413*side,.843,-.224),.098,C[1]);
-      U.ball(m,off(p,.079,0,.061),.034,.091,'#ad8152',5,M.metal);
+      U.ball(m,off(p,.079,0,.061),.034,.091,hubAlloy,5,M.metal);
     }
     rod(d,a,.114,C[1],.087);
     for(let j=-3;j<=3;j++)slat(.044*sin(j*2.19),j*.217,.058,.116,.069,

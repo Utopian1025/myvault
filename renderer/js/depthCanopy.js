@@ -46,18 +46,20 @@
     return crown;
   }
   // 林冠下还有向光的幼木。根落在积土里，细干先避开大树，再向最近的天窗倾斜。
-  function sapling(m,L,p,r,h,t,k){
+  function sapling(m,L,p,r,h,t,k,axes){
     const w=r*.219;
     const a=V(p,t+1.172,w*1.492,.386*h);
     const b=V(a,t+.276,r*.644,.294*h),c=V(b,t-.316,r*.714,h*.232);
     const shade=rnd(k,1)>.43?'#453b33':'#3f3c32';
     line(m,[off(p,0,0,-.37),a,b,c],w,.039,shade,6);
+    axes.push([[p,a,b,c],w,.039]);
     const colors=B.palettes[rnd(k,6)>.791?5:3];
     for(let i=0;i<3;i++){
       const s=t+i*2.392,q=i?b:a;
       const elbow=V(q,s+.41,r*(.678+.426*rnd(k,i)),.087*h);
       const tip=V(elbow,s,r*(.457+.337*rnd(i,k)),.102*h);
       line(m,[q,elbow,tip],w*.399,.016,shade,3);
+      axes.push([[q,elbow,tip],w*.399,.016]);
       B.plume(m,tip,r*(.96+.526*rnd(k,i+9)),r*1.329,s,k+i,colors);
     }
     B.plume(m,c,r*1.637,r*2.33,t,k+7,colors);
@@ -79,7 +81,7 @@
     m.triN(a,b,d,N,N,u,dark,ochre,dark,M.bark);
     m.triN(a,d,c,u,u,N,ochre,dark,tone(ochre,.863),M.bark);
   }
-  function bank(m,L,firstTree){
+  function bank(m,L,firstTree,axes){
     const start=m.m.length,groundEnd=m.p.length;
     const trees=L.canopyData.trees,sites=[],mats=[],stand=[],leaves=[];
     const road=L.main;
@@ -142,7 +144,7 @@
       const ceiling=L.roof(x,y),h=min(ceiling-z-2.614,9.46+10.89*rnd(k,716));
       if(!Number.isFinite(t+h)||h<8.953)continue;
       const w=min(1.569,r*.522+.539);
-      sapling(m,L,p,w,h,t,k);stand.push(p);
+      sapling(m,L,p,w,h,t,k,axes);stand.push(p);
       L.solids.push({u:x,v:y,z:z-.718,r:.371*w,h:h*.89});
     }
     // 材质随实物写入静态网格，不把苔色抹到路牌、采集用具和主角身上。
@@ -343,17 +345,39 @@
     }
     return cells.size;
   }
+  // 斜树与低枝有一部分伸到了根基以外。先定完所有树和落石，再按真实中轴分段，
+  // 只补原树根包围柱与角色高度之间的缺口，不能把高枝下方也堵住。
+  function lean(L,axes){
+    const n=L.solids.length;
+    for(const [pts,r,end] of axes)for(let j=1;j<pts.length;j++){
+      const a=pts[j-1],b=pts[j],len=hypot(a[0]-b[0],a[1]-b[1]);
+      const count=max(1,Math.ceil(len/.387),Math.ceil(abs(a[2]-b[2])/2.27));
+      for(let i=0;i<count;i++){
+        const t=(i+.5)/count,[u,v,z]=blend(a,b,t),g=L.ground(u,v);
+        const radius=r+(end-r)*(j-1+t)/(pts.length-1);
+        const w=.012+hypot(radius,len*.5/count);
+        const d=abs(a[2]-b[2])*.5/count+radius;
+        if(g==null||z+d<g+.188||z-d>g+8.336||D.inBerth(L,u,v,w+.241))continue;
+        if(L.solids.some(s=>z-d>=s.z-.013&&z+d<=s.z+s.h+.013&&
+            abs(s.u-u)<s.r+.32&&hypot(s.u-u,s.v-v)+w<s.r+.288))continue;
+        L.solids.push({u,v,r:w,z:z-d,h:d*2,twig:true});
+      }
+    }
+    return L.solids.length-n;
+  }
   function build(m,L){
     const ground=m.m.length;
     U.build(m,L);
     L.canopyData={field:U.field(m,L,true)};
     const first=m.m.length;
-    B.build(m,L);
-    L.canopyData.bank=bank(m,L,first);
+    const axes=[];
+    B.build(m,L,axes);
+    L.canopyData.bank=bank(m,L,first,axes);
     L.canopyData.springs=springs(m,L,ground);
     L.canopyData.fringe=drape(m,L);
     B.buildCrown(m,L,first);
     L.canopyData.roots=roots(m,L,first);
+    L.canopyData.bank.wood=lean(L,axes);
   }
   function dyn(m,L,o){
     U.dyn(m,L,o);

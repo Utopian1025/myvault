@@ -502,9 +502,9 @@
       const xx=p[0]+x*side,yy=p[1]+y*side;
       const z=L.ground(xx,yy);
       if(z==null||Math.abs(z-p[2])>height*.71+.307)return null;
-      const zz=z-height*.097-.056+height*f*(1+.085*side);
+      const zz=z-height*.112-.038+height*f*(1+.193*side*sin(.21*k));
       const dx=shift*f*f,dy=.7*dx+.109*side*y*f+.14*f*y;
-      const q=[xx+dx+.28*side*x*f+drift*y*f,yy+dy,zz];
+      const q=[xx+dx+.391*side*x*f+drift*y*f,yy+dy+.27*side*y*f,zz];
       const code=8388608+1+quarter*32+30*u+v*128+(f?kind===2?3:5:0)*16384+kind*2097152;
       const N=normal(.344*sin(t)-.23*side,.264*cos(t)+.26*side,.702+f*.34);
       return {q,code,N,c:f?tone(b,1+side*.099):a};
@@ -516,20 +516,27 @@
       const i=m.w.length;
       m.w[i-3]=a.code;m.w[i-2]=b.code;m.w[i-1]=c.code;
     };
-    if(L.id==='meadow'&&L.clear(p[0],p[1])<3.001){
+    if(L.id==='meadow'||L.id==='canopy'){
       // 临近脚边的草不排成一道平直截面。偏斜的折面让草丛从旁边看也有厚度。
       const lo=stem(0,0,.5,126),hi=stem(0,1,.5,1);
       if(lo&&hi){
-        const d=.295+.362*rnd(k+9,710);
+        const d=(rnd(k,91)<.5?-1:1)*(.272+.446*rnd(k+9,710));
         lo.q=off(lo.q,-y*d,x*d);
         const h=L.ground(...lo.q);
         if(h!=null&&Math.abs(h-p[2])<.627){
-          lo.q[2]=h-height*.124-.079;
-          hi.q=off(hi.q,-y*d*.72,x*d*.72,.183*height);
-          tri(l,lo,u);tri(u,lo,hi);tri(lo,r,hi);tri(hi,r,v);return;
+          lo.q[2]=h-height*.119-.044;
+          hi.q=off(hi.q,-y*d*.481,x*d*.481,height*(-.053+.39*rnd(k,611)));
+          const sink=Math.max(B.rootDepth(L,l.q,lo.q),B.rootDepth(L,lo.q,r.q));
+          if(sink<Math.min(.177,height*.246)){
+            lo.q[2]-=sink;l.q[2]-=sink;r.q[2]-=sink;
+            tri(l,lo,u);tri(u,lo,hi);tri(lo,r,hi);tri(hi,r,v);return;
+          }
         }
       }
     }
+    const sink=B.rootDepth(L,l.q,r.q);
+    if(sink>=Math.min(.177,height*.246))return;
+    l.q[2]-=sink;r.q[2]-=sink;
     tri(l,r,u);tri(u,r,v);
   }
   function field(m,L,cold=false,structures){
@@ -543,7 +550,7 @@
       const N=normal(-cos(a)*z,-sin(a)*z,l*K+.47);
       m.triN(u,v,end,N,N,rim(a>2),lo,lo,hi,M.leaf);
       const i=m.w.length;
-      if(hill){m.w[i-1]=.021*weight;return;}
+      // 草丘的单面三角也要从叶鞘分开，和林下莎草共用七枚细叶轮廓。
       const leaf=2097152+2*65536;
       m.w[i-3]=leaf+1;m.w[i-2]=leaf+255;m.w[i-1]=leaf+65536-128+weight*262144;
     };
@@ -575,7 +582,7 @@
       const patch=sin(.293*x+.046*y)+.723*cos(.128*x-.32*y)+.421*sin(y*.364+x*.258);
       // 草原的花有站得住的梗，不把一张大白花贴在草片上挡眼前的帆。
       const inBloom=!hill&&!cold&&patch>.612&&wet<=.014;
-      const spots=cold?2+Math.floor(2.87*q):3+Math.floor(trail*2.831);
+      const spots=cold?1+(q>.219?1:0):hill?2+(q>.817?1:0):3+Math.floor(trail*2.831);
       if(trail>.133)for(let j=0;j<spots;j++){
         const l=k+937*j,theta=dir+j*2.393,sh=rnd(l,9),az=theta+sh;
         const c=V(p,theta,(.136+.859*sh)*(.667+.429*q));
@@ -583,8 +590,8 @@
         if(cold&&L.water(c[0],c[1])!=null)continue;
         if(hill&&(L.clear(c[0],c[1])<.98||j>=4||j>=3&&q<.37))continue;
         const type=cold&&sh>.397?2:inBloom&&sh>.571?3:warm&&sh>.228?1:0;
-        const rise=height*(cold?1.231+.324*rnd(l,59):hill?1.509:1.668)*(.833+.539*rnd(l,29));
-        const width=(cold?.317+.078*rnd(l,60):hill?.386:.416)*(.729+.637*rnd(l,44))*(.559+.56*trail);
+        const rise=height*(cold?1.111+.344*rnd(l,59):hill?1.462:1.668)*(.553+.854*rnd(l,29));
+        const width=(cold?.384+.112*rnd(l,60):hill?.471:.416)*(.646+.644*rnd(l,44))*(.539+.513*trail);
         const high=type===3?tint('#929d55','#b7bb73',sh):type===2?tint('#456245','#9aa857',sh*.826):b;
         cover(m,L,c,az,a,high,width,rise,l,type);
       }
@@ -607,7 +614,7 @@
         const c=V(p,t,r);
         c[2]=L.ground(c[0],c[1]);if(c[2]==null)continue;
         c[2]-=.077;
-        blade(c,t+.23,.149+.363*sh,height*(.499+.715*sh),(hill||cold?.029+.047*sh:.064+.094*sh)*height,
+        blade(c,t+.23,.149+.363*sh,height*(.499+.715*sh),(hill?.083+.061*sh:cold?.029+.047*sh:.064+.094*sh)*height,
           a,tone(b,.758+.337*sh),2+Math.floor(3*sh));
       }
       if(g>.904&&cold){

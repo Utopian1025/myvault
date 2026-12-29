@@ -240,7 +240,7 @@
     const {tool,grip,axis,tip,length,slim,pinch,radius,both}=data;
     const f=actor.frame;
     const oak='#795039',bark='#503629',reed='#b9945d',dust='#d6bd83';
-    const blue='#5d8081',blueDeep='#3d5458',bronze='#ac7743',iron='#758485';
+    const blue='#5d8081',blueDeep='#3d5458',bronze='#775444',rubbed='#98674a',iron='#758485';
     const U=cross([0,0,1],axis),V=cross(axis,U);
     const at=(x,y=0,z=0)=>world(f,plus(tip,plus(times(axis,x),plus(times(U,y),times(V,z)))));
     const rod=(pts,r,r1,c,mat=M.plank,n=7)=>P.CITY.rootLine(m,pts,r/K,r1/K,c,mat,n);
@@ -284,7 +284,7 @@
     };
     for(let j=0;j<12;j++)m.tri(at(rear-.013),last[j+1],last[j],bronze,M.metal);
     strip(rim(rear-.004,stock),reed,M.metal);
-    strip(rim(rear+.034,stock*.994),bronze,M.metal);
+    strip(rim(rear+.034,stock*.994),rubbed,M.metal);
     strip(rim(rear+.04+pitch*.52,stock*.893,1),bark);
     for(let j=0;j<runs;j++){
       const x=rear+.04+pitch*(j+.52);
@@ -320,7 +320,7 @@
       rod([at(-neck),at(-.192)],radius*.82,r*.579,oak);
       rod([at(-.214),at(-.157)],r*.636,r*.775,blueDeep,M.metal,9);
       let rim;
-      for(const [x,factor,col] of [[-.171,.706,bronze],[-.143,1,mallet?dust:reed],
+      for(const [x,factor,col] of [[-.171,.706,rubbed],[-.143,1,mallet?dust:reed],
         [-.067,mallet?1.02:.531,mallet?'#b59069':reed],[-.046,mallet?.649:.227,mallet?'#d0b98c':oak]]){
         const ring=Array.from({length:11},(_,i)=>at(x,r*factor*cos(.2*PI*i),r*factor*sin(.2*PI*i)));
         if(rim)for(let j=0;j<10;j++)m.quad(rim[j],rim[j+1],ring[j+1],ring[j],col,mallet?M.flat:M.plank);
@@ -348,7 +348,7 @@
           (hoe?-.182*a*a:-.084*sweep*sin(2.521*a))+.013*a+side*.041);
       };
       for(let i=0;i<5;i++)for(let j=-3;j<3;j++){
-        m.quad(p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1),i===4?bronze:j===0||j===-1?reed:oak,M.plank);
+        m.quad(p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1),i===4?rubbed:j===0||j===-1?reed:oak,M.plank);
         m.quad(p(i,j,-1),p(i,j+1,-1),p(i+1,j+1,-1),p(i+1,j,-1),i===4?iron:bark,M.plank);
         if(i===4)m.quad(p(5,j),p(5,j,-1),p(5,j+1,-1),p(5,j+1),iron,M.metal);
         if(j===-3||j===2){

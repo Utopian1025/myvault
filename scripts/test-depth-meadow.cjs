@@ -63,7 +63,7 @@ for(const list of L.paths)for(let i=1;i<list.length;i++){
   }
 }
 check(crown.checked>1200&&!crown.miss&&!crown.blocked,'高枝没有标到或封住了路',crown);
-const flora=r.flora={species:Array(5).fill(0),wet:0,peak:0,minApproach:1e5};
+const flora=r.flora={species:Array(5).fill(0),masks:0,wet:0,peak:0,minApproach:1e5};
 const plants=new G.Mesh(),works=L.pins.filter(p=>p.kind==='work');
 M.verge(plants,L,(id,[x,y,z],begin,end)=>{
   const ground=L.ground(x,y),water=L.water(x,y);
@@ -72,13 +72,22 @@ M.verge(plants,L,(id,[x,y,z],begin,end)=>{
   flora.minApproach=min(flora.minApproach,gap);
   check(gap>2.14&&ground-z>.031&&ground-z<.093&&(water==null||id===2&&water-ground<=.297),
     '工位或根部浸水',[id,x,y,z,ground,water,gap]);
-  let bottom=1e5;
+  let bottom=1e5,masks=0;
   for(let j=begin;j<end;j++){
     const [u,v,w]=at(plants.p,j*3),h=L.ground(u,v);
+    const code=plants.w[j];
+    if(code>=2097152&&code<4194304){
+      ++masks;
+      check((plants.m[j]&31)===G.MAT.leaf&&((code>>16)&3)===3,'叶缘裁切编码失效',id,code);
+      const rank=(code-2097152)>>18;
+      if(w-z<=.02)check(rank===0,'花根随风拔起',id,code);
+    }
     if(h==null)continue;
     bottom=min(bottom,w-h);flora.peak=max(flora.peak,w-h);
     check(h-w<.112||hypot(x-u,y-v)<=.16,'草叶钻入斜坡',[id,x,y,u,v,w,h]);
   }
+  flora.masks+=masks;
+  if(id===0)check(masks===60,'沙参叶缘编码被风重写',masks,[x,y,z]);
   check(bottom<.001,'花簇悬在空中',[id,x,y,bottom]);
 });
 check(plants.m.length===r.faces.verge*3&&flora.species.every(n=>n>18)&&flora.wet>24,

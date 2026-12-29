@@ -13,27 +13,46 @@
     const ca=Math.cos(a),sa=Math.sin(a),L=rgb(c0),H=rgb(c1);
     const twist=seed(k,3)-.5,roll=seed(k,18)-.5,f=seed(k,11)-.5;
     // 折叶的位置按曲线切线计算，根部与叶尖的卷边角度各异。
-    const ring=t=>{
-      const slope=(dz+(1.-2.*t)*arch)/(K*l);
+    const shear=(seed(k,41)-.5),drift=(seed(k,39)-.5),wet=type===0;
+    function ring(t){
       const crown=t*(1-t)*4;
-      const spin=twist*1.84+roll*(t-.41)*1.512;
+      const arcMultiplier=1.+(wet?.163:.092)*shear*(1.-2.*t);
+      const slope=(dz+(1.-2.*t)*arch*arcMultiplier-arch*t*(1.-t)*(wet?.326:.184)*shear)/(K*l);
+      const spin=twist*1.84+roll*(t-.41)*1.512+crown*drift*(wet?.523:.279);
       const u=Math.cos(spin),v=Math.sin(spin),sx=Math.hypot(slope,1);
       const dx=-sa*u-ca*slope*v/sx,dy=ca*u-sa*slope*v/sx,dh=v/sx;
-      const x=p[0]+ca*l*t-sa*f*crown*w,y=p[1]+sa*l*t+ca*f*crown*w,z=p[2]+dz*t+arch*t*(1-t);
+      const tilt=(f+shear*.42*(.443-t))*crown*w;
+      const x=p[0]+ca*l*t-sa*tilt,y=p[1]+sa*l*t+ca*tilt,z=p[2]+dz*t+arch*t*(1-t)*arcMultiplier;
       const col=mix(L,H,t),code=2097152+type*65536+Math.round(255*t)*256+Math.round(t*wind)*262144;
       const at=s=>{
-        const g=s*w,bend=s*.349;
-        const nx=-slope*ca*u+sa*v*sx,ny=-slope*sa*u-ca*v*sx;
-        const norm=unit(nx+dx*bend,ny+dy*bend,u+dh*bend+.126);
-        return {pos:[x+g*dx,y+g*dy,z+g*K*(dh-.143*s)],norm,c:dye(col,1+s*.078),w:code+128+s*127};
+        // 叶柄和梢端保留原锚点，叶腹受重力下垂。卷边响应主脉的弯向，不再是两块硬折片。
+        const side=s*drift*(wet?.139:.094);
+        const g=s*w*(1.-crown*(.041+.087*shear+side));
+        const cup=.143*(1.+(.629*shear+(wet?.388:.124))*crown);
+        const bend=s*(.349+crown*(.358*drift-.069));
+        const norm=unit(-slope*ca*u+sa*v*sx+dx*bend,-slope*sa*u-ca*v*sx+dy*bend,u+dh*bend+.126);
+        const shine=1+s*(.078+crown*(.131*shear+.073*drift))-.063*crown*Math.abs(s);
+        return {pos:[x+g*dx,y+g*dy,z+g*K*(dh-cup*s)],norm,c:dye(col,shine),w:code+128+s*127};
       };
       return [at(-1),at(0),at(1)];
-    };
+    }
     function tri(a,b,c){
       m.triN(a.pos,b.pos,c.pos,a.norm,b.norm,c.norm,a.c,b.c,c.c,M.leaf);
       const i=m.w.length-3;m.w[i]=a.w;m.w[i+1]=b.w;m.w[i+2]=c.w;
     }
     let lo=ring(0);
+    if(type===3&&n>=2){
+      // 同样的面数沿主脉多取几次切线。叶尖和叶根各归一个顶点，去掉二折扇的死角。
+      const steps=2*n,base=lo[1];
+      for(let j=0;j<steps;j++){
+        const hi=ring((j+.583)/(steps+.166));
+        if(!j)tri(base,hi[2],hi[0]);
+        else{tri(lo[0],lo[2],hi[2]);tri(lo[0],hi[2],hi[0]);}
+        lo=hi;
+      }
+      tri(lo[0],lo[2],ring(1)[1]);
+      return;
+    }
     for(let j=1;j<=n;j++){
       const hi=ring(j/n);
       if(n===1||type===2){
@@ -96,6 +115,57 @@
       }
     }
   }
-  P.BOTANY={leaf,fern,sedge,thicket,crown};
+  // 树枝与实点检查共用交错环带。只给真正的树皮写弧长和高度，用与湿地巨叶相同的环绕材质。
+  // 同一片的两侧分别用整圈和零，避免跨相位插值。保持 rootLine 的端面和顶点次序。
+  function ridgeCode(i,n,height){
+    return 327680+Math.round(255*Math.max(0,Math.min(1,height)))*256+Math.round(255*i/n);
+  }
+  function ridges(m,start,n,i,t0,t1){
+    const a=Math.round(255*i/n),b=Math.round(255*(i+1)/n);
+    const r=ridgeCode(0,n,t0),s=ridgeCode(0,n,t1);
+    if(m.m[start]%32===M.bark){
+      m.w[start]=r+a;m.w[start+1]=r+b;m.w[start+2]=s+b;
+    }
+    if(m.m[start+3]%32===M.bark){
+      m.w[start+3]=r+a;m.w[start+4]=s+b;m.w[start+5]=s+a;
+    }
+  }
+  function twig(m,pts,r0,r1,color,mat=M.bark,n=6,root=false){
+    const start=m.m.length,end=pts.length-1;
+    P.CITY.rootLine(m,pts,r0,r1,color,mat,n);
+    if(mat!==M.bark||end<1)return;
+    const count=m.m.length-start;
+    if(count!==6*(n-2+n*end))return;
+    let off=start+(n-2)*3;
+    const height=t=>root?.004+.296*(1.-t):.548+.452*t;
+    for(let j=0;j<end;j++){
+      const z=height(j/end),up=height((j+1)/end);
+      for(let i=0;i<n;i++){
+        ridges(m,off,n,i,z,up);off+=6;
+      }
+    }
+  }
+  // 只在横线、纵线或每格共享对角线相交时，脚下的三角平面才会换坡。
+  // 两端扎进泥里还不够，跨过沟缝的半片要按折线最低点重设根深。实地中断、深沟上都不放草。
+  function rootDepth(L,a,b){
+    const x=(a[0]-L.xmin)/L.step,y=(a[1]-L.ymin)/L.step;
+    const dx=(b[0]-a[0])/L.step,dy=(b[1]-a[1])/L.step;
+    let need=0;
+    for(let i=0;i<3;i++){
+      const v=i===0?x:i===1?y:x-y,d=i===0?dx:i===1?dy:dx-dy;
+      if(!d)continue;
+      const e=Math.max(v,v+d);
+      for(let j=Math.floor(Math.min(v,v+d))+1;j<e;j++){
+        const t=(j-v)/d,s=1-t;
+        const h=L.ground(s*a[0]+t*b[0],s*a[1]+t*b[1]);
+        if(h==null)return Infinity;
+        const gap=s*a[2]+t*b[2]-h;
+        if(gap<-.591)return Infinity;
+        need=Math.max(need,gap+.017);
+      }
+    }
+    return need;
+  }
+  P.BOTANY={leaf,fern,sedge,thicket,crown,ridges,ridgeCode,twig,rootDepth};
   (P.geometryModules||={}).botany=loadBotany;
 })();

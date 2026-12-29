@@ -14,7 +14,7 @@
       const side=B.g3.hex(warm?'#705352':grove?'#465843':'#41554f');
       const path=B.g3.hex(warm?'#a0776a':grove?'#80725a':'#93806c');
       for(let j=0;j<count;j++){
-        const tide=L.index===5&&m.w[j]>=262144&&m.w[j]<327680&&m.m[j]%32===M.soil;
+        const tide=(L.index===5||L.index===6)&&m.w[j]>=262144&&m.w[j]<327680&&m.m[j]%32===M.soil;
         if(m.w[j]!==-995&&m.w[j]!==-992&&!tide)continue;
         const type=m.m[j]%32,soil=type===M.soil||type===M.grass;
         if(!soil&&type!==M.rock)continue;
@@ -108,6 +108,7 @@
     maker?.build(m,L);
     B.DEPTH_CRAFT?.build(m,L);
     B.DEPTH_AIR?.build(m,L);
+    if(index===6)B.DEPTH_LINKS?.wellLip?.(m);
     patina(B,L,m,terrain);
     const motion=L.id+'Data',data={[motion]:L[motion],solids:L.solids,wallRibs:L.wallRibs,marks:L.marks,airData:L.airData,craftData:L.craftData,workData:L.workData};
     const {elev,rim,track,roofH}=L.raw;

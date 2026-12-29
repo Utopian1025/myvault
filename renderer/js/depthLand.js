@@ -97,11 +97,11 @@
   const chuteDef={id:'spill',name:'回流岩阶',word:'沿水痕绕过风眼，下方有微光',seed:207,
     main:chute,branches:[],pins:[['view','潜流口',16,141],['view','回旋滩',21,188],
       ['view','烟瀑口',-24,177],['view','静听石',-34,124],['view','岩阶底',16,154]],
-    springs:[[-26,179,4.53,3.17],[-35,126,4.26,3.74]],eyes:[],links:['鸣风峡','星潮窟']};
+    springs:[[-26.42,179.27,6.37,5.12],[-35,126,4.65,4.013]],eyes:[[47.86,165.54,4.67,6.963],[-28.71,180.94,7.11,6.026]],links:['鸣风峡','云沼台']};
   // 各层的高度都相对上层谷口。同一个农沟的水会先进入林下，再从风口到达台沼。
   // ID 和层序分开，因而添加新地貌不改变原有工位、动植物和采样的标识。
   const meadow={
-    id:'meadow',name:'谷口梯野',word:'穿过花田，沿水沟找入林的低拱',seed:351,
+    id:'meadow',name:'谷口梯野',word:'顺着灯下的叶尖穿过花田，找水沟边的低拱',seed:351,
     main:[[-8.05,31.15,-106,11],[5,24,-107,11],[16,11,-112,14],[33,6,-114,11],
       [49,18,-120,17],[67,31,-124,12],[68,54,-126,16],[61,69,-131,10],
       [43,81,-135,18],[32,96,-138,11],[17,104,-142,14],[4,121,-144,17],[-19,125,-149,12],
@@ -335,7 +335,17 @@
       }
       const band=sin(.144*x+1.736*seed)*1.264+sin(.214*y+.247*x-.073*seed)*.739+
         cos(.453*x-.166*y+1.39*seed)*.651+sin(.794*x+.712*y+seed)*.332;
-      side+=band*(narrow?.5:1);
+      if(narrow){
+        // 凹岸掏出偏在一侧的两处旧河湾。阳坡收紧，另一侧留贴崖的高滩。
+        // 支槽不改变引路灯的中轴，也不把邻边高低相差百余格的地表接在一起。
+        const erode=(cx,cy,rx,ry,k)=>min(rx,ry)*(1.-hypot((x-cx+(y-cy)*k)/rx,(y-cy)/ry));
+        side=max(side,erode(47.81,163.83,9.873,15.891,.16),erode(39.2,181.53,9.1,8.79,.46),
+          erode(-29.16,181.99,10.637,11.61,.52),erode(-20.83,187.76,8.739,6.286,-.55),
+          erode(-41.1,137.42,12.396,7.61,.63),erode(12.37,195.68,11.65,7.57,.27));
+        side-=ease(3.147,6.25,line)*(3.21*ease(15.19,3.54,hypot(x-35.4,y-164.7))
+          +2.76*ease(14.624,4.21,hypot(x+20.5,y-168.2))+.657*sin(.516*x-.392*y));
+      }
+      side+=band*(narrow?.56:1);
       const flatness=ease(.364,5.118,line);
       const shelf=1.-ease(-2.,3.,side);
       const high=2.76*sin(x*.181-y*.095)+2.476*sin(y*.291-x*.043)+1.02*band;
@@ -344,6 +354,61 @@
       for(const pad of pads)ht=mix(pad[2],ht,ease(3.217,8.132,hypot(x-pad[0],y-pad[1])));
       let cap=ht+(narrow?18.8:41.7)+(narrow?3.55:10.4)*sin(.083*x-.052*y+seed*.248)+
         (narrow?2.34:8.51)*cos(.058*x+.123*y);
+      if(narrow){
+        // 地下水沿裂隙扩出三座不等高的钟形溶腔，中间仍是紧收的岩喉。
+        // 与两处泉眼同轴，展示用的顶、实走的顶、隔门的预览共取这一列高度。
+        const open=ease(7.6,19.45,min(hypot(x-start[0],y-start[1]),hypot(x-end[0],y-end[1])));
+        // 顶下的台地截住落石，来水侧留蚀沟。路边有起伏，正中不添加额外台阶。
+        const reach=ease(1.174,6.86,line),fan=ease(36.,51.,x)*ease(23.,8.,abs(y-164.34));
+        const rim=ease(-27.,-36.,x)*ease(23.,4.,abs(y-181.72));
+        const grit=.687*band+1.432*sin(x*.439+y*.259)+.942*sin(y*.841-x*.257);
+        const bump=(2.74+.82*grit)*ease(.351,7.41,line-2.21)+.41*grit*flatness;
+        ht+=open*(bump+reach*(fan*(5.44+1.341*grit)+rim*(2.643+.797*grit)));
+        const arch=ease(-.612,6.47,side+.473*band);
+        const room=(u,v,w,l)=>ease(1.13,.091,((x-u)/w)**2+((y-v)/l)**2);
+        const nave=10.76*room(46,165,19,27)+16.81*room(-28,180,32,21)+18.65*room(-35,126,25,28);
+        const fissure=.527*sin(.229*x-.076*y)+.394*cos(.412*y-.027*x)+.313*band;
+        cap+=open*max(0,bump+4.35+5.648*arch+2.13*fissure+nave*(.651+.374*arch+.085*fissure));
+      }
+      if(index===5){
+        // 一条旧汊后面才留住沉积的泥炭。水脊循着低岸交错伸展，通行的泥滩不垫高。
+        const hump=(u,v,w,l,amp,k)=>{
+          const b=(y-v)/l,a=(x-u+k*(y-v))/w;
+          return amp*ease(1.145,.039,a*a+b*b);
+        };
+        const far=hump(69,144,9.2,14.3,7.922,-.142)+hump(72,122,9.94,8.831,6.26,.524)
+          +hump(95,159,9.46,16.26,7.361,.294)+hump(114,183,8.64,11.3,4.903,-.863)
+          +hump(78,172,13.72,9.26,6.679,.441)+hump(76,194,11.,10.37,9.54,.329)
+          +hump(10,238,11.3,8.649,6.223,.744)+hump(-27,191,9.62,10.54,6.627,.424);
+        const wind=.53*cos(.492*y-.283*x+.553*sin(x*.432))+.746*sin(.552*x+.189*y)+.477*band;
+        const lift=ease(2.881,9.753,line)*far*(.939+.106*wind);
+        // 开口有光的一侧水土丰厚，暗壁旁老叶离开岩顶。回流岩阶与木筏两端都不移动。
+        const head=hump(84,141,17.4,20.36,9.345,.17)+hump(96,176,14.,15.6,8.89,-.384);
+        cap+=head+.437*lift;ht+=min(lift,max(0,cap-18.43-ht));
+      }
+      if(index===6){
+        // 屋后的逆坡接住天顶剥下的岩粉，泉眼旁的钙华台向低处蔓延，
+        // 穿过窑街的旧道保留自然落差。放坡仍送到同一份地表、投影和人物脚下。
+        const mound=(u,v,w,l,s,skew)=>{
+          const b=(y-v)/l,a=(x-u+skew*(y-v))/w;
+          return s*ease(1.327,.157,a*a+b*b);
+        };
+        const flow=sin(x*.258-y*.339)+.354*sin(y*.546+x*.917)+.216*band;
+        const bank=mound(-20.3,42.2,8.3,12.7,5.781,.32)+mound(-5.2,53.8,11.6,5.64,7.46,.44)
+          +mound(-45.7,-22.6,10.1,9.39,10.243,-.254)+mound(-37.2,-18.3,11.5,6.8,6.419,.836)
+          +mound(8.6,-63.1,8.9,12.768,8.889,.451)+mound(-8.7,-50.3,9.2,6.35,5.363,.749)
+          +mound(17.73,.49,7.4,12.8,8.79,-.12)+mound(43.4,11.6,9.2,11.735,5.047,.44);
+        const rise=ease(2.434,9.38,line)*bank*(.948+.193*flow+.079*sin(.77*band));
+        cap+=rise*.737;ht+=min(max(0,cap-18.32-ht),rise);
+        // 热泉上方的岩顶受裂隙控制。沿两组错层向上溶蚀，完整保留梁底净高与实际地面。
+        // 井边和层间口沿用原接缝，不把风化槽带进井筒。
+        const fracture=.227*x-.083*y+.366*sin(.612*y+.742*band)+.214*band;
+        const cross=.113*x+.169*y+.124*flow;
+        const throat=ease(.076,.891,sin(fracture)+.132*sin(cross+flow*.27));
+        const vault=ease(-.87,.693,cos(cross)+.33*flow);
+        const safe=ease(9.17,18.82,hypot(x+78,y-42))*ease(8.83,19.,hypot(x+52,y+62));
+        cap+=safe*(throat*(1.142+4.267*vault)+vault*(1.554+.844*sin(.37*x+.22*y))+.43*abs(flow));
+      }
       if(index===4||index===0){
         // 花甸上方是开阔的山隘，雨林留出倒挂树冠伸展所需的垂直空间。
         const hills=sin(.096*x-.054*y+seed)+.658*cos(.21*x+.107*y+1.23)+.379*band;
@@ -373,7 +438,8 @@
     const {elev,rim,track,roofH}=prepared||{elev:new Float32Array(columns),rim:new Float32Array(columns),
       track:new Float32Array(columns),roofH:new Float32Array(columns)};
     const relative=(w,x,y)=>hypot((x-w.x)/w.rx,(y-w.y)/w.ry)
-      +.06*sin(.799*x+.377*y)+.04*cos(.423*x-.561*y+.62*seed);
+      +.06*sin(.799*x+.377*y)+.04*cos(.423*x-.561*y+.62*seed)
+      +(narrow?.122*sin(.841*x+.519*y)+.096*cos(.386*x-.721*y):0);
     if(!prepared){
     const ends=[...pads,...def.pins.filter(x=>x[0]==='work').map(p=>[p[2],p[3],probe(p[2],p[3]).ht])];
     const transform=(x,y,s)=>{

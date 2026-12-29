@@ -6,7 +6,7 @@
   const {runs,throat,cab,rnd,ease,mix,K,TAU,PI,clamp}=D;
   const {abs,cos,sin,atan2,sqrt,hypot,max,min,floor}=Math;
   const {tone,tint,V,rocklet}=P.DEPTH_ART;
-  const bark='#573b32',cedar='#956343',iron='#49484b',patina='#627573',wax='#ddb980',cord='#b19269';
+  const bark='#573b32',cedar='#956343',iron='#49484b',patina='#627573',pinCopper='#956d51',cord='#b19269';
   const rod=(m,pts,r,col=cord,mat=M.cloth,n=5,r2=r)=>P.CITY.rootLine(m,pts,r,r2,col,mat,n);
   const pt=q=>[q.u,q.v,q.z];
   function at(p,a){
@@ -25,7 +25,7 @@
         m.quad(a(s),a(t),b(t),b(s),tone(i%2?top:col,.924+.076*cos(2*s)),mat);
       }
     };
-    const brass='#bd8b54',rind='#755037';
+    const brass='#845b48',rind='#755037';
     band(.001,-2.052,.379,-1.958,rind);
     band(.379,-1.958,.748,-1.489,bark);
     band(.748,-1.489,.739,-1.283,brass);
@@ -39,12 +39,12 @@
     band(.381,2.367,.264,2.568,brass);
     band(.264,2.568,0,2.606,rind);
     if(near){
-      band(.852,-1.439,.788,-1.307,'#e2bc73');
+      band(.852,-1.439,.788,-1.307,patina);
       band(.981,-.798,1.006,-.708,brass);
       band(.513,2.061,.557,2.14,'#95663a');
       for(let i=0;i<4;i++){
         const a=i*TAU/4;
-        rod(m,[ring(.812,1.78)(a),ring(.578,2.129)(a)],.032*r,brass,M.metal,4);
+        rod(m,[ring(.812,1.78)(a),ring(.578,2.129)(a)],.032*r,iron,M.metal,4);
       }
     }
     for(let i=0;i<(near?5:3);i++){
@@ -250,13 +250,13 @@
       const hook=V(q,0,0,1.296),joint=blend(back,hook,.731),ring=V(q,0,0,.586);
       rod(m,[back,joint,hook],.063,iron,M.metal,6,.046);
       rod(m,[brace,blend(brace,joint,.46,-.122),joint],.044,patina,M.metal,5);
-      rod(m,[hook,ring],.038,'#bc9b62',M.metal,6);
+      rod(m,[hook,ring],.038,pinCopper,M.metal,6);
       for(const h of [.018,.331,.562]){
         const at=V(ring,0,0,h);
         m.cyl(at[0],at[1],at[2]-.039,at[2]+.059,.057,.048,'#79573c',M.metal,7);
       }
       m.ball(...hook,.053,.103,iron,M.metal,4,6);
-      m.ball(...joint,.072,.172,'#bd9455',M.metal,4,7);
+      m.ball(...joint,.072,.172,'#855941',M.metal,4,7);
       lantern(m,q,.249,j===1?'#fbd28a':'#ffd593');
     }
     // 井室同时以坡尾最后一列铺石和拱顶为边。扇形底台止于牵引篮的真实圆洞，
@@ -336,12 +336,12 @@
       m.quad(outer(k,3.866,-1.413),outer(h,3.866,-1.413),outer(h,6.357,-1.674),outer(k,6.357,-1.674),
         tone('#79665a',.841+.113*rnd(k,261)),M.rock);
       if(k%7===0)rod(m,[outer(k,2.387,-.872),outer(k,3.994,-1.699),outer(k,5.336,-1.636)],.124,bark,M.bark,5);
-      segment(2.213,2.263,.064,.054,'#99683f');
+      segment(2.213,2.263,.064,.054,'#6b5142');
       segment(2.213,2.213,-.163,.066,iron);
-      segment(2.297,2.387,.049,.032,k%3===0?'#84715a':'#9c7955');
+      segment(2.297,2.387,.049,.032,k%3===0?'#706151':'#715844');
       if(k%3===0){
         const p=outer(k,2.34,.058);
-        m.cyl(...p,p[2]+.052,.042,.034,'#b28f55',M.metal,6);
+        m.cyl(...p,p[2]+.052,.042,.034,pinCopper,M.metal,6);
       }
     }
     // 承托绞盘的木垛锚在站台后壁。两股绳分别走上导轮和下方张紧架，
@@ -353,7 +353,7 @@
       rod(m,[post(-5.932,3.724),post(-4.593,3.724)],.127,iron,M.metal,6);
       for(const z of [.328,2.245,4.823,7.935,9.143]){
         rod(m,[post(-4.702,z-.132),post(-4.702,z+.128)],.203,iron,M.metal,7);
-        m.ball(...post(-4.493,z),.047,.111,'#b28c61',M.metal,3,5);
+        m.ball(...post(-4.493,z),.047,.111,pinCopper,M.metal,3,5);
       }
     }
     for(const z of [1.171,2.492,5.122,7.969,9.841]){
@@ -384,7 +384,7 @@
       for(const h of [.2,1.24,4.13,8.779,10.91]){
         const x=-3.771+.259*h/11.32;
         rod(m,[A(x,h-.132),A(x,h+.134)],.254,h===4.13?iron:'#8b683a',M.metal,7);
-        m.ball(...A(x+.246,h),.038,.093,'#b5995e',M.metal,3,5);
+        m.ball(...A(x+.246,h),.038,.093,'#795d47',M.metal,3,5);
       }
       const lamp=dockLamp(y>0?1:-1);
       rod(m,[A(-3.634,5.717),V(lamp,0,0,1.01),V(lamp,0,0,.49)],.054,iron,M.metal,6);
@@ -392,7 +392,7 @@
     }
   }
   function reel(m,f){
-    const n=20,a0=runs[0].rise*f/(K*.746),brass='#bb9361';
+    const n=20,a0=runs[0].rise*f/(K*.746),brass='#735947';
     const Q=(a,r,x)=>quay(x,cos(a)*r,5.122+K*r*sin(a));
     for(let j=0;j<n;j++){
       const a=a0+j*TAU/n,b=a0+(j+1)*TAU/n;
@@ -406,7 +406,7 @@
       rod(m,[Q(a,.069,-4.476),Q(a,.757,-4.476)],.07,'#b38254',M.plank,5);
       m.ball(...Q(a,.754,-4.389),.041,.094,j%4?iron:brass,M.metal,3,5);
     }
-    rod(m,[quay(-4.436,0,5.122),quay(-4.332,0,5.122)],.239,brass,M.metal,8);
+    rod(m,[quay(-4.436,0,5.122),quay(-4.332,0,5.122)],.239,pinCopper,M.metal,8);
   }
   // 管顶、落脚高度和通行宽度取自同一路线的相邻站点，转角向内收出身体余量。
   function neckPoint(x,y){
@@ -568,13 +568,13 @@
       face(a,c,d);face(a,d,b);
     }
   }
-  function shaft(m,r,k){
+  function shaft(m,r,k,lipOnly=false){
     const bell=k===3,p=r.from,b=r.to,N=36,H=bell?22:17;
     const span=p[2]-b[2];
     const topZ=p[2]-.36,baseZ=b[2]+18.145;
     let prev;const bands=[];
     // 顶部半径自然扩成滴水的井室，最下端接在下一层的拱顶外侧。
-    for(let i=0;i<=H;i++){
+    for(let i=lipOnly?H:0;i<=H;i++){
       const t=i/H,z=mix(topZ,baseZ,t);
       const row=Array.from({length:N},(_,j)=>{
         const a=j*TAU/N,turn=a+.021*sin(3.341*i+a);
@@ -615,7 +615,7 @@
       prev=row;
     }
     if(bell){
-      travertine(m,bands);
+      if(!lipOnly)travertine(m,bands);
       // 井喉在琥珀庭拱顶最窄处内收，出井口向外翻卷后继续长回真正的拱顶。
       // 此处下方要能抬头仰望，不能从这一面看见井壁和顶层之间的细缝。
       const anchorage=prev.map((q,j)=>{
@@ -634,6 +634,7 @@
         m.triN(a,v,b,s,t,t,x.c,y.c,y.c,M.rock);
       }
     }
+    if(lipOnly)return;
     // 铜承边垫在活动踏缘下方。上下两端都留很小的伸缩缝，缝下也有实面。
     for(const hub of [p,b]){
       const z=bell&&hub===p?.237:-.094;
@@ -656,7 +657,7 @@
     rod(m,[[p[0],p[1]-4.217,p[2]+12.723],[p[0],p[1]+4.217,p[2]+12.723]],.223,cedar,M.bark,7);
     const q=[p[0],p[1],p[2]+11.849];
     rod(m,[V(q,PI/2,.663),V(q,-PI/2,.663)],.388,iron,M.metal,7);
-    for(const s of [-1,1])rod(m,[V(q,PI/2,.692*s),V(q,PI/2,.72*s)],.616,'#af9065',M.metal,7);
+    for(const s of [-1,1])rod(m,[V(q,PI/2,.692*s),V(q,PI/2,.72*s)],.616,s>0?'#665448':'#584b43',M.metal,7);
   }
   // 舱身泊在岸外。两端平缆前后留一小段交接，先走上栈桥再乘船。
   const dock=k=>k===1?4.786:5.414;
@@ -728,7 +729,7 @@
       const soffit=(k===1?[27.81,24.97]:[25.303,26.52])[end<0?0:1];
       rod(m,[post(0,0,h),post(0,0,h+1.316),post(0,0,soffit+.689)],.136,iron,M.metal,5);
       const band=(z,t,d,e,c)=>m.cyl(...post(0,0,soffit+z),post(0,0,soffit+t)[2],d,e,c,M.metal,7);
-      band(-1.489,-1.192,.186,.269,'#9d835c');
+      band(-1.489,-1.192,.186,.269,'#5c6058');
       band(-1.206,-.395,.264,.433,patina);
       band(-.416,.598,.689,.597,iron);
       for(const side of [-1,1]){
@@ -770,13 +771,13 @@
     const offset=r+gauge(k)*.937,x=-sin(a)*offset,z=wire+K*cos(a)*offset;
     const boss=y=>spot(x,y,z);
     rod(m,[boss(-.114),boss(.114)],r,iron,M.metal,14);
-    rod(m,[boss(-.166),boss(.364)],r*.381,wax,M.metal,8);
+    rod(m,[boss(-.166),boss(.364)],r*.381,patina,M.metal,8);
     const tether=spot(0,0,wire-1.916);
     rod(m,[boss(.338),spot(0,.338,wire-.866),tether],.071,patina,M.metal,6);
     // 可辨识的一根轮缘铜钉，滚动方向跟随沿绳路程，不在停车时自转。
     const step=runs[k].metres/D.scale*f/r;
     const mark=y=>spot(x+cos(step)*r*.671,y,z+K*sin(step)*r*.671);
-    rod(m,[mark(.107),mark(.133)],r*.143,wax,M.metal,4);
+    rod(m,[mark(.107),mark(.133)],r*.143,pinCopper,M.metal,4);
     return tether;
   }
   // 水道保留筏身的纵倾，脚下短板用双耳轴水平承重。整排木料沿同一刚体转动。
@@ -1335,17 +1336,17 @@
       }
       // 四股吊索嵌进同一只铆接承力套。滑轮绳穿过套筒中心，收束处也能从舱底看清。
       m.cyl(p[0],p[1],p[2]+10.018,p[2]+10.297,.231,.268,patina,M.metal,7);
-      m.cyl(p[0],p[1],p[2]+10.267,p[2]+10.388,.292,.148,'#a88454',M.metal,7);
+      m.cyl(p[0],p[1],p[2]+10.267,p[2]+10.388,.292,.148,pinCopper,M.metal,7);
       if(!bell)rod(m,rim.map(a=>V(p,a,1.879,8.576)),.052,cedar,M.bark,5);
       if(bell){
         for(let j=1;j<rim.length;j++){
           const x=rim[j-1],y=rim[j];
           const moss=tone(patina,.946+.083*cos(j*1.129));
           // 卷边压在伞骨外侧，内沿的暖色反光从站台上也看得到。
-          m.quad(V(p,x,1.894,8.397),V(p,y,1.894,8.397),V(p,y,1.962,8.412),V(p,x,1.962,8.412),'#806340',M.metal);
-          m.quad(V(p,x,1.962,8.412),V(p,y,1.962,8.412),V(p,y,1.939,8.583),V(p,x,1.939,8.583),tone('#a68754',.906+.069*cos(j)),M.metal);
+          m.quad(V(p,x,1.894,8.397),V(p,y,1.894,8.397),V(p,y,1.962,8.412),V(p,x,1.962,8.412),'#4f453f',M.metal);
+          m.quad(V(p,x,1.962,8.412),V(p,y,1.962,8.412),V(p,y,1.939,8.583),V(p,x,1.939,8.583),tone('#745543',.906+.069*cos(j)),M.metal);
           m.quad(V(p,x,1.939,8.583),V(p,y,1.939,8.583),V(p,y,1.618,9.592),V(p,x,1.618,9.592),moss,M.metal);
-          m.tri(V(p,x,1.618,9.592),V(p,y,1.618,9.592),spot(0,0,10.396),tone('#978561',.9+.1*sin(j)),M.metal);
+          m.tri(V(p,x,1.618,9.592),V(p,y,1.618,9.592),spot(0,0,10.396),tone('#5d6963',.9+.1*sin(j)),M.metal);
         }
       }else{
         for(const j of [-1,1])for(let i=0;i<8;i++){
@@ -1412,7 +1413,7 @@
                 const tie=sail(.72*side,v),low=deck(1.41*side,s*1.621,1.979);
                 const top=deck(.224*side,s*.249,12.572);
                 rod(m,[low,tie,top],.052,cord);
-                rod(m,[blend(tie,low,.037),blend(tie,top,.083)],.086,'#a9824d',M.metal,5);
+                rod(m,[blend(tie,low,.037),blend(tie,top,.083)],.086,'#765345',M.metal,5);
               }
             }
           }
@@ -1428,6 +1429,9 @@
     else sling(m,runs[k],k);
     return m;
   }
-  P.DEPTH_LINKS={build,neckPoint,carriage,vessel,viewSafe,at,lantern,routeLights};
+  // 从最远一口热泉仍能看见平台顶上的内凹口。远端保留同样的最后一圈承口，
+  // 只占 144 面。进站和离开时两份位置、法线与颜色相同，连倒影也没有剖面或缺口。
+  const wellLip=m=>shaft(m,runs[3],3,true);
+  P.DEPTH_LINKS={build,neckPoint,carriage,vessel,viewSafe,at,lantern,routeLights,wellLip};
   (P.geometryModules||={}).depthLinks=loadDepthLinks;
 })();

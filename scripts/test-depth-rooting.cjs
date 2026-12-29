@@ -1,23 +1,23 @@
-// node scripts/test-depth-rooting.cjs [证据目录]
-// 沿雨冠林每一片根肋检查接缝、受光方向、承土与角色中心能否穿过，不只检验模型中心。
+// node scripts/test-depth-rooting.cjs [证据目录] [--meadow]
+// 雨冠林与谷口逐片检查根肋接缝、受光方向、承土和角色中心，保留逐面反向共边检查。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 const {ctx,P,load}=require('./depth-pose-fixture.cjs')();
 const D=P.DEPTH_LAND,G=P.g3,{min,max,hypot}=Math;
-const out=process.argv[2];
+const meadow=process.argv.includes('--meadow'),out=process.argv.slice(2).find(v=>!v.startsWith('--'));
 const source=fs.readFileSync(path.resolve(__dirname,'../renderer/js/depthBoughs.js'),'utf8')
   .replace('const rings=[],n=cuff.length*4;', 'const first=m.m.length;$&');
-const hook=/tri\(row\[j\+3\],row\[\(j\+4\)%n\],u\);\s*\}/;
+const hook=/\n  \}\n  function pillar\(/;
 assert(hook.test(source));
-vm.runInContext(source.replace(hook,'$&\n(P.flareChecks??=[]).push({first,last:m.m.length,p,n,cuff});'),ctx);
-load('depthCanopy');
-const L=D.level('canopy'),m=new G.Mesh();
+vm.runInContext(source.replace(hook,'\n(P.flareChecks??=[]).push({first,last:m.m.length,p,n,cuff});$&'),ctx);
+load(meadow?'depthMeadow':'depthCanopy');
+const L=D.level(meadow?'meadow':'canopy'),m=new G.Mesh();
 L.solids.length=0;
 P.DEPTH_ART.build(m,L);
-P.DEPTH_CANOPY.build(m,L);
+(meadow?P.DEPTH_MEADOW:P.DEPTH_CANOPY).build(m,L);
 P.DEPTH_CRAFT.build(m,L);
 P.DEPTH_AIR.build(m,L);
-const report={stems:0,faces:0,rim:0,collar:0,samples:0,body:0,maxGap:0,minDot:1,offSlope:0,walk:0,first:[]};
+const report={skins:0,stems:0,collarCodes:0,neutral:0,faces:0,rim:0,collar:0,samples:0,body:0,maxGap:0,minDot:1,offSlope:0,walk:0,first:[]};
 const point=j=>m.p.slice(j,j+3);
 const minus=(a,b)=>[a[0]-b[0],a[1]-b[1],(a[2]-b[2])/D.K];
 const pair=(a,b)=>a.join(',')+'|'+b.join(',');
@@ -26,6 +26,23 @@ for(const {p,n,cuff,first,last}of P.flareChecks){
   const tangents=L.solids.filter(q=>hypot(q.u-p[0],q.v-p[1])<11);
   const open=new Map();
   report.stems++;
+  for(let j=first;j<last;j++){
+    const mat=m.m[j]%32;
+    assert.equal(mat,G.MAT.bark,'板根与树干断开，引入整片阈值色块 '+j);
+    report.skins++;
+  }
+  const collar=new Set(cuff.map(q=>q.q.join(',')));
+  for(let i=last-cuff.length*15;i<last;i++){
+    const row=point(i*3).join(','),code=m.w[i];
+    if(!meadow&&code===-991){report.neutral++;continue;}
+    assert(code>=327680&&code<393216,'根颈少树皮坐标 '+i);
+    if(!collar.has(row))continue;
+    const z=Math.floor((code-327680)/256),u=(code-327680)%256;
+    const k=cuff.findIndex(q=>q.q.join(',')===row);
+    assert.equal(z,Math.round((meadow?.25:.2)*255));
+    assert(u===Math.round(k*255/cuff.length)||(!k&&u===255),'根颈纹路接缝');
+    report.collarCodes++;
+  }
   function edge(a,b){
     if(open.delete(pair(b,a)))return;
     const id=pair(a,b);
@@ -69,7 +86,8 @@ for(const {p,n,cuff,first,last}of P.flareChecks){
     report.rim++;
   }
 }
-assert.equal(report.stems,L.canopyData.trees.length);
+assert.equal(report.stems,(meadow?L.meadowData:L.canopyData).trees.length);
 if(out){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'roots.json'),JSON.stringify(report,null,2));}
 console.log(report);
-assert(report.samples>900000&&report.body>700000&&report.stems>=23&&!report.walk&&!report.offSlope&&report.minDot>0);
+if(meadow)assert(report.samples>290000&&report.body>130000&&report.stems>=18&&!report.walk&&!report.offSlope&&report.minDot>0);
+else assert(report.samples>900000&&report.body>700000&&report.stems>=23&&!report.walk&&!report.offSlope&&report.minDot>0);

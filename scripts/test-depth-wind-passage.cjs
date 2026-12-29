@@ -146,17 +146,31 @@ function inspect(id){
   const copy=structuredClone({data,solids:L.solids,walls:L.wallRibs,air:L.airData});
   assert.equal(data.falls.length,copy.data.falls.length);
   assert.equal(L.wallRibs.plants.size,L.wallRibs.caps.length);
-  result.stations=L.solids.length;result.leaf=0;result.high=0;result.gate=1e9;result.roads=1e9;
+  result.stations=L.solids.length;result.leaf=0;result.needles=0;result.pineHigh=0;result.pineClear=1e9;result.high=0;result.gate=1e9;result.roads=1e9;
   for(let i=start;i<end;i++){
     const q=i*3,x=m.p[q],y=m.p[q+1],z=m.p[q+2],pk=m.m[i]>>5;
     assert(Number.isFinite(x+y+z+m.n[q]+m.n[q+1]+m.n[q+2]+m.c[q]+m.c[q+1]+m.c[q+2]),'顶点数据');
     const g=L.ground(x,y),roof=L.roof(x,y);
     if(g==null||z>roof+.0001)issue(L.id,'出了岩壁',i/3,[x,y,z,roof]);
-    if(m.m[i]%32===M.leaf){result.leaf++;result.high=max(result.high,m.w[i]);}
+    if(m.m[i]%32===M.leaf){
+      const w=m.w[i];
+      if(w>=4194304){
+        const code=w-4194304,u=code&255,v=code>>8&255,row=code>>16&3,bend=code>>18;
+        // 只有风峡旗松借用最末行最后两格的针束。遮挡和颜色必须取同一张图、同一片透明孔隙。
+        assert(id==='wind'&&w<8388608&&Number.isInteger(w)&&[128,190,191,253].includes(u)&&row===3&&
+          [[253,0],[179,2],[79,4],[1,6]].some(([y,z])=>v===y&&bend===z),'植被误入另一张图集 '+w);
+        result.needles++;result.pineHigh=max(result.pineHigh,w);
+        result.pineClear=min(result.pineClear,z-g);
+      }else{result.leaf++;result.high=max(result.high,w);}
+    }
     if(!pk&&z>g+1.12)result.roads=min(result.roads,L.clear(x,y));
     result.gate=min(result.gate,hypot(x-L.start.u,y-L.start.v),hypot(x-L.end.u,y-L.end.v));
   }
-  assert(result.leaf>5000&&result.high<4194304,'植被编码进入另一张图集');
+  assert(result.leaf>5000&&result.high<4194304,'普通植被进入另一张图集');
+  if(id==='wind'){
+    assert.equal(result.needles,3*7*5*4*6*data.flag.length,'旗松仍混用不透明带片');
+    assert(result.pineClear>8.61,'针簇侵入主角净空 '+result.pineClear);
+  }else assert.equal(result.needles,0);
   assert(result.gate>9&&result.roads>=1.75,'通道不足');
   const soil=index(m,'mud',0,start,0),solids=index(m,'solid',start,m.m.length,.31);
   result.ground=soil.count;result.hard=solids.count;slopes(L,soil,solids,result);
