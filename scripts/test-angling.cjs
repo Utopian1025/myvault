@@ -1,4 +1,4 @@
-// node scripts/test-angling.cjs ../Desktopia-evidence/waters [home,metro,...]
+// node scripts/test-angling.cjs ../Desktopia-evidence/waters [home,metro,...] [--float] [--sky] [--reticle] [--canopy]
 // 只移动测试相机到真实岸格并快进等待时间。实际水域求交、遮挡、鼠标选饵、抛竿和鱼获结算使用游戏代码。
 'use strict';
 const {runPlaytest}=require('./playtest-browser.cjs');
@@ -132,7 +132,39 @@ async function play(page){
       }finally{Object.assign(fish,{ph,nibT,fleeT});}
       return {...report,surface,bed,run:fish.lane.length};
     }
-    window.ang={I,D,P,f,A,paint,photo,set,positions,checkBite};return requested||['home',...PP.DEST.LIST.filter(k=>PP.DEST.B[k].wl!=null)];
+    // 可选实拍，使用原钓点和正常抛投的对象。只延长当前鱼讯供取景，视角、风力和时间随后交还给本次起竿。
+    async function observeFloat(id,i,sky){
+      const aqua=P.AQUA,draw=aqua.bobber,settings=P.G.save.settings,dist=settings.fpDist;
+      const camD=f.camD,orbit=f.orbit,start=performance.now(),fish=f.fish,windEnv=P.env.get;
+      const phase=fish.ph,key=phase==='bite'?'biteEnd':'probe',end=fish[key];
+      const views=[],plan=i===0?[['north',0,0,0,.84,-1.46],['follow',5,null,0,.24,-2.51],['over',4,.48,-1.182,.57,1.32],['side',5,-1.45,-1.079,.71,-.44],['low',5,-.88,-.288,.87,2.86]]:[['dip',0,0,0,.75,.22]];
+      if(sky&&i===0)plan.splice(2,0,['ice-dusk',8,null,0,.312,-1.52,'dusk',0],
+        ['ice-night',14,null,0,.291,-2.437,'night',0],['ice-gust',7,null,0,.933,1.044,'day',1]);
+      fish[key]=start+20000;
+      try{
+        for(const [name,d,turn,pitch,wind,yaw,light='day',snow=0] of plan){
+          settings.fpDist=f.camD=d;f.orbit=d&&turn!=null?{yaw:f.yaw+turn,pitch}:null;
+          P.env.get=()=>({...windEnv(),time:{...windEnv().time,phase:light},fx:{wind,snow}});
+          let shape=null;
+          aqua.bobber=(m,b,t,o)=>{
+            const begin=m.p.length;
+            draw(m,b,t,{...o,windYaw:yaw});
+            shape={...b,triangles:(m.p.length-begin)/9};
+          };
+          paint();
+          if(!shape||shape.ph!==phase||shape.triangles<240||fish!==f.fish||!f._cam)throw Error('浮漂丢失或提前结束 '+JSON.stringify(shape));
+          const {yaw:dir,eye,pitch:tilt,third,fov,floatAim}=f._cam;
+          const look=f._floatView?.look;
+          if(turn&&floatAim)throw Error('手动环看仍有自动浮漂对焦');
+          views.push({name,light,snow,wind,yaw,dir,eye,tilt,third,fov,floatAim,arc:look&&[look.turn,look.dip,look.reach],shape});await photo(id+'-'+name);
+        }
+      }finally{
+        P.env.get=windEnv;aqua.bobber=draw;settings.fpDist=dist;f.camD=camD;f.orbit=orbit;
+        fish[key]=end+(performance.now()-start);paint();
+      }
+      return views;
+    }
+    window.ang={I,D,P,f,A,paint,photo,set,positions,checkBite,observeFloat};return requested||['home',...PP.DEST.LIST.filter(k=>PP.DEST.B[k].wl!=null)];
   },ids);
   for(const id of groups){
     try{
@@ -166,7 +198,11 @@ async function play(page){
           return [...list.querySelectorAll('button')].filter(el=>el.getBoundingClientRect().bottom>bounds.bottom+.5||el.getBoundingClientRect().top<bounds.top-.5).map(el=>el.textContent);
         });
         if(clipped.length)throw Error('饵料栏遮挡 '+JSON.stringify(clipped));
-        if(id===groups[0]&&i===0)await page.screenshot({path:path.join(out,'bait.png')});
+        if(id===groups[0]&&i===0){
+          // 本测试停了 RAF。用真正的菜单帧重画一次，让水面与选饵一起出现，避免沿用上帧的 H 提示。
+          await page.evaluate(()=>ang.paint());
+          await page.screenshot({path:path.join(out,'bait.png'),animations:'disabled'});
+        }
         if(i===2){
           const box=page.locator('.tidepick input[data-release]');
           await box.check();
@@ -182,7 +218,7 @@ async function play(page){
         await page.mouse.click(pt.x,pt.y);
         const sample=i===2?await page.evaluate(()=>window.qaBaitSample):null;
         if(i===2&&!(sample?.depth>0&&sample.sample>0))throw Error('放流没有按实际水深选鱼');
-        const before=await page.evaluate(async ({id,i,bait})=>{
+        const before=await page.evaluate(async ({id,i,bait,floats,sky})=>{
           const {D,f,paint,photo}=ang,fish=f.fish;
           if(!fish||fish.bait!==bait||f.p.tool?.k!=='rod')throw Error('未抛竿 '+JSON.stringify({id,i,bait,q:f.q,at:D.castAt(null,null,true),fish:fish?.bait,actual:f.p.tool?.k}));
           const n=performance.now(),e=PP.econ.E();
@@ -196,8 +232,9 @@ async function play(page){
             if(fish.ph!=='bite')throw Error('咬钩时序错误 '+fish.ph);
             if(!PP.FISHDEX.lives(fish.sp,fish.kind))throw Error('跨物种');
           }
+          if(floats&&i<2)info.float=await ang.observeFloat(id,i,sky);
           return info;
-        },{id,i,bait});
+        },{id,i,bait,floats:process.argv.includes('--float'),sky:process.argv.includes('--sky')});
         await page.keyboard.press('e');
         const after=await page.evaluate(b=>{
           const e=PP.econ.E();return {ended:!ang.f.fish&&!ang.f.p.tool,n:e.dex?.[b.species]?.n||0,uses:e.lureUses||8,worm:e.bag.bait_worm,blood:e.bag.bait_blood,minnow:e.bag.bait_minnow||0,fresh:e.bag.fish_fresh||0};
@@ -224,6 +261,7 @@ async function play(page){
         }
         rows.push({id,site,before,after,sample});
       }
+      if(id===groups.at(-1)&&process.argv.includes('--reticle'))await require('./angler-reticle.cjs')(page,out,id,sites[0]);
       console.log(id+' 实测钓位 '+sites.length);
     }catch(err){errors.push([id,err.message]);console.error(id,err.message.slice(0,275));}
     fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({rows,errors},null,2));
