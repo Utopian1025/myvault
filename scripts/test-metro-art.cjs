@@ -1,7 +1,14 @@
 // 维洛拉港实景巡检。默认连续从传送门走到六家柜台、塞壬之螺、船舱和三个钓点，再沿岸返回。
 // node scripts/test-metro-art.cjs [证据目录] [walk,city,front,crew,shore,lights,people,trees,swim,roof,projects,tide,quays,aisles,stride,short,rain,fine] [视口宽] [day|dusk|night] [summer|winter]
 // stride 配合 aisles。在真实自动步行的固定经过时刻连续拍两帧，再抽一个侧转角度，不另放相机。
+// housewares 在十户登记后分别看炉、顶和门。nook 另看背架、床角和吊灯的真实装配轴，追加 pillow 看枕边。
+/* 如 housewares,nook,only-glen,only-sheaf,stage 只走牧人之家和麦穗院。 */
 // pet-turtle 等附加模式在隔离档选择主角，记录每张照片实际角色和眼点高度。
+// linger 额外等两次实际逻辑帧，核对第一次提示与稳定后的拾取，保留两张画面。
+// bellwalk,bellrange 沿真实路线走向听风廊，在远近界线两侧回看铃身，记录上屏批次和实测距离。
+// station 从港口出生处自动寻路到潮汐车站再步行返回，逐步核对落脚和碰撞，抽查六处眼位。
+// foliage 在港口树下按同一套顺序取可落脚的视点，记下眼位、风动与抬头。trees 独立检查拾取。
+// quays,only-post-spring,well 从地图走至供水石槽，操作、关闭、原地低头查接水口和压顶缝。
 // aisles,swap 在柜前先后取过渡距离、第三人称与第一人称的实际瞄准目标。
 // 仅用隔离档。walk 由真实地图自动寻路并对准，固定摄影机则用于跨版本的像素对照。
 // recover 在自然故障后原地等待设备自动恢复并另存报告，故障本身仍让测试失败。
@@ -9,17 +16,22 @@
 // memory 配合 trace，在 Windows 上额外记下本次测试浏览器的提交显存、共享内存和工作集。
 // trace 记录绘制、读回、合成时间与上下文。cruise 在 quays 逐帧走完全程。
 // 复用同一张导出画布。fresh 每次重建，可对照连续取景产生的资源和场景资源。
-// 默认仅在证据画布上申请频繁读回，等 GPU 同步点后检查拾取。gpu-jpeg 和 peek 可分别重放旧合成及旧同步读取，single 只写单张。
+// 隔离画布按证据用途申请读回，raw-canvas 保留原先的 GPU 副本，stage 直接读游戏主画布。
+// 另有 gpu-jpeg 重现旧的导出流程。三种都读真实合成，独立检查中心内容，绝不拼接底图、丢帧或用上一张代替。
 const {runPlaytest}=require('./playtest-browser.cjs');
 const path=require('node:path'),fs=require('node:fs');
 const [directory='',arg,size,phase='day',season='summer']=process.argv.slice(2);
 const modes=(arg||'walk,city,front,shore').split(',');
+if(modes.some(m=>/\s/.test(m)))throw Error('模式不能含空格。经 PowerShell 调用时把逗号分隔的整组模式放在一对引号中。');
 const width=Number(size)||880, height=Math.round(width*.62)+40;
 const out=directory&&path.resolve(directory);
 if(out)fs.mkdirSync(out,{recursive:true});
 let stopWatch;
 const opts={nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width,height},
   async setup(page){
+    // 合成抛错时仍保留最初的游戏调用栈，避免只看到后续第一张空帧。
+    page.on('pageerror',e=>console.error('页面异常',e.stack||e.message));
+    page.on('console',m=>{if(m.type()==='error')console.error(m.location(),m.text());});
     if(modes.includes('memory'))stopWatch=await require('./monitor-town-memory.cjs')(page,out);
     page.setDefaultTimeout(120000);
     if(modes.includes('recover')&&out)await page.exposeFunction('metroRestore',async row=>
@@ -97,9 +109,13 @@ async function run(page){
     f.keys.clear();f.auto=null;f.mx=f.my=null;
     for(let j=0;j<18;j++)D.tick(1/30);
     const gl=PP.g3.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
-    const canvas=document.createElement('canvas');canvas.width=PP.G.W;canvas.height=PP.G.H;
+    const onstage=modes.includes('stage'),raw=modes.includes('raw-canvas');
+    const canvas=onstage?document.getElementById('stage'):document.createElement('canvas');
+    if(!onstage){canvas.width=PP.G.W;canvas.height=PP.G.H;}
+    const ratio=onstage?window.devicePixelRatio||1:1;
     const trace=modes.includes('trace'),copyHint=modes.includes('gpu-jpeg')?{}:{willReadFrequently:true};
-    const ctx=canvas.getContext('2d'),exportCanvas=modes.includes('fresh')?null:document.createElement('canvas');
+    const ctx=canvas.getContext('2d',onstage||raw?{}:{willReadFrequently:true}),exportCanvas=modes.includes('fresh')?null:document.createElement('canvas');
+    const readAt=(g,x,y,d=1)=>[...g.getImageData(Math.floor(d*x),Math.floor(d*y),1,1).data];
     let stage='',current='';
     const observe=(name,detail)=>{
       stage=name;
@@ -210,10 +226,21 @@ async function run(page){
         if(frame.height!==r.vh)frame.height=r.vh;
         const target=frame.getContext('2d',copyHint);
         if(exportCanvas)target.clearRect(0,0,r.vw,r.vh);
-        target.drawImage(canvas,-r.vx0,-r.vy0);
+        const probe=modes.includes('stage')||modes.includes('verify')||!raw;
+        const pixel=probe?readAt(ctx,r.vx0+r.vw/2,r.vy0+r.vh/2,ratio):null;
+        if(probe)shots.at(-1).composite={stage:onstage,pixel,ratio,visible:document.visibilityState};
+        target.drawImage(canvas,-r.vx0,-r.vy0,canvas.width/ratio,canvas.height/ratio);
         const jpeg=frame.toDataURL('image/jpeg',.944).split(',')[1];
-        if(!jpeg||jpeg.length<9400)console.log('PLAYTEST 空帧 '+JSON.stringify(diagnostics(key)));
+        if(!jpeg||jpeg.length<9400||pixel?.[3]===0){
+          const taps=[[.5,.5],[.1,.5],[.91,.29],[.31,.87],[.7,.1]];
+          const inspect=(g,x,y,d=1)=>taps.map(([u,v])=>readAt(g,x+u*r.vw,y+v*r.vh,d));
+          const dst=inspect(target,0,0),src=inspect(ctx,r.vx0,r.vy0,ratio),off=PP.g3.canvas(),buf=new Uint8Array(4);
+          const live=taps.map(([u,v])=>{gl.readPixels(Math.floor(u*off.width),Math.floor(v*off.height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);return Array.from(buf);});
+          console.log('PLAYTEST 空帧 '+JSON.stringify({...diagnostics(key),dst,src,live,err:gl.getError(),cropLost:!!target.isContextLost?.(),
+            transform:Array.from(ctx.getTransform().toFloat32Array()),ratio,visible:document.visibilityState,stageCanvas:onstage,gIsle:PP.G.isle}));
+        }
         await window.metroEvidence(key,jpeg);
+        if(pixel?.[3]===0)throw Error(key+' 主视口中心透明 '+JSON.stringify(diagnostics(key)));
         observe('panel');
         if(!modes.includes('single'))await place(frame,key);
         observe('done',modes.includes('buffers')?{graphics}:{});
@@ -266,6 +293,135 @@ async function run(page){
         throw original;
       }
     };
+    if(modes.includes('bellwalk')){
+      // 从正文指引到达，再直接向吊铃中心走。把物理上能站立的人与实际送绘的摆动铃身分开检查。
+      const a=PP.QUARTER.arch,[u,v,z]=PP.COVE.windArch,city=PP.G.save.econ.metro,saved=city.windcraft,
+        hand={form:2,glaze:1,tie:2},trial={...saved, ...hand, hung:hand};
+      D.nav();
+      city.windcraft=trial;
+      const light=D.lightOpts('metro'),lit=light.bulbs.find(b=>a.light.every((v,j)=>Math.abs(v-b[j])<.0001));
+      if(!lit||light.bulbs.length>48||Math.abs(lit[3]-(.06+.77*light.lit))>1e-4)failures.push('试音台实灯与夜景灯源未对齐');
+      const frame=new PP.g3.Mesh();
+      PP.WINDOWSILLS.show(frame,{player:{u:a.u,v:a.v,z:a.z},t:.761});
+      const tips=[];
+      for(let i=0;i<frame.m.length;i++){
+        const k=3*i;
+        const [x,y,h]=frame.p.slice(k,k+3);
+        if((frame.m[i]>>5)===a.pk&&h>a.z+3.85&&h<a.z+7.82&&Math.abs(x-a.u)<1.09&&Math.abs(y-a.v)<.846)tips.push([x,y,h]);
+      }
+      if(!tips.length)failures.push('未提交钟体或纸幡');
+      const spot=D.surf(a.u,a.v,z+1),blocked=D.bodyHits(a.u,a.v,spot.z+.09,7.69);
+      console.log('PLAYTEST 铃底可直立',!blocked,spot.z,tips.length);
+      const test=async(id,x,y,wait)=>{
+        const start={...f.q};f.bankAim=null;
+        if(wait)D.walkAddress(a);else D.go(x,y,1);
+        let n=0,hits=0,swim=0,air=0,nearest=999,toPin=999;
+        // 从港口步行到听风廊，越过两处距离界线时转头看铃，记录实景实际提交的远近物件。
+        const near=id==='bell-view'&&modes.includes('bellrange')?[4.85,7.62,11.388,11.958,12.413,15.33,19.141,19.658,20.289]:[],steps=[];
+        while(n<1400&&(f.mapGoal||f.auto)){
+          D.tick(1/30);n++;
+          const {u:x,v:y,z:h}=f.q;
+          if(D.bodyHits(x,y,h+.09,7.69))hits++;
+          if(f.swim)swim++;
+          if(f.air)air++;
+          const range=Math.hypot(x-a.u,y-a.v);
+          if(range<=near.at(-1)){
+            // 实际前后帧各自继续导航，期间可跨过分界。逐趟记录正式送绘用的落脚点和物件，不能套用拍前位置。
+            const key='bell-range-'+String(Math.round(1000*near.pop())).padStart(5,'0'),
+              {yaw,pitch,aimT}=f,mode=PP.g3.detail,submit=PP.WINDOWSILLS.show,passes=[];
+            PP.WINDOWSILLS.show=function(m,o){
+              const q=o.player||o.viewer,d=Math.hypot(q.u-a.u,q.v-a.v),batches=[];
+              PP.g3.detail=function(M,k,...args){
+                if(k.startsWith('chime-gallery')||k.startsWith('wind-shell'))batches.push(k);
+                return mode.call(this,M,k,...args);
+              };
+              try{return submit.call(this,m,o);}
+              finally{
+                PP.g3.detail=mode;
+                const expected=d>=19.376?[]:['chime-gallery','wind-shell'].map(k=>k+(d>11.693?'-street':''));
+                passes.push({d,batches,match:batches.length===expected.length&&expected.every(k=>batches.includes(k))});
+              }
+            };
+            try{await snap(key,...sight(a.u,a.v,a.z+5.631),true);}
+            finally{PP.WINDOWSILLS.show=submit;Object.assign(f,{yaw,pitch,aimT,camZ:null,eyeH:null,_cam:null,_camT:null});}
+            steps.push({key,range,passes});
+            if(!passes.length||passes.some(p=>!p.match))failures.push(key+' 实际送绘范围错误');
+          }
+          if(range<4){
+            toPin=Math.min(toPin,Math.hypot(x-a.u,y-a.v));
+            for(const [X,Y,H]of tips)if(H<h+7.78)nearest=Math.min(nearest,Math.hypot(x-X,y-Y));
+          }
+        }
+        const d=Math.hypot(f.q.u-x,f.q.v-y),ok=!f.mapGoal&&!f.auto&&!hits&&!swim&&!air&&nearest>.65&&(id==='bell-limit'?blocked:d<.54);
+        if(near.length)failures.push('步行未到达听风廊内外各段');
+        if(steps.length){
+          const seen=new Set(steps.flatMap(s=>s.passes.map(p=>p.batches[0]||'far')));
+          if(!['far','chime-gallery-street','chime-gallery'].every(k=>seen.has(k)))failures.push('听风廊远、中、近景记录不全');
+        }
+        legs.push({id,start,end:{...f.q},n,d,hits,swim,air,blocked,tips:tips.length,nearest,toPin,steps,ok});
+        await snap(id,f.yaw,id==='bell-limit'?.227:f.pitch,true);
+        if(!ok)failures.push(id+' 铃架通行');
+      };
+      await test('bell-view',...a.stand,true);
+      await test('bell-limit',a.u,a.v,false);
+      {
+        // 键盘直走顶住柜沿，再跳。测试主循环的前进、碰檐、落地、回转，不直接设速度或脚位。
+        const key=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key:code==='Space'?' ':code.slice(3).toLowerCase(),code,cancelable:true,bubbles:true}));
+        const start={...f.q};let peak=start.z,advance=0,hits=0,nearest=999;
+        f.yaw=-Math.PI/2;
+        for(let j=0;j<112;j++){
+          if(!j)key('KeyW',true);
+          if(j===28)key('Space',true);
+          if(j===30)key('Space',false);
+          if(j===78){key('KeyW',false);key('KeyS',true);}
+          if(j===92)key('KeyS',false);
+          D.tick(1/60);
+          const {u:x,v:y,z:h}=f.q;
+          if(D.bodyHits(x,y,h+.09,7.69))hits++;
+          peak=Math.max(peak,h);advance=Math.max(advance,start.v-y);
+          for(const [X,Y,H]of tips)if(H>h&&H<h+7.78)nearest=Math.min(nearest,Math.hypot(x-X,y-Y));
+          if(j===22||j===43)await snap(j===22?'bell-push':'bell-jump',f.yaw,.283,true);
+        }
+        const ok=!hits&&!f.air&&peak>start.z+.42&&nearest>.65&&advance<1.06&&f.q.v>start.v+.17;
+        legs.push({id:'bell-press',bulb:lit,level:light.lit,total:light.bulbs.length,start,end:{...f.q},n:112,peak,advance,hits,nearest,ok});
+        if(!ok)failures.push('撞案起跳与折返');
+      }
+      // 廊前横路和回匠人家的原路都要畅通。原地折返不重新摆放玩家。
+      await test('bell-left',u-1.329,v+.471,false);
+      await test('bell-right',u+1.329,v+.471,false);
+      await test('bell-cross',u-1.329,v+.471,false);
+      await test('bell-return',...a.stand,true);
+      city.windcraft=saved;
+    }
+    if(modes.includes('station')){
+      // 以真实出生点为回程目标。去程与返程沿正式点击寻路逐步记录脚位，不把定点取景算到实走里。
+      const {u:x,v:y}=f.q,berth=PP.TIDEWAY.stop('metro')?.berth;
+      if(!berth)throw Error('缺少港口车站');
+      D.nav();
+      for(const [id,u,v]of [['shore',berth.u,berth.v],['port',x,y]]){
+        const start={...f.q},route=[];
+        const sample=step=>{
+          const {u:a,v:b,z}=f.q,hit=D.bodyHits(a,b,z+.09,7.69);
+          route.push({step,u:a,v:b,z,d:Math.hypot(u-a,v-b),air:!!f.air,swim:!!f.swim,hit:!!hit});
+        };
+        sample(0);
+        D.go(u,v,1);
+        let n=0,hits=0,swim=0,air=0;
+        const marks=id==='shore'?[7.5,3.87,1.16]:[8.58,6.94,4.85];
+        for(;n<1080&&f.auto;){
+          D.tick(1/30);sample(++n);
+          const q=route.at(-1);
+          hits+=q.hit;swim+=q.swim;air+=q.air;
+          if(marks.length&&q.d<=marks[0]){
+            marks.shift();
+            await snap('stride-'+id+'-'+(3-marks.length));
+          }
+        }
+        const d=route.at(-1).d,ok=d<.59&&!f.auto&&!hits&&!swim&&!air&&marks.length===0;
+        legs.push({id,start,end:{...f.q},n,d,hits,swim,air,ok,route});
+        if(!ok){failures.push(id+'-walk');break;}
+      }
+    }
     if(modes.includes('city'))await snap('spawn');
     if(modes.includes('walk')){
       D.nav();
@@ -302,9 +458,13 @@ async function run(page){
       const L=PP.TOWNLIFE,prefs=PP.G.save.settings;
       D.nav();
       if(!L.visible('metro').length)await snap('coast-start',f.yaw,f.pitch,true);
+      const prior=legs.length;
       const targets=[...M.extras,PP.QUARTER.arch,...L.quays];
       for(const resident of L.visible('metro'))if(!resident.walking)targets.push(L.find(resident.pk));
-      if(targets.length<=8)failures.push('无可拜访的住户');
+      if(targets.length<=8){
+        if(phase!=='night')failures.push('无可拜访的住户');
+        else console.log('PLAYTEST 深夜，码头和工场保留，住户休息');
+      }
       for(const s of targets){
         if(modes.some(q=>q.startsWith('only-'))&&!modes.includes('only-'+s.id))continue;
         const [x,y]=M.footPlace(s,f),start={...f.q};
@@ -358,8 +518,17 @@ async function run(page){
           PP.hud.close();await new Promise(r=>setTimeout(r,12));
           if(!row.opened)failures.push(label+' 未打开');
         }
+        if(modes.includes('well')&&s.id==='post-spring'){
+          f.bankAim=null;
+          const [u,v]=s.uv(.133,.022);
+          const picked=await snap('well',...sight(u,v,s.z+1.822));
+          row.well={picked,at:{...f.q}};
+          if(picked!==s.pk)failures.push('低头未选中泉台 '+picked);
+        }
         console.log('PLAYTEST '+label+' '+n+' '+failures.length);
       }
+      if(legs.length===prior)failures.push('未匹配任何港口工场或居民');
+      if(modes.includes('well')&&!shots.some(x=>x.key==='well'))failures.push('水台取景未执行');
     }
     if(modes.includes('aisles')){
       // 从地图站位开始，全程沿真实自动步行路线绕台与出门。仅转动玩家的视角。
@@ -454,6 +623,53 @@ async function run(page){
         console.log('PLAYTEST '+s.id+' pk='+leg.pk+' book='+opened+' failures='+failures.length);
       }
     }
+    if(modes.includes('housewares')){
+      // 走实际登记点再转头，检查灶门、彩窗、钟罩和近景件同处。屋脊单独由 roof 拍摄。
+      D.nav();
+      const homes=PP.QUARTER.homes.filter(s=>!modes.some(t=>t.startsWith('only-'))||modes.includes('only-'+s.id));
+      if(!homes.length)throw Error('未指定可参观的港镇住宅');
+      for(const s of homes){
+        const start={...f.q},[x,y]=M.footPlace(s,f);
+        let n=0,hits=0,swim=0,air=0;
+        D.walkAddress(s);
+        while(n++<3600&&(f.mapGoal||f.auto)){
+          D.tick(1/30);
+          if(D.bodyHits(f.q.u,f.q.v,f.q.z+.096,7.68))hits++;
+          if(f.swim)swim++;
+          if(f.air)air++;
+        }
+        const end={...f.q},d=Math.hypot(x-end.u,y-end.v);
+        let pk=await snap('home-'+s.id,f.yaw,f.pitch,true);
+        if(s.pk!==pk)pk=await snap('again-'+s.id,f.yaw,f.pitch,true);
+        const ok=d<.724&&!f.mapGoal&&!f.auto&&!hits&&!swim&&!air&&pk===s.pk;
+        legs.push({id:s.id,pk,expected:s.pk,n,d,start,end,hits,swim,air,ok});
+        if(!ok){failures.push(s.id+' 住户站位');continue;}
+        if(modes.includes('linger')){
+          for(let i=0;i<2;i++)D.tick(1/30);
+          const held=await snap('linger-'+s.id,f.yaw,f.pitch,true);
+          const measured=legs.at(-1);
+          measured.held=held;measured.still=Math.hypot(f.q.u-end.u,f.q.v-end.v);
+          if(held!==s.pk||measured.still>.019)failures.push(s.id+' 住户留步后准星漂移');
+        }
+        // 已到达后松开引导视线，按常规眼点转头看窗与用具。
+        f.bankAim=null;
+        // lamp 使用旧记录中的同一抬头方向。部分住屋左右翻转，灯轴要取真实室内坐标。
+        const turns=[['hearth',s.interior(s.w-1.14,-s.d+.917,5.27)],
+          ['lamp',s.pt(s.lamp[0],s.lamp[1],s.lamp[2]-.617)],['exit',s.pt(0,s.d,6.826)]];
+        if(modes.includes('nook')){
+          const [a,b,h]=s.dresser,bed=s.beds[0];
+          turns.push(['shelf',s.sideboard((a+b)/2,.31,h+2.531)],
+            ['beam',s.room.bulb],['bed',bed.f(-.867,.111,bed.z+.429)]);
+          if(modes.includes('pillow'))turns.push(['pillow',bed.f(1.047,-.12,bed.z+1.118)]);
+        }
+        for(const [edge,p]of turns){
+          if(modes.includes('short')&&edge!=='hearth')continue;
+          if(!Number.isFinite(p[0]+p[1]+p[2]))throw Error(s.id+' 取景无效 '+edge);
+          await snap(edge+'-'+s.id,...sight(...p));
+        }
+        console.log('PLAYTEST 住户 '+s.id+' '+n+' '+pk+' '+hits);
+      }
+    }
     if(modes.includes('lights')){
       const map=document.createElement('canvas');
       map.width=PP.G.W;map.height=PP.G.H;
@@ -462,9 +678,31 @@ async function run(page){
       for(const [i,[u,v]] of M.lamps.entries()){
         const pk=PP.DEST.PK.lamp+i;
         D.mapToggle();D.mapRender(g,map.width,map.height);
-        const state=D.mapState(),link=state.links.find(l=>l.p.u===u&&l.p.v===v);
-        if(link)D.mapClick(link.x+26,link.y+11);
-        else D.mapClick(state.r.X(u),state.r.Y(v));
+        const state=D.mapState(),A=PP.ATLAS;
+        const pin=(r,p)=>p&&[p.t,p.u,p.v,Math.hypot(r.X(u)-r.X(p.u),r.Y(v)-r.Y(p.v))];
+        function marker(){
+          const r=state.r,x=r.X(u),y=r.Y(v);
+          return {x,y,sc:r.sc,section:r.section,label:pin(r,A.labelAt(r,x,y)),nearest:pin(r,A.nearest(r,state.stops,x,y))};
+        }
+        const before=marker();
+        // 小比例尺的商街、街坊与工坊页不显示灯位。先从实绘按钮切到漫游，避免误点商铺牌。
+        const choose=key=>{
+          const box=state.controls?.find(k=>k[4]===key);
+          if(!box)return false;
+          D.mapClick(box[0]+box[2]*.5,box[1]+box[3]*.5);
+          D.mapRender(g,map.width,map.height);return true;
+        };
+        if(before.section&&before.section!=='walk'){
+          if(!choose('shelf:walk')){
+            if(!choose('list')||!choose('shelf:walk'))failures.push('未能打开漫游页-'+i);
+          }
+        }
+        const find=()=>state.links.find(l=>l.p.lamp===i&&l.p.u===u&&l.p.v===v);
+        if(state.overlay)for(let page=0;page<(state.pages||1)&&!find();page++)if(!choose('next'))break;
+        const chosen=marker(),link=find();
+        if(chosen.section&&chosen.section!=='walk'||!link&&(chosen.label||chosen.nearest)?.[0]!==M.lampNames[i])failures.push('灯位被遮-'+i);
+        if(link)D.mapClick(link.x+link.w*.5,link.y+link.h*.5);
+        else D.mapClick(chosen.x,chosen.y);
         let hits=0,n=0;
         for(;n<1200&&(f.mapGoal||f.auto);n++){
           D.tick(1/30);
@@ -485,7 +723,7 @@ async function run(page){
           I.click(D.hotFromId(pk));
         }
         const ok=!D.mapState()&&!hits&&!f.swim&&!f.auto&&!f.mapGoal&&target?.lamp&&gpu&&toggled&&mask()===number;
-        lights.push({i,n,hits,at:{...f.q},d,gpu,toggled,ok});
+        lights.push({i,n,hits,at:{...f.q},d,gpu,toggled,ok,before,chosen,card:!!link});
         if(!ok)failures.push('lamp-'+i);
       }
     }
@@ -671,6 +909,268 @@ async function run(page){
           failures.push('swim-'+j);break;
         }
       }
+    }
+    if(modes.includes('bakery')){
+      // 入口街巷、柜前向里看和窗边的近处实拍，三种距离同一组实体，保留可被橱窗遮住的视角。
+      const s=M.sites.find(p=>p.id==='bakery'),c=(s.w+1.066)*.5,d=s.d;
+      for(const [key,U,V,x,y,z] of [
+        ['street-cake',-c+.17,d+2.018,-c,d-1.203,3.45],
+        ['street-board',c-.484,d+2.818,c,d-1.221,3.82],
+        ['cake',-.54,d-2.38,-c+.236,d-1.359,3.918],
+        ['board',.601,d-2.54,c,d-1.143,3.836],
+        ['flour',-.346,d-2.528,-s.w+.706,1.306,4.421],
+        ['oven',.46,1.407,2.344,-d+.591,6.218]
+      ]){
+        let [u,v]=s.pt(U,V);
+        const [X,Y,Z]=s.pt(x,y,z);
+        let bottom=D.surf(u,v,M.walkZ(u,v)+1);
+        const rejected=[];
+        if(key.startsWith('street-')){
+          // 檐下的店招、麦束和花架也有实体。从正面人行道寻找能落脚的位置，保留被排除的点。
+          search:for(const t of [0,-.421,.347,-.846,1.119,1.476])for(const h of [0,-.365,.365,-.757,.757,-1.148,1.148]){
+            [u,v]=s.pt(U+h,V+t);
+            bottom=D.surf(u,v,M.walkZ(u,v)+1);
+            if(Number.isFinite(bottom.z)&&!D.bodyHits(u,v,bottom.z+.1,7.69))break search;
+            rejected.push([u,v,bottom.z]);
+          }
+        }
+        await fixed('bake-'+key,u,v,Math.atan2(Y-v,X-u),Math.atan2(Z-bottom.z-5.568,Math.hypot(Y-v,X-u)*2.45));
+        if(save)shots.at(-1).rejected=rejected;
+      }
+    }
+    if(modes.includes('spans')){
+      const meshFeet=new WeakMap();
+      const shoeContact=(b,q)=>{
+        f._cam=f._camT=null;
+        const eye=D.cam().eye,actor=f._hero,body=actor.frame;
+        const {t,P}=PP.FOLK_BODY.clothPose(body);
+        if(!meshFeet.has(t)){
+          const sl=t.slots;
+          meshFeet.set(t,['bootL','bootR'].map(tag=>{
+            const id=sl.indexOf(tag),a=[];
+            for(let k=0;k<t.muscle.length;k++)if(t.muscle[k]===id)a.push(3*k);
+            if(a.length<12)throw Error(tag+' 无实际鞋靴顶点');
+            return a;
+          }));
+        }
+        const rows=meshFeet.get(t),N=b.stone?32:12;
+        const feet=rows.map(vertices=>{
+          let low=100;
+          for(const k of vertices){
+            const [x,y,z]=PP.EQUIPMENT.world(body,[P[k],P[k+1],P[k+2]]),[d,Y]=b.local(x,y);
+            if(Math.abs(Y)>b.width-.137||d<.008||d>b.len-.008)continue;
+            // 与木板和石板的实际三角剖面一致。横向榫缝比鞋跟窄，按两侧承重面插值。
+            const i=Math.floor(d*N/b.len),w=b.stone?0:.008;
+            const a=b.len*i/N+w,v=b.len*(i+1)/N-w;
+            const h=b.z(a/b.len)+(b.z(v/b.len)-b.z(a/b.len))*Math.max(0,Math.min(1,(d-a)/(v-a)));
+            low=Math.min(low,z-h-(b.stone?0:.013));
+          }
+          return low;
+        });
+        const at=Math.min(...feet);
+        const eyeGap=Math.hypot(...actor.eyeWorld.map((v,i)=>v-eye[i]));
+        // 自动指路也允许小跑。按已经发生的动作逐足分出着地和腾空，测量时不可把真实抬脚当悬浮，
+        // 也不可拿另一只正常落地的脚为同相位接触失败开脱。
+        const travel=body.move.travel,theta=body.rig.theta;
+        const lift=feet.map((v,i)=>{
+          if(!travel)return 0;
+          const phase=theta/(Math.PI*2)+i*.5,p=phase-Math.floor(phase),d=travel.duty;
+          if(p<d)return 0;
+          const start=(p-d)/(1-d),a=Math.abs(travel.dy);
+          return Math.sin(Math.PI*start)**2*body.swing*body.rig.style.scale*((.376+.295*travel.run)*(1-a)+(.272+.083*travel.run)*a);
+        });
+        // 接桥时有一只脚已落向坡岸，所有顶点都在桥面外。分开计，不拿无效高度当作静止脚或放过双脚脱离桥跨。
+        const error=feet.map((v,i)=>v===100?null:v-lift[i]);
+        return {at,feet,eyeGap,shift:body.origin[2]-q.z,lift,error};
+      };
+      // 双向沿真实桥面走。视点只在桥头按固定地点取一次，桥上、另一端和返程都来自逐步运动。
+      D.nav();
+      for(const [i,b] of PP.COVE.bridges.entries()){
+        const bearing=Math.atan2(b.uy,b.ux);
+        for(let side=0;side<2;side++){
+          const way=side?-1:1,theta=bearing+side*Math.PI,key='span-'+i+'-'+side;
+          const [u,v]=b.pt(side?.294:b.len-.294,0);
+          if(!side){
+            const [a,c]=b.pt(.294,0);
+            await fixed(key+'-front',a,c,theta,-.408);
+          }else await snap(key+'-front',theta,-.376);
+          let n=0,hit=0,skip=0,off=0,clip=0,wet=0,shot=false;
+          const trace=[];
+          D.go(u,v,1);
+          while(f.auto&&n<661){
+            n++;D.tick(1/45);
+            const q=f.q,[d,lateral]=b.local(q.u,q.v);
+            if(D.bodyHits(q.u,q.v,q.z+.092,7.699))hit++;
+            if(f.air||f.swim)wet++;
+            if(Math.abs(lateral)>b.width-.395)off++;
+            const top=b.z(d/b.len),gap=q.z-top;
+            const contact=shoeContact(b,q);
+            if(gap<-.19||gap>.48)skip++;
+            trace.push({u:q.u,v:q.v,z:q.z,d,lateral,gap,...contact});
+            if(!shot&&(d-b.len*.437)*way>.044){
+              shot=true;
+              const yaw=f.yaw,pitch=f.pitch;
+              await snap(key+'-rail',theta+way*.948,-.863);
+              const eye=D.cam().eye;
+              if(!eye.every(Number.isFinite)||D.bodyHits(eye[0],eye[1],eye[2]-.082,.164))clip++;
+              Object.assign(f,{yaw,pitch,_cam:null,_camT:null});
+            }
+          }
+          const miss=Math.hypot(f.q.u-u,f.q.v-v);
+          await snap(key+'-end',theta,-.611);
+          const shift=Math.max(...trace.map(q=>Math.abs(q.shift)));
+          // q.z 为体素防穿的上界。保留旧的跳阶统计，另测可见角色实际鞋底和镜头。
+          const valid=trace.filter(q=>q.error.every(v=>v!=null));
+          const apron=trace.length-valid.length;
+          const voids=trace.filter(q=>q.error.every(v=>v==null)||Math.min(q.d,b.len-q.d)>.721&&q.error.includes(null)).length;
+          const air=trace.filter(q=>q.error.some((v,i)=>v!=null&&(q.feet[i]<-.079||q.lift[i]===0&&v>.092))).length;
+          const swing=Math.max(...trace.flatMap(q=>q.error.map((v,i)=>v!=null&&q.lift[i]>0?v:0)));
+          const support=trace.filter(q=>Math.abs(q.gap+q.shift)>.071).length;
+          const eyeGap=Math.max(...trace.map(q=>q.eyeGap));
+          const ok=!!n&&!f.auto&&miss<.366&&!hit&&!off&&!wet&&!clip&&!air&&!support&&!voids&&valid.length>n*.87&&eyeGap<.0001&&shift<.75&&shot;
+          legs.push({name:key,n,hit,miss,clip,wet,off,skip,air,swing,apron,voids,support,eyeGap,shift,shot,ok,trace});
+          if(!ok)failures.push(key);
+        }
+      }
+    }
+    if(modes.includes('sweeper')){
+      // 冻结港镇的班次时刻，保留真实寻路、临客让行、身体、相机与可达落脚。
+      D.nav();
+      const dyn=M.dyn;
+      let t;
+      M.dyn=(m,o)=>dyn(m,{...o,t});
+      try{
+        for(const [name,time,offset,distance,aimHeight] of [
+          ['carry',.86,.53,2.87,3.728],['lift',2.041,.633,2.259,4.41],
+          ['grip',2.603,.77,2.242,3.782],['cuffs',5.707,-.674,2.275,4.032],
+          ['bristles',5.909,1.186,3.389,2.371],['shoulder',7.982,1.551,3.271,3.814],
+          ['mill',11.55,1.1,3.445,3.482],['backswing',12.32,-.729,2.97,2.623]
+        ]){
+          t=time;
+          const p=M.people(time,10,null).find(p=>p.pk===7419);
+          if(!p)throw Error('拍巡岸人需选择白天 D.day');
+          let taken=false;
+          for(const turn of [0,.146,-.274,.315,-.413,.572,-.627,1.23,-1.381,2.09,-2.017]){
+            const a=p.yaw+offset+turn,u=p.u+distance*Math.cos(a),v=p.v+distance*Math.sin(a);
+            const z=D.surf(u,v,M.walkZ(u,v)+.92).z;
+            if(!PP.DEST.inside(u,v,.508,'metro')||!Number.isFinite(z)||Math.abs(z-p.z)>2.52||
+                M.room(u,v)||D.bodyHits(u,v,z+.074,7.759))continue;
+            Object.assign(f.q,{u,v,z,lv:1});
+            Object.assign(f,{swim:false,under:false,air:false,vz:0,auto:null,mapGoal:null,crouch:false,glide:false});
+            const x=p.u+.232*Math.cos(p.yaw),y=p.v+.232*Math.sin(p.yaw);
+            await snap('broom-'+name,...sight(x,y,p.z+aimHeight),true);
+            const eye=[...D.cam().eye],seen=M.traffic().find(p=>p.pk===7419);
+            shots.at(-1).cleaner={t,p,seen,eye};
+            if(!seen||shots.at(-1).pk!==7419||Math.hypot(seen.u-p.u,seen.v-p.v)>.233)failures.push('miss-'+name);
+            if(eye.some(n=>!Number.isFinite(n))||D.bodyHits(eye[0],eye[1],eye[2]-.092,.184))failures.push('broom-eye-'+name);
+            taken=true;break;
+          }
+          if(!taken)failures.push('broom-no-footing-'+name);
+        }
+      }finally{M.dyn=dyn;}
+    }
+    if(modes.includes('races')){
+      // 溪水从山泉到海湾。只取可站脚的肩位和真实眼位，右侧两桥各取顺流和回望。
+      // 记录目标世界点，方便分辨潮沟、出水口、入海面的水色和水面断层。
+      D.nav();
+      const creek=x=>[x,PP.COVE.creekY(x),PP.COVE.creekZ(x)];
+      const attempts=[[0,0],[.248,.135],[-.281,.162],[.212,-.315],[-.146,-.451],[.514,-.358],[-.507,.368]];
+      for(const r of [.821,1.296,1.624])for(let i=0;i<12;i++)attempts.push([r*Math.cos(i*Math.PI/6),r*Math.sin(i*Math.PI/6)]);
+      for(const [name,x,y,aim]of [
+        ['basin',-5.263,22.286,[-8.345,24.116,18.136]],['basin-lip',-6.633,23.18,[-8.345,24.116,17.277]],
+        ['spring',-5.116,23.611,creek(-7.268)],['spring-back',-4.428,27.168,creek(-7.339)],
+        ['crest',-4.457,26.411,creek(1.28)],['fall',-2.357,28.135,creek(-3.262)],
+        ['tailrace',3.125,28.121,creek(-1.864)],['lower',4.937,28.893,creek(7.207)],
+        ['mill',11.961,26.972,creek(8.467)],['mill-back',12.143,27.566,creek(-.59)],
+        ['mouth',11.816,26.322,creek(14.283)],['sea',18.472,30.059,[14.784,26.424,0]],
+        ['estuary',14.016,24.351,[14.76,25.872,.134]],['chute',15.26,28.153,[14.58,25.727,.089]],
+        ['far',20.143,26.386,[10.781,26.704,5.69]],['banks',16.317,31.614,[11.669,26.34,6.865]]
+      ]){
+        let taken=false;
+        for(const [a,b]of attempts){
+          const u=x+a,v=y+b,z=D.surf(u,v,M.walkZ(u,v)+1).z;
+          if(!PP.DEST.inside(u,v,.508,'metro')||!Number.isFinite(z)||z<=0||D.bodyHits(u,v,z+.074,7.759))continue;
+          Object.assign(f.q,{u,v,z,lv:1});
+          Object.assign(f,{swim:false,under:false,air:false,vz:0,auto:null,mapGoal:null,crouch:false,glide:false});
+          await snap('race-'+name,...sight(...aim));
+          const eye=D.cam().eye;
+          shots.at(-1).foot={u,v,z,aim,eye:[...eye],bed:PP.COVE.floor(u,v)};
+          if(eye.some(n=>!Number.isFinite(n))||D.bodyHits(eye[0],eye[1],eye[2]-.092,.184))failures.push('race-eye-'+name);
+          taken=true;break;
+        }
+        if(!taken)failures.push('race-no-footing-'+name);
+      }
+    }
+    if(modes.includes('underfoot')){
+      // 固定居民视角与低头位置。只在可落脚的实地拍摄，不改树林、地面和通行判定。
+      for(const [name,x,y,yaw,pitch]of [
+        ['trail-from-gate',24,43.5,.5071,-.18],['trail-birch',24.163,43.625,-.414,-1.114],
+        ['trail-path',25.96,44.97,.4648,-.476],['trail-branch',26.96,45.276,.989,-.896],
+        ['trail-oak',27.88,45.83,.251,-.974],['trail-sill',29.13,45.114,.71883,-.217],
+        ['trail-steps',30.56,46.37,.71883,-.894],['trail-gap',31.554,47.989,.406,-.987],
+        ['trail-back',32.56,48.115,-2.623,-.256],['trail-rim',31.78,47.292,2.626,-.821],
+        ['trail-field',19.831,47.648,.164,-.611],['trail-shade',17.43,38.442,-1.312,-.826],
+        ['trail-court',19.98,40.93,-2.449,-.614],['trail-stream',11.49,25.732,3.092,-.715],
+        ['trail-hollow',27.37,31.63,-.991,-.616],['trail-quay',47.628,5.981,-.27,-.896]]){
+        let taken=false;
+        for(const [a,b]of [[0,0],[.397,.176],[-.372,.419],[-.193,-.571],[.47,-.414]]){
+          const u=x+a,v=y+b,z=D.surf(u,v,M.walkZ(u,v)+1).z;
+          if(!PP.DEST.inside(u,v,.508,'metro')||!Number.isFinite(z)||D.bodyHits(u,v,z+.074,7.759))continue;
+          await fixed(name,u,v,yaw,pitch);
+          const eye=D.cam().eye;
+          shots.at(-1).foot={u,v,z,yaw,pitch,eye:[...eye],bed:PP.COVE.floor(u,v)};
+          if(eye.some(q=>!Number.isFinite(q))||D.bodyHits(eye[0],eye[1],eye[2]-.092,.184))
+            failures.push('sill-eye-'+name);
+          taken=true;break;
+        }
+        if(!taken)failures.push('sill-no-footing-'+name);
+      }
+    }
+    if(modes.includes('foliage')){
+      const list=PP.DEST.trees('metro');
+      const atTree=async (i,dist,start,focus,name,repeat=false)=>{
+        const [u,v,sp,z]=list[i];
+        for(const r of [dist,dist+.839,dist-.372,dist+.52]){
+          for(let k=0;k<18;k++){
+            const a=start+2.39996*k,x=u+Math.cos(a)*r,y=v+Math.sin(a)*r;
+            if(!PP.DEST.inside(x,y,.57,'metro')||M.room(x,y)||M.walkZ(x,y)<1)continue;
+            const H=D.surf(x,y,M.walkZ(x,y)+1).z;
+            if(!Number.isFinite(H)||D.bodyHits(x,y,H+.074,7.759))continue;
+            Object.assign(f.q,{u:x,v:y,z:H,lv:1});
+            Object.assign(f,{swim:false,under:false,air:false,vz:0,auto:null,mapGoal:null,crouch:false,glide:false});
+            const [yaw,pitch]=sight(u,v,z+focus),take=async tag=>{
+              await snap(name+tag,yaw,pitch);
+              const eye=D.cam().eye,shot=shots.at(-1);
+              shot.leaf={i,sp,dist:r,aim:[u,v,z+focus],eye:[...eye],t:performance.now()};
+              shot.leaf.people=M.traffic().map(p=>({id:p.id,pk:p.pk,u:p.u,v:p.v,z:p.z,step:p.step,
+                footGap:Math.hypot(x-p.u,y-p.v),eyeGap:Math.hypot(p.u-eye[0],p.v-eye[1])}))
+                .filter(p=>p.eyeGap<3.375).sort((a,b)=>a.eyeGap-b.eyeGap);
+              if(eye.some(q=>!Number.isFinite(q))||D.bodyHits(eye[0],eye[1],eye[2]-.092,.184))
+                failures.push('crown-eye-'+name+tag);
+            };
+            await take('');
+            if(repeat){
+              await new Promise(done=>setTimeout(done,416));
+              await take('-wind');
+            }
+            return;
+          }
+        }
+        failures.push('crown-no-footing-'+i);
+      };
+      await fixed('entry-canopy',24.13,47.170726,-Math.PI/2,.123);
+      await atTree(1,3.46,2.227,11.843,'birch-fork',true);
+      await atTree(1,5.89,3.269,14.451,'birch-edge');
+      await atTree(0,4.16,.874,11.229,'oak-low');
+      await atTree(2,3.14,1.204,12.819,'acacia',true);
+      await atTree(2,6.42,.037,13.379,'acacia-side');
+      await atTree(5,4.26,2.278,12.676,'orchard-edge');
+      await atTree(20,3.638,1.616,14.146,'cypress-low',true);
+      await atTree(21,8.648,2.144,19.657,'cypress-group');
+      await atTree(22,5.276,2.955,17.604,'cypress-edge');
+      await atTree(23,7.836,2.266,21.013,'cypress-lane');
+      await atTree(23,5.518,2.768,16.225,'cypress-cliff');
+      await fixed('city-canopy',19.98,40.93,-2.449,.196);
     }
     if(modes.includes('trees')){
       const e=PP.econ.E();
