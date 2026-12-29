@@ -311,6 +311,52 @@
         base=mix(base,base*vec3(.834,.923,1.114),1.-smoothstep(.283,.774,field));
         tide=(1.-smoothstep(.226,.587,erosion))*(.217+.672*uSpringFog.x);
         sheen=tide*.156;
+        if(mat==28&&abs(vLinen.z+197.)<.01&&copper>.999&&pool<.001){
+          // 泉口的暗色渗流沿石唇侵蚀。浅色钙花在干湿交接的小台阶上结成，不绕整块岩石涂色。
+          float seep=noiseAt(p.xy*3.047+.167*p.z+.361*field);
+          float wet=smoothstep(.273,.771,.716*seep+.263*grain1);
+          float shelf=smoothstep(-.246,.651,n.z);
+          float frost=smoothstep(.442,.876,.581*grain2+.393*seep+.134*shelf);
+          float lime=smoothstep(.402,.856,.526*seep+.442*grain1+.273*shelf);
+          base=mix(base,vec3(.162,.237,.217),.421*wet);
+          base=mix(base,vec3(.376,.451,.223),shelf*(.177+.329*wet));
+          base+=vec3(.264,.243,.166)*frost*lime*(.471+.529*nearFade);
+          sheen=.037+.133*wet;
+          grain=grain*.733-.157*wet+.241*(seep-.5);
+        }
+        if(abyss>.001&&mat==28&&abs(vLinen.z+197.)<.01){
+          // 冷泉下方岩脚上的淡釉顺水线积起。色斑取自固定岩面投影，
+          // 扭转时不会留着同一条亮边沿着屏幕走。
+          float bead=noiseAt(p.xy*vec2(1.869,1.613)+.089*p.z+.33*grain1);
+          float crust=smoothstep(.173,.842,.543*bead+.242*field+.216*grain1);
+          float finger=noiseAt(uv*5.143+.516*bead+.131*p.z);
+          float waterMark=fract(.746*p.z-.058*p.x+.082*p.y+.713*bead+.216*field+.071*grain1);
+          float edge=narrow(waterMark-.59,.021,.047);
+          float glaze=smoothstep(.498,.88,.536*finger+.254*grain2+.217*bead);
+          float opal=glaze*nearFade*(.357+.463*edge);
+          vec3 ore=mix(vec3(.188,.278,.318),vec3(.476,.441,.431),crust);
+          float low=1.-smoothstep(.231,.672,erosion);
+          base=mix(base,ore,.303+.133*low);
+          float burrow=smoothstep(.399,.778,.448*grain2+.316*bead+.288*finger+.09*field);
+          float notch=narrow(waterMark-.521,.024,.083)*smoothstep(.32,.76,grain1);
+          base*=.885+.116*crust+.156*bead+.157*(burrow-.411)-.146*notch;
+          base+=vec3(.234,.213,.167)*(opal+.492*edge*burrow*crust*nearFade);
+          grain=.544*grain+.136*(crust-.396)-.125*low+.146*(finger-.473);
+          sheen=.073+.176*crust+.109*opal;
+        }
+        if(abyss>.001&&faceBank){
+          // 冷泉的老水痕随层理偏转。背光大块面保留母岩，只在少数湿的石肩积起浅色钙霜。
+          float belt=fract(.519*broad+.143*p.z+.132*p.x-.076*p.y+.863*weather+.552*tiltLift);
+          float brine=smoothstep(.303,.717,.431*field+.337*weather+.243*grain1);
+          float grot=narrow(belt-.428,.021,.18);
+          float pale=narrow(belt-.612,.048,.082)*smoothstep(.303,.72,.483*breccia+.547*grain1);
+          float fringe=abyss*bankSlope;
+          vec3 mineral=mix(vec3(.239,.259,.327),vec3(.32,.447,.446),brine);
+          base=mix(base,mineral,fringe*(.239+.43*breccia));
+          base+=vec3(.243,.221,.169)*fringe*pale*(.389+.687*brine);
+          grain+=fringe*(.31*(weather-.42)-.192*grot-.096*seam);
+          sheen+=fringe*brine*.105;
+        }
         if(uCloudCleft>.001&&mat==28&&abs(vLinen.z+195.)<.01){
           float stain=.418*field+.296*grain1+.117*grain2+.169*spall;
           float ledge=smoothstep(-.047,.329,n.z);
@@ -451,6 +497,29 @@
         base*=1.-nearFade*(.176*narrow(grain1-.35,.014,.039)*smoothstep(.41,.82,sand)+.292*pore);
         tide=smoothstep(.47,.734,field*.681+.319*grain1)*uSpringFog.x;
         sheen=trap*.133;
+        if(abyss>.001&&abs(vLinen.z+195.)<.01){
+          // 静旋渊的斜岸失去细泥，水从旧水线拖出成片砂舌。远处只读到两三条随坡势转折的暗流。
+          float bend=.497*field+.381*drift+.122*eddy;
+          float sweep=noiseAt(run*vec2(.113,.226)+vec2(.081,-.317)*p.z+.294*field);
+          float current=run.y*.147+run.x*.074+sweep*.977+.312*field+.084*drift+.269*p.z;
+          float bar=fract(current);
+          float foam=narrow(bar-.517,.089,.098);
+          float lip=narrow(bar-.647,.011,.027)*smoothstep(.362,.742,bend);
+          float ripple=narrow(fract(3.143*current+.083*grain1)-.59,.063,.116);
+          float tail=smoothstep(.287,.729,.454*field+.256*drift+.289*sweep);
+          float silk=(.736*foam+.267*ripple)*tail;
+          float gully=1.-smoothstep(.198,.632,sweep+.117*field+.083*drift);
+          vec3 wet=mix(vec3(.187,.259,.286),vec3(.423,.39,.323),smoothstep(.281,.739,bend));
+          vec3 deposit=mix(vec3(.178,.226,.269),vec3(.467,.504,.472),smoothstep(.193,.88,grain1));
+          base=mix(base,wet,.164+.226*tail+.183*gully);
+          base=mix(base,deposit,silk*.288);
+          float silt=smoothstep(.163,.688,.52*drift+.261*sweep+.242*field+.094*grain1);
+          float hollow=(1.-smoothstep(.082,.178,abs(bar-.369)))*tail*(.144+.193*grain1);
+          base*=.844-.373*gully+.156*tail+.142*silt-.268*smoothstep(.057,.317,steep)-hollow;
+          base+=vec3(.129,.216,.221)*(.473*lip+.332*silk+.25*shell*nearFade);
+          grain=.743*grain+.124*silk+.198*(sweep-.5);
+          sheen=.029+.091*silk+.072*gully;
+        }
         if(ember>.001){
           // 散灰和发白的釉沙不与炉场土坡同色。沿坡留窄而断续的黄铁沉积，压掉地毯般发亮的细砂。
           float clinker=.453*drift+.274*grain1+.273*field;
@@ -1429,6 +1498,47 @@
         float border=narrow(depth-.052-.067*waves,.021,.048)*pen;
         lit+=vec3(.137,.142,.129)*border*clear;
         alpha=clamp(.242+.51*deep+.604*fr+.173*arc+.11*border,.166,.937)*mix(1.,.546,shore);
+      }else if(abs(vLinen.z+198.)<.01){
+        // 回流岩阶。这里的颜色通道分别沿宽度、沟槽和自由落体取值。
+        // 让水从一整层摊开的薄膜渐渐破成几条飞沫，顺重力加速，不能只让亮斑在水平方向滑。
+        float lane=2.*vC.r-1.,fall=vC.b;
+        float pace=min(vC.g-.287,.0)*8.77+1.176*fall-uTime*.866;
+        float air=smoothstep(.057,.923,fall);
+        float rapid=smoothstep(.162,.354,vC.g);
+        float wet=clamp(uSpringFog.x,0.,1.);
+        float width=.819+.157*wet;
+        float ripple=noiseAt(vec2(1.93*lane+.917*fall+.371*drift,pace*5.74+.309*waves));
+        float thread=lane+.314*(ripple-.49)+.163*(waves-.5)+.064*fall*sin(2.43*uTime+6.39*lane+15.1*fall);
+        float split=noiseAt(vec2(thread*4.38+uv.y*.173,7.614*pace+.446*ripple));
+        float spray=noiseAt(vec2(9.717*thread+.437*r,11.43*pace+1.457*split));
+        float veil=.379*spray+.621*split;
+        float mist=smoothstep(.617,.928,fall);
+        float film=(1.-smoothstep(width-.321-.113*air,width,abs(thread)))*(1.-smoothstep(.921,.997,fall));
+        float shred=smoothstep(.322,.539,veil+.107*wet);
+        float foam=smoothstep(.391,.781,veil+.076*ripple+.079*mist);
+        float lace=.621*spray+.379*ripple;
+        float highlight=narrow(veil-.616,.039,.053)*smoothstep(.316,.692,lace)*pen;
+        float edge=1.-abs(dot(view,n));
+        float fresnel=.176+edge*edge*.734;
+        float bubbles=foam*(.184+.213*rapid+.213*air)+.333*highlight+.167*mist+.157*lace;
+        vec3 glint=vec3(.722,.864,.834)*(.636+.213*daylight+.121*shaft);
+        vec3 skin=mix(vec3(.119,.226,.228),glint,clamp(bubbles+.217*fresnel+.068*r,.0,.97));
+        lit=skin+.039*light;
+        alpha=film*(.231+.211*fresnel+.359*foam+.114*lace)*mix(1.,shred,air*.95);
+      }else if(abs(vLinen.z+197.)<.01){
+        vec2 q=2.*vC.rg-1.;
+        float wave=length(q)+.091*(waves-.5)+.071*(r-.5);
+        float puff=noiseAt(q*7.834+.718*r+uTime*vec2(.719,1.621));
+        float froth=noiseAt(q*24.47+.83*puff+uTime*vec2(.692,-.916));
+        float splash=.37*froth+.487*puff+.143*waves;
+        float blast=smoothstep(.153,.41,wave)*smoothstep(.367,.664,splash);
+        float ring=fract(2.78*wave+.119*(splash-.54)-.718*uTime);
+        float wake=narrow(ring-.47,.046,.073)*blast*pen;
+        float spray=length(q*vec2(1.716,1.126))+.191*(r-.513)+.279*(splash-.5);
+        float milk=(1.-smoothstep(.115,.689,spray))*(.289+.711*smoothstep(.193,.663,splash));
+        float wash=milk+.611*wake;
+        lit=mix(vec3(.156,.343,.324),vec3(.846,.918,.882),clamp(.673*wash+.577*splash,0.,1.));
+        alpha=(.069+.673*milk+.472*wake+.149*puff)*(1.-smoothstep(.541,.916,wave));
       }else if(ember>.001&&abs(vLinen.z+195.)<.01){
         // 真实坡上的旧渍。呼应石壳下端的位置，退水后仅留下暗土与一小撮盐花。
         float width=clamp(vC.r+.087*(r-.5),0.,1.);

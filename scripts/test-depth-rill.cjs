@@ -56,6 +56,8 @@ function run(){
   report.static={total,ground,maker,air:total-ground-maker,lamps:L.marks.length,solids:L.solids.length,
     shrubs:data.silts.length,glade:H.glade,canopy:H.hazel,buildMs:ms};
   check(ground>20000&&total<313000&&maker+H.vault.faces<100000,'预算',total,ground,maker,H.vault.faces);
+  report.static.rind=data.growth;
+  check(data.growth>400&&data.growth<2500,'钙华厚度或数量异常',data.growth);
   check(H.hazel?.trees.length>=2&&H.hazel?.roots.length>=17,'高滩树群缺失');
   check(H.glade?.rim.length===2&&H.glade.rim.every(n=>n>20)&&H.glade.lowest>=12.4,'坍口高度或实面缺失');
   check(L.marks.length>=13&&L.marks.length<=16,'引路灯缺失',L.marks.length);
@@ -80,8 +82,58 @@ function run(){
   }
   const slopes=[],times=[],checks={return:0,flies:0,jet:0,peak:0,phases:0};
   checks.pressure=[];
+  const flight=checks.flight={samples:0,lowest:Infinity,nearestRoof:Infinity};
+  const flow=checks.sheet={faces:0,join:0,thread:0,foam:0,gap:0,low:1e4,high:0};
+  const wetVertices=[];
+  for(let i=0;i<m.w.length;i++){
+    if(m.m[i]%32!==M.lake)continue;
+    const a=i*3,u=m.p.slice(a,a+3);
+    if(m.w[i]===-993){
+      const water=L.water(u[0],u[1]);
+      check(water!=null&&u[2]>=water&&u[2]-water<.171,'冲击区超过真实浅水',i,u,water);
+      if(i%3===0)flow.foam++;
+    }
+    if(m.w[i]!==-992)continue;
+    if(i%3===0)flow.faces++;
+    wetVertices.push([u,m.c[a],m.c[a+1],m.c[a+2]]);
+  }
+  check(flow.faces>1500&&flow.foam>175,'水面或落潭区缺失',flow);
   for(const [i,s] of data.falls.entries()){
     const p=s.track;
+    // 真实网格的水帘和水槽交界逐点重合。向下加速时流线不可对穿，
+    // 泡沫沿滑落路径而行，也不能把下落的流束钉在落点上。
+    const seams=new Map();
+    let tested=0;
+    const along=[-sin(s.dir),cos(s.dir)];
+    for(const [q,v,run,drop] of wetVertices){
+      if(run<.287-1.e-6||d2(q,s.source)>8.3)continue;
+      const expected=U.jet(s,1-2*v,drop),err=hypot(d2(q,expected),q[2]-expected[2]);
+      flow.gap=max(err,flow.gap);
+      if(drop===0){
+        const key=q.join(',');
+        seams.set(key,(seams.get(key)||0)+1);
+      }else tested++;
+    }
+    check(seams.size===17&&[...seams.values()].every(n=>n>=2),'岩唇有缺口',i,seams.size);
+    flow.join+=seams.size;
+    check(tested>1960&&flow.gap<1e-6,'可见水帘与真实流线断开',i,tested,flow.gap);
+    for(let j=0;j<=32;j++){
+      const x=1-j/16;
+      let prev=U.jet(s,x,0),speed=0;
+      for(let h=1;h<=64;h++){
+        const f=h/64,at=U.jet(s,x,f),next=U.jet(s,x-.0625,f);
+        const dy=(next[0]-at[0])*along[0]+(next[1]-at[1])*along[1];
+        if(j<32)check(dy>.007,'下落流线自交',i,j,h,dy);
+        check(prev[2]-at[2]>speed,'泉水没有随落差加速',i,j,h,speed);
+        if(j<32)flow.low=min(flow.low,dy);
+        const face=intersects(prev,at);
+        check(!face,'水帘与岩石交叠',i,j,h,face);
+        speed=prev[2]-at[2];prev=at;flow.thread++;
+      }
+      const surface=L.water(...prev);
+      check(surface!=null&&prev[2]<=surface&&surface-prev[2]<.04,'水帘漏出落潭区',i,j,prev);
+      if(surface!=null)flow.high=max(flow.high,surface-prev[2]);
+    }
     // 在相同一瞬只改变 .001 的通量，泡迹的位置应相连，宽度应当有响应。
     const spray=(t,flow)=>{
       const v=new G.Mesh();
@@ -161,11 +213,29 @@ function run(){
       const fewer=compose({...options,eco:{...options.eco,fauna:0}});
       check(near.m.length>fewer.m.length,'无种群时仍生成豆娘',j);
       check(near.m.length!==shore.m.length||near.p.some((v,j)=>abs(v-shore.p[j])>.005),'站位不影响环境',i,j);
+      // 贴水处的动静由共用水面与实际脚位计算。拿掉豆娘后，脚下不应另有一圈多边形。
+      if(j%32===0){
+        const control=new G.Mesh();
+        U.dyn(control,L,{...options,player:null,eco:{...options.eco,fauna:0}});
+        check(control.p.length===fewer.p.length&&control.p.every((v,k)=>abs(v-fewer.p[k])<1e-7),'脚下重叠水圈',i,j);
+        checks.wakePairs=(checks.wakePairs||0)+1;
+      }
+      // 振翅和受惊避开时逐点测真实翅面，避开水流本身和头顶岩层。
+      for(const body of [near,shore])for(let a=0;a<body.m.length;a++){
+        if(body.m[a]%32!==M.flat)continue;
+        const b=a*3,x=body.p[b],y=body.p[b+1],z=body.p[b+2];
+        const floor=L.ground(x,y),water=L.water(x,y),roof=L.roof(x,y);
+        check(floor!=null&&roof!=null&&Number.isFinite(z),'豆娘离开岸崖',i,j,a);
+        flight.lowest=min(flight.lowest,z-max(floor,water??floor));
+        flight.nearestRoof=min(flight.nearestRoof,roof-z);
+        flight.samples++;
+      }
       checks.phases++;
     }
   }
   report.motion={...checks,msP95:times.sort((a,b)=>a-b)[floor(.95*times.length)],frames:times.length,
     slope:[min(...slopes),max(...slopes)]};
+  check(flight.samples>N*63&&flight.lowest>.073&&flight.nearestRoof>.5,'膜翅或身体触水入地',flight);
   check(checks.peak<=1160,'超过动态预算',checks.peak);
   const capture=structuredClone({data,airData:L.airData,ribs:L.wallRibs,solids:L.solids});
   check(capture.data.falls.length===2&&capture.airData.glade.rim.length===2,'Worker 返还数据不完整');

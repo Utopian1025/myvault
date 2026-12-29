@@ -429,6 +429,24 @@
           if(g!=null)bed=max(bed,g,(L.water(u,v)??g)-4.36);
         }
         const back=ease(.312,.664,-L.edge(x-.852*n[0],y-.852*n[1]));
+        // 原墙脚的跳跃检查只到约两格。静旋渊上层结壳还能多伸近两格，
+        // 岩台斜缘的高岸或水面可能在同一条棱的侧方。给整个上段取同一条净空线。
+        let shelfBed=bed;
+        if(k===7&&hinge>.413&&top-bed>21.8){
+          // 急转处相邻两端可各自有净空，中间的壁面却会横穿高岸。用原始网格
+          // 的单元角检查崖根高差，墙外无落脚面的顶点同样参与，不把空值当作没有坡度。
+          const u=floor((x-xmin)/ds+.5),v=floor((y-ymin)/ds+.5);
+          let lower=z,upper=z;
+          for(let j=max(0,v-1);j<=min(ny-1,v+1);j++)for(let i=max(0,u-1);i<=min(nx-1,u+1);i++){
+            const h=elev[j*nx+i];
+            lower=min(lower,h);upper=max(upper,h);
+          }
+          shelfBed=max(shelfBed,upper+max(0,upper-lower-4.281)*3.68);
+          for(const d of [.82,1.97,3.03,4.034])for(const s of [-2.03,-.987,0,.987,2.03]){
+            const u=x+d*n[0]-s*n[1],v=y+d*n[1]+s*n[0],g=L.ground(u,v);
+            if(g!=null)shelfBed=max(shelfBed,g,(L.water(u,v)??g)-4.36);
+          }
+        }
         let thermal=.0;
         if(k===6&&hinge>.0)for(const w of L.sheets){
           const d=hypot((x-w.x)/w.rx,(y-w.y)/w.ry);
@@ -475,6 +493,20 @@
             if(r>incise&&base!=null&&L.edge(u,v)>.137&&prev-base>11.935&&L.clear(u,v)>3.871)
               incise=mix(incise,r,ease(11.935,17.621,prev-base));
           }
+          // 深部暗河的两次高水位在硬质夹层下方掏空石壁。只有高过跳跃、
+          // 让开支路与门的断面能探出。原壁脚、出入口和顶面缝保留原位。
+          if(k===7&&prev-shelfBed>13.428&&lip>.01&&hinge>.413&&i+1<tiers.length){
+            const angle=.613*x-.204*y+.279*cos(.338*x+.259*y);
+            const rib=ease(-.937,.693,sin(.224*x+.343*y)+.38*sin(angle)+.143*blade);
+            const erode=cos(.252*prev+.169*x-.086*y+.416*sin(angle)+.212*chip);
+            const brow=ease(-.613,.856,erode+.323*cos(f*17.641+.997*blade));
+            const block=ease(21.8,36.4,top-bed)*hinge*lip*ease(13.428,19.554,prev-shelfBed);
+            const weight=block*(.216+rib*2.874)*(.143+.966*brow+.124*chip);
+            const r=min(3.818,incise+weight),u=x+n[0]*r,v=y+n[1]*r;
+            const at=L.ground(u,v),base=at==null?null:max(shelfBed,at,(L.water(u,v)??at)-4.36);
+            if(r>incise&&base!=null&&prev-base>11.935&&L.edge(u,v)>.074&&L.clear(u,v)>3.461)
+              incise=mix(incise,r,ease(11.935,16.631,prev-base));
+          }
           if(incise<0&&L.edge(x+n[0]*incise,y+n[1]*incise)>-.029*abs(incise))incise=0;
           const dz=s*cutback*((narrow?1.278:.907)*blade+(narrow?.382:.262)*chip);
           prev=mix(z,top,f)+dz;
@@ -512,6 +544,15 @@
             // 接土面沿水平地层延伸，向石壁上溅的范围随同一段沉积而变。
             const dust=ease(6.238+brine*2.086,.03,depth)*hinge*ease(-.289,-1.393,p.w);
             levelColor=tint(levelColor,tone(p.c,1.024/max(.584,light)),.972*dust);
+          }
+          if(k===7&&i>0&&i+1<tiers.length){
+            const rise=pt[2]-z,sediment=.361*x-.287*y+.188*pt[2]+.617*chip;
+            const spring=ease(-.43,.881,cos(.173*x+.261*y)+.371*blade+.24*sin(sediment));
+            const heel=ease(18.1,3.41,rise),reef=ease(.116,2.864,incise);
+            const stain=tint('#243146','#436271',spring);
+            const crust=tint('#66585b','#91a1a1',spring);
+            const face=tint(stain,crust,clamp(.112+reef*.396+.215*sin(sediment)+.143*chip-.177*heel));
+            levelColor=tint(levelColor,face,hinge*.586);
           }
           if(damp>.001){
             const depth=mix(z,top,f)-z,runoff=sin(1.61*x+.78*y+chip*.36);
@@ -722,7 +763,7 @@
   // 高于一人肩膀的崩石有张开的基脚、受水蚀的肩部和偏向一侧的断面。
   // 仍使用原来的岩心、可站范围和顶点，长在顶部的苔丛不会因改了轮廓而悬空。
   function fallenStone(m,L,p,r,h,a,k,c,wet){
-    const shelf=L.index===5;
+    const shelf=L.index===5,falls=L.index===3;
     const saved=m.sway,n=shelf?10:6,b=V(p,a+.24,r*.175,h-.727);
     m.sway=wet?-994:-995;
     const warm=tint(c,rock[L.index][3],.39),dull=tint(warm,rock[L.index][6],.253);
@@ -737,6 +778,14 @@
       const z=j?p[2]+level*(h-.727):min(p[2]-.911,(L.ground(u,v)??p[2])-.367);
       const light=(j===0?.534:j===1?.786:.977)+.183*dark-.042*y;
       let col=tone(j===2?warm:dull,light),dir;
+      if(falls){
+        // 树荫下的深色崩石和泉口是同一层母岩。棱肩保留较亮的新鲜片理，渗水沿贴地一侧生苔。
+        const damp=.54+.41*sin(.114*k+1.234*t)+.151*f;
+        const host=tint('#26323b','#56635f',.337+.416*j/2+.123*y);
+        const film=tint(host,'#819269',clamp(.081+.271*damp+.124*(j===1)));
+        col=tint(col,tone(film,.569+.437*light),.834);
+        dir=normal(x*cos(a)-y*sin(a),x*sin(a)+y*cos(a),[.044,.288,.849][j]);
+      }
       if(shelf){
         const coat=.15+.85*ease(-.7,.63,sin(3.715*x+1.38*y+.216*k));
         col=tint(col,tone(j===0?'#394036':'#69734d',light),clamp((.178+.746*damp)*coat));
@@ -748,8 +797,8 @@
       const dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1],dz=(b.p[2]-a.p[2])/K;
       const ex=c.p[0]-a.p[0],ey=c.p[1]-a.p[1],ez=(c.p[2]-a.p[2])/K;
       const n=normal(dy*ez-dz*ey,dz*ex-dx*ez,dx*ey-dy*ex);
-      const shade=v=>shelf?normal(...tint(n,v.dir,.747)):n;
-      if(shelf)light=mix(1,light,.431);
+      const shade=v=>shelf||falls?normal(...tint(n,v.dir,shelf?.747:.676)):n;
+      if(shelf||falls)light=mix(1,light,.431);
       m.triN(a.p,b.p,c.p,shade(a),shade(b),shade(c),tone(a.c,light),tone(b.c,light),tone(c.c,light),M.rock);
     };
     const bridge=(lo,hi)=>{
@@ -778,7 +827,7 @@
       if(lower)bridge(lower,row);
       lower=row;
     }
-    const cap={p:b,c:shelf?tint(warm,'#667247',.209+.542*damp):tone(warm,1.081),dir:[0,0,1]};
+    const cap={p:b,c:shelf?tint(warm,'#667247',.209+.542*damp):falls?tint(warm,'#72836e',.715):tone(warm,1.081),dir:[0,0,1]};
     for(let i=0;i<n;i++)emit(lower[i],lower[(i+1)%n],cap,.923+.103*sin(1.127*i));
     if(shelf&&damp>.131&&!D.inBerth(L,p[0],p[1],r+.68)){
       // 贴崖一侧会被岩壁贯穿，优先取朝向空地的两片石肩。

@@ -188,6 +188,10 @@ function cpu(){
  assert(parts.patina===71*L.vortexData.flutes.length&&parts.patina<=3100,'近岸附壳 '+parts.patina);
  assert(claim.head>9.76,'冷凝丝最低端侵入游泳净空 '+claim.head);
  for(const [kind,x,y,z] of L.vortexData.beads){
+   if(kind===0){
+     const tide=L.water(x,y);assert(tide!=null&&z<=tide-.05,'拱上活贝脱离水体 '+[x,y,z,tide]);
+     report.reaches.tideCover=min(report.reaches.tideCover??Infinity,tide-z);
+   }
    const row=found.get(x)||[];
    row.push({kind,y,z,inside:false,join:false});found.set(x,row);
  }
@@ -223,7 +227,87 @@ function cpu(){
  const scan=structuredClone({vortexData:L.vortexData,solids:L.solids});
  report.bytes=Buffer.byteLength(JSON.stringify(scan));
  const counts=L.solids.length,m=new M();
- W.build(m,L);assert.equal(L.solids.length,counts);assert.equal(m.m.length,mesh.m.length);
+ // 同一套构造器第二次运行时截取原始控制环。对照产出的三角面和无探针的完整构造，
+ // 确认所有沉积壳从原肋起、在实地消失，不能用水平基准面代替脚下的斜地。
+ const knees=[],spires=[],arches=[];
+ const checkSeed=String(P.geometryModules.depthVortex);
+ const hooks=checkSeed.replace('sheet(m,rings,M.rock,true,true);m.sway=mark;',
+   'knees.push({p,base,inner,rings,at:m.m.length});sheet(m,rings,M.rock,true,true);m.sway=mark;')
+   .replace('sheet(m,rib,M.rock,true);','arches.push({rib,at:m.m.length});sheet(m,rib,M.rock,true);')
+   .replace('lid(m,rim,top,tint(hi,sap,','spires.push({p,r,h,rows,top,band});lid(m,rim,top,tint(hi,sap,');
+ const view={window:{PP:{...P,geometryModules:{}}},knees,spires,arches};
+ vm.runInNewContext('('+hooks+')()',view);
+ view.window.PP.DEPTH_VORTEX.build(m,L);assert.equal(L.solids.length,counts);assert.equal(m.m.length,mesh.m.length);
+ const forms=report.pillars={feet:knees.length,contacts:0,gap:0,outerRaise:0,softMin:1e3,
+   roots:0,needles:spires.length,needleMin:1e3,needleMax:0,needleFlare:0};
+ const delta3=(q,v)=>[q[0]-v[0],q[1]-v[1],q[2]-v[2]];
+ const edgeGap=(q,a,b)=>{
+   const x=delta3(b,a),y=delta3(q,a),prod=(v,w)=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2];
+   const t=min(1,max(0,prod(x,y)/prod(x,x)));
+   return hypot(...x.map((v,i)=>t*v-y[i]));
+ };
+ // 拱腹必须留出站起、转身和跳跃空间。实测所有越过路中的控制点，
+ // 若大段下缘同高，会重新出现横跨整条路的锯直线。
+ const throat=report.throat={count:arches.length,samples:0,min:1e3,repeat:0,range:[]};
+ for(const {rib,at} of arches){
+   const faces=(rib.length-1)*rib[0].length*2;
+   const real=new Set();
+   for(let j=3*at;j<3*at+9*faces;j+=3)real.add(mesh.p.slice(j,j+3).join(','));
+   const low=new Map();
+   for(const row of rib.slice(2,-2))for(const {p} of row){
+     if(L.clear(...p)>=2.067)continue;
+     const h=p[2]-L.ground(p[0],p[1]);
+     assert(real.has(p.join(',')),'拱腹测到未渲染的控制点');
+     const level=Math.round(h*1000);
+     low.set(level,(low.get(level)||0)+1);
+     throat.min=min(throat.min,h);throat.samples++;
+   }
+   if(low.size)throat.range.push((max(...low.keys())-min(...low.keys()))*.001);
+   throat.repeat=max(throat.repeat,0,...low.values());
+ }
+ assert(throat.count===4&&throat.samples>16&&throat.min>=9.28&&throat.repeat<6,'拱腹净空或平削 '+JSON.stringify(throat));
+ for(const {p,base,inner,rings,at} of knees){
+   const foot=L.solids.find(q=>q.vortex&&q.u===p[0]&&q.v===p[1]&&q.r>1.89);
+   assert(foot,'拱脚失去落位');
+   const count=base.length;
+   const first=at*3,last=first+count*(rings.length-1)*18;
+   const actual=new Set();
+   for(let a=first;a<last;a+=3){
+     const v=m.p.slice(a,a+3),same=mesh.p.slice(a,a+3);
+     assert(v.every((q,j)=>q===same[j]),'连续两次实面不符');
+     actual.add(v.join(','));
+   }
+   for(let j=0;j<count;j++){
+     const q=rings[0][j].p,a=base[j].p,b=inner[j].p;
+     const z=ring=>ring[2]-L.ground(ring[0],ring[1]);
+     forms.gap=max(forms.gap,edgeGap(q,a,b));forms.contacts++;
+     for(const ring of rings){
+       const v=ring[j].p;
+       assert(actual.has(v.join(',')),'缺拱脚表面');
+       if(hypot(v[0]-p[0],v[1]-p[1])>foot.r+.005)forms.outerRaise=max(forms.outerRaise,z(v));
+     }
+     const outer=rings.at(-1)[j].p;
+     forms.softMin=min(forms.softMin,-z(outer));
+   }
+ }
+ assert(forms.feet===8&&forms.contacts===112&&forms.gap<1e-6&&forms.softMin>.024,'拱脚接缝 '+JSON.stringify(forms));
+ assert(forms.outerRaise<.214,'石屑伸进脚边 '+JSON.stringify(forms));
+ for(const {p,r,h,rows,top} of spires){
+   const rock=L.solids.find(q=>q.vortex&&q.u===p[0]&&q.v===p[1]);
+   assert(rock,'新生石笋缺通行限界');
+   for(const row of rows)for(const {p:v} of row){
+     const distance=hypot(v[0]-p[0],v[1]-p[1]);
+     assert(distance<=rock.r+.00001,'矿柱超出碰撞半径');
+     if(row===rows[0]){
+       forms.roots++;
+       assert(v[2]<=L.ground(v[0],v[1])-.084,'矿柱浮脚');
+     }
+     forms.needleFlare=max(forms.needleFlare,distance/r);
+   }
+   forms.needleMin=min(forms.needleMin,(top[2]-p[2])/h);
+   forms.needleMax=max(forms.needleMax,(top[2]-p[2])/h);
+ }
+ assert(forms.roots>240&&forms.needleFlare>1&&forms.needleMax-forms.needleMin>.184,'矿柱轮廓异常 '+JSON.stringify(forms));
  const host={window:{PP:{g3:P.g3,DEPTH_LAND:P.DEPTH_LAND,CITY:P.CITY,BOTANY:P.BOTANY}}};
  vm.runInNewContext('('+String(P.geometryModules.depthVortex)+')()',host);
  const threaded=host.window.PP.DEPTH_VORTEX;
