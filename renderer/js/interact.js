@@ -28,11 +28,19 @@
     }
     return true;
   };
+  // UI 和舞台是兄弟图层。只要从按钮或纸面发起了按下，即使它在事件
+  // 传到窗口前自行收起，也不能把同一按交给身后的门、餐桌、踏板或宠物。
+  const uiLayer=document.getElementById?.('ui');
+  const uiPointer=PP.uiPointer=e=>{
+    const node=e.target;
+    if(!node||node.id==='stage'||node===document.body||node===window||node===document)return false;
+    return !!(node.closest?.('#ui,.panel,.menu,.fishcard')||uiLayer&&e.composedPath?.().includes(uiLayer));
+  };
   // 全局：点在看不见的东西上 = 没点（任何隐藏 / 正在淡出 / 还没淡入的按钮都不会被误点）
   for (const ev of ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'pointerdown']) {
     window.addEventListener(ev, (e) => {
       const t = e.target;
-      if (!t || t === document.body || t.id === 'stage' || !t.closest || !t.closest('#ui, .panel, .menu, .fishcard')) return;
+      if (!uiPointer(e)) return;
       if (!PP.seen(t)) { e.stopImmediatePropagation(); e.preventDefault(); }
     }, true);
   }
@@ -232,7 +240,7 @@
   function onDown(e) {
     markActive();
     const x = e.clientX, y = e.clientY;
-    if (e.target.closest && e.target.closest('.panel,.menu,.hud,.orb-pop,.homepop,.hoverbar,.editbar,.furnbar,.cutbar,.petbar,.journey-card,.journey-arrival,.rtags')) return;
+    if (uiPointer(e)) return;
     PP.ui.closeMenu();
     if (G.editing) { PP.scene.editDown(x, y, e.button); return; }
     const pet = topPet(x, y), item = pet ? null : topItem(x, y);
@@ -267,6 +275,7 @@
     }
     if (!press) return;
     const pr = press; press = null;
+    if(uiPointer(e))return;
     if (pr.pet) {
       const now = performance.now();
       if (lastClick.pet === pr.pet && now - lastClick.t < 320) {
@@ -372,13 +381,13 @@
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     // 极简模式：在主角身上滚滚轮，主角（和它头顶那条按钮）一起变大变小
     window.addEventListener('wheel', (e) => {
-      const s = G.save && G.save.settings; if (!s || s.mode !== 'mini' || G.isle || !G.hoverPet || !PP.mainPet || G.hoverPet !== PP.mainPet()) return;
+      const s = G.save && G.save.settings; if (uiPointer(e) || !s || s.mode !== 'mini' || G.isle || !G.hoverPet || !PP.mainPet || G.hoverPet !== PP.mainPet()) return;
       e.preventDefault();
       s.size = U.clamp(Math.round(((s.size || 2) + (e.deltaY < 0 ? 0.25 : -0.25)) * 4) / 4, 1, 4);
       for (const p of G.pets) p.y = G.ground;
       PP.save.soon(); PP.placeOrb && PP.placeOrb();
     }, { passive: false });
-    window.addEventListener('wheel', (e) => { markActive(); if (!api && PP.F && !e.target.closest('.panel,.menu')) PP.F.onWheel(e.deltaY); }, { passive: true });
+    window.addEventListener('wheel', (e) => { markActive(); if (!api && PP.F && !uiPointer(e)) PP.F.onWheel(e.deltaY); }, { passive: true });
     document.addEventListener('mouseleave', () => { G.mouse.onScreen = false; G.hoverPet = null; });
     window.addEventListener('blur', () => {
       if (dragPet) {

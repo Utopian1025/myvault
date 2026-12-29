@@ -293,7 +293,7 @@
       if(!p||!page?.isConnected||G.isle||G.bar||G.save?.settings.mode!=='mini'||p.held)return false;
       if(page.visitor===p)return true;
       // 旁边有地方便继续陪着，只有画页正压到它时一起让位，避免脚、便签或一截门框露在底边。
-      if(!page.classList.contains('pet-folio'))return false;
+      // 设置、图鉴、日记、引导与照料共用这一层，绘制、点透和门框必须一起退让。
       const b=companionArea(p);
       if(!b)return false;
       let band=page._animalArea;

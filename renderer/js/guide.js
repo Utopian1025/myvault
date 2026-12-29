@@ -11,34 +11,27 @@
   const who=()=>P.mainPet?.()||P.mine()[0];
   const mode=()=>S().worldHigh?'high':+S().fpDist<.5?'eyes':'follow';
 
-  // 墨线与页面文字分开。场景图中的坡道、尖顶、门与红缎带对应游戏内可寻找的物件。
+  // 纸上的提示物与实际操作一一对应。首页用当前伙伴本人，第二页画水晶球，
+  // 旅途中打开折图找车站，最后一页用桌面“收回”按钮上的纸飞机。
   function drawing(page){
-    const sky='<path d="M11 78Q12 38 35 35T78 12Q108 1 127 31T156 68L144 86 36 98Z" fill="#758e9e" fill-opacity=".16" stroke="none"/>';
-    const hill='<path fill="#9da26e" fill-opacity=".47" d="M10 81Q29 67 47 75T95 70Q131 53 156 75L152 86Q108 79 91 96L56 99Q46 83 10 81Z"/><path d="M9 85q29-14 62 5m28 3q24-17 58-11M32 78l-5-6m6 6 2-6m54 22 3-6M138 77l3-7m2 7 5-5" stroke="#68714f"/>';
-    const gate='<path d="M54 78V45L79 19l26 24v35m-42 0V49h32v31M81 52v29M59 48h39" fill="#d6ad7a" stroke="#674332" stroke-width="2.4"/>'+
-      '<path fill="#6a6569" d="M43 50q15-13 35-41 12 17 35 35l-7 4Q86 30 78 22 65 40 48 54Z"/>'+
-      '<path d="M58 59l11 1m14 6 14 1M75 14l4-10 5 11m-24 9-6-4m6 12-11-2M99 23l7-7" stroke="#815238"/>'+
-      '<circle cx="79" cy="40" r="7.2" fill="#fae4b6"/><path d="M79 35v5l5 2M52 67q-8-8-8 5m61-11q10-10 8-21l7-6m-7 8 5 1" stroke="#5c4435"/>';
-    const birds='<path d="M16 32q6-1 11 4 1-6 8-8m85-7q5 0 9 5 1-6 6-7m-9 20q4-2 7 1 1-4 6-5"/>';
-    const path='<path fill="#ffe4ac" d="M70 81c4 8 57 1 53 12-4 10-26 4-33 16l-42-1q2-5 40-12c21-5-19-2-21-14"/><path d="M59 106l9-1m11-4 12-2m5-8 9 1" stroke="#ae8660"/>';
-    const compass='<path d="M19 30l44-12 34 8 43-12 7 68-43 11-40-6-42 10Z" fill="#ead0a2"/>'+
-      '<path d="M64 19l1 66m33-59 6 66" stroke="#b79874"/>'+
-      '<path d="M23 73q22-10 36-11m46-3 10-22 9 7 7-18 10 17M28 49l7-8 7 7 5-10 12 14m-45 47 11-3" stroke="#777943"/>'+
-      '<path d="M42 79C33 51 89 71 77 45q-8-15 44-15" fill="none" stroke="#9b412e" stroke-width="2.8" stroke-dasharray="2.6 6"/>'+
-      '<circle cx="119" cy="73" r="29" fill="#c8a271"/><circle cx="119" cy="73" r="24" fill="#f4e4bf"/>'+
-      '<path d="M97 67l44 12m-15-27-14 44m24-35-33 23" stroke="#a68b69"/>'+
-      '<path d="M132 53l-8 23-11-7Z" fill="#ad4f40"/><path d="M124 76l-19 16 8-23Z" fill="#536373"/>'+
-      '<circle cx="118.5" cy="73" r="3" fill="#e9ce92"/>';
-    const sprig='<path d="M7 91q69 7 138-6m-27 3q8-7 20-22M19 91q1-7-6-12m15 12q3-9 2-12" stroke="#957752"/>'+
-      '<path d="M133 73q0-20 10-23 3 6-10 23m-5 5q-6-14-3-15 6 2 3 15m5-3q14-13 22-10-3 9-22 10M13 79l-3-10q7 1 9 12m8 4q-6-6-3-13 5 3 3 13" fill="#8b935c"/>'+
-      '<path d="M35 90q4-15 16-11-4 9-16 11m81-2q3-12-4-16-3 9 4 16" fill="#adb273"/>';
-    const tag='<path d="M62 65Q73 30 81 12l23 9q-2 26-5 46L81 55Z" fill="#a54e3c"/>'+
-      '<path d="M43 37q-12 1-13 28l-5 22q63 9 110-4 5-27-15-50L93 31l-4 8Z" fill="#89654a"/>'+
-      '<path d="M19 45q1-10 14-12l18-2c7-21 41-26 42 1h33l7 14q-1 23-58 25-51-2-56-26Z" fill="#c8945d"/>'+
-      '<path d="M35 41q19-33 21-11M62 31q5-11 20 0m-56 14q4 17 50 18t50-19" stroke="#f7d394" stroke-dasharray="4 4"/>'+
-      '<path d="M67 51l17-2-2 35H70Z" fill="#794338"/><path d="M64 64h22v12H65Zm8 5h5" stroke="#6b4933" fill="#d9b675"/>';
-    const art=[sprig,sky+birds+gate+hill+path,sky+compass,sky+tag+sprig][page];
-    return '<svg aria-hidden="true" viewBox="0 0 164 112" fill="none" stroke="#634733" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">'+art+'</svg>';
+    if(!page)return P.littleArt('family',72);
+    if(page===1)return '<i class="dg-glass" aria-hidden="true"></i>';
+    if(page===3)return '<i class="dg-wind" aria-hidden="true"></i>'+P.littleArt('fold',78);
+    return `<svg aria-hidden="true" viewBox="0 0 168 130" fill="none" stroke="#3d5261"
+      stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9">
+      <path fill="#f5edda" d="m13 32 43-16 40 8 47-15 9 82-44 19-45-9-44 14Z"/>
+      <path fill="#bfd6df" stroke="none" d="M20 74q28 7 46-15l12-2 5-9 29-3 25-22 9 60-41 20-46-7-34 11Z"/>
+      <path fill="#c5cda8" stroke="#708574" d="m18 43 24-10 8 7-10 12-3 12-16 6Zm60-1 15-8 2-6 32-9-7 12-19 8-9 8Zm-30 39 11-7 9 2 11-12 7 13-12 8-9 9-23 5Z"/>
+      <path d="M56 18q2 50 7 82m34-75 11 83M23 78q28-4 30-9m54-23 10-5 12-11" stroke="#7e9698" stroke-width="1.3"/>
+      <path d="m23 50 9-8 4 4 5-11 8 9M68 33l5-7 6 7m34-5 4-4 4 3" stroke="#536977"/>
+      <path d="M47 86Q20 59 75 54q30 0 36-24" stroke="#a54235" stroke-width="3" stroke-dasharray="1.8 6.2"/>
+      <path d="M45 85C29 67 53 64 51 76Z" fill="#b75640"/><circle cx="111" cy="28" r="4.8" fill="#e9ad63"/>
+      <path d="M114 62q-1-11 8-10 8 1 4 11M119 108l-1 5" stroke-width="3"/>
+      <path d="M94 85c-1-31 49-38 52-4 3 37-51 40-52 4Z" fill="#768c93"/>
+      <circle cx="120" cy="84" r="21" fill="#fcf3da"/>
+      <path d="m103 79 34 9m-10-22-12 35m19-28-29 22" stroke="#788c96" stroke-width="1.3"/>
+      <path d="m132 69-7 19-11-7Z" fill="#ba5545"/><path d="m125 88-17 11 6-18Z" fill="#506a7e"/>
+      <circle cx="120" cy="84" r="2.7" fill="#fae6ad"/></svg>`;
   }
 
   function open({version,from}={}){
@@ -56,29 +49,36 @@
     const pages=[
       [intro,!p?'打开「伙伴」，选一只喜欢的小动物。取好名字，它就会出现在桌面上。':
         (update?'伙伴和住处都还在。':'')+'指向伙伴，点「照料」喂食、给水。双击它看才艺，右键选「伙伴」换主角。',
-        p?'轻点纸上的伙伴，和它打个招呼。':'看完这几页，就可以选伙伴了。'],
+        p?'点点画里的伙伴，跟它打个招呼。':'看完这几页，就可以选伙伴了。'],
       ['从桌边出发','指向桌宠，点「展开世界」或「水晶球」。水晶球用滚轮缩放，双击展开。按 P 选「水晶球」收回。','拖方窗边缘缩放。用「拖动视角」环看。'],
       ['沿路去看看','W A S D 走动，按 V 换视角，E 推门。菜单选「旅行」，N 看生活手记。','地图点「潮汐线车站」，再点「上车看海」。'],
-      ['随时回到桌面','点「收起」或按 Q 回桌面，保留地点。切换水晶球时，按回车可折返。右键选「工作模式」，只收提醒。','在「设置」的「基本」里重读指南。']
+      ['随时回到桌面','按 Q 回桌面，保留地点。切换水晶球时，按回车可折返。想专心工作，右键选「工作模式」。','在「设置」的「基本」里重读指南。']
     ];
+    const count=document.createElement('small');
+    count.className='dg-count';count.setAttribute('aria-live','polite');
+    const closeKey=el.querySelector('.bar .x:not(.mn)');
+    closeKey.before(count);
     const thisBook=book={el};
     let at=0,patAt=0;
     const under=state.underlying,prior=()=>!!under?.isConnected||P.firstWalk?.active()||P.isle.furnEditing?.();
     const onPage=()=>{
       const [title,paragraph,extra]=pages[at],last=at===pages.length-1;
-      const image=drawing(at);
+      const image=at||!p?drawing(at):'';
       const caption=(update?'新版指南　':'')+'第 '+(at+1)+' 页 / 共 '+pages.length+' 页';
       const compose=text=>text.replace(/「[^」]+」|W A S D/g,t=>'<span class="dg-word">'+t+'</span>');
       const next=last?P.JOURNEY?.inTransit?.()?'继续旅程':prior()?'读完了':!p?'选一位伙伴':P.WORLD_WINDOW?.spherical()?'展开试试':G.isle?'在这里试试':'进世界试试':'下一页';
       box.dataset.page=at;
-      box.innerHTML='<div class="dg-leaf" aria-live="polite"><small aria-label="'+caption+'"><span>'+caption+'</span>'+
-        '<span class="dg-count" aria-hidden="true">'+(at+1)+' / '+pages.length+'</span></small><div class="dg-spread">'+
-        (!at&&p?btn('pat',image+'<canvas width="154" height="120" aria-hidden="true"></canvas>','向'+p.name+'打招呼'):'<div class="dg-art">'+image+'</div>')+
+      el.visitor=!at?p:null;
+      count.setAttribute('aria-label',caption);
+      count.textContent=(update?'新版 · ':'')+(at+1)+' / '+pages.length;
+      box.innerHTML='<div class="dg-leaf" aria-live="polite"><div class="dg-spread">'+
+        (!at&&p?btn('pat','<i class="dg-habitat" aria-hidden="true"></i><canvas width="192" height="160" aria-hidden="true"></canvas>','向'+p.name+'打招呼'):'<div class="dg-art">'+image+'</div>')+
         '<div class="dg-text"><h2>'+title+'</h2><p>'+compose(paragraph)+'</p></div></div><p class="dg-aside">'+compose(extra)+'</p></div>'+
         '<footer>'+btn('skip',last?'留在这里':'跳过')+(at?btn('back','<span class="dg-turn">'+P.JOURNEY.icon('next',16)+'</span>'+'上页'):'')+
         btn('next',next+P.JOURNEY.icon('next',17))+'</footer>';
       if(!at&&p){
         const canvas=box.querySelector('canvas');
+        const {water}=P.PET_FOLIO.habitat(box.querySelector('.dg-habitat'),p.d.species);
         let then=0;
         el.paintPet=(force=false)=>{
           if(!el.isConnected||!canvas.isConnected)return;
@@ -86,7 +86,7 @@
           if(!force&&now-then<89)return;
           then=now;
           const rub=patAt?Math.max(0,1-(now-patAt)/1150):0;
-          P.PET_FOLIO.portrait(canvas,p.d.species,p.d.shiny&&!p.d.coatOverride?'shiny':p.d.coat,p.pal,p,false,rub?{rub}:null);
+          P.PET_FOLIO.portrait(canvas,p.d.species,p.d.shiny&&!p.d.coatOverride?'shiny':p.d.coat,p.pal,p,false,rub||water?{rub,water}:null);
         };
         el.paintPet(true);
       }else el.paintPet=null;

@@ -7,12 +7,14 @@ const guideBounds=require('./guide-bounds.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const dir=path.resolve(process.argv[2]),world=process.argv.includes('--world'),mac=process.argv.includes('--mac');
 const crystal=process.argv.includes('--crystal');
+const slow=process.argv.includes('--slow');
+assert(!slow||world,'慢启动实操搭配 --world');
 const mill=process.argv.includes('--mill');
 assert(!mill||crystal,'磨坊回归从水晶球收回后开始，请同时指定 --crystal');
 const native=world||crystal&&process.env.DESKTOPIA_GPU==='1';
 const screenshots=[],checks=[],insets=[];
 fs.mkdirSync(dir,{recursive:true});
-function evidence(){fs.writeFileSync(path.join(dir,'evidence.json'),JSON.stringify({world,mac,crystal,native,checks,screenshots,insets},null,2));}
+function evidence(){fs.writeFileSync(path.join(dir,'evidence.json'),JSON.stringify({world,mac,crystal,native,slow,checks,screenshots,insets},null,2));}
 const step=(what)=>{checks.push(what);evidence();};
 runPlaytest(async page=>{
   page.setDefaultTimeout(17500);
@@ -58,6 +60,21 @@ runPlaytest(async page=>{
     });
     assert.deepEqual(c,{rows:[],fit:true,alerts:0});step('sheet '+page.viewportSize().width+' page '+await el('.dg-book').getAttribute('data-page'));
     const index=Number(await el('.dg-book').getAttribute('data-page')),copy=await el('.dg-book').innerText();
+    const hidden=await js(index=>{
+      const host=document.querySelector('.sf-guide'),main=PP.mainPet(),G=PP.G;
+      if(G.isle||G.bar||G.save.settings.mode!=='mini')return [];
+      const r=host.getBoundingClientRect(),errors=[];
+      if(!index&&main&&(host.visitor!==main||!host.querySelector('.dg-habitat[data-sheet]')))errors.push('首页缺少主角或栖地');
+      for(const p of G.pets){
+        const b=PP.F.spriteBounds(p);
+        if(!b||p.held||p.inDoor||p.outing||p.inDen)continue;
+        const over=b.left<r.right&&b.top<r.bottom&&b.right>r.left&&b.bottom>r.top;
+        if(!over&&(index||p!==main))continue;
+        if(!PP.ui.atPortrait(p)||PP.F.petBounds(p)||p.hit(p.x,p.y-10))errors.push('画册下残留'+p.d.species);
+      }
+      return errors;
+    },index);
+    assert.deepEqual(hidden,[],'画面下没有半头、重复伙伴和不可见点击区');
     for(const phrase of [['双击它看才艺'],['指向桌宠','展开世界','水晶球用滚轮缩放','双击展开','按 P 选「水晶球」','方窗边缘','拖动视角'],['W A S D','按 V','旅行','生活手记','潮汐线车站','上车看海'],['按 Q 回桌面','保留地点','按回车可折返','工作模式']][index]){
       assert(copy.includes(phrase),'第 '+(index+1)+' 页缺少操作说明 '+phrase);
     }
@@ -96,7 +113,55 @@ runPlaytest(async page=>{
     assert.equal(await el('.dg-book').getAttribute('data-page'),'0');step('beta to stable, escape back');
     if(world){
       await js(()=>{PP.G.save.settings.quiet=false;PP.G.save.settings.fpFull=true;});
+      if(slow){
+        // 使用真实按钮、输入处理和建模器。取消试验不启动巨型网格，之后再让实际准备结果迟到。
+        await js(()=>{
+          const I=PP.isle,original=I.arrivalPrep;
+          window.cancelled=0;
+          I.arrivalPrep=()=>({landReady:false,step:()=>false,stop:()=>window.cancelled++});
+          window.holdScene=()=>{
+            I.arrivalPrep=(...xs)=>{
+              const real=original(...xs),at=performance.now();
+              window.arrivalAt=at;
+              return {
+                get landReady(){return real?.landReady??true;},
+                stop:()=>real?.stop(),
+                step:()=>performance.now()-at>14750&&(real?.step()??true)
+              };
+            };
+          };
+        });
+        for(const cancel of ['click','Escape']){
+          await next();await next();await next();await next();
+          const tag=el('.journey-arrival');
+          await tag.waitFor({state:'visible'});
+          await el('.journey-arrival[data-phase=land]').waitFor();
+          assert(await js(()=>PP.GUIDE.inField()&&!PP.G.isle));
+          if(cancel==='click'){
+            await tag.screenshot({path:path.join(dir,'c-arrival.png')});
+            const stop=tag.getByRole('button',{name:'取消前往'});
+            await stop.hover();
+            assert(await js(()=>{
+              const r=document.querySelector('.journey-arrival button').getBoundingClientRect();
+              return r.width>=28&&r.height>=28&&!!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.journey-arrival button');
+            }));
+            await stop.click();
+          }else await page.keyboard.press(cancel);
+          await tag.waitFor({state:'detached'});
+          await page.waitForTimeout(200);
+          assert(await js(()=>!PP.JOURNEY.busy()&&!PP.GUIDE.active()&&!PP.G.isle&&!document.querySelector('.dg-in-world')));
+          step('cancel while preparing via '+cancel);
+          await js(()=>PP.menuRun('guide'));await opened();
+        }
+        assert.equal(await js(()=>window.cancelled),2);await js(()=>window.holdScene());
+      }
       await next();await next();await next();await next();
+      if(slow){
+        await page.waitForFunction(()=>performance.now()-window.arrivalAt>12500);
+        assert(await js(()=>PP.GUIDE.inField()&&PP.JOURNEY.busy()&&!PP.G.isle&&document.querySelector('.dg-in-world').hidden));
+        await shot('c-wait');
+        step('trial retained past 12s, waiting on actual scene');
+      }
       await page.waitForFunction(()=>PP.isle.fpOn()&&document.querySelector('.dg-target')?.dataset.a==='view',null,{timeout:45000});
       const pt=()=>js(()=>{const q=PP.isle.fpState().q;return [q.u,q.v,q.z];});
       const start=await pt();insets.push(await guideBounds(page,'world-view'));await shot('d-first');
@@ -109,13 +174,40 @@ runPlaytest(async page=>{
       await el('.fpbar [data-a=out].dg-target').waitFor();insets.push(await guideBounds(page,'world-fold'));
       await shot('f-fold');step('real map by keyboard and mouse');
       assert.deepEqual((await pt()).slice(0,2),start.slice(0,2));
+      // 再入期间既记录存档也记录每一次实际位移，区分落点修复和输入穿进世界。
+      await js(()=>{
+        let prev='',active=true;
+        const hops=[];
+        const watch=(label='frame')=>{
+          const fp=PP.isle.fpState(),s=PP.G.save.settings,p=PP.mainPet();
+          const pos=q=>q&&[q.u,q.v,q.z];
+          const hit={q:pos(fp?.q),last:pos(s.worldPoint),old:pos(s.fpLast),mode:s.mode,
+            action:p.action,keys:fp&&[...fp.keys],walking:!!fp?.auto,goal:!!fp?.mapGoal,
+            pier:!!fp?.pierApproach,grip:!!fp?.cancelTurn,cooking:!!fp?.cookApproach,meal:!!fp?.hearth,
+            trial:!!PP.GUIDE.active(),page:document.querySelector('.dg-book')?.dataset.page};
+          const k=JSON.stringify(hit);
+          if((label!=='frame'||k!==prev)&&hops.length<150)hops.push({label,at:Math.round(performance.now()),...hit});
+          prev=k;
+        };
+        const run=()=>{if(active){watch();requestAnimationFrame(run);}};
+        const ac=new AbortController();
+        for(const name of ['keydown','pointerdown','click'])window.addEventListener(name,e=>{
+          watch(name+' '+(e.key||e.target.closest?.('button')?.dataset.guide||e.target.tagName));
+        },{capture:true,signal:ac.signal});
+        window.guideHops=()=>{watch('finish');active=false;ac.abort();return hops;};
+        run();
+      });
       await page.keyboard.press('q');await page.waitForFunction(()=>!PP.G.isle&&!PP.GUIDE.active());
       assert.equal(await el('.dg-in-world').count(),0);step('fold with actual key');
       await menu();await next();await next();await next();await next();
       await el('.fpbar [data-a=view].dg-target').waitFor();
       await page.keyboard.press('v');await el('.fpbar [data-a=map].dg-target').waitFor();
       await button('leave').click();assert(await js(()=>PP.isle.fpOn()&&!PP.GUIDE.active()));
-      assert.deepEqual((await pt()).slice(0,2),start.slice(0,2));step('replay, skip midway, stay here');
+      await js(async()=>{for(let i=0;i<6;i++)await new Promise(requestAnimationFrame);});
+      const afterSkip=await pt(),hops=await js(()=>window.guideHops());
+      fs.writeFileSync(path.join(dir,'location.json'),JSON.stringify(hops,null,2));
+      assert(!hops.some(h=>h.pier||h.cooking||h.meal||h.grip||h.walking||h.goal),'跳过时响应了纸面后面的行动');
+      assert.deepEqual(afterSkip.slice(0,2),start.slice(0,2));step('replay, skip midway, stay here');
       await page.waitForTimeout(1460);assert.equal(await el('.walk-card').count(),0);
       await fresh('0.45.1');await opened();await shot('g-world');
       assert(await js(()=>PP.isle.fpOn()&&PP.isle.dest()===null));step('world reopens after version change');

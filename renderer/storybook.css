@@ -211,12 +211,12 @@
 }
 
 /* 一张图册取四块，留出 2–3 个纹素防止小窗缩放时露出邻区。色调和地平线不随页面跳。 */
-#ui .panel.pet-folio .habitat-paint[data-sheet]{
+#ui :is(.panel.pet-folio,.panel.sf-guide) .habitat-paint[data-sheet]{
   background-position:var(--view-x) var(--view-y);background-size:202% 202%;background-repeat:no-repeat;
 }
-#ui .panel.pet-folio .habitat-paint[data-sheet=shore]{background-image:url(art/companion/shorelines.webp)}
-#ui .panel.pet-folio .habitat-paint[data-sheet=wood]{background-image:url(art/companion/woodlands.webp)}
-#ui .panel.pet-folio .habitat-paint[data-sheet=field]{background-image:url(art/companion/uplands.webp)}
+#ui :is(.panel.pet-folio,.panel.sf-guide) .habitat-paint[data-sheet=shore]{background-image:url(art/companion/shorelines.webp)}
+#ui :is(.panel.pet-folio,.panel.sf-guide) .habitat-paint[data-sheet=wood]{background-image:url(art/companion/woodlands.webp)}
+#ui :is(.panel.pet-folio,.panel.sf-guide) .habitat-paint[data-sheet=field]{background-image:url(art/companion/uplands.webp)}
 #ui .portrait-book .meadow:is([data-place=lake],[data-place=cave]) .petals i{
   height:3px;width:3px;background:#fffbdc;box-shadow:0 0 5px #ffe899;border-radius:50%;animation:poolPearl 8s ease-in-out infinite;
 }

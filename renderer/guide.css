@@ -1,96 +1,112 @@
-/* 旅人手札。第一面借插画衬托伙伴，内容顺着插图空白排，不盖住翻页手柄。 */
-#ui > .panel.settings-folio.sf-guide {
-  width:min(472px,100vw - 24px);
-  max-height:calc(var(--sf-v) - 36px);
-  --dg-russet:#883a29;
+/* 首次相遇与版本更新用同一册指南。标题、页码、返回和跳过固定，短窗只滚动正文。 */
+#ui > .panel.settings-folio.sf-guide{width:min(520px,100vw - 2 * var(--sf-gap))}
+#ui > .settings-folio.sf-guide .body{
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:9px var(--sf-edge) 5px
 }
-#ui .sf-guide .body{padding:5px clamp(17px,6vw,32px) 7px}
-#ui .sf-guide .dg-book{padding:0 0 4px;overflow-wrap:anywhere}
-#ui .sf-guide .dg-leaf{padding:4px 0}
-#ui .sf-guide .dg-leaf small{
-  margin-left:3px;display:block;color:#734d3a;font:400 14px/1.5 var(--folio-hand);letter-spacing:.056em;
+#ui .settings-folio.sf-guide .dg-book{display:flex;flex-direction:column;min-height:0;overflow-wrap:anywhere}
+#ui .settings-folio.sf-guide .dg-count{font-size:17px;line-height:1;font-variant-numeric:tabular-nums}
+#ui .settings-folio.sf-guide .dg-leaf{
+  padding:8px 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding:5px
 }
-#ui .sf-guide .dg-spread{display:grid;grid-template-columns:36% minmax(0,1fr);align-items:center;gap:4%;
-  min-height:172px;padding:10px 1px 0}
-#ui .sf-guide .dg-art{transform:rotate(-4deg);margin:0 2% 0 -4%}
-#ui .sf-guide .dg-art svg,#ui .sf-guide [data-guide=pat] svg{display:block;width:100%;height:auto}
-#ui .sf-guide .dg-text{min-width:0}
-#ui .sf-guide .dg-text h2{margin:0 0 10px -4px;color:#7e3327;
-  font:400 clamp(28px,6vw,34px)/1.12 var(--folio-title);transform-origin:left;transform:rotate(-1.55deg)}
-#ui .sf-guide p{padding:0;margin:0;font:400 17px/1.65 var(--folio-hand);color:var(--folio-ink)}
-#ui .sf-guide .dg-aside{margin:14px 0 10px 5px;padding:4px 7px 4px 17px;
-  color:#66402f;font-size:15px;position:relative}
-#ui .sf-guide .dg-aside::before{content:'';position:absolute;left:0;top:10px;width:11px;height:7px;
-  transform:rotate(-27deg);background:#9b432d;border-radius:100% 5% 90% 0}
-#ui .sf-guide [data-guide=pat]{position:relative;display:block;isolation:isolate;border:none;
-  background:none;padding:0;height:auto;width:100%;aspect-ratio:1}
-#ui .sf-guide [data-guide=pat] canvas{max-width:100%;height:auto;display:block;image-rendering:pixelated;
-  position:absolute;left:0;bottom:21%;pointer-events:none}
-#ui .sf-guide [data-guide=pat] svg{bottom:6%;position:absolute;z-index:-1;left:0}
-#ui .sf-guide [data-guide=pat]:hover canvas{transform:translateY(-3px)}
-#ui .sf-guide footer{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding-top:6px}
-#ui .sf-guide footer button{display:inline-flex;align-items:center;gap:2px;padding:5px 7px;min-height:34px;
-  border:0;color:#634436;background:none;box-shadow:none}
-#ui .sf-guide footer button:hover{text-decoration:underline;text-underline-offset:4px}
-#ui .sf-guide [data-guide=skip]{margin-right:auto}
-#ui .sf-guide .dg-turn{display:flex;transform:rotate(180deg)}
-#ui .sf-guide [data-guide=next]{
-  background:#874132;color:#fff2ce;padding:5px 10px 6px 16px;border-radius:8px 3px 10px 3px;
-  box-shadow:0 2px 0 #5927176b,inset 0 0 0 2px #e1c8973a;text-shadow:0 1px 2px #341513;
+#ui .settings-folio.sf-guide .dg-spread{display:grid;grid-template-columns:37% minmax(0,1fr);align-items:center;gap:4%;min-height:186px;padding:5px}
+#ui .settings-folio.sf-guide .dg-art,#ui .settings-folio.sf-guide button[data-guide=pat]{
+  isolation:isolate;display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1;min-width:0;
+  border:0;padding:0;background:none
 }
-#ui .sf-guide [data-guide=next]:hover{background:#993c2d;text-decoration:none}
-#ui .sf-guide button:focus-visible{outline:2px solid #7e3529;outline-offset:2px}
-#ui .fpbar button.dg-target{outline:2px solid #ffe6b1;outline-offset:-2px;background:#9e4d38!important;color:#fff1d7}
-#ui .walk-card.dg-in-world{display:flex;position:fixed;box-sizing:border-box;max-width:none;
+#ui .settings-folio.sf-guide .dg-art svg{width:94%;height:auto;transform:rotate(-4deg)}
+#ui .settings-folio.sf-guide .dg-text{min-width:0}
+#ui .settings-folio.sf-guide .dg-text h2{margin:0 0 13px;color:var(--story-sky);font:33px/1.18 var(--story-title);font-weight:400}
+#ui .settings-folio.sf-guide .dg-word{white-space:nowrap}
+#ui .settings-folio.sf-guide p{padding:0;margin:0;font:17px/1.59 var(--story-text);color:var(--story-ink)}
+#ui .settings-folio.sf-guide .dg-aside{margin:9px 4px;padding:0 6px 0 19px;position:relative;color:var(--story-dim);font-size:16px}
+#ui .settings-folio.sf-guide .dg-aside:before{
+  content:"";position:absolute;left:0;top:.42em;width:.7em;height:.5em;transform:rotate(-23deg);
+  background:var(--story-coral);border-radius:100% 5% 90% 0
+}
+#ui .settings-folio.sf-guide button[data-guide=pat]:is(:focus-visible,:hover):enabled{background:none}
+#ui .settings-folio.sf-guide [data-guide=pat] canvas{
+  width:99%;height:auto;image-rendering:pixelated;pointer-events:none;
+  transition:transform var(--story-time) var(--story-ease)
+}
+#ui .settings-folio.sf-guide .dg-habitat{
+  position:absolute;inset:0;z-index:-1;pointer-events:none;
+  mask-image:radial-gradient(ellipse 55% 54% at 50% 49%,black 49%,#000b 73%,transparent 95%)
+}
+#ui .settings-folio.sf-guide [data-guide=pat]:hover canvas{transform:translateY(-2px)}
+#ui .settings-folio.sf-guide .dg-glass{
+  position:absolute;inset:10% 10% 11%;z-index:-1;
+  background:url(art/companion/uplands.webp) 1% .8%/204% 204% no-repeat;border-radius:50%;
+  box-shadow:0 0 0 1px #608394b5,inset 0 0 0 3px #eefcfdbd,inset 4px 0 17px #688b9e97,
+    inset -6px -11px 21px #2a455c9e,0 9px 7px -6px #3c525744
+}
+#ui .settings-folio.sf-guide .dg-glass:before{
+  content:"";position:absolute;inset:5% 7% 7% 5%;border-radius:50%;transform:rotate(-34deg);
+  background:radial-gradient(ellipse 14% 5% at 47% 7%,#ffffffc9 15%,transparent 99%),
+    linear-gradient(178deg,#ffffff8c,transparent 32% 80%,#d2f3fd61);
+}
+#ui .settings-folio.sf-guide .dg-wind{
+  position:absolute;inset:10% 0 3% 0;background:url(art/companion/shorelines.webp) .9% 97%/206% 228% no-repeat;
+  mask-image:radial-gradient(ellipse 53% 54% at 50% 49%,black 26%,#0008 72%,transparent 94%)
+}
+#ui .settings-folio.sf-guide .dg-book[data-page="3"] .dg-art svg{width:49%;transform:rotate(-12deg) translate(6%,-7%)}
+#ui .settings-folio.sf-guide .dg-empty svg{width:60%}
+#ui .settings-folio.sf-guide footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:none;padding:3px 2px}
+#ui .settings-folio.sf-guide footer button{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;
+  min-height:33px;padding:6px 9px;border:0;box-shadow:none;color:var(--story-sky);background:none
+}
+#ui .settings-folio.sf-guide [data-guide=skip]{margin-right:auto}
+#ui .settings-folio.sf-guide .dg-turn{display:flex;transform:rotate(180deg)}
+#ui .settings-folio.sf-guide footer [data-guide=next]{
+  background:var(--story-sky);color:var(--story-cream);padding:8px 12px 8px 20px;border-radius:24px
+}
+#ui .settings-folio.sf-guide footer [data-guide=next]:is(:hover,:focus-visible):enabled{background-color:var(--story-ink)}
+#ui .settings-folio.sf-guide footer [data-guide=next] svg{display:block}
+#ui .fpbar button.dg-target{
+  outline:2px solid #fffaf2;outline-offset:-2px;background:#a04332;box-shadow:0 0 0 2px #81372c66
+}
+#ui .walk-card.dg-in-world{
+  display:flex;position:fixed;box-sizing:border-box;max-width:none;
   left:0;top:0;transform:translate(-50%,-100%);z-index:46;gap:8px;align-items:center;
-  color:var(--folio-ink);background:var(--folio-paper);padding:7px 10px 7px 15px;
-  border:1px solid #8052399c;border-radius:3px 11px 5px 19px;text-shadow:none;
-  box-shadow:0 3px 9px #28152155;white-space:normal;font:400 17px/1.4 var(--folio-hand)}
+  color:var(--story-ink);background:var(--story-pulp);padding:7px 9px 7px 16px;
+  border:0;border-radius:17px 11px 16px 13px;text-shadow:none;
+  box-shadow:var(--story-lift);white-space:normal;font:17px/1.4 var(--story-text)
+}
 #ui .dg-in-world[hidden]{display:none!important}
-#ui .dg-in-world button{color:#fff2d6;background:#843928;padding:5px 12px;min-height:30px;line-height:1.3;
-  border:0;border-radius:4px 7px 3px 8px;font:400 16px var(--folio-hand)}
-#ui .dg-in-world button:hover{color:white;background:#9a4330}
+#ui .dg-in-world button{
+  color:var(--story-cream);background:var(--story-sky);padding:5px 12px;min-height:30px;
+  border:0;border-radius:22px;font:16px/1.29 var(--story-text);text-shadow:none;box-shadow:none
+}
+#ui .dg-in-world button:hover{color:white;background:var(--story-ink)}
 #ui .dg-in-world.dg-mini{padding:4px 7px 4px 9px;gap:5px;font-size:15px}
 #ui .dg-mini button{padding:3px 7px;font-size:14px}
-@media (max-width:410px),(max-height:432px){
-  #ui .sf-guide .dg-spread{grid-template-columns:29% minmax(0,1fr);min-height:0;gap:3%;padding-top:5px}
-  #ui .sf-guide .dg-text h2{font-size:25px;margin-bottom:4px}
-  #ui .sf-guide p{font-size:15px;line-height:1.46}
-  #ui .sf-guide .dg-aside{margin:5px 0;font-size:14px}
-  #ui .sf-guide footer{gap:2px;padding-top:0}
-  #ui .sf-guide footer button{font-size:15px;padding:4px 5px}
-  #ui .sf-guide .body{padding:3px 16px 5px}
-  #ui .sf-guide .dg-leaf small{font-size:12px}
+@media(prefers-reduced-motion:no-preference){#ui .settings-folio.sf-guide .dg-spread{animation:noteUp var(--story-time) var(--story-ease)}}
+@media(prefers-reduced-motion:reduce){#ui .settings-folio.sf-guide [data-guide=pat]:hover canvas{transform:none}}
+@media(max-width:465px),(max-height:430px){
+  #ui > .panel.settings-folio.sf-guide{padding-bottom:7px}
+  #ui > .settings-folio.sf-guide .body{padding-block:2px}
+  #ui .settings-folio.sf-guide .dg-spread{grid-template-columns:31% minmax(0,1fr);min-height:0;gap:3%;padding:4px}
+  #ui .settings-folio.sf-guide .dg-text h2{font-size:25px;margin-bottom:4px}
+  #ui .settings-folio.sf-guide p{font-size:15px;line-height:1.48}
+  #ui .settings-folio.sf-guide .dg-leaf{padding:3px 0}
+  #ui .settings-folio.sf-guide .dg-aside{margin:6px 3px 4px;font-size:14px}
+  #ui .settings-folio.sf-guide footer{gap:4px}
+  #ui .settings-folio.sf-guide footer button{font-size:15px;gap:1px;padding:4px 6px;min-height:30px}
+  #ui .settings-folio.sf-guide footer [data-guide=next]{padding:5px 8px 5px 13px}
+  #ui .settings-folio.sf-guide .dg-count{font-size:14px}
 }
-@media(max-width:309px){#ui .sf-guide .dg-spread{display:block}#ui .sf-guide .dg-art,#ui .sf-guide [data-guide=pat]{width:38%;float:left;margin:2px 8px 3px 0}#ui .sf-guide .dg-aside{clear:both}}
-@media(prefers-reduced-motion:reduce){#ui .sf-guide [data-guide=pat]:hover canvas{transform:none}}
-/* 只让正文翻动。即使极窄的桌面，翻页和离开也始终在纸上。 */
-#ui > .settings-folio.sf-guide .body {display:flex;flex-direction:column;min-height:0;overflow:hidden}
-#ui .sf-guide .dg-book {display:flex;flex-direction:column;min-height:0;max-height:100%}
-#ui .sf-guide .dg-leaf {overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
-#ui .sf-guide .dg-word {white-space:nowrap}
-#ui .sf-guide .dg-count{display:none}
-#ui .sf-guide footer {flex:none}
-#ui .settings-folio.sf-guide button[data-guide=next]:is(:hover,:focus-visible):enabled{color:#fff2ce;background:#873b2d}
-#ui .settings-folio.sf-guide button[data-guide=pat]:hover:enabled{background:none;border:none}
-@media(max-height:386px){
-  #ui .settings-folio.sf-guide .dg-spread{min-height:0;padding-top:1px}
-  #ui .settings-folio.sf-guide .dg-leaf small{float:right;margin:2px 0 2px 5px}
-  #ui .settings-folio.sf-guide .dg-spread{clear:both}
-  #ui .settings-folio.sf-guide .dg-aside{margin-top:4px;line-height:1.36}
-}
-/* 只有极低矮的纸面才把题图收进标题行，正文仍可滚动，翻页按钮固定在纸下。 */
-@media(max-height:320px){
-  #ui .settings-folio.sf-guide .dg-leaf{position:relative;padding-block:0}
-  #ui .settings-folio.sf-guide .dg-leaf small{position:absolute;right:1px;top:2px;margin:0;float:none}
-  #ui .settings-folio.sf-guide .dg-leaf small span:first-child{display:none}
-  #ui .settings-folio.sf-guide .dg-count{display:inline}
+@media(max-height:317px),(max-width:319px){
   #ui .settings-folio.sf-guide .dg-spread{display:block;position:relative;padding:0}
-  #ui .settings-folio.sf-guide :is(.dg-art,[data-guide=pat]){
-    position:absolute;top:0;left:0;float:none;width:31px;height:25px;min-height:0;margin:0
+  #ui .settings-folio.sf-guide .dg-book :is(.dg-art,[data-guide=pat]){
+    position:absolute;top:1px;left:3px;width:31px;height:29px;min-height:0;margin:0
   }
-  #ui .settings-folio.sf-guide .dg-text h2{margin:0 42px 2px 36px;font-size:20px;line-height:1.15}
-  #ui .settings-folio.sf-guide .dg-text p{font-size:14px;line-height:1.32}
-  #ui .settings-folio.sf-guide .dg-aside{clear:both;margin:2px 0;padding:0 0 0 14px;font-size:13px;line-height:1.32}
-  #ui .settings-folio.sf-guide .dg-aside::before{top:5px}
+  #ui .settings-folio.sf-guide .dg-text h2{margin:0 0 6px 42px;font-size:21px;line-height:1.2}
+  #ui .settings-folio.sf-guide .dg-text p{font-size:14px;line-height:1.35}
+  #ui .settings-folio.sf-guide .dg-aside{margin:4px 0;padding:0 0 0 14px;font-size:13px;line-height:1.32}
+  #ui .settings-folio.sf-guide footer{gap:1px}
+  #ui .settings-folio.sf-guide footer button{padding-inline:4px;font-size:14px}
+}
+@media(max-width:315px){
+  #ui .settings-folio.sf-guide .bar .dg-count{display:block}
+  #ui .settings-folio.sf-guide .bar .dg-count+.x{margin-left:0}
 }
