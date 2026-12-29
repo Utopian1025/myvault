@@ -21,6 +21,7 @@ P.TABLEWARE=api=>{
     }});
   };
 };
+P.TABLEWARE.beaker=original.beaker;
 const colors=new Set(),count=d=>d.items.reduce((a,q)=>a+q.g.I.length/3,0);
 let maxGrip=0,paired=0;
 function frame(id,kind,time,{half=false,jar,sp='cat',compare=false}={}){

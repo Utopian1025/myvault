@@ -161,6 +161,7 @@ async function play(page){
   };
   if(process.argv.includes('--seats'))return require('./test-castle-rest-play.cjs')(page,out,snap,checks);
   if(process.argv.includes('--sink'))return require('./test-castle-sink-play.cjs')(page,out,snap,checks);
+  if(process.argv.includes('--beakers'))return require('./test-beaker-play.cjs')(page,out,snap,checks);
   if(process.argv.includes('--rest'))return await restViews(page,snap,checks);
   if(process.argv.includes('--tea'))return await drinkTea(page,snap,checks);
   if(process.argv.includes('--steam'))return await mist(page,snap,checks);

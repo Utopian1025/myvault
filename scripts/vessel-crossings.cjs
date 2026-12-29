@@ -4,15 +4,45 @@
 const {box,tree,query}=require('./nearby-triangles.cjs');
 const {regions,local}=require('./contact-surface.cjs');
 const cutters=new WeakMap(),patterns=new WeakMap();
+// 对形变的脸部等显式要求 refit 的对象，只复用树的分组；每次采样逐点更新全部坐标、
+// 每个三角的边界和所有父节点。索引引用必须是只读模板，切换模型或索引时重新建树。
+// 其余调用仍按静态器物逐个缓存，默认路径和相交判定不变。
+const poses=new WeakMap();
+function refit(node){
+  let x=Infinity,y=x,z=x,X=-Infinity,Y=X,Z=X;
+  const items=node.items;
+  if(!items){refit(node.left);refit(node.right);}
+  for(let j=0;j<(items?items.length:2);j++){
+    const q=items?items[j]:j?node.right:node.left;
+    if(items){
+      const {a,b,c}=q;
+      q.x=Math.min(a[0],b[0],c[0]);q.y=Math.min(a[1],b[1],c[1]);q.z=Math.min(a[2],b[2],c[2]);
+      q.X=Math.max(a[0],b[0],c[0]);q.Y=Math.max(a[1],b[1],c[1]);q.Z=Math.max(a[2],b[2],c[2]);
+    }
+    x=Math.min(x,q.x);y=Math.min(y,q.y);z=Math.min(z,q.z);
+    X=Math.max(X,q.X);Y=Math.max(Y,q.Y);Z=Math.max(Z,q.Z);
+  }
+  node.x=x;node.y=y;node.z=z;node.X=X;node.Y=Y;node.Z=Z;
+}
 function cutting(shape){
-  if(cutters.has(shape))return cutters.get(shape);
+  if(!shape.refit&&cutters.has(shape))return cutters.get(shape);
   const {P,I}=shape,items=[];
+  const old=shape.refit&&poses.get(I);
+  if(old&&old.points.length*3===P.length){
+    for(let j=0;j<old.points.length;j++){
+      const p=old.points[j];p[0]=P[3*j];p[1]=P[3*j+1];p[2]=P[3*j+2];
+    }
+    refit(old.root);
+    return old.root;
+  }
   const points=Array.from({length:P.length/3},(_,i)=>[P[i*3],P[i*3+1],P[i*3+2]]);
   for(let j=0;j<I.length;j+=3){
     const b=box(points[I[j]],points[I[j+1]],points[I[j+2]]);
     b.facet=j/3;items.push(b);
   }
-  const root=tree(items);cutters.set(shape,root);return root;
+  const root=tree(items);
+  if(shape.refit)poses.set(I,{points,root});else cutters.set(shape,root);
+  return root;
 }
 function pattern(t){
   if(patterns.has(t))return patterns.get(t);

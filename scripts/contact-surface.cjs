@@ -52,11 +52,12 @@ function facets(g,part){
   byPart.set(part,facets);
   return facets;
 }
-function surface(o,part){
+// 搜索上限以器具局部尺寸计。小片残余食物体积很小时，调用方要显式扩大采样半径。
+function surface(o,part,radius=.5){
   const tf=local(o),all=facets(o.shape,part),s=o.scale*o.transform.k;
   return function sample(p,j=0){
     const [a,b,c]=tf(p,j);
-    let d=.5,d2=d*d;
+    let d=radius,d2=d*d;
     for(const t of all){
       if(a<t.l-d||a>t.r+d||b<t.u-d||b>t.v+d||c<t.p-d||c>t.q+d)continue;
       const x=a-t.x,y=b-t.y,z=c-t.z;
