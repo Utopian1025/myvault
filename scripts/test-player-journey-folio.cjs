@@ -227,8 +227,10 @@ async function play(page){
         }
         const profile=p=>{
           PP.ui.petPanel(p);
-          const image=color(el('.painting canvas'));
-          ok(el('.lineage').textContent.includes(p.pal.name),'档案花色文字');
+          const image=color(el('.meadow .greet canvas'));
+          ok(el('.meadow').dataset.place&&el('.greet').hasAttribute('aria-label'),'档案栖息地及动作说明');
+          const labels=[el('.nm b').textContent,...el('.lineage').textContent.split(' · ').filter(Boolean)];
+          ok(labels.includes(p.pal.name)&&labels.includes(p.sp.name)&&new Set(labels).size===labels.length,'档案花色文字');
           ok(el('.needs').children.length===Object.keys(PP.NEED_NAMES).length,'状态项数量');
           hit('[data-leaf=home]');ok(!!el('[data-page=home] dl').innerText,'习性');
           const start=JSON.stringify(p.d.rel);

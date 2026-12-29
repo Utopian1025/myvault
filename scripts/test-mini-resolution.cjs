@@ -97,7 +97,7 @@ async function play(page){
       let bad=null,miss=0,ex=0;
       for(let y=T;y<=p.y+size+1;y++)for(let x=L;x<=p.x+22*size+2;x++){
         const ink=arr[4*(y*width+x)+3]>=127,hit=!!p.hit(x,y);report.clicks++;
-        if(hit!==ink&&(ink||size>1)){
+        if(hit!==ink){
           if(!bad)bad={id,size,side,x,y,hit};
           if(ink)miss++;else ex++;
         }

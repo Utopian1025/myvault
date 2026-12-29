@@ -217,7 +217,7 @@
       return (G.isle ? h : Math.max(h,this._stamp?.extent?.top||0))*S-this.sinkPx();
     }
     hit(mx, my) {
-      if (this.inDoor || this.outing || this.inDen || this.isleHide) return false;
+      if (this.inDoor || this.outing || this.inDen || this.isleHide || PP.ui?.atPortrait?.(this)) return false;
       const S = G.S * (this.scaleMul || 1);
       const top = (this.anim === 'sleep' || this.anim === 'lie' ? 21 : 28) * S - this.sinkPx();
       const half = ((PP.QUAD && PP.QUAD.has(this.d.species)) || (PP.VOX && PP.VOX.has(this.d.species)) ? 14 : 10) * S;
@@ -235,8 +235,8 @@
         const y=Math.floor((v-Math.round(this.y-31*S+(this.wade||0))-shift)*r/S);
         if(stamp.get(x,y))return true;
         if (G.save?.settings.mode==='mini'&&!this.sinkOut&&!this.edgePeek) {
-          // 极简模式的透明处要能点穿。仅在最小档给耳尖和胡须多留一个像素。
-          return S<=1 && !!(stamp.get(x-1,y)||stamp.get(x+1,y)||stamp.get(x,y-1)||stamp.get(x,y+1));
+          // 透明桌面只拦本帧有颜色的像素。最小档外扩一格会让毛尖先吞掉旁边的点击。
+          return false;
         }
       }
       if (!G.isle && this._head && !this.peek) {
@@ -251,11 +251,12 @@
     }
 
     // ---------- 说话 / 表情 ----------
-    say(text, dur = 3.2, kind = 'say') {
+    say(text, dur = 3.2, kind = 'say',routine='') {
       if (!text) return;
       if (kind !== 'remind' && (G.save.settings.quiet || PP.F?.hushed?.() ||
           this.bubble?.kind==='remind' || (PP.sleepTime?.() && !this._forceSay))) return;
-      this.bubble = { text, icon:null, t:0, dur, kind };
+      this.bubble = { text, icon:null, t:0, dur, kind, routine };
+      if(kind==='remind')PP.F?.followReminder?.(this,this.bubble);
       if (kind!=='remind') PP.audio?.chirp?.(this);
     }
     think(icon, dur = 2.4, label) {
@@ -299,9 +300,13 @@
       if (this.gen) { try { this.gen.return(); } catch (e) { } }
       this.cleanupAction();
       this.gen = null; this.action = null; this.waitT = 0; this.waitFn = null; this.target = null;
+      this.deskTravel=null;
     }
     cleanupAction() {
       this._herdGoal=false;
+      if(!G.isle){this.hopP=this.hopY=0;this.hopScale=1;this._resume=null;
+        // 到达后生成器可能直接换成待机。只保留未完的收脚，主动打断仍清空。
+        if(this.target!=null||this.deskTravel?.facing!==this.facing)this.deskTravel=null;}
       if (!G.isle && (this.action==='trick'||this.action==='special')) this.finishTrick();
       this.sleeping = false; this.sinkOut = 0; this.transit = false; this.transform = null; this.scaleMul = 1; /* 伸大懒腰被打断时会一直保持两倍大，这里复原 */ this.cheeks = this.cheeks && this.action === 'stash';
       if (this.partner && this.partner.partner === this) this.partner.partner = null;
@@ -355,10 +360,46 @@
       const l0 = this.lane != null ? this.lane : 0.75, dy = (this.tLane - l0) * vd, dist = Math.hypot(dx, dy), f = Math.min(1, step / Math.max(0.001, dist));
       this.x += dx * f; this.lane = l0 + (this.tLane - l0) * f;
     }
+    // 按每帧实际跨过的腾空时间移动，最后一小跳收短、降低，等脚落地才交给下一段行为。
+    // 在落地点按住或中断时可直接让位给交互，不留上一跳的相位。
+    advanceHop(dx, distance, speed, dt, vd) {
+      const T=this.sp.hopT*(this.running?.75:1)*(this.calm?1.4:1), free=.62;
+      const stride=speed*T*free*1.6;
+      let left=dt/T,u=this.hopP%1||0;
+      this.hopScale??=1;
+      while(left>1e-7) {
+        if(u===0){
+          if(distance<3)break;
+          if(Math.abs(dx)>1)this.facing=dx<0?-1:1;
+          this.hopScale=Math.min(1,distance/stride);
+        }
+        const next=Math.min(1,u+left);
+        const drift=(Math.min(next,free)-Math.min(u,free))*stride*this.hopScale/free;
+        if(drift>0){
+          this.mv(dx,drift,vd);
+          dx=this.target-this.x;
+          distance=Math.max(0,distance-drift);
+        }
+        if(u<free&&next>=free)this.jolt(-1.42*this.hopScale,0);
+        left-=next-u;
+        u=next>=1?0:next;
+      }
+      this.hopP=u;
+      if(u<free&&u>0){
+        const k=u/free;
+        this.hopY=-4*k*(1-k)*this.sp.hopH*G.S*.5*(this.running?1.3:1)*Math.sqrt(this.hopScale);
+        this.anim=k<.5?'jump':'fall';
+      } else {
+        this.hopY=0;this.anim='land';
+      }
+      this.y=this.floor+this.hopY;
+    }
+
     // ---------- 每帧 ----------
     update(dt) {
       if (this===G.pets[0]) spaceHerd(dt);
       this.t += dt;
+      if (this.inDoor && !this.gen && PP.walkingHome?.(this))return;
       if (this.inDoor && !this.gen) { this.inDoorT = (this.inDoorT || 0) + dt; if (this.inDoorT > 3) { this.inDoorT = 0; PP.petEmerge(this, this.x); } return; } // 还在电脑里，等门开
       this.inDoorT = 0;
       // 跑去别的场景玩了：时间到了再回来
@@ -412,7 +453,15 @@
         const dx = this.target - this.x;
         const spd = (this.running ? this.sp.run : this.sp.speed) * G.S / 2 * (this.dizzy > 0 ? 0.5 : 1) * (this.mood < 30 ? 0.75 : 1) * (G.isle ? 1.8 : 1);
         const sp = this.sp;
-        if ((vd && this.tLane != null ? Math.hypot(dx, (this.tLane - (this.lane != null ? this.lane : 0.75)) * vd) : Math.abs(dx)) < 3) { this.target = null; this.hopP = 0; this.hopY = 0; if (this.tLane != null) { this.lane = this.tLane; this.tLane = null; } this.y = this.floor; if (['walk', 'run', 'jump', 'fall', 'land'].includes(this.anim)) this.anim = 'idle'; }
+        const distance=vd&&this.tLane!=null?Math.hypot(dx,(this.tLane-(this.lane??.75))*vd):Math.abs(dx);
+        const hop=!G.isle&&sp.gait==='hop'&&!this.peek;
+        if (distance<3&&!(hop&&this.hopP>0&&this.hopP<.775)) {
+          this.target=null; this.hopP=0; this.hopY=0;
+          if(this.tLane!=null){this.lane=this.tLane; this.tLane=null;}
+          this.y=this.floor;
+          if(['walk','run','jump','fall','land'].includes(this.anim))this.anim='idle';
+        }
+        else if(hop)this.advanceHop(dx,distance,spd,dt,vd);
         else if (sp.gait === 'hop' && !this.peek) {
           // 一蹦一蹦地走：只有在空中的时候才前进
           this.facing = dx > 0 ? 1 : -1;
@@ -436,7 +485,7 @@
           // 脚步跟实际走过的距离，斜行、慢走或追赶时不靠时钟原地踏步。
           if (!G.isle) {
             const travel=Math.hypot(this.x-startX, vd ? ((this.lane ?? startLane)-startLane)*vd : 0) / G.S;
-            this.stepCycle=((this.stepCycle||0)+travel/(this.running ? 21 : 11))%1;
+            this.stepCycle=((this.stepCycle||0)+travel/PP.SPR.strideSpan(this.d.species,this.running))%1;
           }
           this.anim = this.running ? 'run' : 'walk';
           if (this.dizzy > 0) this.x += Math.sin(this.t * 9) * 0.8;
@@ -573,6 +622,56 @@
       if (this.anim !== 'type' || this.lastBeat == null) return undefined;
       return (this.leftBeat ? 0 : 2) + (Date.now() - this.lastBeat < 86 ? 1 : 0);
     }
+    // 行为已经可以交还控制，画面仍给最后一只脚和尾尖一点收势的时间。
+    settleStride(dt) {
+      const run=this.anim==='run',walking=this.target!=null&&(run||this.anim==='walk');
+      const soft=PP.SPR.greets(this.d.species)===1&&!this.held&&!this.transit&&!this._backView&&!this.peek&&
+        !this.sleeping&&!this.transform&&!G.save.settings.reduceMotion&&this.petting<=0;
+      if(!soft||(!walking&&this.anim!=='idle'&&this.anim!=='sit')){
+        this.deskTravel=null;
+        return;
+      }
+      let walk=this.deskTravel;
+      if(walking){
+        if(!walk||walk.facing!==this.facing||walk.run!==run)
+          walk=this.deskTravel={facing:this.facing,run,move:0};
+        walk.cycle=this.stepCycle||0;
+        walk.move=Math.min(1,walk.move+dt/(run?.112:.174));
+      }else if(walk){
+        walk.move=Math.max(0,walk.move-dt/(walk.run?.294:.239));
+        if(!walk.move||walk.facing!==this.facing)this.deskTravel=null;
+      }
+    }
+
+    // 光标刚好停在脸旁时才试探一次。鼠标不必点击，动作不抢活动、推送或按键。
+    noticePointer(E,now,allowed) {
+      const M=G.mouse,S=G.S*(this.scaleMul||1);
+      const dx=(M.x-this.x)/S, high=(this.y-M.y)/S;
+      const age=now-M.lastMove,near=Math.abs(dx),side=dx>0?1:-1;
+      const inside=near>=10.5&&near<=19.5&&high>=6&&high<=23;
+      if(!inside&&(near>23||near<6||high>27||high<2||!M.onScreen))E.responded=0;
+      if(!allowed||this.held||this.airborne||this.transit||this.doorBusy()||this.bubble?.kind==='remind'||
+         this.petting>0||this.carry||this.transform||this.peek||this.target!=null||this._resume!=null||
+         (this.anim!=='idle'&&this.anim!=='sit')||G.bar||G.uiDrag||G.editing||G.user?.typing||
+         PP.ui?.modalOpen?.()||PP.ringPet||M.down||!M.onScreen){
+        E.greet=null;
+        return;
+      }
+      if(E.greet){
+        const g=E.greet;
+        g.t=(this.t-g.at)/g.span;
+        if(g.t>=1||g.t<0||side!==g.side||near>26||high>32||high<1)E.greet=null;
+        return;
+      }
+      if(!inside||this.facing!==side||age<115||age>675||E.responded===side||this.t<(E.calmAt||0))return;
+      // 先看，一爪挪出、远端留出一点空白，免得主角挪到光标下面吞掉下一次点击。
+      const kind=PP.SPR.greets(this.d.species);
+      if(!kind||(kind===1&&near<15.36)||(kind===2&&near<16.72)||(this._stamp&&this.hit(M.x,M.y)))return;
+      E.greet={side,t:0,at:this.t,span:kind===1?.88:1.08,
+        x:Math.min(12.91,near-5.19),y:Math.min(22.45,Math.max(18.46,30.5-high))};
+      E.responded=side;E.calmAt=this.t+3.7;
+    }
+
     updateLook(dt) {
       // 先看正在做的事，再看手指与同伴。专注时保留有目的的注视，空闲时不四处追逐。
       const S = G.S;
@@ -651,6 +750,9 @@
       this.look = [E.x, E.y];
       // 极简桌面先转眼珠，视线稳定后头和颈再跟进一格。轻扫、敲键或抚摸时让位。
       if (mini && !this.d.wild) {
+        this.settleStride(dt);
+        const occupied=working&&(PP.F?.working?.()||PP.F?.pomo?.phase==='focus');
+        this.noticePointer(E,now,!this.deskTravel&&attending&&!occupied&&!G.save.settings.reduceMotion&&!typing&&!meal);
         const trace=attending && !this.peek && !this.transform && this.target==null &&
           (this.anim==='idle'||this.anim==='sit') && !G.save.settings.reduceMotion;
         const lag=1-Math.exp(-dt*(working?7:10));
@@ -659,6 +761,8 @@
         const start=working ? .63 : .56;
         E.headX=Math.abs(E.tiltX)>(E.headX ? .34 : start)?Math.sign(E.tiltX):0;
         E.headY=Math.abs(E.tiltY)>(E.headY ? .34 : start)?Math.sign(E.tiltY):0;
+      }else if(E.greet||this.deskTravel){
+        E.greet=null;this.deskTravel=null;
       }
     }
 
@@ -825,15 +929,26 @@
       const pose = this.touchPose, age = pose ? this.t - pose.start : 1;
       const stroke = age>=0 && age<.48 && !this.held && !this.sleeping && !G.isle ? Math.sin(age/.48*Math.PI) : 0;
       const glance=!G.isle && G.save?.settings.mode==='mini' && !this.sleeping && !this.petting && this.eyeS;
+      const bow=glance&&this.loosen&&this.anim==='stretch'&&!G.save.settings.reduceMotion?this.loosen:null;
+      const stretchAt=bow?Math.min(1,Math.max(0,(this.t-bow.at)/bow.span)):null;
+      if(bow&&!this.expr&&!this.dizzy){
+        eyes=stretchAt<.17||stretchAt>.68?(stretchAt>.88?'open':'sleepy'):'closed';
+        mouth=stretchAt<.23?'w':stretchAt<.32?'o':stretchAt<.59?'open':stretchAt<.69?'o':'w';
+      }
       const buf = PP.SPR.drawPet({
         species: this.d.species, pal: this.pal, coatKey: this.d.shiny && !this.d.coatOverride ? 'shiny' : this.d.coat, facing: this.facing, anim: this.anim, t: this.t,
         // 32 像素的小档在 200% 屏也能显示 64 个点，低密度屏保留独立小稿避免隔格丢线。
         miniDetail:!G.isle&&G.save?.settings.mode==='mini'&&S*(this.scaleMul||1)*(window.devicePixelRatio||1)>=2,
-        stepCycle: this.target!=null ? this.stepCycle : null, stroke, strokeDir:pose?.dir, strokeHead:pose?.head,
+        burrowRise:this.burrowRise,
+        hopCycle:this.target!=null&&this.sp.gait==='hop'&&!this.airborne&&!this.held?this.hopP:null,
+        hopFast:this.running,
+        stepCycle: this.target!=null||this.transit&&this.doorClip ? this.stepCycle : null, stroke, strokeDir:pose?.dir, strokeHead:pose?.head,
         steady:this.anim==='type' && (this.eyeS?.quick || G.save?.settings.quiet || PP.F?.hushed?.()),
         atBowl:this.d.wild || (this.anim==='eat'||this.anim==='drink') && (this.action==='holiday_food'||this.action==='stash'||this.action==='treat'||this.action==='eco'),
         eyes, mouth, look: this.look, keyPhase: this.keyPhase, keyAge: this.lastBeat == null ? null : Date.now()-this.lastBeat, blush: this.blush || this.petting > 0, ears: this.ears, wag: this.wag,
         swing: this.held && !G.isle ? this.heldSwing : 0,
+        greeting:glance?.greet, deskTravel:glance&&this.deskTravel,
+        stretchAt, fromNap:bow?.waking,
         headX:glance?.headX,headY:glance?.headY,
         flying: !G.isle && this.flying && ['special','trick','play'].includes(this.action),
         hang: !G.isle && (this.hang || this.surf?.hang),
@@ -963,24 +1078,31 @@
             if (b.label) { ctx.fillStyle = '#2b2a33'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(b.label, x + 7 + iw * s + 5, y + h / 2 + 1); }
           }
         } else if (b.text) {
-          ctx.font = PP.FONT(13);
-          ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          // 太长就自动换行（不再把字挤扁）
-          if (!b.lines || b.linesFont !== ctx.font) {
-            const lines = []; let cur = '';
-            for (const ch of b.text) { if (cur && ctx.measureText(cur + ch).width > 200) { lines.push(cur); cur = ''; } cur += ch; }
-            if (cur) lines.push(cur);
-            b.lines = lines.slice(0, 3); b.linesFont = ctx.font;
+          const notice=b.kind==='remind',lineStep=notice?21:20,margin=notice?43:25;
+          ctx.font=(notice?16:15)+'px "Desktopia Ledger", "PingFang SC","Microsoft YaHei",sans-serif';
+          ctx.textAlign='left';ctx.textBaseline='middle';
+          // 合并长英文或中英混排时按实际字形换行。缩窗、跨屏、字体就绪后重新量。
+          const max=Math.max(48,Math.min(226,G.W-margin-12)),loaded=document.fonts?.status;
+          if(!b.lines||b.linesFont!==ctx.font||max!==b.wrapLimit||loaded!==b.loaded){
+            const lines=[];let cur='';
+            for(const ch of b.text){
+              if(ch==='\n'){lines.push(cur);cur='';continue;}
+              if(cur&&ctx.measureText(cur+ch).width>max){lines.push(cur);cur='';}
+              cur+=ch;
+            }
+            if(cur)lines.push(cur);
+            b.tooLong=lines.length>3;
+            b.lines=lines.slice(0,3);b.linesFont=ctx.font;b.wrapLimit=max;b.loaded=loaded;
           }
-          const tw = Math.max(...b.lines.map((l) => ctx.measureText(l).width));
-          const w = Math.ceil(tw) + 18, h = 10 + b.lines.length * 17;
-          const pos=this.bubblePosition(hx,by,w,h,false);
-          if (pos) {
+          const tw=Math.max(1,...b.lines.map(l=>ctx.measureText(l).width));
+          const w=Math.ceil(tw)+margin,h=11+b.lines.length*lineStep;
+          const pos=notice&&b.tooLong?null:this.bubblePosition(hx,by,w,h,false);
+          if(pos){
             const [x,y]=pos;
-            bubbleBox(ctx, x, y, w, h, false, hx);
-            ctx.fillStyle = '#111';
-            b.lines.forEach((l, i) => ctx.fillText(l, x + 9, y + 5 + 8.5 + i * 17 + 1));
-          }
+            bubbleBox(ctx,x,y,w,h,false,hx,notice);
+            ctx.fillStyle='#243d50';
+            b.lines.forEach((l,i)=>ctx.fillText(l,x+(notice?30:12),y+6+(i+.5)*lineStep));
+          }else if(notice)PP.F?.moveReminder?.(this,b);
         }
         ctx.globalAlpha = 1;
       }
@@ -1018,22 +1140,39 @@
     }
   }
 
-  function bubbleBox(ctx, x, y, w, h, think, tx) {
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = '#111';
-    ctx.fillRect(x + 2, y, w - 4, 2); ctx.fillRect(x + 2, y + h - 2, w - 4, 2);
-    ctx.fillRect(x, y + 2, 2, h - 4); ctx.fillRect(x + w - 2, y + 2, 2, h - 4);
-    const cx = Math.round(U.clamp(tx, x + 8, x + w - 8));
-    if (think) {
-      ctx.fillStyle = '#111'; ctx.fillRect(cx - 3, y + h + 2, 6, 6); ctx.fillStyle = '#fff'; ctx.fillRect(cx - 1, y + h + 4, 2, 2);
-      ctx.fillStyle = '#111'; ctx.fillRect(cx + 1, y + h + 10, 4, 4);
-    } else {
-      ctx.fillStyle = '#fff'; ctx.fillRect(cx - 4, y + h - 2, 8, 2);
-      ctx.fillStyle = '#111';
-      ctx.fillRect(cx - 6, y + h - 2, 2, 4); ctx.fillRect(cx - 4, y + h + 2, 2, 2); ctx.fillRect(cx - 2, y + h + 4, 2, 2);
-      ctx.fillStyle = '#fff'; ctx.fillRect(cx - 4, y + h, 4, 2); ctx.fillRect(cx - 2, y + h + 2, 2, 2);
-      ctx.fillStyle = '#111'; ctx.fillRect(cx, y + h, 2, 4);
+  // 气泡从耳侧伸出来。与面板接手的提醒共用一枚陶铃，小字不再作像素描边。
+  let bell;
+  function bubbleBox(ctx,x,y,w,h,think,tx,notice=false){
+    const paper=notice?'#fffaf0':think?'#f1f7f5':'#fffdf7';
+    const tip=U.clamp(tx-x,14,w-14);
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle=paper;ctx.strokeStyle='#32546770';ctx.lineWidth=1;
+    ctx.shadowColor='#11273c39';ctx.shadowBlur=5;ctx.shadowOffsetY=2;
+    const r=Math.min(16,h*.46,w*.34);
+    ctx.beginPath();ctx.moveTo(r,.5);
+    ctx.bezierCurveTo(w*.42,0,w*.67,0,w-r,.6);
+    ctx.bezierCurveTo(w+3,.4,w+6,h-2,w-r,h-.4);
+    if(!think){
+      ctx.lineTo(tip+5,h-.4);ctx.quadraticCurveTo(tip+2,h+4,tip-4,h+6);
+      ctx.quadraticCurveTo(tip-1,h+1,tip-6,h-.4);
     }
+    ctx.lineTo(r,h-.4);ctx.bezierCurveTo(-5,h-1,-4,1,r,.5);ctx.closePath();
+    ctx.fill();ctx.shadowColor='transparent';ctx.stroke();
+    if(think){
+      ctx.beginPath();ctx.ellipse(tip,h+4,3.5,2.8,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.arc(tip-3,h+10,1.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    }
+    if(notice){
+      if(!bell)bell=Array.from(new DOMParser().parseFromString(PP.littleArt('remind'),"image/svg+xml").querySelectorAll('path'),
+        el=>[new Path2D(el.getAttribute('d')),el.getAttribute('fill')]);
+      ctx.translate(7,Math.round(h/2)-10);ctx.scale(.625,.625);
+      ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=1.55;ctx.strokeStyle='#454452';
+      for(const [shape,fill] of bell){
+        if(fill&&fill!=='none'){ctx.fillStyle=fill;ctx.fill(shape);}
+        ctx.stroke(shape);
+      }
+    }
+    ctx.restore();
   }
 
   PP.initialRel = function (a, b) {

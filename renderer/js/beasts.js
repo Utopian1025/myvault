@@ -824,7 +824,8 @@
       }
       const loose=b.inset && (anim==='held'||anim==='jump'||anim==='fall');
       const sway=anim==='held'?g.swing*1.5:anim==='jump'?-f*4:f*2.6;
-      const len = lie ? 4 : anim === 'held' ? 22 : loose ? 19 : anim === 'eat' ? 17 : 15 + Math.sin(t * 0.7) * 1.2;
+      const reach=15+Math.sin(t*.7)*1.2;
+      const len = p.burrowRise!=null ? 3+(reach-3)*p.burrowRise : lie ? 4 : anim === 'held' ? 22 : loose ? 19 : anim === 'eat' ? 17 : reach;
       const base = 27.5, pts = [];
       for (let k = 0; k <= len; k += 0.5) {
         const a = k / len, sw = Math.sin(t * 1.7 - k * 0.22) * a * (lie ? 0.4 : 2.2);
@@ -950,6 +951,17 @@
           h.ell(b,x,y,6.1,1.9,C.base);
           h.ell(b,x-1.5*g.f,y,3.4,.8,C.dark);
           h.ell(b,x-5*g.f,y,1.6,1.4,C.inner,true);
+          continue;
+        }
+        if(g.bow) {
+          const k=g.fold, fore=d===g.f, a=k*(fore?1.34:1.525);
+          const w=fore?1:1.32,len=10.95+k*(fore?2.4:-1.79);
+          for(let i=0;i<14;i++){
+            const u=i/13, x=g.hx+d*(3.2+w*u*(1-k))-g.f*(Math.sin(a)*len*u-.6*k*Math.sin(u*Math.PI));
+            const y=g.hy-4.3-Math.cos(a)*len*u-(fore?1.86:0)*k;
+            h.ell(b,x,y,i===13?1.21:1.73,1.49,i>=11?C.inner:C.base);
+            if(i>0&&i<11)h.ell(b,x,y,.62,.78,C.dark,true);
+          }
           continue;
         }
         const tilt=g.bound?2:g.ear==='back'?3:g.ear==='down'?5:d===g.f?0:1;

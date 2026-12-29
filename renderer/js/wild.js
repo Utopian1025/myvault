@@ -42,17 +42,19 @@
   // 认养：给它取个名字，从此它就是你的了（还是住在自己的家里、过自己的日子）
   function adoptPanel(p) {
     const ui = PP.ui;
-    const box = $(`<div class="adopt-wild"><div class="top"><canvas width="96" height="96"></canvas><div><p><b>${esc(p.sp.name)}</b>${p.d.shiny ? ' ✨罕见花色' : ''}<br><span class="muted">${esc(PP.SPR.PAL[p.d.species][p.d.coat] ? PP.SPR.PAL[p.d.species][p.d.coat].name : '')} · 住在${esc(PP.SCENES[PP.HAB[p.d.species].home].name)}的${esc(PP.HOME_NAME[p.d.species] || '家')}</span></p>
+    const box = $(`<div class="adopt-wild"><div class="top"><div class="painting"><canvas width="192" height="192"></canvas></div><div><p><b>${esc(p.sp.name)}</b>${p.d.shiny ? ' ✨罕见花色' : ''}<br><span class="muted">${esc(PP.SPR.PAL[p.d.species][p.d.coat] ? PP.SPR.PAL[p.d.species][p.d.coat].name : '')} · 住在${esc(PP.SCENES[PP.HAB[p.d.species].home].name)}的${esc(PP.HOME_NAME[p.d.species] || '家')}</span></p>
       <p class="muted" style="line-height:1.5">${PP.canMoveIn(p) ? '认养后先陪在身边，再住进选好的地方。' : '它离不开水。认养后仍住在水里，可以取名字、去探望。'}</p>
       ${PP.canMoveIn(p) ? `<div class="row homes"><span class="muted">住在：</span>${HOMES().map((k, i) => `<button class="small ${i === 0 ? 'on' : ''}" data-h="${k}">${esc(homeName(k))}</button>`).join('')}</div>` : ''}</div></div>
       <div class="row"><input class="nm" maxlength="12" placeholder="给它取个名字"><button class="small dice" title="随机一个">换一个</button></div>
       <div class="row"><button class="primary go">认养</button></div></div>`);
     const nm = box.querySelector('.nm'); nm.value = PP.randomName();
     box.querySelector('.dice').onclick = () => (nm.value = PP.randomName());
-    try { const c = box.querySelector('canvas').getContext('2d'); c.imageSmoothingEnabled = false; PP.SPR.blit(c, PP.SPR.drawPet({ species: p.d.species, pal: p.pal, coatKey: p.d.coat, facing: 1, anim: 'idle', t: 0, eyes: 'happy', look: [0, 0], mouth: 'smile' }), 0, 0, 3); } catch (e) { }
+    PP.PET_FOLIO.habitat(box.querySelector('.painting'),p.d.species);
+    PP.PET_FOLIO.portrait(box.querySelector('canvas'),p.d.species,p.d.shiny&&!p.d.coatOverride?'shiny':p.d.coat,p.pal,p,true);
     let where = 'castle';
     box.querySelectorAll('.homes button').forEach((b) => (b.onclick = () => { where = b.dataset.h; box.querySelectorAll('.homes button').forEach((x) => x.classList.toggle('on', x === b)); }));
     box.querySelector('.go').onclick = () => {
+      if(!box.isConnected||!p.d.wild)return;
       const name = nm.value.trim() || PP.randomName();
       p.d.wild = false; p.d.name = name; p.d.adoptedAt = Date.now();
       // 刚认养的先留在你眼前（等你换了地方它才回家），不会一认养就不见了
@@ -67,8 +69,10 @@
       if (PP.onboard) PP.onboard.step('adopted', p);
       PP.save.write(); PP.syncTray && PP.syncTray(true);
     };
-    ui.panel('认养', box);
-    setTimeout(() => { nm.focus(); nm.select(); }, 50);
+    nm.setAttribute('aria-label','给伙伴取名字');
+    const el=ui.panel('认养', box);
+    el.visitor=p;
+    queueMicrotask(()=>{if(nm.isConnected){nm.focus();nm.select();}});
   }
   // 放生：回到野外（名字和日记留着）
   function release(p) {
@@ -136,11 +140,17 @@
   // ---------- 改名字 ----------
   PP.renamePanel = function (p) {
     const box = $(`<div class="pet-memo"><div class="row"><input class="t" maxlength="12" value="${esc(p.name)}"><button class="small dice">换一个</button></div><div class="row"><button class="primary ok">好了</button></div></div>`);
-    const inp = box.querySelector('.t');
-    box.querySelector('.dice').onclick = () => (inp.value = PP.randomName());
-    const done = () => { const v = inp.value.trim(); if (v) { p.d.name = v; PP.save.soon(); PP.syncTray && PP.syncTray(true); } PP.ui.closePanel(); };
-    box.querySelector('.ok').onclick = done; inp.onkeydown = (e) => { if (e.key === 'Enter') done(); };
-    PP.ui.panel(`给${p.sp.name}改名字`, box); setTimeout(() => inp.focus(), 50);
+    const inp=box.querySelector('.t');
+    inp.setAttribute('aria-label','伙伴的新名字');
+    const update=PP.PET_FOLIO.field(box,name=>{
+      if(name!==p.d.name){
+        p.d.name=name;
+        PP.diary.add(p,'有了新名字，叫'+name+'。','note');
+        PP.save.soon();PP.syncTray?.(true);
+      }
+    },Boolean);
+    box.querySelector('.dice').onclick=()=>{inp.value=PP.randomName();update();inp.focus();inp.select();};
+    PP.ui.panel(`给${p.sp.name}改名字`, box);
   };
   // ---------- 睡眠时间（自定义） ----------
   PP.sleepPanel=function(){

@@ -10,11 +10,19 @@
 
   function* sitFor(p, sec, eyes = 'open', mouth = 'w') { p.anim = 'idle'; p.eyes = eyes; p.mouth = mouth; yield sec; }
 
+  function* loosen(p, span, waking=false) {
+    p.anim='stretch'; p.eyes='closed'; p.mouth='open';
+    // 比例跟随发起动作的节拍。重新加载、被抱起或换动作时均不保留旧进度。
+    if(!G.isle&&G.save?.settings.mode==='mini'&&!G.save.settings.reduceMotion&&PP.SPR.greets(p.d.species))
+      p.loosen={at:p.t,span,waking};
+    try {yield span;} finally {p.loosen=null;}
+  }
+
   // 小动作：伸懒腰、打哈欠、挠痒、打喷嚏、张望 —— 让它看起来“在活着”
   function* fidget(p) {
     const r = Math.random();
     if (r < 0.18) {
-      p.anim = 'stretch'; p.eyes = 'closed'; p.mouth = 'open'; yield 1.4;
+      yield* loosen(p,1.4);
       p.anim = 'idle'; p.eyes = 'open'; p.mouth = 'w';
     } else if (r < 0.34) {
       yield* yawn(p);
@@ -172,7 +180,7 @@
     }
     p.sleeping = false;
     p.anim = 'lie'; p.eyes = 'sleepy'; yield 1.2;
-    p.anim = 'stretch'; p.eyes = 'closed'; p.mouth = 'open'; yield 1.5;
+    yield* loosen(p,1.5,true);
     p.anim = 'idle'; p.eyes = 'open'; p.mouth = 'w';
     const h = hour();
     if (userHere() && h >= 6 && h < 11 && !(PP.events.cd('morning_' + p.d.id) > 0)) { PP.events.setCd('morning_' + p.d.id, 6 * 3600); p.say(U.pick(PP.LINES.morning)); }
@@ -782,7 +790,7 @@
     p.say(U.pick(PP.LINES.breakTime), 5);
     p._forceSay = false;
     yield 1.5;
-    p.anim = 'stretch'; p.eyes = 'closed'; p.mouth = 'open'; yield 1.8;
+    yield* loosen(p,1.8);
     p.anim = 'idle'; p.eyes = 'happy'; p.mouth = 'w'; yield 2;
     p.eyes = 'open';
   };

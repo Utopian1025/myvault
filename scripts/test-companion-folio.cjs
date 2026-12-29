@@ -38,7 +38,7 @@ async function play(page){
     await document.fonts.ready;
   });
   const layout=async(job,width,height)=>{
-    const a=await js(()=>{
+    const a=await js(async()=>{
       const host=document.querySelector('.panel'),x=host?.querySelector('.bar .x:not(.mn)');
       if(!host)return {err:'missing'};
       const rect=t=>t.getBoundingClientRect(),r=rect(host),body=host.querySelector('.body')||host,over=[];
@@ -47,13 +47,39 @@ async function play(page){
       }
       const contact=t=>{if(!t)return false;const a=rect(t);return t.contains(document.elementFromPoint(a.x+a.width*.5,a.y+a.height*.5));};
       const seal=document.querySelector('.scrollwork'),top=seal?.querySelector('svg'),foot=seal?.querySelector('.sw-foot');
-      const paper=!!(seal&&top&&foot&&rect(top).top>=-.5&&rect(foot).bottom<=innerHeight+.5);
+      const stage=host.querySelector('.profile .meadow');
+      let paper=!!(seal&&top&&foot&&rect(top).top>=-.5&&rect(foot).bottom<=innerHeight+.5);
+      let evidence;
+      if(host.matches('.portrait-book')){
+        const btn=stage?.querySelector('.greet'),art=stage?.querySelector('canvas');
+        const url=stage&&getComputedStyle(stage).backgroundImage.match(/url\(["']?(.+?)["']?\)/)?.[1];
+        let loaded=false;
+        if(url){
+          const img=new Image();img.src=url;
+          loaded=await img.decode().then(()=>img.naturalWidth>=400&&img.naturalHeight>=400,()=>false);
+        }
+        evidence={loaded,sealed:!!seal,target:contact(btn),width:art?.width,bottom:art?rect(art).bottom-r.bottom:0,left:art?rect(art).left-r.left:0};
+        paper=!!(!seal&&loaded&&art&&art.width>=128&&rect(art).bottom<=r.bottom+.5&&
+          rect(art).left>=r.left-.5&&btn?.getAttribute('aria-label')&&(btn.disabled||contact(btn)));
+      }
+      if(host.matches('.paper-leaf')){
+        const stage=host.querySelector('.painting');
+        const url=stage&&getComputedStyle(stage).backgroundImage.match(/url\(["']?(.+?)["']?\)/)?.[1];
+        paper=!seal&&contact(x);
+        if(host.matches('[data-folio=adopt],[data-folio=coat-ed]')){
+          const paint=stage?.querySelector('canvas'),img=new Image();
+          if(url)img.src=url;
+          const loaded=!!url&&await img.decode().then(()=>img.naturalWidth>=800,()=>false);
+          paper=!!(paper&&loaded&&paint&&paint.width>=192&&rect(stage).width>51&&rect(stage).height>51);
+          evidence={loaded,url,w:stage&&rect(stage).width,h:stage&&rect(stage).height};
+        }
+      }
       const portraits=[...host.querySelectorAll('.adopt canvas,.profile canvas,.coat-ed canvas,.adopt-wild canvas')],missing=[];
       for(const [i,c]of portraits.entries()){
         const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
         if(!a.some((q,j)=>j%4===3&&q))missing.push(i);
       }
-      return {fit:r.left>=4&&r.top>=1&&r.right<=innerWidth-4&&r.bottom<=innerHeight,r:[r.x,r.y,r.width,r.height].map(Math.round),over,missing,scroll:host.dataset.scroll||'',paper,
+      return {fit:r.left>=4&&r.top>=1&&r.right<=innerWidth-4&&r.bottom<=innerHeight,r:[r.x,r.y,r.width,r.height].map(Math.round),over,missing,scroll:host.dataset.scroll||'',paper,evidence,
         close:contact(x)||!!host.querySelector('[data-jr=close],.ex-close'),p:portraits.length,ready:!host.textContent.includes('undefined')};
     });
     const name=width+'x'+height+'-'+job;

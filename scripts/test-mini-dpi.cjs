@@ -54,7 +54,6 @@ async function play(page) {
                 if(!!pixels[(a*W+b)*4+3]!==center){mixed=true;break;}
               }
               if(mixed){report.mixed++;continue;}
-              if(hit&&size===1)continue;
               if(hit)ex++;else mm++;
               if(report.errors.length<6)report.errors.push([id,size,j,x,y,hit]);
             }

@@ -85,11 +85,8 @@
           const now=performance.now();
           if(!force&&now-then<89)return;
           then=now;
-          if(patAt&&now-patAt<1150){
-            const face=P.SPR.drawPet({species:p.d.species,pal:p.pal,coatKey:p.d.coat,facing:1,anim:'sit',t:G.t,
-              eyes:'closed',mouth:'w',blush:true,lop:p.d.lop,custom:p.d.custom||null});
-            const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);P.SPR.blitProfile(ctx,face);
-          }else P.PET_FOLIO.portrait(canvas,p.d.species,p.d.shiny&&!p.d.coatOverride?'shiny':p.d.coat,p.pal,p);
+          const rub=patAt?Math.max(0,1-(now-patAt)/1150):0;
+          P.PET_FOLIO.portrait(canvas,p.d.species,p.d.shiny&&!p.d.coatOverride?'shiny':p.d.coat,p.pal,p,false,rub?{rub}:null);
         };
         el.paintPet(true);
       }else el.paintPet=null;
@@ -151,7 +148,7 @@
     root.setAttribute('aria-label','跟着试一试');root.setAttribute('aria-live','polite');
     root.className='walk-card dg-in-world';
     root.hidden=true;
-    trial={root,step:0,old:null,mark:null,at:performance.now()};
+    trial={root,step:0,old:null,mark:null};
     root.addEventListener('click',e=>{
       const a=e.target.closest('[data-guide]')?.dataset.guide;
       if(a==='leave')stopTrial();
@@ -166,7 +163,8 @@
   function tick(){
     const t=trial;
     if(!t)return;
-    if(P.JOURNEY.busy()&&performance.now()-t.at<12000)return;
+    // 冷启动可能比读完纸页更久。旅程决定进入与撤销，等待时不占用屏幕，也不提前跳过实操。
+    if(P.JOURNEY.busy())return;
     if(!G.isle||!P.isle.fpOn()||P.JOURNEY?.inTransit?.()||P.firstWalk.active()||P.ui.modalOpen()||$('.orb-pop,.fpmenu,.furnbar'))return stopTrial();
     // 球面没有视角和地图工具条。等方窗完全就位后再提示。途中折返由旅程入口结束实操。
     if(P.WORLD_WINDOW?.spherical())return stopTrial();

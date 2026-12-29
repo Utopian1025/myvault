@@ -64,9 +64,11 @@
     return room?.nm||'浮岛城堡';
   }
   let pending=null;
-  function cancelPending(){
+  function cancelPending(arrived=false){
     if(!pending)return false;
-    pending.arrival?.stop();pending.remove();pending=null;P.refreshInteractive();
+    pending.arrival?.stop();pending.remove();pending=null;
+    if(!arrived)P.GUIDE?.stopTrial?.();
+    P.refreshInteractive();
     return true;
   }
   function dismiss(){
@@ -135,6 +137,34 @@
     I.checkpoint?.();P.save.soon();P.syncTray?.(true);
     return true;
   }
+  // 同一枚登程签适用于方窗和水晶球。绘制山口的天色随实际准备阶段改变。
+  const passInk='<svg class="jy-pass" width="45" height="34" viewBox="0 0 45 34" aria-hidden="true" focusable="false">'+
+    '<path fill="#cf9670" d="M2 5Q22 0 43 4L41 28Q19 32 3 29Z"/>'+
+    '<path fill="#ebce95" d="M2 8Q16 4 43 6L41 28Q16 33 3 29Z"/>'+
+    '<circle class="jy-light" cx="29" cy="12" r="5.7" fill="#fff5d7"/>'+
+    '<path fill="#a19c8d" d="M2 17L11 12L15 14L21 11L24 15L31 19L40 13L43 14L41 26H3Z"/>'+
+    '<path fill="#657977" d="M2 13L9 15L16 18L22 17L27 21L37 14L42 12V27L13 26L3 23Z"/>'+
+    '<path fill="#f8e9c7" d="M9 16L18 17L20 16L32 16L19 18ZM36 20L27 21L9 20L13 22L27 22Z"/>'+
+    '<path fill="#424655" d="M1 17L6 18L8 8L10 15H9L12 21L11 20L17 23L25 22L30 24L37 20L39 15L40 18L44 16L42 30L5 31Z"/>'+
+    '<path fill="#e5c39c" d="M24 22C37 24 15 25 19 31L26 30Q20 28 28 26Q34 23 24 22"/>'+
+    '<path class="jy-gull" fill="none" stroke="#553f3e" stroke-linecap="round" stroke-width="1.3" d="M11 9Q14 8 16 11Q17 7 21 7M20 10Q22 10 23 12L26 10"/>'+
+    '</svg>';
+  function arrivalTag(crystal){
+    const place=(crystal?'水晶球 · ':'')+where();
+    const sign=node('div','journey-arrival',passInk+
+      '<span role="status"><b>'+html(place)+'</b><small>正在前往</small></span>'+
+      '<button type="button" aria-label="取消前往" title="取消前往 (Esc)">'+
+      '<svg width="17" height="17" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4L14 14M4 14L14 4"/></svg></button>');
+    sign.crystal=crystal;
+    sign.classList.toggle('jy-still',!!S().reduceMotion);
+    sign.querySelector('button').addEventListener('click',()=>{if(pending===sign)cancelPending();});
+    sign.note=sign.querySelector('small');
+    sign.setAttribute('title',place);
+    document.getElementById('ui').appendChild(sign);
+    by(who(),sign);
+    P.refreshInteractive();
+    return sign;
+  }
   function open(crystal){
     if(pending){
       if(pending.crystal===crystal)return;
@@ -147,33 +177,42 @@
     }
     clear();
     if(!who())return family();
-    const sign=pending=node('div','journey-arrival',icon(crystal?'planet':'expand')+'<span>'+html(crystal?'水晶球 · '+where():where())+'</span>');
-    sign.crystal=crystal;
-    sign.setAttribute('role','status');
-    sign.setAttribute('aria-label','正前往'+where());
-    document.getElementById('ui').appendChild(sign);
-    by(who(),sign);
+    const sign=pending=arrivalTag(crystal);
     // 点开世界时就取主角所在楼层的图，与着色器预热重叠。桌宠常驻时不占用大图内存。
     const dest=P.isle?.dest?.(),position=S().worldPoint;
     const level=!dest&&position?.under?0:([1,2,3].includes(position?.lv)?position.lv:1);
-    if(S().fpMap!==false)P.ATLAS?.warm?.(dest,level);
-    P.g3?.primeWorld?.();P.g3?.primeCrystal?.();
     const at=performance.now();
     sign.arrival=P.isle?.arrivalPrep?.(dest);
+    if(S().fpMap!==false)P.ATLAS?.warm?.(dest,level);
     const enterReady=()=>{
       if(pending!==sign)return;
       let entered=true;
       try{
         // 后台建模有自己的 30 秒看门计时。慢机上先到的着色器不能把仍在生成或
         // 分批上传的城堡扔掉，再在 UI 线程重做一遍。等候时仍可按 Esc 撤销。
-        const timeout=performance.now()-at>=32000;
+        const elapsed=performance.now()-at;
+        const timeout=elapsed>=32000;
         const compiled=timeout||(P.g3?.entryReady?.()??true);
         const ready=compiled&&(sign.arrival?.step()??true);
-        if(!ready&&!timeout){entered=false;requestAnimationFrame(enterReady);return;}
+        if(!ready&&elapsed<60000){
+          if(elapsed>700){
+            const phase=sign.arrival?.landReady===false?'land':'sky';
+            if(sign.dataset.phase!==phase){
+              sign.dataset.phase=phase;
+              sign.note.textContent=phase==='land'?'正在准备地形':'正在准备光影';
+            }
+          }
+          entered=false;requestAnimationFrame(enterReady);return;
+        }
         enter(false,crystal);
-      }finally{if(entered||G.isle)cancelPending();}
+      }finally{if(entered||G.isle)cancelPending(G.isle&&P.isle.fpOn());}
     };
-    requestAnimationFrame(()=>requestAnimationFrame(enterReady));
+    // 不让冷启动图形驱动的同步初始化挡住第一次点击反馈。
+    requestAnimationFrame(()=>{
+      if(pending!==sign)return;
+      P.g3?.primeWorld?.();P.g3?.primeCrystal?.();
+      requestAnimationFrame(enterReady);
+    });
   }
   const planet=()=>open(true);
   const expand=()=>open(false);
@@ -209,42 +248,11 @@
     if(a==='profile')return P.ui.petPanel(p);
     P.ui.closePanel();P.menuRun('pet:'+p.d.id+':'+a);
   }
+  // 照料和档案是同一张伙伴页。无论从悬停、右键还是伙伴列表进入，动作都落在所选伙伴身上。
   function care(p=who()){
     if(!p||!G.all.includes(p))return family();
-    if(!G.pets.includes(p)||G.isle)return P.ui.petPanel(p);
-    const values=[['hunger','饱腹'],['thirst','水分'],['energy','精力']];
-    const actions=[['feed','喂食'],['water','喝水'],p.sleeping?['rest','叫醒']:['ball','玩球']];
-    const box=node('div','journey-care',
-      '<button type="button" class="jy-self" data-act="profile" tabindex="-1" aria-label="'+html(p.name)+'的档案">'+
-      '<canvas width="154" height="120"></canvas><span class="jy-measure">'+
-      values.map(([k,t])=>'<span><b>'+t+'</b><meter min="0" max="100" data-v="'+k+'"></meter><em></em></span>').join('')+
-      '</span></button><div class="jy-action">'+
-      actions.map(([a,t])=>'<button type="button" data-act="'+a+'">'+icon(a,20)+t+'</button>').join('')+
-      '</div><div class="jy-tail"><button data-act="profile">档案'+icon('next',13)+'</button>'+
-      (p.d.wild?'<button data-act="adopt">认养</button>':'<button data-act="coat">换花色</button>')+
-      '<button data-act="family">伙伴'+icon('next',13)+'</button></div>');
-    const panel=card('照料'+htmlName(p),box,k=>{
-      if(k==='family')return family();
-      actPet(p,k==='rest'?'sleep':k);
-    });
-    const canvas=box.querySelector('canvas'),meters=[...box.querySelectorAll('meter')];
-    let then=0;
-    panel.paintPet=force=>{
-      const now=performance.now();if(!force&&now-then<80)return;then=now;
-      portrait(canvas,p,false);
-      for(const meter of meters){
-        const n=Math.round(P.U.clamp(p.n[meter.dataset.v],0,100));
-        if(meter.value!==n||!meter.nextSibling.textContent){
-          meter.value=n;meter.nextSibling.textContent=n;
-          meter.closest('span').classList.toggle('low',n<35);
-        }
-      }
-    };
-    panel.paintPet(true);
-    panel.style.transform='none';
-    by(p,panel);
+    return P.ui.petPanel(p);
   }
-  const htmlName=p=>String(p.name||p.sp.name).slice(0,24);
   function family(){
     const list=G.all.filter(p=>!p.d.wild);
     const main=who();
@@ -256,12 +264,13 @@
       const p=list[i],isMain=p===main,away=p.d.trip,hidden=p.d.hidden;
       const state=away?'远行中':isMain?'主角':p.sleeping?'在休息':p.sp.name;
       const row=node('section','jy-stamp'+(isMain?' is-main':''),
-        '<button data-act="profile" title="打开档案"><canvas width="120" height="96"></canvas>'+
+        '<button data-act="profile" title="打开档案"><i class="painting"><canvas width="192" height="192" aria-hidden="true"></canvas></i>'+
         '<span><b>'+html(p.name)+'</b><small>'+html(state)+'</small></span></button>'+
         (away?'<button data-act="trip">看远行</button>':isMain?
          (G.isle?'<button data-act="coat">换花色</button>':'<button data-act="care">照料</button>'):
          hidden?'<button data-act="show">叫回来</button>':'<button data-act="main">换主角</button>'));
       row.dataset.index=i;rows.appendChild(row);
+      P.PET_FOLIO.habitat(row.querySelector('.painting'),p.d.species);
       portrait(row.querySelector('canvas'),p,true);
     }
     return card('我的伙伴',box,(k,b)=>{

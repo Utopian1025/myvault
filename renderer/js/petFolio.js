@@ -10,6 +10,26 @@
   }
   // Tab 走过搜索、选择和确认，每组只占一个停靠点。方向键按当前屏幕中真实的行列移动。
   const composing=e=>e.isComposing||e.keyCode===229;
+  // 输入法的回车留给选字。点选、键盘和双击共用提交动作，旧页面不能再写回。
+  function field(box,save,valid=()=>true){
+    const input=box.querySelector('input.t'),ok=box.querySelector('.ok');
+    const update=()=>{ok.disabled=!valid(input.value.trim());};
+    update();
+    input.addEventListener('input',update);
+    ok.onclick=()=>{
+      const text=input.value.trim();
+      if(!box.isConnected||!valid(text))return;
+      save(text);
+      if(box.isConnected)PP.ui.closePanel();
+    };
+    input.addEventListener('keydown',e=>{
+      if(e.key!=='Enter'||composing(e))return;
+      e.preventDefault();e.stopPropagation();
+      if(!e.repeat)ok.click();
+    });
+    queueMicrotask(()=>{if(input.isConnected){input.focus();input.select();}});
+    return update;
+  }
   function selectOne(group,active){
     const first=active||group.querySelector('button:not([hidden])');
     for(const b of group.querySelectorAll('button')){
@@ -52,6 +72,24 @@
   function dismiss(){
     return !!document.querySelector('#ui > .pet-folio')?.cancelEdit?.();
   }
+  // 初次打开时把纸放在伙伴上方或身侧。只移动书页，伙伴、桌面物品和玩家拖动后的位置不变。
+  function beside(el,body){
+    if(G.isle||G.bar||G.save.settings.mode!=='mini'||!el.placeGrip||
+       body.matches('.journey-care,.journey-family,.journey-scenery'))return;
+    const p=PP.mainPet();
+    if(!p||p.inDen||p.outing||p.held||p.airborne||!G.pets.includes(p))return;
+    const w=el.offsetWidth,h=el.offsetHeight,m=19,k=G.S*(p.scaleMul||1);
+    const bottom=Math.min(G.H,PP.safeB?.()||G.H);
+    const x=(G.W-w)/2,y=Math.max(m,(G.H-h)/2-(G.W<=625||G.H<=515?17:19));
+    // 包住当前精灵，也留出坐起、摆尾和白边的余量。
+    const extent=p._stamp?.extent,l=p.x-k*Math.max(17,extent?.left||0)-13,
+      r=p.x+k*Math.max(17,extent?.right||0)+13,t=p.y-Math.max(p.bodyH(),32*k)-15,b=p.y+5*k+12;
+    if(l>=x+w||r<=x||t>=y+h||b<=y)return;
+    const opts=[[l-w,y],[r,y],[x,t-h],[x,b]].filter(([u,v])=>u>=11&&v>=m&&u+w<=G.W-11&&v+h<=bottom-m);
+    const dist=([u,v])=>(u-x)**2+(v-y)**2;
+    opts.sort((a,b)=>dist(a)-dist(b));
+    if(opts.length)el.placeGrip(...opts[0].map(Math.round));
+  }
   function bind(el,body){
     if(!body?.matches?.('.profile,.adopt,.adopt-wild,.census,.diary,.collection,.eggs,.pet-memo,.coat-ed,.journey-family,.journey-care,.journey-scenery'))return;
     el.classList.add('pet-folio');
@@ -70,7 +108,7 @@
         pages.scrollTop=0;
         if(e.target.disabled)(e.target===prev?next:prev).focus();
       });
-      body.addEventListener('keydown',e=>{
+      el.addEventListener('keydown',e=>{
         if(composing(e)||e.metaKey||e.altKey||e.ctrlKey)return;
         const target=e.key==='ArrowLeft'?prev:e.key==='ArrowRight'?next:null;
         if(!target)return;
@@ -85,7 +123,12 @@
       preface.innerText='选一个地方，去桌面上看看它们。';
       body.prepend(preface);
     }
-    PP.SCROLLWORK?.bind(el);
+    if(body.matches('.profile')){
+      el.classList.add('portrait-book');
+    }else{
+      el.classList.add('paper-leaf');
+      beside(el,body);
+    }
     // 部分手册会在装入后添加按钮；保留调用方指定的首次焦点。
     queueMicrotask(()=>{
       if(!el.isConnected||el.contains(document.activeElement))return;
@@ -114,16 +157,38 @@
   }
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const reduced=()=>G.save.settings.reduceMotion||window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  function portrait(canvas,key,coat,pal,p=null,still=false){
-    // 只在画稿上把像素按整数倍放大，完整保留耳尖、尾巴和水生伙伴的鳍。
-    const ctx=canvas.getContext('2d'),r=still?null:canvas.getBoundingClientRect();
-    const motion=!still&&!reduced(),time=motion?G.t:0,eyes=p?.sleeping?'closed':motion&&((time+.6)%4.17<.162||p?.blinking)?'blink':'open';
-    const look=motion?[clamp((G.mouse.x-r.x-r.width/2)/54,-1,1),clamp((G.mouse.y-r.y-r.height*.44)/66,-1,.65)]:[0,0];
-    const face=PP.SPR.drawPet({species:key,pal,coatKey:coat,facing:1,anim:p?.sleeping?'sleep':still?'sit':'idle',t:time,
-      eyes:eyes==='blink'?PP.SPR.blinkEyes('open',true):eyes,look,mouth:'w',blush:p?.affLevel>=3,lop:p?.d.lop,
-      custom:p?.d.custom||null,jelly:{sy:1+Math.sin(time*2.4)*.025,sx:1,skew:0,sway:motion?.634*Math.sin(time*1.37):0}});
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    PP.SPR.blitProfile(ctx,face);
+  // 档案、试色、领养、引导与手记共享原形、花色和锚点。背景只存在于打开的画页。
+  function portrait(canvas,key,coat,pal,p=null,still=false,interaction=null){
+    const ctx=canvas.getContext('2d'),d=p?.d,gesture=interaction||{};
+    const motion=!still&&!reduced(),t=motion?G.t:0;
+    const rub=gesture.rub||0,asleep=!!p?.sleeping,closed=asleep||rub>0;
+    const blink=motion&&((t+.28)%4.21<.135||!!p?.blinking);
+    let look=motion&&gesture.look||[0,0];
+    if(motion&&!interaction){
+      const r=canvas.getBoundingClientRect();
+      look=[clamp((G.mouse.x-r.x-r.width/2)/54,-1,1),clamp((G.mouse.y-r.y-r.height*.44)/66,-1,.65)];
+    }
+    const buf=PP.SPR.drawPet({species:key,pal,coatKey:coat,facing:1,folioPortrait:true,miniDetail:true,
+      anim:asleep?'sleep':rub||still?'sit':'idle',t,eyes:closed?'closed':PP.SPR.blinkEyes('open',blink),
+      mouth:rub?'happy':'w',look,blush:!!rub||p?.affLevel>=3,lop:d?.lop,hat:p?.hat||d?.outfit||null,
+      custom:d?.custom||null,stroke:motion&&rub?Math.sin(Math.PI*rub):0,strokeDir:1,strokeHead:true,
+      burrowRise:key==='gardeneel'?.82:undefined,
+      jelly:{sy:1+Math.sin(t*2.4)*.018,sx:1,skew:0,sway:motion?.513*Math.sin(t*1.37):0}});
+    const w=canvas.width,h=canvas.height;
+    ctx.clearRect(0,0,w,h);
+    const unit=Math.max(1,Math.floor(Math.min(w/40,h/40)));
+    const x=Math.round(w*.5-16*unit),y=Math.round(h*.807-31*unit);
+    PP.SPR.blit(ctx,buf,x,y,unit);
+    if(!buf.extent)return;
+    // 以实际足底、耳尖和尾尖安放，鲨鱼和海龟悬在沙面上方，底栖动物保持贴地。
+    const {left,right,foot,top}=buf.extent;
+    const drift=gesture.water&&!asleep?2.5+(motion?Math.sin(t*1.63)*.75:0):0;
+    const dx=Math.round(clamp((left-right)*unit*.4125,Math.max(1+left*unit-w/2,-unit*4.75),Math.min(w/2-right*unit-1,unit*4.75)));
+    const dy=Math.round(clamp(-(foot+drift)*unit,Math.max(1+top*unit-y-31*unit,-5.5*unit),3.25*unit));
+    if(dx||dy){
+      ctx.clearRect(0,0,w,h);
+      PP.SPR.blit(ctx,buf,x+dx,y+dy,unit);
+    }
   }
   function live(panel,draw){
     let then=-1;
@@ -152,8 +217,8 @@
         <p class="none" hidden>试试「猫」或「狐狸」</p>
       </div>
       <section class="chosen">
-        <div class="hero"><div class="painting"><canvas width="128" height="128"></canvas></div>
-        <div><h3></h3><p class="desc"></p></div></div>
+        <div class="hero"><div class="painting"><canvas width="192" height="192"></canvas></div>
+        <div><h3></h3><span class="native"></span><p class="desc"></p></div></div>
         <div class="coat" role="group" aria-label="花色"></div>
         <div class="form"><label>名字 <input maxlength="8" class="name"></label><button class="dice" title="随机名字" aria-label="换个名字">换一个</button></div>
         <button class="primary go">带它回家</button>
@@ -180,7 +245,9 @@
     let panel;
     const reset=()=>{
       const sp=PP.SPECIES[pick];
+      const {place}=habitat(portraitCanvas.parentElement,pick);
       box.querySelector('.hero h3').textContent=sp.name;
+      box.querySelector('.native').textContent=place;
       box.querySelector('.desc').textContent=sp.desc||sp.sig||'';
       selectOne(grid,entries.get(pick));
       coats.replaceChildren(...sp.coats.map((c,i)=>swatch(c,PP.SPR.PAL[pick][c],i===coatIdx,i)));
@@ -243,6 +310,7 @@
       panel.paintPet(true);
     };
     reset();filter();
+    PP.isle?.welcomeCompanion?.(box);
     let accepting=false;
     go.onclick=()=>{
       if(editing||accepting||!box.isConnected||!entries.has(pick)||entries.get(pick).hidden)return;
@@ -276,57 +344,152 @@
     if(preset)entries.get(pick)?.scrollIntoView({block:'nearest'});
     return panel;
   }
-  function profile(p,actName){
+  // 伙伴会走进这一页。位置只用于摆放画面，实际生活、口粮、亲密与动作沿用同一只。
+  // 共享一份栖息地映射，图集只出现在画页里。按地点分，海鸟和水獭在岸上。
+  const plates={
+    frost:['shore',0,0,'冰岸'],sea:['shore',1,0,'珊瑚海'],beach:['shore',0,1,'潮间带'],desert:['shore',1,1,'绿洲'],
+    forest:['wood',0,0,'老橡林'],lake:['wood',1,0,'芦苇湖'],jungle:['wood',0,1,'雨林'],cave:['wood',1,1,'山洞'],
+    farm:['field',0,0,'农场'],savanna:['field',1,0,'草原'],mountain:['field',0,1,'高山'],meadow:['field',1,1,'花野']
+  };
+  function habitat(stage,key){
+    const home=PP.HAB[key]?.home||'forest';
+    const scene=['antarctic','snow'].includes(home)?'frost':plates[home]?home:'forest';
+    const [sheet,x,y,place]=plates[scene];
+    stage.classList.add('habitat-paint');
+    stage.dataset.place=scene;
+    stage.dataset.sheet=sheet;
+    stage.style.setProperty('--view-x',x?'99.52%':'.48%');
+    stage.style.setProperty('--view-y',y?'99.52%':'.48%');
+    const water=scene==='sea'&&['shark','turtle'].includes(key);
+    stage.toggleAttribute('data-swim',water);
+    stage.toggleAttribute('data-quiet',!!reduced());
+    return {water,place};
+  }
+  function visit(p,box){
+    const d=p.d,isLocal=()=>!G.isle&&G.pets.includes(p)&&!p.outing&&!d.trip&&!p.inDoor&&!p.inDen&&!p.held;
+    const panel=box.closest('.panel'),stage=box.querySelector('.meadow'),canvas=stage.querySelector('canvas');
+    const act=box.querySelector('.tend'),hand=stage.querySelector('button');
+    const icon=(a,n)=>['feed','water','ball','rest'].includes(a)?PP.littleArt(a,39):PP.JOURNEY.icon(a,n);
+    panel.visitor=p;
+    const {water}=habitat(stage,d.species);
+    let stamp='',awake=true,rub=0,spot=null;
+    function buttons(status){
+      const local=isLocal(),want=local&&!p.sleeping&&status.kind!=='ok'?status.key:'';
+      const key=(local?'here':d.wild?'wild':d.trip?'away':'away-'+d.id)+want+p.sleeping;
+      hand.disabled=!local||p.sleeping;hand.setAttribute('aria-label',p.sleeping?'正在休息':local?'摸摸'+p.name:p.name);
+      hand.title=hand.disabled?'':'摸摸'+p.name;
+      if(stamp===key)return;
+      stamp=key;
+      const focus=act.contains(document.activeElement)?document.activeElement.dataset.act:null;
+      let actions=local?(p.sleeping?[['rest','叫醒它']]:
+        [['feed','喂食'],['water','喝水'],want==='energy'?['rest','休息']:['ball','玩球']]):
+        d.wild?[['adopt','认养']]:d.trip?[['trip','查看旅程']]:[['diary','看日记']];
+      const chosen={hunger:'feed',thirst:'water',fun:'ball',energy:'rest'}[want];
+      act.innerHTML=actions.map(([a,word])=>'<button type="button" data-act="'+a+'"'+
+        (a===chosen?' class="suggested"':'')+'>'+icon(({diary:'book',trip:'travel',adopt:'care'})[a]||a,22)+'<span>'+word+'</span></button>').join('');
+      if(focus)(act.querySelector('[data-act="'+focus+'"]')||act.firstElementChild)?.focus({preventScroll:true});
+    }
+    act.onclick=e=>{
+      const a=e.target.closest('button[data-act]')?.dataset.act;
+      if(!a||!panel.isConnected||!G.all.includes(p))return;
+      if(a==='diary'){box.querySelector('[data-leaf=story]').click();box.querySelector('button.diary')?.click();return;}
+      if(!['adopt','trip'].includes(a)&&!isLocal())return;
+      PP.ui.closePanel();PP.menuRun('pet:'+d.id+':'+(a==='rest'?'sleep':a));
+    };
+    hand.onclick=()=>{
+      if(!isLocal()||!G.all.includes(p)||!panel.isConnected||p.sleeping||rub>performance.now())return;
+      rub=performance.now()+1100;
+      PP.menuRun('pet:'+d.id+':pat');
+      stage.classList.remove('nuzzle');
+      if(!reduced())requestAnimationFrame(()=>{if(panel.isConnected)stage.classList.add('nuzzle');});
+      panel.paintPet?.(true);
+    };
+    hand.onpointermove=e=>{
+      const b=canvas.getBoundingClientRect();
+      spot=[clamp((e.clientX-b.x)/b.width*2-1,-1,1),clamp((e.clientY-b.y)/b.height*2-1,-1,.7)];
+    };
+    hand.onpointerleave=()=>{spot=null;};
+    const receive=k=>()=>{if(!panel.isConnected||!G.all.includes(p))return;
+      if(k==='family')PP.JOURNEY.family();else PP.menuRun('pet:'+d.id+':'+k);
+    };
+    box.querySelector('[data-act=family]').onclick=receive('family');
+    box.querySelector('[data-act=coat]').onclick=receive('coat');
+    box.querySelector('[data-act=coat]').hidden=!!d.wild;
+    function draw(){
+      const petting=clamp((rub-performance.now())/1100,0,1);
+      portrait(canvas,d.species,d.shiny&&!d.coatOverride?'shiny':d.coat,p.pal,p,false,{rub:petting,look:spot,water});
+      if(awake===p.sleeping){stage.classList.toggle('asleep',!!p.sleeping);awake=!p.sleeping;}
+    }
+    return {draw,buttons};
+  }
+  function profile(p,actName,initial='now'){
     const ui=PP.ui,U=PP.U,d=p.d;
-    const box=card(`<div class="profile"><section class="top">
-       <div class="painting"><canvas width="128" height="128"></canvas></div>
-       <div class="info">
-        <div class="nm"><b></b><button class="rename small">改名</button></div>
-        <div class="lineage"></div>
-        <div class="tags"></div>
-        <div class="bond"><span class="hearts"></span> <small></small></div>
+    const box=card(`<div class="profile journey-care" data-open="now">
+     <div class="meadow" aria-hidden="false">
+       <div class="petals" aria-hidden="true"><i></i><i></i><i></i></div>
+       <button type="button" class="greet" aria-label="摸摸它"><canvas width="192" height="192" aria-hidden="true"></canvas></button>
+       <svg class="affect" viewBox="0 0 32 32" aria-hidden="true"><path d="M15 29C12 24 2 18 2 11S12 0 16 9C23 0 31 6 30 13Q29 21 15 29Z" fill="#c5544b" stroke="#fff9e7" stroke-width="2"/><path d="M6 12q0-5 4-4" fill="none" stroke="#fff6ea" stroke-width="2" stroke-linecap="round"/></svg>
+     </div>
+     <div class="portrait-side">
+       <div class="top">
+         <div class="nm"><b></b><button class="rename" aria-label="改名" title="改名"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1-5L17 3q2-2 4 0t0 4L8 20ZM15 5l4 4M4 16l4 4"/></svg></button></div>
+         <p class="smallprint"><span class="lineage"></span><span class="relation"></span></p>
        </div>
-       <div class="relation"></div>
-     </section>
-     <div class="tabs" role="group" aria-label="翻页">
-       <button data-leaf="now">近况</button><button data-leaf="home">习性</button><button data-leaf="story">相伴</button>
+       <div class="tabs" role="group" aria-label="翻页">
+         <button data-leaf="now">照料</button><button data-leaf="home">习性</button><button data-leaf="state">状态</button><button data-leaf="story">相伴</button>
+       </div>
+       <div class="pet-page" data-page="now">
+         <div class="feeling"><p class="mood"></p></div>
+         <div class="tend" role="group" aria-label="陪它做点事"></div>
+       </div>
+       <div class="pet-page more" data-page="home" hidden></div>
+       <div class="pet-page" data-page="state" hidden><div class="needs"></div><div class="bond"><span class="hearts"></span><small></small></div></div>
+       <div class="pet-page more" data-page="story" hidden><div class="stories"></div>
+          <div class="crew"><button type="button" data-act="coat">换花色</button><button type="button" data-act="family">伙伴们${PP.JOURNEY.icon('next',12)}</button></div>
+          <div class="milestone"></div><div class="farewell"></div>
+       </div>
      </div>
-     <div class="pet-page" data-page="now">
-       <p class="mood"></p><div class="needs"></div>
-     </div>
-     <div class="pet-page more" data-page="home" hidden></div>
-     <div class="pet-page more" data-page="story" hidden><div class="milestone"></div><div class="stories"></div></div>
     </div>`);
     const node=sel=>box.querySelector(sel),txt=(sel,value)=>{const n=node(sel);if(n&&n.textContent!==value)n.textContent=value;};
-    const panel=ui.panel(p.name+'的档案',box,{wide:true});
-    const namebox=node('.nm'),cv=node('canvas'),leaves=node('.tabs');
+    const panel=ui.panel('伙伴档案',box,{wide:true});
+    const namebox=node('.nm'),visitor=visit(p,box),leaves=node('.tabs');
     arrows(leaves);
     const field=(key,text)=>text==null||text===''?'':'<dt>'+escape(key)+'</dt><dd>'+escape(text)+'</dd>';
     const traits=PP.TRAITS.map(([k,hi,lo])=>p.tr[k]>.68?hi:p.tr[k]<.32?lo:null).filter(Boolean).slice(0,4);
-    node('.tags').innerHTML=traits.map(t=>'<span class="tag">'+escape(t)+'</span>').join('');
-    const needs=Object.entries(PP.NEED_NAMES);
+    const temperament=traits.join('、');
+    const marks=PP.CARE_MARKS;
+    const needs=['hunger','thirst','energy','bladder','fun','social','battery'].map(k=>[k,PP.NEED_NAMES[k]]);
     const details={thirst:'数值越低越口渴',bladder:'数值越低越想上厕所',battery:'社交余力低时会想独处一会儿'};
-    node('.needs').innerHTML=needs.map(([k,nm])=>`<div class="need" data-vital="${k}" title="${escape(details[k]||nm)}"><span>${escape(nm)}</span><i><em></em></i><small></small></div>`).join('');
+    node('.needs').innerHTML=needs.map(([k,nm])=>`<div class="need" data-vital="${k}" title="${escape(details[k]||nm)}">
+      ${marks.icon(k)}<span>${escape(nm)}</span><i role="meter" aria-label="${escape(nm)}" aria-valuemin="0" aria-valuemax="100"><em></em></i><small aria-hidden="true"></small></div>`).join('');
     const meters=Array.from(box.querySelectorAll('[data-vital]'));
     let last=0;
     const fresh=()=>{
       const days=U.daysBetween(new Date(U.dateKey(new Date(d.born))).getTime(),new Date(U.dateKey()).getTime())+1;
       txt('.nm b',p.name);
-      const h=panel.querySelector('.bar span'),heading=p.name+'的档案';
-      if(h.textContent!==heading){h.textContent=heading;panel.setAttribute('aria-label',heading);}
-      txt('.lineage',p.sp.name+' · '+p.pal.name+(d.shiny?' · 闪光':''));
+      node('.nm b')?.toggleAttribute('data-long',Array.from(p.name).length>5);
+      box.toggleAttribute('data-long-name',Array.from(p.name).length>5);
+      const heading=p.name+'的档案';
+      if(panel.getAttribute('aria-label')!==heading)panel.setAttribute('aria-label',heading);
+      const labels=[...new Set([p.sp.name,p.pal.name,d.shiny?'闪光':''])].filter(x=>x&&x!==p.name);
+      txt('.lineage',labels.join(' · '));
       txt('.hearts','♥'.repeat(p.affLevel+1)+'♡'.repeat(4-p.affLevel));
       txt('.bond small',p.affName);
       txt('.relation',d.wild?'野外相遇':'相伴 '+Math.max(1,days)+' 天');
       const now=p.action==='eco'&&p.ecoTask?p.ecoTask.label:p.action?actName(p.action):null;
-      const priority=p.sleeping?'':p.n.thirst<20?'有点口渴':p.n.hunger<20?'肚子饿了':p.n.bladder<25?'想上厕所':p.n.battery<26?'想安静一会儿':p.n.social<24?'想有人陪伴':'';
-      txt('.mood',(priority||p.moodName)+(now?' · '+now:''));
+      const status=marks.summary(p);
+      const mood=p.sleeping?p.moodName:status.text||(now&&now!=='忙'&&now!=='发呆'?now:p.moodName);
+      txt('.mood',d.trip?'在远行的路上':mood);
+      visitor.buttons(status);
+      node('.mood').dataset.condition=p.sleeping?'ok':status.kind;
       for(const m of meters){
-        const v=clamp(Math.round(p.n[m.dataset.vital]||0),0,100);
+        const v=marks.need(p,m.dataset.vital);
         if(m.dataset.value===String(v))continue;
         m.dataset.value=String(v);
+        m.dataset.condition=marks.condition(v);
         m.querySelector('small').textContent=v;
-        const bar=m.querySelector('em');bar.style.width=v+'%';bar.classList.toggle('low',v<25);
+        m.querySelector('i').setAttribute('aria-valuenow',v);
+        m.querySelector('em').style.width=v+'%';
       }
     };
     const milestone=node('.milestone');
@@ -340,7 +503,7 @@
     }
     function home(el){
       const eco=PP.eco?.describe(p);
-      el.innerHTML='<dl>'+(eco?field('家',eco.home)+field('此刻',eco.now)+field('活动',eco.active+(eco.hibernate?' · 冬天会冬眠':''))+
+      el.innerHTML='<dl>'+field('性格',temperament)+(eco?field('家',eco.home)+field('此刻',eco.now)+field('活动',eco.active+(eco.hibernate?' · 冬天会冬眠':''))+
           field('食物',eco.diet)+field('喜欢',eco.likes)+field('不喜欢',eco.hates):'')+field('最爱吃',p.sp.favName)+field('才艺',p.sp.trick+'（双击）')+
           field('习性',p.sp.sig)+'</dl>'+
         (eco?.about?'<details><summary>它的一天</summary><p>'+escape(eco.about)+'</p></details>':'')+
@@ -352,12 +515,29 @@
       const rels=G.all.filter(o=>o!==p&&d.rel?.[o.d.id]!=null).map(o=>{
         const r=d.rel[o.d.id];return o.name+' · '+(r>70?'好朋友':r>45?'朋友':r>25?'一般':'不太合');
       });
-      el.innerHTML='<div class="row"><button class="primary diary">看它的日记</button></div><dl>'+
+      el.innerHTML='<div class="row"><button class="primary diary">看它的日记</button><button class="presents">收藏柜</button><button class="discover">彩蛋手记</button></div><dl>'+
         field('互动','摸过 '+(d.stats.pets||0)+' 次，戳过 '+(d.stats.pokes||0)+' 次')+
         field('礼物','收到 '+(d.stats.gifts||0)+' 份')+field('关系',rels.join('，'))+
-        field('小粮仓',d.species==='hamster'?d.stash+' 颗':'')+'</dl>'+
-        (d.wild?'':'<div class="row part"><button class="small bye">送养…</button></div>');
-      node('.diary').onclick=()=>ui.diaryPanel(p);
+        field('小粮仓',d.species==='hamster'?d.stash+' 颗':'')+'</dl>';
+      node('.farewell').innerHTML=d.wild?'':'<div class="row part"><button class="small bye">送养…</button></div>';
+      const open=(name,build)=>{
+        node(name).onclick=()=>{
+          const child=build();
+          const back=()=>{
+            if(!child.isConnected||!G.all.includes(p))return false;
+            const again=profile(p,actName,'story');
+            again.querySelector(name)?.focus({preventScroll:true});
+            return true;
+          };
+          const button=card('<button class="folio-back" aria-label="返回相伴">‹ 返回</button>');
+          child.querySelector('.bar .x').before(button);
+          button.onclick=back;
+          child.cancelEdit=back;
+        };
+      };
+      open('.diary',()=>ui.diaryPanel(p));
+      open('.presents',()=>ui.collectionPanel());
+      open('.discover',()=>ui.eggPanel());
       const bye=node('.bye');
       if(bye)bye.onclick=()=>{
         const a=bye.parentNode;
@@ -372,6 +552,7 @@
       };
     }
     const flip=v=>{
+      box.dataset.open=v;
       selectOne(leaves,leaves.querySelector('[data-leaf="'+v+'"]'));
       for(const page of box.querySelectorAll('[data-page]')){
         page.hidden=page.dataset.page!==v;
@@ -419,9 +600,9 @@
       };
     };
     node('.rename').onclick=rename;
-    flip('now');
+    flip(initial);
     live(panel,()=>{
-      portrait(cv,d.species,d.shiny&&!d.coatOverride?'shiny':d.coat,p.pal,p);
+      visitor.draw();
       if(performance.now()-last>1600){fresh();last=performance.now();}
     });
     return panel;
@@ -431,12 +612,12 @@
     const pats=sp==='cat'?[['tabby','虎斑'],['mackerel','狸花（白围兜）'],['tux','奶牛（白胸口）'],['point','重点色（暹罗）'],['solid','纯色']]:[['solid','默认']];
     const box=card(`<div class="coat-ed">
       <div class="top"><section class="palette-preview">
-        <div class="painting"><canvas width="128" height="128"></canvas></div>
-        <b></b><span class="muted">试色</span>
+        <div class="painting"><canvas width="192" height="192"></canvas></div>
+        <b></b><span class="muted">预览</span>
       </section>
       <div class="right">
-        <h3>现有花色</h3><div class="chips" role="group" aria-label="现有花色，按方向键试色"></div>
-        <h3>调一调</h3>
+        <h3>挑选花色</h3><div class="chips" role="group" aria-label="现有花色，按方向键试色"></div>
+        <h3>自己调色</h3>
         <div class="tints"><label><input type="color" class="base">底色</label>
           <label><input type="color" class="stripe">花纹</label>
           <label><input type="color" class="belly">腹部</label></div>
@@ -446,8 +627,9 @@
     const panel=PP.ui.panel(p.name+'的花色',box,{wide:true});
     let coatId,custom,current;
     const chipBox=get('.chips'),cv=get('canvas');
+    habitat(cv.parentElement,sp);panel.visitor=p;
     arrows(chipBox);
-    const draw=()=>portrait(cv,sp,coatId,current,{d:{...d,custom},affLevel:p.affLevel});
+    const draw=()=>portrait(cv,sp,coatId,current,{d:{...d,custom},hat:p.hat,affLevel:p.affLevel});
     function update(){
       current=custom?PP.SPR.customPal(sp,custom):P[coatId];
       get('.palette-preview b').textContent=current.name||'自调色';
@@ -488,5 +670,5 @@
     live(panel,draw);
     return panel;
   }
-  PP.PET_FOLIO={bind,profile,adopt,coat,portrait,dismiss};
+  PP.PET_FOLIO={bind,profile,adopt,coat,portrait,dismiss,habitat,field};
 })();

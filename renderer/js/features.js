@@ -56,15 +56,25 @@
   }
   // 每帧在实际可见的伙伴周围留空。名字、便签、计时器和气泡只占用尚未被画过的位置。
   const occupied=[];
+  function spriteBounds(p){
+    if(!p)return;
+    const scale=G.S*(p.scaleMul||1),extent=p._stamp?.extent;
+    return {
+      left:p.x-Math.max(16,extent?.left||0)*scale,right:p.x+Math.max(16,extent?.right||0)*scale,
+      top:p.y-(p.bodyH?.()??38*G.S),bottom:p.y+Math.max(3,(extent?.foot||0)*scale)
+    };
+  }
+  function petBounds(p){
+    if(p.inDoor||p.inDen||p.outing||p.isleHide||PP.ui?.atPortrait?.(p))return;
+    return spriteBounds(p);
+  }
   function prepareLabels() {
     occupied.length=0;
     if (G.isle) return;
+    PP.ui?.reservePaper?.(occupied);
     for (const p of G.pets) {
-      if (p.inDoor||p.inDen||p.outing||p.isleHide) continue;
-      const scale=G.S*(p.scaleMul||1), extent=p._stamp?.extent;
-      const l=Math.max(16,extent?.left||0), r=Math.max(16,extent?.right||0);
-      const bottom=Math.max(3,(extent?.foot||0)*scale);
-      occupied.push([p.x-l*scale,p.y-(p.bodyH?.()??38*G.S),p.x+r*scale,p.y+bottom]);
+      const b=petBounds(p);
+      if(b)occupied.push([b.left,b.top,b.right,b.bottom]);
     }
     if (PP.ringPet) {
       // 图标环改为双按钮小笺。连纸边和出现时向上移动的 4px 一并留空。
@@ -166,7 +176,31 @@
 
   let silenced=false, hidden=false;
   window.petAPI?.onWindowHidden?.(v=>{hidden=v;if(v)clearCap();});
+  // 同一条提醒只响一次。还在泡泡里的内容遇到遮挡、换角或折起桌面时转到纸签上。
+  const reminders=new Map();
+  function moveReminder(p,bubble){
+    if(!bubble||bubble.kind!=='remind'||bubble.posted)return;
+    bubble.posted=true;
+    if(reminders.get(p)===bubble)reminders.delete(p);
+    if(p.bubble===bubble)p.bubble=null;
+    const left=bubble.dur-bubble.t;
+    if(left<=0)return;
+    if(hidden&&window.petAPI?.hiddenReminder)window.petAPI.hiddenReminder(bubble.text);
+    else PP.ui.toast(bubble.text,'remind',false,bubble.routine,Math.ceil(left*1000));
+  }
+  function followReminder(p,bubble){
+    if(reminders.has(p))moveReminder(p,reminders.get(p));
+    reminders.set(p,bubble);
+  }
+  function checkReminders(){
+    for(const [p,bubble] of reminders){
+      if(p.bubble!==bubble||bubble.t>=bubble.dur)reminders.delete(p);
+      else if(G.isle||G.bar||hidden||p.inDoor||p.inDen||p.outing||p.isleHide||p.held||!G.pets.includes(p)||
+        PP.ui?.modalOpen?.()||PP.hud?.isOpen?.())moveReminder(p,bubble);
+    }
+  }
   const F = (PP.F = {
+    followReminder,moveReminder,petBounds,spriteBounds,
     keys: [], heat: 0, heatSaid: false,
     roll: { len: 0, last: 0 },
     pomo: { phase: 'off', end: 0, start: 0 },
@@ -256,6 +290,7 @@
 
     // ---------- 每帧 ----------
     tick(dt) {
+      if(reminders.size)checkReminders();
       const now = Date.now();
       const p = F.main();
       F.syncQuiet();
@@ -288,7 +323,7 @@
           PP.ui.toast(text,'remind',false,routine); PP.audio?.chime?.(); return;
         }
         if (F.hushed() || p.peek || p.action==='edgePeek'||p.action==='peekIdle') {
-          p.say(text,9,'remind'); PP.audio?.chime?.();
+          p.say(text,9,'remind',routine); PP.audio?.chime?.();
           if (!p.peek&&!p.airborne) p.jolt(-2.5,0);
           return;
         }
@@ -300,7 +335,7 @@
       }
       // 站起来活动 / 伸懒腰
       if (s.rem.stretch > 0 && userHere && now - F.lastStretch > s.rem.stretch * 60000) {
-        F.lastStretch = now; const t = F.call(U.pick(['坐太久啦，站起来活动一下吧！', '起来站一站，伸个懒腰～', '站起来走两步吧！'])); remind(t, () => { p.peekPop = 1; p.run('bigStretch', A.bigStretch, t); }, 'stretch');
+        F.lastStretch = now; const t = F.call(U.pick(['坐太久啦，站起来活动一下吧！', '起来站一站，伸个懒腰～', '站起来走两步吧！'])); remind(t, () => { p.peekPop = 1; p.run('bigStretch', A.bigStretch, t,'stretch'); }, 'stretch');
       }
       // 自定义提醒（每天 / 每周几 HH:MM）
       const d = new Date(), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, day = U.dateKey(d);
@@ -389,7 +424,7 @@
         if (!q.d.note) continue;
         let x=Math.round(q.x), top=Math.round(q.y-(q.scaleMul||1)*37*S-(q.bubble?34:0)+q.sinkPx());
         if (!G.isle) {
-          if (q.inDoor||q.outing||q.inDen||q.isleHide) continue;
+          if (q.inDoor||q.outing||q.inDen||q.isleHide||PP.ui?.atPortrait?.(q)) continue;
           ctx.font=PP.FONT(12);
           const pos=labelPosition(q,x,Math.ceil(ctx.measureText(q.d.note).width)+12,22,false,3);
           if (!pos) continue;
@@ -444,13 +479,13 @@
   };
 
   // 伸懒腰提醒：猫一下子变大，伸个大懒腰
-  A.bigStretch = function* (text) {
+  A.bigStretch = function* (text,routine) {
     const p = this;
     p.peek = false;
     p.scaleMul = 2; p.jolt(4, 0);
     p.anim = 'idle'; p.eyes = 'open';
     PP.audio.chime?.();
-    p.say(text || F.call('起来伸个懒腰吧！'), 6, 'remind');
+    p.say(text || F.call('起来伸个懒腰吧！'), 6, 'remind',routine);
     yield 1.2;
     p.anim = 'stretch'; p.eyes = 'closed'; p.mouth = 'yawn'; yield 2.2;
     p.anim = 'idle'; p.eyes = 'happy'; p.mouth = 'w'; yield 1.6;
@@ -471,7 +506,7 @@
     }
     p.anim = 'idle'; p.eyes = 'open'; p.look = [0, -1];
     PP.audio.chime?.();
-    p.say(F.call('该喝水啦～'), 6, 'remind');
+    p.say(F.call('该喝水啦～'), 6, 'remind','water');
     p.jolt(-2.5, 0);
     yield 4;
   };

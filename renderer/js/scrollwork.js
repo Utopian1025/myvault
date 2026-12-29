@@ -5,8 +5,8 @@
   const P=window.PP;
   const {round,min,max,sin,cos}=Math;
   const kinds=[
-    ['.coffee-book','recipe'],['.vl-leaf,.seedpick','letter'],
-    ['.metro-book,.harbor-life,.ecopanel','ledger'],
+    ['.coffee-book','recipe'],['.seedpick:not(.tidepick,.vl-leaf,.metro-book,.harbor-life)','letter'],
+    ['.ecopanel','ledger'],
     ['.routebook,.journal-book,.souvenir-book,.actor-book,.pet-folio.wide','folio'],
     ['[data-folio]','letter']
   ];
@@ -177,6 +177,7 @@
     paper.innerHTML=ends(false,hh,-a)+ends(true,hh2,h-cap);
   }
   function bind(host,recover=false){
+    if(host?.matches?.('.portrait-book,.paper-leaf'))return;
     if(current?.host===host)return place();
     if(!host||!host.isConnected||!P.G.isle&&!host.matches('.pet-folio,.herb-page,.ecopanel,.journal-book,.settings-folio'))return;
     const kind=kinds.find(([sel])=>host.matches(sel))?.[1];if(!kind)return;

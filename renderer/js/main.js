@@ -16,7 +16,7 @@
     G.ground = G.bar ? G.H - Math.max(2, Math.round(G.bar.h * 0.1)) : G.H - bar; G._g0 = G.H - bar;
     if (G.isle && PP.isle) { PP.isle.layout(); G.ground = PP.isle.groundY(); }
     for (const p of G.pets) { p.x = U.clamp(p.x, 20, G.W - 20); if (!p.airborne && !p.held) p.y = p.floor; }
-    for (const it of G.items) { it.x = U.clamp(it.x, 12, G.W - 12); if (!it.held) it.y = Math.min(it.y, G.ground); }
+    for (const it of G.items) { const edge=it.inset(); it.x = U.clamp(it.x, edge, G.W - edge); if (!it.held) it.y = Math.min(it.y, G.ground); }
   }
 
   function defaultItems() {
@@ -309,18 +309,17 @@
     const order = { bed: 0, litter: 1, food: 2, water: 2 };
     const items = G.items.filter((i) => PP.itemShown(i)).sort((a, b) => (order[a.type] ?? 5) - (order[b.type] ?? 5) || a.y - b.y);
     for (const it of items) if ((order[it.type] ?? 5) < 5) it.render(ctx);
+    PP.doorsRenderBack(ctx);
     for (const it of items) if ((order[it.type] ?? 5) >= 5 && !it.held) it.render(ctx);
     // 远的先画、近的后画（场景里有前后排）；被拎着的最后画
-    const pets = G.pets.slice().sort((a, b) => (a.held ? 1 : 0) - (b.held ? 1 : 0) || (a.airborne ? 0 : a.y) - (b.airborne ? 0 : b.y));
+    const pets = G.pets.filter(p=>!PP.ui.atPortrait(p)).sort((a, b) => (a.held ? 1 : 0) - (b.held ? 1 : 0) || (a.airborne ? 0 : a.y) - (b.airborne ? 0 : b.y));
     if (G.isle && PP.isle) safe(() => PP.isle.renderBack(ctx), 'isle');
-    PP.doorsRenderBack(ctx);
     if (G.bar && PP.barDecor) PP.barDecor(ctx);
     // 任务栏视图：鼠标在任务栏上时动物变淡，不挡你看图标（停在某只身上一会儿它才会亮起来接住点击）
     const fade = G.bar && G.mouse.onScreen && G.mouse.y > G.H - G.bar.h && !G.barDwell;
     if (fade) ctx.globalAlpha = 0.4;
     for (const p of pets) safe(() => p.render(ctx), 'pet.render');
     if (fade) ctx.globalAlpha = 1;
-    PP.doorsRenderFront(ctx);
     PP.F.render(ctx);
     for (const it of items) if (it.held) it.render(ctx);
     PP.world.renderAmbient(ctx);

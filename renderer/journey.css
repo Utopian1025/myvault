@@ -18,12 +18,27 @@
 }
 #ui .hoverbar.jy-pair{pointer-events:auto;opacity:0;transform:translateY(4px)}
 #ui .hoverbar.jy-pair.in{opacity:1;transform:none}
-#ui .journey-arrival{padding:6px 11px;gap:7px;align-items:center;pointer-events:none;z-index:48}
-#ui .journey-arrival::after{content:"";position:absolute;bottom:1px;left:8%;width:84%;height:2px;pointer-events:none;
-  background:linear-gradient(90deg,transparent 35%,var(--jy-wax),transparent 65%) 0 0/280% 100%;
-  animation:jy-crossing 1.9s ease-in-out alternate infinite}
-@keyframes jy-crossing{from{background-position:100% 0}to{background-position:0 0}}
-@media(prefers-reduced-motion:reduce){#ui .journey-arrival::after{animation:none;background-position:50% 0}}
+#ui .journey-arrival{
+  height:50px;gap:7px;padding:3px 4px 3px 3px;align-items:center;z-index:48;
+  color:var(--jy-night);pointer-events:auto;border-radius:6px 10px 4px 8px;
+  background:linear-gradient(149deg,#fffae6aa,transparent 39%),repeating-linear-gradient(175deg,#75452506 0 1px,transparent 1px 4px),var(--jy-paper)
+}
+#ui .journey-arrival .jy-pass{flex:none;transform:rotate(-3deg);overflow:visible}
+#ui .journey-arrival span{display:grid;min-width:0;text-align:left;gap:2px;padding:0 4px 0 0}
+#ui .journey-arrival b{font:normal 15px/1.18 var(--jy-title);overflow:hidden;text-overflow:ellipsis}
+#ui .journey-arrival small{color:var(--jy-note);font:normal 12px/1.2 var(--jy-font);letter-spacing:.06em}
+#ui .journey-arrival button{
+  display:grid;place-items:center;flex:none;width:32px;height:34px;padding:0;cursor:pointer;
+  color:var(--jy-wax);background:none;border:0;box-shadow:none;border-radius:6px 7px 3px 8px;outline-offset:-2px;
+}
+#ui .journey-arrival button:hover,#ui .journey-arrival button:focus-visible{color:var(--jy-bright);background:var(--jy-wax)}
+#ui .journey-arrival .jy-light{transform:translateY(4px)}
+#ui .journey-arrival[data-phase="sky"] .jy-light{transform:none}
+@media(prefers-reduced-motion:no-preference){
+  #ui .journey-arrival:not(.jy-still) .jy-light{transition:transform 1.1s ease-out}
+  #ui .journey-arrival:not(.jy-still) .jy-gull{animation:jy-crossing 2.8s ease-in-out alternate infinite}
+}
+@keyframes jy-crossing{from{transform:translate(-2px,1px)}to{transform:translate(3px,-1px)}}
 #ui .hoverbar.jy-pair button{
   position:relative;display:flex;align-items:center;justify-content:center;gap:4px;
   border:none;border-radius:6px 3px 7px 3px;box-shadow:none;height:28px;width:auto;min-width:0;letter-spacing:0;flex:0 0 auto;
@@ -37,7 +52,7 @@
 #ui .jy-pair button:focus-visible,#ui .journey-card button:focus-visible{outline:2px dashed currentColor;outline-offset:-3px}
 #ui .journey-card svg,#ui .jy-pair svg{display:block;flex-shrink:0;pointer-events:none}
 #ui .panel.pet-folio.journey-card{width:min(392px,100vw - 26px);color:var(--jy-ink);font:normal 15px/1.36 var(--jy-font)}
-#ui .panel.pet-folio.journey-card[data-folio=journey-care]{width:min(268px,100vw - 22px)}
+#ui .panel.pet-folio.journey-card[data-folio=journey-care]{width:min(297px,100vw - 22px)}
 #ui .journey-card .body{padding:6px 16px 14px;overscroll-behavior:contain}
 #ui .journey-card .body button{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;
@@ -54,8 +69,15 @@
 #ui .journey-care .jy-measure em{font:12px Georgia,serif;width:20px;text-align:right;color:var(--jy-ink)}
 #ui .journey-care meter{border:none;appearance:none;background:none;width:0;flex:1;min-width:20px;height:7px}
 #ui .journey-care meter::-webkit-meter-bar{background:#94715a38;border:none;height:5px}
-#ui .journey-care meter::-webkit-meter-optimum-value{background:#535f7a;border-radius:2px}
-#ui .journey-care .low meter::-webkit-meter-optimum-value{background:var(--jy-wax)}
+#ui .journey-care meter::-webkit-meter-optimum-value{background:var(--care-ink);border-radius:3px 1px 5px 2px}
+#ui .journey-care .jy-measure [data-vital] svg{width:17px;height:17px}
+#ui .journey-care .jy-measure [data-condition=low] :is(b,em){font-weight:bold;color:var(--care-pen)}
+@media(max-width:314px){
+  #ui .journey-care .jy-measure span{gap:4px}
+  #ui .journey-care .jy-measure [data-vital] svg{width:14px;height:14px}
+  #ui .journey-care .jy-self{gap:5px}
+  #ui .journey-care .jy-self canvas{width:57px}
+}
 #ui .journey-care .jy-action,#ui .journey-care .jy-tail{display:flex;align-items:center;justify-content:space-between;gap:3px}
 #ui .journey-care .jy-action{margin-top:6px;padding:6px 0 5px;border:1px solid #91685145;border-width:1px 0}
 #ui .journey-care .jy-action button{flex:auto;background:#fef5dc82;border:1px solid #91685150;padding:5px 2px;font-size:15px}
@@ -79,6 +101,13 @@
 #ui .journey-scenery .jy-place b{font-weight:normal}
 #ui .journey-scenery .jy-place[aria-pressed=true]{border-color:var(--jy-wax)}
 @media (prefers-reduced-motion: reduce){#ui .hoverbar.jy-pair,#ui .hoverbar.jy-pair button{transition:none}}
+/* 主角无操作时退下工具带，近况需照顾和系统提醒仍在。移动后立刻恢复原位，避免碰到透明按钮。 */
+body.fpon.view-at-rest #ui :is(.journey-tools,.world-frame,.petbar[data-condition="ok"]:not(.is-open)){
+  opacity:0!important;visibility:hidden!important;pointer-events:none!important;
+  transition:opacity .54s ease-in-out,visibility 0s .54s!important;
+}
+body.fpon.view-at-rest #ui :is(.journey-tools,.world-frame,.petbar[data-condition="ok"]:not(.is-open)) *{pointer-events:none!important}
+body.fpon.view-at-rest-still #ui :is(.journey-tools,.world-frame,.petbar){transition:none!important}
 /* 世界工具带与栖息地的窄书签。控件的字用织物浅色，在明亮天空上也有足够对比。 */
 #ui .sdock.journey-dock,body.fpon #ui .fpbar.journey-tools{
   background:var(--tale-twill);border:1px solid #222433b5;outline:1px solid #fbebcf88;

@@ -12,10 +12,10 @@ from fontTools.ttLib import TTFont
 BASE = Path(__file__).resolve().parents[1] / "renderer"
 OUT = BASE / "art" / "fonts"
 SOURCES = (
-    # https://github.com/google/fonts/tree/main/ofl/zhimangxing
-    ("ZhiMangXing-Regular.ttf", "644e0cae9b40f0b10ab729a01bd32032e3973bac22be3dccae01bf6ae7fde969", "Brush"),
-    # https://github.com/lxgw/yozai-font/releases/tag/v0.868
-    ("Yozai-Regular.ttf", "25071998a0fe6a72f54c235e714986d259633e5ff670b1a2b5e264387f3316ac", "Ledger")
+    # https://github.com/google/fonts/tree/main/ofl/mashanzheng
+    ("MaShanZheng-Regular.ttf", "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb", "Brush"),
+    # https://github.com/lxgw/LxgwWenKai-Screen/releases/tag/v1.530
+    ("LXGWWenKaiScreen.ttf", "abd13364163e3cd84372b333f2fdcee9efb848634668f1c0ce5788dcd059ee61", "Ledger")
 )
 
 

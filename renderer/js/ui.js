@@ -58,7 +58,7 @@
     if(room<=0)return;
     adjusted=sheet;
     // 先收紧可滚动的正文，最多让出一成高度。页眉、固定页脚和购买按钮保留原来的比例。
-    const trim=room<r.height*.9&&sheet.matches('.journal-book:not(.jr-camera,.jr-serving),.routebook,.metro-book,.harbor-life,.ecopanel,.souvenir-book,.desk-leaf,.seedpick,.pet-folio,.settings-folio');
+    const trim=room<r.height*.9&&sheet.matches('.journal-book:not(.jr-camera,.jr-serving),.routebook,.metro-book,.harbor-life,.ecopanel,.souvenir-book,.desk-leaf,.seedpick,.pet-folio:not([data-folio=profile]),.settings-folio');
     sheet.setAttribute('data-notice-fit',trim?'scroll':'');
     if(trim)sheet.style.setProperty('--notice-limit',Math.ceil(Math.max(room/.91,r.height*.9))+'px');
     const scale=Math.min(1,room/sheet.getBoundingClientRect().height);
@@ -135,6 +135,9 @@
       // 桌宠的悬停条会从下方浮入 4px，连同落定后的区域一起预留。
       return el.matches('.hoverbar')?{left:b.left,right:b.right,top:b.top-4,bottom:b.bottom}:b;
     });
+    // 与画布上的名字和气泡共用这一帧的真实外轮廓，长尾巴也留出位置。
+    const pets=G.isle||!PP.F?.petBounds?[]:G.pets.map(PP.F.petBounds).filter(Boolean);
+    blockers.push(...pets);
     const r=sheet?.getBoundingClientRect(),roll=sheet?.dataset.scroll;
     const sep=!roll?4:roll==='letter'?15:21;
     if(r)blockers.push({left:r.left-5,right:r.right+5,top:r.top-sep,bottom:r.bottom+sep});
@@ -170,6 +173,10 @@
     }
     if(!pt){
       pt={x:(W-box.width)/2,y:Math.max(3,H-box.height-4)};
+      if(pets.length&&sheet&&!holding){
+        const slot=openSpace(pets,W,H,box);
+        if(slot&&slot.y===pt.y)pt.x=slot.x;
+      }
       if(viewingMap){
         if(!holding)mapBand={left:pt.x,right:pt.x+box.width,top:pt.y};
       }else if(sheet&&!holding){
@@ -207,7 +214,8 @@
     for(const el of all){
       // 收回极简时，仍在计时的 3D 提醒要有桌面信笺的纸底。沿用同一节点和原来的到期时间。
       if(!G.isle&&el.dataset.layer==='3d'&&el.matches('.remind,.system')){
-        el.dataset.layer='2d';el.prepend($(seal('info')));
+        el.dataset.layer='2d';
+        if(!el.querySelector('svg'))el.prepend($(seal(el.matches('.remind')?'remind':'info')));
       }
       el.toggleAttribute('data-notice',!!manage);
       if(!manage){
@@ -233,16 +241,7 @@
     clearTimeout(t.hideTimer);clearTimeout(t.popTimer);
     notices?.unobserve(t);t.remove();
   }
-  function seal(kind){
-    // 取 16 格的剪影。礼盒、斑点蛋、路牌和小信封在浅色壁纸上也有深边。
-    const icon={
-      gift:'<path fill="#342738" d="M2 5h2V4H3V2h1V1h3v1h2V1h3v1h1v2h-1v1h2v4h-1v6H3V9H2z"/><path fill="#ef8464" d="M3 6h10v2H3zM4 9h8v5H4z"/><path fill="#ffd675" d="M7 5h2v9H7zM5 2h2v2H5zM9 2h2v2H9z"/><path fill="#ffefbe" d="M4 6h2v1H4zM4 9h1v4H4z"/>',
-      egg:'<path fill="#39283a" d="M6 1h4v1h1v1h1v2h1v2h1v5h-1v1h-1v1h-2v1H6v-1H4v-1H3v-1H2V7h1V5h1V3h1V2h1z"/><path fill="#f9f2d5" d="M6 2h4v1h1v2h1v2h1v5h-2v1H5v-1H3V7h1V5h1V3h1z"/><path fill="#e88b50" d="M7 5h3v2H7zM4 10h2v2H4zM10 9h3v2h-3z"/><path fill="#a294ac" d="M6 13h4v1H6zM10 12h2v1h-2zM12 11h1v1h-1z"/>',
-      arrival:'<path fill="#283336" d="M7 1h2v1h4v1h1v1h1v2h-1v1h-1v1H9v1h4v4H9v2H7v-2H3v-1H2v-1H1v-1h1V9h5V8H3V2h4z"/><path fill="#85c7ae" d="M4 3h9v1h1v2h-1v1H4z"/><path fill="#efac4e" d="M3 10h9v2H3zM8 8h1v1H8zM8 13h1v2H8z"/><path fill="#fff4c5" d="M5 4h6v1H5zM5 5h2v1H5zM4 10h4v1H4z"/>',
-      info:'<path fill="#26353d" d="M2 3h12v1h1v9H1V4h1z"/><path fill="#fff7d2" d="M2 4h12v8H2z"/><path fill="#cf9258" d="M2 5h2v1H2zM4 6h2v1H4zM6 7h4v1H6zM10 6h2v1h-2zM12 5h2v1h-2zM2 11h2v1H2zM4 10h2v1H4zM10 10h2v1h-2zM12 11h2v1h-2z"/><path fill="#d45844" d="M7 7h2v2H7z"/>'
-    };
-    return '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">'+(icon[kind]||icon.info)+'</svg>';
-  }
+  const seal=kind=>PP.littleArt(kind,21);
 
   const ui = (PP.ui = {
     init() {
@@ -254,7 +253,7 @@
       const resume=()=>{if(holding)release=setTimeout(()=>{holding=false;update();},0);};
       for(const k of ['pointerup','pointercancel'])window.addEventListener(k,resume,true);
       window.addEventListener('blur',resume);
-      window.addEventListener('resize',()=>ui.closeMenu());
+      window.addEventListener('resize',()=>menuEl?.reflow?.());
       root.addEventListener('mouseover', PP.refreshInteractive);
       root.addEventListener('mouseout', () => setTimeout(PP.refreshInteractive, 0));
       if (window.petAPI) window.petAPI.onTray((cmd) => ui.command(cmd));
@@ -265,6 +264,41 @@
       if(mapBand&&x+w>mapBand.left&&x<mapBand.right)top=mapBand.top;
       if(guide&&x+w>guide.left&&x<guide.right)top=Math.min(top,guide.top);
       return Math.max(0,Math.min(h-166,y+h-top+3));
+    },
+    // 只在桌面有活动纸页或菜单时读布局。卷端、侧线、悬停菜单都占空间。
+    reservePaper(rects) {
+      if(G.isle||(!panelEl&&!menuEl))return;
+      const add=(host,edge,tip)=>{
+        if(!host?.isConnected||host.hidden)return;
+        const r=host.getBoundingClientRect();
+        if(r.width&&r.height)rects.push([r.left-edge,r.top-tip,r.right+edge,r.bottom+tip]);
+      };
+      if(panelEl)add(panelEl,10,panelEl.hasAttribute('data-scroll')?13:7);
+      for(const entry of menus)add(entry,5,6);
+    },
+    // 极简时把同一只伙伴托到页上。生活和时钟照走，不留下露出的半截尾巴和透明点击区。
+    atPortrait(p) {
+      const page=panelEl;
+      if(!p||!page?.isConnected||G.isle||G.bar||G.save?.settings.mode!=='mini'||p.held)return false;
+      if(page.visitor===p)return true;
+      // 旁边有地方便继续陪着，只有画页正压到它时一起让位，避免脚、便签或一截门框露在底边。
+      if(!page.classList.contains('pet-folio'))return false;
+      const b=PP.F?.spriteBounds?.(p);
+      if(!b)return false;
+      let band=page._animalArea;
+      const now=performance.now();
+      if(!band||G.t!==band.frame||now-band.at>14){
+        band=page._animalArea={frame:G.t,at:now,bounds:page.getBoundingClientRect()};
+      }
+      const a=band.bounds;
+      if(a.width<1||a.height<1)return false;
+      const door=G.pets.includes(p)&&PP.doors?.find(d=>d.petId===p.d.id);
+      if(door){
+        const half=Math.min(22*G.S,(G.W-4)*.5,(G.ground-2)*.5);
+        b.left=Math.min(b.left,door.x-half);b.right=Math.max(b.right,door.x+half);
+        b.top=Math.min(b.top,G.ground-2*half);b.bottom=Math.max(b.bottom,G.ground);
+      }
+      return b.right>a.left-5&&b.left<a.right+5&&b.bottom>a.top-4&&b.top<a.bottom+4;
     },
     modalOpen() { return !!panelEl || !!menuEl; },
     closeMenu() { if (menuEl || menus.length) { menus.forEach((m) => m.remove()); menus = []; menuEl = null; PP.refreshInteractive(); } },
@@ -282,7 +316,7 @@
       for (const t of root.querySelectorAll('.toast:not(.remind):not(.system)')) discardToast(t);
       arrangeToasts();
     },
-    toast(text, kind = 'info', cancellable = false, routine = '') {
+    toast(text, kind = 'info', cancellable = false, routine = '',remaining=9000) {
       if (!G.isle && PP.F?.hushed?.() && kind!=='remind' && kind!=='system') return cancellable?()=>{}:undefined;
       const seconds=typeof kind==='number'?U.clamp(kind,.75,5):0;
       if(!['arrival','egg','gift','system','remind'].includes(kind))kind='info';
@@ -298,7 +332,7 @@
         if(G.isle||t.classList.contains('out')||t.dataset.layer==='3d'||
            (kind==='arrival'&&t.classList.contains('arrival'))||t.textContent===line)discardToast(t);
       }
-      const el=$('<div class="toast '+kind+'" role="status" aria-atomic="true">'+(G.isle?'':seal(kind))+'<span>'+esc(line)+'</span></div>');
+      const el=$('<div class="toast '+kind+'" role="status" aria-atomic="true">'+(G.isle&&!['remind','system'].includes(kind)?'':seal(kind))+'<span>'+esc(line)+'</span></div>');
       el.dataset.layer=G.isle?'3d':'2d';
       if(kind==='remind'&&routine)el.dataset.routine=routine;
       root.append(el);
@@ -317,21 +351,21 @@
         notices.observe(el);
       }
       arrangeToasts();
-      const duration=kind==='remind'?9000:seconds?seconds*1000:kind==='egg'||kind==='gift'?3500:Math.min(4500,Math.max(2000,500+line.length*60));
+      const duration=kind==='remind'?Math.max(1,remaining):seconds?seconds*1000:kind==='egg'||kind==='gift'?3500:Math.min(4500,Math.max(2000,500+line.length*60));
       el.hideTimer=setTimeout(()=>el.classList.add('out'),duration);
       el.popTimer=setTimeout(()=>{discardToast(el);arrangeToasts();},duration+340);
       if(cancellable)return ()=>{if(el.isConnected){discardToast(el);arrangeToasts();}};
     },
 
     // ---------- 菜单（托盘图标 / 左下角爪子 / 宠物右键 共用同一份菜单，可多级） ----------
-    menu(items, x, y) {
+    menu(items, x, y, anchor) {
       PP.modes?.hideBar?.();
       PP.modes?.hidePop?.();
       PP.JOURNEY?.dismiss?.();
       if(panelEl?.classList.contains('journey-card'))ui.closePanel();
       ui.closeMenu();
       menus = [];
-      openLevel(items, 0, x, y, 'up');
+      openLevel(items, 0, x, y, 'up',anchor);
       menuEl = menus[0]; PP.refreshInteractive();
     },
 
@@ -339,17 +373,23 @@
       const r = anchor.getBoundingClientRect();
       ui.menu(PP.menuModel(null), r.left, r.top - 4);
     },
-    petMenu(p, x, y) { ui.menu(PP.menuModel(p), x, y); },
+    petMenu(p, x, y) { ui.menu(PP.menuModel(p), x, y, p); },
     command(cmd) { PP.menuRun(cmd); PP.SETTINGS_FOLIO?.sync(cmd); },
 
     itemMenu(it, x, y) {
       const names = { food: '饭碗', water: '水碗', bed: '小窝', litter: '猫砂盆', ball: '球', poop: '便便', gift: '礼物', egg: '神秘的蛋', cup: '杯子', treat: '零食' };
-      const items = [{ label: names[it.type] || '东西', disabled: true }];
+      const items = [{ label: names[it.type] || '物件', enabled: false, caption:true }];
+      if(it.type==='gift'){
+        const name=PP.GIFTS[it.data.gift]?.name;
+        if(name)items.push({label:'收下'+name,mark:'gift',fn:()=>PP.takeGift(it)});
+        items.push({label:'打开收藏柜',mark:'family',fn:()=>ui.collectionPanel()});
+      }
+      if(it.type==='egg')items.push({label:'暖一暖',mark:'egg',fn:()=>{if(!it.dead&&G.items.includes(it))PP.events.warmEgg(it);}});
       if (it.type === 'food' || it.type === 'water') items.push({ label: '添满', fn: () => { it.level = 1; } });
       if (it.type === 'litter') items.push({ label: `清理（${it.data.dirty || 0}）`, fn: () => { it.data.dirty = 0; } });
       if (['ball', 'cup', 'poop', 'treat'].includes(it.type)) items.push({ label: '收起来', fn: () => { it.dead = true; } });
-      if (['food', 'water', 'bed', 'litter'].includes(it.type)) items.push({ label: '（可以拖动摆放位置）', disabled: true });
-      ui.menu(items, x, y);
+      if (['food', 'water', 'bed', 'litter'].includes(it.type)) items.push({ label: '按住拖动可换位置', disabled: true, note:true });
+      ui.menu(items, x, y,it);
     },
 
     // ---------- 面板 ----------
@@ -360,7 +400,9 @@
       PP.JOURNEY?.dismiss?.();
       ui.closeAll();
       const el = $(`<div class="panel ${opts.wide ? 'wide' : ''} ${opts.corner ? 'corner' : ''}"><div class="bar"><span>${esc(title)}</span>${opts.onMin ? '<button class="x mn" title="最小化：收到右下角的小条">－</button>' : ''}<button class="x">×</button></div><div class="body"></div></div>`);
-      el.querySelector('.x:not(.mn)').onclick = () => ui.closePanel();
+      const closer=el.querySelector('.x:not(.mn)');
+      closer.setAttribute('aria-label','关闭');
+      closer.onclick=()=>ui.closePanel();
       if (opts.onMin) el.querySelector('.mn').onclick = () => { ui.closePanel(); opts.onMin(); };
       const b = el.querySelector('.body');
       if (typeof body === 'string') b.innerHTML = body; else b.appendChild(body);
@@ -393,64 +435,144 @@
     },
 
     diaryPanel(only) {
-      const keys = Object.keys(G.save.diary).sort();
+      // 按实际有正文的日期翻页。其他伙伴的独立事件和只留了空白计数的日子都不占一页。
+      const keys=Object.keys(G.save.diary).filter(k=>!only||PP.diary.compose(k,only)?.length).sort();
       let idx = keys.length - 1;
       const box = $(`<div class="diary"><div class="nav"><button class="small prev">‹</button><b class="date"></b><button class="small next">›</button></div><div class="pages"></div></div>`);
       const render = () => {
         const k = keys[idx];
-        box.querySelector('.date').textContent = k ? `${k}${k === U.dateKey() ? '（今天）' : ''}` : '还没有日记';
-        const pages = box.querySelector('.pages'); pages.innerHTML = '';
-        if (!k) return;
-        const pets = only ? [only] : G.all;
-        let any = false;
-        for (const p of pets) {
-          const lines = PP.diary.compose(k, p);
-          if (!lines) continue;
-          any = true;
-          pages.appendChild($(`<div class="page"><h4>${esc(p.name)}的日记</h4>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>`));
+        const day=k?.match(/^(\d{4})-(\d\d)-(\d\d)$/);
+        const today=U.dateKey();
+        const inkDate=day?(day[1]===today.slice(0,4)?'':day[1]+' 年 ')+(+day[2])+' 月 '+(+day[3])+' 日':k;
+        box.querySelector('.date').textContent=k?inkDate+(k===today?' · 今天':''):'还没有日记';
+        const pages=box.querySelector('.pages');pages.replaceChildren();
+        box.querySelector('.prev').disabled=idx<=0;
+        box.querySelector('.next').disabled=idx>=keys.length-1;
+        if(!k){
+          pages.innerHTML='<div class="quiet-page"><p>第一次摸摸它，今天就有故事可写了。</p></div>';
+          return;
         }
-        const shared = G.save.diary[k].events.filter((e) => !e.pid && (e.kind === 'egg' || e.kind === 'love' || e.kind === 'note'));
-        if (!only && shared.length) { any = true; pages.appendChild($(`<div class="page shared"><h4>这一天</h4>${shared.slice(-8).map((e) => `<p>${PP.timeWord(new Date(e.t))}，${esc(e.text)}</p>`).join('')}</div>`)); }
-        if (!any) pages.innerHTML = '<p class="muted">这天它们没写什么。</p>';
-        box.querySelector('.prev').disabled = idx <= 0;
-        box.querySelector('.next').disabled = idx >= keys.length - 1;
+        const pets=only?[only]:G.all;
+        for(const p of pets){
+          const lines=PP.diary.compose(k,p);
+          if(!lines?.length)continue;
+          const hand=PP.diary.handwriting(k,p);
+          const page=$(`<article class="page">
+            <div class="painting"><canvas width="192" height="192" aria-hidden="true"></canvas></div>
+            <div class="passage">${only?'':'<h4>'+esc(p.name)+'</h4>'}
+              ${lines.map((l,i)=>'<p'+(hand&&i===lines.length-1&&l===hand?' class="inscribed"':'')+'>'+esc(l)+'</p>').join('')}
+            </div></article>`);
+          const d=p.d;
+          PP.PET_FOLIO.habitat(page.querySelector('.painting'),d.species);
+          PP.PET_FOLIO.portrait(page.querySelector('canvas'),d.species,d.shiny&&!d.coatOverride?'shiny':d.coat,p.pal,p,true);
+          pages.appendChild(page);
+        }
+        if(!only){
+          const shared=G.save.diary[k].events.filter(e=>!e.pid&&['egg','love','note'].includes(e.kind));
+          if(shared.length)pages.appendChild($(`<article class="page shared"><div class="passage">
+            <h4>这一天</h4>${shared.slice(-8).map(e=>'<p>'+PP.timeWord(new Date(e.t))+'，'+esc(e.text)+'</p>').join('')}</div></article>`));
+        }
+        if(!pages.childElementCount)pages.innerHTML='<div class="quiet-page"><p>这页还没有留下笔迹。</p></div>';
+        const scroller=box.closest('.body');
+        if(scroller)scroller.scrollTop=0;
       };
       box.querySelector('.prev').onclick = () => { idx = Math.max(0, idx - 1); render(); };
       box.querySelector('.next').onclick = () => { idx = Math.min(keys.length - 1, idx + 1); render(); };
       render();
-      ui.panel(only ? `${only.name}的日记` : '日记', box, { wide: true });
+      const el=ui.panel(only ? `${only.name}的日记` : '日记', box, { wide: true });
+      const paper=el.querySelector('.body');
+      if(only)el.visitor=only;
+      const home=only&&PP.HAB[only.d.species]?.home;
+      if(home){
+        const drawing=$('<div class="margin-sketch" aria-hidden="true">'+PP.companionInk.habitat(home)+'</div>');
+        el.querySelector('.bar').appendChild(drawing);
+      }
+      paper.addEventListener('scroll',()=>box.classList.toggle('turned',paper.scrollTop>3),{passive:true});
+      return el;
     },
 
     collectionPanel() {
-      const box = $(`<div class="collection"><p class="lead">宠物们送给你的东西。它们足够喜欢你的时候，会去屏幕边上找礼物。</p><div class="shelf"></div></div>`);
-      const shelf = box.querySelector('.shelf');
-      for (const [k, g] of Object.entries(PP.GIFTS)) {
-        const n = G.save.collection[k] || 0;
-        const c = $(`<div class="slot ${n ? '' : 'empty'}"><canvas width="48" height="48"></canvas><b>${n ? g.name : '？？？'}</b><span>${n ? `${g.desc}${n > 1 ? ` ×${n}` : ''}` : '还没收到'}</span></div>`);
-        if (n) { const ctx = c.querySelector('canvas').getContext('2d'); const [w, h] = PP.SPR.itemSize(k); PP.drawItemWithRim(ctx, k, 24 - w * 2, 24 - h * 2, 4); }
+      const {collection,keepsakeTags={}}=G.save;
+      const keys=Object.keys(PP.GIFTS),got=keys.filter(k=>collection[k]>0);
+      const box=$(`<div class="collection"><div class="find-cover"><p class="lead"></p><small>${got.length} / ${keys.length} 种</small></div><div class="shelf" role="list"></div></div>`);
+      const shelf=box.querySelector('.shelf');
+      box.querySelector('.lead').textContent=got.length?'伙伴捎来的小东西':'第一份礼物还在路上';
+      if(!got.length){
+        shelf.outerHTML='<div class="find-empty">'+PP.KEEPSAKES.blank(1)+'<p>和伙伴熟悉后，留心屏幕边上。<br>它会捎回礼物，点一下就能收好。</p></div>';
+      }
+      const signature=k=>{
+        const tag=keepsakeTags?.[k],match=/^(\d{4})-(\d\d)-(\d\d)$/.exec(tag?.day);
+        const when=match?(match[1]===String(new Date().getFullYear())?'':match[1]+'年')+(+match[2])+'月'+(+match[3])+'日':'';
+        return [tag?.sender,when].filter(Boolean).join(' · ');
+      };
+      // 同伴同日的礼物统一落款。保留各自最后一次的来源，不补写旧档缺失的信息。
+      const group=got.length>1&&got.every(k=>signature(k)===signature(got[0]))?signature(got[0]):'';
+      if(group){
+        const sign=document.createElement('span');
+        sign.className='find-sign';sign.textContent=group;
+        box.querySelector('.lead').after(sign);
+      }
+      for(const k of got){
+        const g=PP.GIFTS[k],n=collection[k],legend=group?'':signature(k);
+        const c=$(`<div class="find" role="listitem">
+          <div class="study">${PP.KEEPSAKES.drawing(k)}</div>
+          <b>${esc(g.name)}${n>1?'<small> × '+esc(String(n))+'</small>':''}</b>
+          <span>${esc(g.desc)}</span>
+          ${legend?'<em aria-label="最近收到，'+esc(legend)+'">'+esc(legend)+'</em>':''}
+        </div>`);
         shelf.appendChild(c);
       }
-      ui.panel('收藏柜', box, { wide: true });
+      return ui.panel('收藏柜',box,{wide:true});
     },
 
     eggPanel() {
-      const found = G.save.eggs;
-      const box = $(`<div class="eggs"><p class="lead">已发现 ${Object.keys(found).length} / ${Object.keys(PP.EGGS).length}</p><div class="list"></div></div>`);
-      const list = box.querySelector('.list');
-      for (const [k, e] of Object.entries(PP.EGGS)) {
-        list.appendChild($(`<div class="egg ${found[k] ? 'on' : ''}"><b>${found[k] ? '★ ' + esc(e.name) : '？？？'}</b><span>${esc(e.hint)}</span></div>`));
+      const stamps=G.save.eggs||{},all=Object.keys(PP.EGGS);
+      const found=all.filter(k=>stamps[k]).sort((a,b)=>Number(stamps[b])-Number(stamps[a]));
+      const hints=all.filter(k=>!stamps[k]);
+      const suggestions=['purr','trick','circle','edge_peek','hand_nap','gift','roll'];
+      const first=[...new Set([...suggestions,...hints])].filter(k=>!stamps[k]&&PP.EGGS[k]).slice(0,3);
+      const box=$(`<div class="eggs"><div class="find-cover"><p class="lead"></p><small>${found.length} / ${all.length} 件</small></div></div>`);
+      box.querySelector('.lead').textContent=found.length?'最近的发现':'和伙伴试一试';
+      const date=k=>{
+        const d=new Date(stamps[k]);
+        return Number.isFinite(+d)&&+d>946684800000?d.getFullYear()+' 年 '+(d.getMonth()+1)+' 月 '+d.getDate()+' 日':'';
+      };
+      const hint=k=>esc(PP.EGGS[k].hint);
+      const row=k=>`<li data-known="${k}"><div><b>${esc(PP.EGGS[k].name)}</b><small>${date(k)}</small></div><p>${hint(k)}</p></li>`;
+      const list=rows=>'<ul>'+rows.join('')+'</ul>';
+      const key=found[0]||first[0];
+      const picture=['shooting_star','wish_1111','late_night','dream','full_moon'].includes(key)?'starfrag':
+        ['shiny','anniversary','holiday','gift','purr'].includes(key)?'flower':'feather';
+      const art=PP.KEEPSAKES.drawing(picture);
+      if(found.length){
+        const k=found[0];
+        box.appendChild($(`<article class="discovery" data-known="${k}">${art}<div><b>${esc(PP.EGGS[k].name)}</b>
+          <p>${hint(k)}</p><small>${date(k)}</small></div></article>`));
       }
-      ui.panel('彩蛋图鉴', box, { wide: true });
+      if(first.length){
+        const n=found.length?1:3;
+        box.appendChild($(`<section class="possibilities">${found.length?'<h4>下一条线索</h4>':art}
+          ${list(first.slice(0,n).map(k=>'<li data-clue="'+k+'">'+hint(k)+'</li>'))}</section>`));
+        const other=hints.filter(k=>!first.slice(0,n).includes(k));
+        if(other.length)box.appendChild($(`<details><summary>翻看其余线索 · ${other.length}</summary>
+          ${list(other.map(k=>'<li data-clue="'+k+'">'+hint(k)+'</li>'))}</details>`));
+      }
+      if(found.length>1)box.appendChild($(`<section class="past"><h4>曾经一起</h4>${list(found.slice(1).map(row))}</section>`));
+      return ui.panel('彩蛋手记',box,{wide:true});
     },
 
     settings(tab) { return PP.SETTINGS_FOLIO.open(tab); },
 
     notePanel(p) {
       const box = $(`<div class="pet-memo"><label>便签内容 <input class="t" maxlength="14" placeholder="比如：今天要交周报"></label><div class="row"><button class="primary ok">贴上</button></div></div>`);
-      const inp = box.querySelector('.t');
-      const done = () => { p.d.note = inp.value.trim(); ui.closePanel(); PP.save.soon(); };
-      box.querySelector('.ok').onclick = done; inp.onkeydown = (e) => { if (e.key === 'Enter') done(); };
-      ui.panel('贴一张便签', box); setTimeout(() => inp.focus(), 50);
+      const input=box.querySelector('.t');
+      input.value=p.d.note||'';
+      const submit=box.querySelector('.ok');
+      const update=()=>{submit.textContent=input.value.trim()?'贴上':p.d.note?'取下':'贴上';};
+      update();
+      input.addEventListener('input',update);
+      PP.PET_FOLIO.field(box,value=>{p.d.note=value;PP.save.soon();},v=>!!v||!!p.d.note);
+      ui.panel(p.d.note?'改便签':'贴一张便签',box);
     },
 
     coatPanel(p) { return PP.PET_FOLIO.coat(p); },
@@ -514,14 +636,41 @@
     tick() { panelEl?.paintPet?.(); },
   });
 
-  // 画一级菜单；带子菜单的项鼠标移上去就在旁边展开
-  function openLevel(items, level, x, y, mode) {
+  // 菜单靠近点击处，并让出伙伴或物件的实际范围。缩窗时移动已打开的纸页，保留键盘焦点。
+  function placeMenu(el,anchor,x,y){
+    const w=innerWidth, bottom=Math.min(innerHeight,PP.safeB?.()||innerHeight);
+    el.style.maxHeight=Math.max(1,bottom-14)+'px';
+    const {width,height}=el.getBoundingClientRect();
+    const left=q=>U.clamp(q,6,Math.max(6,w-width-6));
+    const top=q=>U.clamp(q,6,Math.max(6,bottom-height-6));
+    let l=left(x),t=top(y-height);
+    if(anchor&&!G.isle&&Number.isFinite(anchor.x+anchor.y)){
+      const r=anchor.d?17*G.S*(anchor.scaleMul||1):anchor.inset?.()||8*G.S;
+      const h=anchor.d?Math.max(anchor.bodyH?.()||0,1.86*r):2*r;
+      const a=anchor.x-r-7,b=anchor.x+r+7,u=anchor.y-h-9,v=anchor.y+6;
+      const hor=left(x-width*.55),mid=top(y-height*.82);
+      let best=Infinity;
+      for(const [X,Y] of [[left(b),mid],[left(a-width),mid],[hor,top(u-height)],[hor,top(v)],[l,t]]){
+        const overlap=Math.max(0,Math.min(b,X+width)-Math.max(a,X))*Math.max(0,Math.min(v,Y+height)-Math.max(u,Y));
+        const gap=Math.hypot(x-U.clamp(x,X,X+width),y-U.clamp(y,Y,Y+height));
+        const cost=overlap*100+gap;
+        if(cost<best){best=cost;l=X;t=Y;}
+      }
+    }
+    el.style.left=Math.round(l)+'px';el.style.top=Math.round(t)+'px';
+  }
+
+  function openLevel(items, level, x, y, mode, anchor) {
     while (menus.length > level) menus.pop().remove();
     const el = $(`<div class="menu ${level ? 'sub' : ''}"></div>`);
     for (const it of items) {
       if (it === '-') { el.appendChild($('<div class="sep"></div>')); continue; }
       const mark = it.type ? `<i class="ck">${it.checked ? (it.type === 'radio' ? '●' : '✓') : ''}</i>` : '';
-      const b = $(`<button ${it.enabled === false ? 'disabled' : ''} class="${it.sub ? 'has-sub' : ''} ${it.type ? 'tick' : ''}">${mark}${esc(it.label)}${it.hint ? `<span>${esc(it.hint)}</span>` : ''}${it.sub ? '<em>▸</em>' : ''}</button>`);
+      const b = $(`<button ${it.enabled === false || it.disabled ? 'disabled' : ''} class="${it.sub ? 'has-sub' : ''} ${it.type ? 'tick' : ''}">${mark}${esc(it.label)}${it.hint ? `<span>${esc(it.hint)}</span>` : ''}${it.sub ? '<em>▸</em>' : ''}</button>`);
+      if(it.hint)b.title=it.label+' · '+it.hint;
+      if(it.mark)b.dataset.mark=it.mark;
+      if(it.caption)b.dataset.caption='';
+      if(it.note)b.dataset.note='';
       if(it.id)b.dataset.command=it.id;
       if(it.fn)b.dataset.action=String(it.label);
       b.setAttribute('role',it.type?'menuitemcheckbox':'menuitem');
@@ -538,8 +687,9 @@
       el.appendChild(b);
     }
     el.setAttribute('role','menu');
+    el.openedAt=performance.now();
     el.onpointermove=()=>{delete el.dataset.keyboard;};
-    el.setAttribute('aria-label',level?'更多操作':'伙伴与世界');
+    el.setAttribute('aria-label',level?'更多操作':items[0]?.caption?items[0].label:'伙伴与世界');
     el.addEventListener('keydown',e=>{
       if(e.isComposing)return;
       el.dataset.keyboard='true';
@@ -559,9 +709,9 @@
       el.style.left = U.clamp(left, 6, G.W - r.width - 6) + 'px';
       el.style.top = U.clamp(y, 6, G.H - r.height - 6) + 'px';
     } else {
-      el.style.left = U.clamp(x, 6, G.W - r.width - 6) + 'px';
-      el.style.top = U.clamp(y - r.height, 6, (PP.safeB?.()||G.H) - r.height - 6) + 'px';
-      el.querySelector('button:enabled')?.focus({preventScroll:true});
+      el.reflow=()=>placeMenu(el,anchor,x,y);
+      el.reflow();el.tabIndex=-1;
+      (el.querySelector('button:enabled')||el).focus({preventScroll:true});
     }
     PP.refreshInteractive();
   }
