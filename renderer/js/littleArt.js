@@ -3,6 +3,27 @@
   'use strict';
   const P=window.PP;
   const shapes={
+    // 旅行夹页的实物记号。系带地图、磨旧的手帐、皮包和横放的望远镜。
+    atlas:`<path d="m3.5 8 8-3 9 3 8-3v19l-8 3-9-3-8 3z" fill="#fae8c7"/>
+      <path d="m11.5 5 .2 19m8.6 2.8L20.5 8" stroke="#af8656" stroke-width=".9"/>
+      <path d="m4 17 4-4 3 3 5-6 6 5 6-5v6l-8 5-8-2-8 5" fill="#84af9c" stroke="none"/>
+      <path d="M6 21Q9 16 13 18t10-3" fill="none" stroke="#a54235" stroke-dasharray="1.8 2.6"/>
+      <path d="M24 16C13 7 22 2 26 6q4 3-2 10Z" fill="#cf6650"/><circle cx="23.5" cy="9" r="1.6" fill="#fff8e8" stroke="none"/>`,
+    logbook:`<path d="M6 6l18-3q2 0 2 3l2 19-19 4q-3-1-3-5L4 9q0-2 2-3" fill="#71959a"/>
+      <path d="M6 24q0-2 3-3l18-3 1 6-18 4q-4 0-4-4" fill="#fff1d3"/><path d="M9 6l1.7 14M7 18l19-3" fill="none"/>
+      <path d="M21 6q4 5-4 8-4-5 4-8Z" stroke="none" fill="#fbf0c8"/><path d="m17 22 5-1 1 8-3-2-2 3z" fill="#c75846"/>`,
+    knapsack:`<path d="M12 7q4-10 9 0" stroke-width="2.5" fill="none"/><path d="M6 16H3q-2 5 0 10h25q3-2 1-10h-3" fill="#936448"/>
+      <path d="M6 13q0-6 8-6c9-1 13 2 13 12l-1 7Q17 30 6 27Q4 20 6 13" fill="#d79663"/>
+      <path d="M10 20q5-2 12-1v6H10ZM5 13Q3 5 12 6l11 .3q4 1 4 7L15 17Z" fill="#efc390"/>
+      <path d="M14 13h4v5h-4z" fill="#9fb7ad"/><path d="M7 5 22 4q6-.5 4 5L8 10Z" fill="#8caeab"/><ellipse cx="7" cy="7.5" rx="2.5" ry="3" fill="#bad0bf"/>`,
+    glass:`<path d="M4 19 19 11l4 8-16 5Z" fill="#b87a51"/><path d="m12 13 8-5 6 12-10 2z" fill="#daaf70"/>
+      <path d="m18 8 6-4 6 14-6 3zM3 17l4 8-3 1-3-7z" fill="#6d9190"/>
+      <ellipse cx="26" cy="11" rx="3.6" ry="7.7" transform="rotate(-23 26 11)" fill="#a3cfce"/><path d="m24 7 1 3" stroke="#fffaf4" stroke-width="2"/>`,
+    inn:`<path d="M4 14Q3 9 13 6q9-3 13 6l1 13-23 2z" fill="#e7d4ae"/>
+      <path d="M2 16 14 3l17 10-7 2-10-8-8 9z" fill="#bd6956"/><path d="M8 26v-8q4-6 7-1v8M20 16h4v5h-5Z" fill="#719099"/><path d="M25 27q-6 1-6-5l4 1q5-8 7-5Z" fill="#91ab84"/>`,
+    panorama:`<path d="M3 7h25v18H3z" fill="#d0e1db"/><path d="m4 20 7-8 5 7 7-6 5 8v4H4Z" fill="#81a69d"/>
+      <path d="M3 12V6h6M22 6h7v6m0 8v6h-7M3 20v6h6" stroke-width="2.5" fill="none"/>
+      <circle cx="18" cy="11" r="2.6" fill="#e19a58" stroke="none"/>`,
     // 窗外的崖居、球里的小山和折回桌面的纸燕是一组视图标记。
     expand:`<path d="M4 25V12Q13 2 23 10L27 16V26L5 27Z" fill="#f4d9ad"/>
       <path d="M3 15Q10 8 13 4L19 6 23 10 26 9 29 16 23 14 14 9 8 14Z" fill="#cc7255"/>
@@ -70,6 +91,10 @@
       <path d="M14 10q-11-1-7-6 3-4 9 5 5-10 9-6t-7 6v17l-4 1Z" fill="#cf7964"/>`,
     egg:`<path d="M25 19Q25 30 15 29T6 19C7 2 21-7 25 19Z" fill="#fdf0cf"/>
       <path d="M20 14Q6 17 17 23Q23 19 20 14ZM14 9Q11 8 10 13Q15 15 14 9Z" stroke="none" fill="#c88157"/>`,
+    herb:`<path d="M6 29Q10 14 25 6M10 20Q5 16 5 10M16 14Q22 13 27 16" stroke="#526654" fill="none" stroke-width="2"/>
+      <path d="M10 19Q2 19 4 7Q12 10 10 19Z" fill="#82a392"/>
+      <path d="M15 15Q24 9 30 18Q21 22 15 15Z" fill="#a3b778"/><path d="M17 13Q16 4 28 3Q27 14 17 13Z" fill="#80ac98"/>
+      <path d="M7 22Q14 16 19 24Q11 28 7 22Z" fill="#749a77"/><circle cx="13.5" cy="9.5" r="2.7" fill="#d88152"/>`,
     arrival:`<path d="m14 26 .6-22 4-1 .5 24" fill="#b9815b"/><path d="m3 8 20-2 6 4-5 5L4 16Z" fill="#98bbb2"/><path d="m5 21 4-4h18v6l-18 1Z" fill="#efd3ac"/>`
   };
   P.littleArt=(name,size=30)=>'<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 32 32" stroke="#3d4852" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.45" aria-hidden="true" focusable="false">'+(shapes[name]||shapes.info)+'</svg>';

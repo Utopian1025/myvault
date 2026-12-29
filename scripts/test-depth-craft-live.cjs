@@ -170,14 +170,16 @@ runPlaytest(async page=>{
   }else report.result=await page.evaluate(play,{who,places,repeat});
   if(journal){
     for(const lid of places.split(',')){
-      const info=await page.evaluate(lid=>{
+      const info=await page.evaluate(async lid=>{
         const J=PP.journal,id=Object.keys(PP.FIELDWORK.chambers).find(k=>PP.FIELDWORK.chambers[k].id===lid);
         J.dismiss();J.choose('travel',id);J.open('travel',id);
         const p=J.plan('travel'),r=document.querySelector('.jr-scene');
-        return {key:id,rows:p.rows.length,body:p.rows[0].body,art:r?.tagName,goal:p.rows[0].acts[0].goal};
+        await r?.decode();
+        return {key:id,rows:p.rows.length,body:p.rows[0].body,art:r?.getAttribute('src'),image:[r?.naturalWidth,r?.naturalHeight],goal:p.rows[0].acts[0].goal};
       },lid);
       await page.screenshot({path:path.join(dir,info.key+'-plan.png')});
-      assert(info.body.includes('天坑')&&info.goal?.depth?.id===lid&&info.art==='svg',JSON.stringify(info));
+      assert(info.body.includes('天坑')&&info.goal?.depth?.id===lid&&info.art==='art/handbook/'+lid+'.webp',JSON.stringify(info));
+      assert.deepEqual(info.image,[680,403]);
     }
   }
   write();assert.equal(report.result.issues.length,0);

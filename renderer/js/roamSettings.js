@@ -30,14 +30,14 @@
       toggle('按键说明','keys',s.fpKeysHide===false,'也可以按 H 切换。')
       :tab===3?
       shortcutGroups.map(([name,rows])=>'<section class="roam-keys"><h4>'+name+'</h4>'+rows.map(([key,action])=>'<div><kbd>'+key+'</kbd><span>'+action+'</span></div>').join('')+'</section>').join(''):
-      '<div class="roam-companion"><canvas width="80" height="80" aria-hidden="true"></canvas><div><small>正和你一起漫游</small><b>'+hero+'</b></div>'+button('actor','换主角')+'</div>'+
+      '<div class="roam-companion"><canvas width="80" height="80" aria-hidden="true"></canvas><div><small>同行的伙伴</small><b>'+hero+'</b></div>'+button('actor','换主角')+'</div>'+
       line('视角',button('third','跟随',d>=.5&&!s.worldHigh)+button('god','俯瞰',!!s.worldHigh)+button('first','第一人称',d<.5))+
-      step('视野角度',['fovn','fovp'],zoom+'°',zoom<=50,zoom>=110,'视野越广，画面边缘的景物拉伸越明显。')+
+      '<div class="roam-steps">'+step('视野角度',['fovn','fovp'],zoom+'°',zoom<=50,zoom>=110,'视野越广，画面边缘的景物拉伸越明显。')+
       (d>=.5&&!s.worldHigh?step('跟随距离',['dn','dp'],d.toFixed(0),d<=4,d>=14):'')+
-      step('移动速度',['slow','fast'],'×'+sp,si<=0,si>=o.speedMax)+
+      step('移动速度',['slow','fast'],'×'+sp,si<=0,si>=o.speedMax)+'</div>'+
       '<div class="roam-actions">'+button('index','返回菜单')+button('leave','继续漫游')+'</div>';
-    return '<section class="fpmenu" aria-label="漫游设置">'+
-      '<header><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor"/><path fill="currentColor" d="m16.8 4.5-2.6 9.7-9.7 2.6 4.8-7.5z"/><circle cx="11.6" cy="11.6" r="1.5" fill="#efe0be"/></svg><h3>游戏设置</h3>'+button('closeMenu','×',null,false,'关闭漫游设置')+'</header>'+
+    return '<section class="fpmenu roam-options" role="dialog" aria-label="游戏设置">'+
+      '<header>'+P.littleArt('settings',28)+'<h3>游戏设置</h3>'+button('closeMenu','×',null,false,'关闭漫游设置')+'</header>'+
       '<nav aria-label="设置分类">'+tabs.map((text,i)=>button('roam'+i,text,i===tab)).join('')+'</nav>'+
       '<div class="roam-body">'+options+'</div></section>';
   }
@@ -53,62 +53,96 @@
       ctx.drawImage(avatar,Math.round((80-w)/2),Math.round((80-h)/2),w,h);
     }
   }
-  // 铜版刻字的字重用于按键，较细的墨迹留给动作名称。
+  // 与手记同一套字。操作画在视口内，键帽与动词的明度不随场景变化。
   const font=size=>Math.round(size)+'px "Desktopia Ledger","Kaiti SC",KaiTi,"Microsoft YaHei",sans-serif';
   const capFont=size=>'600 '+Math.round(size)+'px "Segoe UI","Desktopia Ledger",sans-serif';
   function band(ctx,x,y,w,h,alert=false){
-    P.COMPANION_HUD?.avoid(x,y,w,h); // 操作提示按实际落笔范围给主角章留位。
-    ctx.save();ctx.translate(Math.round(x)+.5,Math.round(y)+.5);
-    ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(w-6,0);ctx.lineTo(w,5);
-    ctx.lineTo(w,h-5);ctx.lineTo(w-6,h);ctx.lineTo(6,h);ctx.lineTo(0,h-5);ctx.lineTo(0,5);ctx.closePath();
-    ctx.fillStyle=alert?'#803b2cf5':'#332929ed';ctx.fill();
-    ctx.lineWidth=1;ctx.strokeStyle='#dec19895';ctx.stroke();
-    ctx.restore();
+    x=Math.round(x);y=Math.round(y);
+    P.COMPANION_HUD?.avoid(x,y,Math.ceil(w),Math.ceil(h));
+    ctx.save();ctx.translate(x,y);
+    // 两头留干刷，笔尖只占留白。图案和落字分开，收笔不能蹭到正文。
+    const r=Math.min(10,h*.32,w*.13);
+    ctx.beginPath();ctx.moveTo(r*.35,2.4);ctx.quadraticCurveTo(w*.45,-.9,w-r*.65,1);
+    ctx.lineTo(w-1,1.4);ctx.lineTo(w-r*.37,4);ctx.lineTo(w,3.2);ctx.lineTo(w-2,h*.38);
+    ctx.lineTo(w-.8,h*.35);ctx.lineTo(w-r*.52,h-3);ctx.lineTo(w-1,h-1.7);
+    ctx.quadraticCurveTo(w*.58,h+.3,r*.4,h-1);ctx.lineTo(r*.65,h-3.2);
+    ctx.lineTo(0,h-2.2);ctx.lineTo(r*.35,h*.61);ctx.lineTo(.4,h*.72);ctx.lineTo(r*.58,5);ctx.closePath();
+    ctx.fillStyle=alert?'#79342ef5':'#213644f0';ctx.fill();
+    ctx.strokeStyle=alert?'#f7d0a880':'#b5cec640';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(w*.16,2.5);ctx.quadraticCurveTo(w*.52,.7,w*.68,1.8);
+    ctx.moveTo(w*.6,h-1.5);ctx.lineTo(w-9,h-2.6);ctx.stroke();ctx.restore();
   }
   function cap(ctx,key,cx,cy,w,h,size){
-    ctx.beginPath();ctx.roundRect(Math.round(cx-w/2),Math.round(cy-h/2),w,h,3);
-    ctx.fillStyle='#eedcba';ctx.fill();
-    ctx.font=capFont(size);ctx.fillStyle='#3c2d2a';ctx.textAlign='center';
-    ctx.fillText(key,cx,cy+.5,w-3);
+    ctx.beginPath();ctx.roundRect(Math.round(cx-w/2),Math.round(cy-h/2),w,h,[5,4,6,4]);
+    ctx.fillStyle='#fbf3e2';ctx.fill();
+    ctx.font=capFont(size);ctx.fillStyle='#76372e';ctx.textAlign='center';
+    ctx.fillText(key,cx,cy+.2,w-3);
   }
-  function keyLayout(w,h){
+  function keyLayout(w,h,withAction=false){
+    if(withAction&&h<670)return {rows:1,pitch:24,size:13,height:34};
     const rows=h<360||w<395?3:h<520?4:5;
     const size=w<420?13:Math.round(Math.min(16,12+w/360));
-    const pitch=size+9;
-    return {rows,pitch,size,height:rows*pitch+12};
+    const pitch=size+10;
+    return {rows,pitch,size,height:rows*pitch+14};
   }
-  function prompt(ctx,x,y,w,h,{label,key,mouse,cup,bite,expanded,settled=false,inHands=false}){
-    const size=Math.max(14,Math.min(18,Math.round(Math.min(w,h)/36)));
+  function prompt(ctx,x,y,w,h,{label,key,mouse,cup,bite,expanded,settled=false,inHands=false,follow=false}){
+    if(!label||w<92||h<53)return;
+    const size=Math.max(w<315?14:15,Math.min(19,Math.round(Math.min(w,h)/35)));
     ctx.save();ctx.font=capFont(size-1);ctx.textBaseline='middle';
     const kh=size+8,kw=key?Math.max(kh,Math.ceil(ctx.measureText(key).width)+11):0;
-    const inset=key?kw+18:13,available=Math.max(24,w-inset-32);
+    const inset=key?kw+20:15,available=Math.max(14,Math.floor(w-inset-30));
     ctx.font=font(size);
-    const lines=[''];
-    for(const c of label.replace(/：/g,' · ')){
-      const i=lines.length-1;
-      if(lines[i]&&ctx.measureText(lines[i]+c).width>available){
-        if(i===1){lines[i]=lines[i].slice(0,-1)+'…';break;}
-        lines.push(c);
-      }else lines[i]+=c;
+    const text=label.replace(/\s*[：·]\s*/g,' · ').trim();
+    const lines=[text];
+    let widest=Math.ceil(ctx.measureText(text).width);
+    if(widest>available){
+      // 优先在物件和动作之间换行，保留动作名与按键。名字使用输入框允许的任意 Unicode。
+      const chars=Array.from(text);
+      let split=0,i=0;
+      for(;i<chars.length;i++){
+        if(ctx.measureText(chars.slice(0,i+1).join('')).width>available)break;
+        if(chars[i]==='·'||chars[i]==='，')split=i+1;
+      }
+      if(split<i*.47)split=i;
+      lines[0]=chars.slice(0,split).join('').replace(/\s*·?\s*$/,'');
+      let tail=chars.slice(split).join('').replace(/^\s*·?\s*/,'');
+      if(ctx.measureText(tail).width>available){
+        const suffix=tail.lastIndexOf(' · ');
+        if(suffix>=0)tail=tail.slice(suffix+3);
+        if(ctx.measureText(tail).width>available){
+          const keep=Array.from(tail).slice(0,Math.max(2,Math.round(available*2/size)));
+          while(keep.length&&ctx.measureText(keep.join('')+'…').width>available)keep.pop();
+          tail=keep.join('')+'…';
+        }
+      }
+      if(tail)lines.push(tail);
+      widest=Math.ceil(Math.max(...lines.map(t=>ctx.measureText(t).width)));
     }
-    const width=Math.min(w-12,inset+16+Math.ceil(Math.max(...lines.map(t=>ctx.measureText(t).width))));
+    const width=Math.min(w-12,inset+14+widest);
     const height=kh+12+(lines.length-1)*(size+4);
-    // 实走提示有时会延续至抵达柜前。让动作跟在临时通知上方，不把 E 藏在通知后面。
     const toast=document.querySelector('#ui>.toast[data-layer="3d"]:not(.out)');
-    const footer=toast?Math.max(8,y+h-toast.getBoundingClientRect().top+7):expanded?keyLayout(w,h).height+16:8;
-    const bottom=h-height-footer;
-    const left=x+Math.round(Math.max(6,Math.min(w-width-6,mouse?mouse[0]+14:(w-width)*.5)));
-    // 举杯、端菜和用勺时低处必须看得见手。窄窗或临时通知占了页脚就把按键带移至上沿。
-    const pos=settled?inHands&&(h<405||bottom<h*.796)?Math.max(6,Math.min(17,h*.034)):bottom-3:cup&&h>=285?Math.max(9,h*.095-height/2):mouse?mouse[1]+20:h*(expanded?.61:.735);
-    const top=y+Math.round(Math.max(6,Math.min(pos,bottom)));
+    const notice=toast?y+h-toast.getBoundingClientRect().top+7:0;
+    const pad=Math.round(Math.min(25,Math.max(7,h*.027)));
+    const foot=Math.max(pad,notice,expanded?keyLayout(w,h,true).height+14:0);
+    const bottom=h-height-foot;
+    // 普通操作留在画幅下沿。只在指针挡住按钮时避开，移过实物不会追着鼠标到画面中央。
+    const right=follow&&!mouse&&!cup&&!settled&&width<w*.326;
+    const dx=right?w-width-Math.round(w*.044):Math.round((w-width)/2);
+    let dy=bottom;
+    if((cup||inHands)&&(h<405||bottom<h*.79||cup))dy=Math.max(6,Math.min(22,h*.034));
+    if(mouse&&mouse[0]>dx-10&&mouse[0]<dx+width+10&&mouse[1]>dy-10&&mouse[1]<dy+height+10){
+      dy=Math.min(bottom,mouse[1]-height-14);
+    }
+    const left=x+Math.max(6,Math.min(w-width-6,dx));
+    const top=y+Math.round(Math.max(6,Math.min(dy,bottom)));
     const cy=top+height/2;
     band(ctx,left,top,width,height,bite);
-    if(key)cap(ctx,key,left+9+kw/2,cy,kw,kh,size-1);
-    ctx.font=font(size);ctx.fillStyle='#fff5e4';ctx.textAlign='left';
+    if(key)cap(ctx,key,left+11+kw/2,cy,kw,kh,size-1);
+    ctx.font=font(size);ctx.fillStyle='#fffaf0';ctx.textAlign='left';
     lines.forEach((t,i)=>ctx.fillText(t,left+inset,cy+.5+(i-(lines.length-1)/2)*(size+4),width-inset-10));
     ctx.restore();
   }
-  function keys(ctx,x,y,w,h,{expanded,swim,dest,cup,look}){
+  function keys(ctx,x,y,w,h,{expanded,swim,dest,cup,look,withAction=false}){
     if(document.querySelector('#ui>.toast[data-layer="3d"]:not(.out)'))return;
     const tiny=w<275||h<185;
     if(tiny&&!expanded)return;
@@ -118,6 +152,24 @@
       band(ctx,left,top,ww,29);
       cap(ctx,tiny?'P':'H',left+18,top+14.5,19,18,12);
       ctx.font=font(size);ctx.fillStyle='#fff4de';ctx.textAlign='left';ctx.fillText(tiny?'世界菜单':'按键说明',left+33,top+15);
+    }else if(keyLayout(w,h,withAction).rows===1){
+      // 短窗里看着实物时并排保留三项。离开目标即恢复整页操作，不挤到准星前。
+      const row=[['WASD',swim?'游动':'移动'],['空格',swim?'上浮':'跳跃'],['H','收起按键']];
+      const size=w<325?12:13,gap=w<325?8:14;
+      const cells=row.map(([k,t])=>{
+        ctx.font=capFont(size-1);
+        const kw=Math.max(19,Math.ceil(ctx.measureText(k).width)+8);
+        ctx.font=font(size);
+        return {k,t,kw,w:kw+5+Math.ceil(ctx.measureText(t).width)};
+      });
+      const width=cells.reduce((n,c)=>n+c.w,22+gap*2),left=x+Math.round((w-width)/2),top=y+h-41;
+      band(ctx,left,top,width,34);
+      let at=left+11;
+      for(const c of cells){
+        cap(ctx,c.k,at+c.kw*.5,top+17,c.kw,20,size-1);
+        ctx.font=font(size);ctx.textAlign='left';ctx.fillStyle='#fffaf0';ctx.fillText(c.t,at+c.kw+5,top+17,c.w-c.kw-5);
+        at+=c.w+gap;
+      }
     }else{
       // 完整按键表留在 P。这里只列当前水陆状态下的高频操作。
       const {rows,pitch,size,height}=keyLayout(w,h);
@@ -129,14 +181,14 @@
       if(rows<4&&!swim)first[1][1]='跳跃';
       second.length=rows-2;
       second.push(['P','世界菜单'],['H','收起按键']);
-      const width=Math.min(w-16,size*24+24);
-      const top=y+h-height-8,left=x+8,step=(width-12)/2;
+      const width=Math.min(w-16,size*24+36);
+      const top=y+h-height-8,left=x+8,step=(width-16)/2;
       band(ctx,left,top,width,height);
       for(const [c,col] of [first,second].entries())for(let i=0;i<rows;i++){
-        const [k,t]=col[i],xx=left+9+step*c,cy=top+6+(i+.5)*pitch;
+        const [k,t]=col[i],xx=left+11+step*c,cy=top+7+(i+.5)*pitch;
         const kw=Math.min(Math.round(step*.4),size*4+4);
         cap(ctx,k,xx+kw/2,cy,kw,pitch-4,size-2);
-        ctx.font=font(size);ctx.textAlign='left';ctx.fillStyle='#fff4dd';ctx.fillText(t,xx+kw+7,cy+.5,step-kw-12);
+        ctx.font=font(size);ctx.textAlign='left';ctx.fillStyle='#fffaf0';ctx.fillText(t,xx+kw+7,cy+.5,step-kw-12);
       }
     }
     ctx.restore();

@@ -134,53 +134,9 @@ body.fpon #ui .fpbar.journey-tools>button[data-a]:is(:hover,:focus-visible,.on),
 }
 body.fpon #ui .fpbar.journey-tools>button[data-a]:active,
 body.fpon #ui .fpbar.journey-tools>button[data-a=out]:hover{background:var(--tale-wax);color:var(--tale-bright)}
-body.fpon #ui .fpbar.journey-tools .jy-index{
-  border-color:#604942;border-radius:5px 5px 12px 5px;background:var(--folio-paper);
-  box-shadow:inset 0 0 0 3px #dab78152,inset 0 0 0 4px #80523d40,0 6px 14px #201a2b54;
-  max-width:326px;
-}
-body.fpon #ui .journey-tools .jy-index header{
-  background:var(--tale-sky);color:var(--tale-thread);padding:4px 5px 4px 15px;
-  border-bottom:2px solid #bf967a;min-height:41px;gap:7px;
-}
-body.fpon #ui .journey-tools .jy-index h3{
-  color:inherit;letter-spacing:.03em;font:normal 20px/1.31 var(--folio-title);
-  white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0;text-shadow:0 1px #252438;
-}
-body.fpon #ui .journey-tools .jy-index button[data-a=closeMenu]{
-  color:var(--tale-thread);height:30px;width:30px;padding:1px 4px;line-height:1;
-  font:normal 22px/1.2 Georgia,serif;flex:none;
-}
-body.fpon #ui .journey-tools .jy-index button[data-a=closeMenu]:hover{background:var(--tale-wax)}
-body.fpon #ui .journey-tools .jy-index .roam-body{
-  display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:0;box-sizing:border-box;
-  padding:10px 14px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
-}
-#ui .jy-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;flex:none}
-body.fpon #ui .journey-tools .jy-index .jy-actions button{
-  display:flex;align-items:center;justify-content:flex-start;flex-direction:row;gap:9px;
-  min-width:0;height:40px;padding:3px 9px 3px 12px;white-space:nowrap;
-  background:#fff9e859;color:var(--tale-ink);border:1px solid #82543f36;
-  border-radius:3px 7px 2px 5px;font:normal 16px/1.25 var(--folio-title);
-}
-body.fpon #ui .journey-tools .jy-index .jy-actions svg{flex:none;color:var(--tale-blue)}
-body.fpon #ui .journey-tools .jy-index .jy-actions button[data-a=gate] svg{color:var(--tale-wax)}
-body.fpon #ui .journey-tools .jy-index button[class^=jy-]{
-  font:normal 14px/1.3 var(--folio-hand);color:var(--tale-note);background:none;
-  flex:none;align-self:center;display:flex;flex-direction:row;align-items:center;gap:4px;height:25px;padding:0 8px;border:none;
-}
-body.fpon #ui .journey-tools .jy-index :is(.jy-actions button,button.jy-guide,button.jy-sip):is(:hover,:focus-visible){
-  background:var(--tale-night);color:var(--tale-bright);outline-offset:-3px;outline-color:var(--tale-rule);
-}
-body.fpon #ui .journey-tools .jy-index button:is(:hover,:focus-visible) svg{color:inherit}
-body.fpon #ui .journey-tools .jy-index button:active{translate:0 1px}
 #ui .journey-card[data-folio=journey-care] .bar>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ui .journey-card[data-folio=journey-care] .bar{padding-right:6px}
 #ui .journey-card .jy-self:focus:not(:focus-visible){outline:none}
-@media(max-width:312px){
-  body.fpon #ui .journey-tools .jy-index .jy-actions button{font-size:14px;gap:4px;padding-inline:6px}
-  body.fpon #ui .journey-tools .jy-index .jy-actions svg{width:16px}
-}
 /* 第一眼只保留邀请和略过。和散步中使用同一高度，任务菜单随时可找。 */
 body.walk-guided #ui .fpbar>button[data-a=menu]{display:inline-flex}
 #ui .walk-card:is(.walk-invite,.walk-adopt){color:var(--tale-paper,#fff2da);border:1px solid #cbb99b;background:linear-gradient(115deg,#423747f5,#2e3249f7);box-shadow:0 3px 12px #15102338,inset 0 0 0 3px #f6d49412}

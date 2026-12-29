@@ -25,7 +25,7 @@ runPlaytest(async page=>{
     const extent=await page.evaluate(async()=>{
       const root=document.querySelector('.coffee-book');
       await document.fonts.ready;
-      for(const [target,face] of [['h2','Brush'],['.cf-drink','Brush'],['.cf-sense','Ledger']]){
+      for(const [target,face] of [['h2','Brush'],['.cf-drink','Ledger'],['.cf-sense','Ledger']]){
         const node=root.querySelector(target);if(!node)continue;
         if(!getComputedStyle(node).fontFamily.includes('Desktopia '+face)||![...document.fonts].some(f=>f.family.includes(face)&&f.status==='loaded'))
           throw Error('中文手写体未加载 '+target+'/'+face);

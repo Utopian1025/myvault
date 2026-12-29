@@ -375,26 +375,94 @@
     else { const b = (hud && hud.querySelector(`[data-h="${popKind}"]`)) || hud, r = b.getBoundingClientRect(); ax = r.left + r.width / 2; ay0 = r.top; ay1 = r.bottom; }
     setXY(ax - pr.width / 2, ay0 - pr.height - 8 > 4 ? ay0 - pr.height - 8 : Math.min(ay1 + 8, sb - pr.height - 4));
   }
-  /* 0.38：选择窗（种子、鱼饵、加工……）都能用键盘选：方向键移动、数字键直接选第几个、回车 / 空格 / E 确定、Esc 关掉；选中的那个有一圈亮边 */
-  function popButtons() { return pop ? [...pop.querySelectorAll('button.sp')].filter((b) => !b.disabled && b.offsetParent) : []; }
-  function popFocus(i) { const B = popButtons(); if (!B.length) return; i = (i + B.length) % B.length; B.forEach((b, k) => b.classList.toggle('kfocus', k === i)); B[i].scrollIntoView({ block: 'nearest', inline: 'nearest' }); pop._ki = i; pop._preview?.(B[i]); }
-  window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || !pop || !pop.querySelector('button.sp')) return;
-    const focused=document.activeElement;
-    if (/INPUT|TEXTAREA|SELECT/.test(focused?.tagName||'') && !pop._passKeys?.(focused,e)) return;
-    const B = popButtons(); if (!B.length) return; let i = pop._ki != null ? pop._ki : -1; const cols = Math.max(1, Math.round((pop.querySelector('.sp-list') || pop).getBoundingClientRect().width / Math.max(1, B[0].getBoundingClientRect().width + 5)));
-    const k = e.key, hit = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    // 长按互动或数字键允许移动焦点，禁止连续结算和消费。
+  // 选择页共用看得见的顺序。不能用的项保留自己的号码，折起的表单不占号。
+  const shown=b=>!b.hidden&&!!b.getClientRects().length&&getComputedStyle(b).visibility==='visible';
+  function optionList(){
+    if(!pop)return [];
+    const all=[...pop.querySelectorAll('button.sp')],visible=all.filter(shown);
+    for(const b of all){
+      const i=visible.indexOf(b),digit=i>=0&&i<9?String(i+1):'';
+      let n=b.querySelector(':scope > .kn');
+      if(!digit)n?.remove();
+      else{
+        if(!n){
+          n=document.createElement('i');n.className='kn';n.setAttribute('aria-hidden','true');b.prepend(n);
+        }
+        if(n.textContent!==digit)n.textContent=digit;
+      }
+      if(i<0||b.disabled)b.classList.remove('kfocus');
+    }
+    return visible;
+  }
+  function popFocus(b,B,focus=true){
+    if(!b||!pop||b.disabled)return;
+    const panel=pop;
+    B.forEach(q=>q.classList.toggle('kfocus',q===b));
+    panel._ki=B.indexOf(b);
+    if(focus&&document.activeElement!==b)b.focus({preventScroll:true});
+    b.scrollIntoView({block:'nearest',inline:'nearest'});
+    if(pop===panel)panel._preview?.(b);
+  }
+  function optionStep(B,i,dx,dy){
+    if(!B.length)return;
+    if(i<0)return B[0];
+    if(dx)return B[(i+dx+B.length)%B.length];
+    // 同一行可有禁用项、跨列项和按钮以外的说明。按实际位置移向下一行最靠近的格子。
+    const rects=B.map(b=>b.getBoundingClientRect()),from=rects[i],x=from.x+from.width/2;
+    const rows=rects.map((r,j)=>({j,y:(r.y-from.y)*dy,dx:Math.abs(r.x+r.width/2-x)}))
+      .filter(p=>Math.abs(p.y)>3);
+    const next=rows.filter(p=>p.y>0),pool=next.length?next:rows;
+    const first=Math.min(...pool.map(p=>p.y));
+    const pick=pool.filter(p=>p.y<first+3).sort((a,b)=>a.dx-b.dx)[0];
+    return pick?B[pick.j]:B[(i+dy+B.length)%B.length];
+  }
+  window.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||!pop||!pop.querySelector('button.sp')||e.isComposing||e.keyCode===229||
+      e.ctrlKey||e.altKey||e.metaKey)return;
+    const focused=document.activeElement,k=e.key;
+    const hit=()=>{e.preventDefault();e.stopImmediatePropagation();};
+    const edit=focused?.matches('input,textarea,select,[contenteditable=true]');
+    if(k==='Tab'){
+      const cycle=[...pop.querySelectorAll('button:enabled,input:enabled,select:enabled,textarea:enabled,a[href],[tabindex]')]
+        .filter(b=>b.tabIndex>=0&&shown(b));
+      hit();if(cycle.length){
+        const j=cycle.indexOf(focused),b=cycle[(j<0?(e.shiftKey?cycle.length-1:0):j+(e.shiftKey?-1:1)+cycle.length)%cycle.length];
+        b.focus({preventScroll:true});b.scrollIntoView({block:'nearest',inline:'nearest'});
+      }
+      return;
+    }
+    if(edit&&!pop._passKeys?.(focused,e)&&k!=='Escape')return;
+    if(k==='Escape'){hit();if(!e.repeat)hidePop();return;}
+    if((k==='Enter'||k===' ')&&focused?.matches('button:not(.sp)')&&pop.contains(focused))return;
     if(e.repeat&&/^(Enter| |[eEfF1-9])$/.test(k)){hit();return;}
-    if (k === 'ArrowRight' || k === 'd' || k === 'D') { hit(); popFocus(i + 1); } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') { hit(); popFocus(i < 0 ? 0 : i - 1); }
-    else if (k === 'ArrowDown' || k === 's' || k === 'S' || k === 'Tab') { hit(); popFocus(i < 0 ? 0 : i + cols); } else if (k === 'ArrowUp' || k === 'w' || k === 'W') { hit(); popFocus(i < 0 ? 0 : i - cols); }
-    else if (/^[1-9]$/.test(k)) { hit();const button=pop.querySelectorAll('button.sp')[+k-1];if(B.includes(button)){popFocus(B.indexOf(button));button.click();} }
-    else if (k === 'Enter' || k === ' ' || k === 'e' || k === 'E' || k === 'f' || k === 'F') { hit(); if (i < 0) popFocus(0); else B[i] && B[i].click(); }
-    else if (k === 'Escape') { hit(); hidePop(); }
-  }, true);
+    if(!/^(?:Arrow(?:Right|Left|Down|Up)|[dDaAsSwW1-9eEfF ]|Enter)$/.test(k))return;
+    const rows=optionList(),B=rows.filter(b=>!b.disabled);
+    const i=B.findIndex(b=>b.classList.contains('kfocus'));
+    hit();
+    if(/^[1-9]$/.test(k)){
+      const b=rows[+k-1];if(b&&!b.disabled){popFocus(b,B);b.click();}
+    }else if(/^(Enter| |[eEfF])$/.test(k)){
+      if(i<0)popFocus(B[0],B);else B[i].click();
+    }else{
+      const code=k.toLowerCase(),dx=code==='arrowright'||code==='d'?1:code==='arrowleft'||code==='a'?-1:0;
+      popFocus(optionStep(B,i,dx,code==='arrowup'||code==='w'?-1:1),B);
+    }
+  },true);
   PP.hud = {
     resettle(el) { if(el&&el===pop)placePop(); },
-    pop(el, at) { hidePop(); PP.ui.closeMenu(); PP.ui.clearSceneHints?.(); pop = el; pop.classList.add('orb-pop'); openPop('custom', at); if (pop.querySelector('button.sp')) { const sp = pop.querySelectorAll('button.sp'); sp.forEach((b, k) => { if (k < 9 && !b.querySelector('.kn')) { const n = document.createElement('i'); n.className = 'kn'; n.textContent = k + 1; b.prepend(n); } }); popFocus(0); requestAnimationFrame(placePop); } },
+    refreshOptions(el){if(el&&el===pop){optionList();placePop();}},
+    pop(el,at){
+      hidePop();PP.ui.closeMenu();PP.ui.clearSceneHints?.();pop=el;pop.classList.add('orb-pop');
+      openPop('custom',at);
+      if(!el.querySelector('button.sp'))return;
+      const B=optionList().filter(b=>!b.disabled);
+      el.addEventListener('focusin',e=>{
+        if(el!==pop||!e.target.matches('button.sp:enabled')||e.target.classList.contains('kfocus'))return;
+        popFocus(e.target,optionList().filter(b=>!b.disabled),false);
+      });
+      popFocus(B.find(b=>b.classList.contains('kfocus'))||B[0],B,false);
+      requestAnimationFrame(()=>{if(el===pop)placePop();});
+    },
     close: () => hidePop(), isOpen: () => !!pop, refresh: () => { hudKey = ''; buildHud(); },
   };
   // ---------- 场景按钮：按主场景分组的场景切换 + 场景设置 ----------
@@ -648,7 +716,7 @@
 
   PP.modes = {
     init() {
-      applyMenuScale(); buildHud(); window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePop(); });
+      applyMenuScale(); buildHud(); window.addEventListener('keydown', (e) => { if (e.key === 'Escape'&&!e.isComposing&&e.keyCode!==229&&!e.defaultPrevented) hidePop(); });
       const touched=()=>{
         const bar=G.bar;
         if(!bar)return;

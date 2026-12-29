@@ -1,90 +1,153 @@
-/* 漫游设置挂在工具带下方。页签和内容分别排版，窄窗中只滚动内容。 */
-body.fpon .cutbar.fphud .fpmenu{
-  position:absolute;left:auto;right:var(--roam-right,0px);top:var(--roam-top,calc(100% + 8px));display:flex;flex-direction:column;
-  width:var(--roam-width,378px);max-height:var(--roam-height,72vh);overflow:hidden;
-  padding:0;gap:0;background:var(--folio-paper);color:var(--folio-ink);
-  border:1px solid #906a4d;border-radius:3px 5px 2px 3px;box-shadow:var(--desk-shadow);
-  font:15px/1.42 var(--folio-hand);-webkit-font-smoothing:antialiased;
-  text-align:left;white-space:normal;text-shadow:var(--folio-bleed);letter-spacing:normal;user-select:none;pointer-events:auto;
-}
-.fpmenu *,.cutbar.fphud .fpmenu{box-sizing:border-box}
-.fpmenu :is(header,nav,.roam-companion,.roam-line,.roam-line>div,.roam-keys div,.roam-actions){display:flex;align-items:center}
-.fpmenu header{padding:12px 15px 4px 18px;gap:10px;flex:none;color:var(--folio-wax)}
-.fpmenu header h3{margin:0 auto 0 0;color:var(--folio-ink);letter-spacing:.075em;font:400 23px/1.3 var(--folio-title)}
-body.fpon .cutbar.fphud .fpmenu button{
-  cursor:pointer;padding:4px 10px;min-width:32px;width:auto;height:32px;
-  border:1px solid var(--folio-stroke);background:var(--desk-lift);color:var(--folio-notes);
-  font:400 14px/1.32 var(--folio-hand);border-radius:3px;box-shadow:none;text-shadow:none;letter-spacing:0;
-}
-body.fpon .cutbar.fphud .fpmenu button:hover:not(:disabled){background:#f8e8cb;border-color:var(--desk-seam);transform:none}
-body.fpon .cutbar.fphud .fpmenu button:disabled{opacity:.49;cursor:default}
-body.fpon .cutbar.fphud .fpmenu .roam-body :is(button[aria-pressed=true],button[data-a=leave]){
-  background:var(--desk-seal);border-color:var(--folio-wax);color:#fff7e8;
-}
-body.fpon .cutbar.fphud .fpmenu .roam-body :is(button[aria-pressed=true],button[data-a=leave]):hover{background:#6d3229}
-body.fpon .cutbar.fphud .fpmenu header button{border-color:transparent;color:var(--folio-wax);background:none;font-size:23px;line-height:1;padding:0}
-.fpmenu nav{margin:0 15px 0 18px;gap:2px;border-bottom:1px solid var(--desk-seam);flex:none}
-body.fpon .cutbar.fphud .fpmenu nav button[data-a]{flex:1;position:relative;border:0;border-radius:0;font-size:16px;height:38px;background:none;color:var(--folio-notes)}
-body.fpon .cutbar.fphud .fpmenu nav button[aria-pressed=true],body.fpon .cutbar.fphud .fpmenu nav button[aria-pressed=true]:hover{background:#ddc197;color:#572a23}
-.fpmenu nav button[aria-pressed=true]:after{content:'';height:2px;background:var(--folio-wax);position:absolute;bottom:0;left:0;right:0}
-.fpmenu .roam-body{margin:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9b7856aa transparent;padding:2px 17px 14px;min-height:0}
-.fpmenu .roam-companion{gap:12px;padding:10px 0 12px}
-.fpmenu .roam-shortcuts{display:flex;gap:5px;flex-wrap:wrap;padding-bottom:7px}
-.fpmenu .roam-companion canvas{width:52px;height:52px;flex:none;image-rendering:pixelated;border-radius:50%;border:1px solid var(--desk-seam);background:var(--desk-lift);box-shadow:inset 0 0 0 2px #fff3d7}
-.fpmenu .roam-companion div{min-width:0;flex:1}
-.fpmenu .roam-companion b{display:block;margin-top:1px;font:400 19px/1.3 var(--folio-title);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.fpmenu .roam-companion small,.fpmenu .roam-line small{font-size:13px;color:var(--folio-notes);font-weight:400}
-.fpmenu .roam-line{flex-wrap:wrap;justify-content:space-between;column-gap:6px;row-gap:5px;min-width:0;padding:9px 0}
-.fpmenu .roam-line:not(:first-child),.fpmenu .roam-actions{border-top:1px dashed var(--folio-stroke)}
-.fpmenu .roam-line>div{gap:5px;flex-wrap:wrap}
-.fpmenu .roam-line small{flex-basis:100%}
-.fpmenu .roam-line>span{min-width:55px}
-.fpmenu .roam-line strong{min-width:47px;text-align:center;font-variant-numeric:tabular-nums}
-body.fpon .cutbar.fphud .fpmenu .roam-line button[aria-label]:has(+strong),body.fpon .cutbar.fphud .fpmenu .roam-line strong+button{padding:0;font-size:18px}
-.fpmenu .roam-line button[aria-label] i{display:inline-block;background:#ab9277;width:7px;height:7px;vertical-align:1px;border-radius:50%;margin-right:6px}
-.fpmenu .roam-line button[aria-pressed=true] i{background:#f7d899}
-.fpmenu .roam-actions{gap:10px;padding:13px 0 1px}
-body.fpon .cutbar.fphud .fpmenu .roam-actions button{flex:1;height:36px;font-size:15px}
-.fpmenu .roam-keys h4{font:400 19px/1.3 var(--folio-title);color:var(--folio-wax);margin:14px 0 3px;letter-spacing:.06em}
-.fpmenu .roam-keys div{gap:13px;border-bottom:1px dashed var(--folio-stroke);padding:5px 0}
-.fpmenu .roam-keys kbd{width:76px;text-align:center;font:500 13px/1.4 "Segoe UI",var(--folio-hand);color:var(--folio-ink);background:var(--desk-lift);border:1px solid var(--folio-stroke);flex:none;border-radius:3px;padding:2px}
-@media (max-height:490px){
- .fpmenu header{padding-top:5px;padding-bottom:1px}
- .fpmenu header h3{font-size:20px}
- body.fpon .cutbar.fphud .fpmenu nav button[data-a]{height:32px}
- .fpmenu .roam-line{padding-block:6px}
-}
-@media(max-width:360px){
- body.fpon .cutbar.fphud .fpmenu button{padding-inline:6px}
- .fpmenu .roam-body{padding-inline:12px}
-}
-
-/* 工具带里的设置仍沿着打开处折下，标题与桌面设置共用靛色织带。 */
-body.fpon .cutbar.fphud .fpmenu:not(.jy-index) header{
-  background:url(art/quill.svg) left 18px center/53px auto no-repeat;
-  box-shadow:none;color:var(--tale-ink);padding-block:8px;padding-left:76px;
-}
-.fpmenu:not(.jy-index) header h3{color:var(--tale-night);text-shadow:var(--folio-bleed)}
-body.fpon .cutbar.fphud .fpmenu:not(.jy-index) header button{
-  margin-top:-7px;min-width:27px;width:27px;min-height:34px;clip-path:var(--tale-pin);
-  background:var(--tale-wine);border:0;color:var(--tale-thread);padding:0 0 4px;
-}
-body.fpon .cutbar.fphud .fpmenu:not(.jy-index) header button:is(:focus-visible,:hover):enabled{
-  background:var(--tale-night);color:var(--tale-thread);outline-color:currentColor;outline-offset:-4px;
-}
-body.fpon .cutbar.fphud .fpmenu:not(.jy-index) nav button[aria-pressed=true]{
-  background:linear-gradient(180deg,transparent,#a5484d17);color:var(--tale-deep)
-}
-.fpmenu:not(.jy-index) nav button[aria-pressed=true]:after{
-  clip-path:polygon(0 45%,18% 5%,60% 16%,94% 27%,100% 66%,68% 100%,9% 89%)
-}
-.fpmenu:not(.jy-index) .roam-keys kbd{
-  color:var(--tale-night);background:#fff9e5a8;border-color:#745b5885;
-  box-shadow:inset 0 -1px #9d75623b,0 1px #8762586b
-}
-.fpmenu:not(.jy-index) .roam-body{scrollbar-color:#52587680 transparent}
-@media(max-width:388px),(max-height:490px){
-  body.fpon .cutbar.fphud .fpmenu:not(.jy-index) header{
-    padding-block:3px;background-size:auto 75%,auto,auto,auto
+/* 随身手记。从书脊翻开两页，页眉和返回不参与正文的滚动。四个窗边工具的热区仍由 island.js 计算。 */
+body.fpon #ui .fpbar.journey-tools{
+  isolation:isolate;zoom:1;gap:0;
+  color:var(--story-ink);border:1px solid #35475326;padding:2px 3px;
+  border-radius:12px 10px 14px 8px;background:var(--story-pulp);outline:0;
+  box-shadow:0 2px 10px #1c2a3b36,0 1px 2px #14203821;
+  &>button[data-a]{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;
+    color:inherit;background:none;border:0;padding:0;border-radius:8px 6px;box-shadow:none;
+    transition:background-color var(--story-fast);
+    &::before{display:none}
+    & small{font:400 14px/1.14 var(--story-text);color:inherit;letter-spacing:.01em;text-shadow:none}
+    &:is(.on,:hover,:focus-visible){background:#d6e6e9;color:var(--story-ink);transform:none}
+    &:active{background:#ecdbca}
+    &:focus-visible{outline:2px solid var(--story-coral);outline-offset:-2px}
   }
+  &.is-slim>button[data-a] small{font-size:12px}
+  &.is-short>button[data-a] small{display:none}
+}
+body.fpon #ui .journey-tools .fpmenu{
+  --divider:1px solid var(--story-rule);
+  position:absolute;left:auto;right:var(--roam-right,0px);top:var(--roam-top,calc(100% + 8px));
+  display:flex;flex-direction:column;box-sizing:border-box;
+  width:var(--roam-width,378px);max-height:var(--roam-height,72vh);
+  padding:0;gap:0;border:0;border-radius:14px 12px 20px 11px;overflow:hidden;
+  background:linear-gradient(109deg,#fffaf0a6,#fffdf9ed 52%,#f2f6f5b5),
+    var(--folio-skin,none) top right/105% 117% no-repeat,var(--story-pulp);
+  color:var(--story-ink);box-shadow:var(--story-lift);
+  font:400 17px/1.37 var(--story-text);-webkit-font-smoothing:antialiased;
+  text-shadow:none;text-align:left;letter-spacing:normal;white-space:normal;user-select:none;pointer-events:auto;
+  & *{box-sizing:border-box}
+  & :is(header,nav,.roam-companion,.roam-line,.roam-line>div,.roam-keys div,.roam-actions,button){display:flex;align-items:center}
+  & button{
+    position:relative;margin:0;padding:3px 10px;min-width:34px;min-height:34px;flex-shrink:0;
+    justify-content:center;gap:5px;border:0;background:#4966780e;border-radius:8px 6px 9px 5px;box-shadow:none;
+    font:400 16px/1.3 var(--story-text);color:inherit;letter-spacing:0;text-shadow:none;
+    transition:color .12s,background-color .12s;transform:none;cursor:pointer;
+    &:is(:hover,:focus-visible):enabled{background:#dbe9e8;color:#193545;transform:none}
+    &[aria-pressed=true]:enabled{background:#cee1e7;color:#193748}
+    &:focus-visible{outline:2px solid var(--story-coral);outline-offset:-2px}
+    &:active:enabled{background:#eccfba;translate:0 1px}
+    &:disabled{cursor:default;opacity:.44}
+    & svg{pointer-events:none;flex:none}
+  }
+  & header{
+    padding:10px 12px 6px 17px;gap:10px;flex:none;color:var(--story-sky);
+    background:url('data:image/svg+xml,%3Csvg xmlns="http%3A//www.w3.org/2000/svg" viewBox="0 0 135 42" fill="%236e918e"%3E%3Ccircle cx="91" cy="16" r="11" fill="%23ecc296" opacity=".68"/%3E%3Cpath opacity=".19" d="M8 35Q25 29 32 24L42 22 48 18 52 21 65 14 72 18 79 15Q84 22 95 24L98 20 106 21 119 26Q127 29 134 28L132 31 93 32 104 34 37 38Z"/%3E%3Cpath opacity=".43" d="M15 35L40 30 48 29 58 23 63 23 65 20 70 23 75 24 79 26 85 24 90 25 103 22 120 29 124 31 106 32 54 36Z"/%3E%3Cpath opacity=".66" d="M4 37Q30 37 48 32L59 29 60 24 62 24 63 19 66 15 68 18 69 11 72 7 75 11 75 24 78 18 83 22 84 26 99 30 90 30 111 34H77L56 36Z"/%3E%3Cpath opacity=".4" d="M28 39 49 37 86 36 76 38ZM80 40l10-2h15z"/%3E%3Cpath d="m31 11 4 1 3-3m3 6 3 1 2-2m7-10 4 2 4-3" fill="none" stroke="%2378919d" stroke-linecap="round" stroke-width="1.3"/%3E%3C/svg%3E') right 47px center/119px 37px no-repeat;
+  }
+  & h3{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0 auto 0 0;color:var(--story-ink);font:400 24px/1.36 var(--story-title)}
+  & button[data-a=closeMenu]{font:400 23px/1 "Segoe UI",sans-serif;width:34px;padding:0;align-self:center;background:transparent;color:var(--story-dim)}
+  & nav{
+    flex:none;gap:2px;margin:0 12px;padding:0 0 6px;border-bottom:var(--divider);
+    & button{flex:1;background:transparent;color:var(--story-dim)}
+    & button[aria-pressed=true]::after{content:'';position:absolute;left:23%;right:25%;bottom:1px;height:2px;background:var(--story-coral);border-radius:90% 40% 65% 15%;rotate:-2deg}
+  }
+  & .roam-body{
+    min-height:0;flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding:1px 15px 13px;
+    scrollbar-width:thin;scrollbar-color:#61768680 transparent;scroll-padding-block:5px;
+  }
+  & :is(.roam-companion,.roam-line){gap:4px 9px;padding-block:9px;flex-wrap:wrap;border-bottom:var(--divider)}
+  & small{font:400 15px/1.4 var(--story-text);color:var(--story-dim)}
+  & .roam-companion{
+    & canvas{width:56px;height:56px;border-radius:52% 49% 60% 45%;background:radial-gradient(ellipse at 50% 70%,#f2e3c6,#f7f0db 60%,transparent 72%);image-rendering:pixelated}
+    &>div{min-width:0;flex:1}
+    & b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 19px/1.25 var(--story-text)}
+    & button{background:#f0e3d5;color:#7c382f}
+  }
+  & .roam-line{
+    justify-content:space-between;
+    &>div{gap:3px}
+    & small{width:100%}
+    & strong{min-width:48px;text-align:center;font:500 16px/1.3 "Segoe UI",var(--story-text);font-variant-numeric:tabular-nums}
+    & button:has(i){background:transparent}
+    & i{width:24px;height:14px;border-radius:12px;background:#a8b3ba}
+    & i::after{content:'';display:block;margin:2px;width:10px;height:10px;background:#fffef8;border-radius:50%;box-shadow:0 1px 2px #0e25374a}
+    & [aria-pressed=true] i{background:#487183}
+    & [aria-pressed=true] i::after{margin-left:12px}
+  }
+  & .roam-actions{justify-content:space-between;gap:7px;padding-top:12px}
+  & button[data-a=leave]{background:var(--story-sky);color:var(--story-cream);padding-inline:18px}
+  & .roam-keys{
+    & h4{font:400 21px/1.4 var(--story-title);margin:13px 0 4px;color:var(--story-coral)}
+    & div{gap:12px;padding:6px 0;border-bottom:var(--divider);font-size:16px}
+    & kbd{flex:none;width:83px;text-align:center;background:#e6edeb;color:#2e4c5e;border-radius:6px 5px;font:500 14px/1.5 'Segoe UI',var(--story-text);padding:2px 1px}
+  }
+  &.jy-index{
+    width:min(341px,var(--roam-width,341px));
+    & header{padding-block:12px 6px}
+    & .roam-body{padding-inline:11px}
+    & .jy-actions{
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 7px;
+      & button{justify-content:flex-start;gap:9px;background:transparent;min-height:48px;font-size:17px;padding-inline:9px}
+      & button[class=jy-guide]{color:var(--story-sky);gap:13px;padding-left:13px}
+      & kbd{margin-left:auto;font:500 12px/1.35 "Segoe UI",sans-serif;color:var(--story-dim)}
+    }
+    & .jy-window{border-top:var(--divider);margin-top:6px;padding-top:6px}
+  }
+}
+/* 短而宽的窗口。四枚页签和关闭同排，视角、跟随距离和移动速度可一起看到。 */
+body.fpon #ui .journey-tools.is-low .fpmenu{
+  &.jy-index{
+    & header{padding:4px 9px 1px 14px}
+    & .jy-actions{gap:1px 5px}
+    & .jy-actions button{min-height:39px}
+    & .jy-window{margin-top:2px;padding-top:2px}
+  }
+  &.roam-options{
+    & header{position:absolute;right:6px;top:4px;padding:0}
+    & header :is(svg,h3){display:none}
+    & nav{padding:4px 38px 4px 0;margin-inline:6px}
+    & .roam-body{padding-inline:10px}
+    & .roam-companion{
+      padding-block:4px;
+      & canvas{width:39px;height:39px}
+      & small{display:none}
+    }
+    & .roam-line{padding-block:4px}
+    & .roam-actions{padding-top:6px}
+    & .roam-steps{display:flex;flex-wrap:wrap;gap:0 6px}
+    & .roam-steps .roam-line{
+      flex:1 1 120px;flex-direction:column;justify-content:flex-start;gap:1px;
+      & small{display:none}
+      &>div{gap:1px}
+      & strong{min-width:44px}
+      & button{min-width:30px;padding-inline:5px}
+    }
+  }
+}
+body.fpon #ui .journey-tools.is-narrow .fpmenu{
+  font-size:16px;
+  & button{padding-inline:7px}
+  &.jy-index .jy-actions button{font-size:16px;gap:5px;padding-inline:6px}
+  &.jy-index .jy-actions kbd{display:none}
+  & nav button{padding-inline:2px}
+  & .roam-keys div{gap:8px}
+}
+body.fpon #ui .journey-tools.is-lowest .fpmenu{
+  &.roam-options{
+    & nav{padding-block:2px}
+    & header{top:2px;background:none}
+    & .roam-steps .roam-line{padding-block:2px;font-size:15px}
+    & .roam-steps .roam-line button{min-height:30px}
+    & .roam-companion{padding-block:1px}
+    & .roam-line{padding-block:2px}
+    & .roam-actions{padding-top:4px}
+    & .roam-body{padding-bottom:6px}
+  }
+  &.jy-index .jy-actions button{min-height:36px}
+}
+body.fpon #ui .journey-tools.is-narrow .fpmenu header{background-size:76px 24px}
+@media(prefers-reduced-motion:reduce){
+  body.fpon #ui .fpbar.journey-tools :is(i,button){transition:none;transform:none}
 }

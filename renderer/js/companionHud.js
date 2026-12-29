@@ -11,6 +11,24 @@
   const icon=(d,v=24)=>'<svg viewBox="0 0 '+v+' '+v+'" aria-hidden="true"><path d="'+d+'"/></svg>';
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const need=(p,key)=>clamp(Math.round(Number(p.n[key])||0),0,100);
+  // 床边的手册、掌心照料笺、三维主角章用同一把尺。低值提示也按画出来的整数判断。
+  const ratings=metrics.concat([
+    ['bladder','如厕舒适','想去洗手间','想上厕所','M4 13q7-10 16-9-1 10-7 14-5 3-9-1M3 21l11-11m-3 3v-3m-3 6 5-.2'],
+    ['social','陪伴','想要陪伴','想有人陪陪','M4 17c-3-3-1-8 3-8q3 0 4 3l2 2q2 3 4 3c5 0 6-8 0-8q-2 0-3 2l-4 5q-2 3-5 2M8 7Q8 3 12 6q3-3 4 0'],
+    ['battery','社交余力','想自己待会儿','想安静一会儿','M15 3Q7 5 6 12c5 3 12 0 15-5q-2-3-6-4ZM12 9Q7 11 4 19M9 16q6-1 10 3-5 3-10-3Z']
+  ]);
+  const marks=Object.fromEntries(ratings.map(([k,n,w,l,d])=>[k,icon(d)]));
+  const condition=n=>n<25?'low':n<45?'warn':'ok';
+  function summary(p,entries=ratings){
+    let low=101,item;
+    for(const q of entries){
+      const n=need(p,q[0]);
+      if(n<low){low=n;item=q;}
+    }
+    const kind=condition(low);
+    return {key:item[0],kind,text:kind==='ok'?'':item[kind==='low'?3:2]};
+  }
+  P.CARE_MARKS=Object.freeze({summary,condition,need,icon:k=>marks[k]||''});
   const hasCompany=p=>G.all.some(q=>q!==p&&!q.d.wild&&!q.d.trip&&!q.d.hidden);
   const id=p=>p&&String(p.d.id);
 
@@ -59,7 +77,7 @@
     root.className='petbar traveler-seal';
     root.setAttribute('aria-label','主角近况');
     const stat=([key,name,,,d])=>
-      '<div class="companion-need">'+icon(d)+'<span>'+name+'</span><strong></strong>'+
+      '<div class="companion-need" data-vital="'+key+'">'+icon(d)+'<span>'+name+'</span><strong></strong>'+
         '<i role="meter" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="100"><i></i></i></div>';
     root.innerHTML=
       '<button class="petcard-emblem" type="button" data-pet-action="fold" aria-controls="companion-brief">'+
@@ -178,8 +196,8 @@
   function refresh(){
     updated=performance.now();
     const p=lead,d=p.d,values=metrics.map(([k])=>need(p,k)),lo=Math.min(...values),ix=values.indexOf(lo);
-    const kind=lo<25?'low':lo<45?'warn':'ok';
-    const message=p.sleeping?'睡着了':lo<45?metrics[ix][lo<25?3:2]:
+    const kind=condition(lo);
+    const message=p.sleeping?'睡着了':kind!=='ok'?metrics[ix][kind==='low'?3:2]:
       travel?.swim?'游泳中':travel?.fish?'垂钓中':travel?.glide?'滑翔中':'状态不错';
     const look=[id(p),d.species,d.coat,d.shiny,d.coatOverride,d.lop,d.outfit,p.hat,p.sleeping,
       p.affLevel>=3,JSON.stringify(d.custom||{})].join('/');
@@ -213,8 +231,8 @@
       num.textContent=n;
       meter.setAttribute('aria-valuenow',n);
       meter.firstChild.style.width=n+'%';
-      row.classList.toggle('low',n<25);
-      row.classList.toggle('warn',n>=25&&n<45);
+      row.classList.toggle('low',condition(n)==='low');
+      row.classList.toggle('warn',condition(n)==='warn');
     }
     const exchange=paper.querySelector('[data-pet-action=exchange]');
     if(exchange===document.activeElement&&!many)seal.focus({preventScroll:true});

@@ -32,7 +32,10 @@ async function test(page){
     };
     const record=()=>{
       const {brew,cup}=C.record();
-      return {opened:!!root(),cash:e.fish,used:e.firstBox?.coffee||0,light:C.amount('beansLight'),
+      // 建城后柜台从实际货架出库，旧档还没有城市时才计入首箱。
+      const receipts=e.metro?.port?.counter?.sales;
+      const used=receipts?['beansLight','beansMedium','beansDark','coffeeDairy'].reduce((n,k)=>n+(receipts[k]||0),0):e.firstBox?.coffee||0;
+      return {opened:!!root(),cash:e.fish,used,source:e.metro?'port':'firstBox',light:C.amount('beansLight'),
         medium:C.amount('beansMedium'),milk:C.milk(),steps:brew?.at,held:brew?.held,recipe:brew?.q?.drink,
         count:C.record().count||0,sips:cup?.sips,stowed:!!cup?.stowed,starts:window.began,
         focus:document.activeElement?.dataset.cf,selection:root()?.querySelector('.cf-drink[aria-pressed=true]')?.dataset.cf,
@@ -217,8 +220,18 @@ async function test(page){
       // 这里用临时存档预置有限库存。上一段独立验证真正的扣款、退货和账目。
       e.bag.beansDark=0;e.fish=0;
       fresh();check('零钱不足');cf('tab:1').click();check('原料不足');
-      e.fish=30;e.firstBox.coffee=6;
+      e.fish=30;
+      const port=e.metro;
+      if(port){
+        port.stock.beansDark=0;
+        fresh();check('港口缺货');
+        if(PP.METRO.quickQuote('coffee','beansDark').ok)throw Error('港口空架仍可买');
+        delete e.metro;
+      }
+      e.firstBox={coffee:6};
+      if(PP.METRO.quickQuote('coffee','beansDark').ok)throw Error('旧档首箱用完仍可买');
       fresh();check('首箱空');cf('tab:1').click();check('补给页首箱空');
+      if(port)e.metro=port;
       e.bag.coffeeGreen=1;fresh();check('用生豆');
       if(!C.start({...C.DEFAULT,roast:'dark'},{manual:true}))throw Error('不能取生豆');
       for(let n=0;n<=6;n++){

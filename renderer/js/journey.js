@@ -285,20 +285,21 @@
   function indexMarkup(o){
     const {id,place,hasCup,swim,under}=o;
     if(G.isle&&P.g3?.canvas?.())P.g3.primeCrystal?.();
+    const objects={travel:'atlas',book:'logbook',expand:'inn',bag:'knapsack',small:'expand',full:'panorama',planet:'planet',menu:'settings',care:'care'};
     const entry=(id,art,text,tip,key='')=>'<button type="button" data-a="'+id+'" title="'+html(tip)+(key?' · '+key:'')+'"'+
-      (key?' aria-keyshortcuts="'+key+'"':'')+'>'+icon(art,21)+'<span>'+text+'</span></button>';
+      (key?' aria-keyshortcuts="'+key+'"':'')+'>'+P.littleArt(objects[art],27)+'<span>'+text+'</span>'+(key?'<kbd>'+key+'</kbd>':'')+'</button>';
     const context=o.depth?entry('here','care','退回稳处','从松动的岸边退回上一个安全站位','R'):swim?(id?entry('shore','care','找岸','标记离开水面的方向','U'):entry('shore','care','找池口','沿着泉水游回浅滩','U')):
       id?entry('castle','expand','回城堡','回到城堡的传送门'):entry('furn','expand','布置房间','打开城堡的布置台');
     return '<section class="fpmenu jy-index" role="dialog" aria-label="世界菜单">'+
-      '<header>'+icon('star',20)+'<h3>'+html(place)+'</h3><button type="button" data-a="closeMenu" aria-label="关闭菜单">×</button></header>'+
+      '<header>'+P.littleArt('glass',35)+'<h3>'+html(place)+'</h3><button type="button" data-a="closeMenu" aria-label="关闭菜单">×</button></header>'+
       '<div class="roam-body"><div class="jy-actions">'+(o.depth?
         entry('ascend','travel','寻归途','沿来路找上一层的出口','U')+entry('map','book','行迹图','查看自己走过的路','M'):
         entry('gate','travel','旅行','选目的地','G')+entry('journal','book','生活手记','查看日常、目标和足迹','N'))+entry('bag','bag','背包','食物、装扮与收获')+context+
-      entry('planet','planet','水晶球','转动并欣赏此刻的世界')+
+      '</div><div class="jy-actions jy-window">'+entry('planet','planet','水晶球','转动并欣赏此刻的世界')+
       entry('full',S().fpFull?'small':'full',S().fpFull?'小窗':'全屏','改变窗口大小','F11')+
-      entry('roam0','menu','游戏设置','镜头、操作、画面和按键')+'</div>'+
-      (hasCup?'<button class="jy-sip" data-a="sip">'+icon('tea')+'喝一口</button>':'')+
-      '<button type="button" class="jy-guide" data-a="roam3">查看按键'+icon('next',13)+'</button></div></section>';
+      entry('roam0','menu','游戏设置','镜头、操作、画面和按键')+
+      (hasCup?'<button class="jy-sip" data-a="sip">'+P.littleArt('water',27)+'喝一口</button>':'')+
+      '<button type="button" class="jy-guide" data-a="roam3">'+icon('next',18)+'查看按键</button></div></div></section>';
   }
   P.JOURNEY={ready,inTransit,icon,indexMarkup,seed,enter,expand,fold,dismiss,where,care,family,planet,busy:()=>!!pending};
 })();

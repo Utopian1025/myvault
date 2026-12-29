@@ -100,7 +100,7 @@
       const badge=brew?brew.manual?'分步':'暂存':cup?C.serveTime(cup):isFav()?'常喝':C.same(C.DEFAULT,q)?'招牌':drink.ice?'冰饮':'热饮';
       const name=brew?.only?C.degree[q.roast]+'咖啡豆':drink.name;
       const note=brew?(brew.only?'一批生豆烘出 5 份':label(q)):C.flavour(q);
-      return `<section class="cf-hero">${brew?.only||adjust?'':study(q)}
+      return `<section class="cf-hero">${brew?.only||adjust||!brew&&!cup?'':study(q)}
           <div class="cf-title"><strong>${name}</strong><span>${badge}</span>
           ${brew?.only?'':btn('favorite',icon('heart',18,isFav()?'currentColor':'none'),'cf-love',
             yes(isFav())+' aria-label="'+(isFav()?'取消常喝':'存为常喝')+'" title="'+(isFav()?'取消常喝':'设为常喝，下次优先推荐')+'"')}</div>
@@ -225,7 +225,7 @@
       el.dataset.tab=tab;el.dataset.sheet=tab===0&&adjust?'taste':'drinks';
       if(!C.same(model.q||{},q))model.at=performance.now();
       model.q=st.cup?{...st.cup}:q;
-      el.innerHTML=`<header><h2>${insignia()}晨雾咖啡角</h2>
+      el.innerHTML=`${PP.marginArt?.('coffee')||''}<header><h2>${insignia()}晨雾咖啡角</h2>
           ${btn('close',icon('close',19),'cf-close','aria-label="关闭咖啡角" title="关闭 · Esc"')}</header>
         <nav>${names.map((name,i)=>btn('tab:'+i,name,'',yes(tab===i))).join('')}</nav>
         <div class="cf-layout"><div class="cf-page">${!tab?hero():''}${aside}</div></div>

@@ -50,4 +50,30 @@ for(const reduced of [false,true]){
   P.JOURNEY[via]();release();settle();count++;
  }
 }
+// 从桌面首次展开，工具条在地形就绪前不会出现。按慢机的真实次序逐次处理帧。
+const queue=[];env.requestAnimationFrame=fn=>queue.push(fn);
+const flush=()=>queue.splice(0).forEach(fn=>fn(clock));
+Object.assign(pet,{x:125,y:260,bodyH:()=>44});
+Object.assign(P,{curView:()=>'top',U:{clamp:(a,b,c)=>Math.min(c,Math.max(a,b))}});
+// 邀请的 eligible() 条件依赖指南仍在活动。
+P.onboard.invite=()=>assert(P.GUIDE.active());
+for(const end of ['ready','escape','fold','replace']){
+ P.JOURNEY.fold();let loaded=false,ended=0;
+ P.isle.arrivalPrep=()=>({step:()=>loaded,stop:()=>ended++});
+ P.GUIDE.open();
+ assert(!P.G.isle);for(let i=0;i<4;i++)current.onclick({target:{closest:()=>({dataset:{guide:'next'}})}});
+ const origin=clock;
+ for(const t of [40,640,11999,12001,15500,24300,31000,33000,45000]){
+  clock=origin+t-22;flush();frame();assert(P.JOURNEY.busy());
+  assert(P.GUIDE.inField()&&guide.hidden&&guide.isConnected,'慢启动等待实操 '+t+'ms');
+ }
+ if(end==='ready'){
+  loaded=true;flush();frame();assert(P.G.isle&&P.GUIDE.inField());
+  assert(!guide.hidden&&view.classList.contains('dg-target'));P.JOURNEY.fold();
+ }else if(end==='escape')assert(P.JOURNEY.dismiss());
+ else if(end==='fold')P.JOURNEY.fold();
+ else{P.JOURNEY.planet();assert(!P.GUIDE.inField());assert(P.JOURNEY.dismiss());}
+ release();loaded=true;flush();frame();assert(!queue.length&&!P.G.isle&&!P.JOURNEY.busy());
+ assert.equal(ended,end==='replace'?2:1);count++;
+}
 console.log(JSON.stringify({cases:count,trialVisible:!!P.GUIDE.inField(),result:'passed'}));

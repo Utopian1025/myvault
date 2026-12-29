@@ -23,9 +23,14 @@ async function run(){
     });
     const boot=async()=>{await page.goto(url);await page.waitForFunction(()=>window.PP?.started,undefined,{polling:100});};
     await boot();
+    // 真正的新档已经有起始伙伴。再创建一只会把双人档误测为单人档。
+    const starter=await page.evaluate(()=>{
+      const p=PP.mainPet(),s=PP.G.save;
+      return {owned:PP.mine().length,leader:p?.d.id===s.flags.starter&&p===PP.econ.main(),atHome:p?.d.ownHome==='castle'};
+    });
+    assert.deepEqual(starter,{owned:1,leader:true,atHome:true});
     await page.evaluate(()=>{
-      const p=PP.Pet.create('cat','orange','麦芽');p.d.ownHome='castle';
-      PP.G.save.settings.mainId=p.d.id;PP.addPet(p);PP.G.save.flags.welcomed=1;
+      PP.onboard?.hide();
       PP.G.save.settings.sound=false;PP.G.save.settings.ambient=false;PP.ui.closeAll();PP.hud.close();
     });
     const open=(tab,opts={})=>page.evaluate(([k,o])=>{if(!PP.econ.openPanel(k,o))throw Error('打不开 '+k);},[tab,opts]);
@@ -74,9 +79,16 @@ async function run(){
       const p=PP.Pet.create('rabbit',null,'云杉');p.d.ownHome='castle';PP.addPet(p);
     });
     await open('cook',{dish:'carrotsoup'});await inspect('03-recipe',true);
+    const plated=await page.evaluate(()=>{
+      const foods=[...document.querySelectorAll('.ecopanel .ex-item[data-dish]')].map(b=>b.querySelector('.ex-image').innerHTML);
+      return [foods.length,new Set(foods).size,Object.keys(PP.LIFE.DISH).length];
+    });
+    assert.equal(plated[1],plated[2]);assert.equal(plated[0],plated[2]);
     await click('[data-cook="carrotsoup"]');
     assert.equal(await cnt('d_carrotsoup'),1);assert.equal(await cnt('carrot'),0);
     await click('[data-lunch="d_carrotsoup"]');await inspect('04-flight',true);
+    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.ecopanel [data-go]')].map(b=>
+      PP.mine().find(p=>p.d.id===b.dataset.flyer)?.name)),['云杉']);
     await click('[data-go]');assert.equal(await cnt('d_carrotsoup'),0);await inspect('05-underway',true);
     await click('[data-ask]');await click('[data-recall]');assert.equal(await cnt('d_carrotsoup'),1);
     await open('trip',{bento:'d_carrotsoup',to:'forest'});await click('[data-go]');
@@ -109,7 +121,80 @@ async function run(){
       await page.setViewportSize({width,height});
       for(const tab of tabs){
         await open(tab);await inspect(width+'-'+tab,width!==666&&['bag','shop','cook','trip','civ','book','plant','gh','eco'].includes(tab));
+        if(tab==='bag')for(const seed of ['carrot','berry','moonfern']){
+          const drawn=await page.locator('.ex-item canvas.herb-plate[data-part="'+seed+':0:3"]').first().evaluate(cv=>{
+            const r=cv.getBoundingClientRect(),p=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
+            let n=0;
+            for(let j=3;j<p.length;j+=4)if(p[j]>128)n++;
+            return [r.width,r.height,n*4/p.length];
+          });
+          assert(drawn[0]>=28&&drawn[1]>=28&&drawn[2]>.36,'行囊里的种苗太小 '+seed+' '+drawn);
+        }
       }
+      if(width<620){
+        for(const key of ['bag','shop','cook','craft']){
+          await open(key);
+          const visible=sel=>page.locator('.ecopanel '+sel).first().isVisible();
+          assert(await visible('.ex-item')&&!await visible('aside'),key+' 应先见清单');
+          await click('.ex-item');
+          assert(await visible('[data-shelf]')&&!await visible('.ex-item'),key+' 应看到详情');
+          await inspect(width+'-detail-'+key,true);
+          await page.keyboard.press('Escape');
+          assert(await visible('.ex-item')&&!await visible('aside'),key+' 退回列表');
+          assert(await page.evaluate(()=>document.activeElement.classList.contains('ex-item')));
+        }
+        await open('shop');
+        await page.locator('.ecopanel input').fill('玻璃');
+        await click('[data-product="kit_glass"]');await click('[data-shelf]');
+        assert.equal(await page.locator('.ecopanel .ex-query').inputValue(),'玻璃');
+        await page.keyboard.press('Escape');assert.equal(await page.locator('.ex-item').count(),70);
+      }
+      // 从首页真的翻进草木图，不靠传入页签跳过导航。
+      await open('bag');
+      await click('.ex-tabs [data-tab="plant"]');
+      assert.equal(await page.locator('.pcell').count(),35);
+      await click('.pcell[data-plant="orchid"]');
+      await inspect(width+'-orchid',true);
+      await click('.p-turn [aria-label="下一株"]');
+      assert.equal(await page.locator('.p-plate canvas').getAttribute('data-part'),'seagrape:3:5');
+      const art=new Set();
+      for(const step of [2,1,0,3]){
+        await click('[data-illustration="'+step+'"]');
+        const info=await page.evaluate(()=>{
+          const active=document.querySelector('[data-illustration][aria-pressed=true]'),cv=document.querySelector('.p-plate canvas');
+          return [active.dataset.illustration,cv.dataset.part,cv.toDataURL().length];
+        });
+        assert.deepEqual(info.slice(0,2),[String(step),'seagrape:'+step+':5']);
+        art.add(info[2]);
+      }
+      assert.equal(art.size,4);
+      await inspect(width+'-seagrape',true);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.plant),'seagrape');
+      await page.keyboard.press('Enter');await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'上一株');
+      for(const id of ['orchid','cactus']){
+        await page.keyboard.press('Enter');
+        assert.equal(await page.locator('.p-plate canvas').getAttribute('data-part'),id+':3:5');
+        assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'上一株');
+      }
+      await click('.p-index');
+      assert.equal(await page.locator('.pcell').count(),35);
+      await click('.ex-tabs [data-tab="cook"]');
+      await click('.ex-nav [data-tab="gh"]');
+      const pots=await page.evaluate(()=>Array.from(document.querySelectorAll('.pot canvas'),c=>[c.hasAttribute('data-empty'),c.width,c.classList.contains('herb-plate')]));
+      assert.equal(pots.every(c=>c[1]===224&&c[2]),true);
+      assert.equal(pots.filter(c=>c[0]).length,2);
+      const shown=await page.evaluate(()=>{
+        const b=document.querySelector('.ecobody').getBoundingClientRect();
+        const c=document.querySelector('.pot .herb-plate').getBoundingClientRect();
+        return [Math.min(c.bottom,b.bottom)-Math.max(c.top,b.top),c.height];
+      });
+      assert(shown[0]>shown[1]*.7,'花房打开只看到说明 '+width+' '+shown);
+      const tally=(await page.locator('.ex-summary [data-tab=plant]').innerText()).match(/\d+\s*\/\s*\d+/)?.[0];
+      await click('.ex-summary [data-tab=plant]');
+      assert(tally&&tally.endsWith('35')&&(await page.locator('.ex-summary small').innerText()).includes(tally),'花房与图鉴观察数不一');
+      await page.keyboard.press('Escape');assert.equal(await page.locator('.ecopanel').count(),0);
     }
     await page.setViewportSize({width:970,height:712});
     await page.evaluate(()=>{window.now+=20*3600000;PP.econ.give('fish_fresh',1);});
@@ -123,7 +208,20 @@ async function run(){
     await click('aside [data-dish="grilledfish"]');await click('[data-cook="grilledfish"]');
     const stock=await page.evaluate(()=>PP.CIV.storage('fish_fresh'));assert.equal(stock.frozen,1);assert.equal(stock.fresh,1);
     await open('gh');await inspect('14-greenhouse-ready',true);
-    await click('[data-ghharv="0"]');assert.equal(await page.locator('[data-ghharv]').count(),0);
+    // 首次入住第四盆是会自行授粉长成的风铃草。收一盆不能清除另一盆，也不能重复领。
+    const ready=()=>page.locator('.ecopanel [data-ghharv]').evaluateAll(a=>a.map(b=>b.dataset.ghharv));
+    assert.deepEqual(await ready(),['0','3']);
+    for(const [i,id,remaining] of [['0','moonfern',['3']],['3','bellflower',[]]]){
+      const kind='p_'+id,seeds='r_'+id,flowers=await cnt(kind),kept=await cnt(seeds);
+      await click('[data-ghharv="'+i+'"]');
+      assert.deepEqual(await ready(),remaining);
+      const n=await cnt(kind),m=await cnt(seeds);
+      assert.ok([1,2].includes(n-flowers)&&[1,2].includes(m-kept));
+      assert.equal(await page.evaluate(t=>PP.LIFE.potHarvest(+t),i),false);
+      assert.equal(await cnt(kind),n);assert.equal(await cnt(seeds),m);
+    }
+    assert.equal(await page.locator('[data-ghharv]').count(),0);
+    await inspect('14b-greenhouse-collected',true);
     const before=await page.evaluate(()=>{
       PP.save.write();
       return JSON.parse(JSON.stringify({bag:PP.econ.E().bag,mail:PP.econ.E().mail,fish:PP.econ.E().fish,basket:PP.journal.picnic.basket(),
@@ -134,19 +232,7 @@ async function run(){
       basket:PP.journal.picnic.basket(),growth:PP.econ.growth(PP.mainPet()),wear:PP.mainPet().d.outfit,trick:PP.mainPet().d.trick})));
     assert.deepEqual(before,after,'重开变动');
     await page.setViewportSize({width:970,height:712});
-    catches.push(...await page.evaluate(()=>{
-      const p=PP.mainPet(),C=PP.econ,fd=PP.FISHDEX;
-      return fd.FISH.map(f=>{
-        const initial=C.count('fish_fresh'),tins=C.count('tuna');
-        fd.caught(p,f,{kind:'pond',scene:'home',desktop:true});
-        const effect=document.querySelector('.fishcard .eff')?.textContent||'';
-        const gain=C.count('fish_fresh')-initial;
-        if(!effect||gain!==Number(effect.includes('鲜鱼'))||tins!==C.count('tuna'))throw Error('鱼获不符 '+f.id);
-        return {id:f.id,effect,gain};
-      });
-    }));
-    for(const id of ['medaka','puffer','caver','boot','bottle','reef','crayfish'])assert.equal(catches.find(x=>x.id===id)?.gain,0,id);
-    for(const id of ['crucian','mandarin','snapper'])assert.equal(catches.find(x=>x.id===id)?.gain,1,id);
+    catches.push(...await require('./angler-receipts.cjs')(page,out));
     await open('fish');await inspect('15-fish-full',true);
     assert.deepEqual(frames.filter(f=>f.overflow.length||f.missing.length).map(({name,overflow,missing})=>({name,overflow,missing})),[]);
     assert.deepEqual(issues,[]);

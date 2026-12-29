@@ -26,53 +26,16 @@
   const blank=(text,act='')=>`<div class="ex-empty">${ico('leaf',27)}<p>${esc(text)}</p>${act}</div>`;
   let state,kitchen;
   const live=()=>state?.el.isConnected && state.owner===G.save;
-  // 料理的小插画沿用维洛拉物资配色。分别画汤盅、饮品、餐盘、派与主料。
-  function dishArt(id){
-    const d=L.DISH[id],line='#34484a',saucer='#e5f5e8';
-    const oval=(x,y,w,h,c,b='none')=>`<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="${c}" stroke="${b}"/>`;
-    const path=(a,c,b=line)=>`<path d="${a}" fill="${c}" stroke="${b}"/>`;
-    const bowl={carrotsoup:'#f0933c',fishsoup:'#fff1c9',cornsoup:'#ffd657',peasoup:'#a4d567',mash:'#ffdf99',salad:'#91bb50',glowstew:'#93d2c9',seagrapebowl:'#97b55a'};
-    const juice={lavendertea:'#b896bc',melonslush:'#ea7567',grapejuice:'#885aa4'};
-    let body=oval(42,69,31,4,'#32565926');
-    if(juice[id]){
-      body+=path('M21 19H63L58 63Q42 72 26 63Z','#f6fff8')+path('M25 29L59 29 55 61Q42 67 29 61Z',juice[id],'none')+
-        oval(42,29,17,5,juice[id])+path('M44 31L54 9H67','none')+oval(35,27,6,3,'#fff9')+
-        path('M30 38L32 53','none','#fffb')+oval(25,20,8,8,id==='grapejuice'?'#94ca61':'#ffc468',line);
-    }else if(bowl[id]){
-      const hue=bowl[id];
-      body+=oval(42,62,14,6,'#66a6a2',line)+path('M9 33Q11 63 42 63T75 33Z',saucer)+
-        path('M13 43Q42 58 71 43','none','#41858a')+oval(42,33,33,13,'#fff',line)+oval(42,34,29,10,hue)+
-        path('M22 35Q38 24 53 33T35 37Q25 32 45 33','none','#fffb');
-      for(const [x,y] of [[28,32],[47,37],[55,30],[36,38]])body+=oval(x,y,4,2,id==='glowstew'?'#a45447':'#68a444','#41664a');
-      body+=path('M28 17C20 11 32 10 26 4M44 16C36 10 48 9 42 3','none','#a4aaa2');
-    }else{
-      body+=oval(42,50,34,19,'#accfca',line)+oval(42,47,34,18,'#fffcf0',line)+oval(42,47,28,14,'#e1eeea');
-      if(id==='grilledfish'||id==='fish'){
-        body+=path('M16 44Q31 23 56 43L69 35V55L56 48Q35 64 16 44Z','#dea45e')+oval(25,43,2,2,line)+
-          path('M36 35L32 49M44 37L40 51M52 40L48 51','none','#995438')+oval(48,29,9,6,'#ffdf78',line);
-      }else if(id==='onigiri'){
-        body+=path('M15 49Q12 44 30 21Q36 15 44 23L59 44Q62 56 48 56H24Q16 56 15 49Z','#fffdfa')+
-          path('M28 43H45V56H28Z','#385448')+oval(36,32,5,4,'#ef7c50');
-      }else if(d?.icon==='cake'||/jam|pancake/.test(id)){
-        const color=id==='flowerjelly'?'#f47d96':id==='blueberryjam'?'#7c609e':'#daa15a';
-        body+=path('M17 32H67V50Q44 64 17 50Z',color)+path('M18 42Q44 54 66 42','none','#fff4cb')+
-          oval(42,32,25,11,'#ffe0a4',line)+oval(42,32,19,8,color)+oval(44,26,9,8,'#fff8dc')+oval(45,18,5,5,'#d85142',line);
-      }else{
-        for(let i=0;i<14;i++){
-          const x=23+(i*31)%39,y=34+(i*13)%18;
-          body+=oval(x,y,7,5,['#eb5b36','#ffde69','#6ca446',id==='tomatoegg'?'#ffd589':'#a45479'][i%4],'#785236');
-        }
-      }
-      body+=path('M20 53Q9 43 11 32Q24 36 20 53Z','#80ba54');
-    }
-    return `<svg viewBox="0 0 84 84" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-  }
+  // 手记中的每道菜都有单独的图，锅前、背包、便当在同一张食谱上找。
   function art(id){
     const item=I[id];
     if(!item)return ico('box');
+    if(id.startsWith('bait_')&&P.ANGLING?.baitArt){const art=P.ANGLING.baitArt(id);if(art)return art;}
+    const seed=item.kind==='seed'?item.crop:item.kind==='rseed'?item.plant:null;
+    if(seed&&L.PL[seed])return `<canvas data-part="${seed}:0:3"></canvas>`;
     if(M.goods[id])return A.item(id);
     if(P.journal?.art&&['applejuice','smoked_fish','dried_fish','pickle','jam','seeds','flatbread','jerky','treefruit','mushroom'].includes(id))return P.journal.art.food(id);
-    if(item.kind==='dish')return dishArt(id.slice(2));
+    if(item.kind==='dish')return P.journal.art.food(id);
     if(item.pic&&P.CRAFT)return `<img class="ex-bait" src="${P.CRAFT.iconURL(id)}" alt="">`;
     const plant=item.plant||L.PL[id]?.id||(id.startsWith('p_')?id.slice(2):null);
     if(plant&&L.PL[plant])return `<canvas data-part="${plant}:${item.plant?0:3}:3"></canvas>`;
@@ -86,7 +49,11 @@
       <label>${ico('search',16)}<input class="ex-query" type="search" placeholder="${esc(placeholder)}" value="${esc(state.query)}" maxlength="28" aria-label="${esc(placeholder)}"></label>${extra}
     </div>`;
   const found=(id,other='')=>!state.query.trim() || (itemName(id)+other).includes(state.query.trim());
-  const split=(detail,cards,more='')=>`<div class="ex-split"><aside>${detail}</aside><div><div class="ex-grid">${cards}</div>${more}</div></div>`;
+  const narrow=()=>window.matchMedia('(max-width:620px)').matches;
+  const shelves={bag:'回背包',shop:'回货架',cook:'回菜谱',craft:'回手作'};
+  const split=(detail,cards,more='')=>`<div class="ex-split${state.reading?' reading':''}">
+    <aside><button data-shelf="">‹ ${shelves[state.tab]}</button>${detail}</aside>
+    <div class="ex-shelf"><div class="ex-grid">${cards}</div>${more}</div></div>`;
   function tile(key,value,id,sub,selected,flag=''){
     return `<button class="ex-item" data-${key}="${esc(value)}" aria-pressed="${selected===value}">
       ${image(id)}<b>${esc(itemName(id))}</b><small>${sub}</small>${flag?'<i>'+esc(flag)+'</i>':''}
@@ -432,14 +399,25 @@
     if(!live())return;
     const el=state.el,tab=state.tab,area=current(tab),body=el.querySelector('.body'),p=active();
     const oldTop=body.querySelector('.ecobody')?.scrollTop||0;
+    const activeButton=body.contains(document.activeElement)&&document.activeElement.closest('button');
     const focus=document.activeElement,track=keep&&focus?.classList.contains('ex-query'),cursor=track?focus.selectionStart:0;
     if(tab==='mail'&&C.unread()){
       e().mail.forEach(m=>m.read=true);C.badge();P.save.soon();
     }
-    body.innerHTML=`<nav class="ex-tabs" aria-label="行囊目录">${pages.map(group=>
-      `<button data-tab="${group[2][0][0]}" aria-pressed="${group===area}">${ico(group[0],19)}${group[1]}${group[0]==='sail'&&C.unread()?'<i></i>':''}</button>`).join('')}
-       <span>${ico('fish',19)} ${e().fish} <small>小鱼干</small></span></nav>
-       <div class="ex-nav">${area[2].map(([key,n])=>choose('tab',key,n+(key==='mail'&&C.unread()?' · '+C.unread():''),tab)).join('')}</div>
+    const motif=tab==='gh'||tab==='plant'?'fern':area[0]==='sail'||tab==='fish'?'tide':tab==='cook'?'wheat':'tea';
+    if(P.marginArt&&el.dataset.motif!==motif){
+      el.dataset.motif=motif;
+      el.querySelector('.margin-herbs')?.remove();
+      el.insertAdjacentHTML('afterbegin',P.marginArt(motif));
+    }
+    const nav=el.querySelector('.ex-tabs');
+    nav.querySelectorAll('button').forEach((button,i)=>{
+      button.setAttribute('aria-pressed',String(pages[i]===area));
+      const badge=button.querySelector('i');
+      if(badge)badge.hidden=!C.unread();
+    });
+    body.innerHTML=`<div class="ex-nav">${area[2].map(([key,n])=>choose('tab',key,n+(key==='mail'&&C.unread()?' · '+C.unread():''),tab)).join('')}
+       <span aria-label="小鱼干 ${e().fish}">${ico('fish',19)} ${e().fish} <small>小鱼干</small></span></div>
        <section class="ecobody" data-area="${tab}">${views[tab](p)}</section>`;
     fillArt(body,p);
     const content=body.querySelector('.ecobody');
@@ -449,11 +427,44 @@
       text?.focus({preventScroll:true});text?.setSelectionRange(cursor,cursor);
     }else if(focus?.dataset?.select){
       body.querySelector('select[data-select="'+focus.dataset.select+'"]')?.focus({preventScroll:true});
+    }else if(activeButton){
+      // 重建正文后仍在刚用过的物件上，翻图鉴也能用键盘连续向后翻。
+      const alias=activeButton.getAttribute('aria-label');
+      const key=Object.keys(activeButton.dataset)[0];
+      const follow=activeButton.closest('.p-turn')&&alias?
+        [...body.querySelectorAll('.p-turn button')].find(q=>q.getAttribute('aria-label')===alias):
+        key&&[...body.querySelectorAll('button')].find(q=>q.dataset[key]===activeButton.dataset[key]);
+      const target=follow&&!follow.disabled?follow:body.querySelector('.p-index,.ex-nav [aria-pressed=true]');
+      target?.focus({preventScroll:true});
     }
+  }
+  function turnPlant(to){
+    const grid=state.el.querySelector('.ecobody'),before=state.plant;
+    if(!before&&state.tab==='plant')state.plantTop=grid?.scrollTop||0;
+    const page=state.el.querySelector('.p-turn'),label=page?.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
+    switchTo('plant');
+    state.plant=to||null;state.illustration=3;
+    render({top:true});
+    const area=state.el.querySelector('.ecobody');
+    if(!to){
+      const cell=[...area.querySelectorAll('.pcell')].find(c=>c.dataset.plant===before);
+      area.scrollTop=state.plantTop||0;
+      cell?.focus({preventScroll:true});
+      cell?.scrollIntoView({block:'nearest'});
+    }else if(!label)area.querySelector('.p-index')?.focus({preventScroll:true});
   }
   function switchTo(tab){
     if(!current(tab))return;
-    state.tab=tab;state.query='';state.recall=null;
+    state.tab=tab;state.query='';state.recall=null;state.plant=null;state.illustration=3;
+    state.reading=false;state.shelfTop=0;
+  }
+  function shelf(){
+    state.reading=false;
+    render({top:true});
+    const body=state.el.querySelector('.ecobody');
+    body.scrollTop=state.shelfTop||0;
+    const item=body.querySelector('.ex-item[aria-pressed=true]');
+    item?.focus({preventScroll:true});item?.scrollIntoView({block:'nearest'});
   }
   function change(key,value){
     if(key.startsWith('slot')){
@@ -465,7 +476,7 @@
     }else{
       if(key==='duration')value=Number(value);
       state[key]=value;
-      if(['recipe','shop','filter'].includes(key))state.query='';
+      if(['recipe','shop','filter'].includes(key)){state.query='';state.reading=false;}
     }
     render({top:true});
   }
@@ -483,8 +494,12 @@
     const button=ev.target.closest('button');
     if(!live()||!button||button.disabled||!state.el.contains(button)||ev.detail>1)return;
     const d=button.dataset,p=active();
+    if(d.shelf!=null)return shelf();
+    const picked=!!(d.item||d.product||d.dish||d.make!=null);
+    const shelfTop=button.classList.contains('ex-item')?state.el.querySelector('.ecobody').scrollTop:0;
     let top=false;
     const jump=k=>{top=state.tab!==k||window.innerWidth<620;switchTo(k);};
+    if(d.tab==='plant'&&state.plant)return turnPlant('');
     if(d.tab){jump(d.tab);top=true;}
     else if(d.way){return route(d.way,d.target);}
     else if(d.counter){const from=M.source(d.counter);if(from)return route('metro',from.pk,d.counter);}
@@ -523,7 +538,8 @@
     else if(d.make!=null){state.make=+d.make;top=true;}
     else if(d.craft!=null){L.craft(+d.craft);}
     else if(d.fungi){P.CIV.pickMushrooms();}
-    else if(d.plant!=null){jump('plant');state.plant=d.plant||null;top=true;}
+    else if(d.plant!=null)return turnPlant(d.plant);
+    else if(d.illustration!=null){state.illustration=Number(d.illustration);}
     else if(d.ghtemp||d.ghsow||d.ghwater||d.ghpol||d.ghharv){
       if(d.ghtemp)L.setTemp(d.ghtemp);
       if(d.ghsow){const [i,k]=d.ghsow.split(':');L.potSow(+i,k);}
@@ -540,7 +556,16 @@
       const flyer=C.mine().find(q=>q.d.id===d.flyer);
       if(C.startTrip(flyer,d.go,state.duration,state.bento||null))state.bento=null;
     }
+    // 双栏缩窄时优先显示物品。只有选中或从其他页面直接指定时才单看详情。
+    if(picked){
+      state.shelfTop=shelfTop;
+      state.reading=true;
+      if(narrow())top=true;
+    }
+    // 小窗里吃掉最后一份后，不把别的东西直接换到原来的喂食/售卖位置上。
+    if(state.tab==='bag'&&state.reading&&!C.has(state.item)&&narrow())return shelf();
     render({top});
+    if(picked&&narrow())state.el.querySelector('[data-shelf]')?.focus({preventScroll:true});
   }
   function openPanel(tab='bag',opt={}){
     if(!G.save||!current(tab))return false;
@@ -550,31 +575,38 @@
     el.classList.add('ecopanel');
     el.setAttribute('role','dialog');el.setAttribute('aria-label','生活行囊');
     el.querySelector('.x').setAttribute('aria-label','关闭行囊');
-    el.querySelector('.bar span').innerHTML=ico('bag',19)+' 生活行囊';
-    el.querySelector('.bar .x').insertAdjacentHTML('beforebegin','<button class="ex-journal">生活手记 '+ico('hand',16)+'</button>');
+    const art=['knapsack','inn','fold','herb'];
+    el.querySelector('.bar span').outerHTML=`<nav class="ex-tabs" aria-label="行囊目录">${pages.map(([group,label,tabs],i)=>
+        `<button data-tab="${tabs[0][0]}">${P.littleArt?.(art[i],28)||ico(group,22)}${label}${group==='sail'?'<i aria-label="新来信" hidden></i>':''}</button>`).join('')}</nav>`;
+    el.querySelector('.ex-tabs').addEventListener('click',click);
+    el.querySelector('.bar .x').insertAdjacentHTML('beforebegin',
+      '<button class="ex-journal" aria-label="生活手记" title="生活手记">'+(P.littleArt?.('logbook',24)||ico('hand',19))+'<span>生活手记</span></button>');
     el.querySelector('.ex-journal').onclick=()=>{P.ui.closePanel();P.journal?.open();};
     const picks=P.journal?.read()?.picks,pet=typeof opt.pet==='string'?opt.pet:idOf(opt.pet)||idOf(C.main());
     const recipe=kitchen?.owner===G.save&&kitchen.pick===picks?.meal?kitchen.dish:null;
     if(tab==='cook')kitchen=null;
     const to=opt.to||picks?.travel||C.away()?.d.trip?.to||P.isle?.dest?.()||'forest';
-    state={el,owner:G.save,tab,pet,flyer:pet,filter:'all',product:opt.id,
+    const reading=!!({bag:opt.item,shop:opt.id,cook:opt.dish||recipe,craft:opt.make})[tab];
+    state={el,owner:G.save,tab,pet,reading,flyer:pet,filter:'all',product:opt.id,
       shop:opt.shop||(C.mailOrder(opt.id)?'other':'all'),query:'',recipe:'all',item:opt.item||(C.has('carrot')?'carrot':null),
       make:Math.max(0,L.CRAFT.findIndex(c=>c.id===opt.make)),
       dish:opt.dish||recipe||P.journal?.mealChoice?.()||picks?.meal||'milkbread',to,duration:30,bento:opt.bento&&C.has(opt.bento)?opt.bento:null};
     const body=el.querySelector('.body');
     body.addEventListener('click',click);
     body.addEventListener('change',ev=>{if(ev.target.dataset.select)change(ev.target.dataset.select,ev.target.value);});
-    const query=ev=>{if(ev.target.classList.contains('ex-query')&&!ev.isComposing){state.query=ev.target.value;render({top:true,keep:true});}};
+    const query=ev=>{if(ev.target.classList.contains('ex-query')&&!ev.isComposing){state.query=ev.target.value;state.reading=false;render({top:true,keep:true});}};
     body.addEventListener('input',query);
     body.addEventListener('compositionend',query);
-    render();P.SCROLLWORK?.bind(el);return true;
+    render();return true;
   }
   // 搜索框输入和 Esc 优先交给当前面板，不触发漫游快捷键或老板键。
   window.addEventListener('keydown',ev=>{
     if(!live())return;
     if(ev.key==='Escape'&&!ev.isComposing){
       ev.preventDefault();ev.stopImmediatePropagation();
-      if(state.query){state.query='';render({top:true,keep:true});}
+      if(state.reading&&narrow()&&state.el.querySelector('.ex-split'))shelf();
+      else if(state.query){state.query='';render({top:true,keep:true});}
+      else if(state.tab==='plant'&&state.plant)turnPlant('');
       else P.ui.closePanel();
     }else if(ev.target.closest?.('.ecopanel input,.ecopanel select')){
       ev.stopImmediatePropagation();

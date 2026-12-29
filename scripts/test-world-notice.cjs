@@ -114,6 +114,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
       frames+=m.n;buttonChecks+=m.checks;previousLayer+=m.carry;trialChecks+=m.trial;issues.push(...m.err);
     }
     // 仅隔离当前提示层。字形、按键页标记、正文滚动区和窄屏样式都使用正式模块。
+    await page.addScriptTag({url:new URL('js/littleArt.js',url).href});
     await page.addScriptTag({url:new URL('js/roamSettings.js',url).href});
     await page.evaluate(()=>{
       PP.WORLD_WINDOW.clear();
@@ -161,8 +162,49 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
       keyRows+=z.n;hintLines+=z.lines;
       if(z.err.length)issues.push({width,err:z.err.slice(0,4)});
     }
+    const hints=await page.evaluate(async()=>{
+      document.querySelector('#ui').replaceChildren();
+      const R=PP.ROAM_SETTINGS,c=document.createElement('canvas'),g=c.getContext('2d'),errors=[];
+      c.width=1520;c.height=976;g.font=R.font(15);g.fillText('手记',0,0);await document.fonts.ready;
+      const x=13,y=20,boxes=[],words=[],paint=g.fillText;
+      let cases=0,impressions=0;
+      PP.COMPANION_HUD={avoid(l,t,w,h){boxes.push({l,r:l+w,t,b:t+h});}};
+      g.fillText=function(s,l,t,available){
+        const a=this.measureText(s),width=Math.min(available??Infinity,a.width),left=this.textAlign==='center'?l-width/2:l;
+        words.push({s,l:left,r:left+width,t:t-a.actualBoundingBoxAscent,b:t+a.actualBoundingBoxDescent,
+          ratio:width/(a.width||1)});
+        paint.apply(this,arguments);
+      };
+      for(const [w,h] of [[212,180],[275,186],[315,226],[275,320],[336,336],[420,283],[448,348],[756,561],[1060,720],[1440,900]]){
+        for(const expanded of [false,true])for(const [i,q] of [
+          {label:'地球仪 · 拨动',key:'E'},{key:'单击',label:'灶火边的手记 · 翻到下一页',mouse:[w/2,h-17]},
+          {key:'单击 / E',label:'推门去温带森林',settled:true},{key:'E',label:'倒水 · Esc 放下',inHands:true,settled:true},
+          {key:'J',label:'热拿铁 · 还剩 2 口',cup:true},{key:'',label:'前往标记处 · 方向键停下'},
+          {key:'E',label:'提竿',bite:true},{key:'E',label:'走近岸边',follow:true},{key:'',label:'停止下潜'},
+          {key:'E',label:'贝壳🪸相簿的名字很长很长很长 · 翻到下一页'}
+        ].entries()){
+          const both=expanded&&w>=275&&h>=320;
+          const fail=(what,detail)=>errors.push({w,h,i,both,what,detail});
+          boxes.length=words.length=0;cases++;
+          R.prompt(g,x,y,w,h,{...q,expanded:both});
+          if(both)R.keys(g,x,y,w,h,{expanded:true,withAction:true,swim:i%2===0,dest:true});
+          if(!boxes.length||!words.length||boxes.length!==(both?2:1))fail('无可见提示',boxes);
+          if(i===9&&!words.some(word=>word.s.includes('翻到下一页')))fail('长标题丢了动作名',words);
+          if(i===0&&boxes[0]?.t<y+h*.72)fail('地球仪被遮挡',boxes[0]);
+          for(const b of boxes)if(b.l<x||b.t<y||b.r>x+w||b.b>y+h)fail('占位越过画幅',b);
+          if(both&&boxes[0].b+3>boxes[1].t)fail('按键和提示相叠',boxes);
+          for(const a of words){
+            impressions++;
+            if(!boxes.some(b=>a.l>=b.l+1&&a.r<=b.r-1&&a.t>=b.t&&a.b<=b.b))fail('文字超出了纸边',a);
+            if(a.ratio<.955)fail('字面被压扁',a);
+          }
+        }
+      }
+      return {cases,impressions,errors:errors.length,examples:errors.slice(0,5)};
+    });
+    if(hints.errors)issues.push({what:'操作提示',...hints});
     const kinds=[...new Set(issues.map(v=>v.what||v.err?.[0]||String(v)))];
-    console.log(JSON.stringify({frames,buttonChecks,previousLayer,trialChecks,keyRows,hintLines,issues:issues.length,kinds,examples:issues.slice(0,4)}));
+    console.log(JSON.stringify({frames,buttonChecks,previousLayer,trialChecks,keyRows,hintLines,hints,issues:issues.length,kinds,examples:issues.slice(0,4)}));
     assert(frames>1000&&buttonChecks>600,'控件、画幅切换未充分执行');
     assert(previousLayer>1000&&trialChecks===6*cases.length,'没有覆盖桌面节气、极简到球面和球内实操');
     assert.equal(issues.length,0);

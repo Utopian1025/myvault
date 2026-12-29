@@ -91,6 +91,8 @@ for(const k of Object.keys(L.DISH)){
 }
 assert(!J.places().length);
 {
+  assert(J.art.scene('castle').includes('art/handbook/castle.webp'));
+  assert(fs.existsSync(path.resolve(__dirname,'../renderer/art/handbook/castle.webp')));
   const deep=require('./test-depth-craft.cjs')(P.FIELDWORK,Clock),calls=[];
   P.isle.journalGo=(place,goal)=>{calls.push(copy({place,goal}));return true;};
   for(const [key,where] of Object.entries(P.FIELDWORK.chambers)){
@@ -99,7 +101,10 @@ assert(!J.places().length);
     set('travel',key);const plan=verifyPlan('travel');
     assert.equal(plan.picture,key);assert(plan.rows[0].title.includes(where.label));
     assert(plan.rows[0].body.includes('天坑'));assert(!plan.rows.some(r=>r.acts.some(a=>a.value==='trip')));
-    const art=J.art.scene(key);assert(art.includes('<svg')&&!art.includes('.webp')&&!art.includes('undefined'));
+    // 谷层的工位沿用深度目标，绝不能被当作外岛路线；新画片在独立目录。
+    const art=J.art.scene(key);
+    assert(art.includes('<img')&&art.includes('src="art/handbook/'+where.id+'.webp"')&&!art.includes('routes/'));
+    assert(fs.existsSync(path.resolve(__dirname,'../renderer/art/handbook',where.id+'.webp')));
     assert(!J.has(key));assert(J.travel(key));
     assert.deepEqual(calls.at(-1),{place:'castle',goal:{depth:{id:where.id,pin:where.i,craft:key}}});
     assert(plan.rows[0].acts.some(a=>a.value==='castle'&&json(a.goal)===json(calls.at(-1).goal)));

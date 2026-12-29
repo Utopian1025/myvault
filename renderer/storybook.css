@@ -629,3 +629,18 @@ body:is(.isle,.fpon) #ui > .toast[data-layer="3d"]:not(.remind,.system){
 #ui .menu[data-pairs] button span{margin-left:.16em}
 #ui .menu[data-still],#ui .menu[data-still] button,#ui .menu[data-still] button>svg{animation:none;transition:none}
 #ui .menu[data-still] button:is(:hover,:focus-visible,:active):enabled>svg{transform:none}
+
+/* 页脚的彩墨透到纸背。键盘和鼠标只落在文字与控件上。 */
+#ui .margin-herbs{
+  display:block;pointer-events:none;user-select:none;
+  position:absolute;right:0;bottom:-1px;width:min(54%,465px);height:auto;
+  mask-image:linear-gradient(117deg,transparent,#000 86%);
+  z-index:-1;opacity:.23;
+}
+#ui .ecopanel{isolation:isolate}
+#ui .ecopanel:has(.ex-grid, .pgrid, .fishdex, .ex-places) .margin-herbs{opacity:.145}
+#ui .ecopanel:has(.pdetail) .margin-herbs{opacity:.4;width:min(60%,494px)}
+#ui .ecopanel .ecobody:is([data-area=plant],[data-area=gh]){padding-bottom:23px}
+@media(max-width:620px),(max-height:505px){
+  #ui .ecopanel:has(.pdetail) .margin-herbs{opacity:.155;width:57%}
+}

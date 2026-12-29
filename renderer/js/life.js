@@ -570,21 +570,70 @@
 
   // ---------- 面板：植物图鉴 / 厨房 / 工作间 / 花房 ----------
   const TEMPN = { cool: '凉爽', mild: '温和', warm: '暖和' };
-  function plantHtml(open) {
-    const e = L0(), got = PLANTS.filter((k) => e.pdex[k] && e.pdex[k].st >= 0).length, sel = open.plant && PL[open.plant] ? open.plant : null;
-    let h = `<div class="sec">植物图鉴 · 已观察 ${got} / ${PLANTS.length}</div><p class="muted">点开一株查看生长阶段和产地。当季作物长得快，稀有种苗可以从地标带回，也能请远行的伙伴代劳。</p>`;
-    if (sel) {
-      const P = PL[sel], d = e.pdex[sel] || { st: -1, n: 0 }, uses = Object.values(DISH).filter((x) => x.need[sel] || x.need['p_' + sel]).map((x) => x.name);
-      h += `<div class="pdetail"><div class="pstages">${[0, 1, 2, 3].map((st) => `<div class="pst ${d.st >= st ? '' : 'no'}"><canvas data-part="${sel}:${st}:4"></canvas><small>${(P.stages||['种子','发芽',P.shape==='flower'?'开花':'长大','收获'])[st]}</small></div>`).join('')}</div>
-        <b>${esc(P.name)}</b> ${P.rare ? '<span class="tagr">稀有</span>' : ''}<p>${esc(P.about || '')}</p>
-        <p class="muted">${P.rare ? `来自：${esc(sceneName(P.from))} · 花房温度：${TEMPN[P.temp]} · 约 ${Math.round(P.min / 60 * 10) / 10} 小时（水分和温度合适时长得更快${P.flowering?'，开花后可授粉':''}）` : `当季：${P.sea.map((x) => SN[x]).join(' ')} · ${timeText(C[sel].min)}成熟`}${d.n ? ` · 收获过 ${d.n} 次` : ''}</p>
-        ${uses.length ? `<p class="muted">能做：${esc(uses.join('、'))}</p>` : ''}<div class="row"><button data-plant="">返回</button>${P.rare?'<button data-way="'+P.from+'" data-target="learn">去原产地</button><button data-tab="gh">看花房</button>':'<button data-way="garden" data-target="plant">去种植</button>'}</div></div>`;
+  // 目录只给一个入口。草木的画页可依次翻看，尚未见过的阶段也有图，和实际观察分开标。
+  function plantHtml(open){
+    const e=L0(),got=PLANTS.filter(k=>e.pdex[k]?.st>=0).length;
+    const id=PLANTS.includes(open.plant)?open.plant:null;
+    const count=PLANTS.length;
+    if(!id){
+      return `<div class="ex-summary"><b>植物图鉴</b><small>已观察 ${got} / ${count}</small></div>
+        <div class="pgrid">${PLANTS.map(k=>{
+          const st=e.pdex[k]?.st??-1;
+          return `<button class="pcell ${st<0?'no':''} ${PL[k].rare?'rare':''}" data-plant="${k}" aria-label="${esc(PL[k].name)}，${st<0?'尚未观察':'已观察'}">
+            <canvas data-part="${k}:3:2" ${st<0?'data-sil="1"':''}></canvas><small>${esc(PL[k].name)}</small></button>`;
+        }).join('')}</div>`;
     }
-    h += `<div class="pgrid">${PLANTS.map((k) => { const d = e.pdex[k]; const st = d ? d.st : -1; return `<button class="pcell ${st < 0 ? 'no' : ''} ${PL[k].rare ? 'rare' : ''}" data-plant="${k}"><canvas data-part="${k}:${st < 0 ? 3 : st}:2" ${st < 0 ? 'data-sil="1"' : ''}></canvas><small>${esc(PL[k].name)}</small>${st<0?'':'<em>'+((PL[k].stages||['播种','发芽','长成','收获'])[st])+'</em>'}</button>`; }).join('')}</div>`;
-    return h;
+    const p=PL[id],d=e.pdex[id]||{st:-1,n:0},seen=d.st>=0;
+    const uses=Object.values(DISH).filter(x=>x.need[id]||x.need['p_'+id]).map(x=>x.name);
+    const no=PLANTS.indexOf(id);
+    const labels=p.stages||['播种','发芽',p.shape==='flower'?'开花':'长大','收获'];
+    const stage=Number.isInteger(open.illustration)?Math.min(3,Math.max(0,open.illustration)):3;
+    const site=p.rare?sceneName(p.from):p.sea.map(s=>SN[s]).join('、');
+    const field=p.rare?('喜欢'+TEMPN[p.temp]+'的'+(p.aquatic?'水池':'花房')):timeText(C[id].min)+'成熟';
+    const habitat=p.rare?field+'，约 '+timeText(p.min)+'长成。'+(p.flowering?'开花后可帮它授粉。':''):field+'，当季长得更快。';
+    const route=p.rare?
+      '<button class="primary" data-way="'+esc(p.from)+'" data-target="learn">去原产地</button><button data-tab="gh">看花房</button>':
+      '<button class="primary" data-way="garden" data-target="plant">去种植</button>';
+    return `<section class="pdetail" aria-label="${esc(p.name)}的生长">
+      <div class="row p-turn">
+        <button class="p-index" data-plant="">‹ 图鉴</button>
+        <small>${no+1} / ${count}</small>
+        <button aria-label="上一株" data-plant="${PLANTS[(no+count-1)%count]}">‹</button>
+        <button aria-label="下一株" data-plant="${PLANTS[(no+1)%count]}">›</button>
+      </div>
+      <div class="p-book">
+        <div class="p-plate" role="img" aria-label="${esc(p.name)} · ${labels[stage]}"><canvas data-part="${id}:${stage}:5"></canvas></div>
+        <div class="p-copy">
+          <h3>${esc(p.name)}${p.rare?'<small>稀有</small>':''}</h3>
+          <p>${esc(p.about)}</p>
+          <p class="muted"><b>${esc(site)}</b>　${esc(habitat)}</p>
+          ${uses.length?`<p class="muted">可以做${esc(uses.join('、'))}。</p>`:''}
+          <div class="row">${route}</div>
+        </div>
+      </div>
+      <div class="p-timeline" role="group" aria-label="查看生长阶段">
+        ${labels.map((s,i)=>`<button data-illustration="${i}" aria-pressed="${i===stage}">${s}</button>`).join('')}
+      </div>
+      <p class="muted p-notes" aria-live="polite">${d.n?'已收获 '+d.n+' 次':seen?'已观察到「'+labels[d.st]+'」':'还没观察过这一株'}${d.st<stage?'　·　图中为生长示意':''}</p>
+    </section>`;
   }
   function bindArt(body) {
-    body.querySelectorAll('canvas[data-part]').forEach((cv) => { const [id, st, s] = cv.dataset.part.split(':'); const a = art(id, +st); cv.width = a.width * +s; cv.height = a.height * +s; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; if (cv.dataset.sil) { c.globalAlpha = .74; c.filter = 'saturate(.68)'; } c.drawImage(a, 0, 0, cv.width, cv.height); });
+    body.querySelectorAll('canvas[data-part]').forEach(cv=>{
+      const [id,st,s]=cv.dataset.part.split(':'),empty=cv.hasAttribute('data-empty');
+      const frame=cv.closest('.pot,.p-plate,.pcell');
+      if(PP.plantPlate&&(frame||cv.closest('.ex-image'))){
+        cv.classList.add('herb-plate');
+        cv.setAttribute('aria-hidden','true');
+        const time=id==='lotus'&&PP.env?.get?.()?.time;
+        PP.plantPlate(cv,id,+st,{pot:!!frame,scale:+s,empty,variant:+cv.dataset.pot%3||0,
+          ghost:cv.hasAttribute('data-sil'),dusk:!!time&&(time.hour<6||time.hour>=18)});
+      }else if(PL[id]){
+        const a=art(id,+st);cv.width=a.width*+s;cv.height=a.height*+s;
+        const c=cv.getContext('2d');c.imageSmoothingEnabled=false;
+        if(cv.dataset.sil){c.globalAlpha=.74;c.filter='saturate(.68)';}
+        c.drawImage(a,0,0,cv.width,cv.height);
+      }
+    });
   }
   function ghHtml(open={}){
     const e=L0();
@@ -593,22 +642,22 @@
     const choice=seeds.includes(open.bloom)?open.bloom:seeds[0];
     const next=RARE_IDS.find(id=>!e.samples?.[id]&&!seeds.includes(id))||RARE_IDS.find(id=>!e.samples?.[id]);
     let h=`<div class="ex-summary"><b>城堡花房</b>
-      <button data-tab="plant">植物图鉴 ${RARE_IDS.filter(id=>e.pdex[id]).length} / ${RARE_IDS.length}</button></div>
-      <p class="muted">每盆补半升水，约 12 小时后再看。开花后可以轻刷花心${e.econBees===false?'':'，也能等野蜂来'}。</p>
-      <div class="row"><span>室温</span>${TEMPS.map(([k,n])=>`<button aria-pressed="${e.gh.temp===k}" data-ghtemp="${k}">${n}</button>`).join('')}
+      <button data-tab="plant">植物图鉴 ${PLANTS.filter(id=>e.pdex[id]?.st>=0).length} / ${PLANTS.length}</button></div>
+      <div class="row gh-air"><span>室温</span>${TEMPS.map(([k,n])=>`<button aria-pressed="${e.gh.temp===k}" data-ghtemp="${k}">${n}</button>`).join('')}
       ${choice?`<select aria-label="挑选种苗" data-select="bloom">${seeds.map(k=>`<option value="${k}" ${choice===k?'selected':''}>${esc(PL[k].name)} × ${EC.count('r_'+k)} · ${TEMPN[PL[k].temp]}</option>`).join('')}</select>`:''}</div>
       <div class="pots">`;
     e.gh.pots.forEach((pt,i)=>{
       if(!pt){
         h+=`<div class="pot"><b>花盆 ${i+1}</b>
-          ${choice?`<canvas data-part="${choice}:3:3" data-sil="1"></canvas><button data-ghsow="${i}:${choice}">种${esc(PL[choice].name)}</button>`:
+          <canvas data-part="${choice||''}:0:3" data-empty data-pot="${i}"></canvas>
+          ${choice?`<button data-ghsow="${i}:${choice}">种${esc(PL[choice].name)}</button>`:
           '<small>还空着</small>'}</div>`;
         return;
       }
       const f=potInfo(i),P=PL[f.id],ready=f.stage===3;
       const wait=pt.visitor&&e.econBees!==false?Math.max(1,Math.ceil((pt.visitor-Date.now())/60000)):0;
       const stage=ready?'可以收获':!P.flowering||f.stage!==2?P.stages[f.stage]:f.pol?'已经授粉':wait?'野蜂约 '+wait+' 分钟后来':'等你授粉';
-      h+=`<div class="pot"><b>${esc(P.name)}</b><canvas data-part="${f.id}:${f.stage}:3"></canvas>
+      h+=`<div class="pot"><b>${esc(P.name)}</b><canvas data-part="${f.id}:${f.stage}:3" data-pot="${i}"></canvas>
         <progress value="${f.g}" max="1" aria-label="生长进度"></progress>
         <small>${stage}</small>
         ${ready?'':`<small>${P.aquatic?(f.wet?'水位正常':'需要补水'):f.wet?'土壤湿润':'土壤偏干'} · ${f.tempOk?'温度刚好':'喜欢'+TEMPN[f.temp]}</small>`}
@@ -616,7 +665,7 @@
         ${P.flowering&&f.stage===2&&!f.pol?`<button data-ghpol="${i}">帮它授粉</button>`:''}
         ${ready?`<button class="primary" data-ghharv="${i}">收获</button>`:''}</div></div>`;
     });
-    h+='</div>';
+    h+=`</div><p class="muted gh-care">每盆补半升水，约 12 小时后再看。开花后可以轻刷花心${e.econBees===false?'':'，也能等野蜂来'}。</p>`;
     if(next){
       const P=PL[next],name=sceneName(P.from),pin=PP.journal?.depth?.(P.from);
       const picture=pin?PP.journal.art.scene(P.from):`<img src="art/routes/${esc(P.from)}.webp" alt="${esc(name)}">`;

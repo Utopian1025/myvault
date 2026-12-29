@@ -9,7 +9,7 @@ runPlaytest(async page=>{
   page.setDefaultTimeout(10000);
   await page.evaluate(async()=>{
     const P=window.PP,I=P.isle,S=P.G.save.settings;
-    Object.assign(S,{fpFull:true,fpQ:'fine',fpMouse:false,fpHands:true,fpMap:true,fpDist:0,fpAdaptive:true});
+    Object.assign(S,{fpFull:true,fpQ:'fine',fpMouse:false,fpHands:true,fpMap:true,fpDist:0,worldHigh:false,fpAdaptive:true,fpKeysHide:true});
     P.season=()=>'summer';
     const env=P.env.get();P.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
     await P.HORIZON.prepare('forest').ready;
@@ -34,11 +34,17 @@ runPlaytest(async page=>{
   });
   const state=()=>page.evaluate(()=>{const f=PP.isle.fpState(),s=PP.G.save.settings;return {
     ...audit,yaw:f.yaw,pitch:f.pitch,world:PP.isle.dest(),mode:s.fpQ,adaptive:s.fpAdaptive,free:f.freeMouse,mouse:s.fpMouse,
-    dist:s.fpDist,page:f.roamTab,keys:s.fpKeysHide,menu:!!document.querySelector('.fpmenu'),map:!!PP.isle.fpDebug.mapState(),
+    dist:s.fpDist,high:s.worldHigh,follow:s.followDist,mini:s.fpMap,page:f.roamTab,keys:s.fpKeysHide,menu:!!document.querySelector('.fpmenu'),map:!!PP.isle.fpDebug.mapState(),
     hands:s.fpHands,viewport:[PP.G.W,PP.G.H],hot:PP.isle.fpDebug.hot()?.pk};
   });
   const button=a=>page.locator('.fpmenu button[data-a="'+a+'"]');
   const press=async a=>{await button(a).click({timeout:4000});};
+  const openSettings=async(tab=0)=>{
+    await page.keyboard.press('p');
+    assert.equal((await state()).page,-1);
+    await press('roam0');
+    if(tab)await press('roam'+tab);
+  };
   const photo=name=>page.screenshot({path:path.join(out,name+'.png')});
   const frames=async n=>{
     const count=await page.evaluate(()=>audit.renders);
@@ -55,7 +61,14 @@ runPlaytest(async page=>{
     assert.equal(await wheel(delta),want,'滚轮切换');
   }
   await page.keyboard.down('v');await page.keyboard.down('v');await page.keyboard.up('v');
-  assert.equal((await state()).dist,6);
+  // V 的三档和滚轮的连续档位要互相记住。长按一次不应从眼视角直接越过俯瞰。
+  const high=await state();
+  assert.equal(high.dist,14);assert.equal(high.high,true);assert.equal(high.follow,4);
+  await page.keyboard.press('v');assert.equal((await state()).high,false);assert.equal((await state()).dist,4);
+  assert.equal(await wheel(120),6);
+  for(const [name,want] of [['eyes',0],['high',14],['follow',6]]){
+    await page.keyboard.press('v');assert.equal((await state()).dist,want,name);
+  }
   await wheel(-120);await wheel(-120);
   await page.keyboard.press('p');
   assert.equal(await wheel(120),0,'菜单不能拉动镜头');
@@ -77,15 +90,21 @@ runPlaytest(async page=>{
       const lum=color=>color.match(/\d+/g).slice(0,3).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*((c/255+.055)/1.055)**2.4,0)+.05;
       const ratio=lum(style.color)/lum(style.backgroundColor);
       const contrast=Math.max(ratio,1/ratio);
-      return {contrast,ok:contrast>=4.5&&r.x>=-1&&r.top>=-1&&r.bottom<=innerHeight+1.1&&r.right<=innerWidth+1.1&&body.scrollWidth<=body.clientWidth+1&&b.height>53&&!overlap&&maxHeight>29,
+      const clearance=r.top-el.closest('.fpbar').getBoundingClientRect().bottom;
+      const end=q(' button[data-a="leave"]')?.getBoundingClientRect();
+      const spill=end?Math.ceil(end.bottom-r.bottom):0;
+      return {contrast,clearance,spill,ok:clearance>=0&&spill<=0&&contrast>=4.5&&r.x>=-1&&r.top>=-1&&r.bottom<=innerHeight+1.1&&r.right<=innerWidth+1.1&&body.scrollWidth<=body.clientWidth+1&&b.height>53&&!overlap&&maxHeight>29,
         box:[r.x,r.y,r.width,r.height].map(n=>Math.round(n)),body:[body.clientWidth,body.clientHeight,body.scrollWidth,body.scrollHeight],overlap};
     });
     checks.push({w,h,tab,...layout});
     if(!layout.ok)console.log('PLAYTEST 菜单越界',JSON.stringify(checks.at(-1)));
   };
-  await photo('first');
+  await photo('index');await press('roam0');await photo('first');
   await press('third');await press('dp');
-  assert.equal((await state()).dist,10);
+  assert.equal((await state()).dist,6);
+  await press('dp');await press('dp');assert.equal((await state()).dist,10);
+  await press('god');assert((await state()).high);
+  await press('third');assert.equal((await state()).dist,10);
   await press('first');await press('roam1');
   await press('mouse');let s=await state();
   assert(s.mouse&&!s.free);
@@ -98,23 +117,31 @@ runPlaytest(async page=>{
   assert(pixel.dims[3]&&!pixel.dims[2]&&pixel.dims[0]<fine.dims[0]);
   await press('qfine');await press('qauto');await frames(2);
   const auto=await state();assert.equal(auto.adaptive,true);
-  await press('hands');assert.equal((await state()).hands,false);
-  await press('hands');await press('keys');assert.equal((await state()).keys,false);
+  assert.equal(await button('hands').count(),0,'手和身体由同一个角色提供，不应再给第一人称单列开关');
+  await press('mini');assert.equal((await state()).mini,false);
+  await press('mini');assert.equal((await state()).mini,true);await press('keys');assert.equal((await state()).keys,false);
   await press('keys');
   await photo('screen');
-  for(const [width,height]of [[412,338],[639,428],[925,646],[1440,900]]){
+  for(const [width,height]of [[315,342],[412,338],[639,428],[925,646],[1440,900]]){
     await page.setViewportSize({width,height});
     await frames(4);
     for(const tab of [0,1,2,3]){
       await press('roam'+tab);
-      if(width===412||width===925)await photo(width+'-'+tab);
+      if(width===315||width===412||width===925)await photo(width+'-'+tab);
       await check(tab,width,height);
     }
   }
   await press('roam0');
   await button('actor').focus();await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'first');
-  await press('map');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'third');
+  await press('index');assert.equal((await state()).page,-1);
+  await page.keyboard.press('n');
+  await page.locator('.journal-book').waitFor({timeout:5000});
+  assert(!(await state()).menu,'世界菜单显示 N 时可直接打开生活手记');
+  await page.keyboard.press('Escape');
+  await page.locator('.journal-book').waitFor({state:'hidden',timeout:5000});
+  await page.keyboard.press('p');await press('closeMenu');
+  await page.locator('.fpbar > button[data-a=map]').click();
   const read=await state();assert(read.map&&!read.menu);
   await page.waitForFunction(n=>audit.maps>=n+27,read.maps);
   const end=await state();
@@ -129,8 +156,8 @@ runPlaytest(async page=>{
   await page.keyboard.press('Escape');
   assert(!(await state()).map);
   assert.equal((await state()).world,'forest');
-  await page.keyboard.press('p');await press('leave');assert(!(await state()).menu);
-  await page.keyboard.press('p');await press('roam1');await press('mouse');await press('closeMenu');
+  await openSettings();await press('leave');assert(!(await state()).menu);
+  await openSettings(1);await press('mouse');await press('closeMenu');
   await frames(3);
   const locked=await page.evaluate(()=>!!document.pointerLockElement);
   let rotation=null;

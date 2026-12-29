@@ -7,23 +7,23 @@
   --desk-shadow:0 8px 27px #25161050,inset 0 0 14px #7c4b232a;
   --desk-seal:linear-gradient(173deg,#934937,#803829);
 }
-#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book:not(.jr-camera,.jr-serving),.ecopanel){
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book:not(.jr-camera,.jr-serving)){
   color:var(--folio-ink);font-family:var(--folio-hand);
   background:var(--folio-paper);border:1px solid #9d7654;border-radius:2px;
   box-shadow:var(--desk-shadow);text-shadow:var(--folio-bleed);
   scrollbar-width:thin;scrollbar-color:#9877568c transparent;
 }
-#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book:not(.jr-camera,.jr-serving),.ecopanel)::before{
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book:not(.jr-camera,.jr-serving))::before{
   content:'';position:absolute;inset:4px 6px;border-inline:1px dashed var(--desk-seam);
   pointer-events:none;opacity:.8;
 }
-#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.ecopanel,.furnbar,.fpmenu) :is(button,select,input){
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.furnbar) :is(button,select,input){
   font-family:var(--folio-hand);
 }
-#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.ecopanel,.furnbar,.fpmenu) :is(button,input,select):focus-visible{
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.furnbar) :is(button,input,select):focus-visible{
   outline:2px solid var(--folio-wax);outline-offset:-2px;
 }
-#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.ecopanel,.furnbar,.fpmenu) :is(button,select):disabled{
+#ui :is(.routebook,.relic-book,.souvenir-book,.actor-book,.seedpick,.journal-book,.furnbar) :is(button,select):disabled{
   cursor:default;
 }
 #ui > .journal-book:is(.jr-camera,.jr-serving) + .scrollwork{display:none}
@@ -70,7 +70,7 @@ body.fpon .cutbar.fphud>button:focus-visible{outline:2px solid #fff3ce;outline-o
 
 @media(prefers-reduced-motion:reduce){
   body.fpon .cutbar.fphud>button[data-a] i{transform:none;transition:none}
-  #ui :is(.petbar,.actor-book,.routebook,.seedpick,.ecopanel,.journal-book,.relic-book,.souvenir-book,.furnbar,.fpmenu) button{animation:none;transition:none}
+  #ui :is(.petbar,.actor-book,.routebook,.seedpick,.ecopanel,.journal-book,.relic-book,.souvenir-book,.furnbar) button{animation:none;transition:none}
 }
 
 /* 种植、工坊、喂食、吊篮等短笺。浮岛远近只影响场景，不再连字号一起缩放。 */

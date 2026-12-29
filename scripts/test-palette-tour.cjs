@@ -23,7 +23,7 @@ const script={nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width,height},
   });
 }};
 async function main(page){
- const base=await page.evaluate(async({season})=>{
+ const base=await page.evaluate(async({season,pages})=>{
    const P=window.PP,I=P.isle,F=P.FORT,S=P.G.save.settings,G=P.g3,T=I.fpDebug;
    if(!G.init()||!await G.fullWorld())throw Error('WebGL2');
    const gl=G.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
@@ -93,6 +93,11 @@ async function main(page){
          [['gate',24.15,54.294,-1.531,-.256],['east',25.213,49.773,-.977,-.593],
           ['hall',24.026,44.14,-1.571,-.183],['green',24.72,48.971,-2.657,-.445],
           ['court',31.534,49.451,-1.74,.078],['turn',23.833,48.281,2.61,-.349]];
+     if(!id&&pages)views.push(
+       ['ivy',24.07,53.4,-1.55,.096],['eaves',24.06,53.4,-1.535,.344],
+       ['bay',28.62,51.977,-2.25,.296],['lightwell',19.613,51.963,-1.028,.251],
+       ['rose',17.011,48.52,-.834,.184],['roofs',34.56,48.108,-2.736,.28],
+       ['terrace',16.033,47.859,1.9,.084]);
      window.tonePhoto=async name=>{
        at(name);
        const pics=[],o=T.lightOpts(id);
@@ -120,7 +125,7 @@ async function main(page){
      };
    };
    return {gpu,spots:P.AIRWAYS.all.map(s=>s.key)};
- },{season});
+ },{season,pages:process.argv.includes('--pages')});
  result.gpu=base.gpu;
  result.tables=[];
  for(const key of group==='all'?base.spots:group.split(',')){
