@@ -70,6 +70,36 @@
     tell(b,s,'kept',s.kept);
     return 'kept';
   }
+  // 水族缸只接纳有记录的原住鱼。旧存档缺少来源时保留饲养，不推断是哪一处天然水体。
+  // 队列中的同种鱼按实长、源池和入缸顺序分别交还。图鉴的旧按钮不能影响相邻鱼或第二份存档。
+  function releaseKeeper(index,record){
+    const stale='这尾鱼的记录变了，请重开图鉴',blocked='水位或鱼群有变化，先留在缸里';
+    if(!Number.isInteger(index)||index<0||index>=6||!record)return stale;
+    const e=P.G.save?.econ;
+    if(!e||e.tankOrigins?.[index]!==record)return stale;
+    P.worldTime?.flush();
+    const id=record.site,b=world(),s=get(id,b),f=P.FISHDEX.BY[record.id];
+    if(P.G.save?.econ!==e||e.tankOrigins?.[index]!==record||!Array.isArray(e.tank)||e.tank[index]!==record.id||
+        !s||!Number.isInteger(record.slot)||record.slot>b.slot||s.seed!==record.seed||f?.eff!=='tank'||
+        P.ANGLING?.kindOf(id)!==record.kind||!P.FISHDEX.lives(f,record.kind)||!(record.seq>0&&record.seq<=e.dex?.[record.id]?.n))return stale;
+    const h=P.FISHERY?.place(id,record),cm=record.cm;
+    if(!h||(h.pool||null)!==record.pool||!Number.isFinite(cm)||cm<f.size[0]||!(P.FISHERY.room(h,f)>=cm))return blocked;
+    const mass=weight(f,cm),k=atlas[id].pond;
+    // 与流域更新使用相同的成鱼、幼鱼负载及遮蔽系数。干涸、低氧、原水域已满时，既不消耗也不转投别处。
+    if(!(b.nutrients.angler+1e-9>=mass)||!(s.air>=.094&&s.shoal+mass+.48*s.fry<=9*k*s.shelter)||
+        (id==='home'&&P.ECO?.fishRoom&&!P.ECO.fishRoom(f.id,record.homeDebit)))return blocked;
+    e.tank.splice(index,1);e.tankOrigins.splice(index,1);
+    s.shoal+=mass;b.nutrients.angler=max(0,b.nutrients.angler-mass);
+    // 空缺会随着自然补充淡去，不能把已经恢复的那一份再加给鱼群。
+    for(const [table,k] of [[s.species,f.id],[s.pools,h.pool]]){
+      if(k&&table?.[k]>0){table[k]=max(0,table[k]-1);if(!table[k])delete table[k];}
+    }
+    if(id==='home')P.ECO?.fishRoom?.(f.id,record.homeDebit,true);
+    // 送还与当场放流分开计数，不改钓到次数或历史收竿数。惊动按原来的速度自然消退。
+    s.rehomed=(s.rehomed||0)+1;tell(b,s,'release',1);
+    P.save?.soon?.();
+    return true;
+  }
   function returnTo(b,id,amount){
     const s=get(id,b);
     if(!s||!(amount>0))return;
@@ -99,9 +129,13 @@
       s.harvest+=n;tell(b,s,'pick',n);
     }
   }
-  function habitat(id){
+  const margin=id=>W.margin(id,get(id));
+  function habitat(id,bed,first=true){
     if(!get(id))return;
-    P.worldTime?.flush();tend(id,'field');
+    // 先结清旧水路的时段。开新一段苇巢或换引水方向本身不额外发鱼、补水、叠加照料。
+    P.worldTime?.flush();
+    if(first)tend(id,'field');
+    if(bed)W.connect(id,get(id),bed);
   }
   // 田野供给只影响之后一刻的生长和渔汛。水网中的成鱼是一份存量，不能同时供给渔船和玩家。
   const yieldOf=s=>.58+.31*s.cover+.14*clamp(s.root/26)+.15*clamp(s.earth/24)+.12*s.care;
@@ -144,5 +178,5 @@
   function compost(m,place,quantity){
     if(m.watershed?.v===1)returnTo(m.watershed,place,quantity*.023);
   }
-  P.BIOME={found,step,localSeed,world,get,exposure,fishing,land,tend,habitat,supply,net,sediment,harvest,compost};
+  P.BIOME={found,step,localSeed,world,get,exposure,fishing,land,releaseKeeper,tend,habitat,margin,supply,net,sediment,harvest,compost};
 })();

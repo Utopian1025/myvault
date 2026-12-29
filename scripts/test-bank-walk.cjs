@@ -1,4 +1,4 @@
-// node scripts/test-bank-walk.cjs ../Desktopia-evidence/shore-walk [home,...] [winter]
+// node scripts/test-bank-walk.cjs ../Desktopia-evidence/shore-walk [home,...] [winter] [--fine] [--follow=7]
 // 从传送落点打开地图。连续点击钓点，不改坐标和镜头，按 L 选饵再收竿。
 'use strict';
 const {runPlaytest}=require('./playtest-browser.cjs');
@@ -7,6 +7,8 @@ const out=path.resolve(process.argv[2]||'../Desktopia-evidence/shore-walk'),seas
 fs.mkdirSync(out,{recursive:true});
 runPlaytest(async page=>{
   const rows=[],errors=[];
+  const follow=Number(process.argv.find(a=>a.startsWith('--follow='))?.split('=')[1]||0);
+  if(follow&&!(follow>=4&&follow<=14))throw Error('跟随范围为 4 至 14');
   const ids=await page.evaluate(async season=>{
     const P=window.PP,I=P.isle,D=I.fpDebug;
     const env=P.env.get();P.season=()=>season;P.env.get=()=>({...env,season,time:{...env.time,phase:'day'},fx:season==='winter'?{snow:1}:{}});
@@ -29,7 +31,7 @@ runPlaytest(async page=>{
   },season);
   for(const id of (process.argv[3]||'').split(',').filter(Boolean).length?process.argv[3].split(','):ids){
     try{
-      const spots=await page.evaluate(async id=>{
+      const spots=await page.evaluate(async ({id,fine})=>{
         const {P,I,D,f,open,paint}=walk;
         if(D.mapState())D.mapToggle();
         P.hud.close();if(f.fish)D.fish();
@@ -39,14 +41,18 @@ runPlaytest(async page=>{
         f.keys.clear();f.freeMouse=false;f.mx=f.my=null;
         for(let k=0;k<16;k++)D.tick(1/30);
         paint();
+        if(fine){
+          if(!await P.g3.fullWorld()||P.g3.worldStage()!=='full')throw Error('完整材质未就绪');
+          paint();
+        }
         P.econ.give('bait_worm',12);
         const m=open();
         if(m.lv!==1)throw Error('落在其他楼层 '+m.lv);
         return m.stops.filter(p=>p.kind==='fish').map(p=>p.t);
-      },id);
+      },{id,fine:process.argv.includes('--fine')});
       if(!spots.length)throw Error('地图缺少钓位');
       for(const [index,t]of spots.entries()){
-        const row=await page.evaluate(async({id,index,t})=>{
+        const row=await page.evaluate(async({id,index,t,follow})=>{
           const {D,I,P,f,c,open,paint,press,map}=walk;
           const coords=()=>[f.q.u,f.q.v,f.q.z].map(n=>+n.toFixed(3));
           const start=coords();
@@ -71,6 +77,8 @@ runPlaytest(async page=>{
           const distance=Math.hypot(f.q.u-u,f.q.v-v);
           paint();
           await window.bankPhoto(id+'-'+index,c.toDataURL('image/jpeg',.92).split(',')[1]);
+          // 按 L 及退成第三人称之前保留实际眼位。近岸接缝可用同张图的像素回查当时三角面。
+          const {eye,yaw,pitch,fov}=D.cam(),view={eye:[...eye],yaw,pitch,fov,width:c.width,height:P.safeB(),canvasHeight:c.height};
           const at=D.castAt(null,null,false),assist=D.castAt(null,null,true);
           const angles=[];
           for(const d of [0,6,11,0]){
@@ -84,12 +92,25 @@ runPlaytest(async page=>{
             }
             angles.push([d,+f.yaw.toFixed(4),+f.pitch.toFixed(4)]);
           }
-          const startYaw=f.yaw;
-          f._camT=null;f.yaw+=.24;D.castAt(null,null,false);
-          if(f.bankAim||Math.abs(f.yaw-startYaw-.24)>.00001)throw Error(t+' 接管镜头失败');
-          f.yaw=startYaw;f._camT=null;
-          return {id,t,start,end:coords(),ticks,hits,water,distance:+distance.toFixed(3),pin,at,assist,angles,ok:!!at&&!!assist&&distance<.72&&!f.swim&&!hits&&!water&&!f.auto&&!f.mapGoal&&(I.dest()||'home')===id};
-        },{id,index,t});
+          walk.takeOver=()=>{
+            const startYaw=f.yaw;
+            f._camT=null;f.yaw+=.24;D.castAt(null,null,false);
+            if(f.bankAim||Math.abs(f.yaw-startYaw-.24)>.00001)throw Error(t+' 接管镜头失败');
+            f.yaw=startYaw;f._camT=null;
+          };
+          if(follow){
+            // 保留地图到岸时的自动瞄准，待实际起竿后再查玩家转身。不注入鱼、位置或瞄准点。
+            P.G.save.settings.fpDist=follow;
+            for(let k=0;k<62;k++){f._camT=null;D.cam();}
+            paint();
+            await window.bankPhoto(id+'-'+index+'-ready',c.toDataURL('image/jpeg',.92).split(',')[1]);
+            if(!f.bankAim?.shore||!D.cam().third)throw Error(t+' 投竿前被压入眼位');
+            walk.look=()=>({q:[f.q.u,f.q.v,f.q.z],focus:[f.yaw,f.pitch],camD:f.camD,
+              shoulder:f.shoulder,gaze:f._hero?.gaze,action:f._hero?.intent?.action,body:f._hero?.frame?.origin,head:f._hero?.eyeWorld,bank:f.bankAim?.shore});
+            walk.castOrigin=D.cam();walk.approach=walk.look();
+          }else walk.takeOver();
+          return {id,t,start,end:coords(),ticks,hits,water,distance:+distance.toFixed(3),pin,at,assist,angles,view,ok:!!at&&!!assist&&distance<.72&&!f.swim&&!hits&&!water&&!f.auto&&!f.mapGoal&&(I.dest()||'home')===id};
+        },{id,index,t,follow});
         rows.push(row);
         if(!row.ok)throw Error('到岸失败 '+JSON.stringify(row));
         await page.keyboard.press('l');
@@ -97,8 +118,31 @@ runPlaytest(async page=>{
         if(!await worm.count())throw Error(t+' 未打开选饵');
         await worm.click({force:true,timeout:4000});
         if(!await page.evaluate(()=>!!walk.f.fish&&walk.f.p.tool?.k==='rod'))throw Error(t+' 未抛竿');
+        if(follow)row.wait=await page.evaluate(async({id,index,follow})=>{
+          const {P,D,f,c,paint}=walk;
+          await new Promise(done=>setTimeout(done,684));
+          D.tick(1/60);paint();
+          const cam=D.cam(),fish=f.fish;
+          if(!fish||!cam.third||!f.bankAim?.shore)throw Error('钓鱼时跟随机位被接管');
+          if(Math.hypot(fish.u-f.bankAim.x,fish.v-f.bankAim.y)>.025)throw Error('钓漂与标点不符');
+          await window.bankPhoto(id+'-'+index+'-float',c.toDataURL('image/jpeg',.92).split(',')[1]);
+          return {arm:follow,third:cam.third,eye:cam.eye,yaw:cam.yaw,pitch:cam.pitch,fov:cam.fov,arc:f._floatView?.look?.turn,tip:P.PROTAGONIST.report(f._hero).tip,u:fish.u,v:fish.v,z:fish.z,phase:fish.ph,ice:!!fish.ice};
+        },{id,index,follow});
         await page.keyboard.press('e');
         if(await page.evaluate(()=>!!walk.f.fish||!!walk.f.p.tool))throw Error(t+' 未收竿');
+        if(follow)row.reel=await page.evaluate(async({id,index})=>{
+          const {P,D,f,c,paint,castOrigin}=walk;
+          await new Promise(done=>setTimeout(done,546));
+          D.tick(1/60);paint();
+          const cam=D.cam(),orig=castOrigin.eye,eye=cam.eye;
+          const delta=Math.hypot(eye[0]-orig[0],eye[1]-orig[1],(eye[2]-orig[2])*1.155/2.83);
+          const motion={from:walk.approach,to:walk.look()};
+          if(!cam.third||delta>.099||f._floatView)throw Error('起竿未回到原视角 '+JSON.stringify({delta,orig,eye,motion}));
+          await window.bankPhoto(id+'-'+index+'-reel',c.toDataURL('image/jpeg',.92).split(',')[1]);
+          walk.takeOver();P.G.save.settings.fpDist=0;
+          for(let i=0;i<62;i++){f._camT=null;D.cam();}
+          return {third:cam.third,eye,delta,motion};
+        },{id,index});
         row.rod=true;
       }
       console.log(id,spots.join(' · '));

@@ -203,11 +203,19 @@ async function pressure(raw){
   assert(hist.keep.adult<hist.idle.adult&&hist.free.adult===hist.idle.adult);
   assert(!hist.free.kept&&!hist.idle.kept&&!hist.keep.freed&&hist.free.freed===n&&hist.keep.kept===n);
   assert(!free.e.tank?.length&&!free.e.bag?.bait_minnow);
-  assert.equal(keep.e.bag.bait_minnow,n);
+  // 青鳉只饲养，活麦穗鱼另测。缸内每一尾都有这次收竿对应的实际水域。
+  assert.equal(keep.e.tank.length,n);
+  assert.deepEqual(Array.from(keep.e.tank),Array(n).fill('medaka'));
+  assert.equal(keep.e.tankOrigins.length,n);
+  assert(keep.e.tankOrigins.every(r=>r.id==='medaka'&&r.site==='desert'&&r.kind==='lake'&&r.cm<=5&&r.cm>=3));
+  assert.equal(keep.e.bag.bait_minnow||0,0);
+  assert.equal(keep.e.bag.fish_fresh||0,0);
   assert(keep.S.lake.shoal===idle.S.lake.shoal);
   assert.equal(keep.e.dex.medaka.n,n);
   const resume=await prepare({raw:keep.copy(),at:keep.at()});
   assert.deepEqual(stats(resume),hist.keep);
+  assert.deepEqual([...resume.e.tank],[...keep.e.tank]);
+  assert.deepEqual(JSON.stringify(resume.e.tankOrigins),JSON.stringify(keep.e.tankOrigins));
   hist.days=[];let t=0;
   for(const d of [.25,1,4,8,14,30,60,90]){
     const ms=(d-t)*day;t=d;

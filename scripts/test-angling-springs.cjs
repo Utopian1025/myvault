@@ -175,19 +175,20 @@ function getBite(point,fish,bait){
   }
   assert.fail('真实鱼群抽取不到 '+fish);
 }
-function release(point,fish,bait){
-  const stock=lake.shoal,freed=lake.freed;
+function release(point,fish,bait,cache=report.lake){
+  const site=point.scene,population=B.get(site);
+  const stock=population.shoal,freed=population.freed;
   const {line,casts,item,before}=getBite(point,fish,bait);
-  assert(line.body.cm>=line.sp.size[0]&&line.body.cm<=F.room(F.place('lake',point),line.sp));
+  assert(line.body.cm>=line.sp.size[0]&&line.body.cm<=F.room(F.place(site,point),line.sp));
   const catch0=A.reel(line,actor,now);
   assert.equal(catch0.id,fish);assert(catch0.release);
   assert.equal(e.bag[item],before-1);
-  assert.equal(lake.shoal,stock);assert.equal(lake.freed,freed+1);
+  assert.equal(population.shoal,stock);assert.equal(population.freed,freed+1);
   assert.equal(A.reel(line,actor,now),null);
-  assert.equal(e.dex[fish].water,'lake');
+  assert.equal(e.dex[fish].water,point.kind);assert.equal(e.dex[fish].site,site);
   assert.equal(e.bag.fish_fresh,undefined);
   assert.match(line.receipt.reward,/已放流/);
-  report.lake[fish]={u:point.u,v:point.v,depth:F.place('lake',point).depth,cm:line.body.cm,casts,receipt:line.receipt.reward};
+  cache[fish]={u:point.u,v:point.v,depth:F.place(site,point).depth,cm:line.body.cm,casts,receipt:line.receipt.reward};
 }
 release(deep,'mooneel','minnow');
 release(shallow,'glowfish','blood');
@@ -221,5 +222,16 @@ for(const [id,q] of Object.entries(JSON.parse(progress))){
   assert.equal(r.waters.pond,1);
 }
 report.reopen={fish:Object.keys(e.dex),recordCount:Object.values(e.dex).reduce((n,q)=>n+q.n,0),oldLabels:3};
+// 另从地图实际投钩点出发。夜间湖湾、终年雪境的深冰穴和浅冰缘都跑完整收放，不只查理论容量。
+report.marked={};
+const west=points('lake',A.bankList('lake').find(b=>b.name==='西湾钓石').aim);
+env.time.phase='day';assert(!available(west).includes('glowfish'));
+env.time.phase='night';assert(available(west).includes('glowfish'));release(west,'glowfish','blood',report.marked);
+env.time.phase='day';env.season='winter';
+const ice=A.bankList('antarctic').map(q=>({...points('antarctic',q.aim),ice:true}));
+assert.equal(ice.length,2);assert(available(ice[0]).includes('silvercod'));
+assert(!available(ice[1]).includes('silvercod')&&available(ice[1]).includes('icefish'));
+release(ice[0],'silvercod','minnow',report.marked);
+release(ice[1],'icefish','blood',report.marked);
 if(dir){fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'angling-springs.json'),JSON.stringify(report,null,2));}
 console.log('PASS',report.desktop.map(q=>[q.id,q.actual,q.cm]),report.lake,report.reopen);

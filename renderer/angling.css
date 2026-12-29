@@ -1,84 +1,366 @@
-.orb-pop.seedpick.tidepick{--tide-ink:var(--folio-ink);box-sizing:border-box;width:min(393px,92vw);font:15px/1.37 var(--folio-hand);padding:0;overflow:hidden}
-/* 菜单使用屏幕坐标，拉近浮岛时仍能看清整张饵卡和底部操作。 */
-body.isle .orb-pop.seedpick.tidepick{zoom:1}
-.tidepick .tide-title{position:relative;display:flex;align-items:center;justify-content:space-between;padding:15px 20px 10px;color:var(--folio-ink);border-bottom:1px solid var(--folio-stroke)}
-.tide-title .let-go{display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap;color:var(--folio-wax);font-size:14px;margin:0 7px 0 auto;padding:7px 0}
-.tide-title .let-go input{position:relative;appearance:none;box-sizing:border-box;background:#a0754520;border:1.3px solid currentColor;color:inherit;width:16px;height:16px;transform:rotate(-4deg);margin:0 1px 0 0;cursor:pointer;border-radius:51% 44% 58% 45%;box-shadow:0 0 0 1px #935f3324,inset 1px 1px 2px #52332114}
-.tide-title .let-go input:checked{background:var(--folio-wax);color:var(--folio-wax)}
-.tide-title .let-go input:checked::before{content:"";position:absolute;left:5px;top:1px;width:4px;height:8px;border:solid #fff3d0;border-width:0 2px 2px 0;transform:rotate(34deg)}
-.tide-title .let-go input:focus-visible{outline:2px solid var(--folio-wax);outline-offset:3px}
-.tide-title small,.tide-title b{display:block;color:inherit}
-.tide-title small{opacity:.87;font-size:12px}
-.tide-title b{font:400 22px/1.32 var(--folio-title);letter-spacing:.03em;margin-top:3px}
-.tidepick .tide-title button{font-size:18px;color:var(--folio-wax);background:transparent;border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;padding:0}
-.tidepick .tide-title button:hover{background:#ffffff47}
-.orb-pop.tidepick .sp-list{display:grid;grid-template-columns:1fr;max-height:min(52vh,370px);padding:10px;gap:6px;overflow-y:auto;overscroll-behavior:contain}
-.orb-pop .tidepick .sp,.orb-pop.tidepick button.sp{box-sizing:border-box;display:flex;flex-direction:row;align-items:center;gap:11px;justify-content:flex-start;padding:10px 12px;min-height:60px;height:auto;width:100%;color:var(--folio-ink);text-align:left;background:none;border:0;border-bottom:1px dashed var(--folio-stroke);border-radius:2px}
-.orb-pop.tidepick .sp.kfocus,.orb-pop.tidepick .sp:hover,.orb-pop.tidepick .sp:focus-visible{outline:none;background:var(--desk-wash);border-color:var(--folio-stroke);box-shadow:inset 3px 0 var(--folio-wax)}
-.tidepick .sp img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
-.orb-pop.tidepick .sp b,.orb-pop.tidepick .sp em{display:block;font-style:normal;text-align:left;width:auto;max-width:none;white-space:normal}
-.orb-pop.tidepick .sp b{font-size:15px}
-.orb-pop.tidepick .sp em{font-size:13px;color:var(--folio-notes);margin-top:3px}
-.orb-pop.tidepick .sp small{margin-left:auto;color:var(--folio-wax);white-space:nowrap;font-size:12px}
-.orb-pop.tidepick .sp .kn{position:static;margin:0;flex:0 0 auto}
-.tide-note{font-size:12px;color:var(--folio-notes);text-align:center;padding:4px 8px 14px}
-
-.orb-pop.seedpick.creek-box{max-width:calc(100vw - 26px);width:min(426px,94vw);max-height:calc(100dvh - 68px);display:flex;flex-direction:column;gap:0;overflow:auto;overscroll-behavior:contain}
-.creek-box .tide-title,.creek-box .creek-offer,.creek-ways{flex-shrink:0}
-.creek-box .creek-offer{display:flex;align-items:baseline;justify-content:space-between;padding:12px 17px 2px;gap:7px;font-size:12px;color:var(--folio-notes)}
-.creek-offer span:first-child{white-space:nowrap}
-.creek-offer span:last-child{text-align:right}
-.creek-offer strong{font-size:17px;font-family:Georgia,serif;color:var(--folio-wax)}
-.creek-box small i{display:block;text-align:right;color:var(--folio-notes);font-size:11.5px;font-style:normal;margin-top:3px}
-.orb-pop.tidepick.creek-box .sp-list{min-height:60px;max-height:320px;grid-auto-rows:max-content;padding:9px 12px}
-.creek-box .sp[disabled]{opacity:.8;cursor:default}
-.creek-ways{border-top:1px solid var(--folio-stroke);margin:2px 13px 0;padding:10px 0 12px}
-.creek-ways small{font-size:12px;color:var(--folio-notes)}
-.creek-ways div{display:flex;gap:6px;margin:8px 0}
-.orb-pop.tidepick .creek-ways button.sp{display:block;flex:1;min-height:32px;padding:7px 3px;text-align:center;color:#fcfae9;background:var(--desk-seal);border:1px solid var(--folio-wax);border-radius:3px;font:400 14px/1.4 var(--folio-hand)}
-.orb-pop.tidepick .creek-ways button.sp:is(:hover,:focus-visible,.kfocus){outline:2px solid #dfb987;background:#653125}
-.orb-pop.tidepick .creek-ways .sp .kn{color:#ffe2a6;margin-right:4px}
-.creek-ways span.tide-note{display:block;font-size:12px;padding:0;min-height:18px}
-@media(max-height:515px),(max-width:380px){
-  .creek-box .tide-title{padding:8px 14px}
-  .creek-box .tide-title div{display:flex;align-items:center;gap:8px}
-  .creek-box .tide-title b{font-size:16px;margin:0}
-  .creek-box .creek-offer{padding:5px 10px 0;align-items:center}
-  .orb-pop.tidepick.creek-box .sp-list{padding:6px 7px;gap:4px}
-  .orb-pop.tidepick.creek-box button[data-stock]{padding:5px 8px;gap:5px;min-height:48px}
-  .creek-box .sp img{width:26px;height:26px}
-  .creek-ways{padding:4px 0 6px;margin:0 12px}
-  .creek-ways div{margin:4px 0;gap:4px}
-  .orb-pop.tidepick .creek-ways button.sp{font-size:12px;padding-inline:1px}
+/* 听瀑亭与水边饵盘。岸景以手绘墨色过渡到云白，朱色留给当前饵，下缘保留短引导。 */
+#ui :is(.tidepick,.fishcard,.fd-atlas,.fd-tank){
+  --tide-ink:#23394a;--tide-mist:#375a70;--tide-accent:#aa4837;--tide-sun:#edbd76;
+  --tide-face:#fbf8ef;--tide-stroke:#4974814a;
+  --tide-body:var(--story-text,"Microsoft YaHei","PingFang SC",sans-serif);
+  --tide-heading:var(--story-title,"STKaiti","KaiTi","Microsoft YaHei",serif);
+}
+#ui .orb-pop.seedpick.tidepick{
+  container:tide/inline-size;position:fixed;box-sizing:border-box;isolation:isolate;zoom:1;
+  width:min(538px,var(--tide-fit,calc(100vw - 16px)));max-width:none;max-height:var(--tide-max);
+  display:flex;flex-direction:column;gap:0;overflow:hidden;
+  padding:0;color:var(--tide-ink);font:400 14px/1.42 var(--tide-body);text-shadow:none;
+  border:1px solid #fffdf5d9;border-radius:14px 23px 14px 17px/16px 14px 18px 15px;
+  background:linear-gradient(167deg,#fffef9,var(--tide-face) 58%,#f6f4ea);
+  box-shadow:0 9px 28px #122e4057,0 1px 3px #142d3d39;
+  animation:tide-open .24s cubic-bezier(.2,.82,.23,1) both;
+}
+/* 容器首帧即可读也可点。极淡的首帧会被桌面防误触吞掉刚按下的数字键。 */
+@keyframes tide-open{from{opacity:.94;transform:translateY(5px)}to{opacity:1;transform:none}}
+#ui .orb-pop.seedpick.tidepick:is(.creek-box,:has(.tide-tray>.bare:only-child)){width:min(456px,var(--tide-fit,calc(100vw - 16px)))}
+#ui .orb-pop.seedpick.tidepick::before,#ui .orb-pop.seedpick.tidepick::after{display:none}
+#ui .orb-pop.seedpick.tidepick :is(button,label,input){
+  font-family:var(--tide-body);text-shadow:none;box-shadow:none;cursor:pointer;
+}
+#ui .orb-pop.seedpick.tidepick button{
+  border:0;background:none;outline:none;color:inherit;padding:0;box-shadow:none;
+  min-width:0;box-sizing:border-box;transform:none;letter-spacing:normal;
+}
+#ui .orb-pop.seedpick.tidepick :is(button,input):focus-visible{outline:2px solid var(--tide-mist);outline-offset:-2px}
+#ui .tidepick .tide-title{
+  position:relative;z-index:1;flex:none;display:flex;align-items:center;gap:9px;
+  padding:10px 10px 10px min(29cqw,149px);min-height:70px;box-sizing:border-box;
+  background:linear-gradient(102deg,#cbdfe1 1%,#e8f0e8 24%,#faf9ee 50%,#f8f6eb 92%);
+}
+#ui .tidepick .tide-title::after{
+  content:"";position:absolute;inset:auto 0 0;height:1px;
+  background:linear-gradient(to right,#93aeba,#58859433 56%,transparent);
+}
+.tide-title .tide-bank{
+  position:absolute;left:0;bottom:0;height:100%;width:min(39cqw,214px);pointer-events:none;
+  mask-image:linear-gradient(to right,#000 25%,#000c 42%,transparent 73%);
+}
+.tide-title .tide-specimen{
+  position:absolute;bottom:0;left:8.5%;width:min(18cqw,98px);height:auto;image-rendering:auto;
+  filter:drop-shadow(0 4px 2px #22485530);transform:rotate(-7deg);pointer-events:none;
+}
+.tide-title .tide-specimen.unseen{filter:drop-shadow(0 3px 1px #26445640) saturate(.86);opacity:.94}
+#ui .tidepick .tide-word{position:relative;min-width:0;flex:auto}
+#ui .tidepick .tide-word b{display:block;letter-spacing:.035em;color:var(--tide-ink);font:500 22px/1.3 var(--tide-heading);text-wrap:balance}
+#ui .tidepick .tide-word small{display:block;font:400 13px/1.4 var(--tide-body);color:var(--tide-mist);margin-top:3px;text-wrap:pretty}
+#ui .tidepick .let-go,#ui .creek-box .creek-offer{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none;min-height:32px;font-size:13px;color:var(--tide-mist)}
+#ui .tidepick .let-go input{
+  position:relative;appearance:none;box-sizing:border-box;width:20px;height:20px;margin:0;border-radius:60% 45% 57% 50%;
+  border:1.3px solid #6f9196;background:var(--tide-face);color:white;
+}
+#ui .tidepick .let-go:has(:checked){color:var(--tide-ink)}
+#ui .tidepick .let-go input:checked{background:var(--tide-mist);border-color:var(--tide-mist)}
+#ui .tidepick .let-go input:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:9px;border:solid #fbf8ef;border-width:0 2px 2px 0;transform:rotate(41deg)}
+#ui .orb-pop.seedpick.tidepick .let-go input:focus-visible{outline-offset:2px}
+#ui .tidepick .creek-offer strong{font:500 19px/1.1 Georgia,serif;color:var(--tide-ink)}
+#ui .orb-pop.seedpick.tidepick button[data-dismiss],#ui .orb-pop.seedpick.tidepick [data-skip]{
+  display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;color:var(--tide-mist);
+}
+#ui .orb-pop.seedpick.tidepick :is([data-dismiss],[data-skip]):enabled:hover{background:#c2d7da8f;color:#1c3a4f}
+#ui .tidepick :is([data-dismiss],[data-skip]) svg{width:22px;height:22px}
+#ui .tidepick [data-skip="-1"] svg{transform:scaleX(-1)}
+#ui .tidepick [data-skip]:disabled{opacity:.28;cursor:default}
+#ui .tidepick .tide-tray{
+  display:flex;align-items:stretch;gap:7px;padding:10px 11px 9px;
+}
+#ui .tidepick .tide-slide{position:relative;display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+#ui .orb-pop.seedpick.tidepick .tide-slide [data-skip]{width:22px;height:37px;border-radius:9px}
+#ui .orb-pop.seedpick.tidepick .tide-slide[data-full] :is([data-skip],.tide-range){display:none}
+#ui .tidepick .sp-list.tide-baits{
+  flex:1;overflow:auto hidden;overscroll-behavior:contain;display:flex;gap:0;min-width:0;max-height:none;scrollbar-width:none;
+  padding:0;scroll-padding:0;scroll-snap-type:x mandatory;
+}
+#ui .tidepick .tide-range{position:absolute;bottom:-5px;left:25px;right:25px;height:1px;pointer-events:none;background:var(--tide-stroke)}
+#ui .tidepick .tide-range::before{
+  content:"";position:absolute;left:var(--shift);width:var(--view);height:2px;bottom:0;
+  background:#709298;border-radius:60%;
+}
+#ui .orb-pop.tidepick button.sp{
+  position:relative;box-sizing:border-box;isolation:isolate;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:1px;padding:3px 1px 4px;min-height:73px;border-radius:9px;
+  color:var(--tide-ink);font:400 14px/1.32 var(--tide-body);text-align:center;white-space:normal;
+}
+#ui .tidepick button.sp .bait-etch{width:51px;height:42px;pointer-events:none;transition:transform .16s ease-out;flex:none}
+#ui .tidepick button.sp .kn{
+  position:absolute;left:6px;top:4px;font:italic 13px/1.12 Georgia,serif;color:#4d7080;letter-spacing:0;margin:0;
+}
+#ui .tidepick .tide-baits button.sp{scroll-snap-align:start;flex:0 0 var(--cell,84px)}
+#ui .tidepick .sp.bare{flex:none;width:min(16cqw,75px);margin-left:2px}
+#ui .tidepick .sp.bare:only-child{flex:1;flex-direction:row;gap:10px;min-height:54px}
+#ui .tidepick .sp.bare:not(:only-child)::before{content:"";position:absolute;left:-5px;inset-block:8px;width:1px;background:var(--tide-stroke)}
+#ui .orb-pop.tidepick button.sp::after{
+  content:"";position:absolute;pointer-events:none;opacity:0;z-index:-1;inset:0 2px;
+  background:linear-gradient(163deg,#edbd7655,#eeb97229);border-radius:43% 29% 50% 24%/37% 46% 26% 41%;
+  transform:scale(.94,.9);transition:transform .19s ease-out,opacity .13s ease-out;
+}
+#ui .orb-pop.tidepick button.sp:enabled:is(.kfocus,:focus-visible){color:var(--tide-accent)}
+#ui .orb-pop.tidepick button.sp:enabled:is(.kfocus,:focus-visible)::after{opacity:1;transform:none}
+#ui .orb-pop.tidepick button.sp:enabled:is(.kfocus,:focus-visible) .bait-etch{transform:translateY(-2px) rotate(-5deg)}
+#ui .orb-pop.tidepick button.sp:enabled:active .bait-etch{transform:translateY(1px) scale(.96)}
+#ui .orb-pop.tidepick button.sp:disabled{opacity:1;cursor:default;color:#576974}
+#ui .tidepick button.sp:disabled .bait-etch{opacity:.72;filter:saturate(.63)}
+#ui .tidepick .tide-cast{
+  display:flex;align-items:center;justify-content:space-between;gap:3px 8px;flex-wrap:wrap;
+  padding:8px 20px 10px;font:400 13px/1.45 var(--tide-body);color:var(--tide-mist);
+}
+#ui .tidepick .tide-supply i{font-style:normal;color:var(--tide-accent);margin-right:3px}
+#ui .tidepick .tide-note{font:400 13px/1.35 var(--tide-body);text-wrap:pretty}
+#ui .tidepick .creek-source,#ui .tidepick .creek-offer-note{text-align:center;color:var(--tide-mist);font-size:13px;padding:8px 12px 3px;text-wrap:pretty}
+#ui .tidepick.creek-box .sp-list{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:2px 9px;margin:0;
+  min-height:37px;overflow-y:auto;max-height:none;scrollbar-width:thin;
+}
+#ui .tidepick.creek-box .sp small{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:var(--tide-mist);font-size:12px}
+#ui .tidepick.creek-box .sp small b{font:500 17px/1.25 Georgia,var(--tide-body);color:var(--tide-ink)}
+#ui .tidepick.creek-box .sp small svg{width:19px;height:15px;vertical-align:-.12em;margin-right:3px}
+#ui .tidepick .sp.bare:only-child::after{inset:0 max(8%,calc(50% - 82px))}
+#ui .tidepick button.sp.kfocus .kn{color:#814231}
+#ui .tidepick .sp.bare:only-child .kn{left:calc(50% - 64px);top:8px}
+#ui .tidepick.creek-box .sp small i{font-style:normal;white-space:nowrap}
+#ui .tidepick .creek-offer-note{padding:3px 10px 9px}
+#ui .tidepick .creek-ways{padding:7px 12px 10px;text-align:center;border-top:1px solid var(--tide-stroke);background:linear-gradient(120deg,#daebe9,#ecf0e8)}
+#ui .tidepick .creek-ways small{font-size:13px;color:var(--tide-mist)}
+#ui .tidepick .creek-ways div{display:flex;gap:4px;margin:3px auto}
+#ui .orb-pop.tidepick .creek-ways button.sp{flex:1;min-height:36px;padding:4px 3px;border-radius:16px 13px 15px 19px}
+#ui .tidepick .creek-ways button.sp .kn{position:static;margin-right:6px;color:var(--tide-mist)}
+#ui .orb-pop.tidepick .creek-ways button.sp{flex-direction:row;white-space:nowrap}
+#ui .orb-pop.tidepick .creek-ways button.sp::after{border-radius:61% 34% 59% 35%/45% 53% 45% 53%}
+#ui .orb-pop.tidepick .creek-ways button.sp:enabled:is(.kfocus,:focus-visible)::after{background:var(--tide-mist)}
+#ui .orb-pop.tidepick .creek-ways button.sp:enabled:is(.kfocus,:focus-visible),
+#ui .orb-pop.tidepick .creek-ways button.sp:enabled:is(.kfocus,:focus-visible) .kn{color:#fbf8ef}
+#ui .tidepick .creek-ways .tide-note{display:block;color:var(--tide-mist)}
+@container tide (max-width:412px){
+  #ui .tidepick .tide-title{padding:7px 4px 8px 21cqw;gap:4px;min-height:59px}
+  .tide-title .tide-specimen{width:14.5cqw;left:5.8%}
+  .tide-title .tide-bank{mask-image:linear-gradient(to right,#000 25%,transparent 59%)}
+  #ui .tidepick .tide-word b{font-size:18px}
+  #ui .tidepick .tide-tray{padding:8px 5px 6px;gap:3px}
+  #ui .tidepick .sp.bare{width:16cqw}
+  #ui .tidepick .tide-cast{padding:8px 11px 9px}
+  #ui .orb-pop.tidepick button.sp{font-size:13px}
+  #ui .tidepick button.sp .bait-etch{width:44px;height:35px}
+  #ui .tidepick button.sp .kn{left:4px;top:1px}
+  #ui .tidepick.creek-box .sp small{display:block;line-height:1.3}
+  #ui .tidepick.creek-box .sp small b{font-size:16px}
+  #ui .tidepick.creek-box .sp small i{display:block}
+  #ui .tidepick.creek-box .sp-list{padding-inline:4px}
+  #ui .tidepick .creek-ways{padding:5px 7px 8px}
+  #ui .tidepick .creek-ways button.sp .kn{margin-right:2px}
+}
+@media(max-height:416px){
+  #ui .tidepick .creek-source{padding:4px 6px 0}
+  #ui .tidepick .creek-offer-note{padding-block:2px 5px}
+  #ui .orb-pop.tidepick .creek-ways button.sp{min-height:31px}
+  #ui .tidepick .creek-ways div{margin-block:1px}
+}
+#ui .tidepick[data-still],#ui .tidepick[data-still] *{animation:none;transition:none}
+@media(prefers-reduced-motion:reduce){
+  #ui .orb-pop.tidepick,#ui .orb-pop.tidepick *{animation:none;transition:none}
 }
 
-/* 鱼获可能增加新的饵种。只有背包里的饵滚动，空钩和提示始终可见。 */
-.orb-pop.seedpick.baitpick.tidepick{
-  --bait-pad:10px;
-  --bait-gap:6px;
-  max-height:calc(100dvh - 68px);
-  display:grid;
-  grid-template-rows:auto minmax(0,1fr) auto;
-  gap:0;
+/* 一尾鱼和一段水岸。正文保留出水地点、实测长度与去向，故事留给图鉴。 */
+#ui .fishcard{
+  box-sizing:border-box;width:min(370px,calc(100vw - 20px));max-width:none;min-height:105px;
+  display:grid;grid-template-columns:43% minmax(0,1fr);align-items:stretch;gap:0;
+  color:var(--tide-ink);background:var(--tide-face);border:0;border-radius:13px;overflow:hidden;
+  padding:0;box-shadow:0 4px 16px #142b4040;font:400 14px/1.38 var(--tide-body);text-shadow:none;
 }
-.orb-pop.baitpick.tidepick .sp-list{max-height:none;grid-auto-rows:max-content;gap:var(--bait-gap);padding:var(--bait-pad) var(--bait-pad) 0;scroll-padding:var(--bait-gap)}
-.orb-pop.baitpick.tidepick .sp-list:empty{padding:0}
-.baitpick .tide-cast{padding:var(--bait-gap) var(--bait-pad) 0}
-.baitpick .sp-list:empty + .tide-cast{padding-top:var(--bait-pad)}
-@media(min-width:690px){
-  .orb-pop.tidepick.baitpick:has(.sp-list .sp:nth-child(6)){width:min(728px,96vw)}
-  .orb-pop.tidepick.baitpick .sp-list:has(.sp:nth-child(6)){grid-template-columns:repeat(2,minmax(0,1fr))}
+/* 桌面鱼签与提醒同时出现时，从第一帧就以最终位置参与避让。只让水色由浅入深。 */
+#ui .fishcard[data-desk]{transform:none}
+#ui .fishcard.in[data-desk]{opacity:1;transition:none}
+@media(prefers-reduced-motion:no-preference){
+  #ui .fishcard.in[data-desk]{animation:tide-land .21s ease-out}
+  @keyframes tide-land{from{opacity:.84}to{opacity:1}}
 }
-.tidepick.baitpick .tide-title button:hover{background:var(--desk-wash)}
-.orb-pop.tidepick.baitpick .tide-note{padding:5px 12px 14px}
-.orb-pop.tidepick.baitpick .hook-art{flex:0 0 32px;width:32px;height:32px}
-@media(max-height:640px){
-  .orb-pop.seedpick.baitpick.tidepick{--bait-pad:7px;--bait-gap:4px}
-  .tidepick.baitpick .tide-title{padding:9px 15px}
-  .tidepick.baitpick .tide-title b{font-size:17px}
-  .orb-pop.tidepick.baitpick button.sp{min-height:47px;padding:5px 9px}
-  .orb-pop.tidepick.baitpick .tide-note{padding:2px 7px 9px}
+#ui .fishcard .creel-sketch{display:flex;align-items:center}
+#ui .fishcard canvas{width:100%;height:auto;display:block;image-rendering:auto;background:none;border-radius:0}
+#ui .fishcard .creel-tally{
+  display:flex;flex-direction:column;justify-content:center;min-width:0;gap:4px;text-wrap:pretty;padding:11px 16px 11px 0;
 }
-@media(max-width:380px){
-  .orb-pop.tidepick.baitpick button.sp{gap:6px}
+#ui .fishcard :is(.creel-where,.creel-catch){display:flex;align-items:baseline;justify-content:space-between;gap:3px;flex-wrap:wrap}
+#ui .fishcard .creel-where{color:var(--tide-mist);font-size:13px}
+#ui .fishcard b{font:400 23px/1.24 var(--tide-heading);white-space:nowrap;margin:0}
+#ui .fishcard small{font-size:14px;color:var(--tide-mist);white-space:nowrap}
+#ui .fishcard .new{font:400 13px/1.35 var(--tide-body);color:var(--tide-accent);padding:0;background:none}
+#ui .fishcard .eff{font-size:14px;color:var(--tide-mist);white-space:normal}
+@media(max-width:391px){
+  #ui .fishcard{min-height:92px}
+  #ui .fishcard .creel-tally{gap:3px;padding:10px 9px 10px 0}
+  #ui .fishcard b{font-size:19px}
+  #ui .fishcard .creel-where,#ui .fishcard .new,#ui .fishcard small{font-size:12px}
+  #ui .fishcard .eff{font-size:13px}
+}
+/* 每次摊开一幅鱼签。左侧按遇见它的水域绘景，右侧留出鱼名、饵和记录。 */
+#ui .ecobody .fd-book{
+  --deep:#23394a;--lake:#375a70;--red:#aa4837;--wash:#fbf8ef;
+  --copy:var(--story-text,var(--folio-hand));--head:var(--story-title,var(--folio-title));
+  container-type:inline-size;color:var(--deep);font:400 14px/1.48 var(--copy);
+}
+#ui .ecobody .fd-heading{
+  display:flex;align-items:baseline;justify-content:space-between;gap:2px 14px;
+  flex-wrap:wrap;margin:7px 0 6px;font:400 14px/1.3 var(--copy);color:var(--lake);
+}
+#ui .ecobody .fd-heading h3{font:400 22px/1.3 var(--head);margin:0;color:var(--deep)}
+#ui .ecobody .fd-heading h3 small{font:italic 16px/1.2 Georgia,serif;color:var(--red)}
+#ui .ecobody .fd-method{margin:9px 0;font:400 14px/1.48 var(--copy);color:var(--lake)}
+#ui .ecobody .fd-method kbd{color:var(--red);font:bold 14px/1.1 Georgia,serif}
+#ui .ecobody .fishdex{
+  display:block;min-width:0;border:0;padding:0;margin:0;overflow:hidden;background:none;
+}
+#ui .ecobody .fd-look{
+  display:grid;grid-template-columns:42% 1fr;gap:0;align-items:center;min-height:139px;
+  background:var(--wash);border-radius:9px 9px 24px 9px;overflow:hidden;
+}
+#ui .ecobody .fd-portrait{
+  display:block;box-sizing:border-box;width:100%;height:auto;min-height:100%;
+  object-fit:cover;object-position:46% center;image-rendering:auto;background:none;
+}
+#ui .ecobody .fd-record{padding:13px 13px 13px 1px;min-width:0;text-wrap:pretty;overflow-wrap:anywhere}
+#ui .ecobody .fd-record h4{
+  margin:0 0 5px;display:flex;align-items:baseline;gap:4px 9px;flex-wrap:wrap;
+  color:var(--deep);font:400 25px/1.32 var(--head);
+}
+#ui .ecobody .fd-record h4 b{font:inherit;color:inherit;letter-spacing:.035em}
+#ui .ecobody .fd-record h4 i{font:400 13px/1.4 var(--copy);color:var(--red)}
+#ui .ecobody .fd-record p{
+  font:400 14px/1.45 var(--copy);margin:4px 0 0;color:var(--lake);text-wrap:pretty;
+}
+#ui .ecobody .fd-record .fd-line{color:var(--deep)}
+#ui .ecobody .fd-record p[hidden],#ui .ecobody .fd-story[hidden]{display:none}
+#ui .ecobody .fd-nav{display:flex;align-items:center;gap:3px;margin:7px 0 5px}
+#ui .ecobody .fishdex button{
+  border:0;box-shadow:none;border-radius:0;padding:0;min-width:0;min-height:0;margin:0;
+  background:none;cursor:pointer;appearance:none;position:relative;transform:none;
+}
+#ui .ecobody .fishdex button:focus-visible{outline:2px solid var(--lake);outline-offset:-2px}
+#ui .ecobody .fishdex button::before,#ui .ecobody .fishdex button::after{content:none}
+#ui .ecobody .fishdex .fd-flip{color:var(--lake);flex:0 0 28px;height:44px;border-radius:8px}
+#ui .ecobody .fishdex .fd-flip:hover{background:#375a7013;color:var(--red)}
+#ui .ecobody .fd-reel{
+  display:flex;align-items:center;position:relative;overflow:auto hidden;scrollbar-width:none;
+  flex:1 1 auto;scroll-snap-type:x proximity;overscroll-behavior:contain;
+}
+#ui .ecobody .fd-reel::-webkit-scrollbar{display:none}
+#ui .ecobody .fishdex .fd{
+  scroll-snap-align:start;color:var(--lake);flex:0 0 16.666667%;height:57px;
+  border-bottom:2px solid #375a7033;border-radius:7px 7px 0 0;
+}
+#ui .ecobody .fishdex .fd:hover{background:#375a700f}
+#ui .ecobody .fishdex .fd[aria-selected="true"]{
+  color:var(--red);border-bottom-color:var(--red);background:linear-gradient(0deg,#edbd767d,#edbd7612);
+}
+#ui .ecobody .fishdex .fd>i{
+  position:absolute;inset:2px auto auto 5px;font:italic 12px/1.2 Georgia,serif;
+}
+#ui .ecobody .fishdex .fd canvas{
+  margin:10px auto 0;display:block;height:calc(100% - 12px);max-width:100%;object-fit:contain;
+  image-rendering:auto;background:none;
+}
+#ui .ecobody .fishdex .fd.unk canvas{opacity:.64;filter:grayscale(.75)}
+#ui .ecobody .fishdex .fd-record .fd-story{
+  margin:13px 0 0;max-width:24em;font:400 15px/1.58 var(--copy);color:var(--deep);text-wrap:balance;
+}
+#ui .ecobody .fd-record .fd-reward{text-wrap:balance}
+@container(max-width:580px){
+  #ui .ecobody .fishdex .fd-record .fd-story{display:none}
+}
+@container(max-width:456px){
+  #ui .ecobody .fd-look{grid-template-columns:38% 1fr}
+  #ui .ecobody .fd-record{padding:8px 8px 8px 3px}
+  #ui .ecobody .fd-record h4{font-size:20px;margin-bottom:3px}
+  #ui .ecobody .fd-record p{font-size:13px;line-height:1.4;margin-top:3px}
+  #ui .ecobody .fishdex .fd{flex-basis:25%}
+  #ui .ecobody .fd-portrait{min-height:0;object-fit:contain}
+  #ui .ecobody .fd-heading h3{font-size:20px}
+}
+@container(max-width:314px){
+  #ui .ecobody .fishdex .fd{flex-basis:33.333334%}
+  #ui .ecobody .fishdex .fd-flip{flex-basis:23px}
+}
+@media(max-height:460px){
+  #ui .ecobody .fd-heading{margin:0 0 4px}
+  #ui .ecobody .fd-look{min-height:0}
+  #ui .ecobody .fd-portrait{max-height:128px;object-fit:contain;min-height:0}
+  #ui .ecobody .fishdex .fd-record .fd-story{display:none}
+  #ui .ecobody .fd-nav{margin:2px 0 4px}
+  #ui .ecobody .fishdex .fd{height:46px}
+}
+
+/* 极矮的行囊先露出主图与翻页键。卡带仍在下方，按钮与键盘共用原来的焦点。 */
+@media(max-height:474px){
+  @container(max-width:456px){
+    #ui .ecobody .fishdex{
+      display:grid;grid-template-columns:38% minmax(0,1fr);grid-template-rows:minmax(63px,auto) 30px auto;
+    }
+    #ui .ecobody .fd-look,#ui .ecobody .fd-nav{display:contents}
+    #ui .ecobody .fishdex::before{
+      content:"";grid-column:1 / -1;grid-row:1 / 3;background:var(--wash);border-radius:8px 8px 17px 8px;
+    }
+    #ui .ecobody .fd-portrait{grid-area:1/1;align-self:center;border-radius:8px 0 0;max-height:78px}
+    #ui .ecobody .fd-record{grid-area:1/2/3;align-self:center;padding:5px 5px 5px 4px}
+    #ui .ecobody .fd-nav::before{
+      content:attr(data-progress);grid-area:2/1;align-self:center;text-align:center;
+      font:italic 12px/1.2 Georgia,serif;color:var(--lake);pointer-events:none;
+    }
+    #ui .ecobody .fishdex .fd-flip{
+      grid-area:2/1;width:min(31%,33px);height:30px;justify-self:start;display:grid;place-items:center;
+    }
+    #ui .ecobody .fishdex .fd-flip svg{height:20px;width:14px}
+    #ui .ecobody .fishdex .fd-flip[data-page="1"]{justify-self:end}
+    #ui .ecobody .fd-reel{grid-area:3/1/4/3;margin:4px 0}
+  }
+}
+
+/* 鱼缸折在图鉴页首。收起后不挡图，鱼影使用已钓到的原模型。 */
+#ui .ecobody .fd-tank{margin:0 0 5px;border-top:1px solid #375a7033;color:var(--deep)}
+#ui .ecobody .fd-tank summary{
+  cursor:pointer;padding:6px 4px 4px;font:400 15px/1.38 var(--copy);color:var(--lake);
+}
+#ui .fd-tank summary i{font:italic 14px/1.15 Georgia,serif;color:var(--red)}
+#ui .fd-tank summary small{font-size:13px;margin-left:11px}
+#ui .fd-tank .fd-water{
+  position:relative;height:118px;border:1px solid #375a7044;border-radius:8px 8px 18px 8px;
+  background:linear-gradient(175deg,#e5f2e9,#94bfc4 55%,#7e9ca6);overflow:hidden;
+}
+#ui .fd-tank .fd-water .fd-shore{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ui .ecobody .fd-tank .fd-water button[data-swim]{
+  position:absolute;transform:translate(-50%,-50%);width:min(24%,88px);height:44px;min-height:0;
+  cursor:pointer;padding:0;background:none;box-shadow:none;border:1px solid transparent;border-radius:50%;
+}
+#ui .ecobody .fd-tank .fd-water button[data-swim]:is(:hover,:focus-visible,[aria-pressed=true]){
+  background:radial-gradient(ellipse,#fbf8efeb,transparent 73%);border-color:#375a709a;
+}
+#ui .ecobody .fd-water canvas{
+  display:block;max-width:100%;width:calc(100% * var(--span,1));height:44px;object-fit:contain;margin:0 auto;pointer-events:none;
+  animation:creel-drift var(--drift-time) ease-in-out var(--drift-lag) infinite;
+}
+#ui .ecobody .fd-tank[data-still] .fd-water canvas{animation:none}
+@keyframes creel-drift {
+  0%,100%{transform:translate(-4%,1px) rotate(-1deg)}
+  48%{transform:translate(4%,-1px) rotate(1.3deg)}
+}
+#ui .ecobody .fd-resident{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  margin:4px 0 5px;color:var(--deep);font:400 14px/1.38 var(--copy);
+}
+#ui .ecobody .fd-resident button{
+  flex:0 0 auto;font:400 14px/1.3 var(--copy);padding:4px 8px;
+  background:var(--red);border:1px solid var(--red);color:var(--wash);box-shadow:none;
+}
+#ui .ecobody .fd-resident button[hidden]{display:none}
+#ui .ecobody .fd-resident button:is(:focus-visible,:hover){background:#913b2a}
+@media(max-height:460px){
+  #ui .ecobody .fd-tank summary{font-size:15px;padding-block:3px}
+  #ui .fd-tank .fd-water{height:105px}
+  #ui .ecobody .fd-tank .fd-water button[data-swim],#ui .ecobody .fd-tank .fd-water button[data-swim] canvas{height:39px}
+  #ui .ecobody .fd-resident{margin:3px 0;font-size:13px}
+  #ui .ecobody .fd-resident button{font-size:13px;padding:4px 6px}
+}
+@media(prefers-reduced-motion:reduce){
+  #ui .ecobody .fd-water canvas{animation:none}
 }

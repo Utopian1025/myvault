@@ -268,7 +268,7 @@ async function fishing(raw){
     const {P,b,S,e}=a,q=S.desert;
     const h=P.FISHERY.place(oasis.scene,oasis),f=P.FISHDEX.BY.medaka;
     const stock=P.BIOME.fishing(oasis.scene,f,h);
-    return {kept:q.kept,freed:q.freed,removed:b.nutrients.angler,live:e.bag.bait_minnow||0,shoal:q.shoal,fry:q.fry,
+    return {kept:q.kept,freed:q.freed,removed:b.nutrients.angler,live:e.bag.bait_minnow||0,tank:e.tank?.length||0,fresh:e.bag.fish_fresh||0,shoal:q.shoal,fry:q.fry,
       pressure:q.species.medaka||0,alarm:q.spooked?.medaka||0,remaining:stock.remaining,closed:stock.closed};
   };
   const count=report.fishing={days:[],rest:[],tries:0,misses:0,naturalRelease:0};
@@ -282,7 +282,10 @@ async function fishing(raw){
     assert(fish&&line.receipt&&fish._size===line.body.cm&&fish._size<=5);
     assert(!A.reel(line,null,100));
     if(letGo)assert(fish.release);
-    if(!letGo&&fish.release)count.naturalRelease++;
+    if(!letGo&&fish.release){
+      if(line.receipt.reward.includes('鱼缸已满'))count.full=(count.full||0)+1;
+      else count.naturalRelease++;
+    }
     const price=fish.release?0:.042+.000195*min(105,fish._size)**1.76;
     near(y-a.S.desert.shoal,price);
     near(a.b.nutrients.angler-before,price);
@@ -294,7 +297,11 @@ async function fishing(raw){
     assert.equal(f.removed,0);
     assert.equal(f.live,0);
     assert(!free.e.tank?.length);
-    assert.equal(k.live,k.kept);
+    assert.equal(k.live,0,'青鳉不能再作为活麦穗鱼进桶');
+    assert.equal(k.fresh,0,'观赏鱼不多出鲜鱼');
+    assert.equal(k.tank,k.kept);
+    assert(k.tank<=6&&keep.e.tankOrigins?.length===k.tank);
+    assert(keep.e.tankOrigins.every(x=>x.site==='desert'&&x.id==='medaka'));
     assert.equal(k.kept+k.freed,keep.e.dex.medaka.n);
     assert.equal(f.freed,free.e.dex.medaka.n);
     if(d===0)assert(k.kept>0&&k.closed&&!u.closed);

@@ -17,7 +17,9 @@
       ['carp',22.521,11.657,3.771,1.869,-0.056,-0.127,9.231,3,32],
       // 西南芦汀浅湾与内湖深槽。月色下才现身，与白天的鱼使用同一条候选、存量与退避规则。
       ['glowfish',22.277,27.33,1.45,.34,.103,.226,.647,3,9],
-      ['mooneel',19.58,12.382,3.993,2.083,-.16,-.121,13.4,1,66]
+      ['mooneel',19.58,12.382,3.993,2.083,-.16,-.121,13.4,1,66],
+      // 最后一段沿沉木下的泥沟觅食，游层数字是离床高度。
+      ['loach',22.059,20.391,.867,.406,-.264,.221,.737,2,14]
     ],
     jungle:[
       ['darter',13.47,23.031,2.14,0.821,-0.53,0.228,1.153,2,17],
@@ -46,6 +48,11 @@
   function wander(id,t,phase,season,batch){
     const runs=coves[id];if(!runs)return;
     const surface=P.DEST.B[id].wl;
+    // 偶尔穿过鱼群的访客替换同一条游线的一个位置。日历和世界种子一致，读档和转头不会重抽。
+    const world=id==='lake'&&P.BIOME?.world?.();
+    const day=world&&(P.G?.save?.econ?.metro?.day?.date??floor(world.slot/96));
+    const gold=world&&phase==='dawn'&&P.WATERSHED.random(world.seed,day,81)<.15;
+    const pink=world&&phase==='day'&&season==='spring'&&P.WATERSHED.random(world.seed,day,82)<.42;
     for(let j=0;j<runs.length;j++){
       const row=runs[j], [key,x,y,r,h,yaw,pace,deep,n,limit]=row,school=8+j;
       let species=key;
@@ -53,11 +60,14 @@
       else if(key==='crucian'&&phase==='night'&&j===2)species='yellowcat';
       else if(key==='bitterling'&&season==='autumn')species='medaka';
       else if(key==='grass'&&phase==='night')species='catfish';
+      else if(key==='grass'&&gold)species='goldcarp';
+      else if(key==='grass'&&id==='lake'&&season==='spring')species='mandarin';
       if(!active(P.FISHDEX.BY[species],id,phase,season))continue;
       const c=cos(yaw),s=sin(yaw),big=limit>21;
       const cold=season==='winter'&&id!=='jungle'&&id!=='desert';
       const speed=pace*(cold?.657:1);
       for(let i=0;i<n;i++){
+        if(key==='loach'&&i&&!(world?.sites.lake.rain>.7))continue;
         const index=64+j*9+i,f=2.173*j+.784*i,beat=.619*t+f;
         const a=1.927*j+t*speed-i*(6.283185/n)+.055*sin(beat);
         const ca=cos(a),sa=sin(a),w=.041*cos(i*2.157);
@@ -65,10 +75,17 @@
         const da=speed+.034045*cos(beat);
         const dx=(-(r+w)*c*sa-(h-w)*s*ca)*da,dy=(-(r+w)*s*sa+(h-w)*c*ca)*da;
         const surge=.384*sin(a*2+.53*f)+.76*sin(beat),amp=big?.273:.134;
-        const z=surface-deep+surge*amp;
-        const dz=amp*(.768*da*cos(a*2+.53*f)+.47044*cos(beat));
-        const pitch=atan2(dz*.408,hypot(dx,dy));
-        batch.push({species,u,v,z,pitch,yaw:atan2(dy,dx),index,school,limit});
+        let z=surface-deep+surge*amp;
+        const dz=amp*(.768*da*cos(a*2+.53*f)+.47044*cos(beat)),paceXY=hypot(dx,dy);
+        let pitch=atan2(dz*.408,paceXY);
+        if(key==='loach'){
+          // 前后各看半个身长再取坡度，跨三角面时头部不会立刻转到下一块泥面的法线。
+          const scale=.167/paceXY,forward=P.DEST.bed(id,u+scale*dx,v+scale*dy);
+          const aft=P.DEST.bed(id,u-scale*dx,v-scale*dy);
+          z=P.DEST.bed(id,u,v)+deep+.071*surge;
+          pitch=atan2((forward-aft)*.408,.334);
+        }
+        batch.push({species:pink&&j===5&&i===1?'sakura':species,u,v,z,pitch,yaw:atan2(dy,dx),index,school,limit});
       }
     }
   }
@@ -109,5 +126,47 @@
     batch.length=count;
     return batch;
   }
-  P.RIVER_LIFE={wander,select,water,active,scale,coves};
+  // 岩虾、螺、贝都留在各自的三角沙床上。格坐标、下三角/上三角、体长厘米、爬行方向。
+  // 同面内切圆半径 .293 格，大于螯尖、尾端和爬行量。倾角沿坡向，摆尾则沿等高线。
+  const gravel={
+    lake:[[23,19,1,10,-1],[21,23,1,5.7,1],[20,19,-1,11,1],[22,17,-1,6.4,-1],[24,22,-1,9,1]],
+    beach:[[30,4,-1,10,1],[25,8,1,8,-1],[22,4,-1,9,-1],[27,2,1,9,1],[29,6,1,11,1]],
+    sea:[[14,9,-1,10,-1],[9,13,1,8,1],[5,9,1,11,1],[11,7,1,9,-1],[13,11,1,9,-1]]
+  };
+  const gravelBeds=Object.create(null),ZK=2.83/1.155;
+  function bank(id,[x,y,half,cm,dir],i){
+    const d=half===1?Math.SQRT1_2:1-Math.SQRT1_2,u=x+d,v=y+1-d,at=P.DEST.bed;
+    const z=at(id,u,v),gx=(at(id,u+.125,v)-z)*8,gy=(at(id,u,v+.125)-z)*8;
+    const slope=hypot(gx,gy),pitch=Math.atan(dir*slope/ZK),yaw=atan2(dir*gy,dir*gx);
+    const species=id==='lake'?(i%2?'snail':'crayfish'):(i%2?'mussel':'shrimp');
+    return {u,v,z,cm,species,yaw,pitch,gain:ZK/cos(pitch),slope:dir*slope,depth:P.DEST.depth(id,u,v)};
+  }
+  function substrate(id,t,phase,season,emit){
+    if(!gravel[id])return;
+    const F=P.FISHERY,A=P.AQUA,r=F.reserve(id);
+    if(r.air<.094||r.depth<.093)return;
+    const sites=gravelBeds[id]??=gravel[id].map((site,i)=>bank(id,site,i));
+    const cray=id==='lake'&&P.FISHDEX.BY.crayfish;
+    let quota=0;
+    if(cray&&active(cray,id,phase,season)){
+      const a=P.BIOME?.fishing(id,cray);
+      if(!a)quota=3;
+      else if(!a.closed)quota=min(Math.ceil(a.remaining),max(1,Math.round(a.presence*3*(.375+.625*min(r.adults,r.air*1.24)))));
+    }
+    for(let i=0;i<sites.length;i++){
+      const site=sites[i],{species,cm,pitch,yaw}=site;
+      if(site.depth<.68)continue;
+      if(species==='crayfish'){
+        if(!quota||cm>F.room(F.place(id,site),cray,r))continue;
+        quota--;
+      }
+      const phase0=t*3+i,pose={lod:1,pitch,phase:phase0,wag:i%2?0:.042},len=cm/45;
+      A.swim?.(species,pose,len,t,i);
+      const crawl=species==='mussel'?0:(species==='snail'?.012:.029)*sin((i%2?.142:.68)*t+1.114*i);
+      // 倾斜后竖直顶点到底床的距离按 1/cos(pitch) 放大，留住实壳最低点。
+      const z=site.z+site.slope*crawl-(A.tpl?.(species,1)?.base??-.14)*len*site.gain;
+      emit(species,site.u+cos(yaw)*crawl,site.v+sin(yaw)*crawl,z,yaw,len,pose);
+    }
+  }
+  P.RIVER_LIFE={wander,select,substrate,water,active,scale,coves};
 })();
