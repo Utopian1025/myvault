@@ -1,6 +1,6 @@
 // 逐层取景。使用项目的 Worker 载入、日照、植被、动态物与角色眼高，生成可复拍的机位。
 // node scripts/test-depth-scenery.cjs 目录 meadow,canopy [road|pins|all|m0,p1.r] [W×H] [亮度] [秒] [--stand]
-// 默认保留所有原机位。--stand 搜索同层可达点。--stride 走动实拍。--microclimate 以浓雾、干爽和夜色检查地被。
+// 默认保留所有原机位。--stand 搜索同层可达点。--stride 走动实拍，追加 --turn 在最后一步急转回望。--microclimate 以浓雾、干爽和夜色检查地被。
 'use strict';
 const {runPlaytest}=require('./playtest-browser.cjs');
 const path=require('node:path'),fs=require('node:fs');
@@ -8,7 +8,7 @@ const [out,layers='meadow,canopy',filter='road',size='960x576',day='.91',second=
 const stand=process.argv.includes('--stand');
 const [w,h]=size.split('x').map(Number),report={layers:{},w,h,day,filter,stand};
 fs.mkdirSync(out,{recursive:true});
-async function run({w,h,day,t,layers,filter,skipDepth,samples,benchmark,splitWater,checkCover,stand,cycle,stride,climate,sinter}){
+async function run({w,h,day,t,layers,filter,skipDepth,samples,benchmark,splitWater,checkCover,stand,cycle,stride,turnAround,climate,sinter}){
   const P=PP,G=P.g3,D=P.DEPTH_LAND;
   Object.assign(P.G.save.settings,{fpQ:'fine',fpAdaptive:false,islePix:false,sound:false,reduceMotion:false,quiet:true,weather:'clear',seasonFix:'spring'});
   if(!G.init())throw Error('WebGL');
@@ -331,7 +331,7 @@ async function run({w,h,day,t,layers,filter,skipDepth,samples,benchmark,splitWat
       fp.eye=[q.u,q.v,q.z+fp.rise];
       return {from,reason,distance:hypot(q.u-x,q.v-y),z:q.z};
     }
-    let live;
+    let live,turnBase;
     if(stride){
       if(!stand)throw Error('--stride 要配合 --stand');
       // 和普通行走使用同一组双向短步。沿玩家视向前进，撞到现场障碍时试着稍微偏转。
@@ -355,6 +355,16 @@ async function run({w,h,day,t,layers,filter,skipDepth,samples,benchmark,splitWat
           const target=id+'.step'+String(j+1).padStart(2,'0'),p=travel[j];
           keys.push(target);
           tasks[target]={...fp,yaw:fp.yaw+.026*sin(j*.437),eye:[p.u,p.v,p.z+fp.rise],walk:p,step:j+1};
+        }
+        if(turnAround){
+          // 保留落脚点与俯仰，先用一帧转向背后，再掠过 ±π 接缝，最后回看原位。
+          const last=tasks[keys.at(-1)];last.turn=0;
+          const angles=[PI,PI-.033,-PI+.027,1.191,-.029,.026,0];
+          for(const [i,r] of angles.entries()){
+            const target=id+'.turn'+(i+1);
+            keys.push(target);
+            tasks[target]={...last,yaw:last.yaw+r,step:last.step+i+1,turn:i+1};
+          }
         }
       }
     }
@@ -386,7 +396,23 @@ async function run({w,h,day,t,layers,filter,skipDepth,samples,benchmark,splitWat
       const drawMs=performance.now()-start;
       const jpg=frame.toDataURL('image/jpeg',.972).split(',')[1];
       if(gl.getError()||gl.isContextLost()||jpg.length<5000)throw Error('无效取景 '+id);
-      let cover;
+      let cover,turnLight;
+      if(fp.turn!=null){
+        // 只看一个急转段的原始帧。留出时间流逝，回正时比较同一眼位和朝向。
+        const px=new Uint8Array(w*h*4);
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
+        if(gl.getError())throw Error('读取转身画面失败 '+id);
+        let peak=0,sum=0,white=0,change=0;
+        const back=fp.turn===7;
+        for(let j=0;j<px.length;j+=4){
+          const y=.2126*px[j]+.7152*px[j+1]+.0722*px[j+2];
+          peak=max(peak,y);sum+=y;if(y>=248)white++;
+          if(back)change+=Math.abs(px[j]-turnBase[j])+Math.abs(px[j+1]-turnBase[j+1])+Math.abs(px[j+2]-turnBase[j+2]);
+        }
+        turnLight={peak,mean:sum/(w*h),white};
+        if(!fp.turn)turnBase=px;
+        if(back){turnLight.change=change/(w*h*3);turnBase=null;}
+      }
       if(checkCover){
         // 同一批模型、同一子像素布局。把逐片元深度结果当作基线，查出前置遮挡错误与整片漏色。
         const old=opts.preDepth;
@@ -500,7 +526,7 @@ async function run({w,h,day,t,layers,filter,skipDepth,samples,benchmark,splitWat
           scales[key]={at:f,clock,wet:values.wet,faces:sample.dm.m.length/3};
         }
       }
-      stats.frames.push({id,inside,adjust,nearby,eye,pitch:fp.pitch,yaw:fp.yaw,dyn:d.p.length/9,dynMs,drawMs,mirror,bench,cover,leaves,moods,scales,atTime});
+      stats.frames.push({id,inside,adjust,nearby,eye,pitch:fp.pitch,yaw:fp.yaw,dyn:d.p.length/9,dynMs,drawMs,mirror,bench,cover,turnLight,leaves,moods,scales,atTime});
     }
     if(live)G.release(live);
     await saveReport(name,stats);
@@ -515,6 +541,6 @@ runPlaytest(async page=>{
     console.log(name,d.frames.length,d.load?.triangles,d.solids,peak,list[list.length>>1]);
     fs.writeFileSync(path.join(out,'scenery.json'),JSON.stringify(report,null,2));
   });
-  await page.evaluate(run,{w,h,day:+day,t:+second,layers:layers.split(','),filter,stand,sinter:process.argv.includes('--sinter'),stride:process.argv.includes('--stride'),climate:process.argv.includes('--microclimate'),cycle:process.argv.includes('--leaf-cycle'),checkCover:process.argv.includes('--coverage'),splitWater:process.argv.includes('--decompose'),benchmark:process.argv.includes('--bench'),skipDepth:process.argv.includes('--no-depth'),samples:!process.argv.includes('--no-msaa')});
+  await page.evaluate(run,{w,h,day:+day,t:+second,layers:layers.split(','),filter,stand,sinter:process.argv.includes('--sinter'),stride:process.argv.includes('--stride')||process.argv.includes('--turn'),turnAround:process.argv.includes('--turn'),climate:process.argv.includes('--microclimate'),cycle:process.argv.includes('--leaf-cycle'),checkCover:process.argv.includes('--coverage'),splitWater:process.argv.includes('--decompose'),benchmark:process.argv.includes('--bench'),skipDepth:process.argv.includes('--no-depth'),samples:!process.argv.includes('--no-msaa')});
   return Object.keys(report.layers);
 },{viewport:{width:w,height:h},setup:p=>p.addInitScript(()=>{window.requestAnimationFrame=()=>0;})}).catch(e=>{console.error(e);process.exitCode=1});

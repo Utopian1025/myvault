@@ -1843,30 +1843,88 @@
   }
   // 有散射光的旧河湾长出铁线蕨。淡色种土沿水线堆积，背风侧保留未展开的新羽。
   function maiden(m,p,a,r,k,dark){
-    const trunk=dark?'#374940':'#48562e',dawn=dark?'#6c9472':'#cbd477';
+    const trunk=dark?'#374940':'#48562e',dawn=dark?'#629064':'#9cb55e';
     const low=dark?'#254b43':'#476535';
     for(let j=0;j<4;j++){
       const b=a+j*1.953,l=r*(.529+.361*rnd(k+5,j)),rise=r*(1.716-.284*j);
       const q=branch(p,b,l*.371,rise),tip=branch(q,b+.169,l*.673,.416*l);
       const mid=branch(q,b,l*.316,.493*l);
       P.CITY.rootLine(m,[p,q,mid,tip],.008*r,.003*r,trunk,M.bark,3);
-      for(let n=0;n<8;n++){
-        const f=.1+.111*n,u=f<.498?mix(q,mid,2*f):mix(mid,tip,2*f-1);
-        const d=b+(n%2?1:-1)*(1.395-.75*f),s=l*(.293-.119*f);
-        const c=branch(u,d,s,.176*s),e=branch(u,d,.823*s,.319*s);
-        const glow=paint(dawn,dark?'#a4af72':'#f4d883',.223*rnd(k,n));
-        const h=paint(low,dawn,f*.751+.122*rnd(k+3,n));
-        const norm=unit(cos(d)*.44,sin(d)*.44,.889);
-        // 小羽片轴在茎上交错，内凹的两瓣共同生在同一片叶尖。
+      for(let n=0;n<6;n++){
+        const f=.078+.1844*n,u=f<=.5?mix(q,mid,2*f):mix(mid,tip,2*f-1);
+        const side=n%2?1:-1,d=b+side*(1.328-.765*f)+.226*(rnd(k+j,n)-.5);
+        const s=l*(.317-.132*f)*(.919+.17*rnd(k+13*j,n));
+        const glow=paint(low,dawn,.596+.236*f+.073*rnd(k,n));
+        const shade=paint(low,dawn,.294+.181*f);
+        // 铁线蕨的叶脉从叶柄处分叉成扇。中间留一处浅凹，向两侧轻垂，茎尖也有小叶。
+        function at(x,y,z,colour){
+          const r=branch(branch(u,d,x*s,z*s),d+PI*.5,y*s);
+          const nx=-.214+.469*x,ny=.774*y+.177*side;
+          return {p:r,n:unit(cos(d)*nx-sin(d)*ny,sin(d)*nx+cos(d)*ny,1),c:rgb(colour)};
+        }
+        const stem=at(0,0,0,low),fold=at(.883,0,.192,glow);
         for(const sign of [-1,1]){
-          const lobe=branch(c,d+PI*.5,sign*.344*s,.096*s);
-          const heel=branch(e,d+1.681,sign*.458*s,.131*s);
-          m.triN(u,e,heel,norm,norm,norm,low,h,h,M.leaf);
-          m.triN(e,heel,lobe,norm,norm,norm,h,h,glow,M.leaf);
-          m.triN(e,lobe,c,norm,norm,norm,h,glow,h,M.leaf);
+          const span=sign*(1.+.181*side*sign);
+          const shoulder=at(.639,.517*span,.098,shade);
+          const outer=at(.851,.477*span,.063,glow);
+          const rim=at(.976,.273*span,.089,glow);
+          const notch=at(.966,.121*span,.137,glow);
+          const el=sign>0?[notch,rim,outer,shoulder]:[shoulder,outer,rim,notch];
+          if(sign>0)seam(m,stem,fold,shoulder,M.leaf);
+          else seam(m,stem,shoulder,fold,M.leaf);
+          for(let j=0;j<3;j++)seam(m,fold,el[j],el[j+1],M.leaf);
         }
       }
     }
+  }
+  // 脚旁的幼叶沿短根交错展开。长叶越过叶心后垂下，外叶短、叶柄低，顺坡留出叶下暗隙。
+  function bankFronds(m,L,p,a,size,k,lit){
+    const base=lit?'#304d38':'#1e3e37',first=m.m.length,phase=m._bk;
+    function rewind(n,old){
+      m.m.length=m.w.length=n;m.p.length=m.c.length=m.n.length=n*3;m._bk=old;
+    }
+    for(let j=0;j<3;j++){
+      const s=193*k+j*67,half=rnd(s,57)-.5;
+      const angle=a+j*2.213+.615*half,r=size*(.689-.13*j)*(.843+.216*rnd(13,s));
+      const w=r*(.227+.061*rnd(s,181));
+      const rise=r*(.214+.096*j+.164*rnd(191,s));
+      const arch=r*(2.452-.216*j+.732*half);
+      const tip=lit?paint('#648448','#85a862',rnd(s,516)):paint('#396655','#6e915d',rnd(s,433));
+      // 检查实际卷曲两缘。叶心或叶背遇到陡坎，先顺坡翘起，仍贴壁时朝两侧错开。
+      const start=m.m.length,state=m._bk;
+      let open=false;
+      for(const turn of [0,.452,-.452,.729,-.729]){
+        const d=angle+turn,t=branch(p,d,r),top=L.ground(t[0],t[1]);
+        if(top==null)continue;
+        let dz=max(rise,top-p[2]+.124*r+.049);
+        for(let trial=0;trial<2&&dz<=r*1.427;trial++){
+          B.leaf(m,p,d,r,dz,arch,w,base,tip,s,3,j===0?3:2,2);
+          let lift=0;
+          for(let i=start;i<m.w.length;i++){
+            const f=floor(m.w[i]/256)%256/255;
+            if(f<.19)continue;
+            const n=i*3,z=L.ground(m.p[n],m.p[n+1]);
+            if(z==null){lift=Infinity;break;}
+            let high=z;
+            if(m.p[n+2]-z<.084){
+              // 与顶点摆动一致。贴土的卷边留出最大风力下朝坡侧移动、向下回落的净空。
+              const a=floor((m.w[i]-2097152)/262144)*.23/64;
+              if(a>0)for(const dx of [-a,0,a])for(const dy of [-.8*a,0,.8*a]){
+                const edge=L.ground(m.p[n]+dx,m.p[n+1]+dy);
+                high=max(high,(edge??Infinity)+1.2*a);
+              }
+            }
+            lift=max(lift,(high+.014-m.p[n+2])/f);
+          }
+          if(lift===0){open=true;break;}
+          rewind(start,state);
+          dz+=lift*1.146;
+        }
+        if(open)break;
+      }
+      if(!open){rewind(first,phase);return false;}
+    }
+    return true;
   }
   // 水、渗流线和顶裂口共同决定生长地。不会在两边齐刷刷排同一种草。
   function rillField(m,L,data,cap){
@@ -1894,6 +1952,7 @@
       if(!p||!floorOK(L,p[0],p[1],.352)||L.water(...p)!=null||!openFoot(L,p[0],p[1],.083))continue;
       const size=(.479+.682*rnd(k,311))*(.939+.41*light)*(.547+.841*sat(g))*(1.285-.571*f);
       const fresh=light>.241||i%2===1;
+      let fitted=true;
       if(!take(m,L,cap,()=>{
         if(n<3&&g>.694&&rnd(k,443)>.454)maiden(m,p,a,size,k,light<.311);
         else if(n%4===0&&fresh)B.fern(m,p,size,a,k,true,false,7);
@@ -1905,16 +1964,9 @@
           m.ball(...stem,.133*r,.124*r,moss,M.flat,3,6);
           m.cyl(stem[0],stem[1],stem[2]-.026*r,stem[2]+.092*r,.174*r,.096*r,moss,M.flat,7);
         }else{
-          // 三片阔蕨共用原先五支直草的三十个面，前缘略卷，叶柄贴地。近景留出枝间的暗隙。
-          for(let j=0;j<3;j++){
-            const d=a+j*2.147,u=size*(.52+.533*rnd(k,j));
-            const shaft=branch(p,d-.147,.372*u,(.773+.213*rnd(j,k+533))*u);
-            const tip=branch(p,d+.082,.693*u,(.161+.341*rnd(j,k+713))*u);
-            ribbon(m,p,shaft,tip,[-.079*u*sin(d),.079*u*cos(d),.019*u],
-              light>.333?'#425d37':'#2a423e',light>.333?'#a2a958':'#678967',5,M.leaf,1.147,true);
-          }
+          fitted=bankFronds(m,L,p,a,size,k,light>.333);
         }
-      }))continue;
+      })||!fitted)continue;
       data.silts.push([...p,a,!fresh]);
     }
   }

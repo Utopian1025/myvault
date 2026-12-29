@@ -69,6 +69,90 @@ function run(){
       check(false,'无效几何',k);
     if(m.m[j]%32===M.leaf)check(m.w[j]<4194304,'错用室外图集',j);
   }
+  // 实走最后一步的直片来自浅滩短蕨。沿真实着色编码找三叶同根的植株，
+  // 检查它们确实接入曲面叶脉、入土、梢端露在泥外，且不伸到通行高度。
+  const fronds={roots:0,leaves:0,triangles:0,free:Infinity,tips:Infinity,low:Infinity,high:-Infinity,maxLight:0,lowEdge:Infinity,edgeInMud:0,sweep:Infinity,envelope:0};
+  const key=p=>p.slice(0,3).join(','),sites=new Set(data.silts.map(key));
+  const root=2097152+3*65536+128,tip=root+255*256+2*262144;
+  const origins=new Map();
+  for(let i=ground*3;i<(ground+maker)*3;i+=3){
+    if(m.m[i]%32!==M.leaf||m.w[i]!==root)continue;
+    const p=m.p.slice(i*3,i*3+3),code=key(p);
+    if(!sites.has(code))continue;
+    const g=L.ground(...p),below=g-p[2];
+    fronds.low=min(fronds.low,below);fronds.high=max(fronds.high,below);
+    origins.set(code,(origins.get(code)||0)+1);
+    let n=0;
+    for(;n<36;n++){
+      const j=i+n,b=j*3,v=m.w[j],x=m.p[b],y=m.p[b+1],z=m.p[b+2];
+      check(v>=2097152&&v<4194304&&floor(v/65536)%4===3,'岸蕨退回硬片',j,v);
+      fronds.maxLight=max(fronds.maxLight,...m.c.slice(b,b+3));
+      const h=z-L.ground(x,y);
+      if(h>.716)fronds.free=min(fronds.free,L.clear(x,y));
+      if((floor(v/256)%256)>=49){
+        fronds.lowEdge=min(fronds.lowEdge,h);if(h<0)fronds.edgeInMud++;
+        // 顶点着色里风力取 1 时的幅度。分开取水平两端、中心和竖直最低点，
+        // 覆盖了独立晃动的极端组合，避免静止时不穿帮、起风却碰土。
+        const sway=floor((v-2097152)/262144)/64*.23;
+        for(const dx of [-sway,0,sway])for(const dy of [-.8*sway,0,.8*sway]){
+          const at=L.ground(x+dx,y+dy);
+          fronds.envelope++;fronds.sweep=min(fronds.sweep,at==null?-1:z-sway*1.2-at);
+        }
+      }
+      if(v===tip){fronds.tips=min(fronds.tips,h);break;}
+    }
+    check(n===23||n===35,'小叶不是连续的曲面',i,n);
+    fronds.leaves++;fronds.triangles+=(n+1)/3;
+  }
+  fronds.roots=origins.size;
+  report.static.fronds=fronds;
+  check(fronds.roots>40&&[...origins.values()].every(n=>n===3),'三片岸蕨未从同一短根展开',fronds);
+  check(fronds.low>=.01&&fronds.high<.11&&fronds.tips>.001&&fronds.lowEdge>=.0139&&!fronds.edgeInMud&&fronds.sweep>0&&fronds.free>=1.862,'小蕨悬根、梢入泥或侵占走道',fronds);
+  check(fronds.maxLight<.739&&fronds.triangles<=30*fronds.roots,'细叶光斑或面数超过预算',fronds);
+  // 在最后一步和回头画面各选真实石心，组装共享顶点的完整砾石。
+  // 接触用脚下坡面作为基准，不把水面当作承重面。
+  const gravel=report.static.gravel=[];
+  for(const [u,v,submerged] of [[-35.46,126.45,true],[-34.26,125.33,true],[-37.7,127.73,false],[-34.73,130.02,false]]){
+    const available=[];
+    let near=.223,start=null;
+    for(let j=0;j<ground*3;j+=3){
+      if(m.m[j]%32!==M.rock||![-994,-995].includes(m.w[j]))continue;
+      const b=j*3;if(abs(m.p[b]-u)>.82||abs(m.p[b+1]-v)>.82)continue;
+      const p=[0,1,2].map(i=>m.p.slice(b+3*i,b+3*i+3));
+      const a={j,p,codes:p.map(key)};
+      available.push(a);
+      for(const [x,y,z] of p){
+        const r=hypot(x-u,y-v),h=z-L.ground(x,y);
+        if(r<near&&h>.009&&h<.27){start=a;near=r;}
+      }
+    }
+    if(!start){check(false,'取不到岸砾',u,v);continue;}
+    const union=new Set(start.codes),seen=new Set();
+    const stat={u,v,submerged,low:Infinity,high:-Infinity,reversed:0,violet:-1,wet:false,minGap:Infinity};
+    let count;
+    do{
+      count=seen.size;
+      for(const item of available){
+        const {j,p,codes}=item;
+        if(seen.has(item)||!codes.some(q=>union.has(q)))continue;
+        seen.add(item);
+        if(cross(delta(p[1],p[0]),delta(p[2],p[0]))[2]<=0)stat.reversed++;
+        for(let i=0;i<3;i++){
+          union.add(codes[i]);
+          const [x,y,z]=p[i],h=z-L.ground(x,y),water=L.water(x,y);
+          if(water!=null){stat.wet=true;stat.minGap=min(stat.minGap,water-z);}
+          stat.low=min(stat.low,h);stat.high=max(stat.high,h);
+          const b=3*(j+i);
+          stat.violet=max(stat.violet,m.c[b+2]-m.c[b+1]);
+        }
+      }
+    }while(count!==seen.size);
+    stat.faces=seen.size;
+    gravel.push(stat);
+    if(!stat.wet)delete stat.minGap;
+    check(stat.low<0&&stat.high>0&&stat.high<.31&&!stat.reversed,'岸砾离土或倒面',stat);
+    check(stat.wet===submerged&&(!submerged||(stat.minGap>.041&&stat.violet<.013&&stat.faces>6)),'浅滩水色、棱角或水位失真',stat);
+  }
   const intersects=faces(m);
   for(const [i,[x,y,w,h]] of L.eyes.entries()){
     const z=L.ground(x,y),blocked=intersects([x,y,z+5.3],[x,y,L.roof(x,y)+9]);

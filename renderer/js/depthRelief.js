@@ -47,9 +47,73 @@
     }
     m.sway=sw;
   }
+  // 回流岩阶。岸上的赤褐碎石和水下磨圆的青灰砾石来自同一层砂页岩。
+  // 将原来小路上的三排直壁省成一圈不等厚的钝肩，空出的面留给浅水中的小砾。
+  function rillGravel(m,L,p,r,h,a,key,base,track){
+    const sample=(u,v)=>L.raw.sample(L.raw.elev,u,v,p[2]);
+    const dx=cos(a),dy=sin(a),f=rnd(key,45),roll=rnd(key+21,972),s=V(p,a,.131*r);
+    const ground=sample(...s),stage=L.water(p[0],p[1]);
+    let tide=stage??ground,trail=stage==null?0:1;
+    if(stage==null)for(const sheet of L.sheets){
+      const gap=hypot((p[0]-sheet.x)/sheet.rx,(p[1]-sheet.y)/sheet.ry)-1;
+      const proximity=(1-ease(.016,1.463,gap*min(sheet.rx,sheet.ry)))*(1-ease(.384,1.569,abs(ground-sheet.z)));
+      if(proximity>trail){trail=proximity;tide=sheet.z;}
+    }
+    const wet=trail*(1-ease(.037,.814,ground-tide));
+    const radius=r*(.847+.138*roll);
+    const long=.436+.369*f+.103*wet,height=min(.266,r*.876,max(.352*r,h*.789))*(.983-.236*wet);
+    const broad=track||r>.128,small=r<.074;
+    const round=wet>.227,n=round?(broad?8+floor(3*roll):small?6:8):
+      broad?7+floor(2*roll)+(r>.217?1:0):small?5:7;
+    const crown=broad?(r>.193?4:3):1;
+    const pigment=tint('#785b40','#627256',clamp(.764*rnd(key,118)+.371*wet));
+    const oxide=tint(pigment,'#b19972',.136+.431*rnd(key+3,73)**3);
+    const quartz=tint(base,oxide,.647+.264*wet);
+    const slopeX=(sample(s[0]-radius,s[1])-sample(s[0]+radius,s[1]))/(2*radius*K);
+    const slopeY=(sample(s[0],s[1]-radius)-sample(s[0],s[1]+radius))/(2*radius*K);
+    function at(i,top){
+      const u=top?crown:n,t=(i+.078*sin(i*5.631+key))*TAU/u;
+      const cx=cos(t),sy=sin(t),drift=top?.153*(2*f-1):0;
+      const taper=top?(crown===1?0:.377+.154*roll):1;
+      const rho=taper*(.968+.079*sin(2*t+.083*key)+.049*sin(3*t+.31*key));
+      const x=radius*(rho*cx+drift),y=radius*long*sy*rho*(.878+.186*roll+.114*cx);
+      const v=[p[0]+x*dx-y*dy,p[1]+x*dy+y*dx];
+      const up=top?.94+.06*sin(2*t+key):-.239-.131*rnd(key,i+3);
+      const bed=L.ground(...v);if(bed==null)return null;
+      v[2]=bed+height*up;
+      const bevel=top?(crown===1?0:.213+.093*f):1.218+.376*roll;
+      const norm=normal(slopeX+bevel*(dx*cx-dy*sy/long),slopeY+bevel*(dy*cx+dx*sy/long),1.);
+      const stain=trail*(1.-ease(-.023,.351,v[2]-tide));
+      const rim=top?.989+.153*f+.061*sy:.609+.129*roll;
+      const streak=top&&i===1&&roll>.721?.182+.227*f:.043;
+      const c=tone(tint(quartz,'#c5ac7d',streak),rim*(1.-stain*.259));
+      return {p:v,n:norm,c};
+    }
+    const foot=Array.from({length:n},(_,j)=>at(j,false));
+    const cap=Array.from({length:crown},(_,j)=>at(j,true));
+    // 两岸投影偶尔相邻，实际在上下两条石道。砾石不可跨层连成细长石锥。
+    const span=.243+3.45*radius;
+    if(foot.some(v=>!v||abs(ground-v.p[2])>span)||cap.some(v=>!v||abs(ground-v.p[2])>span))return;
+    const tri=(x,y,z)=>m.triN(x.p,y.p,z.p,x.n,y.n,z.n,x.c,y.c,z.c,M.rock);
+    const old=m.sway;
+    m.sway=wet>.313?-994:-995;
+    if(crown===1){
+      for(let i=0;i<n;i++)tri(foot[i],foot[(i+1)%n],cap[0]);
+    }else{
+      let i=0,j=0;
+      while(i<n||j<crown){
+        const e=foot[i%n],q=cap[j%crown];
+        if((i+.5)*crown<=(j+.5)*n){i++;tri(e,foot[i%n],q);}
+        else{j++;tri(e,cap[j%crown],q);}
+      }
+      for(let j=2;j<crown;j++)tri(cap[0],cap[j-1],cap[j]);
+    }
+    m.sway=old;
+  }
   // 小于掌心的砾石从土面起伏。背水侧低，向水的圆肩偏心，石脚逐点埋入原网格。
   // 保留崩塌块、石径、植物根部的承重岩轮廓。细屑不生成地下侧面。
   function shingle(m,L,p,r,h,a,seed,base,wet){
+    if(L.index===3)return rillGravel(m,L,p,r,h,a,seed,base,false);
     const f=rnd(seed+33,491),width=.464+.396*f;
     const ca=cos(a),sa=sin(a),n=r<.098?5:6;
     const rise=min(r*1.08,max(r*.423,h*.912));
@@ -938,9 +1002,9 @@
     const k=L.index,fen=k===5,opal=k===2,abyss=k===7;
     if(!(fen||opal||abyss||k===3))return;
     const seed=L.seed*23+796,step=fen?.824:.669;
-    const pale=fen?'#c9a782':opal?'#b6b691':'#aaa5a8';
-    const mud=fen?'#675341':opal?'#615754':'#554559';
-    const slate=fen?'#898373':opal?'#728079':'#756b83';
+    const pale=fen?'#c9a782':opal?'#b6b691':k===3?'#b2996c':'#aaa5a8';
+    const mud=fen?'#675341':opal?'#615754':k===3?'#62492e':'#554559';
+    const slate=fen?'#898373':opal?'#728079':k===3?'#6b7654':'#756b83';
     const sw=m.sway;
     for(let index=0;index<L.sheets.length;index++){
       const w=L.sheets[index],s=seed+277*index;
@@ -1163,7 +1227,7 @@
           const root=water?'#4b625b':west?'#776752':'#5d5952';
           const pale=water?'#7f8a74':west?'#a88965':'#898778';
           const w=.097+.154*f;
-          rocklet(m,v,w,.087+.062*a,ang+.47*f,k+b,tint(root,pale,.623*f),water);
+          rillGravel(m,L,v,w,.087+.062*a,ang+.47*f,k+b,tint(root,pale,.623*f),true);
           if(west&&b===0&&f<.461)P.BOTANY.leaf(m,v,ang-.531,w*1.43,.087,.526,.117,'#795734','#b68451',k,1,2,1);
         }
         if(water||L.clear(q[0],q[1])<2.148||rnd(884,k)>.514)continue;
@@ -1180,16 +1244,28 @@
           const h=.304+.377*f,w=.081+.074*f;
           const tip=V(v,d,.079*f,h);
           stem(m,[v,tip],.03,.019,'#7b7e62',M.bark,3);
-          const point=(i,s,dz)=>V(tip,i*TAU/6,s*w,dz*w);
-          const top=point(0,0,1.097);
-          const before=m.sway;
-          if(night&&b===1)m.sway=-993;
-          for(let i=0;i<6;i++){
-            const right=point(i+1,1,-.3),left=point(i,1,-.3);
-            m.tri(left,right,top,night?'#91afa0':'#9b8955',M.flat);
-            m.tri(tip,right,left,night?'#617b71':'#786a4c',M.flat);
+          // 潮湿坡面的小菌盖稍稍偏向低处。顶心接柄，柔亮的伞缘包住暗色菌褶。
+          const count=w>.13?8:6,slant=.084+.217*rnd(k,b+612),tilt=.283+.416*rnd(k,b+837);
+          const shell=night?'#778d83':'#9b895e',rim=night?'#b0b197':'#c1a166';
+          const dye=tint(shell,rim,rnd(b,k+231)*.342);
+          const pole={p:V(tip,d+1.756,slant*w,.881*w),c:dye,n:normal(.147*cos(d),.147*sin(d),1)};
+          const stemEnd={p:tip,c:tone(dye,.547),n:[0,0,-1]};
+          const shoulder=[],lip=[];
+          for(let h=0;h<count;h++){
+            const theta=d+h*TAU/count,x=cos(theta),y=sin(theta),u=.87+.197*rnd(k+31*b,h);
+            const slope=.189*cos(theta-d)-.286+.16*sin(theta*3.+b);
+            shoulder.push({p:V(pole.p,theta,u*.529*w,(slope-.026)*w),
+              n:normal(.343*x,.343*y,1),c:tint(dye,rim,.13)});
+            lip.push({p:V(tip,theta,u*w,slope*w),n:normal(.875*x,.875*y,tilt),c:tint(dye,rim,.487)});
           }
-          m.sway=before;
+          const before=m.sway;
+          function skin(x,y,z){m.triN(x.p,y.p,z.p,x.n,y.n,z.n,x.c,y.c,z.c,M.flat);}
+          for(let h=0;h<count;h++){
+            const j=(h+1)%count;
+            skin(pole,shoulder[h],shoulder[j]);skin(shoulder[h],lip[h],lip[j]);skin(shoulder[h],lip[j],shoulder[j]);
+            if(night&&b===1)m.sway=-993;
+            skin(stemEnd,lip[j],lip[h]);m.sway=before;
+          }
         }
       }
     }
