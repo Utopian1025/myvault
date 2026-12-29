@@ -50,6 +50,16 @@
     rest:`<path fill="#9bb7c7" d="M19 3c-14-2-22 16-9 24q12 6 19-7Q11 23 19 3Z"/>
       <path fill="#f1c79e" d="M24 3q0 8 5 8-5 0-5 6-1-6-6-6 6-1 6-8Z"/>
       <path d="M9 19q2 4 5 4" fill="none" stroke="#fff"/>`,
+    // 木埙的吹口、陶腹与音孔，天气签在同一个墨色里留出冷暖。
+    sound:`<path d="m5 12 1-4 5 1Q16 3 24 8C32 16 25 26 16 27Q6 27 8 16Z" fill="#cb8462"/>
+      <path d="M9 18q3 10 14 5c-4 5-15 4-14-5" fill="#9b5e48" stroke="none"/>
+      <path d="m9 11-1 3m4-4q3-3 8-2M22 5l2-2m2 4 3-1" fill="none"/>
+      <path d="M12 20q4 4 11 0m-9 1 2-2 2 3" fill="none" stroke="#ffeaca"/>
+      <g fill="#3d4852" stroke="none"><circle cx="14.8" cy="14.8" r="1.8"/><circle cx="20" cy="12" r="1.55"/><circle cx="23" cy="16" r="1.45"/></g>`,
+    weather:`<path d="M5 13c0-7 10-10 13-3s-5 10-9 8q-4-1-4-5Z" fill="#eabb70"/>
+      <path d="m4 6 1 1M1 12h1m8-9v1m7 1 1-2m3 6h2" fill="none"/>
+      <path d="M9 23q-7 0-6-5 .7-4 7-3c3-9 14-6 14 1 8-1 7 7 1 7Z" fill="#e9efea"/>
+      <path d="M6 20q2 2 6 1m3 0 10-1m-10 5-2 3m7-3-1 2" fill="none" stroke="#7195a7"/>`,
     remind:`<path d="M13 7q-1-6 3-6t3 6M12 24q1 7 4 6 3 0 4-6" fill="#f7b489"/>
       <path d="M4 22c7-4 1-14 10-16q9-1 10 9 0 4 4 6C25 25 8 27 4 22Z" fill="#e8986e"/>
       <path d="M15 7C4 7 13 16 5 22q6 2 9 1Q12 14 15 7Z" fill="#ffdca6" stroke="none"/>

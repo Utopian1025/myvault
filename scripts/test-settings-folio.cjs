@@ -63,7 +63,7 @@ async function inspect(page){
       const q=s=>document.querySelector(s),p=q('.settings-folio'),body=q('.settings-folio .sbody')||q('.settings-folio .body');
       if(!p||!body)throw Error('未开启设置 '+tag);
       const visible=e=>!!e.getClientRects().length;
-      const clip=Array.from(p.querySelectorAll('button,select,label,.sf-note,.sf-say,.sf-sprig,.sbody,.body,.sf-cycle,span,p,.sf-actions')).filter(e=>visible(e)&&e.clientWidth>5&&e.scrollWidth>e.clientWidth+2).map(e=>[e.tagName,e.className,e.innerText?.slice(0,24),e.clientWidth,e.scrollWidth]);
+      const clip=Array.from(p.querySelectorAll('button,select,label,.sf-note,.sf-say,.sf-sky,.stabs,.sbody,.body,.sf-cycle,span,p,.sf-actions')).filter(e=>visible(e)&&e.clientWidth>5&&e.scrollWidth>e.clientWidth+2).map(e=>[e.tagName,e.className,e.innerText?.slice(0,24),e.clientWidth,e.scrollWidth]);
       const box=p.getBoundingClientRect(),[bar,h]=[p.querySelector('.bar'),PP.safeB()];
       const controls=[...p.querySelectorAll('button,input,select,summary')].filter(e=>visible(e)&&!e.disabled);
       let miss=[];
@@ -74,12 +74,21 @@ async function inspect(page){
         if(!hit||!e.contains(hit)||x<0||x>innerWidth||y<0||y>h||r.height<16||r.width<16)miss.push([e.className,e.innerText?.slice(0,10),hit?.className,x,y,r.width,r.height]);
       }
       body.scrollTop=start;
-      const rolls=[...document.querySelectorAll('.scrollwork svg')].filter(visible).map(e=>e.getBoundingClientRect());
-      const cn=Math.round,xd=rolls.map(e=>[cn(e.left),cn(e.top),cn(e.right),cn(e.bottom)]);
-      const good=rolls.length===2&&rolls.every(r=>r.left>=-1&&r.right<innerWidth+1.1&&r.top>=-1&&r.bottom<=h+1.1)&&Math.abs(rolls[0].bottom-box.top)<6&&Math.abs(rolls[1].top-box.bottom)<6;
-      return {tag,w:innerWidth,h:innerHeight,safe:h,box:[box.x,box.y,box.width,box.height].map(cn),rows:controls.length,rest:body.scrollHeight-body.clientHeight,rolls:xd,topOk:bar.getBoundingClientRect().top>=0,clip,miss,good};
+      const cn=Math.round,inside=r=>r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=h+1;
+      const rolls=[...document.querySelectorAll('.scrollwork')].filter(e=>visible(e)&&getComputedStyle(e).visibility!=='hidden');
+      const tabs=[...p.querySelectorAll('button[role=tab]')],bd=body.getBoundingClientRect();
+      const tidy=tabs.length===0||tabs.length===6&&tabs.every((b,i)=>{
+        const r=b.getBoundingClientRect();
+        return inside(r)&&r.right<=bd.left+1&&r.top>=bar.getBoundingClientRect().bottom-1&&
+          (!i||tabs[i-1].getBoundingClientRect().bottom<=r.top+1)&&!!b.querySelector('svg')&&
+          String(b.classList.contains('on'))===b.getAttribute('aria-selected');
+      })&&tabs.filter(b=>b.tabIndex===0&&b.classList.contains('on')).length===1;
+      const letters=getComputedStyle(p).fontFamily.includes('Desktopia Ledger')&&getComputedStyle(bar).fontFamily.includes('Desktopia Brush');
+      const good=inside(box)&&inside(bd)&&!rolls.length&&tidy&&letters&&bd.height>40;
+      return {tag,w:innerWidth,h:innerHeight,safe:h,box:[box.x,box.y,box.width,box.height].map(cn),rows:controls.length,rest:body.scrollHeight-body.clientHeight,rolls:rolls.length,tidy,letters,topOk:bar.getBoundingClientRect().top>=0,clip,miss,good};
     },tag);
     report.frames.push(row);save();
+    if(tag==='1088-base')assert.equal(row.rest,0,'大窗口基本页全部露出，包括底部存档确认入口');
     if(row.clip.length||row.miss.length||!row.good||!row.topOk){
       report.errors.push(tag);console.error(JSON.stringify(row).slice(0,1210));await shot('err-'+tag);
     }
@@ -161,7 +170,7 @@ async function inspect(page){
       await k('Escape');await until();await shot('roam-settings-over-recipe');
       assert(await heldOff(),'设置子页返回时配方仍不能接收按键');
       assert.equal(await on(),'weather');
-      assert.equal(await one('.scrollwork').count(),1);
+      assert.equal(await one('.scrollwork:visible').count(),0,'底下的配方卷轴不会伸出设置页');
       if(bridge)await js(()=>sf.hot('exitFull'));else await k('Escape');
       await until();
       assert.equal(await one(root).count(),0);
@@ -185,7 +194,7 @@ async function inspect(page){
       }
       await close();
     }
-    add('检查每页全部可操作控件的命中位置、滚动与卷轴范围');
+    add('检查各页可操作控件命中、字体、固定目录、正文滚动及工作区边界');
     if(!flag('only-layout'))await actions();
     assert.equal(await js(()=>[PP.G.save.settings.externalCaps,PP.G.save.settings.showCaps].some(Boolean)),false);
     assert.deepEqual(report.errors,[]);
@@ -257,7 +266,8 @@ async function inspect(page){
     assert(await js(()=>sf.privacy()));
     await shot('working');
     add('设置与托盘双向同步工作模式，连续打字的开关独立');
-    await tab('sound');await click('.sound');
+    await click('.sf-sound-link');assert.equal(await on(),'sound');assert.equal(await js(()=>sf.focus()),'chime');
+    await click('.sound');
     assert.equal((await state()).rem.chime,false);
     await click('.chime');await click('.sound');
     assert.equal((await state()).sound,false);assert.equal((await state()).rem.chime,true);
@@ -277,7 +287,19 @@ async function inspect(page){
     await click('[data-r=sleepCustom]');await k('Escape');
     assert.equal(await on(),'quiet');assert.equal(await js(()=>document.activeElement.dataset.r),'sleepCustom');
     add('睡眠时段同点无效、跨日保存、关闭与子页返回');
-    await tab('weather');await pick('season','autumn');await pick('weather','drizzle');
+    await tab('weather');
+    const paints=new Set();
+    for(const season of ['spring','summer','winter','autumn']){
+      await pick('season',season);
+      assert.equal(await item('.sf-sky').getAttribute('data-season'),season);
+      paints.add(await js(()=>{
+        const box=document.querySelector('.sf-sky'),s=getComputedStyle(box,'::before');
+        return [s.backgroundImage,s.backgroundPosition].join(':');
+      }));
+      await shot('forecast-'+season);
+    }
+    assert.equal(paints.size,4,'春草地、夏湖、冬雪、秋收分别跟随本地季节');
+    await pick('weather','drizzle');
     assert.equal((await state()).seasonFix,'autumn');assert.equal((await state()).weather,'drizzle');
     assert.match(await item('.sf-forecast').innerText(),/秋/);
     await js(()=>{

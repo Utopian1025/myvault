@@ -3,16 +3,10 @@
   'use strict';
   const P=window.PP,G=P.G;
   const TABS=[
-    ['base','基本','M4 18c1-4 4-6 6-6 4-1 7 2 8 5s-2 5-5 3l-3-1c-4 2-7 2-6-1z M3 9c-1-3 2-4 3-1s-2 4-3 1z M8 5c0-4 4-3 4 0s-4 4-4 0z M14 6c1-4 5-3 4 0s-5 4-4 0z M19 10c2-3 5 0 2 2s-4 0-2-2z'],
-    ['sound','声音','M4 13C2 8 5 4 11 3s12 5 8 10l-2 2 M6 10C8 3 19 7 15 11c-3 2-2 5-5 8s-6 1-7-1 M7 13q4-2 3-4 M18 19l2 2 M16 20l1 2'],
-    ['rem','提醒','M4 17q4-2 3-8c1-7 10-7 10 0q-1 5 3 8z M7 14h10 M10 18q2 5 4 0 M10 4q2-5 4 0 M3 5l1 2 M21 6l-1 2'],
-    ['quiet','工作','M17 3C4 4 2 18 3 21l5-4q9 0 10-6h-4l5-3 1-5z M3 21L16 6 M9 13l1-4 M6 17l5-2'],
-    ['weather','天气','M7 12C0 9 7 1 12 6q2 1 1 4 M3 9H1 M5 4L4 2 M9 2V1 M14 4l2-2 M7 19c-4-1-3-6 2-6 1-6 10-5 10 1 5 0 4 5 0 5z M10 21l-1 1 M16 21l-1 1'],
-    ['fp','漫游','M4 5h16 M6 3v18 M18 3v18 M8 19v-5q4-9 8 0v5z M3 20h18 M6 9h3 M15 9h3 M12 3v3']
+    ['base','基本','family'],['sound','声音','sound'],['rem','提醒','remind'],
+    ['quiet','工作','quiet'],['weather','天气','weather'],['fp','漫游','arrival']
   ];
   const icon=path=>'<svg class="sf-ink" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  // 只在题签旁夹小枝，给正文和键盘焦点留出未着墨的地方。
-  const sprig='<svg class="sf-sprig" aria-hidden="true" width="70" height="30" viewBox="0 0 70 30" fill="none" stroke="#775334" stroke-linejoin="round"><path d="M2 25Q22 17 45 13Q60 9 66 3M18 20Q24 18 30 5M34 15Q42 17 48 21" stroke-width="1.2"/><path d="M12 21Q8 11 4 11Q12 9 16 20M23 16Q18 7 21 3Q26 7 23 16M34 14Q39 5 49 4Q47 11 34 14M26 19Q31 26 42 26Q36 18 26 19M48 13Q56 19 63 16Q57 12 48 13" fill="#7b8262"/><path d="M31 4q5-4 5 1q0 4-5 4q-4-2 0-5M48 19q4-2 5 1q0 6-5 5q-2-1 0-6" fill="#a95744"/><path d="M30 6h2M49 21h2" stroke="#ffe1a0"/></svg>';
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const opts=(list,value)=>list.map(([v,n])=>'<option value="'+esc(v)+'"'+(String(value)===String(v)?' selected':'')+'>'+esc(n)+'</option>').join('');
   const select=(cls,list,v,aria='')=>'<select class="'+cls+'"'+(aria?' aria-label="'+aria+'"':'')+'>'+opts(list,v)+'</select>';
@@ -77,13 +71,11 @@
     el.setAttribute('aria-label',title.textContent);
     const close=bar.querySelector('.x:not(.mn)');
     close.setAttribute('aria-label','关闭');close.title='关闭';
-    bar.insertAdjacentHTML('afterbegin','<i class="sf-seam" aria-hidden="true"></i>');
     if(from){
       const b=document.createElement('button');b.className='sf-back';
       b.innerHTML=icon('M15 5l-7 7 7 7');b.title='返回设置';b.setAttribute('aria-label','返回设置');
       b.onclick=back;bar.prepend(b);
     }
-    title.insertAdjacentHTML('afterend',sprig);
     if(type==='main')close.insertAdjacentHTML('beforebegin','<small>改动自动保存</small>');
     const events=new AbortController(),listen=(obj,k,fn)=>obj.addEventListener(k,fn,{signal:events.signal});
     const position=()=>{
@@ -121,7 +113,7 @@
   function basic(s){
     const views=[['top','任务栏上方'],['in','任务栏内']];
     const chosen=(G.isle?s.lastMini:P.curView?.())==='in'?'in':'top';
-    return '<div class="sf-actions sf-start-guide">'+action('guide','上手指南')+'</div>'+
+    return '<div class="sf-actions sf-start-guide">'+action('guide',P.littleArt('info',24)+'上手指南')+'</div>'+
       (window.petAPI?.platform==='darwin'||typeof window.petAPI?.setBarMode!=='function'?'':row('桌宠位置',select('desklook',views,chosen)))+
       row('宠物大小',select('size',P.SIZES.map(([v,n,d])=>[v,n+' · '+d]),s.size))+
       row('菜单大小',select('ms',P.MENU_SCALES,s.menuScale||.8))+
@@ -146,18 +138,24 @@
     const spans=[['off','关闭'],...[[22,7],[23,7],[0,8],[12,14]].map(([a,b])=>[a+':'+b,period(a,b)])];
     if(!spans.some(([k])=>k===v))spans.push([v,period(s.sleepMode.from,s.sleepMode.to)]);
     return check('quiet',s.quiet,'工作模式')+check('autoq',s.autoQuiet!==false,'连续打字时自动安静')+
-      note('只保留动作和提醒。若要调整提醒铃声，请翻到「声音」。')+
+      note('只显示动作和提醒。<button class="sf-sound-link">调整提醒铃声</button>')+
       '<div class="sf-line">'+row('睡眠时段',select('sleep',spans,v))+action('sleepCustom','自定义')+'</div>'+
       (window.petAPI?note('其他应用的键帽默认关闭。需要时可临时开启，路径为「托盘 → 设置与帮助 → 其他应用显示键帽」。'):'')+
       (window.petAPI?note('在其他应用里连按两次 Esc，可收回到极简模式。'):'');
   }
 
+  function forecast(){
+    const {day,time,sky,source,holiday}=P.env.labelParts();
+    return '<span>'+esc(day)+' · '+esc(time)+'</span><b>'+esc(sky)+'</b>'+
+      (source||holiday?'<small>'+esc([source,holiday].filter(Boolean).join(' · '))+'</small>':'');
+  }
+
   function weather(s){
     const sky=[['auto',s.city?'跟随实时天气':'按季节模拟'],...P.WEATHER.map(([k,n])=>[k,'一直'+n])];
-    return row('天气',select('weather',sky,s.weather||'auto'))+
+    return '<div class="sf-sky" data-season="'+P.season()+'"><p class="sf-forecast" aria-live="polite">'+forecast()+'</p></div>'+
+      row('天气',select('weather',sky,s.weather||'auto'))+
       row('季节',select('season',[['auto','跟随日历和节气'],['spring','固定春季'],['summer','固定夏季'],['autumn','固定秋季'],['winter','固定冬季']],s.seasonFix||'auto'))+
       '<div class="sf-actions">'+action('city',s.city?'更换城市':'设置实时天气')+(s.city?'<span class="sf-place">'+esc(s.city.name)+'</span>':'')+'</div>'+
-      '<p class="sf-note sf-forecast" aria-live="polite">'+esc(P.env.label())+'</p>'+
       note('各地有自己的气候。选好城市后，自动天气会随当地变化。');
   }
 
@@ -242,7 +240,10 @@
     };
     for(const k of ['size','weather','ms','season','avol'])bind(k,e=>{
       run(k+':'+e.value);
-      if(k==='season'||k==='weather')q('.sf-forecast').textContent=P.env.label();
+      if(k==='season'||k==='weather'){
+        q('.sf-forecast').innerHTML=forecast();
+        q('.sf-sky').dataset.season=P.season();
+      }
     });
     bind('desklook',e=>{
       const v=e.value;
@@ -317,9 +318,9 @@
   function open(tab,{restore,goToTimer=false}={}){
     const s=G.save.settings,ui=P.ui;
     const pages={base:basic,sound,rem:reminders,quiet:work,weather,fp:roam};
-    const tabs=TABS.map(([id,name,path])=>'<button role="tab" id="sf-tab-'+id+'" data-t="'+id+'" class="tab" aria-controls="sf-paper">'+icon(path)+'<span>'+name+'</span></button>').join('');
+    const tabs=TABS.map(([id,name,mark])=>'<button role="tab" id="sf-tab-'+id+'" data-t="'+id+'" class="tab" aria-controls="sf-paper">'+P.littleArt(mark,27)+'<span>'+name+'</span></button>').join('');
     const box=document.createElement('div');box.className='settings setall';
-    box.innerHTML='<nav role="tablist" class="stabs" aria-label="设置类别">'+tabs+'</nav><div class="sbody" role="tabpanel" id="sf-paper"></div>';
+    box.innerHTML='<nav role="tablist" class="stabs" aria-orientation="vertical" aria-label="设置类别">'+tabs+'</nav><div class="sbody" role="tabpanel" id="sf-paper"></div>';
     const el=ui.panel('偏好设置',box,{wide:true,keepWorld:true});
     const state=attach(el,'main'),body=box.querySelector('.sbody'),nav=box.querySelector('.stabs');
     const buttons=[...nav.children];
@@ -336,6 +337,8 @@
       body.setAttribute('aria-labelledby','sf-tab-'+id);
       body.innerHTML=pages[id](s);body.scrollTop=0;
       wire(body,s,id,state,init&&goToTimer);
+      const soundLink=body.querySelector('.sf-sound-link');
+      if(soundLink)soundLink.onclick=()=>{draw('sound');focus(body.querySelector('.chime'));};
       if(init&&restore){
         body.scrollTop=restore.top;
         focus(body.querySelector('[data-r="'+restore.id+'"]'));

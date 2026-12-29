@@ -177,7 +177,7 @@
     paper.innerHTML=ends(false,hh,-a)+ends(true,hh2,h-cap);
   }
   function bind(host,recover=false){
-    if(host?.matches?.('.portrait-book,.paper-leaf'))return;
+    if(host?.matches?.('.portrait-book,.paper-leaf,.settings-folio'))return;
     if(current?.host===host)return place();
     if(!host||!host.isConnected||!P.G.isle&&!host.matches('.pet-folio,.herb-page,.ecopanel,.journal-book,.settings-folio'))return;
     const kind=kinds.find(([sel])=>host.matches(sel))?.[1];if(!kind)return;

@@ -238,10 +238,18 @@
     curAt = performance.now();
     return cur;
   }
-  function label() {
+  // 保留结构，窄窗可以把天气和日期分行，实时城市名不必再拆字或解析标点。
+  function labelParts() {
     const e = get(), w = e.weather;
- const sf = G.save && G.save.settings.seasonFix;
-    return `${sf ? SEASON_NAME[e.season] + '（固定）' : e.term.name + '·' + SEASON_NAME[e.season]} · ${e.time.name} · ${WNAME[w.kind]}${w.temp != null ? ' ' + w.temp + '°' : ''}${w.source === 'live' ? `（${w.city}）` : w.source === 'sim' ? '（模拟）' : ''}${e.holiday ? ' · ' + e.holiday.name : ''}`;
+    const sf = G.save?.settings.seasonFix;
+    const day = sf ? SEASON_NAME[e.season] + '（固定）' : e.term.name + '·' + SEASON_NAME[e.season];
+    const sky = WNAME[w.kind] + (w.temp != null ? ' ' + w.temp + '°' : '');
+    const source = w.source === 'live' ? '（' + w.city + '）' : w.source === 'sim' ? '（模拟）' : '';
+    return {day,time:e.time.name,sky,source,holiday:e.holiday?.name||''};
+  }
+  function label() {
+    const {day,time,sky,source,holiday} = labelParts();
+    return day + ' · ' + time + ' · ' + sky + source + (holiday ? ' · ' + holiday : '');
   }
 
   // ---------- 变化时让主角说一声 ----------
@@ -380,7 +388,7 @@
   PP.CLIMATE = CLIMATE;
 
   PP.env = {
-    get, at, weatherAt, localWeather, weatherBoundary, rainMM, fx, phaseOf, effectsAt, invalidate, label, tick, searchCity, refresh: () => fetchLive(true),
+    get, at, weatherAt, localWeather, weatherBoundary, rainMM, fx, phaseOf, effectsAt, invalidate, label, labelParts, tick, searchCity, refresh: () => fetchLive(true),
     weatherName: (k) => WNAME[k] || k, seasonName: (s) => SEASON_NAME[s],
     get liveError() { return liveErr; },
     TERMS,
