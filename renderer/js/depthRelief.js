@@ -390,7 +390,7 @@
     // 相机只需要每条岩唇的两个横断面。沿用同一组三角顶点，不复制整层的渲染网格。
     // 按四格见方建稀疏索引；每次只测从角色到机位之间经过的列。
     const verts=[],bands=tiers.length,row=6*bands,tile=4;
-    const tintBand=k===5?[]:null;
+    const tintBand=k===5||k===4||k===0?[]:null;
     const pack=(r,g,b)=>floor(clamp(r)*1023+.5)|(floor(clamp(g)*1023+.5)<<10)|(floor(clamp(b)*1023+.5)<<20);
     function finishWalls(){
       const points=new Float32Array(verts),nx=Math.ceil(L.nx*ds/tile)+2,ny=Math.ceil(L.ny*ds/tile)+2;
@@ -435,7 +435,7 @@
           const reach=ease(2.261,.787,d)*ease(10.7,2.484,abs(w.z-z));
           thermal=max(thermal,reach);
         }
-        return tiers.map((f,i)=>{
+        const section=tiers.map((f,i)=>{
           const s=sin(f*PI),chip=sin(.418*y+.794*x+15.627*f+seed)+.467*cos(.49*y-1.485*x+3.697*f);
           const lip=min(clamp((f-.211)*6.),ease(11.935,14.677,prev-bed));
           let incise=cutback*s*((.226*chip+.275*blade+.84*sin(6.*PI*f+turn)+.531)*lip-(1.-lip)*.685*back);
@@ -519,9 +519,18 @@
             const peat=tint('#38463b','#6c724a',band);
             levelColor=tint(levelColor,peat,(.164+.754*band)*damp*(1-ease(3.27,19.41,depth)));
           }
-          const dir=normal(n[0]+.126*sin(1.544*y+f),n[1]+.126*cos(x),.276*cos(f*5*PI+turn+.36));
-          return {pt,n:dir,c:tone(levelColor,light)};
+          return {pt,n,c:tone(levelColor,light)};
         });
+        // 每道崖纹曾按同一高度上的余弦亮暗交替，直立墙也像一排等距阶梯。
+        // 取墙面上、下两点的真实切线，水平方向沿本截面平均法线，坡肩保留原有尖转。
+        for(let i=0;i<section.length;i++){
+          const a=section[max(0,i-1)].pt,b=section[min(bands-1,i+1)].pt,t=section[i];
+          const dz=(b[2]-a[2])/K,tilt=-(b[0]-a[0])*n[0]-(b[1]-a[1])*n[1];
+          const lean=min(.716,max(-.716,tilt/max(.326,dz)));
+          const blade=.116*cos(.576*y-.374*x+.109*t.pt[2])+.041*sin(.735*t.pt[0]+.148*t.pt[2]);
+          t.n=normal(n[0]+blade*n[1],n[1]-blade*n[0],.826*lean);
+        }
+        return section;
       };
       const f=along(a),g=along(b);
       for(let i=0;i<bands;i++){
@@ -601,6 +610,13 @@
             return [a+(x-a)*ledge,b+(y-b)*ledge,z+7.174+1.69*sin(.838*x)+1.41*cos(1.214*y)];
           }
           let span=.673+.219*crack,rise=5.633+.974*sin(x)+2.328*crack;
+          if(k===4||k===0){
+            // 高处的缺口与外壁相接时，能承托顶缘的深度会归零。
+            // 原先几厘米的残边也向上翻五六格，远看就是一块悬空薄板。
+            const mass=ease(.259,5.157,p.r),wind=sin(.341*x+.197*y)+.53*sin(.684*y-.306*x);
+            rise=mix(.131,rise,mass)+.481*wind*mass*(1.-mass);
+            span*=mass*.991+.009;
+          }
           if(k===5){
             // 云沼台的天窗沿背斜高起，迎风侧露出成组高肩，背侧留一片低口通天。
             const fold=.219*x+.147*y,fore=sin(.242*x-.178*y+.483*cos(.242*y));

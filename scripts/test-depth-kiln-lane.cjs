@@ -13,10 +13,16 @@ function check(ok,...detail){if(!ok){test.failed++;if(test.issues.length<13)test
 load('depthLight');
 const N=dense?37:9,ranges=[];
 const code=P.geometryModules.depthHearth.toString().replace('P.DEPTH_HEARTH={build,dyn',`
-  const under=skirts;
-  skirts=(m,L,before,wells)=>{
-    ranges.mantle={before,bases:m.c.slice(0,before*3),wells};
-    return under(m,L,before,wells);
+  const under=skirts,tie=pegTie;
+  ranges.straps=[];
+  pegTie=(m,...args)=>{
+    const start=m.p.length;
+    tie(m,...args);
+    ranges.straps.push({start,end:m.p.length});
+  };
+  skirts=(m,L,before,wells,ash)=>{
+    ranges.mantle={before,bases:m.c.slice(0,before*3),wells,ash};
+    return under(m,L,before,wells,ash);
   };
   for(const [name,call] of [['pier',pierStone],['bed',settle],['shade',dryingShade],['tile',potLane],['aprons',aprons],['scree',scree],['spores',sporeBank]]){
     const tap=(m,...args)=>{
@@ -123,14 +129,41 @@ for(let j=fringe.start;j<fringe.end;j+=3){
   shell.track=min(shell.track,L.clear(x,y));
   if((j-fringe.start)%9===0&&z<gap-.562&&p[j+5]<height(p[j+3],p[j+4])-.562)buried(j,shell);
 }
-const {before,bases,wells}=ranges.mantle;
+const {before,bases,wells,ash}=ranges.mantle;
 check(before===floorCount&&wells.length===21,'没有测全泉孔和烟筒',before,floorCount,wells.length);
-const slope=test.slope={wells:wells.length,touched:0,extent:0};
+check(ash.length===74&&ash.every(w=>w[2]),'旧泉脚不能冒烟、发亮或漏填',ash.length);
+// 从实际的每个泉眼、灯位和池面复算照度。口沿保留暖色，肩部不应整排打满。
+const holes=L.hearthData.vents.filter(v=>v[3]===2);
+const power=test.thermal={count:holes.length,peak:0,foot:0,line:0,unlit:0};
+for(const v of holes){
+  const source=L.hearthData.wicks.filter(w=>w[0]===v[0]&&w[1]===v[1]&&w[2]===v[2]);
+  const foot=L.ground(v[0],v[1]);
+  if(source.length!==1||foot==null){power.unlit++;continue;}
+  const gain=source[0][3],dz=(v[2]-foot)*.4081272;
+  power.peak=max(power.peak,gain);
+  power.foot=max(power.foot,gain/(1+dz*dz*1.271));
+  for(let i=0;i<18;i++){
+    const s=i*PI/9,x=v[0]+.58*cos(s),y=v[1]+.58*sin(s);
+    let l=0;
+    for(const w of holes){
+      const e=L.hearthData.wicks.find(t=>t[0]===w[0]&&t[1]===w[1]&&t[2]===w[2]);
+      if(!e)continue;
+      const d=(w[2]-v[2]*.513-foot*.487)*.4081272;
+      l+=e[3]/(1+1.271*((x-w[0])**2+(y-w[1])**2+d*d));
+    }
+    power.line=max(power.line,l);
+  }
+  check(gain>.38&&gain<.96,'泉眼亮度越界',v,gain);
+}
+check(power.count>=6&&power.unlit===0&&power.foot<.51&&power.line<.921,'泉眼或地面过亮',power);
+const slope=test.slope={wells:wells.length,old:ash.length,touched:0,extent:0,wet:0,cold:0};
 for(let j=0;j<floorCount;j++){
   const k=j*3;
   const change=arr=>abs(bases[k]-arr[k])+abs(bases[k+1]-arr[k+1])+abs(bases[k+2]-arr[k+2]);
   if(change(m.c)>=.00001){
-    const d=min(...wells.map(([[x,y]])=>hypot(p[k]-x,p[k+1]-y)));
+    const distance=sources=>min(...sources.map(([[x,y]])=>hypot(p[k]-x,p[k+1]-y)));
+    const w=distance(wells),a=distance(ash),d=min(w,a);
+    if(a<w)slope.cold++;else slope.wet++;
     slope.touched++;slope.extent=max(slope.extent,d);
     check(d*d<=45.0001&&L.clear(p[k],p[k+1])>.38&&m.m[j]%32===G.MAT.soil,'泉迹越界',p[k],p[k+1],d);
   }
@@ -140,7 +173,7 @@ for(let j=0;j<floorCount;j++){
   check(mat===G.MAT.rock||mat===G.MAT.soil,'阴影涂到别的材料',mat);
   check(walls.some(b=>hypot(p[k]-b.u,p[k+1]-b.v)<=4.4*(b.r+.09)),'阴影越界',p[k],p[k+1]);
 }
-check(slope.touched>100&&slope.extent>=2,'坡上湿痕丢失',slope);
+check(slope.wet>100&&slope.cold>200&&slope.extent>=2,'坡上湿痕丢失',slope);
 check(shell.shaded>100&&shell.track>4&&shell.roof>6.6&&shell.total>39*N,'泉肩支承、顶面或投影不足',shell);
 const bed=ranges.find(q=>q.name==='bed'),shadeArea=ranges.find(q=>q.name==='shade');
 bank.triangles=(bed.end-bed.start)/9;
@@ -156,6 +189,27 @@ for(let j=bed.start;j<bed.end;j+=3){
     check(covered,'压槽外角能走进',x,y,z);
   }else if(!covered){bank.warn++;check(false,'晾棚的挡雨条没有挡住头顶',x,y,z);}
   check(d>3.161,'挡住了路',x,y,z,d);
+}
+// 分开查四道麻带；每条要绕到前杠、碰到棚布，垂端也不能脱节。
+const loom=test.loom=[];
+assert.equal(ranges.straps.length,4);
+const beam=[],cloth=[];
+for(let i=shadeArea.start;i<shadeArea.end;i+=9){
+  if(ranges.straps.some(({start,end})=>i>=start&&i<end))continue;
+  const medium=m.m[i/3]%32;
+  if(medium===G.MAT.plank)beam.push(geometry.face(p,i));
+  if(medium===G.MAT.cloth&&i>ranges.straps.at(-1).end)cloth.push(geometry.face(p,i));
+}
+for(const {start,end} of ranges.straps){
+  const cord=[],touch=(a,b)=>geometry.touches(a,b,.001);
+  for(let i=start;i<end;i+=9)cord.push(geometry.face(p,i));
+  const b=cord.filter(f=>beam.some(g=>touch(f,g))).length,c=cord.filter(f=>cloth.some(g=>touch(f,g))).length;
+  const joined=new Set([cord[0]]);
+  for(const f of joined)for(const g of cord)if(!joined.has(g)&&touch(f,g))joined.add(g);
+  const bad=cord.filter(f=>hypot(...f.normal)<1e-8).length;
+  const row={b,c,total:cord.length,connected:joined.size,bad};
+  loom.push(row);
+  check(b&&c&&joined.size===cord.length&&bad===0,'棚口系带未绕住前梁、棚布，或端部悬空',row);
 }
 const below=bed.start;
 for(let i=below;i<shadeArea.start;i+=9){

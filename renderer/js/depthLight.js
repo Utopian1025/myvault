@@ -259,7 +259,22 @@
       float broad=p.z*.421-dot(p.xy,vec2(.107,.041))+.391*field+.087*grain1;
       // 同一段坡可能从泥滩爬到岩墙。沿世界坐标穿过材质缝，层理受褶皱和冲蚀打断。
       float scarp=max(uCloudCleft,ember)*smoothstep(.128,.597,steep);
-      bool bank=(mat==28&&abs(vLinen.z+195.)<.01)||(mat==7&&abs(vLinen.z+216.)<.01);
+      bool faceBank=mat==28&&abs(vLinen.z+195.)<.01;
+      bool bank=faceBank||(mat==7&&abs(vLinen.z+216.)<.01);
+      float bankSlope=faceBank?smoothstep(.139,.677,steep):.0;
+      float weather=.5,tiltLift=.5,breccia=.5;
+      if(bankSlope>.0){
+        // 顺岩壁而下的一面裂隙。用世界空间的低频断面把层理分成数块，只有贴面薄脉读高频。
+        // 不跟着相机转，也不按每根立壁的归一高度重复。
+        vec2 strike=vec2(.631*p.x-.776*p.y,.776*p.x+.631*p.y);
+        float fold=noiseAt(strike*vec2(.111,.153)+p.z*vec2(.012,-.023));
+        float cut=noiseAt(strike*vec2(.364,.251)+p.z*vec2(.052,-.031)+.197*fold);
+        float split=noiseAt(vec2(.253*strike.x+.14*strike.y,.241*p.z-.123*strike.y)+.477*fold);
+        weather=.66*fold+.231*cut+.109*grain1;
+        breccia=.403*fold+.278*cut+.152*split+.167*field;
+        tiltLift=smoothstep(.171,.844,.596*split+.437*fold);
+        broad+=bankSlope*(1.241*(weather-.5)+.684*(tiltLift-.5)+.247*(split-.5));
+      }
       if(!bank)scarp=.0;
       float runnel=.0,spall=.5,flute=.0,seepage=.0,lip=.0;
       if(scarp>.001&&bank){
@@ -270,7 +285,8 @@
         float rain=noiseAt(rock*.476+vec2(.049,-.032)*p.z+.356*cleft+.163*field);
         float rib=noiseAt(rock*1.314+vec2(.043,.086)*p.z+.327*rain+.161*cleft);
         float breakage=smoothstep(.182,.872,.561*cleft+.237*rain+.213*lift);
-        float stratum=wall.y*.774-.212*rock.x-.147*rock.y+.79*lift+.35*cleft;
+        float stratum=wall.y*.643-.335*rock.x-.144*rock.y+.989*lift+.364*cleft;
+        stratum+=bankSlope*(1.831*(weather-.5)+.756*(tiltLift-.5)+.569*(breccia-.5));
         vec2 cleavage=vec2(.921*wall.x+.557*rock.x,stratum*1.451)+.237*(grain1-.5)+.174*(grain2-.5);
         vec2 slant=vec2(.83*rock.y-.432*rock.x,stratum*1.97+.23*rain);
         spall=.668*noiseAt(cleavage)+.332*noiseAt(slant);
@@ -287,10 +303,11 @@
       if(mat==28||mat==16||mat==3){
         float erosion=.447*field+.37*grain1+.19*grain2;
         float mica=smoothstep(.56,.772,erosion);
+        float lens=1.-bankSlope*smoothstep(.118,.763,.613*breccia+.414*field);
         float layer=.53+.36*sin(6.283*broad)+.111*sin(6.283*broad*2.413);
-        grain=wear*.58+(.183*(layer-.47)-.267*vein)*(1.-.68*scarp)-.321*seam;
+        grain=wear*.58+(.183*(layer-.47)-.267*vein)*(1.-.68*scarp)*lens-.321*seam*(1.-.578*bankSlope);
         base=mix(base,base*vec3(1.27,1.196,1.124),mica*.714);
-        base+=vec3(.078,.059,.042)*narrow(fract(3.*broad+.06*grain2)-.5,.043,.03)*mica;
+        base+=vec3(.078,.059,.042)*narrow(fract(3.*broad+.06*grain2)-.5,.043,.03)*mica*lens;
         base=mix(base,base*vec3(.834,.923,1.114),1.-smoothstep(.283,.774,field));
         tide=(1.-smoothstep(.226,.587,erosion))*(.217+.672*uSpringFog.x);
         sheen=tide*.156;
@@ -310,18 +327,18 @@
           float seep=barkAt(p*vec3(.441,.473,.156)+vec3(.19*grain1,.318*field,.416*field),face);
           float run=barkAt(p*vec3(1.472,1.547,.381)+vec3(.446*seep,.318*grain1,.611*seep),face);
           float trace=smoothstep(.384,.739,.431*seep+.247*run+.168*field+.141*grain1);
-          float band=narrow(fract(.846*broad+seep+.066*grain2)-.59,.073,.096);
+          float band=narrow(fract(.632*broad+seep+.221*spall+.116*grain2)-.59,.073,.096);
           float salt=trace*(.43+.619*band);
           base*=1.+.11*trace-.214*(1.-trace)*seep;
           base=mix(base,vec3(.471,.358,.249)*(.812+.518*grain1),.521*salt);
           base+=vec3(.097,.084,.044)*trace*band*nearFade;
           // 旧炉洞的母岩有松硬之分。硬层攒亮边，凹处只留褐色铁渍和一线水。
-          float etch=p.z*.717+.127*p.x-.079*p.y+.672*seep+.241*run+.113*grain1;
+          float etch=.473*broad+.373*p.x-.213*p.y+.643*tiltLift+.766*seep+.281*run+.171*grain1;
           float split=abs(fract(etch)-.5);
           float join=1.-smoothstep(.015,.179,split);
           float shoulder=narrow(split-.164,.034,.097);
           float ochre=smoothstep(.187,.811,.519*seep+.422*field+.225*run);
-          float grot=steep*smoothstep(.139,.689,trace+.28*seep);
+          float grot=steep*smoothstep(.139,.689,trace+.28*seep)*(.347+.653*smoothstep(.361,.711,breccia));
           vec3 chalk=mix(vec3(.449,.376,.294),vec3(.713,.546,.338),ochre);
           vec3 crust=mix(vec3(.272,.251,.264),chalk,.243*shoulder+.416*seep);
           base=mix(base,crust,grot*(.128+.383*ochre));
@@ -394,6 +411,17 @@
       }else if(mat==31){
         grain=wear+.136*grain2-.331*smoothstep(.71,.943,fleck);
         base*=vec3(.991,1.026,.924);
+        if(ember>.001&&abs(vLinen.z+196.)<.01){
+          float veinlet=.604*field+.254*grain2+.142*grain1;
+          float tuft=smoothstep(.454,.624,veinlet+.279*(fleck-.46));
+          float wet=smoothstep(.271,.745,.637*grain1+.363*grain2);
+          vec3 peat=mix(vec3(.254,.203,.149),vec3(.167,.199,.155),wet);
+          vec3 bud=mix(base*.873,vec3(.361,.396,.209),tuft*.611);
+          float cover=smoothstep(.072,.386,vC.g-.716*vC.r+.336*tuft);
+          base=mix(peat,bud,cover);
+          grain=wear*.867+.171*(grain2-.483);
+          sheen+=.056*wet;
+        }
         if(uCloudCleft>.001&&abs(vLinen.z+259.)<.01){
           // 云沼台岸边有排水的纤维泥、带砂的土和逐渐暗下来的湿苔。苔面厚薄与坡向交错。
           float wet=smoothstep(.154,.917,.61*field+.243*grain1+.273*grain2);
@@ -547,6 +575,25 @@
         base=mix(base,shale,scarp);
         sheen+=scarp*(.107*dark+.057*wick);
       }
+      if(bankSlope>.0){
+        // 沉积有松有硬，顺斜面夹出不连续的浅唇。岩块中间留整块颜色，裂隙处才露出湿冷阴面。
+        float arc=breccia+.213*(grain1-.5)+.087*(grain2-.5);
+        float join=narrow(arc-.316,.024,.053);
+        float flaw=narrow(weather-.467+.037*(field-.5),.018,.056);
+        float plane=smoothstep(.288,.783,.731*tiltLift+.286*field+.136*(grain1-.5));
+        float dark=smoothstep(.631,.848,weather+.183*(breccia-.5));
+        float glint=smoothstep(.369,.771,arc)*(.311+.687*plane);
+        float rain=(.367+.633*mist)*smoothstep(.197,.723,.58*plane+.435*weather);
+        float relief=.728+.387*plane+.193*breccia-.183*flaw*(1.-plane)-.146*join-.177*dark;
+        float shallows=1.-smoothstep(.021,.713,abs(.473-arc));
+        vec3 dirt=mix(vec3(.412,.351,.283),vec3(.341,.41,.429),pool);
+        dirt=mix(dirt,vec3(.561,.369,.256),ember);
+        vec3 wetRock=base*mix(vec3(1.),vec3(.698,.853,.937),rain);
+        vec3 rind=mix(wetRock,dirt,glint*(.173+.242*ember));
+        rind+=mix(vec3(.095,.083,.069),vec3(.069,.113,.129),pool)*flaw*plane*(.491+.37*grain1);
+        base=mix(base,rind*relief,bankSlope*(1.-.311*uCloudCleft));
+        sheen+=.053*bankSlope*rain*shallows;
+      }
       base*=1.+grain-.226*tide;
       // 台座是宽面废窑砖。墙脚沿真实砌缝分层，迎光面带氧化铁，背阴面有青灰窑皮。
       if(ember>.001&&mat==3&&abs(vLinen.z+195.)<.01){
@@ -579,9 +626,10 @@
     }else if(mat==0&&ember>.001&&abs(vLinen.z+198.)<.01){
       // 只在伞盖上长出不连贯的鳞片。翻卷的背面保留菌褶原色，不把石质斑点带到柄上。
       vec2 skin=p.xy+vec2(.364,-.257)*p.z;
+      vec3 slopeWeight=splintWeight(n);
       float coat=noiseAt(skin*2.719);
-      float shear=noiseAt(skin*vec2(7.891,7.114)+coat*.683);
-      float patina=noiseAt(skin*vec2(26.451,31.486)+shear*.538);
+      float shear=barkAt(p*vec3(7.831,7.114,8.271)+coat*.683,slopeWeight);
+      float patina=barkAt(p*vec3(25.663,30.591,28.366)+shear*.538,slopeWeight);
       float detail=1.-smoothstep(.026,.136,length(fwidth(p)));
       float spot=.583*shear+.277*coat+.14*patina;
       float flake=smoothstep(.604,.761,spot)*detail*smoothstep(.07,.795,vN.z);
@@ -589,6 +637,13 @@
       base=mix(base,vec3(.289,.149,.118)*(.713+.75*patina),.61*flake);
       base*=.848+.249*coat+.063*shear+detail*(.207*(patina-.54)+.116*(shear-.5));
       base+=vec3(.104,.068,.037)*edge*smoothstep(.34,.748,patina);
+      // 伞檐微波浪处的细孔和浅露痕只在贴近时出现，背面低光，避开规则放射亮线。
+      float lip=1.-smoothstep(.31,.897,vN.z);
+      float textureScale=1.-smoothstep(.015,.082,length(fwidth(p)));
+      float pore=smoothstep(.719,.882,patina+.217*(shear-.51));
+      float rimlet=narrow(.441-spot,.037,.018)*smoothstep(.287,.817,coat);
+      base*=1.-textureScale*lip*(.439*pore+.141*(1.-coat)+.091*(1.-shear));
+      base+=vec3(.087,.066,.037)*rimlet*detail*(.287+.712*lip);
       sheen=.031+.076*(1.-flake)*shear;
     }else if(mat==9&&ember>.001&&abs(vLinen.z+198.)<.01){
       // 沿晒槽的真实长轴。最上槽的湿泥仍保留搅动，下面两槽的泥砖才露出线切的层理。
@@ -726,7 +781,12 @@
     }else if(mat==11&&ember>.001&&abs(vLinen.z+196.)<.01){
       float knot=noiseAt(p.xy*11.321+p.z*.719);
       float hemp=noiseAt(p.xy*24.7+p.z*11.4+.411*knot);
-      base*=.767+.167*knot+.239*hemp;
+      // 棚口有经纬交错的短线，越过可辨距离便整片隐去，避免细白丝在运动时闪动。
+      vec2 weave=vec2(.743*p.x+.669*p.y+.277*p.z,.743*p.y-.669*p.x+.464*p.z);
+      float span=length(fwidth(weave));
+      float close=1.-smoothstep(.0031,.013,span);
+      float thread=sin(weave.x*189.+3.94*knot)+cos(weave.y*161.-4.21*hemp);
+      base*=.789+.136*knot+.211*hemp+.033*thread*close;
       base+=vec3(.061,.041,.03)*pow(1.-facing,2.);
     }else if(mat==8||mat==20){
       if(vLinen.z< -255.5&&vLinen.z> -259.5){
@@ -1385,15 +1445,15 @@
         float foam=smoothstep(.512,.879,.529*bead+.319*drop+.217*waves);
         float fr=.112+.711*pow(max(0.,1.-abs(dot(view,n))),2.76);
         float edge=abs(across+.133*(r-.5)+.351*(drop-.5));
-        float film=(1.-smoothstep(.461,.881+.117*bead,edge));
+        float film=(1.-smoothstep(.523,.863+.117*bead,edge));
         vec3 pearl=mix(vec3(.721,.817,.786),vec3(.976,.739,.367),fire);
         if(vC.b<.01){
           // 水帘只在表面皱起时反射壁光，边缘可透视出水下的暗石。
           float glint=across+.174-.589*drop+.177*(r-.5);
           float spark=narrow(glint,.193,.255)*smoothstep(.307,.729,bead)*(.511+.489*r);
-          float crest=.223+.128*fr+.312*foam+.301*spark;
+          float crest=.257+.166*fr+.317*foam+.241*spark;
           lit=mix(vec3(.106,.147,.147),pearl,crest)+(.039+.147*spark)*light;
-          alpha=film*(.286+.208*fr+.274*foam+.193*spark);
+          alpha=film*(.359+.187*fr+.261*foam+.181*spark);
         }else{
           lit=vC*(.324+light*.299)+pearl*.273;
           alpha=.399+.225*fr+.217*foam;
@@ -1445,8 +1505,18 @@
       lit+=ember*vec3(.081,.048,.019)*fire*(1.-wall)*(.638+.362*n.z);
       float cool=ember*(1.-.67*fire)*(.438+.461*aisle);
       fog=mix(fog,vec3(.279,.369,.433),cool*(.439+.471*vapourline));
-      amount*=1.-ember*(.157+.184*wall);
-      amount+=ember*.147*mistBand*cold;
+      // 低处凝水的白汽掠过木屋，窑火的上方有一道更干暖的清层。保持前景亮度，
+      // 不把同一屏不同进深的墙都抹成灰色；只读现有光源和风，不加屏幕贴片。
+      vec2 driftUV=vec2(.036*p.x-.044*p.y,p.z*.159+.019*p.y);
+      float roll=noiseAt(driftUV+.239*ripples+uTime*vec2(.011,-.018));
+      float fogEdge=smoothstep(.319,.791,.436*vapor+.618*roll+.047*ripples);
+      float lift=mistBand*mix(.261,1.,fogEdge)*cold*(1.-.473*smoothstep(.094,.69,-view.z));
+      float halo=ember*aisle*(1.-cold)*(.611+.389*roll);
+      fog=mix(fog,vec3(.236,.313,.421),ember*cold*aisle*.351);
+      fog=mix(fog,vec3(.654,.675,.686),lift*ember*.308);
+      fog=mix(fog,vec3(.704,.467,.319),halo*.467);
+      amount*=1.-ember*(.118+.199*wall-.114*lift);
+      amount+=ember*(.151*lift+.039*halo);
     }
     fog+=.14*beam*(.39+daylight*.61)*shaft;
     amount=mix(amount,amount*(.843+.119*blueHour),ridgeDay*(1.-.45*mist));

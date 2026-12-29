@@ -1,10 +1,17 @@
-// node scripts/test-depth-profile.cjs 输出目录
+// node --expose-gc scripts/test-depth-profile.cjs 输出目录 [meadow,canopy,...]
 // 独立于生产算法，按三角面的真实接缝检查天窗、立壁和脚边崩石。
 // 只核视野内有实体承托的岩层。水、施工期相邻层与上行井道分别有专门回归。
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {P,load}=require('./inspect-traveler.cjs')();
 for(const n of ['fort_city','botany','depthLand','depthRelief','depthAir'])load(n);
+// 每块崩石单独记录其起止顶点。在贴石蕨开始前收口，避免把附属植物当作岩石。
+const banks=new Map(),mark='L.banks.push({u:x,v:y,r:width*.925,z:bottom,h:z+height-bottom});';
+const finish='if(shelf&&damp>.131',build=P.geometryModules.depthRelief.toString();
+assert(build.includes(mark)&&build.includes(finish),'必须在崩石注册处取得对应的真实网格');
+const tap=build.replace(finish,'end.value=m.p.length;'+finish)
+  .replace(mark,mark+'banks.set(L.banks.at(-1),[mark,end.value>mark?end.value:m.p.length]);end.value=0;');
+new Function('window','banks','end','('+tap+')();')({PP:P},banks,{value:0});
 const G=P.g3,D=P.DEPTH_LAND,A=P.DEPTH_ART;
 const {abs,hypot,round,min,max}=Math;
 const out=process.argv[2],report={};
@@ -92,9 +99,10 @@ function seams(L){
   }
   return {posts:posts.sort(),tears};
 }
-// 崖蕨按实际相接的羽轴和叶片分组。每组起点必须落在一块已绘出的岩石三角面内。
+// 从每片完整羽叶的两侧恢复真实叶柄中心，连到羽轴后再核每组根部与承力三角面的关系。
 function fernContacts(L,m){
-  const p=m.p,groups=new Map(),parents=new Map();
+  const p=m.p,groups=new Map(),parents=new Map(),starts=new Map(),leaves=[];
+  const vertex=q=>q.map(x=>round(x*1e7)).join(',');
   const root=i=>{while(parents.get(i)!==i)i=parents.get(i);return i;};
   let faces=0;
   for(let k=0;k<p.length;k+=9){
@@ -102,33 +110,71 @@ function fernContacts(L,m){
     parents.set(k,k);faces++;
     for(let j=k;j<k+9;j+=3){
       assert(!D.inBerth(L,p[j],p[j+1],.218),'岩蕨长进筏底');
-      const key=[p[j],p[j+1],p[j+2]].join(',');
+      const key=vertex(p.slice(j,j+3));
       if(!groups.has(key)){groups.set(key,k);continue;}
       const a=root(k),b=root(groups.get(key));parents.set(max(a,b),min(a,b));
     }
+    // UV 的原点两侧是横穿根部的同一条边。根在两端的精确中点，中心不再是网格的单独顶点。
+    const left=2097152+3*65536+1;
+    if(m.w[k/3]===left&&m.w[k/3+1]===left+254){
+      const q=p.slice(k,k+3).map((v,i)=>(v+p[k+3+i])*.5);
+      starts.set(k,q);leaves.push(k);
+    }
+  }
+  for(const k of leaves){
+    const key=vertex(starts.get(k));
+    if(!groups.has(key)){groups.set(key,k);continue;}
+    const a=root(k),b=root(groups.get(key));parents.set(max(a,b),min(a,b));
   }
   const roots=[...parents.keys()].filter(i=>root(i)===i),missing=[];
-  let gap=0;
-  for(const j of roots){
+  function nearestRock(q0,limit){
     let nearest=1e5;
-    for(let k=0;k<p.length;k+=9){
+    for(let k=0;k<limit;k+=9){
       if((m.m[k/3]&31)!==G.MAT.rock)continue;
       const x=p[k],y=p[k+1],z=p[k+2];
-      if(abs(x-p[j])>4||abs(y-p[j+1])>4)continue;
+      if(abs(x-q0[0])>4||abs(y-q0[1])>4)continue;
       const a=p[k+3]-x,b=p[k+4]-y,c=p[k+5]-z,d=p[k+6]-x,e=p[k+7]-y,f=p[k+8]-z;
-      const u=p[j]-x,v=p[j+1]-y,w=p[j+2]-z;
+      const u=q0[0]-x,v=q0[1]-y,w=q0[2]-z;
       const h=a*a+b*b+c*c,t=d*d+e*e+f*f,r=a*d+b*e+c*f;
       const s=a*u+b*v+c*w,q=d*u+e*v+f*w,det=h*t-r*r;
       if(det<1e-10)continue;
       const i=(s*t-q*r)/det,l=(q*h-s*r)/det;
       if(i<-.001||l<-.001||i+l>1.001)continue;
       nearest=min(nearest,hypot(a*i+d*l-u,b*i+e*l-v,c*i+f*l-w));
-      if(nearest<.0001)break;
+      if(nearest<.0000001)break;
     }
-    gap=max(gap,nearest);
-    if(nearest>.0001)missing.push(p.slice(j,j+3));
+    return nearest;
   }
-  return {roots:roots.length,faces,gap,missing};
+  const d=(a,b)=>a.map((x,i)=>x-b[i]);
+  const det=(a,b,c)=>a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);
+  let gap=0,embedded=0,burial=0;
+  for(const j of roots){
+    const q=starts.get(j)||p.slice(j,j+3),from=j-27;
+    let contact=nearestRock(q,j);
+    // 悬垂的叶轴从岩苔小丘内部长出。只有紧邻其前、三侧共顶、底面每角都
+    // 贴崖、根在封闭体内的那一组能按埋根计。裸露的每一根仍量实际贴合间距。
+    if(contact>.0001&&from>=0){
+      const v=i=>p.slice(from+i*3,from+i*3+3);
+      const [a,b,h,c]=[v(0),v(1),v(2),v(4)];
+      const solid=[0,1,2].every(i=>(m.m[from/3+3*i]&31)===G.MAT.rock)
+        &&[[3,b],[5,h],[6,c],[7,a],[8,h]].every(([i,w])=>hypot(...d(v(i),w))<1e-7);
+      if(solid){
+        const [x,y,z,r]=[b,c,h,q].map(t=>d(t,a)),V=det(x,y,z);
+        const u=det(r,y,z)/V,w=det(x,r,z)/V,t=det(x,y,r)/V;
+        if(abs(V)>1e-10&&min(u,w,t,1-u-w-t)>0){
+          const substrate=max(...[a,b,c].map(v=>nearestRock(v,from)));
+          assert(substrate<.0001,'岩苔离开原生母岩');
+          assert(hypot(...d(q,h))<.108,'埋根异常过深');
+          burial=max(burial,contact);
+          contact=substrate;embedded++;
+        }
+      }
+    }
+    gap=max(gap,contact);
+    if(contact>.0001)missing.push(q);
+  }
+  assert(embedded>30&&leaves.length>1000,'漏测附生蕨');
+  return {roots:roots.length,leaves:leaves.length,embedded,burial,faces,gap,missing};
 }
 // 与 test-depth-scenery 相同的站点、镜头高度和垂直视角。在实际地层上发射视线，
 // 确认第一条有遮挡的射线打在真实岩壁而非近处的天幕，也保留解开屋盖后的可见深度。
@@ -221,6 +267,31 @@ function floorClearance(L){
   }
   return report;
 }
+function measureStone(m,L,s){
+  const [start,end]=banks.get(s),base=L.ground(s.u,s.v),height=s.z+s.h-base-.727;
+  assert(base!=null&&end-start>=9&&start%9===0&&end%9===0,'无法定位岩石三角面');
+  let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity,middle=0;
+  const slice=new Map();
+  const point=j=>[(m.p[j]-s.u)/s.r,(m.p[j+1]-s.v)/s.r,(m.p[j+2]-base)/height];
+  for(let j=start;j<end;j+=9){
+    assert((m.m[j/3]&31)===G.MAT.rock,'选入了相邻植被或灯座');
+    const tri=[point(j),point(j+3),point(j+6)];
+    for(let i=0;i<3;i++){
+      const [u,v,w]=tri[i],[a,b,c]=tri[(i+1)%3];
+      if(abs(u)<=1.178&&abs(v)<=1.178&&w>=.105&&w<=.544){
+        middle++;
+        x=min(x,u);X=max(X,u);y=min(y,v);Y=max(Y,v);
+      }
+      // 在同一个水平面取交，防止只靠六个重复的共享角把细柱误当成石肩。
+      if((w<.311)===(c<.311))continue;
+      const t=(.311-w)/(c-w),p=u+t*(a-u),q=v+t*(b-v);
+      slice.set(round(1e6*p)+'/'+round(1e6*q),[p,q]);
+    }
+  }
+  const points=[...slice.values()],span=i=>max(...points.map(q=>q[i]))-min(...points.map(q=>q[i]));
+  const wide=points.length?min(span(0),span(1)):0;
+  return {middle,section:points.length,width:middle?min(X-x,Y-y):0,wide,s};
+}
 function survey(k){
   const L=D.level(k),m=new G.Mesh();A.surface(m,L);
   const entry=report[L.id]={...spans(L,m),...seams(L),needles:cores(L),ribs:L.wallRibs.points.length/L.wallRibs.row};
@@ -229,27 +300,25 @@ function survey(k){
   assert(entry.ribs>250&&entry.stone>3000);
   // 独立提取整层实际三角面。大崩石的肩部若只是一片上窄下宽的三角形，
   // 在胸高截面上就没有一圈承托。检查周长和覆盖四向的宽度。
+  banks.clear();
   const whole=new G.Mesh();A.build(whole,L);
   if(L.index===5)entry.ferns=fernContacts(L,whole);
-  const selected=L.banks.filter(s=>L.index===5||s.h-1>D.K*s.r*1.812);
-  const values=selected.map(()=>[1e5,1e5,-1e5,-1e5,0]);
-  for(let j=m.p.length;j<whole.p.length;j+=3){
-    if((whole.m[j/3]&31)!==G.MAT.rock)continue;
-    const x=whole.p[j],y=whole.p[j+1],z=whole.p[j+2];
-    for(let i=0;i<selected.length;i++){
-      const s=selected[i],q=values[i];
-      const u=(x-s.u)/s.r,v=(y-s.v)/s.r,w=(z-s.z-1)/(s.h-1-.727);
-      if(abs(u)>1.178||abs(v)>1.178||w<.105||w>.544)continue;
-      q[0]=min(q[0],u);q[1]=min(q[1],v);q[2]=max(q[2],u);q[3]=max(q[3],v);q[4]++;
-    }
-  }
-  entry.banks=selected.length;
-  entry.breadth=min(...values.map(([x,y,X,Y])=>min(X-x,Y-y)));
-  entry.thin=values.flatMap((v,i)=>v[4]<6?[selected[i]]:[]);
+  // banks 同时登记灯杆；低端按最低坡脚埋入，不能把埋入深度算成露出高度。
+  const stones=L.banks.filter(s=>banks.has(s));
+  assert.equal(stones.length,banks.size,'实物和碰撞石块缺失');
+  for(const s of L.banks)if(!banks.has(s))
+    assert(s.r<=.434&&L.solids.includes(s),'遗漏了单独登记的大石头');
+  entry.registered=L.banks.length;entry.rocks=stones.length;
+  const selected=stones.filter(s=>L.index===5||s.z+s.h-L.ground(s.u,s.v)>D.K*s.r*1.812);
+  const values=selected.map(s=>measureStone(whole,L,s));
+  entry.banks=values.length;
+  entry.breadth=min(...values.map(s=>s.width));entry.section=min(...values.map(s=>s.wide));
+  entry.thin=values.filter(v=>v.middle<6||v.section<6||v.width<=1.12||v.wide<=1.12);
   assert(entry.banks>0);
   console.log(L.id,entry.components,entry.ribs,entry.orphan.length,entry.needles.length,entry.banks,entry.breadth.toFixed(3),entry.thin.length);
 }
-for(const k of D.order){survey(k);global.gc?.();}
+const keys=process.argv[3]&&process.argv[3]!=='all'?process.argv[3].split(','):D.order;
+for(const k of keys){survey(k);global.gc?.();}
 if(out){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'profile.json'),JSON.stringify(report,null,2));}
 for(const [id,r] of Object.entries(report)){
   const doors=Array.from(D.level(id).doors,g=>[g.link+'/-1',g.link+'/1']).flat().sort();
@@ -260,5 +329,5 @@ for(const [id,r] of Object.entries(report)){
   assert.equal(r.needles.length,0,id+' 道路间细墙');
   assert.equal(r.thin.length,0,id+' 崩石无中层');
   if(r.ferns)assert(r.ferns.roots>45&&r.ferns.gap<.0001&&!r.ferns.missing.length,'潮壁岩蕨悬空');
-  assert(r.breadth>1.12,id+' 崩石过细 '+r.breadth);
+  assert(r.breadth>1.12&&r.section>1.12,id+' 崩石过细 '+r.breadth+'/'+r.section);
 }

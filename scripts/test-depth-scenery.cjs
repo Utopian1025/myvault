@@ -481,9 +481,12 @@ async function run({w,h,day,t,layers,filter,skipDepth,samples,benchmark,splitWat
       }
       // 同一眼位复演撬开前、中、结束与次帧。这里只读水文快照，不给独立存档执行任务。
       let scales;
-      if(sinter&&k===6&&id==='p3.glaze.cup'){
+      const nearSpring=id==='p3.glaze.cup';
+      if(sinter&&k===6&&(nearSpring||/^p\d+\.glaze\.run(?:\.side)?$/.test(id))){
         const start={...eco,wet:.864,mineral:.82,channel:.18},after={...start,mineral:.82*.14,channel:1.-.82*.14};
-        const entries=[['closed',0,start],['press',.478,start],['slip',.57,start],['end',1,start],
+        // 岸边远景只对照相同相位下的堵塞、通水和干涸。开槽动作仅在实际手位取样。
+        const workPhase=nearSpring?[['closed',0,start],['press',.478,start],['slip',.57,start],['end',1,start]]:[['closed',null,start]];
+        const entries=[...workPhase,
           ['next',null,after],['dry',null,{...after,wet:0,flow:0}]];
         scales={};
         for(const [key,f,values] of entries){

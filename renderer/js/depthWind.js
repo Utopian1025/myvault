@@ -42,7 +42,7 @@
     m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,mat);
   }
   // 钟乳、风蚀脊和活物都用真实比例的环向和纵向切线插值，避免每三角一块断开的亮斑。
-  function loft(m,rings,mat=M.flat){
+  function loft(m,rings,mat=M.flat,socket=null,jointed=false){
     const h=rings.length,w=rings[0].length;
     for(let j=0;j<h;j++){
       const row=rings[j],last=rings[max(0,j-1)],next=rings[min(h-1,j+1)];
@@ -56,6 +56,15 @@
       const row=rings[j],next=rings[j+1];
       for(let k=0;k<w;k++){
         const q=(k+1)%w;
+        if(socket&&k===socket.i&&j===socket.j&&pocket(m,row[k],row[q],next[q],next[k],socket,mat))continue;
+        if(jointed){
+          // 同一片蚀面共法线，只有节理两侧分开一点，三角形的对角线仍无折痕。
+          const a=row[k],b=row[q],c=next[q],d=next[k];
+          const face=cross(delta(c.p,a.p),delta(d.p,b.p));
+          const side=v=>({p:v.p,n:unit(...mix(v.n,face,.474)),c:v.c});
+          const A=side(a),B=side(b),C=side(c),D=side(d);
+          seam(m,A,B,C,mat);seam(m,A,C,D,mat);continue;
+        }
         seam(m,row[k],row[q],next[q],mat);
         seam(m,row[k],next[q],next[k],mat);
       }
@@ -89,8 +98,68 @@
     }
   }
   // 风蚀的石笛。正面有偏斜的喇叭口、磨圆的唇缘和内壁，深处才转入暗色孔底。
+  // 石笛下半部风化出较小的侧龛。用原来的整条四边形边界接两圈内折砂皮，
+  // 深处是有背面的矿层，外缘不比原构型更宽。高处的发声孔和操作台独立。
+  function pocket(m,a,b,c,d,s,mat){
+    const bounds=[a,b,c,d],lip=[],core=[];
+    const plane=(x,y)=>mix(mix(a.p,b.p,x),mix(d.p,c.p,x),y);
+    const u=delta(b.p,a.p),v=delta(d.p,a.p),n=cross(u,v);
+    const la=hypot(...u),lb=hypot(...v),depth=min(s.r*.228,la*.393,lb*.442);
+    if(depth<.012||hypot(...n)<.98)return false;
+    const center=plane(.5,.5),lo=rgb('#3e3634'),hi=rgb('#b8956d');
+    const surface=off(center,...n.map((f,j)=>-f*depth*(j===2?K:1)));
+    const dx=unit(...u),dy=unit(...v);
+    for(let k=0;k<8;k++){
+      const a=k*PI/4-PI*.75;
+      const x=cos(a)*(.346+.085*rnd(s.k,k)),y=sin(a)*(.298+.073*rnd(s.k+39,k));
+      const rim=plane(.5+x+.086*y,.494+y);
+      const under=mix(surface,rim,.411+.263*rnd(k,s.k+73));
+      // 朝下的内壁稍冷。斜向渗水只染亮相反一侧，口外留着旧砂层。
+      const lean=n.map((f,j)=>f*.327-dx[j]*x-dy[j]*y);
+      lip.push({p:rim,n:unit(...lean),c:paint(hi,'#685147',.23+.271*x+.544*y+.217*rnd(k,s.k))});
+      core.push({p:under,n:unit(...lean.map((f,j)=>f+n[j]*.151)),
+        c:paint(lo,'#614b39',.287+.483*x-.56*y)});
+    }
+    const end={p:surface,n,c:lo};
+    for(let k=0;k<8;k++){
+      const i=(k+1)%8;
+      if(!(k%2)){
+        const b=bounds[k>>1],e=bounds[((k>>1)+1)%4];
+        seam(m,b,e,lip[i],mat);seam(m,e,lip[(k+2)%8],lip[i],mat);seam(m,b,lip[i],lip[k],mat);
+      }
+      seam(m,lip[k],lip[i],core[i],mat);seam(m,lip[k],core[i],core[k],mat);
+      seam(m,core[k],core[i],end,mat);
+    }
+    return true;
+  }
   const strata=['#473d39','#745544','#905e45','#cf9a69','#c8a47b','#665348','#3b3031','#2c2528'];
-  function flute(m,p,r,h,k,base=0,open=true,n=9){
+  // 路边是先有节理，后有偏口的层岩。较圆的石笛只在三处磨圆的作业口出现。
+  // 保持风蚀孔为真凹口，横截面压成有温和棱线的扁石，避免几块等高圆笋相接。
+  function hoodStone(p,r,h,k,d,f,j,n,x,y,vein,X,Y){
+    const angle=.871+T*rnd(k,198),strike=x*cos(angle)+y*sin(angle);
+    const hollow=ease(.431,.97,cos(d*3.117+1.21*k)+.257*cos(d*5.-.774*k));
+    const whorl=cos(2*d+.665*k),open=n>9;
+    const adjust=open?[1,1.067,.893,.714,.976,.88,.806,1.012,.991,.863,.658,.528,.404,.139]:
+      [1,1.021,.793,.976,.842,.973,.717,.526,.384];
+    const cap=!open&&n<8&&f>1?.147:adjust[j];
+    const exposed=ease(.19,.94,f),swell=smooth((f-.28)*3.4);
+    const facet=1./(.76+.24*max(abs(x),abs(y)));
+    const chipped=.976+.101*vein+.054*whorl-.224*hollow*(.553+.447*swell);
+    const plate=r*cap*facet*chipped;
+    const u=x*plate*(1.106+.105*whorl)-r*(.109*swell+.233*f*f);
+    const v=y*plate*(.746+.175*rnd(k,218))+.181*r*f*cos(.394+k);
+    const slope=.097*strike+.045*vein-.071*hollow+.014*whorl;
+    const rising=.748+.171*rnd(k,52)-.076*min(1,max(0,h/r-6));
+    const z=p[2]+h*(rising*f+(.181+.819*exposed)*slope+.043*strike*sin(PI*f));
+    const pos=[p[0]+u*X-v*Y,p[1]+u*Y+v*X,z];
+    const shadow=open?[.571,.796,.707,.601,1.032,.891,.69,1.134,1.177,1.114,.593,.436,.285,.224]:
+      [.573,.841,.715,1.043,.802,1.021,.572,.476,.21];
+    const iron=paint('#605450','#ae805f',.323+.416*exposed+.239*cos(d-.461*k));
+    const lime=paint('#786a5a','#d6b98d',.491+.223*strike+.126*vein);
+    const sun=paint(iron,lime,sat(.122+(cap>.954&&j>2?.461:.074)+.159*whorl));
+    return dot(pos,tone(sun,shadow[j]*(.971+.069*vein-.263*hollow+.04*strike)));
+  }
+  function flute(m,p,r,h,k,base=0,open=true,n=9,face=null){
     const mouth=k===172;
     const yaw=mouth?.187:breeze(...p)-PI+.479*(rnd(k,37)-.41);
     const X=cos(yaw),Y=sin(yaw),lean=(mouth?.62:.216+.293*rnd(k,22))*r;
@@ -102,9 +171,11 @@
       [.974,.584,1],[.902,.551,6],[.767,.494,7],[.514,.236,7]]:
       [[-.177,.891,0],[.131,1.094,1],[.421,.965,2],[.749,.821,2],[.927,.667,3],[1,.407,4],[1.017,.121,3]];
     const levels=n>=11?tops:tops.filter((_,j)=>open?![2,4,6,8,11].includes(j):j!==2);
+    const hill=k>=464;
     const loc=(j,i)=>{
       const [f,w,l]=levels[j],d=(T*i/n+k*.527+.134*f),x=cos(d),y=sin(d);
       const vein=.441*sin(3*d+1.376*k)+.546*cos(2*d-1.628*k)+.204*sin(5*d+.79*f);
+      if(hill)return hoodStone(p,r,h,k,d,f,j,n,x,y,vein,X,Y);
       const swell=r*w*(1+.162*vein+.13*(rnd(18+k,i)-.45));
       const billow=ease(.391,1,f);
       const U=stretch*swell*x*(1-.164*billow)-f*f*lean+furl*sin(5.33*f+.19*k)*.38;
@@ -116,7 +187,14 @@
       return dot(pos,tone(c,.939+.139*vein+.113*rnd(k+19,i)+(f>.44?.028:0)));
     };
     const rows=levels.map((_,j)=>Array.from({length:n},(_,i)=>loc(j,i)));
-    const lip=loft(m,rows,M.rock);
+    let socket;
+    if(face!=null){
+      const j=rnd(k,9)>.61?1:5;
+      const angle=(face-yaw-k*.527-.134*levels[j][0])/T;
+      socket={i:floor(frac(angle)*n),j,r,k};
+    }
+    const before=m.m.length;
+    const lip=loft(m,rows,M.rock,socket,hill);
     const end=mix(lip[0].p,lip[n>>1].p,.5);
     end[2]+=(open?-.125:.003)*h;
     cap(m,lip,end,open?'#211f22':strata[3],open?M.flat:M.rock);
@@ -149,7 +227,7 @@
         ribbon(m,a,q,c,[.013,.016,.003],bast,'#d0a57e',3,M.stone);
       }
     }
-    return {lip:rows[open?levels.length-5:levels.length-2].map(v=>v.p),rows};
+    return {extra:(m.m.length-before)/3-n*(2*rows.length-1),lip:rows[open?levels.length-5:levels.length-2].map(v=>v.p),rows};
   }
   // 低矮基石沿原坡面变形，含风化角和一条薄矿层。最底圈压进地面，边缘没有悬起的光缝。
   function ledge(m,L,p,r,h,angle,k,c=stone[1],n=8,mat=M.rock,weathered=false){
@@ -234,20 +312,20 @@
         if(level<4){
           // 岩松的根颈缩入土里，少数支脉才越过土面。不用等高的一整圈裙边。
           const heel=[1.026,.919,.789,.648][level];
-          const span=r*(heel*(.614+.146*ridge)+knuckle*[.524,.426,.219,.104][level]);
+          const span=r*(heel*(.614+.146*ridge)+knuckle*[.401,.303,.246,.123][level]);
           point=branch(p,angle+.044*(3-level)*sin(k+i),span);
           const ground=L.ground(...point)??p[2],h=p[2];
-          const z=max(.011,.123*(ridge-.36)+knuckle*(.237+.117*level));
-          const pos=level===0?ground-.263:level===1?ground-.107+.463*r*z:
-            level===2?max(ground-.09,h-.198)+.123*r+.635*r*z:
+          const z=max(.011,.123*(ridge-.36)+knuckle*(.151+.143*level));
+          const pos=level===0?ground-.331:level===1?ground-.187+.361*r*z:
+            level===2?max(ground-.09,h-.198)+.067*r+.488*r*z:
             min(low[2]-.144,max(ground,h)+r*(.471+1.162*z));
           point[2]=level?max(pos,rings[level-1][i].p[2]+.053):pos;
         }else point=off(p0,v[0]*spread,v[1]*spread,v[2]*spread*K);
         const dead=paint('#51423a','#937159',.183+ridge*.452+.135*side);
         const light=paint('#66534a','#947655',.131+.277*ridge);
         const dry=paint(dead,light,smooth(.791*t+.217*side));
-        const color=paint(dry,'#425338',level<4?.161*knuckle+.049:0);
-        const damp=level<4?[.51,.674,.827,.97][level]:1;
+        const color=paint(dry,'#425338',level<4?.117*knuckle+.087:0);
+        const damp=level<4?[.356,.527,.789,.919][level]:1;
         row.push({p:point,n:v,c:tone(color,damp*(.674+.216*q+.149*ridge))});
       }
       rings.push(row);
@@ -270,37 +348,49 @@
     // 根须只有一小节露出，外端沿实时坡面埋回。每条从根颈内起，不在林道上空横伸。
     for(let j=0;j<3;j++){
       const d=a+2.172*j+.625*rnd(k,j+13),len=r*(.886+.443*rnd(k,j+71));
-      const heel=branch(p,d,.147*r,(.927+.407*rnd(k,j+83))*r);
-      const mid=branch(p,d+.183*sin(7.85*j+k),len*.586);
+      const heel=branch(p,d,.147*r,(.641+.294*rnd(k,j+83))*r);
+      const mid=branch(p,d+.183*sin(7.85*j+k),len*.642);
       const toe=branch(p,d-.153*cos(k+8*j),len);
       mid[2]=L.ground(...mid)??p[2];toe[2]=L.ground(...toe)??mid[2];
       if(abs(mid[2]-p[2])>.57||abs(toe[2]-mid[2])>.53)continue;
-      mid[2]+=.016*r;toe[2]-=.267*r;
-      B.twig(m,[heel,mid,toe],.157*r,.034*r,j%2?'#594838':'#473e38',M.bark,4);
+      mid[2]+=(.054+.072*rnd(k,j+64))*r;toe[2]-=.216*r;
+      B.twig(m,[heel,mid,toe],.137*r,.029*r,j%2?'#473d33':'#403932',M.bark,4);
     }
   }
   function flagPine(m,L,p,r,a,k){
+    const aged=rnd(k,29),split=rnd(33,k);
     const low=branch(p,a-1.422,.112*r,2.697*r);
     // 低枝原先横穿角色眼位。树干下段保留站位，枝下的风道抬到可供各体型安全通行的高度。
     const lift=7.173+.619*rnd(k,62);
-    const block=branch(p,a-.073,.322*r,3.01*r+lift);
-    const fork=branch(p,a,.971*r,6.06*r+lift);
-    const shoulder=branch(fork,a+.246,.924*r,1.268*r);
-    const tip=branch(shoulder,a-.113,.981*r,.645*r);
+    const block=branch(p,a-.428+.811*split,(.181+.246*aged)*r,3.01*r+lift);
+    const fork=branch(p,a+.264*(split-.46),(.763+.469*split)*r,(5.71+.761*aged)*r+lift);
+    const shoulder=branch(fork,a+.462-.426*split,(.803+.162*split)*r,(1.721-.684*aged)*r);
+    const tip=branch(shoulder,a-.244*aged,(.881+.126*split)*r,(.427+.421*aged)*r);
+    let twigFaces=0;
     const wood=B.twig,lo=hex('#293f38'),leaf=hex('#426350'),hi=hex('#94a566');
     pineFoot(m,L,p,r,a,k,low,block,fork,shoulder,tip);
     for(let j=0;j<7;j++){
       const origin=j<3?mix(block,fork,.291+j*.273):j<5?mix(fork,shoulder,.453*(j-3)):mix(shoulder,tip,.398*(j-5));
-      const d=a+(j%2?1:-1)*(.368+.734*rnd(k,j+5)),len=r*(2.274-.149*j);
-      const elbow=branch(origin,d,len*.52,r*(.441+rnd(k,12+j)));
-      const end=branch(elbow,a,len*.56,.832*r);
+      const d=a+(j%2?1:-1)*(.218+1.006*rnd(k,j+5)),len=r*(2.274-.149*j);
+      const old=1.-j/6;
+      const elbow=branch(origin,d,len*(.339+.176*split+.17*rnd(k,j+379)),r*(.438+rnd(k,12+j)-.275*old));
+      const end=branch(elbow,a+(d-a)*(.073+.27*rnd(281+k,j)),len*(.497+.097*aged),(.662+.481*rnd(k,j+89))*r);
       wood(m,[origin,elbow,end],r*(.12-.012*j),.018*r,j&1?twig:bark,M.bark,5);
+      if(j<3){
+        const junction=mix(origin,elbow,.439+.456*rnd(k,j+43));
+        const angle=d+(j===1?1:-1)*(.716+.597*rnd(k,j+83));
+        const joint=branch(junction,angle,len*.299,(.159+.573*rnd(j+23,k))*r);
+        const sprout=branch(joint,a+.465*(angle-a),len*(.183+.236*rnd(k+77,j)),.508*r);
+        const start=m.m.length;
+        wood(m,[junction,joint,sprout],(.052-.006*j)*r,.011*r,j&1?bark:twig,M.bark,3);
+        twigFaces+=(m.m.length-start)/3;
+      }
       for(let i=0;i<5;i++){
         const pt=mix(elbow,end,i/4),d=a+(i%2?1:-1)*(.397+1.061*rnd(j+k,i));
         const h=r*(1.069+.475*rnd(k+i,j)),tint=mix(leaf,hi,.184+.09*i+.176*rnd(k,j*i));
         for(let s=0;s<4;s++){
           const c=k*191+47*j+4*i+s;
-          const u=d+(s-1.41)*.643-.131*rnd(c,16);
+          const u=d+(s-1.41)*(.552+.177*aged)-.207*rnd(c,16);
           const len=h*(.719+.358*rnd(c,96));
           const up=h*((s===2?.679:.316)+.357*rnd(c,754)-.096*(i%2));
           needleTwig(m,pt,u,len,up,c,j>3?leaf:lo,tint);
@@ -311,6 +401,7 @@
         kernel(m,cone,end,.057*r,j+k,false);
       }
     }
+    return twigFaces;
   }
   // 叶鞘从节间长出，先向上展开再柔软地下坠。芒尖从每一枚籽粒的窄端接出。
   function sprig(m,p,a,h,w,rise,k,bright=false,n=4){
@@ -489,7 +580,8 @@
   const far=(L,x,y,n)=>L.pins.every(p=>(x-p.u)**2+(y-p.v)**2>n*n)&&
     [L.start,L.end].every(p=>(x-p.u)**2+(y-p.v)**2>(n+9.69)**2);
   function plants(m,L,budget){
-    const start=m.m.length,count=()=> (m.m.length-start)/3;
+    let sockets=0,branchlets=0,shales=0;
+    const start=m.m.length,count=()=> (m.m.length-start)/3-sockets-branchlets-shales;
     const groups=[],flag=[],pipes=[],groves=[],bits=[];
     const dry=(u,v)=>L.ground(u,v)!=null&&L.water(u,v)==null;
     const level=(x,y,r)=>{
@@ -525,7 +617,7 @@
       const [tx,ty]=branch(p,a,3.76*r);
       if(L.clear(tx,ty)<4.33||L.edge(tx,ty)<1.08)continue;
       const trunk=m.m.length;
-      flagPine(m,L,p,r,a,j+512);hardLimit(m,L,trunk,2.146,true);block(p,.667*r,7.21*r);
+      branchlets+=flagPine(m,L,p,r,a,j+512);hardLimit(m,L,trunk,2.146,true);block(p,.667*r,7.21*r);
       mark(x,y,2.26*r);flag.push(p);
     }
     // 峡口的风蚀孔洞成组出现，避免封路或把一排管子放在地上。
@@ -536,7 +628,11 @@
       const r=.667+.462*rnd(8,j);
       const q=off(p,0,0,-.227);
       const holder=m.m.length;
-      flute(m,q,r,h,j+634,0,true,11);
+      // 洞口偏离盛行风，面向岩壁较少、略避正面径流的一侧。
+      const direction=atan2(L.clear(x,y-.48)-L.clear(x,y+.48),
+        L.clear(x-.48,y)-L.clear(x+.48,y))+.683*(rnd(937,j)-.44);
+      const {extra}=flute(m,q,r,h,j+634,0,true,11,direction);
+      sockets+=extra;
       hardLimit(m,L,holder);
       pipeBlock(p,r*.982,h+1,holder);
       for(let i=0;i<3;i++){
@@ -548,6 +644,17 @@
         hardLimit(m,L,piece);
         pipeBlock(foot,.522*r,z+.36,piece);
         if(i===1)B.thicket(m,off(foot,0,0,.263),1.031,j+72,moss,leaf,4);
+      }
+      const lee=direction-.373+.92*rnd(j,131);
+      for(let i=0;i<3&&shales<504;i++){
+        if(i!==0&&rnd(107+j,i)<.4)continue;
+        const [u,v]=branch(p,lee+(i&1?.313:-.161),r*(1.127+.488*i));
+        const point=seedPoint(L,u,v,-.019);
+        if(!point||!dry(u,v)||abs(point[2]-p[2])>.753||L.clear(u,v)<4.236)continue;
+        const before=m.m.length,size=(.423+.215*rnd(j+381,i)-i*.139)*r;
+        ledge(m,L,point,size,min(.306,size*(.421+.133*rnd(i,j+41))),a+.961+.687*i,j+89,
+          i===2?'#937560':'#71635a',4);
+        shales+=(m.m.length-before)/3;
       }
       mark(x,y,2.49);pipes.push(p);
     }
@@ -628,7 +735,7 @@
       }else B.sedge(m,p,h,k,k%5!==0,false,4);
       bits.push(p);
     }
-    return {flag,pipes,groves,bits,crags};
+    return {flag,pipes,groves,bits,crags,sockets,branchlets,shales};
   }
   function wearGround(m,L,first){
     if(!first)return;
@@ -740,13 +847,14 @@
         color=tone(color,1-contact);
       }else{
         const crown=skin===-992;
-        const stratum=.492*z-.182*x+.346*y+.72*wave;
-        const light=sin(stratum)+.44*cos(.69*stratum+wind)+.186*sin(.529*stratum+.69*x);
-        const wear=sat(.348+.282*light+.126*wave);
+        // 向风面较亮，铁色沿迎风下缘渗润；避免把每根石柱刷成相同高度的横环。
+        const fault=.613*sin(.271*x-.117*y+.032*z+.47*wave)+.367*cos(.123*x+.147*y-.044*z+.211*wind);
+        const seam=.771*wave+.346*sin(.177*x+.281*y+.173*z+.871*fault);
+        const wear=sat(.397+.213*seam+.189*wind+.187*fault);
         const facing=m.n[k]*.413-m.n[k+1]*.31+m.n[k+2]*.122;
         const base=paint(under,top,.4+facing+.198*wave);
-        const paintRock=paint(base,light<-.217?vein:rim,wear*(crown?.42:.699));
-        color=tone(paintRock,.926+.167*wind+.072*light);
+        const paintRock=paint(base,paint(vein,rim,ease(-.581,.387,fault+.307*wave)),wear*(crown?.42:.683));
+        color=tone(paintRock,.903+.139*wind+.126*fault+.059*seam);
         ratio=spill?(crown?.397:.391):(crown?.426:.586);
         if(spill&&!crown){
           // 褐铁裂隙和青灰渗流沿斜向软岩层下行，在谷脚交叠成较暗的风化带。
@@ -871,10 +979,11 @@
   // 压低、舒展的一侧是背风面。枝条不是从一个点发出，枯折和新长分布在不同的枝龄。
   function banner(m,L,p,a,r,k){
     const wood=B.twig,low=rgb('#243d36'),med=rgb('#3f6a52'),lime=rgb('#99aa6f');
-    const shoulder=branch(p,a+.38,.17*r,3.918*r),tip=branch(shoulder,a-.381,.53*r,3.271*r);
-    const upright=branch(tip,a+.072,1.496*r,2.481*r);
-    const fork=branch(upright,a-.39,1.139*r,1.073*r);
-    const end=branch(fork,a+.191,1.416*r,.664*r);
+    const bend=rnd(k,83)-.47,tipGrowth=rnd(k,92),swirl=a+.673*bend;
+    const shoulder=branch(p,swirl+.38,.17*r,3.918*r),tip=branch(shoulder,swirl-.381,.46*r,3.271*r);
+    const upright=branch(tip,swirl+.072,(1.138+.317*tipGrowth)*r,(3.481-.933*tipGrowth)*r);
+    const fork=branch(upright,swirl-.39,1.139*r,(1.704-.889*tipGrowth)*r);
+    const end=branch(fork,a+.191,1.316*r,(.976-.497*tipGrowth)*r);
     wood(m,[off(p,0,0,-.962),branch(p,a-.42,.087*r,1.49*r),shoulder,tip,upright,fork,end],
       .391*r,.052*r,'#604433',M.bark,7);
     for(let j=0;j<5;j++){
@@ -894,15 +1003,15 @@
     }
     for(let j=0;j<7;j++){
       const s=j<4?mix(tip,upright,j*.249):j===6?fork:mix(upright,fork,.497*(j-4));
-      const d=a+(j%2?1:-1)*(.773+.522*rnd(k,230+j));
-      const h=(.78+.434*rnd(k,221+j))*r,l=(1.806-.098*j)*r;
-      const elbow=branch(s,d,.624*l,.578*h),q=branch(elbow,a+(d-a)*.612,l*.816,.623*h);
+      const d=swirl+(j%2?1:-1)*(.773+.522*rnd(k,230+j));
+      const h=(.653+.619*rnd(k,221+j))*r,l=(1.829-.128*j)*r;
+      const elbow=branch(s,d,.596*l,h*(j%2?.188:.543)),q=branch(elbow,a+(d-a)*.588,l*.829,h*(.524+.691*tipGrowth));
       wood(m,[s,elbow,q],r*(.126-.012*j),r*.017,'#674635',M.bark,4);
       for(let i=0;i<3;i++){
         const e=mix(elbow,q,i*.442),w=r*(.736+.841*rnd(j+k,i+1));
         const b=paint(med,lime,sat(.731*rnd(j+k,i+145)+j*.039));
         for(let z=0;z<5;z++){
-          const dir=a+(z-2)*.841+sin(i*2.147+z)*.243;
+          const dir=a+(z-2)*(.796+.214*bend)+sin(i*2.147+z)*.292;
           const len=w*(1.034-.192*abs(2-z));
           B.leaf(m,e,dir,len,w*(.206+rnd(k+z,i*7+j)-.489+.691*(j%2)),2.26*w,w*(.271+.163*rnd(k+i,424+z)),
             j<3?low:paint(low,med,.34),b,k*7+j*9+z,1,2,5);
@@ -1053,11 +1162,12 @@
     const before=L.solids.length;
     for(const pin of L.pins)if(pin.kind==='work')works(m,L,pin);
     const arrangement=plants(m,L,82100-(m.m.length-t)/3);
-    treeLine(m,L,add,t/3+119400);
-    cliffSprings(m,L,add,t/3+129700);
-    edgeBloom(m,L,add,t/3+134160);
-    swale(m,L,add,t/3+146660);
-    field(m,L,add,budget);
+    const detailed=t/3+arrangement.sockets+arrangement.branchlets+arrangement.shales;
+    treeLine(m,L,add,detailed+119400);
+    cliffSprings(m,L,add,detailed+129700);
+    edgeBloom(m,L,add,detailed+134160);
+    swale(m,L,add,detailed+146660);
+    field(m,L,add,budget+detailed-t/3);
     for(let i=before;i<L.solids.length;i++)L.solids[i].windFeature=true;
     L.windData=Object.assign(arrangement,add);
     airwash(m,L,t,false);

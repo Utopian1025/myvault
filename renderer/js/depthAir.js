@@ -136,7 +136,7 @@
       const det=(w-v)*(c-a)-(p-v)*(b-a);
       if(abs(det)<1e-7)return;
       const du=(q[j]-q[i])*ca+(q[j+1]-q[i+1])*sa,dv=(q[k]-q[i])*ca+(q[k+1]-q[i+1])*sa;
-      panels.push({a,u,v,du,dv,lo:min(v,w,p),hi:max(v,w,p),x:(c-a)/det,y:(v-p)/det,z:(a-b)/det,t:(w-v)/det});
+      panels.push({a,u,v,du,dv,i,j,k,lo:min(v,w,p),hi:max(v,w,p),x:(c-a)/det,y:(v-p)/det,z:(a-b)/det,t:(w-v)/det});
     }
     for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
       const g=j*nx+i;
@@ -149,15 +149,31 @@
         }
       }
     }
-    return (v,z,u=0)=>{
-      let near=Infinity,out;
+    // 仅在壁面和断肩相交的地带取原岩色。使用命中的同一三角面，
+    // 不额外投线，也不以另一侧同高度的岩壁替代。临时色卡随本块岩肩释放。
+    const shades=new Map();
+    const swatch=i=>{
+      let c=shades.get(i);
+      if(!c){c=A.cliffTint(L.wallRibs,i);if(c)shades.set(i,c);}
+      return c;
+    };
+    return (v,z,u=0,wall)=>{
+      let near=Infinity,out,side,beta,gamma;
       for(const p of panels){
         if(v<p.lo||v>p.hi)continue;
         const s=v-p.v,h=z-p.a;
         const b=p.x*s+p.y*h,c=p.z*s+p.t*h;
         if(b<-.0001||c<-.0001||b+c>1.0001)continue;
         const x=p.u+b*p.du+c*p.dv,d=abs(x-u);
-        if(d<near&&d<.755*half+.978){near=d;out=x;}
+        if(d<near&&d<.755*half+.978){near=d;out=x;side=p;beta=b;gamma=c;}
+      }
+      if(side&&wall){
+        const a=swatch(side.i),b=swatch(side.j),c=swatch(side.k);
+        if(a&&b&&c){
+          const channel=(x,y,z)=>x+(y-x)*beta+(z-x)*gamma;
+          wall.c=a.c.map((x,i)=>channel(x,b.c[i],c.c[i]));
+          wall.n=a.n.map((x,i)=>channel(x,b.n[i],c.n[i]));
+        }
       }
       return out;
     };
@@ -176,7 +192,19 @@
         if(q==null||abs(q-depth)>.746*nose+.16)break;
         reach=edge;depth=q;
       }
-      return max(.431*half,reach);
+      const upper=level===4||level===0||level===5;
+      if(!upper)return max(.431*half,reach);
+      // 薄层从崖肩转向石缝。中段仍有石壁，岩帽所在的高度却可能已经转过了弯。
+      // 因此上沿单独找连续的支承，不能用更低处的岩宽横搭过空处。
+      let width=0,last=0;
+      for(let i=1;i<=12;i++){
+        const y=half*i/12*side;
+        const z=p[2]+h*(.461*abs(y)/half-.497)*.239;
+        const edge=sample(y,z,last);
+        if(edge==null||abs(edge-last)>.392*nose+.16||abs(edge)>.519*r)break;
+        width=abs(y);last=edge;
+      }
+      return max(.269*half,min(reach,width));
     };
     const left=breadth(-1),right=breadth(1);
     const weak=.357+.351*rnd(k,9),toe=.093+.242*rnd(k,8);
@@ -216,13 +244,29 @@
         const drop=shoulder?(.735+.265*t)*(.123*(joint-.4)+.107*fault*s+.027*cos(3*s+k)-.286*chip):0;
         const breakage=basin?(.064*sin(k+3.012*s)-.159*seam*(1.-.713*t)+.143*split*(1.-.671*t)+.072*joint-.032)*crown:0;
         const z=p[2]+h*(mix(.571,t,.223+.777*Math.sqrt(crown))-1+fold*.212+wear+step+drop+breakage)+tilt*s;
-        const faceAt=sample(y,z,offset),end=j===0||j===n;
+        const wall=level===4||level===0||level===5?{}:null;
+        const faceAt=sample(y,z,offset,wall),end=j===0||j===n;
+        if(wall?.c)wall.depth=faceAt;
         const x0=faceAt==null?offset-.273*r:mix(offset,faceAt,end?1:.949);
         const foot=i<=1?-.068*(2-i):0;
         const spine=shoulder?clamp(1.-abs(.71*fault+1.34*s+fold)*1.166):0;
         const root=i<4&&shoulder?(basin?.611*spine+.539*seam:spine)*(i===0?.187:i===1?.476:.306):0;
         const swept=shoulder?.123*(1.-joint)+.218*chip+.25*spine*t:0;
-        const x=x0+nose*((extend+foot+root-swept)*crown-(shoulder?.044:.092)*(1-t))-(end?.283*r:0);
+        let x=x0+nose*((extend+foot+root-swept)*crown-(shoulder?.044:.092)*(1-t))-(end?(level===4||level===0||level===5?.194:.283)*r:0);
+        // 垂直壁棱贴墙不代表侧面也在墙里。沿斜拉到两锚的边检验实际壁面，
+        // 只退让穿出的侧缝，锚点、外侧挑檐、承重面和脚下的坡面保持原样。
+        if(end||i===0){
+          let inset=0;
+          for(let q=i>3?1:0;q<=(i<3?0:1);q++){
+            const anchor=q?high:base,dx=anchor[0]-base[0],dy=anchor[1]-base[1];
+            const u=dx*ca+dy*sa,v=dy*ca-dx*sa;
+            for(const t of [.07,.14,.29,.47,.66,.81,.94]){
+              const edge=mix(u,x,t),face=sample(mix(v,y,t),mix(anchor[2],z,t),edge);
+              if(face!=null&&face<edge)inset=max(inset,(edge-face)/t+.087);
+            }
+          }
+          x-=min(inset,.924*r);
+        }
         const pt=along(base,a,x,y,z-base[2]);
         let tone0=tint(clay[1],clay[2],clamp(.085+.173*t+.129*joint+.247*fold));
         if(i===0||i===3)tone0=tint(tone0,clay[0],.246);
@@ -248,7 +292,34 @@
           tone0=tint(tone0,salt,clamp(.534*seam*seam+.178*(i===5&&joint<.719?1:0)-.196*split)*weather);
         }
         const col=tone(tone0,lit*(1.-chip*.541+.077*sin(k+2.381*j)+spine*(i<2?-.126:.054)));
-        row.push({pt,col});
+        row.push({pt,col,wall:wall?.c?wall:null});
+      }
+      if(level===4||level===0||level===5){
+        // 越过折角时，即使上下两条支承线都在墙上，中间某个断面也可能换到另一片远壁。
+        // 向左右各削一次突长的尖角，绝不把凹处向玩家面前填高。
+        const trim=(p,q)=>{
+          const d=ca*(q[0]-p[0])+sa*(q[1]-p[1])-.716*r;
+          if(d>0){q[0]-=d*ca;q[1]-=d*sa;}
+        };
+        for(let j=1;j<=n;j++)trim(row[j-1].pt,row[j].pt);
+        for(let j=n-1;j>=0;j--)trim(row[j+1].pt,row[j].pt);
+        // 风化过的折角不只向坡内收，还随两侧岩层渐薄。岩帽切面在软层断开处折回，
+        // 侧端的锚、根颈及原有的背面封口均不离开母体。
+        if(i>=4){
+          const before=row.map(node=>node.pt);
+          for(let j=1;j<n;j++){
+            const q=before[j],a=before[j-1],b=before[j+1];
+            const x=(a[0]+b[0])*.5,y=(a[1]+b[1])*.5;
+            const bend=ca*(q[0]-x)+sa*(q[1]-y);
+            const dz=q[2]-(a[2]+b[2])*.5;
+            const hard=ease(.034,.479,abs(bend)/r+.264*abs(dz)/r);
+            if(!hard)continue;
+            const inset=max(0,bend)*hard*.574;
+            const roll=(.391+.092*(i-4))*hard;
+            const h0=max(rows[i-1][j].pt[2]+.051,q[2]-roll*dz-.146*r*hard*(i-4)/3);
+            row[j].pt=[q[0]-ca*inset,q[1]-sa*inset,h0];
+          }
+        }
       }
       rows.push(row);
     }
@@ -263,6 +334,24 @@
         const dx=r0[0]-l[0],dy=r0[1]-l[1],dz=(r0[2]-l[2])/K;
         const x=v[0]-u[0],y=v[1]-u[1],z=(v[2]-u[2])/K;
         q.n=normal(dy*z-dz*y,dz*x-dx*z,dx*y-dy*x);
+        if((level===4||level===0||level===5)&&i>=6){
+          const bend=i===7?.63:.21;
+          q.n=normal(q.n[0]+.128*ca,q.n[1]+.128*sa,mix(q.n[2],.774,bend));
+          q.col=tone(q.col,i===7?.836:.917);
+        }
+        if(q.wall){
+          // 风化断面越靠根部，越和壁面同色、同走向。保留岩唇高光和愈合处的湿痕。
+          const w=q.wall,px=(q.pt[0]-base[0])*ca+(q.pt[1]-base[1])*sa;
+          const d=(q.pt[2]-base[2])/h;
+          const dark=ease(-.447,.133,d)*ease(.79,.39,d);
+          const blend=ease(.565,.017,(px-w.depth)/nose);
+          if(blend>.001){
+            const c=tone(w.c,1.-(level===5?.113:.231)*dark);
+            q.col=tint(q.col,c,blend*.873);
+            const f=.759*blend;
+            q.n=normal(mix(q.n[0],w.n[0],f),mix(q.n[1],w.n[1],f),mix(q.n[2],w.n[2],f));
+          }
+        }
         if(!j)continue;
         if(!prior)link(foot,q,row[j-1]);
         else{
@@ -276,8 +365,10 @@
       }
     }
     const lip=rows.at(-1),at=floor(n*.5+.411*skew),front=rows[5][at].pt;
-    const top=along(high,a,.131*nose,skew*.233*half,p[2]-high[2]+.012*h);
+    const crownZ=(level===4||level===0||level===5)?-.118*h:.012*h;
+    const top=along(high,a,.131*nose,skew*.233*half,p[2]-high[2]+crownZ);
     const cap={pt:top,n:normal(.02*ca,.02*sa,1),col:hex(green?green[1]:clay[2])};
+    if(level===4||level===0||level===5)cap.col=tone(cap.col,.817);
     for(let j=0;j<n;j++)link(lip[j],lip[j+1],cap);
     link(heel,lip[n],cap);link(heel,cap,lip[0]);
     m.sway=old;

@@ -58,7 +58,9 @@ function cpu(){
  for(const k of ['isle3d','fort_city','botany','depthLand','depthRelief','depthCraft','depthAir',fen?'depthFen':'depthGrotto']){
    // 只把闭包中逐只虾的绘制函数交给探针，正式逻辑和顶点保持不变。
    let src=fs.readFileSync(path.join(__dirname,'../renderer/js/'+k+'.js'),'utf8');
-   if(k==='depthGrotto')src=src.replace('P.DEPTH_GROTTO={build,dyn,aim}','P.DEPTH_GROTTO={build,dyn,aim,shrimp}');
+   if(k==='depthGrotto')src=src.replace('P.DEPTH_GROTTO={build,dyn,aim}','P.DEPTH_GROTTO={build,dyn,aim,shrimp,tideFloor}')
+     .replace('rings(m,n,adult?7:5,cap,','P.onGills?.(p,r,h,n,cap,adult);$&')
+     .replace('if(through||h>.664)obstacle(plan,L,','if(through||h>.664)(P.castFeet??=new Map()).set(plan.stone.length,{p,a,r,h,skin,through});$&');
    if(k==='depthFen')src=src.replace('buttress(m,L,base,root,hock,mid,crown,tip.root,s,F.toes);',
      'const startIndex=m.w.length;$&(P.stemSections??=[]).push([startIndex,m.w.length]);');
    if(k==='depthFen')src=src.replace('P.DEPTH_FEN={build,dyn,aim}','P.DEPTH_FEN={build,dyn,aim,surveyPerch,amber,nursery,broodLeaf}');
@@ -66,6 +68,23 @@ function cpu(){
  }
  const G=P.g3,L=P.DEPTH_LAND.level(id),S=fen?P.DEPTH_FEN:P.DEPTH_GROTTO;
  const m=new G.Mesh(),relief=new G.Mesh();
+ const gills={adults:0,young:0,low:1,high:0,edge:1,guard:1e4,top:1e4};
+ if(!fen)P.onGills=(p,r,h,n,cap,adult)=>{
+   gills[adult?'adults':'young']++;
+   for(let i=0;i<n;i++){
+     const t=2*Math.PI*i/n;
+     const disk=cap(t,adult?3:2),underside=cap(t,adult?2:1),tip=cap(t,adult?6:4);
+     const edge=(disk[2]-underside[2])/r;
+     const crown=(tip[2]-p[2]-h)/r;
+     gills.low=min(gills.low,crown);gills.high=max(gills.high,crown);
+     gills.edge=min(gills.edge,edge);
+     for(let j=0;j<(adult?7:5);j++){
+       const [x,y,z]=cap(t,j);
+       gills.guard=min(gills.guard,h+1.307*r-(z-p[2]));
+       gills.top=min(gills.top,L.roof(x,y)-z);
+     }
+   }
+ };
  P.DEPTH_ART.build(relief,L);
  function inside(m,x,y,z,fluid=false){
  let height=-Infinity;
@@ -107,10 +126,29 @@ function cpu(){
  report.filmCells=wet.size;
  const prior=L.solids.length;
  const plan=S.build(m,L),work=plan.work;
+ if(!fen)delete P.onGills; // 后面的缓存重建只比对输出，不把同一株再计入首次报告。
  const solids=fen?plan.solids:plan.stone;
  const stat=Object.assign(report,{fine,static:plan.stats,background:relief.w.length/3,solids:solids.length,
    water:L.sheets.length,work:work.map((p,i)=>({name:p.name??L.pins.find(q=>q.at===i).name,maxR:0,aim:0,dry:p.wl==null,depth:p.wl==null?0:p.wl-p.z})),
    reach:Infinity,above:Infinity,gate:Infinity,arch:Infinity,well:Infinity,vertices:0,freeVertices:0,frames:0,dyn:0,drops:0,lights:0});
+ if(fine&&!fen){
+   // 真实建模时地面先于坡脚生成。此探针将同一份地面色从独立网格送入正式沉积步骤，
+   // 单独检查受影响的材质、冷泉水线、入口以及已有附着物附近的暗部。
+   const mesh=relief,c=mesh.c.slice(),e=stat.deposit={tinted:0,water:0,shaded:0,bright:0,doors:0,untouched:0};
+   S.tideFloor(mesh,L,plan,mesh.w.length);
+   for(let n=0;n<mesh.w.length;n++){
+     const j=3*n,x=mesh.p[j],y=mesh.p[j+1],z=mesh.p[j+2];
+     const d=mesh.c[j]+mesh.c[j+1]+mesh.c[j+2]-c[j]-c[j+1]-c[j+2];
+     if(abs(d)<1e-6){e.untouched++;continue;}
+     assert(Number.isFinite(d)&&mesh.m[n]===G.MAT.soil&&mesh.c[j]>=0&&mesh.c[j]<1.0001);
+     e.tinted++;
+     if(d>.047)e.bright++;
+     if(d<-.132)e.shaded++;
+     if(L.water(x,y)!=null)e.water++;
+     if(L.doors.some(q=>hypot(x-q.x,y-q.y)<4.72))e.doors++;
+   }
+   assert(e.tinted>500&&e.shaded>120&&e.water>100&&e.bright>40&&!e.doors,JSON.stringify(e));
+ }
  for(const q of work)if(q.wl!=null)assert(hasFilm(q.u,q.v,q.wl),'工位缺实际水面');
  assert.equal(m.pick,0);assert.equal(work.length,3);assert.equal(plan.stats.total,m.w.length/3);
  // B9-106 复审同一水岸后，为连贯的近地菌褶与矿瓣调至 97,000 面。工作点和生物预算、通行与接触校验不随此放宽。
@@ -232,6 +270,10 @@ function cpu(){
    const r=stat.hall={veils:plan.veils.length,strands:plan.veils.reduce((n,v)=>n+v.filaments,0),
      lamps:plan.mantle.length,young:plan.mantle.reduce((n,q)=>n+q.children,0),wedges:plan.wedges.length,shore:plan.shore.length,
      newFaces:plan.stats.total-plan.stats.core-plan.stats.galleries-plan.stats.reefs-plan.stats.imprints,overgrowth:plan.stats.galleries,reefs:plan.stats.reefs,imprints:plan.stats.imprints};
+   stat.gills=gills;
+   assert(gills.adults===r.lamps&&gills.young===r.young,'低处菌群数量变化');
+   assert(gills.edge>.14&&gills.low>.427&&gills.high>.89&&gills.guard>-.0001&&gills.top>0,
+     '菌帽单薄、超过岩棚或碰撞高度 '+JSON.stringify(gills));
    assert.equal(r.newFaces,plan.stats.veils+plan.stats.mantle+plan.stats.seams+plan.stats.shore);
    assert(r.newFaces<=94500&&stat.scene<=313000,'星潮窟全层预算 '+JSON.stringify({r,scene:stat.scene}));
    // 菌裙单独核算，不能挤掉原先的湿檐和鱼虾。沿每座岩柱构建时保存的原始三角面量根部。
@@ -298,9 +340,32 @@ function cpu(){
  assert(fen?work[1].wl>work[1].z:work[1].wl===null);assert(work[0].wl>work[0].z&&work[2].wl>work[2].z);
  for(let j=0;j<solids.length;j++){
    const s=solids[j];if(j>2)stat.reach=min(stat.reach,L.clear(s.u,s.v)-s.r);
-   assert(s.h>0&&s.r>0);assert(abs(L.ground(s.u,s.v)-s.z)<(fen?.28:.15));
+   assert(s.h>0&&s.r>0);
+   const footing=P.castFeet?.get(j),ground=L.ground(s.u,s.v);
+   if(footing){
+     // 暗河两侧的岩柱和钙华阶跨坡，实底环低于柱心。独立复量 18 个坡脚，
+     // 保留柱心地高断言，另外检验碰撞体埋深和封顶位置，防止露底或凭空挡住上方。
+     const {p,a,r,h,skin,through}=footing;
+     assert(hypot(p[0]-s.u,p[1]-s.v)<1e-6&&ground!=null&&abs(ground-p[2])<1e-6);
+     let bed=ground;
+     for(let n=0;n<18;n++){
+       const t=PI*n/9,x=1.42*r*cos(t),y=1.21*r*sin(t);
+       const z=L.ground(p[0]+x*cos(a)-y*sin(a),p[1]+x*sin(a)+y*cos(a));
+       if(z!=null)bed=min(bed,z);
+     }
+     assert(abs(s.z-(bed-.561))<1e-5&&abs(s.z+s.h-ground-h-.27)<1e-5,'岩柱坡脚或柱顶未包住实际坡面');
+     assert(abs(s.r-r*(through?1.563:1.353))<1e-6);
+     const roots=new Set();
+     for(let n=skin[0];n<skin[1];n+=3){
+       const x=m.p[n],y=m.p[n+1],z=m.p[n+2];
+       if(z<=bed-.54299&&z<=(L.ground(x,y)??p[2])-.32899)roots.add(x+','+y);
+     }
+     assert(roots.size>=(through?12:8),'岩根底环没有实际入土');
+     stat.buriedFeet=(stat.buriedFeet||0)+1;
+   }else assert(ground!=null&&abs(ground-s.z)<(fen?.28:.15));
    for(const w of work)assert(hypot(s.u-w.u+2.2,s.v-w.v)-s.r>.96,'玩家工作站位被占用');
  }
+ if(!fen)assert(stat.buriedFeet>plan.vault.length,'岩柱与岸阶坡脚探针失效');
  for(let i=0;i<m.w.length;i++){
    const x=m.p[i*3],y=m.p[i*3+1],z=m.p[i*3+2];
    const ground=L.ground(x,y),roof=L.roof(x,y);

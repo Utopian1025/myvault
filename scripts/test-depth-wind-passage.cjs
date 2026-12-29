@@ -170,6 +170,10 @@ function inspect(id){
   if(id==='wind'){
     assert.equal(result.needles,3*7*5*4*6*data.flag.length,'旗松仍混用不透明带片');
     assert(result.pineClear>8.61,'针簇侵入主角净空 '+result.pineClear);
+    const details=result.details={flutes:data.pipes.length,cones:data.flag.length,
+      hollows:data.sockets,branchlets:data.branchlets,shales:data.shales};
+    assert(details.hollows===34*details.flutes&&details.flutes>0,'风蚀穴未完全封底 '+JSON.stringify(details));
+    assert(details.branchlets===3*14*details.cones&&details.shales>=28*6,'新枝与低岸残石丢失 '+JSON.stringify(details));
   }else assert.equal(result.needles,0);
   assert(result.gate>9&&result.roads>=1.75,'通道不足');
   const soil=index(m,'mud',0,start,0),solids=index(m,'solid',start,m.m.length,.31);

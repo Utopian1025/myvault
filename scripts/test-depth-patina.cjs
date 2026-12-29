@@ -31,9 +31,9 @@ if(id==='hearth'){
         foot(m,L,p,r,crown,cold);
         captures.push({name:'base',p,from,to:m.p.length,args:[r,crown,cold]});
       };
-      skirts=(m,L,before,wells)=>{
+      skirts=(m,L,before,wells,...weather)=>{
         const from=m.p.length;
-        layers(m,L,before,wells);
+        layers(m,L,before,wells,...weather);
         captures.push({name:'rim',from,to:m.p.length,p:wells[0][0],args:wells});
       };
     }
