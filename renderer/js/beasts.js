@@ -10,10 +10,13 @@
     const down=g.ear==='down'||g.lie, {hx,hy,hrx}=g;
     for(const s of [-1,1]) {
       const x=hx+s*(hrx-1.2), y=hy-2.4-up+.8*down;
-      const tip=x+s*(len+1.7), ty=y+(down ? 1.4 : g.listen===s ? -3.2 : -1.9);
+      const full=len+1.7,toward=(x-16)*s;
+      const fold=g.perk&&s===g.f?Math.max(0,toward+full-13.94):0;
+      const tip=x+s*(full-fold), ty=y+(down?1.4:g.listen===s?-3.2:-1.9)-fold*.61;
+      const shorten=Math.min(1,fold*.39);
       h.poly(b,[[x,y-1.6],[tip,ty-.4],[tip-s*.7,ty+1.5],[x+s*1.1,y+1.5],[x,y+1]],C.base);
-      h.ell(b,x+s*1.6,y,1.9,1.65,C.base);
-      h.ell(b,x+s*2.1,(ty+y)*.5+.45,1.3,.85,C.inner);
+      h.ell(b,x+s*(1.6-shorten),y-shorten*.51,1.9,1.65,C.base);
+      h.ell(b,x+s*(2.1-shorten),(ty+y)*.5+.45,1.3,.85,C.inner,true);
       b.setOn(tip-s,ty,C.light);
     }
   };
@@ -36,14 +39,43 @@
       return;
     }
     const x0 = Math.round(g.bx + side * (g.brx - 0.5)), y0 = Math.round(g.by - 1);
-    const sway=Math.round(3.4+w*.7);
-    for (let k=0;k<=6;k++) h.rect(b,x0+side*Math.round(k*sway/6),y0+k,1,1,C.base);
-    if(tuft)h.ell(b,x0+side*sway+.5,y0+6.5,1.4,1.8,tuft);
+    const lift=g.track?g.track.move:0,press=Math.max(0,y0-20);
+    const sway=3.37+w*.57+.73*lift+.26*press;
+    const drop=Math.min(5.95-.77*lift,27.35-y0);
+    for(let k=0;k<=10;k++){
+      const a=k/10,arc=1-(1-a)*(1-a);
+      h.ell(b,x0+side*sway*arc,y0+a*drop,.78,.81,C.base);
+    }
+    if(tuft){
+      const x=x0+side*sway,y=y0+drop;
+      h.ell(b,x,y,1.42,1.73,tuft);
+      if(b.fine)h.stitch(b.fine,x-.45,y-.82,x-.72,y+.69,h.tint(tuft,.27,1),tuft);
+    }
   };
-  // 角：一根从头顶往上弯的线
-  const horn = (b, h, x, y, dir, len, curl, col, ring) => {
-    let cx = x, cy = y;
-    for (let k = 0; k < len; k++) { h.rect(b, Math.round(cx), Math.round(cy), 1, 1, ring && k % 2 ? ring : col); h.rect(b, Math.round(cx) + (dir > 0 ? -1 : 1), Math.round(cy), k < len - 2 ? 1 : 0, 1, col); cy -= 1; cx += dir * curl * (k / len); }
+  // 以额骨为根。沿角的中线逐渐收尖，角根深入头的轮廓，尖端不会在半格偏移后断掉。
+  function taper(b,h,x,y,s,path,colour,band){
+    let [a,c,r]=path[0];
+    const lit=h.tint(colour,.47,1),shade=h.tint(colour,.36,0);
+    for(let k=1;k<path.length;k++){
+      const [u,v,w]=path[k],n=Math.max(1,Math.ceil(Math.hypot(u-a,v-c)*1.45));
+      for(let i=0;i<=n;i++){
+        const t=i/n,px=x+s*(a+(u-a)*t),py=y-(c+(v-c)*t),size=r+(w-r)*t;
+        h.ell(b,px,py,size,size,colour);
+      }
+      if(b.fine){
+        h.stitch(b.fine,x+s*(a-.38*r),y-c-.33,x+s*(u-.38*w),y-v-.22,lit,colour);
+        h.stitch(b.fine,x+s*(a+.72*r),y-c+.22,x+s*(u+.7*w),y-v+.26,shade,colour);
+        if(band&&k<path.length-1)h.stitch(b.fine,x+s*(u-.6*w),y-v-.2,x+s*(u+.57*w),y-v+.27,band,colour);
+      }
+      a=u;c=v;r=w;
+    }
+  }
+  const ridge=[[0,0,1.37],[.54,2.31,1.25],[1.45,3.8,1.08],[2.72,5.3,.94],[4.15,6.97,.82],[4.32,8.63,.72]];
+  const calf=[[0,0,1.41],[.42,1.58,1.25],[1.35,2.79,.91],[1.46,4.02,.72]];
+  const ox=[[0,0,1.58],[2.14,-.12,1.28],[3.84,.81,1.12],[4.56,2.48,.98],[4.34,4.09,.728]];
+  const oxNear=[[0,0,1.58],[1.36,-.033,1.28],[2.89,.974,1.11],[3.63,2.71,.98],[3.24,4.49,.737]];
+  const hornSet=(b,C,g,h,shape,base,up)=>{
+    for(const s of [-1,1])taper(b,h,g.hx+s*base,g.hy-up,s,g.perk&&s===g.f&&shape===ox?oxNear:shape,C.horn,shape===ridge?C.dark:null);
   };
 
   // ---------- 大猫们 ----------
@@ -52,7 +84,8 @@
     ears(b, C, g, h) { if (C.mane) roundEars(b, C, g, h, 1.8, 6.4, 7.4); else roundEars(b, C, g, h, 2.1, 5.6, 5.6); },
     behindHead(b, C, g, h, p) {
       if (!C.mane) return;
-      const { hx, hy, hrx, hry, t } = g, sw = Math.sin(t * 1.3) * 0.3;
+      const {hy,hrx,hry,t}=g, sw=Math.sin(t*1.3)*.3;
+      const hx=g.hx-g.f*(g.stand?1.63:.32);
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2, r = hrx + 2.6 + (k % 2) * 1.2;
         const y = Math.min(27.5, hy + 1 + Math.sin(a) * (hry + 2.4 + (k % 2)));
@@ -270,7 +303,7 @@
     tail(b, C, g, h) { const side = -g.f; h.ell(b, g.bx + side * (g.brx - 0.3), g.by - 2.6 + Math.sin(g.t * 4) * 0.3, 1.4, 1.8, C.light); },
   }, extra);
   X.antelope = hoofy({
-    behindHead(b, C, g, h) { const { hx, hy, hry } = g; horn(b, h, hx - 2.2, hy - hry + 1.2, -1, 8, 1.8, C.horn, C.dark); horn(b, h, hx + 2.2, hy - hry + 1.2, 1, 8, 1.8, C.horn, C.dark); },
+    behindHead(b,C,g,h) {hornSet(b,C,g,h,ridge,2.33,g.hry-2.084);},
     body(b,C,g,h) {
       const {bx,by,brx,f}=g;
       bellyLight(b,C,g,h,.72);
@@ -326,7 +359,7 @@
   X.cow = hoofy({
     geo(g) { g.hrx += 0.4; g.brx += 0.8; },
     ears(b, C, g, h) { sideEars(b, C, g, h, 3.4, 0.4); },
-    behindHead(b, C, g, h) { const { hx, hy, hrx } = g; for (const s of [-1, 1]) { h.rect(b, Math.round(hx + s * (hrx - 2.5)) - (s < 0 ? 1 : 0), Math.round(hy - 7.6), 2, 2, C.horn); h.rect(b, Math.round(hx + s * (hrx - 1.5)) - (s < 0 ? 0 : 0), Math.round(hy - 8.6), 1, 1, C.horn); } },
+    behindHead(b,C,g,h) {hornSet(b,C,g,h,calf,g.hrx-3.86,4.03);},
     tail(b, C, g, h) { thinTail(b, C, g, h, C.dark); },
     coat(b, C, g, h) {
       const { hx, hy, bx, by, brx, bry } = g;
@@ -343,9 +376,22 @@
     },
   });
   X.yak = hoofy({
-    geo(g) { g.brx += 1.4; g.bry += 0.6; g.hrx += 0.4; },
+    geo(g,p) {
+      g.brx+=1.4;g.bry+=.6;g.hrx+=.4;
+      if(p.specialStroke!=null){
+        const u=p.specialStroke;
+        // 蹄子留在原位，头先偏向一边，甩到另一侧时短暂眯眼。
+        const wave=g.shiver=lag=>{
+          const v=Math.min(1,Math.max(0,(u-lag)*1.27));
+          return Math.sin(Math.PI*v)*Math.sin(13.91*v);
+        };
+        g.hx+=1.9*g.f*wave(0);
+        g.hy+=.73*Math.sin(3.8*Math.PI*u)*Math.sin(u*Math.PI);
+        g.listen=wave(.06);
+      }
+    },
     ears(b, C, g, h) { sideEars(b, C, g, h, 2.4, -0.6); },
-    behindHead(b, C, g, h) { const { hx, hy, hrx } = g; for (const s of [-1, 1]) { const x0 = hx + s * (hrx - 1); for (let k = 0; k < 6; k++) h.rect(b, Math.round(x0 + s * Math.min(k, 3)), Math.round(hy - 4 - Math.max(0, k - 2) * 1.2), 2, 1, C.horn); } },
+    behindHead(b,C,g,h) {hornSet(b,C,g,h,ox,g.hrx-2.88,3.71);},
     body(b,C,g,h) {
       const {bx,by,brx,bry,f}=g;
       h.ell(b,bx+f*2.3,by-bry*.52,5,4.5,C.base);
@@ -355,7 +401,9 @@
         const x=bx+i*brx*.225, y=lift+1-Math.abs(i%3)*.44;
         const bottom=Math.min(y+1.5, g.lie?29.5:26.5);
         const top=by-2+Math.abs(i%3)*1.3;
-        const tip=x+Math.round(curl+f*.3);
+        const lag=g.shiver?g.shiver(.156-i*f*.014)*f:0;
+        const tip=x+Math.round(curl+f*.3+1.96*lag);
+        if((g.flop!=null||g.shiver)&&Math.abs(i)===4)h.ell(b,x+1.12,top+.21,.89,.93,C.base);
         h.poly(b,[[x-1.8,top],[x+1.6,top-.7],[tip+1,bottom-1],[tip,bottom],[tip-1,bottom-1]],C.base);
         b.setOn(x-1,top+1,C.light);
         h.rect(b,x,top+2,1,2,h.tint(C.base,.12,1),true);
@@ -377,7 +425,7 @@
         b.setOn(x,g.hy-g.hry,C.light);
       }
       for(let k=-3;k<=3;k++) {
-        const x=g.hx+k, y=g.hy-g.hry;
+        const x=g.hx+k+(g.shiver?1.15*g.f*g.shiver(.073):0), y=g.hy-g.hry;
         h.rect(b,x,y-.5,1,3+(k&1),k&1?C.base:C.dark);
         b.setOn(x,y+(k&1),C.light);
         if(b.fine&&k%2){
@@ -406,7 +454,7 @@
     h.ell(b,bx,by-.4,w,ht,wool);
     for(let k=0;k<10;k++) {
       const a=k*Math.PI*.2;
-      h.ell(b,bx+Math.cos(a)*w,by-.6+Math.sin(a)*ht,2.05,1.85,wool);
+      h.ell(b,bx+Math.cos(a)*w,Math.min(27.1,by-.6+Math.sin(a)*ht),2.05,1.85,wool);
     }
     for(let k=0;k<7;k++) {
       const x=bx+((k%4)-1.5+(k>3?.45:0))*w*.51;
@@ -458,8 +506,20 @@
     coat(b,C,g,h) { muzzle(b,C,g,h,2.75,1.7,3,C.light); },
   };
   X.hippo = {
-    geo(g) { g.hrx += 1.4; g.hry += 0.6; g.hy += 0.8; g.brx += 1.2; g.bry += 0.4; },
-    ears(b, C, g, h) { roundEars(b, C, g, h, 1.3, 5.6, 6.8); },
+    geo(g,p) {
+      g.hrx+=1.4;g.hry+=.6;g.hy+=.8;g.brx+=1.2;g.bry+=.4;
+      if(p.specialStroke!=null){
+        const u=p.specialStroke,k=Math.min(1,Math.max(0,(u-.1)/.35),Math.max(0,(.87-u)/.28));
+        const open=g.gape=k*k*(3-2*k);
+        const draw=.57*Math.sin(u*Math.PI);
+        g.hx-=g.f*(.86*open+.3*draw);g.hy-=2.52*open+draw;
+        g.hry+=1.17*open;
+      }
+    },
+    ears(b,C,g,h) {
+      if(g.gape!=null)for(const side of [-1,1])h.ell(b,g.hx+side*5.13,g.hy-5.57,1.04,1.31,C.base);
+      roundEars(b,C,g,h,1.3,5.6,6.8);
+    },
     coat(b, C, g, h) { bellyLight(b, C, g, h); },
     mouth(b, p, g, h, mx, my) {
       const C=p.pal;
@@ -470,49 +530,131 @@
         b.setOn(x+s,my-1,h.tint(C.muzzle,.4,1));
         b.setOn(x+s*1.7,my+1,C.light);
       }
-      if (p.mouth === 'open' || p.mouth === 'yawn') { h.rect(b, mx - 3, my + 2, 8, 2, '#6e2434'); b.set(mx - 2, my + 2, '#ffffff'); b.set(mx + 3, my + 2, '#ffffff'); }
+      if(g.gape>.03){
+        const k=g.gape,ry=1+2.19*k,cy=my+1.37+ry;
+        const lip=h.tint(C.muzzle,.25,0),x=mx+.42;
+        h.ell(b,x,cy,4.12+k*.69,ry+.76,lip,true);
+        h.ell(b,x,cy,3.69+k*.55,ry,'#6e3544',true);
+        if(k>.28){
+          h.ell(b,x,cy+ry*.52,2.09+k*.81,.41+.76*k,'#da8c93',true);
+          if(b.fine)h.stitch(b.fine,x-.96,cy+ry*.45,x+.15,cy+ry*.41,'#f1b19c');
+        }
+        // 圆短的牙尖分别跟上下唇移动，避开鼻孔和下眼线。
+        for(const d of [-1,1]){
+          h.ell(b,x+2.57*d,my+1.63,.81,.83*k+.38,'#fff2d5',true);
+          if(k>.46)h.ell(b,x+2.68*d,cy+ry*.34,.69,.79*k+.18,'#ffdfbd',true);
+        }
+      }else if(g.gape==null&&(p.mouth==='open'||p.mouth==='yawn')){
+        h.rect(b,mx-3,my+2,8,2,'#6e2434');b.set(mx-2,my+2,'#ffffff');b.set(mx+3,my+2,'#ffffff');
+      }
       else { h.rect(b,mx-2,my+2,5,1,h.K); for(const s of [-1,1]) b.setOn(mx+s*3,my+2,C.light); }
       return true;
     },
     tail(b, C, g, h) { const side = -g.f; h.rect(b, Math.round(g.bx + side * (g.brx - 0.3)), Math.round(g.by - 1), 1, 3, C.base); },
   };
+  function camelEase(t){
+    const s=Math.max(0,Math.min(1,t));
+    return s*s*(3-2*s);
+  }
+  // 同侧先后迈出，脚垫受力时在地面保持原位。慢下来时，先把空中的腿放下再回收支撑腿。
+  function camelStride(p,g){
+    const w=p.deskTravel;
+    if(PP.G?.isle||p.portrait||p.steady||g.keys||g.swing!=null||(!g.walk&&(!g.rest||g.lie)))return null;
+    // 停稳的前后两帧使用同一组腿形，不能在步幅归零时跳回旧的直杆脚。
+    if(!g.walk&&!w)return {run:false,u:0,move:0,depth:0,a:0,stop:true,span:0,sway:0,bob:0,pitch:0,lean:0,nod:0};
+    const run=g.walk?g.anim==='run':w.run, u=g.walk?g.cycle:w.cycle;
+    const move=w?.move??1, flow=camelEase(move), a=2*Math.PI*(u+.141);
+    const depth=flow*(run?1:.58), roll=Math.sin(2*a+.36);
+    return {run,u,move,flow,depth,a,stop:!g.walk,span:PP.SPR.strideSpan('camel',run),
+      sway:depth*(.21+.39*Math.sin(a)),bob:depth*(-.53-.82*Math.cos(2*a-.2)),
+      pitch:depth*(.72*roll+.22*Math.sin(a)),lean:depth*(1.97+.55*Math.cos(2*a-.62)),
+      nod:depth*((run?2.42:1.42)+.71*Math.sin(2*a-.66)+.31*Math.cos(a))};
+  }
+  function camelFoot(q,side,near){
+    const stance=q.run?.51:.612, a=(1+q.u+.141+(near?0:.5)+(side>0?-.038:.016))%1;
+    const swing=Math.max(0,(a-stance)/(1-stance));
+    const dx=q.span*(stance*.5-a+camelEase(swing));
+    const fly=Math.sin(swing*Math.PI)**2;
+    const back=q.stop?camelEase((1-q.move-(swing>0?0:.315))/.68):0;
+    const reach=q.stop?1-back:camelEase(q.move/.57);
+    // 侧视奔走时前足落在肩前，后足在臀下靠后。避免靠大幅交叉去补足步距。
+    const base=side*4.8+(near?-1.4:1.35), spread=(q.run?1:.58)*(side*1.58+(near?1.17:-1.12));
+    const up=fly*reach*(q.run?3.58:2.36)+Math.sin(Math.PI*back)*Math.min(1.25,Math.abs(dx+spread)*.38);
+    return {dx:(dx+spread)*reach,up,fold:fly*reach,base};
+  }
+  function camelStep(b,C,h,q,f,cx,cy,side,near){
+    const k=camelFoot(q,side,near);
+    const x0=cx+f*(k.base+q.depth*(side*.33+(near?.37:-.37))),y0=cy+1+side*q.pitch;
+    const x1=16+f*(k.base-2+k.dx),y1=(near?29.45:28.45)-k.up;
+    const high=near?C.base:C.dark, n=Math.ceil(Math.hypot(x1-x0,y1-y0)/.72);
+    // 前腕向前，后跗向后，始终沿膝线圆转。末端留出脚垫受力时向两边铺开的宽度。
+    for(let i=0;i<=n;i++){
+      const u=i/n, bend=Math.sin(Math.PI*u)*(.86+1.22*k.fold+.17*q.depth);
+      const x=x0+u*(x1-x0)+f*side*bend, y=y0+u*(y1-.71-y0);
+      h.ell(b,x,y,1.04+.31*(1-u)+.17*k.fold,1.12,high);
+      if(near&&i===Math.round(n*.44))b.setOn(x-.56,y,C.light);
+    }
+    const plant=Math.max(0,1-k.up);
+    h.ell(b,x1+.51*f,y1,1.24+.47*plant,.744,C.dark);
+    if(near&&plant>.52)b.setOn(x1-.46+.65*f,y1-.4,high);
+  }
+  // 两段咀嚼之间收颈，先停一下再咽下。下颌横移时上唇稍后跟上。
+  function camelChew(p){
+    if(p.specialStroke==null||p.mouth!=='chew'||p.steady||PP.G?.isle)return null;
+    const s=p.specialStroke*2.97,w=camelEase(s/.27)*camelEase((2.97-s)/.44);
+    const draw=camelEase((s-1.12)/.42)*camelEase((2.22-s)/.61);
+    const a=2*Math.PI*(s<1.51?2*camelEase(s/1.41):3*camelEase((s-1.51)/1.46));
+    return {shut:draw,weight:w,open:w*(.5-.5*Math.cos(a)),slide:w*Math.sin(a),ear:w*Math.sin(a*.5)};
+  }
   // 骆驼：侧面站着——长腿、驼峰、往前伸的长脖子和长嘴巴，一眼就认得出来
   X.camel = {
     custom(b, p, g, h) {
       const C = p.pal, f = g.f, t = g.t, anim = g.anim, lie = anim === 'sleep' || anim === 'lie';
-      const {walk,bite,wash,keys}=g, rise=walk?Math.abs(g.roll):g.inhale*.65;
+      const {walk,bite,wash,keys}=g,a=g.visit;
+      // 先屈前腕，再降低肩线，翻身时将长颈收回驼峰旁，给帽饰留下垂直余量。
+      const tuck=!PP.G?.isle&&anim==='crouch';
+      const pace=camelStride(p,g),chew=camelChew(p);
+      const rise=walk?(pace?0:Math.abs(g.roll)):g.inhale*.65+(a?.lift||0)*.59-(a?.low||0)*6.8;
       const held=g.swing!=null, swing=g.swing||0;
-      const cx=16-f*2+swing*.55, cy=lie?24-rise*.42:18.6-rise*.65-(anim==='jump'?2:0)+(held?1:0);
+      const cx=16-f*2+swing*.55+f*(pace?.sway||0), cy=lie?24-rise*.42+.76*(g.flop||0):(tuck?22.2:18.6)-rise*.65-(anim==='jump'?2:0)+(held?1:0)+(pace?.bob||0);
       // 驼步同侧先后落地，前腕与后跗的弯折方向相反。近侧的肉垫较亮。
       const leg=(side,near)=>{
+        if(pace)return camelStep(b,C,h,pace,f,cx,cy,side,near);
         const d=(g.step+(near?0:4)+(side>0?1:0))%8;
         const dy=walk?[0,0,0,0,1,2,2,1][d]:held?Math.round((side>0?1:-1)+(near?1:0)+side*f*swing*.56):0;
         const x0=cx+f*(side*4.8+(near?-1.4:1.35));
         const y0=Math.round(cy+1), y=(near?29:28)-dy, n=y-y0;
         const stride=walk?[2,1,0,-1,-2,-1,0,2][d]*(anim==='run'?1.4:1):0;
-        const x1=x0+f*stride+(held?swing*.72-side*f*1.15:0);
+        const x1=x0+f*stride+(held?swing*.72-side*f*1.15:tuck?-side*f*1.23:0);
         for(let i=0;i<n;i++) {
-          const a=i/n, x=x0+(x1-x0)*a+f*side*Math.sin(a*Math.PI)*(.9+dy*.28);
+          const a=i/n, x=x0+(x1-x0)*a+f*side*Math.sin(a*Math.PI)*(tuck?1.44:.9+dy*.28);
           h.rect(b,x-1,y0+i,2,1,near?C.base:C.dark);
           if(near&&i===4)b.set(x-1,y0+i,C.light);
         }
         h.rect(b,x1-1+f*.5,y,3,1,C.dark);
       };
+      let previous;
       for(let i=0;i<7;i++) {
-        const swing=Math.sin(t*2-i*.16)*i*.12;
-        b.set(cx-f*(7.2+i*.35+swing),cy-1+i,C.dark);
+        const swing=Math.sin(t*2-i*.16)*i*.12+(pace?pace.depth*(.18+.15*Math.sin(pace.a-i*.23))*i:0);
+        const x=Math.round(cx-f*(7.2+i*.35+swing));
+        const y=cy-1+i-(pace?.pitch||0);
+        if(i&&x!==previous)b.set(previous,y,C.dark);
+        b.set(x,y,C.dark);previous=x;
       }
       if(!lie&&!keys){leg(-1,false);leg(1,false);}
       h.ell(b,cx,cy,8.4,(lie?3.8:4.6)+.42*g.inhale,C.base);
+      if(pace)for(const s of [-1,1])h.ell(b,cx+f*s*4.72,cy+s*pace.pitch,3.56,4.34,C.base);
       h.ell(b,cx+f,cy+1.7,5.6,1.85,C.light,true);
       if(!lie&&!keys){leg(-1,true);leg(1,true);}
-      else for(const d of [-1,1])h.ell(b,cx+d*4,cy+3,3,1.4,C.base);
+      else if(!g.flop)for(const d of [-1,1])h.ell(b,cx+d*4,cy+3,3,1.4,C.base);
+      if(g.flop){g.bx=cx;g.by=cy;g.brx=8.4;g.bry=4.25;}
       // 驼峰（一个或两个）
-      if (C.humps === 2) { h.ell(b, cx - f * 3.4, cy - 4, 3.2, 3.4, C.base); h.ell(b, cx + f * 2.2, cy - 4, 3, 3.2, C.base); h.ell(b, cx - f * 3.4, cy - 6.2, 2, 1, C.light, true); h.ell(b, cx + f * 2.2, cy - 6.2, 1.8, 1, C.light, true); }
-      else { h.ell(b, cx - f * 0.6, cy - 4.4, 4.4, 4, C.base); h.ell(b, cx - f * 1.2, cy - 6.8, 2.6, 1.2, C.light, true); }
+      const humpX=cx+(pace?f*.57*pace.depth*Math.sin(2*pace.a-.89):0),humpY=cy-(pace?.pitch||0)*.36;
+      if (C.humps === 2) { h.ell(b, humpX - f * 3.4, humpY - 4, 3.2, 3.4, C.base); h.ell(b, humpX + f * 2.2, humpY - 4, 3, 3.2, C.base); h.ell(b, humpX - f * 3.4, humpY - 6.2, 2, 1, C.light, true); h.ell(b, humpX + f * 2.2, humpY - 6.2, 1.8, 1, C.light, true); }
+      else { h.ell(b, humpX - f * 0.6, humpY - 4.4, 4.4, 4, C.base); h.ell(b, humpX - f * 1.2, humpY - 6.8, 2.6, 1.2, C.light, true); }
       if(b.fine) {
         for(const k of C.humps===2?[-3.4,2.2]:[-.6]){
-          const x=cx+f*k,y=cy-4.6;
+          const x=humpX+f*k,y=humpY-4.6;
           for(const [u,v]of [[-2,.14],[-1.4,.83],[1.2,-.22],[2.11,-.92]]){
             h.stitch(b.fine,x+f*u,y+v,x+f*(u+.79),y+v+.62,h.tint(C.base,.22,0),C.base);
             h.stitch(b.fine,x+f*u,y+v+.5,x+f*(u+.67),y+v+1.11,h.tint(C.base,.42,1),C.base);
@@ -520,23 +662,29 @@
         }
       }
       // 脖子：从胸前弯上去，再往前伸
-      const nx0=cx+f*6.1,ny0=cy-1.1;
-      const dip=anim==='eat'?10+bite*2:lie?1.5:anim==='groom'?wash*.9:keys?g.press:g.fan*.77;
-      const hx=cx+f*(lie||held?8:anim==='eat'?9.2:10-wash*.88)+g.swayX*.68-swing*.55;
-      const hy=cy-10.6+dip-(walk?g.roll*.68:g.inhale*.6)-(held?1.35:0);
+      const nx0=cx+f*6.1,ny0=cy-1.1+(pace?.pitch||0);
+      // 放慢颈部的前探和回弹，耳朵最后才回正。鼻尖和眼睛共用头部中心。
+      const visit=a?.94*a.low-.77*a.brace+(3.69-2.18*a.aim)*a.reach+.52*a.ripple:0;
+      const dip=anim==='eat'?10+bite*2:lie?1.5:tuck?2.70:anim==='groom'?wash*.9:keys?g.press:g.fan*.77+visit;
+      const hx=cx+f*(tuck?7.14:lie||held?8:anim==='eat'?9.2:10-wash*.88)+g.swayX*.68-swing*.55+
+        (a?f*(.64*a.lift-.87*a.brace-1.48*a.low)-.81*f:g.rest||pace?-.81*f:0)+f*(g.flop||0)*1.69+
+        f*((pace?.lean||0)+(chew?.56*chew.weight-2.42*chew.shut+.31*chew.slide:0));
+      const hy=cy-10.6+dip-(walk?(pace?0:g.roll*.68):g.inhale*.6)-(held?1.35:0)+(g.flop||0)*4.86+
+        (pace?.nod||0)+(chew?.76*chew.weight-.97*chew.shut+.49*chew.open:0);
       for(let k=0;k<=10;k++){
-        const a=k*.1, x=nx0+(hx-f*1.4-nx0)*a+f*(1.5*Math.sin(a*Math.PI*1.4)), y=ny0+(hy+1.2-ny0)*a;
+        const a=k*.1, x=nx0+(hx-f*1.4-nx0)*a+f*(1.5*Math.sin(a*Math.PI*1.4)+Math.sin(Math.PI*a)*((pace?.pitch||0)*.55+(chew?.shut||0)*1.11)), y=ny0+(hy+1.2-ny0)*a;
         h.ell(b,x,y,2.25-a*.62,2.1,C.base);
         b.setOn(x+f*1.35-.5,y,C.light);
         if(k<8)b.setOn(x-f*1.7-.5,y,C.dark);
       }
       h.ell(b,hx,hy,3.8,3.2,C.base);
+      if(chew)h.ell(b,hx+f*(3.02+chew.slide*.59),hy+2.14+.97*chew.open,2.16,1.11,C.base);
       h.ell(b,hx+f*3.6,hy+1.2,2.6,2,C.light);
-      const earX=hx-f*2.7, earY=hy-3.4+g.listen*.58;
+      const earX=hx-f*(2.7+(pace?.depth||0)*.47), earY=hy-3.4+g.listen*.58+(chew?.ear||0)*.48+(pace?.depth||0)*.53;
       h.ell(b,earX,earY,1.4,1.8,C.base);
       b.setOn(earX-.5,earY,C.inner);
       g.hx = hx; g.hy = hy;
-      p.__geo = { kind: 'camel', hx, hy, f, lie, hatX: hx, hatY: hy - 2 };
+      p.__geo = { kind: 'camel', hx, hy, f, lie, chew, hatX: hx, hatY: PP.G?.isle?hy-2:hy+1.19 };
     },
     face(b, p, g, h) {
       const C = p.pal, q = p.__geo, eyes = p.eyes || 'open', f = q.f;
@@ -546,7 +694,12 @@
       if (eyes === 'open') b.set(ex - f * 2, ey - 2, h.K);
       const mx = Math.round(q.hx + f * 5.2), my = Math.round(q.hy + 1.4);
       b.set(mx, my - 1, C.dark); // 鼻孔
-      if (p.mouth === 'chew' && Math.floor((p.t || 0) * 8) % 2) h.rect(b, mx - f * 2, my + 1, 2, 1, h.K); else b.set(mx - f, my + 1, h.K);
+      if(q.chew){
+        const {slide,open}=q.chew;
+        b.setOn(mx-f,my+1,h.K);
+        if(open>.36)b.setOn(mx-2*f,my+1,h.K);
+        if(b.fine)h.stitch(b.fine,q.hx+f*(2.36+slide*.65),q.hy+2.53+.89*open,q.hx+f*(4.29+slide*.48),q.hy+2.52+.69*open,h.K);
+      }else if (p.mouth === 'chew' && Math.floor((p.t || 0) * 8) % 2) h.rect(b, mx - f * 2, my + 1, 2, 1, h.K); else b.set(mx - f, my + 1, h.K);
       return true;
     },
   };
@@ -573,7 +726,8 @@
     },
     head(b,C,g,h) {
       const x=g.hx-g.f*1.2,y=g.hy-g.hry;
-      h.poly(b,[[x-2,y+1],[x-2*g.f,y-2.25],[x+2*g.f,y+.6],[x,y+1]],C.base);
+      taper(b,h,x,y,g.f,[[.13,-1,1.77],[-.48,.42,1.26],[-1.71,1.61,.72]],C.base);
+      if(b.fine)h.stitch(b.fine,x-g.f*1.69,y-1.44,x+g.f*.8,y+1.37,h.tint(C.base,.32,1),C.base);
     },
     coat(b,C,g,h) {
       const {hx,hy,f}=g,fx=hx+f*.8;
@@ -620,12 +774,30 @@
       const C = p.pal, f = g.f, t = g.t, anim = g.anim, lie = anim === 'sleep' || anim === 'lie';
       let [cy, ry, rx] = h.blobFit(g, p, lie ? 23.6 : 21.4, lie ? 5.6 : 7.2, lie ? 11 : 9.4);
       if (g.keys) cy -= 1.2;
+      const a=g.visit;
+      if(a){
+        const up=1.126*a.lift+.54*a.settle-1.35*a.low-.79*a.brace;
+        ry+=up;cy-=up;rx-=.48*up;
+      }
       const flap=g.walk?g.roll:(g.swing||0)*.56;
       const cx=16+(g.jsk||0)*.5+g.swayX+flap*.7;
       const reach=g.bite*.55-g.wash*.4;
       cy+=reach*.5;ry-=reach*.4;
+      if(g.flop){ry+=1.89*g.flop;cy=29.16-ry;rx-=g.flop;}
       const tx=cx-f*(rx+.4)+flap*.61, ty=cy+ry-1.6+flap*.6*f;
-      h.ell(b,tx,ty,3.2,1.5,C.dark);
+      if(g.flop){
+        // 后鳍同向弯上来，前鳍晚半拍贴向腹部。留出脸部正中的净空。
+        const u=g.flop,s=Math.sin(t*9),x=tx+2.31*u*f,y=ty-(8.23+.67*s)*u;
+        h.ell(b,x,ty-3.8*u,2.12,1.57+3.92*u,C.dark);
+        h.ell(b,x,y,3.2,1.5,C.dark);
+        h.ell(b,x+f*1.55,y-.89*u,1.73,1.97,C.base);
+        for(const d of [-1,1]){
+          const px=cx+d*(rx-1),py=cy+2.1-u*(7.5+d*s);
+          h.ell(b,px,cy+1.8-u*3.2,2.13,1.91+u*3.28,C.base);
+          h.ell(b,px,py,1.78,1.24+u*1.51,C.dark);
+          h.ell(b,px,py+.65,1.31,1.52,C.base,true);
+        }
+      }else h.ell(b,tx,ty,3.2,1.5,C.dark);
       if(!lie) {
         const y=ty-1.4-.63*Math.sin(t*2.2)-Math.abs(flap);
         h.ell(b,tx-f*.9,y,1.8,2.1,C.dark);
@@ -633,7 +805,13 @@
       }
       if(!g.keys&&anim!=='clap'&&!lie)for(const d of [-1,1]) {
         const beat=flap*1.8+g.fan*.9;
-        const ex=cx+d*(rx+1.5),ey=Math.min(28.5,cy+4.7-d*beat);
+        const wave=a&&(a.wake||d===f)?a.lift:0;
+        const ex=cx+d*(rx+1.5+wave*2.24),ey=Math.min(28.5,cy+4.7-d*beat-
+          (wave?wave*(5.08+1.93*a.aim)+1.24*a.ripple:0));
+        if(wave>.14){
+          h.ell(b,ex-d*.46,ey,1.61,1.9,C.dark);
+          h.ell(b,ex-d*.72,ey-.37,1.14,1.47,C.base);
+        }
         h.poly(b,[[cx+d*5,cy],[ex,ey-1],[ex-d,ey+1],[cx+d*6,cy+5.5]],C.dark);
         h.ell(b,ex-d*.85,ey-.5,1.35,1.1,C.base,true);
       }
@@ -679,6 +857,55 @@
       return true;
     },
   };
+  // 呼吸、落脚和演出各有自己的钟。起跳的 .62 是双足落地，之后留一小段给手腕、外羽依次折回。
+  const unfurl=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  function listening(p,g,free){
+    const stretch=free&&p.stretchAt!=null&&g.anim==='stretch'?p.stretchAt:0;
+    const t=free&&!p.petting&&!stretch&&p.greeting?p.greeting.t:0;
+    return {
+      peek:unfurl((t-.05)/.23)-unfurl((t-.62)/.34),
+      nod:unfurl((t-.25)/.17)-unfurl((t-.46)/.29),
+      bow:unfurl(stretch/.19)-unfurl((stretch-.22)/.25),
+      reach:unfurl((stretch-.17)/.28)-unfurl((stretch-.58)/.38)
+    };
+  }
+  // 伸开时先提肩再送腕和翼尖。信天翁的初级飞羽很长，收好时沿背叠在尾上。
+  // 海鸥的肘弯明显，鹦鹉的覆羽较宽。无论展开还是落下，都沿同一片翼面着色。
+  function fanWing(b,h,C,d,f,cx,cy,rx,wing,tip,glider,macaw,spread,phase,brake,tilt) {
+    const X=u=>cx+u*d, rear=d===-f;
+    const fold=rear?(glider?14.8:macaw?9.9:9.2):rx-.25;
+    const stroke=Math.sin(phase),wristBeat=Math.sin(phase+.93);
+    const sweep=glider?0:Math.max(0,-wristBeat)*1.16;
+    const full=Math.min(17.78-d*(cx-16),(glider?17.53:macaw?13.71:14.84)-sweep);
+    const k=spread,seat=1-k;
+    const length=fold*seat+full*k;
+    const low=cy+tilt*(rear?-1:1);
+    const tipY=low+seat*((glider&&rear?4.48:2.21)-2.2*brake)+k*((glider?1.42:macaw?5.03:4.77)*stroke-(glider?3:3.8)-brake);
+    const wristX=rx*.75+(length-rx*.75)*(glider?.45:macaw?.49:.56);
+    const wristY=low-seat*(glider?.13:.74)+k*((glider?.75:2.87)*wristBeat-(glider?3.31:macaw?3.96:4.63)-.52*brake);
+    const thick=(glider?3.55:macaw?5.43:4.32);
+    const root=rx-3.33, wrist=wristX-.45, toe=length-wrist, edge=tipY-wristY;
+    const pos=(u,v)=>[X(wrist+toe*u),wristY+edge*u+v];
+    // 最后一节要保留实宽。斜向只有一格的长尖会在小稿的两行间断开。
+    const lip=1-Math.min(1.27/toe,.45), bend=Math.min(.66,lip-.15);
+    h.poly(b,[[X(root),cy-1.84], [X(wrist-.44),wristY+.44],pos(.26,0),
+      [X(wrist+toe*lip),tipY+.18],[X(length),tipY+.39],[X(length),tipY+2.16],
+      [X(wrist+toe*lip),tipY+2.48],pos(bend,3.36+.62*k),pos(.34,3.73+.77*k),
+      [X(wrist-.41),wristY+thick+1.29*seat],[X(root-.36),cy+4.88]],wing);
+    const band=macaw?C.light:C.base;
+    h.poly(b,[[X(root-.22),cy-1.34],[X(wrist),wristY+.29],pos(.54,.35),pos(.38,1.75),
+      pos(.19,1.44),pos(.03,2.28),[X(root-.2),cy+.63]],band,true);
+    if(!glider&&!macaw)h.poly(b,[pos(.56,.27),pos(1.24,0),pos(1,4.04),pos(.72,4.07),pos(.55,1.45)],tip,true);
+    if(b.fine){
+      const light=h.tint(wing,.34,1),dark=h.tint(wing,.23,0);
+      for(let i=0;i<3;i++){
+        const from=pos(.17-i*.067,1.28+i*.93),to=pos(.95-i*.16,.94+i*1.47);
+        h.stitch(b.fine,...from,...to,light,wing);
+        h.stitch(b.fine,from[0],from[1]+.6,to[0],to[1]+.54,dark,wing);
+      }
+      h.stitch(b.fine,...pos(.57,.41),...pos(.97,.31),h.tint(tip,.46,1),tip);
+    }
+  }
   // 海鸥弯翼，信天翁长翼滑翔，鹦鹉收起蓝色长尾羽。翅尖比肩关节晚半拍。
   function bird(kind) {
     const glider=kind==='albatross', macaw=kind==='parrot';
@@ -686,63 +913,66 @@
       custom(b,p,g,h) {
         const C=p.pal, {f,t,anim,lie,keys}=g;
         let [cy,ry,rx]=h.blobFit(g,p,lie?23:glider?19.2:20.4,lie?6:glider?8.6:7.6,lie?9:glider?8:7.2);
-        const cx=16+(g.jsk||0)*.5+g.swayX*.6+g.roll*.45;
-        const fly=!keys && !lie && (['jump','fall','dance'].includes(anim) || p.struggle || p.flying);
-        const phase=t*(glider?4.8:macaw?12:9);
-        if (keys) cy-=1.4;
-        if (fly) cy-=1+Math.round(.7*Math.sin(phase));
+        const free=!keys&&!lie, tHop=free&&p.hopCycle!=null&&!p.portrait&&!p.transform?p.hopCycle:null;
+        const demo=free&&p.flying&&p.wingTime!=null;
+        const fly=free&&(anim==='jump'||anim==='fall'||anim==='dance'||p.struggle||p.flying);
+        const q=listening(p,g,free&&g.swing==null&&!fly&&tHop==null);
+        const u=tHop??(demo?p.wingTime:0);
+        const pop=tHop!=null?unfurl(u/.23)-unfurl((u-.43)/.325):
+          demo?unfurl(u/.245)-unfurl((u-.68)/.31):fly?1:0;
+        const tuck=tHop!=null?unfurl(u/.168)-unfurl((u-.346)/.258):demo?0:fly?1:0;
+        const brake=tHop!=null?unfurl((u-.28)/.22)-unfurl((u-.57)/.19):0;
+        const impact=tHop!=null?unfurl((u-.55)/.105)-unfurl((u-.66)/.145):0;
+        const flex=(p.fromNap?.65:.46)*q.reach;
+        const spread=pop+flex;
+        const phase=tHop!=null?u*(glider?5.88:macaw?13.32:10.67)-1.76:
+          demo?u*(glider?6.15:macaw?16.53:12.3)-1.46:t*(glider?4.8:macaw?12:9);
+        const tilt=(g.swing||0)*.32+(g.wash||0)*.54+q.peek*.31-.37*q.nod+brake*.54;
+        const cx=16+(g.jsk||0)*.5+g.swayX*.6+g.roll*.45+f*(q.peek*.38+((macaw?.52:.37)*tuck-.24*brake));
+        const rise=tuck*(.73-.44*Math.sin(phase+.75))-.47*impact;
+        if(keys)cy-=1.4;
+        const low=.83*q.bow-.62*q.reach-.27*q.peek+q.nod*.36+(demo?Math.sin(phase)*pop*.31:0);
+        cy+=low-rise;
+        ry-=low;
         if (anim==='eat') {const dip=.25+g.bite*.78;cy+=dip;ry-=dip;}
         const wing=C.wing||C.dark, tip=C.tail||wing;
-        // 尾羽从背后探出来，蹲下时收起。
-        if (macaw) {
-          for (let j=0;j<2;j++) {
-            const y=cy+ry-2-j*2;
-            h.poly(b,[[cx-f*3,y-2],[cx-f*(11-j),Math.min(30,y+4)],[cx-f*8,y],[cx-f*6,y-2]],j?(C.tail2||C.light):tip);
+        // 落足前尾羽压低刹住；脚趾先从腹下探出，碰到地面才摊开。
+        if(macaw)for(let j=0;j<2;j++) {
+          const y=cy+ry*.48-j*1.73;
+          const plume=cx-f*(11.23-j*1.49+1.08*tuck+.37*brake);
+          const end=Math.min(g.swing==null?29.46:cy+ry+.9,y+5.35-2.7*tuck+.96*brake);
+          h.poly(b,[[cx-f*2,y-2],[cx-f*6,y-1.69],[plume,end-1.48],
+            [plume+f*.08,end-.36],[plume+f*1.39,end],[cx-f*3,y+1.17]],j?(C.tail2||C.light):tip);
+        }
+        else h.poly(b,[[cx-f*2,cy+.13],[cx-f*(glider?11.36:10),cy+3.16-1.65*tuck+.76*brake],[cx-f*(glider?11.15:9.82),cy+4.36-1.65*tuck+.76*brake],[cx-f*5,cy+5.73]],tip);
+        if(free&&(g.swing==null||!fly)){
+          for(const d of [-1,1]){
+            const lift=d<0?g.pawL:g.pawR;
+            const x=g.swing==null?15.5+d*(2.57+.48*brake-.73*tuck)+f*(brake*.91-tuck*1.09):cx-.5+d*2.6+g.swing*.34;
+            const y=(g.swing==null?29-tuck*3.87:1+Math.min(cy+ry,28+(g.extra||0)))-lift;
+            const knee=Math.round(Math.min(y-2,cy+ry-2.53));
+            h.rect(b,x,knee,1,Math.round(y)-knee,C.paw);
+            h.rect(b,x-1,y,3,1,C.paw);
+            if(!macaw)b.set(x+f*2,y,C.nose);
           }
-        } else h.poly(b,[[cx-f*4,cy+2],[cx-f*(glider?12:10),cy+4],[cx-f*5,cy+6]],tip);
-        if (fly) for (const d of [-1,1]) {
-          const X=i=>cx+d*i;
-          const wrist=Math.round(Math.sin(phase+.7)*(glider?1:2))-3;
-          const reach=glider?17:macaw?13:14;
-          const lift=Math.round(Math.sin(phase)*(glider?2:5))-3;
-          h.poly(b,[[X(3),cy-1],[X(9),cy+wrist],[X(reach),cy+lift],
-            [X(reach-1),cy+lift+3],[X(reach-2),cy+lift+2],[X(10),cy+wrist+5],[X(5),cy+4]],wing);
-          h.poly(b,[[X(6),cy-1],[X(9),cy+wrist],[X(reach),cy+lift],
-            [X(10),cy+wrist+2],[X(8),cy+1]],macaw?C.light:C.base);
-          // 翼尖张开的两根长飞羽，滑翔时在暗色外翼上露出一线浅边。
-          h.poly(b,[[X(11),cy+wrist+1],[X(reach),cy+lift],[X(reach-1),cy+lift+3]],tip);
-          if (glider) {
-            h.poly(b,[[X(10),cy+wrist+2],[X(16),cy+lift+2],[X(13),cy+lift+4],[X(11),cy+wrist+3]],tip);
-            b.setOn(X(13),cy+lift+1,'#9391a0');
-          } else {
-            b.setOn(X(11),cy+wrist+1,macaw?C.light:'#e5ebf2');
-            b.setOn(X(12),cy+lift+1,tip);
-          }
+        }
+        for(const d of [-1,1])if(spread>0||glider&&d===-f) {
+          fanWing(b,h,C,d,f,cx,cy,rx,wing,tip,glider,macaw,spread,phase,brake,tilt);
         }
         h.ell(b,cx,cy,rx,ry,C.base);
         const feeding=anim==='eat',peck=feeding?.55+g.bite*.72:0;
-        const hx=cx+f*((glider?1.3:.55)+peck-g.wash*.72), hy=cy-(glider?3.6:1.9)+peck+g.wash*.42;
+        const hx=cx+f*((glider?1.3:.55)+peck-g.wash*.72+q.peek*.68+.62*q.bow);
+        const hy=cy-(glider?3.6:1.9)+peck+g.wash*.42+.79*q.nod-.47*q.peek+.77*q.bow-.53*q.reach;
+        if(q.peek||q.bow||q.reach)h.ell(b,hx,hy,6.45,5.63,C.base);
         if(glider)h.ell(b,hx,hy,6.8,6.6,C.base);
         else if(g.wash||feeding)h.ell(b,hx,hy,6,5.4,C.base);
-        if (glider && !fly && b.fine) {
-          // 折起的长翼顺背向后叠，长初级飞羽伸出体侧，弯腰时随翼根一起收拢。
-          const u=cx-f*(rx-1.63),v=cy+(lie?0:1.03);
-          const wingP=(a,y)=>[2*(u-f*a),2*(v+y)];
-          const lean=keys?-.78:lie?-.45:.32;
-          h.poly(b.fine,[wingP(-.8,-2.9),wingP(2.25,-1.56),wingP(4.4,1.33+lean),wingP(8.64,3.37+lean),
-            wingP(7.19,3.97+lean),wingP(5.17,3.69+lean),wingP(6.46,4.58+lean),wingP(2.88,4.82+lean),
-            wingP(.31,4.17),wingP(-.6,1.88)],wing);
-          for(let j=0;j<3;j++){
-            const y=1.54+j*1.06;
-            h.stitch(b.fine,u-f*(1.43+j*.36),v+y-.96,u-f*(6.29-j*.76),v+y+1.47+lean,h.tint(wing,.32-j*.086,1),wing);
-            h.stitch(b.fine,u-f*2.69,v+y+.53,u-f*(5.26-j*.39),v+y+1.73+lean,h.tint(wing,.28,0),wing);
-          }
-        }
-        if (!fly && !keys) for (const d of [-1,1]) {
+        // 肩膀仍然盖在胸侧。外羽展开时收窄覆羽，让肩根和手腕始终相接。
+        if (!keys) for (const d of [-1,1]) {
           const lift=g.swing!=null?1.35+d*g.swing*.75:anim==='knead'?d*g.fan*.6:d===-f?g.wash*.94:0;
-          const x=cx+d*(rx-1.1+Math.max(0,lift)*.63),y=cy+(glider?2.6:1.8)-lift;
-          h.ell(b,x,y,glider?2.6:2,ry*.58,wing);
-          h.ell(b,x,y-2,.95,1.8,macaw?C.light:C.base,true);
+          const x=cx+d*(rx-1.1+Math.max(0,lift)*.63+.44*spread);
+          const y=cy+(glider?2.6:1.8)-lift-(glider?3.37:2.7)*spread-tilt*d*f;
+          h.ell(b,x,y,(glider?2.6:2)-.46*spread,ry*(.58-.28*spread),wing);
+          h.ell(b,x,y-2+spread,.95,1.8-.63*spread,macaw?C.light:C.base,true);
           for(let i=0;i<3;i++) {
             b.setOn(x-(i%2)*d,y+1+i,tip);
             b.setOn(x+d,y+i,macaw?C.light:wing);
@@ -757,15 +987,10 @@
           }
         }
         if (macaw) {
-          const y=cy-ry+1-g.listen*.66, c=C.crest||C.base;
-          h.poly(b,[[cx-3,y+1],[cx-f*4,y-3],[cx+f,y],[cx+f*2,y-2],[cx+3,y+1]],c);
+          const y=cy-ry+1-g.listen*.66-q.peek*.47+q.nod*.71, c=C.crest||C.base;
+          h.poly(b,[[cx-f*3.1,y+1.27],[cx-f*4.21,y-2.56],[cx-f*3.10,y-2.81],
+            [cx+f*.31,y-.46],[cx+f*1.35,y-1.67],[cx+f*2.38,y-1.72],[cx+f*3.37,y+1.47]],c);
           b.setOn(cx-f*2,y-1,C.light);
-        }
-        if (!lie && !fly && !keys) for (const d of [-1,1]) {
-          const x=cx-.5+d*2.6+(g.swing||0)*.34,y=Math.min(cy+ry,28+(g.extra||0))-(d<0?g.pawL:g.pawR);
-          h.rect(b,x,y-1,1,2,C.paw);
-          h.rect(b,x-1,y+1,3,1,C.paw);
-          if(!macaw)b.set(x+f*2,y+1,C.nose);
         }
         p.__geo={kind:'chick',bird:kind,cx,cy,rx,ry,hx,hy,lie,hatX:hx,hatY:hy-.2};
       },
@@ -824,13 +1049,28 @@
       }
       const loose=b.inset && (anim==='held'||anim==='jump'||anim==='fall');
       const sway=anim==='held'?g.swing*1.5:anim==='jump'?-f*4:f*2.6;
+      const q=g.visit;
       const reach=15+Math.sin(t*.7)*1.2;
-      const len = p.burrowRise!=null ? 3+(reach-3)*p.burrowRise : lie ? 4 : anim === 'held' ? 22 : loose ? 19 : anim === 'eat' ? 17 : reach;
+      // 根部留在沙窝内。遇到动静先退缩一下，再沿斜线探出来。
+      const surface=q?reach-9.45*q.low-3.68*q.brace+(2.27+3.23*q.aim)*q.reach:reach;
+      const len=q?Math.max(4,surface):p.burrowRise!=null?3+(reach-3)*p.burrowRise:lie?4:anim==='held'?22:loose?19:anim==='eat'?17:reach;
       const base = 27.5, pts = [];
-      for (let k = 0; k <= len; k += 0.5) {
+      // 头先探向反侧，再沿弧线向身前卷成钩。最下段始终埋在沙里。
+      const bend=p.eelRoll==null||q||loose?0:Math.sin(Math.PI*p.eelRoll)**2;
+      if(bend){
+        const d=4.64*bend,arm=10.82+5.66*bend,stem=len-10.82+1.82*bend;
+        const sweep=-.53*bend,root=16+f*stem*Math.sin(sweep);
+        for(let i=0;i<=52;i++){
+          const a=i/52,k=(stem+arm)*a,u=Math.max(0,k-stem)/arm;
+          const x=k<stem?16+f*k*Math.sin(sweep):root+f*arm*(Math.cos(sweep)-Math.cos(sweep+d*u))/d;
+          const y=base-Math.min(stem,k)*Math.cos(sweep)-arm*(Math.sin(sweep+d*u)-Math.sin(sweep))/d;
+          const sw=Math.sin(t*1.7-a*len*.22)*2.2*a;
+          pts.push([x+(sw+f*3.6*a**2.2)*(1-bend),y+2.2*a**3*(1-bend)]);
+        }
+      }else for (let k = 0; k <= len; k += 0.5) {
         const a = k / len, sw = Math.sin(t * 1.7 - k * 0.22) * a * (lie ? 0.4 : 2.2);
         // 上半截向着脸的方向弯（问号形）
-        const lean = Math.pow(a, 2.2) * (anim === 'eat' ? 6 : 3.6) * f;
+        const lean = Math.pow(a, 2.2) * (anim === 'eat' ? 6 : 3.6+(q?.lift||0)*2.64+(q?.ripple||0)*.431) * f;
         const drift=loose?(1-a)*(sway+Math.sin(t*2-k*.33)*1.8):0;
         pts.push([16 + sw + lean + drift, base - k + Math.pow(a, 3) * 2.2]);
       }
@@ -887,17 +1127,32 @@
       const C = p.pal, f = g.f, t = g.t, anim = g.anim, lie = anim === 'sleep' || anim === 'lie';
       const whale=p.coatKey==='whale', cruise=['walk','run','jump','fall'].includes(anim);
       const phase=t*(cruise?7:lie?1.25:3), bob=lie||anim==='held'?0:Math.round(Math.sin(t*1.6)*1.2)-2;
-      const [cy,ry,rx]=h.blobFit(g,p,(lie?22.6:18.4)+bob,lie?6.4:whale?7:7.6,whale?11.25:10);
-      const cx=16+(g.jsk||0)*.5, x=k=>cx-f*k;
+      const a=g.visit;
+      const height=a?2.17*a.low+.686*a.brace-(1.667+2.19*a.aim)*a.lift:0;
+      const [cy,ry,rx]=h.blobFit(g,p,(lie?22.6:18.4)+bob+height,lie?6.4:whale?7:7.6,whale?11.25:10);
+      const cx=16+(g.jsk||0)*.5+(a?f*(1.53*a.reach-.641*a.brace):0), x=k=>cx-f*k;
       const roll=(g.swing||0)*f;
-      const sway=(cruise?2:lie?.3:1)*Math.sin(phase)+roll*.58, tip=sway+(cruise?2:1)*Math.sin(phase-.75)+roll*.43;
+      const sway=(cruise?2:lie?.3:1)*Math.sin(phase)+roll*.58+(a?.ripple||0)*1.86;
+      const tip=sway+(cruise?2:1)*Math.sin(phase-.75)+roll*.43+(a?1.69*a.settle*Math.sin(22.3*(a.t-.32)):0);
       const end=(whale?16.5:16)-Math.abs(tip)*.32;
+      // 上、下叶共用尾柄，摆到两侧时仍有肌理相接。
+      const stem=x(12), fork=cy+.32+sway;
+      for(const d of [-1,1]){
+        const u=x(end-.62),v=cy+tip+(d<0?-5.34:4.27);
+        const n=Math.ceil(Math.max(Math.abs(u-stem),Math.abs(v-fork))*1.84);
+        for(let j=0;j<=n;j++){
+          const t=j/n,r=1.5-.757*t;
+          h.ell(b,stem+(u-stem)*t,fork+(v-fork)*t,r,r,C.dark);
+        }
+      }
       h.poly(b,[[x(6),cy-2],[x(12),cy-1+sway],[x(end),cy-6+tip],[x(end-1.1),cy+tip],
         [x(end-.2),cy+5+tip],[x(12),cy+2+sway],[x(6),cy+4]],C.dark);
       h.poly(b,[[x(8),cy-2],[x(12),cy+sway],[x(end-.7),cy-5+tip],[x(13),cy+1+sway],[x(8),cy+2]],C.base);
       if (!g.keys) for(const d of [-1,1]) {
         const lift=lie?0:Math.round(Math.sin(phase+.9)*d*(cruise?1.7:.6)-d*(g.swing||0)*.7);
-        h.poly(b,[[cx+d*(rx-2),cy+1],[cx+d*(rx+3),cy+5+lift],[cx+d*(rx+.5),cy+5.5+lift],[cx+d*(rx-4),cy+4]],C.dark);
+        const sweep=d===f?(whale?.93:.16)+(a?.reach||0)*1.56:0;
+        h.poly(b,[[cx+d*(rx-2),cy+1],[cx+d*(rx+3-sweep),cy+5+lift+.53*sweep],
+          [cx+d*(rx+.5-.79*sweep),cy+5.5+lift],[cx+d*(rx-4),cy+4]],C.dark);
       }
       const root=cy-ry, high=root-(whale||lie?3:5.4);
       h.poly(b,[[x(-2),root+2],[x(1),root-2],[x(4.4),high],[x(3.4),root-1],[x(5),root+2]],C.dark);
@@ -1052,27 +1307,43 @@
     custom(b, p, g, h) {
       const C=p.pal,{t,anim,keys}=g;
       const hang=!keys && anim!=='held' && (p.hang||anim==='hang');
-      const fly=!keys && !hang && (['jump','fall','walk','run'].includes(anim)||p.struggle||p.flying);
-      const phase=t*11.8, flap=Math.round(4*Math.sin(phase));
-      const cx=16+g.swayX*.75;
-      const cy=hang?13:fly?17+Math.round(Math.sin(phase+.8)):keys?19+g.dip*.6:g.lie?23-g.inhale*.52:21.6-g.inhale*.66+g.bite*.53;
+      const travel=!keys&&!hang&&g.swing==null&&p.deskTravel;
+      const fly=!keys&&!hang&&(anim==='jump'||anim==='fall'||anim==='walk'||anim==='run'||p.struggle||p.flying);
+      const q=listening(p,g,!hang&&!g.lie&&!keys&&g.swing==null&&!fly&&!travel);
+      const move=travel?unfurl(travel.move):fly?1:0;
+      const spread=move+.42*q.reach;
+      const phase=t*(travel?.run?13.52:11.8);
+      const beat=Math.sin(phase), elbow=Math.sin(phase+.91);
+      const rest=21.6-g.inhale*.66+g.bite*.53+.73*q.bow-.57*q.reach+.33*q.nod;
+      const cx=16+g.swayX*.75+g.f*(.39*q.peek+.24*move);
+      const cy=hang?13:keys?19+g.dip*.6:g.lie?23-g.inhale*.52:rest+move*(17.16+elbow*.88-rest);
       const rx=6.6+g.inhale*.19, ry=5.8+g.inhale*.48;
       for (const d of [-1,1]) {
         const X=x=>cx+d*x;
-        if (fly) {
-          const wrist=cy-4+Math.round(1.8*Math.sin(phase+.9)), tip=cy-3+flap;
-          // 两个小凹口留出翼膜的轮廓，腕骨先动，翅尖随后。
-          h.poly(b,[[X(4),cy-2],[X(9),wrist-1],[X(14.7),tip-2],[X(13),tip+5],
-            [X(11),tip+3],[X(9.5),tip+6],[X(8),cy+1],[X(6),cy+4],[X(4),cy+2]],C.wing);
-          h.poly(b,[[X(6),cy-2],[X(9),wrist-1],[X(14),tip-2],[X(11),tip],[X(9),wrist+1]],C.base);
-          h.poly(b,[[X(9),wrist],[X(10),wrist+1],[X(10),tip+4]],C.dark);
+        if (spread>0) {
+          // 收翅从肘部开始，先收短上拍的翼展。指骨撑开的三弧翼膜随后才落下来。
+          const open=spread;
+          const bend=Math.max(0,-Math.cos(phase+.47));
+          const length=7.34+(7.45-2.19*bend)*open;
+          const wristX=5.96+(3.67-1.53*bend)*open;
+          const wristY=cy-2.97+(-1.77+1.94*elbow)*open;
+          const edge=cy+2.45+(-7.26+4.03*beat)*open;
+          const hand=[X(wristX),wristY];
+          const membrane=(k,y)=>[X(wristX+(length-wristX)*k),edge+y*open];
+          const spur=membrane(.78,6.24), finger=membrane(.34,6.85);
+          const notch=membrane(.56,4.35);
+          h.poly(b,[[X(3.8),cy-2],hand,[X(length-1.04),edge+.04],[X(length),edge+.18],[X(length),edge+1.13],membrane(.85,3.42),spur,notch,
+            finger,[X(7),cy+.88],[X(6),cy+3.48],[X(4.1),cy+1.56]],C.wing);
+          h.poly(b,[[X(5),cy-2],hand,membrane(1,0),membrane(.55,2),[X(wristX),wristY+1.85]],C.base,true);
+          h.poly(b,[hand,[X(wristX+.79),wristY+1.5],finger],C.dark,true);
           if(b.fine){
-            h.stitch(b.fine,X(6),cy-2.29,X(9),wrist-.73,C.light);
-            h.stitch(b.fine,X(9),wrist-.77,X(14.1),tip-1.64,h.tint(C.base,.34,1));
-            for(const [r,y]of [[9.48,5.24],[11.36,3.18],[12.96,4.18]])
-              h.stitch(b.fine,X(9),wrist-.5,X(r),tip+y,h.tint(C.wing,.26,1),C.wing);
+            h.stitch(b.fine,X(5.1),cy-1.64,...hand,C.light);
+            h.stitch(b.fine,...hand,...membrane(.98,.41),h.tint(C.base,.33,1));
+            for(const digit of [spur,notch,finger])
+              h.stitch(b.fine,...hand,...digit,h.tint(C.wing,.36,1),C.wing);
           }
-        } else if (g.swing!=null) {
+        }
+        if (!spread&&g.swing!=null) {
           // 拎起时肘侧张开，膜尾垂下来，靠近摆动方向的一边先合拢。
           const wrist=cy-2+d*g.swing*.6, spread=11-d*g.swing*.73;
           const tip=cy+4+d*g.swing*.69;
@@ -1080,33 +1351,48 @@
             [X(9),tip-.4],[X(8.5),tip+2.5],[X(6),tip+1],[X(4),cy+2]],C.wing);
           h.poly(b,[[X(4),cy],[X(spread-2),wrist-2],[X(spread-1),wrist],[X(6),cy+1]],C.base);
           h.rect(b,X(spread-2),wrist,1,3,C.dark);
-        } else if (!keys) {
-          // 抱翅时前臂压在胸侧，洗脸时抬起一侧指节。
-          const lift=g.fan*d*g.f,x=X(rx-1+Math.abs(lift)*.64),y=Math.min(29.6-ry,cy+1-.82*lift);
-          h.ell(b,x,y,2.7,ry,C.wing);
-          h.ell(b,x+d*1.2,y-.25,.8,ry-2,C.base,true);
+        } else if (!keys&&spread<1) {
+          // 包裹身体的皱褶在起身时拉开。前臂随肩缩短，没有第二副翅膀留在腹侧。
+          const lift=g.fan*d*g.f+q.peek*(d===g.f?.65:-.21),x=X(rx-1+Math.abs(lift)*.64);
+          const y=Math.min(29.6-ry,cy+1-.82*lift)-1.62*spread;
+          const height=ry*(1-.66*spread);
+          h.ell(b,x,y,2.7-1.53*spread,height,C.wing);
+          h.ell(b,x+d*1.2,y-.25,.8,height*.65,C.base,true);
           for(let j=0;j<2;j++)b.setOn(x+d*(1.5-j),y+2.6+j,C.dark);
           if(b.fine){
             const arc=h.tint(C.wing,.32,1);
-            h.stitch(b.fine,x+.24*d,y-ry+.74,x+1.96*d,y-3.18,arc,C.wing);
+            h.stitch(b.fine,x+.24*d,y-height+.74,x+1.96*d,y-3.18,arc,C.wing);
             h.stitch(b.fine,x+1.96*d,y-3.18,x+2.33*d,y+1.17,C.light);
             h.stitch(b.fine,x+1.95*d,y+1.17,x+1.32*d,y+4.25,arc,C.wing);
           }
           if(b.fine)for(const dir of [-1,1]){
-            h.stitch(b.fine,x,y-ry+1.25,x+d*dir*1.51,y+2.85,h.tint(C.wing,.28,1),C.wing);
-            h.stitch(b.fine,x-.46*d,y-ry+1.33,x+d*dir*1.11,y+3.27,h.tint(C.wing,.26,0),C.wing);
+            h.stitch(b.fine,x,y-height+1.25,x+d*dir*1.51,y+2.85,h.tint(C.wing,.28,1),C.wing);
+            h.stitch(b.fine,x-.46*d,y-height+1.33,x+d*dir*1.11,y+3.27,h.tint(C.wing,.26,0),C.wing);
           }
+        }
+      }
+      if(!hang&&!g.lie&&!keys&&g.swing==null&&move<1){
+        const toe=29-4.7*move;
+        for(const d of [-1,1]){
+          const x=15.5+d*(2.64-.43*move);
+          h.rect(b,x,cy+ry-1.6,1,Math.ceil(toe-cy-ry+1.61),C.dark);
+          h.rect(b,x-1,toe,3,1,C.dark);
+          b.setOn(x+d,toe,C.light);
         }
       }
       h.ell(b,cx,cy,rx,ry,C.base);
       const ed=hang?1:-1;
       for (const d of [-1,1]) {
-        const fold=(g.ear==='relax'||g.lie ? 3 : 0)+(g.listen===d ? 1.4 : 0);
-        h.poly(b,[[cx+d,cy+ed*3.6],[cx+d*(5.8+fold),cy+ed*(11-fold)],[cx+d*5.2,cy+ed*2.4]],C.base);
-        h.poly(b,[[cx+d*2.3,cy+ed*4],[cx+d*(5+fold),cy+ed*(9-fold)],[cx+d*4.8,cy+ed*3.4]],C.inner);
+        const fold=(g.ear==='relax'||g.lie ? 3 : 0)+(g.listen===d ? 1.4 : 0)
+          +q.peek*(g.f===d?.37:1.68)+q.nod*.69+.86*q.bow+.52*move*Math.cos(phase-.66);
+        const earX=5.53+fold,earY=10.66-fold;
+        h.poly(b,[[cx+d,cy+ed*3.6],[cx+d*(earX-1.05),cy+ed*(earY-.16)],
+          [cx+d*earX,cy+ed*earY],[cx+d*(earX+.32),cy+ed*(earY-.93)],[cx+d*5.2,cy+ed*2.4]],C.base);
+        h.poly(b,[[cx+d*2.3,cy+ed*4],[cx+d*(5+fold),cy+ed*(9-fold)],[cx+d*4.8,cy+ed*3.4]],C.inner,true);
       }
-      if (hang) { h.rect(b,cx-2,cy-ry-3,1,3,C.dark); h.rect(b,cx+1,cy-ry-3,1,3,C.dark); }
-      g.hx=cx; g.hy=cy+(hang?1:-.6);
+      if (hang) { h.rect(b,cx-2,cy-ry-3,1,5,C.dark); h.rect(b,cx+1,cy-ry-3,1,5,C.dark); }
+      g.hx=cx+g.f*.67*q.peek;
+      g.hy=cy+(hang?1:-.6)+.57*q.nod-.49*q.peek+.42*q.bow-.27*q.reach;
       p.__geo={kind:'bat',cx,cy,rx,ry,hang,hatX:cx,hatY:cy-ry+4};
     },
     face(b,p,g,h) {

@@ -198,7 +198,7 @@
     get headPos() {
       const S = G.S * (this.scaleMul || 1);
       // 侧身的四脚动物：头在前面，用画的时候记下来的位置
-      if (this._head && ((!G.isle && this._headPose === this.anim && !this.transform) || PP.QUAD?.has(this.d.species))) return [this.x + (this._head[0] - 16) * S, this.y + (this._head[1] - 31) * S + this.sinkPx() + (this.wade || 0)];
+      if (this._head && ((!G.isle && this._headPose === this.anim && (this.transform||null)===(this._stamp?.poseTransform||null)) || PP.QUAD?.has(this.d.species))) return [this.x + (this._head[0] - 16) * S, this.y + (this._head[1] - 31) * S + this.sinkPx() + (this.wade || 0)];
       return [this.x + this.facing * S, this.y - (this.anim === 'sleep' || this.anim === 'lie' ? 13 : 19) * S + this.sinkPx() + (this.wade || 0)];
     }
     get busy() { return this.held || this.airborne; }
@@ -283,6 +283,8 @@
     run(name, genFn, ...args) {
       // 第一人称：主角归你操控，它自己想干的事（饿了去吃、到点去睡、到处逛）一律不做；只有你按 E / 点了东西才去
       if (PP.fpOwns && PP.fpOwns(this) && name !== 'fp' && !PP.fpAllow) return;
+      const showing=!G.isle&&(name==='special'||name==='trick'||name==='play');
+      if(showing&&name!=='play'&&this.action==='knead'&&this.anim==='type'&&G.user.typing)return;
       // 正在进出小门时不许被别的事打断（不然会卡在“电脑里”看不见）
       if (this.doorBusy() && name !== 'emerge' && name !== 'enterDoor') return;
       // 躲在屏幕边上只露头的时候：别的事（打招呼、陪打字、节日活动…）都不把它整只拽出来；只有你拖它 / 点它才出来
@@ -291,6 +293,7 @@
       if (this.gen) { try { this.gen.return(); } catch (e) { } }
       this.cleanupAction();
       this.action = name; this.gen = genFn.call(this, ...args);
+      if(showing)this._stageMotion=!G.save?.settings?.reduceMotion;
       this.waitT = 0; this.waitFn = null;
       this.step();
     }
@@ -307,7 +310,7 @@
       if(!G.isle){this.hopP=this.hopY=0;this.hopScale=1;this._resume=null;
         // 到达后生成器可能直接换成待机。只保留未完的收脚，主动打断仍清空。
         if(this.target!=null||this.deskTravel?.facing!==this.facing)this.deskTravel=null;}
-      if (!G.isle && (this.action==='trick'||this.action==='special')) this.finishTrick();
+      if (!G.isle && (this.action==='trick'||this.action==='special'||this.action==='play')) this.finishTrick();
       this.sleeping = false; this.sinkOut = 0; this.transit = false; this.transform = null; this.scaleMul = 1; /* 伸大懒腰被打断时会一直保持两倍大，这里复原 */ this.cheeks = this.cheeks && this.action === 'stash';
       if (this.partner && this.partner.partner === this) this.partner.partner = null;
       this.partner = null;
@@ -316,7 +319,8 @@
     }
     finishTrick() {
       this.anim='idle'; this.eyes='open'; this.mouth='w'; this.transform=null;
-      this.flying=false; this.pawStep=0;
+      this.flying=false;this.pawStep=0;this._stageMotion=false;this.wingAt=null;this.leanTurn=null;this.pounceAt=this.eelRoll=this.hideFraction=this.talentBeat=null;this.pounceLift=0;this._autoPlay=false;
+      this.wag=null;
     }
     step() {
       if (!this.gen) return;
@@ -326,7 +330,7 @@
       if (!G.isle && this.ecoTask?.kind==='soak' && this.anim==='lie' && this.wade)
         this.wade=Math.min(this.wade,5*G.S);
       if (r.done) {
-        if (!G.isle && (this.action==='trick'||this.action==='special')) this.finishTrick();
+        if (!G.isle && (this.action==='trick'||this.action==='special'||this.action==='play')) this.finishTrick();
         this.gen = null; this.action = null;
         if (this.anim === 'walk' || this.anim === 'run') this.anim = 'idle';
         return;
@@ -425,11 +429,18 @@
       this.peek = !this.held && !this.airborne && (this.action === 'peekIdle' || (this.action === 'edgePeek' && this.edgePeek && this.edgePeek.side === 'bottom'));
 
       if (this.held) { this.hopY = 0; this.updateHeld(dt); return; }
-      // 被鼠标指着：完全停下来、看着你，等你点图标（进出门、跳跃途中除外）
-      if (this.frozen) {
+      const show=!G.isle&&(this.action==='trick'||this.action==='special'||this.action==='play');
+      if(show&&this._stageMotion&&G.save?.settings?.reduceMotion){
+        if(!this.airborne){this.interrupt(true);this.y=this.floor;return;}
+        // 落下前只停掉翻转，不取消仍在进行的重力和落点约束。
+        if(this.talentJump){this.talentJump.pose='';this.talentJump.turn=null;this.transform=null;}
+      }
+      // 只悬停在身体上时，表演本身的移动也要能结束。名字和按钮仍可暂停。
+      const crossing=show&&this.target!=null&&G.hoverPet===this&&PP.ringPet!==this&&!PP.ui?.namesPet?.(this);
+      if(this.frozen&&!crossing){
         if (this.target != null) this._resume = this.target;
         this.target = null; this.hopP = 0; this.hopY = 0; this.y = this.floor;
-        const performing=!G.isle && this._resume==null && ['trick','special'].includes(this.action);
+        const performing=show&&this._resume==null;
         if (!performing && ['walk', 'run', 'jump', 'land', 'fall'].includes(this.anim)) this.anim = 'idle';
         if (!this.sleeping && (G.isle || G.save.settings.mode !== 'mini') && Math.abs(G.mouse.x - this.x) > G.S * 3) this.facing = Math.sign(G.mouse.x - this.x);
         // 悬停只暂停走动。摸完、敲完或松开滚轮后，收尾动作不等鼠标离开。
@@ -608,7 +619,9 @@
       const choice = U.weighted(sc.map(([a, s]) => [a, s * s + 0.02]));
       if (choice === 'eco' && this._ecoNext) { this.run('eco', PP.ACTIONS.eco, this._ecoNext); this._ecoNext = null; return; }
       const A = PP.ACTIONS[choice] || PP.ACTIONS.idle;
-      this.run(choice, A);
+      this.run(choice,A);
+      // 只给自动决定的玩耍让位。点击、拖拽或交互要求的动作仍由自己收尾。
+      if(choice==='play'&&this.action===choice&&!G.isle)this._autoPlay=true;
     }
 
     // 只接收按键节拍。连续快打合并为可读的左右拍，停下时两爪离开键盘。
@@ -625,7 +638,7 @@
     // 行为已经可以交还控制，画面仍给最后一只脚和尾尖一点收势的时间。
     settleStride(dt) {
       const run=this.anim==='run',walking=this.target!=null&&(run||this.anim==='walk');
-      const soft=PP.SPR.greets(this.d.species)===1&&!this.held&&!this.transit&&!this._backView&&!this.peek&&
+      const id=this.d.species, soft=(PP.SPR.STAND_IDLE.has(id)||PP.SPR.greets(id)===1||id==='chick'||id==='duck'||id==='penguin'||id==='bat'||id==='camel')&&!this.held&&!this.transit&&!this._backView&&!this.peek&&
         !this.sleeping&&!this.transform&&!G.save.settings.reduceMotion&&this.petting<=0;
       if(!soft||(!walking&&this.anim!=='idle'&&this.anim!=='sit')){
         this.deskTravel=null;
@@ -666,8 +679,8 @@
       if(!inside||this.facing!==side||age<115||age>675||E.responded===side||this.t<(E.calmAt||0))return;
       // 先看，一爪挪出、远端留出一点空白，免得主角挪到光标下面吞掉下一次点击。
       const kind=PP.SPR.greets(this.d.species);
-      if(!kind||(kind===1&&near<15.36)||(kind===2&&near<16.72)||(this._stamp&&this.hit(M.x,M.y)))return;
-      E.greet={side,t:0,at:this.t,span:kind===1?.88:1.08,
+      if(!kind||(kind===1&&near<15.36)||(kind!==1&&near<16.72)||(this._stamp&&this.hit(M.x,M.y)))return;
+      E.greet={side,t:0,at:this.t,high,span:kind===1?.88:kind===3?1.23:1.08,
         x:Math.min(12.91,near-5.19),y:Math.min(22.45,Math.max(18.46,30.5-high))};
       E.responded=side;E.calmAt=this.t+3.7;
     }
@@ -859,18 +872,39 @@
       if (Math.abs(vx) > 900 || vy < -900) { this.d.trust = Math.max(0, this.d.trust - 2); }
     }
     updateAir(dt) {
-      this.vy += 2000 * dt;
+      const gravity=this.talentJump?.lift??1;
+      this.vy+=2000*dt*gravity;
       this.x += this.vx * dt; this.y += this.vy * dt;
       this.fallFrom = Math.min(this.fallFrom, this.y);
+      const talent=this.talentJump;
       const tossed=this.thrown&&!G.isle, scale=G.S*(this.scaleMul||1);
       const rim=tossed?Math.min(G.W*.5,Math.max(20,18*scale)):20;
       if (this.x < rim) { this.x = rim; this.vx = Math.abs(this.vx) * 0.5; }
       if (this.x > G.W - rim) { this.x = G.W - rim; this.vx = -Math.abs(this.vx) * 0.5; }
       this.anim = this.vy < 0 ? 'jump' : 'fall';
-      this.eyes = this.vy > 300 ? 'wide' : this.eyes;
+      if(talent&&!this.thrown){
+        const {v,pose,from,to}=talent;
+        // 以速度确定顶点。大步长跨过零时也只转一次，横向不越过已经选好的落点。
+        const u=U.clamp((1+this.vy/v)*.5,0,1);
+        if(!G.isle){
+          this.x=from+(to-from)*u;
+          // 才艺以起落时长计相位。积分用这一步的平均速度，让不同刷新率都能在最后一帧转正。
+          this.y-=1000*dt*dt*gravity;
+          this.fallFrom=Math.min(this.fallFrom,this.y);
+        }
+        if(pose==='turn'&&u>=.31&&!talent.turned){this.facing=-this.facing;talent.turned=true;}
+        if(pose==='dive'&&G.isle&&u>=.5)this.transform='flipV';
+        if(!G.isle&&(pose==='flip'||pose==='dive')){
+          const dive=pose==='dive',v=U.clamp((u-.26)/.59,0,1);
+          talent.turn=dive?1.58*this.facing*v*v*(3-2*v):-4*this.facing*u;
+          const side=talent.turn>0,rot=Math.abs(talent.turn);
+          this.transform=!rot?null:rot<1.5?(side?'rotR':'rotL'):rot<=2.5?'flipV':side?'rotL':'rotR';
+          if(this.transform)this.anim='crouch';
+        }
+      }else if(this.vy>300)this.eyes='wide';
       const fl = this.floor;
       // 贴近顶边向上甩，或拖到窗外失焦，不能让整只伙伴飞出桌面。
-      if(tossed) {
+      if(tossed||(!G.isle&&talent)) {
         const top=Math.min(fl,Math.max(35,this._stamp?.extent?.top||0)*scale);
         if(this.y<top){
           this.y=top;
@@ -881,7 +915,13 @@
       if (this.y >= fl) {
         const h = fl - this.fallFrom;
         this.y = fl; this.airborne = false; this.vx = 0; this.vy = 0;
-        this.squash = 0; this.jolt(-Math.min(7, 1.5 + h / 70), (Math.random() - 0.5) * 6);
+        if(talent&&!G.isle){
+          this.x=talent.to;talent.turn=null;
+          this.transform=talent.pose==='dive'?'buried':null;
+          if(this.transform==='buried')this.eyes='closed';
+        }
+        this.squash=0;
+        this.jolt(-Math.min(7,1.5+h/70),talent?this.facing*1.1:(Math.random()-.5)*6);
         PP.puff(this.x, this.y, 4);
         if (!this.thrown) { this.anim = 'idle'; return; }
         this.thrown = false;
@@ -939,7 +979,7 @@
         species: this.d.species, pal: this.pal, coatKey: this.d.shiny && !this.d.coatOverride ? 'shiny' : this.d.coat, facing: this.facing, anim: this.anim, t: this.t,
         // 32 像素的小档在 200% 屏也能显示 64 个点，低密度屏保留独立小稿避免隔格丢线。
         miniDetail:!G.isle&&G.save?.settings.mode==='mini'&&S*(this.scaleMul||1)*(window.devicePixelRatio||1)>=2,
-        burrowRise:this.burrowRise,
+        burrowRise:this.burrowRise??this.hideFraction,eelRoll:this.eelRoll,specialStroke:!G.isle?this.talentBeat:null,
         hopCycle:this.target!=null&&this.sp.gait==='hop'&&!this.airborne&&!this.held?this.hopP:null,
         hopFast:this.running,
         stepCycle: this.target!=null||this.transit&&this.doorClip ? this.stepCycle : null, stroke, strokeDir:pose?.dir, strokeHead:pose?.head,
@@ -950,12 +990,16 @@
         greeting:glance?.greet, deskTravel:glance&&this.deskTravel,
         stretchAt, fromNap:bow?.waking,
         headX:glance?.headX,headY:glance?.headY,
-        flying: !G.isle && this.flying && ['special','trick','play'].includes(this.action),
+        flying: !G.isle && this.flying && ['special','trick','play'].includes(this.action) && (this.wingAt==null||!G.save?.settings?.reduceMotion),
+        wingTime: !G.isle&&this.flying&&this.wingAt!=null&&!G.save?.settings?.reduceMotion?Math.min(1,Math.max(0,(this.t-this.wingAt)/1.2)):null,
         hang: !G.isle && (this.hang || this.surf?.hang),
         rolling: !G.isle && this.anim==='roll' && this.action!=='rollPaper',
         pawStep: this.pawStep || 0,
         hat, cheeks: this.cheeks, squash: this.squash, stretch: this.stretch, struggle: this.struggle,
-        transform: this.transform, lop: this.d.lop,
+        transform: this.transform,quarter:this.talentJump?.turn??this.leanTurn,sky:!!this.talentJump,
+        pounceLift:this.pounceLift,pounceTime:this.transform==='buried'&&this.pounceAt!=null?Math.max(0,this.t-this.pounceAt):0,
+        bounds:!G.isle&&(this.transform||this.action==='special'||this.action==='trick'||this.action==='play')?
+          [this.x/S,(G.W-this.x)/S,this.y/S]:null, lop:this.d.lop,
         jelly: { sy: 1 + this.jy, sx: 1 - this.jy * 0.55, skew: this.jsk + (this.purr > 0 ? Math.sin(this.t * 7) * 0.11 : 0), sway: this.tsw },
         heat: this.heat || 0, hunting: this.hunting, custom: this.d.custom || null,
         scene: !this.held && G.save && (G.isle || (G.save.settings.mode === 'band' && !G.save.settings.sceneHidden)),

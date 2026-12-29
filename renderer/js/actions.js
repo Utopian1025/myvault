@@ -146,19 +146,35 @@
 
   A.sleep = function* () {
     const p = this;
-    // 找床、或者找好朋友挤着睡
-    const bed = PP.findItem('bed');
-    const buddy = G.pets.find((o) => o !== p && o.sleeping && p.relWith(o) > 68);
-    let tx;
-    if (buddy) tx = buddy.x + (p.x < buddy.x ? -1 : 1) * 16 * S();
-    else if (bed && G.pets.filter((o) => o.sleeping && Math.abs(o.x - bed.x) < 30 * S()).length < 2) {
-      const n = G.pets.filter((o) => o.sleeping && Math.abs(o.x - bed.x) < 30 * S()).length;
-      tx = bed.x + (n ? 12 * S() : -4 * S());
-    } else tx = p.x + U.rand(-100, 100);
-    yield p.goto(tx);
-    if (Math.random() < 0.6) yield* yawn(p);
-    // 原地转一圈再趴下
-    p.facing = -p.facing; yield 0.35; p.facing = -p.facing; yield 0.35;
+    // 花园鳗在沙里打盹，不能拖着沙窝去找床，也不能隔着屏幕和远处的伙伴贴贴。
+    const rooted=!G.isle&&PP.motionOf?.(p.d.species)==='fixed';
+    const buddy=!rooted&&G.pets.find(o=>o!==p&&o.sleeping&&p.relWith(o)>68);
+    if(rooted){
+      p.anim='lie';p.eyes='sleepy';
+      if(!G.save?.settings?.reduceMotion){
+        const start=p.t;
+        p.hideFraction=1;
+        try{
+          yield ()=>{
+            const u=U.clamp((p.t-start)/.73,0,1);
+            p.hideFraction=1-.914*u*u*(3-2*u);
+            return u===1;
+          };
+        }finally{p.hideFraction=null;}
+      }
+    }else{
+      const bed=PP.findItem('bed');
+      let tx;
+      if (buddy) tx = buddy.x + (p.x < buddy.x ? -1 : 1) * 16 * S();
+      else if (bed && G.pets.filter((o) => o.sleeping && Math.abs(o.x - bed.x) < 30 * S()).length < 2) {
+        const n = G.pets.filter((o) => o.sleeping && Math.abs(o.x - bed.x) < 30 * S()).length;
+        tx = bed.x + (n ? 12 * S() : -4 * S());
+      } else tx = p.x + U.rand(-100, 100);
+      yield p.goto(tx);
+      if (Math.random() < 0.6) yield* yawn(p);
+      // 原地转一圈再趴下
+      p.facing = -p.facing; yield 0.35; p.facing = -p.facing; yield 0.35;
+    }
     p.anim = 'lie'; p.eyes = 'sleepy'; yield U.rand(1.5, 3);
     p.anim = 'sleep'; p.eyes = 'closed'; p.mouth = 'w'; p.sleeping = true;
     if (buddy) { PP.hearts(p.x, p.y - 20 * S(), 2); PP.events.found('cuddle'); p.log(`和${buddy.name}挤在一起睡了一觉，很暖和。`); p.addRel(buddy, 3); }
@@ -191,11 +207,24 @@
     const p = this;
     const sp = p.d.species, mo = PP.motionOf ? PP.motionOf(sp) : 'normal';
     const r = Math.random();
+    if(!G.isle&&G.save?.settings?.reduceMotion){
+      yield* tinyShow(p);
+      p.n.fun=Math.min(100,p.n.fun+(mo==='normal'?28:24));p.count('played');return;
+    }
     if (mo !== 'normal') {
       // 各有各的玩法：游的就游一圈，飞的飞一圈，大块头慢慢走，花园鳗原地摇
-      if (mo === 'fly' && r < 0.6) { p.flying = true; for (let i = 0; i < U.randi(1, 3); i++) yield p.goto(U.rand(40, G.W - 40), true); p.flying = false; }
-      else if (mo === 'swim' && r < 0.6) { for (let i = 0; i < U.randi(2, 3); i++) yield p.goto(p.x + U.rand(-160, 160)); }
-      else if (mo === 'heavy' && r < 0.4) { yield p.goto(p.x + U.rand(-120, 120)); p.anim = 'idle'; yield U.rand(1, 2); }
+      if(mo==='fly'&&r<.6){
+        p.flying=!!G.isle;
+        try {
+          for(let i=0;i<U.randi(1,3);i++){
+            const x=U.rand(40,G.W-40);
+            yield G.isle?p.goto(x,true):demonstrateMove(p,x-p.x,true);
+            if(!G.isle){p.anim='idle';yield .31;}
+          }
+        }finally{p.flying=false;}
+      }
+      else if(mo==='swim'&&r<.6)for(let i=0;i<U.randi(2,3);i++)yield demonstrateMove(p,U.rand(-160,160));
+      else if(mo==='heavy'&&r<.4){yield demonstrateMove(p,U.rand(-120,120));p.anim='idle';yield U.rand(1,2);}
       else yield* A.special.call(p);
       p.n.fun = Math.min(100, p.n.fun + 24); p.anim = 'idle'; p.eyes = 'open'; p.flying = false; p.count('played');
       return;
@@ -203,18 +232,24 @@
     if (r < 0.3) {
       // 追自己的尾巴
       p.wag = 12;
-      for (let i = 0; i < U.randi(5, 9); i++) { p.facing = -p.facing; p.anim = 'run'; p.x += p.facing * 4; yield 0.18; }
-      p.anim = 'idle'; p.dizzy = Math.random() < 0.3 ? 2 : 0; p.eyes = 'happy'; yield 1;
+      if(G.isle){
+        for(let i=0;i<U.randi(5,9);i++){p.facing=-p.facing;p.anim='run';p.x+=p.facing*4;yield .18;}
+        p.dizzy=Math.random()<.3?2:0;
+      }else yield* turnPlay(p);
+      p.anim='idle';p.eyes='happy';yield 1;
     } else if (r < 0.55) {
       // 撒欢跑
-      for (let i = 0; i < U.randi(2, 4); i++) { yield p.goto(U.rand(40, G.W - 40), true); p.anim = 'crouch'; yield 0.6; }
+      for(let i=0;i<U.randi(2,4);i++){
+        const x=U.rand(40,G.W-40);
+        yield G.isle?p.goto(x,true):demonstrateMove(p,x-p.x,true);
+        p.anim='crouch';yield .6;
+      }
     } else if (r < 0.8) {
       yield* A.special.call(p);
     } else {
       // 扑落叶 / 扑空气
       p.anim = 'crouch'; yield U.rand(1, 2);
-      p.airborne = true; p.vy = -520; p.vx = p.facing * 160; p.fallFrom = p.y;
-      yield () => !p.airborne;
+      yield* hopUp(p,520,'',160);
       p.eyes = 'happy'; yield 0.8;
     }
     p.n.fun = Math.min(100, p.n.fun + 28);
@@ -224,60 +259,93 @@
 
   // 物种特色动作
   A.special = function* () {
-    const p = this, sp = p.d.species;
+    const p=this,sp=p.d.species;
+    if(!G.isle&&G.save?.settings?.reduceMotion){yield* tinyShow(p);return;}
     if (sp === 'cat') {
       if (Math.random() < 0.5) { p.anim = 'knead'; p.eyes = 'happy'; p.purr = 3; yield U.rand(3, 5); }
       else { p.anim = 'groom'; p.eyes = 'closed'; yield 3; p.anim = 'lie'; p.eyes = 'sleepy'; yield 3; }
     } else if (sp === 'dog') {
-      for (let i = 0; i < 6; i++) { p.facing = -p.facing; p.anim = 'run'; yield 0.15; }
+      if(G.isle)for(let i=0;i<6;i++){p.facing=-p.facing;p.anim='run';yield .15;}
+      else yield* turnPlay(p);
       p.anim = 'idle'; p.mouth = 'tongue'; p.eyes = 'happy'; yield 1.2;
     } else if (sp === 'rabbit') {
       // binky：开心时原地起跳扭身
       for (let i = 0; i < U.randi(1, 3); i++) {
-        p.airborne = true; p.vy = -560; p.vx = 0; p.fallFrom = p.y;
-        setTimeout(() => (p.facing = -p.facing), 150);
-        yield () => !p.airborne; yield 0.3;
+        yield* hopUp(p,560,'turn');yield .3;
       }
       p.eyes = 'happy'; yield 1;
     } else if (sp === 'hamster') {
       // 洗脸
       p.anim = 'groom'; p.eyes = 'closed'; yield 1.2; p.anim = 'knead'; yield 1.5; p.anim = 'groom'; yield 1.2;
     } else if (sp === 'penguin') {
-      // 肚皮滑行
-      p.anim = 'run'; yield 0.6;
-      p.transform = p.facing > 0 ? 'rotR' : 'rotL'; p.eyes = 'happy';
-      const tx = U.clamp(p.x + p.facing * U.rand(150, 320), 30, G.W - 30);
-      while (Math.abs(p.x - tx) > 4) { p.x += Math.sign(tx - p.x) * 220 * dtGuess(); yield 0; }
-      p.transform = null; p.anim = 'idle'; yield 0.6;
+      if(G.isle){
+        p.anim='run';yield .6;
+        p.transform=p.facing>0?'rotR':'rotL';p.eyes='happy';
+        const tx=U.clamp(p.x+p.facing*U.rand(150,320),30,G.W-30);
+        while(Math.abs(p.x-tx)>4){p.x+=Math.sign(tx-p.x)*220/60;yield 0;}
+        p.transform=null;p.anim='idle';yield .6;
+      }else{
+        // 肚皮着地后按实际经过时间滑行。先找有空的一边，避免在边界原地跑步。
+        const tx=showTarget(p,U.rand(150,320));
+        p.anim='run';yield .32;
+        p.anim='crouch';p.eyes='happy';yield .12;
+        yield* glide(p,tx,Math.max(.82,Math.abs(tx-p.x)/(110*S())),true);
+        p.anim='land';yield .15;
+        p.anim='idle';yield .38;
+      }
     } else if (sp === 'fox') {
       // 竖耳朵听 → 一头扎进“雪”里
       p.anim = 'idle'; p.ears = 'up'; p.look = [0, 1]; p.eyes = 'open';
       p.think('excl', 1.2); yield 1.5;
       p.anim = 'crouch'; yield 0.8;
-      p.airborne = true; p.vy = -620; p.vx = p.facing * 120; p.fallFrom = p.y;
-      yield () => p.vy > 0;
-      p.transform = 'flipV';
-      yield () => !p.airborne;
-      p.transform = 'buried'; p.anim = 'idle'; p.wag = 10; PP.puff(p.x, p.y, 8);
-      yield U.rand(1.5, 2.5);
-      p.transform = null; p.wag = null; p.squash = 0.6; p.eyes = 'happy'; yield 1;
+      yield* hopUp(p,620,'dive',120);
+      p.transform='buried';p.anim='idle';p.wag=10;
+      if(G.isle)PP.puff(p.x,p.y,8);
+      else p.pounceAt=p.t;
+      try{
+        const pause=U.rand(1.5,2.5);
+        if(G.isle)yield pause;
+        else{
+          p.eyes='closed';yield .32;p.eyes='happy';yield .58;p.eyes='open';yield pause-1.26;
+          const lift=p.t;
+          yield ()=>{p.pounceLift=U.clamp((p.t-lift)/.36,0,1);return p.pounceLift===1;};
+        }
+      }
+      finally{p.transform=null;p.pounceAt=null;p.pounceLift=0;p.wag=null;}
+      p.squash=.6;p.eyes='happy';yield 1;
     } else if (sp === 'frog') {
       // 鼓腮呱呱叫
       p.eyes = 'closed'; p.mouth = 'o'; yield 0.4;
-      for (let i = 0; i < 3; i++) { p.jolt(1.5, 0); PP.fx({ kind: 'text', text: '呱', x: p.x + p.facing * 12, y: p.y - 22 * S(), vy: -20, life: 0.8, style: { size: 11, shadow: false } }); yield 0.45; }
+      for(let i=0;i<3;i++){
+        p.jolt(1.5,0);say1(p,'呱',22,.8);
+        if(G.isle)yield .45;
+        else {
+          p.anim='idle';p.mouth='open';p.eyes=i===1?'happy':'open';yield .22;
+          p.anim='crouch';p.mouth='w';yield .23;
+        }
+      }
       p.mouth = 'w'; p.eyes = 'open';
     } else if (sp === 'chick') {
       // 扑腾翅膀小跳
       p.anim = 'dance'; p.eyes = 'happy'; yield 1.2;
-      p.airborne = true; p.vy = -380; p.vx = 0; p.fallFrom = p.y; yield () => !p.airborne;
+      yield* hopUp(p,380);
       p.say('叽叽！', 1.2); yield 0.6;
     } else if (sp === 'duck') {
       p.mouth = 'open'; p.eyes = 'closed';
-      for (let i = 0; i < 3; i++) { p.jolt(-1.5, 0); PP.fx({ kind: 'text', text: '嘎', x: p.x + p.facing * 12, y: p.y - 26 * S(), vy: -20, life: 0.8, style: { size: 11, shadow: false } }); yield 0.4; }
+      for(let i=0;i<3;i++){
+        p.jolt(-1.5,0);say1(p,'嘎',26,.8);
+        if(G.isle)yield .4;
+        else {
+          p.anim='dance';p.eyes=i===1?'happy':'open';p.mouth='open';yield .19;
+          p.anim='idle';p.mouth='w';yield .21;
+        }
+      }
       p.mouth = 'w'; p.eyes = 'happy'; yield 0.8;
     } else if (sp === 'pig') {
       // 满足地打个滚
-      p.anim = 'lie'; p.eyes = 'happy'; yield 0.6; p.transform = 'flipV'; p.mouth = 'smile'; yield 1.6; p.transform = null; p.anim = 'idle'; yield 0.4;
+      p.anim='lie';p.eyes='happy';yield .6;p.mouth='smile';
+      yield* backRoll(p,1.6);
+      p.anim='idle';yield .4;
     } else if (sp === 'capybara') {
       p.anim = 'lie'; p.eyes = 'closed'; yield U.rand(3, 6);
       if (!p.hat && Math.random() < 0.5) { p.hat = 'yuzu'; p.say('…（头上有柚子）', 2); }
@@ -286,8 +354,11 @@
       if (r < 0.4) {
         // 缩成刺球，咕噜咕噜往前滚一小段，停下来晕乎乎，再抖一抖展开
         p.anim = 'curl'; yield 0.5; p.anim = 'roll';
-        const x0 = p.x, tx = U.clamp(x0 + p.facing * U.rand(30, 70) * S(), 30, G.W - 30);
-        for (let k = 1; k <= 24; k++) { p.x = x0 + (tx - x0) * (k / 24); yield 0.035; }
+        const tx=showTarget(p,U.rand(30,70)*S());
+        if(G.isle){
+          const x0=p.x;
+          for(let k=1;k<=24;k++){p.x=x0+(tx-x0)*k/24;yield .035;}
+        }else yield* glide(p,tx,.84);
         p.anim = 'curl'; yield 0.4; p.anim = 'idle'; p.eyes = 'dizzy'; yield 0.9; p.eyes = 'wide'; p.jolt(-2, 0); yield 0.3; p.eyes = 'happy'; yield 0.8;
       } else if (r < 0.7) {
         // 低头嗅嗅、扒拉扒拉，找到一只小虫
@@ -304,10 +375,89 @@
     else yield* specialMore(p, sp);
     p.anim = 'idle'; p.eyes = 'open'; p.mouth = 'w'; p.transform = null; p.flying = false;
   };
-  function dtGuess() { return 1 / 60; }
-  // 新伙伴们的招牌动作（按习性来：鳗鱼缩回洞里、蝙蝠扑扇翅膀、骆驼慢慢嚼……）
-  const say1 = (p, t) => PP.fx({ kind: 'text', text: t, x: p.x + p.facing * 12, y: p.y - 26 * S(), vy: -20, life: 0.9, style: { size: 11, shadow: false } });
-  function* hopUp(p, v) { p.airborne = true; p.vy = -v; p.vx = 0; p.fallFrom = p.y; yield () => !p.airborne; }
+  // 选择减少动效时，仅用原来的小表情回应。工作模式仍能看见完整动作。
+  function* tinyShow(p) {
+    p.anim='idle';p.eyes='happy';p.mouth='smile';yield .54;
+    p.eyes='open';p.mouth='w';yield .28;
+  }
+  function* turnPlay(p) {
+    const face=p.facing;
+    try {
+      p.anim='crouch';yield .13;
+      for(const d of [-1,1]){
+        p.facing=face*d;p.anim='run';p.jolt(-.53,p.facing*.86);yield .22;
+        p.anim='land';yield .13;
+      }
+    }finally{p.facing=face;}
+  }
+  function demonstrateMove(p,offset,run=false){
+    if(G.isle)return p.goto(p.x+offset,run);
+    p.facing=Math.sign(offset)||p.facing;
+    // 单次玩耍的移动距离跟随物种步速，慢游的海龟也能在同一轮里到达并返回。
+    const reach=p.action==='play'?Math.max(9,(run?p.sp.run:p.sp.speed)*S()*.60*(p.calm?.7:1)):Infinity;
+    const goal=showTarget(p,Math.min(reach,Math.abs(offset)));
+    return p.goto(goal,run);
+  }
+  // 快速滑行和抛物线也要遵守散步的区域。已经在外缘的起点不硬拽回来。
+  function showTarget(p,distance) {
+    if(G.isle)return U.clamp(p.x+p.facing*distance,30,G.W-30);
+    const zone=G.save?.settings?.mode==='mini'?PP.miniZone?.():PP.scene?.vzone?.();
+    const pad=Math.min(G.W*.5,Math.max(20,18*S()));
+    const lo=Math.min(p.x,Math.max(pad,zone?.[0]??pad));
+    const hi=Math.max(p.x,Math.min(G.W-pad,zone?.[1]??G.W-pad));
+    const space=p.facing>0?hi-p.x:p.x-lo,reverse=hi-lo-space;
+    if(space<Math.min(distance,18*S())&&reverse>space)p.facing=-p.facing;
+    return U.clamp(p.x+p.facing*distance,lo,hi);
+  }
+  function* glide(p,target,duration,belly=false){
+    const x=p.x,at=p.t;
+    try {
+      if(belly){p.anim='slide';p.leanTurn=0;}
+      yield ()=>{
+        const u=Math.min(1,(p.t-at)/duration);
+        if(belly){
+          const v=Math.min(1,u*duration/.20,(1-u)*duration/.23);
+          p.leanTurn=p.facing*v*v*(3-2*v);
+        }
+        p.x=x+(target-x)*u*u*(3-2*u);
+        return u>=1;
+      };
+    }finally{
+      if(belly){p.anim='idle';p.leanTurn=null;}
+    }
+  }
+  function* backRoll(p,duration) {
+    const t=p.t,side=p.facing,prior=p.anim;
+    if(G.isle){p.transform='flipV';try{yield duration;}finally{p.transform=null;}return;}
+    // 这是从侧卧翻到背上的动作。先压低肩，前后脚依次举起，再用靠近地面的脚撑起。
+    p.anim='lie';p.leanTurn=0;
+    try{
+      yield ()=>{
+        const age=p.t-t;
+        const u=U.clamp(Math.min(age,duration-age)/(p.d.species==='pig'?.35:.47),0,1);
+        p.leanTurn=2*side*u*u*(3-2*u);
+        return age>=duration;
+      };
+    }finally{p.anim=prior;p.leanTurn=null;}
+  }
+  A.backRoll=backRoll;
+  // 升空期间生成器暂停。转体和扑雪随同一段飞行修正，禁止在动作之外另开定时器。
+  function* hopUp(p,speed,pose='',lateral=0,lift=1) {
+    const available=p.y-Math.max(35,p._stamp?.extent?.top||0)*S();
+    const time=G.isle?speed:Math.min(speed,Math.sqrt(4000*Math.max(0,available)/lift));
+    if(time<95){p.anim='crouch';yield .19;p.anim='idle';return;}
+    // 贴水翻身要更低，但仍留足翻过一整圈的时间。起速和重力按同一比例收小。
+    const to=lateral?showTarget(p,lateral*time*.001):p.x,v=time*lift;
+    p.airborne=true;p.vy=-v;p.vx=G.isle?p.facing*lateral:(to-p.x)*1000/time;p.fallFrom=p.y;
+    p.talentJump={pose,v,from:p.x,to,lift};
+    try { yield ()=>!p.airborne; }
+    finally { p.talentJump=null;p.transform=null; }
+  }
+  A.talentJump=hopUp;
+  function say1(p,text,h=26,life=.9){
+    if(G.save?.settings?.quiet||PP.F?.hushed?.()||(!G.isle&&G.user?.typing)||p.bubble?.kind==='remind')return;
+    PP.fx({kind:'text',talentLabel:true,text,x:p.x+p.facing*12,y:p.y-h*S(),vy:-20,life,style:{size:11,shadow:false}});
+  }
   // 桌面近景的三拍小动作。第 2 格才接触，回程短一点，再蓄力。
   function* pawTrick(p,anim) {
     p.anim=anim; p.eyes='open'; p.mouth='w';
@@ -333,36 +483,139 @@
       return;
     }
     switch (sp) {
-      case 'arctichare': for (let i = 0; i < U.randi(1, 3); i++) { setTimeout(() => (p.facing = -p.facing), 150); yield* hopUp(p, 520); yield 0.3; } p.eyes = 'happy'; yield 1; break;
+      case 'arctichare':
+        for(let i=0;i<U.randi(1,3);i++){yield* hopUp(p,520,'turn');yield .3;}
+        p.eyes='happy';yield 1;break;
       case 'arcticfox': case 'fennec':
-        p.ears = 'up'; p.think('excl', 1); yield 1.2; p.anim = 'crouch'; yield 0.6; p.airborne = true; p.vy = -560; p.vx = p.facing * 110; p.fallFrom = p.y; yield () => !p.airborne; p.squash = 0.6; p.eyes = 'happy'; yield 0.8; break;
+        p.ears='up';p.think('excl',1);yield 1.2;p.anim='crouch';yield .6;
+        yield* hopUp(p,560,'',110);p.squash=.6;p.eyes='happy';yield .8;break;
       case 'lion': p.mouth = 'open'; p.eyes = 'closed'; say1(p, '吼——'); p.jolt(2, 0); yield 1.2; p.mouth = 'w'; p.anim = 'lie'; p.eyes = 'sleepy'; yield U.rand(2, 4); break;
-      case 'tiger': p.anim = 'crouch'; p.eyes = 'open'; yield 1.4; p.airborne = true; p.vy = -380; p.vx = p.facing * 220; p.fallFrom = p.y; yield () => !p.airborne; p.eyes = 'happy'; yield 0.8; break;
+      case 'tiger':
+        p.anim='crouch';p.eyes='open';yield 1.4;
+        yield* hopUp(p,380,'',220);p.eyes='happy';yield .8;break;
       case 'snowleopard': p.anim = 'lie'; p.eyes = 'sleepy'; yield U.rand(2, 4); break;
-      case 'polarbear': case 'brownbear': p.anim = 'lie'; yield 0.4; p.transform = 'flipV'; p.eyes = 'happy'; yield 1.4; p.transform = null; p.anim = 'idle'; if (sp === 'brownbear') { p.jolt(0, -3); say1(p, '（蹭痒痒）'); yield 1; } break;
+      case 'polarbear': case 'brownbear':
+        p.anim='lie';yield .4;p.eyes='happy';
+        yield* backRoll(p,1.4);
+        p.anim='idle';
+        if(sp==='brownbear'){p.jolt(0,-3);say1(p,'（蹭痒痒）');yield 1;}
+        break;
       case 'zebra': for (let i = 0; i < 2; i++) { p.facing = -p.facing; p.jolt(-2, 0); yield 0.3; } break;
       case 'antelope': for (let i = 0; i < 3; i++) { yield* hopUp(p, 600); yield 0.15; } break;
-      case 'deer': p.ears = 'up'; p.think('excl', 1); yield 1; yield p.goto(p.x - p.facing * U.rand(60, 120), true); break;
-      case 'hippo': p.mouth = 'yawn'; p.eyes = 'closed'; yield 2.2; p.mouth = 'w'; break;
-      case 'cow': say1(p, '哞～'); p.mouth = 'chew'; yield 2.4; break;
-      case 'sheep': say1(p, '咩～'); yield 1; break;
-      case 'yak': for (let i = 0; i < 4; i++) { p.jolt(i % 2 ? 2 : -2, 0); yield 0.12; } break;
+      case 'deer': p.ears = 'up'; p.think('excl', 1); yield 1; yield demonstrateMove(p,-p.facing*U.rand(60,120),true); break;
+      case 'hippo': {
+        if(G.isle){p.mouth='yawn';p.eyes='closed';yield 2.2;p.mouth='w';break;}
+        const start=p.t;
+        try{
+          yield ()=>{
+            const u=p.talentBeat=U.clamp((p.t-start)/2.2,0,1);
+            p.eyes=u<.14||u>.87?'sleepy':'closed';p.mouth=u<.12||u>.86?'w':'yawn';
+            return u===1;
+          };
+        }finally{p.talentBeat=null;p.mouth='w';}
+        break;
+      }
+      case 'cow': case 'sheep': {
+        const calf=sp==='cow';
+        if(!G.isle){p.anim='crouch';yield .18;p.anim='idle';p.eyes='open';p.jolt(-.72,.67*p.facing);}
+        say1(p,calf?'哞～':'咩～');
+        if(G.isle){if(calf)p.mouth='chew';yield calf?2.4:1;}
+        else {
+          p.mouth=calf?'chew':'open';yield calf?.61:.33;
+          p.eyes='happy';p.mouth=calf?'chew':'o';yield calf?.44:.16;
+          p.anim='idle';p.eyes='open';p.mouth='w';yield calf?1.17:.33;
+        }
+        break;
+      }
+      case 'yak': {
+        if(G.isle){for(let i=0;i<4;i++){p.jolt(i%2?2:-2,0);yield .12;}break;}
+        // 鼻尖领动，头顶、肩线和腹下长毛沿体长晚半拍，最后耳朵回正。
+        const start=p.t;
+        try{
+          yield ()=>{
+            const u=p.talentBeat=U.clamp((p.t-start)/1.12,0,1);
+            p.eyes=u>.26&&u<.66?'closed':u>.66&&u<.93?'happy':'open';
+            return u===1;
+          };
+        }finally{p.talentBeat=null;}
+        break;
+      }
       case 'alpaca': p.mouth = 'o'; yield 0.4; PP.fx({ kind: 'dot', x: p.x + p.facing * 10 * S(), y: p.headPos[1] + 6 * S(), vx: p.facing * 160, vy: -40, life: 0.5, col: '#e6f6ff', size: S() * 2 }); p.mouth = 'w'; p.eyes = 'happy'; yield 0.8; break;
-      case 'camel': p.mouth = 'chew'; p.eyes = 'sleepy'; yield U.rand(3, 5); p.mouth = 'w'; break;
-      case 'monkey': yield* hopUp(p, 640); p.transform = 'flipV'; yield 0.2; p.transform = null; p.eyes = 'happy'; say1(p, '吱吱！'); yield 0.8; break;
+      case 'camel':
+        p.mouth='chew';p.eyes='sleepy';
+        if(G.isle)yield U.rand(3,5);
+        else{
+          const at=p.t;
+          p.anim='idle';
+          try{
+            yield ()=>{
+              const s=p.t-at,phase=s<1.51?s-.32:s-1.51;
+              p.talentBeat=U.clamp(s/2.97,0,1);
+              p.eyes=phase<0?'sleepy':phase<.14?'closed':phase<.33||s>2.80||s>1.33&&s<1.51?'sleepy':'open';
+              return s>=2.97;
+            };
+          }finally{p.talentBeat=null;}
+        }
+        p.mouth='w';break;
+      case 'monkey':
+        yield* hopUp(p,640,'flip');
+        if(G.isle){p.transform='flipV';yield .2;p.transform=null;}
+        p.eyes='happy';say1(p,'吱吱！');yield .8;break;
       case 'parrot': case 'seagull': case 'albatross':
-        p.flying = true; yield 1.2; p.flying = false;
+        // 只给原地展翅记起点。才艺、双击或被抱起都会经过生成器的 return。
+        p.wingAt=p.t;
+        p.flying=!G.save?.settings?.reduceMotion;
+        try { yield 1.2; }
+        finally { p.flying=false; p.wingAt=null; }
         if (sp === 'parrot') { const o = G.pets.find((q) => q !== p && q.sp && q.sp.lines); p.say(o ? `（学${o.sp.name}）${U.pick(o.sp.lines.idle || ['你好'])}` : '你好你好！', 2); } else say1(p, sp === 'seagull' ? '嘎！' : '嘎——');
         yield 1; break;
-      case 'meerkat': case 'marmot': p.anim = 'idle'; p.eyes = 'open'; for (let i = 0; i < 3; i++) { p.facing = -p.facing; yield 0.6; } if (sp === 'marmot') say1(p, '啾——！'); p.think('excl', 1); yield 1; break;
+      case 'meerkat': case 'marmot':
+        p.anim='idle';p.eyes='open';
+        for(let i=0;i<3;i++){p.facing=-p.facing;yield .6;}
+        if(sp==='marmot')say1(p,'啾——！');
+        p.think('excl',1);
+        if(G.isle)yield 1;
+        else{
+          p.jolt(-.74,0);p.mouth=sp==='marmot'?'o':'w';yield .44;
+          p.eyes='happy';p.mouth='w';yield .28;p.eyes='open';yield .28;
+        }
+        break;
       case 'seal': for (let i = 0; i < 3; i++) { p.jolt(0, -2); say1(p, '啪'); yield 0.3; } p.eyes = 'happy'; yield 0.6; break;
       case 'otter': p.anim = 'lie'; p.transform = 'flipV'; yield 0.4; for (let i = 0; i < 3; i++) { say1(p, '咚'); p.jolt(0, -1); yield 0.4; } p.transform = null; p.eyes = 'happy'; yield 0.6; break;
       case 'porcupine': p.anim = 'curl'; say1(p, '沙沙'); yield 1.2; p.anim = 'idle'; break;
-      case 'bat': p.flying = true; for (let i = 0; i < 2; i++) yield p.goto(p.x + U.rand(-80, 80), true); p.flying = false; break;
-      case 'gardeneel': p.anim = 'lie'; p.eyes = 'closed'; yield U.rand(1.5, 3); p.anim = 'idle'; p.eyes = 'open'; yield 1; break;
-      case 'shark': for (let i = 0; i < 2; i++) { yield p.goto(p.x + p.facing * 90); p.facing = -p.facing; } break;
+      case 'bat':
+        // 从起身到折翼沿用飞行步态，别在第一次起步前整帧张开。
+        p.flying=!!G.isle;
+        try {
+          for(let i=0;i<2;i++){
+            yield demonstrateMove(p,U.rand(-80,80),true);
+            if(!G.isle&&!i){p.anim='idle';yield .32;}
+          }
+        }
+        finally{p.flying=false;}
+        break;
+      case 'gardeneel': {
+        p.anim='lie';p.eyes='closed';
+        const pause=U.rand(1.5,3);
+        if(G.isle)yield pause;
+        else {
+          p.hideFraction=1;
+          const start=p.t;
+          try{
+            yield ()=>{
+              const age=p.t-start;
+              const peek=U.clamp((age-pause+.81)/.81,0,1);
+              if(peek>.29)p.eyes='open';
+              p.hideFraction=Math.max(0,1-age/.21)**2+peek*peek*(3-2*peek);
+              return age>=pause;
+            };
+          }finally{p.hideFraction=null;}
+        }
+        p.anim='idle';p.eyes='open';yield 1;break;
+      }
+      case 'shark': for (let i = 0; i < 2; i++) { yield demonstrateMove(p,p.facing*(G.isle?90:Math.min(90,p.sp.speed*S()*.79))); p.facing = -p.facing; } break;
       case 'turtle': p.anim = 'lie'; p.eyes = 'sleepy'; yield U.rand(2, 4); break;
-      case 'octopus': p.squash = 0.6; yield 0.4; yield p.goto(p.x + U.rand(-90, 90), true); break;
+      case 'octopus': p.squash = 0.6; yield 0.4; yield demonstrateMove(p,U.rand(-90,90),true); break;
       case 'crab': for (let i = 0; i < 3; i++) { p.x += p.facing * 6; p.jolt(0, -1); yield 0.2; } break;
       default: p.anim = 'groom'; p.eyes = 'closed'; yield 1.5;
     }
@@ -758,9 +1011,21 @@
     p.d.stats.tricks++;
     PP.events.found('trick');
     const sp = p.d.species;
-    if (sp === 'cat') { p.anim = 'lie'; p.transform = 'flipV'; p.eyes = 'happy'; p.mouth = 'w'; p.wag = 4; yield 2.5; }
-    else if (sp === 'hamster') { p.transform = 'flipV'; p.eyes = 'dizzy'; p.mouth = 'tongue'; yield 2.5; p.transform = null; p.eyes = 'open'; p.think('excl', 1); p.say('骗你的～'); yield 1.2; }
-    else if (sp === 'dog') { for (let i = 0; i < 8; i++) { p.facing = -p.facing; yield 0.12; } p.anim = 'dance'; p.mouth = 'tongue'; yield 1.5; }
+    if(!G.isle&&G.save?.settings?.reduceMotion)yield* tinyShow(p);
+    else if(sp==='cat'){
+      p.anim='lie';p.eyes='happy';p.mouth='w';p.wag=4;
+      yield* backRoll(p,2.5);
+    }
+    else if(sp==='hamster'){
+      p.eyes=G.isle?'dizzy':'closed';p.mouth='tongue';
+      yield* backRoll(p,2.5);
+      p.eyes='open';p.think('excl',1);p.say('骗你的～');yield 1.2;
+    }
+    else if(sp==='dog'){
+      if(G.isle)for(let i=0;i<8;i++){p.facing=-p.facing;yield .12;}
+      else yield* turnPlay(p);
+      p.anim='dance';p.mouth='tongue';yield 1.5;
+    }
     else yield* A.special.call(p);
     p.transform = null; p.anim = 'idle'; p.eyes = 'open'; p.mouth = 'w'; p.wag = null;
     p.n.fun = Math.min(100, p.n.fun + 10);

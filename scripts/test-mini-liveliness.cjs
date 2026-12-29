@@ -109,8 +109,8 @@ async function play(page){
       }else{check(!p.eyeS?.greet,'抢占操作 '+mode);report.suppressed++;}
       G.user.typing=false;s.quiet=false;s.reduceMotion=false;PP.F.pomo.phase='off';
     }
-    const travel=['cat','dog','fox','fennec','arcticfox','lion','tiger','snowleopard','rabbit','arctichare','hedgehog','porcupine','hamster','marmot'];
-    const route=strip(travel.length),stop=strip(5);
+    const travel=['cat','dog','fox','fennec','arcticfox',...SPR.STAND_IDLE,'rabbit','arctichare','hedgehog','porcupine','hamster','marmot'];
+    const route=strip(travel.length),stop=strip(travel.length);
     for(const [row,id]of travel.entries()){
       const p=create(id);
       const [lo,hi]=PP.miniZone();
@@ -126,7 +126,7 @@ async function play(page){
           paint(p);
           route.add(p,row,(n-5)/2);
         }
-        if(row<5&&after>=0&&after<=8){
+        if(after>=0&&after<=8){
           paint(p);
           stop.add(p,row,after);
         }
@@ -228,7 +228,7 @@ async function play(page){
     }
     s.reduceMotion=false;
     await wake.save('wake');
-    for(const id of agile.filter(id=>SPR.greets(id)===1)){
+    for(const id of agile.filter(id=>SPR.STAND_WALK.has(id))){
       const p=create(id),[lo]=PP.miniZone();
       p.x=lo+15;
       p.run('trail',function*(){yield this.goto(lo+104,true);});
