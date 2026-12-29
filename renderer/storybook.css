@@ -543,3 +543,89 @@ body:is(.isle,.fpon) #ui > .toast[data-layer="3d"]:not(.remind,.system){
   #ui .panel.paper-leaf .journey-family .jy-stamp b{font-size:21px}
   #ui .panel.paper-leaf .journey-family .jy-stamp .painting{width:58px;flex:0 0 58px}
 }
+
+/* 桌边短笺。两种展示方式是同一片花野。着色只用于图标和指向处，不把选中行涂成印泥。 */
+#ui .menu{
+  --m:var(--ms,.8);--row:clamp(27px,calc(40px * var(--m)),43px);
+  --page-width:min(calc(100vw - 15px),clamp(164px,calc(239px * var(--m)),255px));
+  --ink:var(--story-ink);--paper:var(--story-cream);--muted:var(--story-dim);
+  font:clamp(14px,calc(19.5px * var(--m)),21px)/1.22 var(--story-text);color:var(--story-ink);
+  max-width:min(345px,calc(100vw - 14px));max-height:calc(100dvh - 60px);
+  min-width:var(--page-width);width:max-content;
+  padding:.45em .44em .5em;gap:1px;align-items:stretch;isolation:isolate;
+  background:var(--story-pulp);border:0;border-radius:15px 11px 16px 10px;
+  box-shadow:var(--story-lift);cursor:default;text-shadow:none;
+  scrollbar-color:#49627165 transparent;scrollbar-width:thin;overscroll-behavior:contain;
+  animation:noteUp var(--story-time) var(--story-ease)
+}
+@keyframes noteUp{from{opacity:.32;translate:0 3px}to{opacity:1;translate:none}}
+#ui .menu:has([data-command]){width:var(--page-width)}
+#ui .menu .views{position:relative;flex:none;isolation:isolate;border-radius:11px}
+#ui .menu .views::before{
+  content:"";position:absolute;right:0;top:0;bottom:0;width:48%;pointer-events:none;z-index:-1;
+  border-radius:13% 26% 36% 39%/43% 24% 46% 40%;opacity:.87;
+  background:url(art/companion/uplands.webp) 99.6% 95%/205% auto no-repeat;
+  mask-image:radial-gradient(ellipse 84% 81% at 83% 59%,black 21%,#000c 51%,transparent 99%);
+}
+#ui .menu button{
+  position:relative;flex:0 0 auto;min-width:0;min-height:var(--row);width:100%;font:inherit;
+  padding:.21em .66em;gap:.61em;align-items:center;transform:none;cursor:pointer;
+  border:0;background:transparent;box-shadow:none;filter:none;
+  color:var(--story-ink);text-shadow:none;text-overflow:ellipsis;
+  border-radius:10px 16px 11px 14px;white-space:normal;overflow-wrap:anywhere;
+  transition:background-color var(--story-fast),color var(--story-fast);
+}
+#ui .menu button:has(span){white-space:nowrap;overflow-wrap:normal}
+#ui .menu button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:.92em var(--story-text);color:var(--story-dim)}
+#ui .menu button>svg{
+  pointer-events:none;flex:0 0 1.39em;width:1.39em;height:1.39em;
+  transition:transform var(--story-time) var(--story-ease)
+}
+#ui .menu button:disabled{cursor:default;opacity:.65}
+#ui .menu .sep{
+  flex:none;height:1px;margin:.22em .68em;opacity:1;
+  background:linear-gradient(90deg,var(--story-rule),#536f8033 59%,transparent);
+}
+#ui .menu button[data-caption]{font:1.25em/1.21 var(--story-title);opacity:1;color:var(--story-ink);cursor:default}
+#ui .menu button[data-note]{opacity:1;font-size:.94em;color:var(--story-dim);white-space:normal}
+#ui .menu .ck{
+  font:600 .94em/1 var(--story-text);color:white;background:var(--story-sky);
+  width:1.18em;height:1.18em;display:grid;place-items:center;border-radius:6px 4px 5px;
+  margin:0 0 0 auto;order:2;border:1px solid #4c687bb7;
+}
+#ui .menu .ck:empty{background:transparent}
+#ui .menu button:is(:hover,:focus-visible):enabled{
+  color:#102d41;background-color:#d7e6e8c7;box-shadow:none;text-shadow:none
+}
+#ui .menu .views button:is(:hover,:focus-visible):enabled{background:linear-gradient(90deg,#d7e6e8d6,#d7e6e891 62%,transparent)}
+#ui .menu button:is(:hover,:focus-visible):enabled>svg{transform:translateY(-1px) rotate(-4deg)}
+#ui .menu button:focus-visible:enabled{outline:1.5px solid #356488;outline-offset:-1.5px}
+#ui .menu button:active:enabled{color:#142f3e;background-color:#c0d4d8}
+#ui .menu button:active:enabled>svg{transform:translateY(1px) scale(.94)}
+@media(max-height:380px){
+  #ui .menu{--row:clamp(24px,calc(35px * var(--m)),32px);padding:.36em .4em}
+  #ui .menu button{padding-block:.09em}
+  #ui .menu button>svg{flex-basis:1.21em;width:1.21em;height:1.21em}
+}
+@media(max-height:312px){
+  #ui .menu{--row:clamp(23px,calc(32px * var(--m)),29px);font-size:clamp(14px,calc(19px * var(--m)),18px)}
+}
+@media(prefers-reduced-motion:reduce){
+  #ui .menu{animation:none}
+  #ui .menu :is(button,button>svg){transition:none}
+  #ui .menu button:is(:hover,:focus-visible,:active):enabled>svg{transform:none}
+}
+/* 七项收成四行。工作态独占一行，点选区域不与提醒按钮挤在一起。 */
+#ui .menu[data-pairs]{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;
+  width:min(calc(100vw - 16px),clamp(234px,calc(327px * var(--m)),346px));
+}
+#ui .menu[data-pairs] .views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#ui .menu[data-pairs] :is(.views,.sep,[data-command="quiet"],[data-command$=":adopt"]),
+#ui .menu[data-pairs]:not(:has([data-command$=":care"])) [data-command=family]{grid-column:1/-1}
+#ui .menu[data-pairs] .views::before{opacity:.34;width:36%;background-position:99.5% 81%}
+#ui .menu[data-pairs] button{padding-inline:.53em;gap:.38em}
+#ui .menu[data-pairs] button[data-command=reminders]{white-space:nowrap;overflow-wrap:normal}
+#ui .menu[data-pairs] button span{margin-left:.16em}
+#ui .menu[data-still],#ui .menu[data-still] button,#ui .menu[data-still] button>svg{animation:none;transition:none}
+#ui .menu[data-still] button:is(:hover,:focus-visible,:active):enabled>svg{transform:none}

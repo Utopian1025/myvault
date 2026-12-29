@@ -150,22 +150,64 @@
   }
 
   // 一键召唤 / 送回：所有（没在放假的）宠物走进小门，或者从小门里出来
-  let toggling = false;
+  // 一批只认自己的回调。在等待最后几只同伴时，最早进门的不应触发普通小门的三秒自救。
+  let toggling=null;
+  PP.walkingHome=p=>!!toggling?.members.has(p);
+  PP.cancelWalkHome=function(skip,changeView=false){
+    const batch=toggling;
+    if(!batch)return;
+    toggling=null;
+    for(const timer of batch.timers)clearTimeout(timer);
+    for(const p of batch.members){
+      const entered=p.inDoor;
+      if(p.action==='isleIn'||p.action==='enterDoor'){
+        p.interrupt(true);p.iw=null;p.anim='idle';p.hopY=0;
+      }
+      if(!entered&&!p.doorClip)continue;
+      p.inDoor=false;p.doorClip=null;p.inDoorT=0;
+      if(p!==skip&&!changeView&&G.pets.includes(p))PP.petEmerge(p);
+    }
+  };
   PP.toggleAll = function (want) {
-    const s = G.save.settings;
-    if (toggling) return;
-    const away = !!s.allAway;
-    if (want === 'summon' && !away) return;
-    if (!away) {
-      const list = G.pets.slice();
-      if (!list.length) { s.allAway = true; return; }
-      toggling = true; let left = list.length;
-      list.forEach((p, i) => setTimeout(() => PP.petEnter(p, () => { if (--left <= 0) { s.allAway = true; PP.syncPets(); toggling = false; PP.save.soon(); syncTray(true); } }), i * 250));
-      setTimeout(() => { if (toggling) { s.allAway = true; PP.syncPets(); toggling = false; } }, 9000);
-    } else {
-      s.allAway = false; PP.syncPets();
-      G.pets.forEach((p, i) => PP.petEmerge(p, U.rand(G.W * 0.2, G.W * 0.8), i * 500));
-      PP.save.soon(); syncTray(true);
+    const s=G.save.settings;
+    if(toggling){
+      if(want==='summon')PP.cancelWalkHome();
+      return;
+    }
+    const away=!!s.allAway;
+    if(want==='summon'&&!away)return;
+    if(!away){
+      const list=G.pets.slice();
+      if(!list.length){s.allAway=true;return;}
+      const batch=toggling={members:new Set(list),timers:[],waiting:new Set(list)};
+      const finish=()=>{
+        if(toggling!==batch)return;
+        toggling=null;
+        for(const timer of batch.timers)clearTimeout(timer);
+        // 个别被拦住的伙伴没等到进门帧时，结束本批剩余动作，避免旧生成器在重新召回后执行。
+        for(const p of batch.waiting)if(p.action==='isleIn'||p.action==='enterDoor'){
+          p.interrupt(true);p.iw=null;p.hopY=0;p.anim='idle';p.inDoor=true;p.doorClip=null;
+        }
+        s.allAway=true;PP.syncPets();PP.save.soon();syncTray(true);
+      };
+      // 小群仍相隔四分之一秒。伙伴较多时最迟三秒开始最后一只，避免超时后又从桌面抓走新召回的伙伴。
+      const gap=Math.min(250,3000/Math.max(1,list.length-1));
+      list.forEach((p,i)=>{
+        const timer=setTimeout(()=>{
+          if(toggling!==batch)return;
+          const done=()=>{
+            if(toggling===batch&&batch.waiting.delete(p)&&!batch.waiting.size)finish();
+          };
+          if(!G.pets.includes(p)||p.d.trip||p.d.hidden){done();return;}
+          PP.petEnter(p,done);
+        },gap*i);
+        batch.timers.push(timer);
+      });
+      batch.timers.push(setTimeout(finish,9000));
+    }else{
+      s.allAway=false;PP.syncPets();
+      G.pets.forEach((p,i)=>PP.petEmerge(p,U.rand(G.W*.2,G.W*.8),i*500));
+      PP.save.soon();syncTray(true);
     }
   };
   // 老板键：一键收成极简。

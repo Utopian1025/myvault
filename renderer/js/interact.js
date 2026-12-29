@@ -38,7 +38,7 @@
   }
   PP.refreshInteractive = () => {
     // 只有鼠标真的在宠物 / 东西 / 面板上时才接住点击；其他地方一律穿透到你的窗口
-    const overUI = [...document.querySelectorAll('.panel:hover, .menu:hover, .hud:hover, .sdock:hover, .orb-pop:hover, .homepop:hover, .hoverbar:hover, .editbar:hover, .updchip:hover, .furnbar:hover, .rtags button:hover, .cutbar:hover, .petbar:hover, .journey-card:hover, .guide:hover, .walk-card:hover, .fphot:hover')].some((e) => PP.seen(e))
+    const overUI = [...document.querySelectorAll('.panel:hover, .menu:hover, .hud:hover, .sdock:hover, .orb-pop:hover, .homepop:hover, .hoverbar:hover, .editbar:hover, .updchip:hover, .furnbar:hover, .rtags button:hover, .cutbar:hover, .petbar:hover, .journey-card:hover, .journey-arrival:hover, .guide:hover, .walk-card:hover, .fphot:hover')].some((e) => PP.seen(e))
       || !!(PP.ringZone && G.mouse.onScreen !== false && PP.ringZone(G.mouse.x, G.mouse.y));
     // 任务栏视图：鼠标得在某只动物身上停一小会儿（0.45 秒）才接住点击，平时一律穿透给任务栏
     let petHot = !!(G.hoverPet || G.hoverItem || G.hoverHot);
@@ -88,7 +88,7 @@
     if (dt > 0.004) { M.vx = (x - a[0]) / dt; M.vy = (y - a[1]) / dt; }
     const moved = Math.hypot(x - M.x, y - M.y);
     M.x = x; M.y = y; M.onScreen = true;
-    if (moved > 0.5) { M.lastMove = Date.now(); markActive(); }
+    if (moved > 0.5) { M.lastMove = Date.now(); markActive(); if(G.isle)PP.isle?.viewMove?.(x,y); }
 
     if (press && !dragPet && !dragItem && Math.hypot(x - press.x, y - press.y) > 7) {
       if (press.pet) { dragPet = press.pet; dragPet.pickUp(); }
@@ -98,7 +98,11 @@
       dragPet.gripAt = now;
       dragPet.syncGrip(); // 一帧之内也可能连续按下、移动、放开
     }
-    if (dragItem) { dragItem.x = U.clamp(x, 10, G.W - 10); dragItem.y = Math.min(G.ground, y + 8); }
+    if (dragItem) {
+      const gift=dragItem.type==='gift',edge=gift?dragItem.inset():10;
+      dragItem.x=U.clamp(x,edge,G.W-edge);
+      dragItem.y=Math.min(G.ground,gift?Math.max(y+8,dragItem.size()[1]+G.S):y+8);
+    }
 
     G.hoverPet = dragPet ? null : topPet(x, y);
     G.hoverItem = G.hoverPet ? null : topItem(x, y);
@@ -228,7 +232,7 @@
   function onDown(e) {
     markActive();
     const x = e.clientX, y = e.clientY;
-    if (e.target.closest && e.target.closest('.panel,.menu,.hud,.orb-pop,.homepop,.hoverbar,.editbar,.furnbar,.cutbar,.petbar,.journey-card,.rtags')) return;
+    if (e.target.closest && e.target.closest('.panel,.menu,.hud,.orb-pop,.homepop,.hoverbar,.editbar,.furnbar,.cutbar,.petbar,.journey-card,.journey-arrival,.rtags')) return;
     PP.ui.closeMenu();
     if (G.editing) { PP.scene.editDown(x, y, e.button); return; }
     const pet = topPet(x, y), item = pet ? null : topItem(x, y);
@@ -295,6 +299,11 @@
     p.run('poked', PP.ACTIONS.poked);
   }
 
+  // 左击与物品菜单共用一次结算。菜单打开时切换场景、有别的输入先收下或物品消失，都不能重复结算。
+  PP.takeGift=it=>{
+    if(it?.type==='gift'&&!it.dead&&!it.carriedBy&&G.items.includes(it)&&PP.itemShown(it))clickItem(it);
+  };
+
   function clickItem(it) {
     const S = G.S;
     switch (it.type) {
@@ -314,12 +323,20 @@
         PP.diary.add(null, '有人帮我们打扫了便便。', 'care');
         break;
       case 'gift': {
-        it.dead = true;
         const g = it.data.gift;
+        if(it.dead||!Object.hasOwn(PP.GIFTS,g))break;
+        it.dead = true;
         G.save.collection[g] = (G.save.collection[g] || 0) + 1;
-        const from = G.pets.find((p) => p.d.id === it.data.from);
+        // 拾取时它可能已走远，极简也只渲染主角。每类只留最近一张签，旧物不补编来历。
+        const from = it.data.from==null?null:G.all.find(p=>p.d.id===it.data.from);
+        const notes=G.save.keepsakeTags??={};
+        notes[g]={day:U.dateKey(),sender:from?.name||''};
         PP.ui.toast(`收到了${PP.GIFTS[g].name}${from ? `（来自${from.name}）` : ''}`, 'gift');
-        if (from) { from.addAff(2); PP.hearts(from.x, from.headPos[1] - 20, 2); from.d.stats.gifts++; }
+        if(from){
+          from.addAff(2);
+          if(G.pets.includes(from))PP.hearts(from.x,from.headPos[1]-20,2);
+          from.d.stats.gifts=(from.d.stats.gifts||0)+1;
+        }
         PP.hearts(it.x, it.y - 20, 2);
         PP.save.soon();
         break;

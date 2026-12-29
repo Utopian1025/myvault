@@ -405,34 +405,27 @@
         const mm = String(Math.floor(left / 60000)).padStart(2, '0'), ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
         const label = (F.pomo.phase === 'focus' ? '专注 ' : '休息 ') + mm + ':' + ss;
         let x=U.clamp(p.x+(p.x>G.W-140?-60:60)*S/2,50,G.W-50), y=p.y-30*S;
-        if (!G.isle) {
-          ctx.font=PP.FONT(12);
-          const pos=labelPosition(p,x,Math.ceil(ctx.measureText(label).width)+12,28);
-          if (pos) [x,y]=pos;
+        const total=(F.pomo.phase==='focus'?F.S().pomo.focus:F.S().pomo.brk)*60000;
+        const style=PP.slip(ctx,label,F.pomo.phase,U.clamp(1-left/Math.max(1,total),0,1));
+        if(!G.isle){
+          const pos=labelPosition(p,x,style.w,style.h+2);
+          if(pos)[x,y]=pos;
           else y=null;
         }
-        if (y!==null) {
-          const [w] = PP.drawPixelLabel(ctx, label, x, y, { size: 12, bg: F.pomo.phase === 'focus' ? '#edd2ae' : '#c7d7bc', fg: '#39292c' });
-          const total = (F.pomo.phase === 'focus' ? F.S().pomo.focus : F.S().pomo.brk) * 60000;
-          const prog = U.clamp(1 - left / Math.max(1,total),0,1);
-          ctx.fillStyle = '#111'; ctx.fillRect(x - w / 2, y + 23, w, 4);
-          ctx.fillStyle = '#ffffff'; ctx.fillRect(x - w / 2 + 1, y + 24, Math.round((w - 2) * prog), 2);
-        }
+        if(y!==null)PP.drawPixelLabel(ctx,label,x,y,style);
       }
       // 头顶便签
       for (const q of G.pets) {
         if (!q.d.note) continue;
+        const note=PP.slip(ctx,q.d.note,'note');
         let x=Math.round(q.x), top=Math.round(q.y-(q.scaleMul||1)*37*S-(q.bubble?34:0)+q.sinkPx());
         if (!G.isle) {
           if (q.inDoor||q.outing||q.inDen||q.isleHide||PP.ui?.atPortrait?.(q)) continue;
-          ctx.font=PP.FONT(12);
-          const pos=labelPosition(q,x,Math.ceil(ctx.measureText(q.d.note).width)+12,22,false,3);
+          const pos=labelPosition(q,x,note.w,note.h+2);
           if (!pos) continue;
           [x,top]=pos;
         }
-        PP.drawPixelLabel(ctx,q.d.note,x,top,{size:12,bg:'#fff3a6'});
-        // 小图钉
-        ctx.fillStyle='#ff5a5a'; ctx.fillRect(x-2,top-3,4,4);
+        PP.drawPixelLabel(ctx,q.d.note,x,top,note);
       }
     },
   });

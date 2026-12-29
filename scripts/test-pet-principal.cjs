@@ -36,6 +36,7 @@ async function play(page){
   result.enter=await page.evaluate(()=>{
     if(window.petAPI)throw Error('需独立试玩窗口');
     const {G,F}=PP,s=G.save.settings,stage=document.querySelector('#stage');
+    PP.onboard?.hide();
     PP.ui.closeAll();
     Object.assign(s,{isle:false,taskbar:false,quiet:false,autoQuiet:false,sound:false,size:2,sceneZ:1,names:'hover',reduceMotion:false});
     const elapsed=Date.now()-performance.now();
@@ -44,11 +45,11 @@ async function play(page){
     Object.defineProperty(performance,'now',{value:()=>time,configurable:true});
     const advance=ms=>{time+=ms;};
     function view(id){
-      const item=PP.menuModel(null,true)[0].sub.find(x=>x.id==='mode:'+id),a=PP.curView();
-      if(!item)throw Error('缺少模式 '+id);
-      PP.ui.command(item.id);
-      const b=PP.curView();
-      return {a,b,label:item.label,id:item.id,alone:G.pets.length,checked:PP.menuModel(null,true)[0].sub.some(x=>x.id===item.id&&x.checked)};
+      const a=PP.curView(),target=id==='mini'?'top':'band';
+      // 原生菜单已移除“风景”入口，旧存档还会在这两种模式间切换，直接验同一个视图接口。
+      PP.setView(target,true);
+      const b=PP.curView(),tray=PP.menuModel(null,true);
+      return {a,b,id:target,alone:G.pets.length,checked:b===target&&(b!=='top'||tray.some(x=>x.id==='expand'))};
     }
     const trip=view('mini'), p=PP.mainPet();
     if(!p)throw Error('未找到桌宠');
@@ -106,7 +107,7 @@ async function play(page){
     window.tiny={p,G,F,s,stage,view,reset,paint,tick,advance,sample,chamber,record,url};
     return trip;
   });
-  check(result.enter.b==='top'&&result.enter.checked&&result.enter.alone===1,'模式指令未进入极简');
+  check(result.enter.b==='top'&&result.enter.checked&&result.enter.alone===1,'视图接口未进入极简');
   const reset=(sp,size,mode,coat)=>page.evaluate(xs=>tiny.reset(...xs),[sp,size,mode,coat]);
   const clock=ms=>page.evaluate(dt=>tiny.advance(dt),ms);
   const tick=(ms,hz=30)=>page.evaluate(([dt,h])=>tiny.tick(dt,h),[ms,hz]);
@@ -203,7 +204,7 @@ async function clockCases(page,result,check,{reset,tick,move,state,record,chambe
   for(const [i,S] of [1,2,4].entries()) {
     const [x,y]=await reset('rabbit',S,'quiet');
     await move(x,y,850);
-    // 指向后等待操作环展开，以和玩家停住时一样的布局验收。
+    // 等停留短笺展开，核对当前按钮与底纸的完整覆盖范围。
     await tick(327);await state();await tick(42);await state();
     for(let j=0;j<4;j++){
       const labels=await page.evaluate(j=>{
@@ -218,9 +219,11 @@ async function clockCases(page,result,check,{reset,tick,move,state,record,chambe
           return [w,h];
         };
         try{paint();}finally{PP.drawPixelLabel=draw;}
-        const buttons=[...document.querySelectorAll('.petring button')].map(b=>b.getBoundingClientRect());
+        const host=document.querySelector('.hoverbar[role="toolbar"]');
+        const buttons=[...host?.querySelectorAll('button[data-h]')||[]].map(b=>b.getBoundingClientRect());
+        if(host)buttons.push(host.getBoundingClientRect());
         const overlaps=a=>a&&buttons.some(b=>b.left<a.x+a.w/2&&b.right>a.x-a.w/2&&b.top<a.y+a.h&&b.bottom>a.y);
-        labels.ring=buttons.length;
+        labels.ring=host?buttons.length-1:0;
         labels.overlap=!!(overlaps(labels.timer)||overlaps(labels.name));
         return labels;
       },j);
@@ -228,7 +231,7 @@ async function clockCases(page,result,check,{reset,tick,move,state,record,chambe
       const contrast=timer?.bg?(L(timer.bg)+.05)/(L(timer.fg)+.05):0;
       const {ring,overlap}=labels;
       result.clock.push({S,j,name,timer,contrast,ring,overlap});
-      check(ring>0&&!overlap,S+' 计时器与操作环 '+j);
+      check(ring===3&&!overlap,S+' 计时器与停留短笺 '+j);
       check(!!name===(j%2===1),S+' 名字牌偏好 '+j);
       check(contrast>=7 && timer.x-timer.w/2>=0&&timer.y>=0,S+' 专注或休息计时 '+j);
       await record(i*4+j,'full');

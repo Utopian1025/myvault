@@ -228,12 +228,15 @@ async function play(page){
       if(release){
         assert.equal(bit.fish,'caver');assert.equal(after.fresh,before.fresh);
         assert.match(await page.locator('.fishcard[data-desk]').innerText({timeout:2400}),/已放流/);
-        await photo(id+'-release',true);
+        await page.waitForTimeout(237);await photo(id+'-release',true);
       }
       if(after.ph||after.surf||after.dex!==before.dex+1||after.bait!==before.bait-(bait?1:0))throw Error('收竿结算有误 '+JSON.stringify({before,after,bit}));
       await evaluate(()=>{
         const g=PP.scene.geo(),card=document.querySelector('.fishcard[data-desk]'),r=card?.getBoundingClientRect();
         if(!r||r.bottom>PP.G.H||r.left<0||r.right>g.x0&&r.bottom>g.y0)throw Error('渔获卡挡在当前风景里');
+        const d=document.querySelector('.sdock')?.getBoundingClientRect();
+        if(d?.width&&d.height&&r.right>d.left&&d.right>r.left&&r.bottom>d.top&&d.bottom>r.top)
+          throw Error('鱼签盖住桌面景观按钮 '+JSON.stringify({r,d}));
       });
       const entry=await evaluate(id=>PP.econ.E().dex[id],bit.fish);
       assert.equal(entry.site,id);
@@ -417,6 +420,8 @@ async function play(page){
           assert(!end.ph&&!end.pick&&end.dex===start.dex&&end.bait===start.bait,'冰缘误发鱼获或消耗鱼饵');
           report.shallow=shallow;
         }
+        // 独立记录本段实际选中的蚯蚓。前一处夜钓可能用红虫，不能拿它的库存推算当前竿。
+        await evaluate(()=>{qDesk.baitItem='bait_worm';});
         const a=await status(),pt=await click('water');
         assert((await status()).pick,id+' 找不到选饵框');
         assert(await evaluate(()=>{const p=document.querySelector('.tidepick[data-desk]');return [...document.querySelectorAll('.toast')].every(t=>Number(getComputedStyle(t).zIndex)<Number(getComputedStyle(p).zIndex));}),'小画面选饵框被提示挡住');
@@ -428,9 +433,13 @@ async function play(page){
         await click('water');await tick(2);
         const b=await status();
         assert(!b.ph&&!b.pick&&b.bait===a.bait-1&&b.dex===a.dex+1,id+' 小画面收竿异常 '+JSON.stringify({a,b}));
+        await page.waitForTimeout(237);await photo('edge-'+id+'-receipt',true);
         const area=await evaluate(()=>{
           const card=document.querySelector('.fishcard[data-desk]'),r=card?.getBoundingClientRect();
           if(!r||r.top<0||r.left<0||r.right>PP.G.W||r.bottom>PP.G.H||getComputedStyle(card).pointerEvents!=='none')throw Error('窄屏渔获卡越界或挡住鼠标');
+          const d=document.querySelector('.sdock')?.getBoundingClientRect();
+          if(d?.width&&d.height&&r.right>d.left&&d.right>r.left&&r.bottom>d.top&&d.bottom>r.top)
+            throw Error('窄窗鱼签盖住桌面景观按钮 '+JSON.stringify({r,d}));
           return {left:r.left,top:r.top,width:r.width,height:r.height};
         });
         report.edge.push({id,season,w,h,z,pt,area,walk,stages:bite.stages});

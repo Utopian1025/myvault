@@ -205,7 +205,7 @@
     // 脚下的地面：场景里按前后排 / 水面 / 高处算，极简模式就是屏幕底边
     get floor() { return PP.eco ? PP.eco.floorY(this) : G.ground; }
     // 被鼠标指着（或者它的图标环开着）：原地停下来看着你
-    get frozen() { return (G.hoverPet === this || PP.ringPet === this) && !this.held && !this.airborne && !this.doorBusy() && !this.transit; }
+    get frozen() { return (G.hoverPet === this || PP.ringPet === this || PP.ui?.namesPet?.(this)) && !this.held && !this.airborne && !this.doorBusy() && !this.transit; }
     // 乖乖待着：这只单独设置的，或者全局“工作模式”
     get calm() { return !!(G.save && ((G.save.settings.mode === 'mini' && !G.isle) || G.save.settings.quiet)); } // 小岛上可以自在地过日子
     // 只露个头：沉到屏幕底边以下的像素数
@@ -1106,29 +1106,30 @@
         }
         ctx.globalAlpha = 1;
       }
-      const showName = G.save.settings.names === 'always' ||
-        (G.hoverPet === this && !this.held && (G.isle || !PP.F?.hushed?.()));
+      // 右键菜单内已显示名字，避免标签从画页下面钻出来。关掉后仍按用户的名字牌偏好。
+      const showName = !PP.ui?.namesPet?.(this)&&(G.save.settings.names === 'always' ||
+        (G.hoverPet === this && !this.held && (G.isle || !PP.F?.hushed?.())));
       if (showName) {
         // 脚下放不下（贴着屏幕底 / 任务栏）就写在头顶上；头顶有气泡时写在气泡旁边
+        const name=PP.slip(ctx,this.d.name,'name');
         let x=this.x, ly=this.y+6;
         if (!G.isle) {
-          ctx.font=PP.FONT(12);
-          const pos=PP.F.labelPosition(this,x,Math.ceil(ctx.measureText(this.d.name).width)+12,22,true);
+          const pos=PP.F.labelPosition(this,x,name.w,name.h+2,true);
           if (!pos) return;
           [x,ly]=pos;
-        } else if (ly+18>G.H) ly=hy-(this.bubble?40:16)*G.S;
-        PP.drawPixelLabel(ctx,this.d.name,Math.round(x),Math.round(Math.max(4,ly)),{size:12});
+        } else if (ly+name.h>G.H) ly=hy-(this.bubble?40:16)*G.S;
+        PP.drawPixelLabel(ctx,this.d.name,Math.round(x),Math.round(Math.max(4,ly)),name);
       }
       // 抚摸时的拟声词也要给操作环和名字让位。
       if (this._purrText) {
         const {text,born}=this._purrText,age=(performance.now()-born)/1000;
         if (G.isle || age>=1 || age<0) { this._purrText=null; return; }
-        ctx.font=PP.FONT(10);
-        const pos=PP.F.labelPosition(this,hx,Math.ceil(ctx.measureText(text).width)+12,24);
+        const hint=PP.slip(ctx,text,'purr');
+        const pos=PP.F.labelPosition(this,hx,hint.w,hint.h+7);
         if (pos) {
           ctx.save();
           ctx.globalAlpha*=Math.min(1,(1-age)*3);
-          PP.drawPixelLabel(ctx,text,pos[0],pos[1]+Math.round(6*(1-age)),{size:10,shadow:false});
+          PP.drawPixelLabel(ctx,text,pos[0],pos[1]+Math.round(6*(1-age)),hint);
           ctx.restore();
         }
       }

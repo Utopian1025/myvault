@@ -3,6 +3,32 @@
   'use strict';
   const P=window.PP;
   const shapes={
+    // 窗外的崖居、球里的小山和折回桌面的纸燕是一组视图标记。
+    expand:`<path d="M4 25V12Q13 2 23 10L27 16V26L5 27Z" fill="#f4d9ad"/>
+      <path d="M3 15Q10 8 13 4L19 6 23 10 26 9 29 16 23 14 14 9 8 14Z" fill="#cc7255"/>
+      <path d="M9 26v-5q0-8 6-7 4 2 3 10v2" fill="#639194"/><path d="m21 16 3 1v5h-3Z" fill="#d6a450"/>
+      <path d="M2 28q9 2 16-2l10 1" fill="none"/><path d="M5 24Q0 23 2 18q5 2 3 6m21 1q0-4 5-5-1 5-5 5" fill="#83a079" stroke-width="1"/>`,
+    planet:`<path d="M10 24C-1 17 5 4 14 3 28 1 32 17 22 24Z" fill="#afe0e2"/>
+      <path d="M5 17 10 13 13 16 20 9 27 17Q25 24 16 24T5 17Z" fill="#849fad" stroke="none"/>
+      <path d="M6 18Q16 13 20 17L26 17Q25 23 16 23T6 18" fill="#86a574" stroke="none"/>
+      <path d="M8 13Q9 7 15 6M22 8l2 3" fill="none" stroke="#fffefa" stroke-width="2.5"/>
+      <path d="M10 23Q17 25 22 23l3 4-1 2H7l1-3Z" fill="#bb805b"/>`,
+    fold:`<path d="M2 15 29 5 23 25 15 19 10 26 9 18Z" fill="#f1dbb2"/>
+      <path d="m10 26 2-9L29 5 15 19Z" fill="#629398"/><path d="M21 26q-4 4-14 3" fill="none" stroke-dasharray="2 3"/>`,
+    care:`<path d="M4 21Q10 13 18 18L26 15Q31 15 25 21L19 26 9 27 6 29 2 25Z" fill="#f2cd9d"/>
+      <path d="M7 18Q12 14 19 18 20 21 13 21" fill="none"/>
+      <path d="M16 15C1 8 14-2 17 6 25-1 29 8 16 15Z" fill="#d87967"/>
+      <path d="M11 8q0-2 2-2" stroke="#ffecce" fill="none"/>`,
+    family:`<path d="M4 10 4 4 11 8Q13 7 16 9L21 6 20 13Q23 23 12 23 1 23 4 10Z" fill="#da9864"/>
+      <path d="M16 18 17 12 21 16H25L29 14V21Q31 28 22 28 12 28 16 18Z" fill="#b7cbd0"/>
+      <path d="M8 14v1m7-1v1m4 6v1m7-1v1M10 17q2 2 3 0" stroke-width="1.9" fill="none"/>`,
+    quiet:`<path d="M21 26C5 34-3 9 13 4Q9 21 27 18L25 23Z" fill="#ecb968"/>
+      <path d="m21 3 1.6 4L27 9l-4.2 1.4L21 15l-2-4.4L15 9l4-1.8Z" fill="#749da5"/>
+      `,
+    settings:`<path d="M5 8H26M4 16H28M6 24H26" stroke-width="2.2" fill="none"/>
+      <path d="M14 8C14 14 6 13 7 8 7 3 14 3 14 8Z" fill="#cf865e"/>
+      <path d="M25 16C25 21 17 22 17 16S25 11 25 16Z" fill="#7ba6aa"/>
+      <path d="M17 24C17 29 9 29 10 24 10 19 17 18 17 24Z" fill="#ecc378"/>`,
     feed:`<path fill="#fff4d7" d="M5 16C8 14 6 10 11 10Q12 6 16 7T21 10Q26 9 28 16Z"/>
       <path fill="#d5975d" d="M8 15q4-6 8-1 2-4 7-2l3 4Z"/>
       <path fill="#bad1ce" d="M5 15Q16 18 29 15Q26 24 22 25l-.2 2q-5 1-11 0l-.3-2Q6 22 5 15Z"/>

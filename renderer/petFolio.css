@@ -151,17 +151,44 @@
 }
 #ui .pet-folio .profile .tabs button:focus-visible{border-radius:40% 31% 42% 33%/51% 43% 57% 42%;outline-color:var(--tale-deep)}
 #ui .pet-folio .profile .pet-page{max-height:clamp(106px,calc(var(--pet-height) - 259px),223px);overflow:auto;padding:0 3px 3px 0}
-#ui .pet-folio .profile .mood{margin:0 0 8px;color:var(--folio-notes)}
-#ui .pet-folio .needs{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;margin:5px 0 12px}
-#ui .pet-folio .need{font-size:15px;justify-content:space-between}
-#ui .pet-folio .need span{width:4.1em;white-space:nowrap}
-#ui .pet-folio .need small{width:1.88em;text-align:right;font-variant-numeric:tabular-nums}
-#ui .pet-folio .need i{height:5px;border:0;border-radius:2px 4px 1px 3px;background:#66546822;box-shadow:inset 1px 1px .8px #38243726}
-#ui .pet-folio .need em{
-  background:#596482;border-radius:2px 3px 1px 3px;
-  clip-path:polygon(0 12%,12% 5%,42% 14%,94% 4%,100% 16%,96% 47%,99% 69%,94% 96%,56% 88%,23% 100%,5% 93%,1% 74%)
+/* 三个视角共用同一组图记与警戒值。正常读数留在靛、赭、沉青三种墨内。 */
+#ui [data-vital]{--care-ink:#4a6276;--care-pen:#31485e}
+#ui :is([data-vital=hunger],[data-vital=fun]){--care-ink:#9a6337;--care-pen:#77442c}
+#ui :is([data-vital=bladder],[data-vital=social]){--care-ink:#557065;--care-pen:#345645}
+#ui :is([data-vital=energy],[data-vital=battery]){--care-ink:#635775;--care-pen:#514363}
+#ui [data-vital]:is([data-condition=low],.low){--care-ink:#9d3b33;--care-pen:#86291d}
+#ui [data-vital]:is([data-condition=warn],.warn){--care-ink:#b26d29;--care-pen:#803e1c}
+#ui .pet-folio .profile .mood{
+  margin:0 0 8px;color:var(--tale-night);font-size:17px;line-height:1.4;
+  display:flex;gap:7px;align-items:center;
 }
-#ui .pet-folio .need em.low{background:var(--tale-wax)}
+#ui .pet-folio .profile .mood::before{
+  content:"";position:relative;width:17px;height:17px;background:url(art/pawseal.svg) center/contain no-repeat;
+}
+#ui .pet-folio .profile .mood:is([data-condition=low],[data-condition=warn]){color:#8e3027}
+#ui .pet-folio .needs{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 25px;margin:4px 0 10px}
+#ui .pet-folio .need{font-size:15px;justify-content:space-between;gap:6px}
+#ui .pet-folio [data-vital] svg{display:block;flex:none;width:19px;height:19px;fill:none;stroke:var(--care-pen);stroke-linecap:round;stroke-linejoin:round;stroke-width:1.64}
+#ui .pet-folio .need span{width:4.08em;white-space:nowrap}
+#ui .pet-folio .need small{width:1.68em;text-align:right;font:15px/1.2 var(--folio-hand);font-variant-numeric:tabular-nums}
+#ui .pet-folio [data-vital]:not([data-condition=ok]) :is(small,span){color:var(--care-pen)}
+#ui .pet-folio .need i{
+  position:relative;height:7px;border:0;border-radius:55% 33% 43% 32%/57% 40% 64% 40%;
+  background:#65514922;box-shadow:inset 0 1px .6px #68443140,0 1px #fff1ce94;
+}
+#ui .pet-folio .need em{
+  position:relative;background:linear-gradient(3deg,#fff1cf35,transparent 55%),var(--care-ink);
+  clip-path:polygon(0 22%,9% 11%,32% 15%,67% 5%,100% 20%,96% 39%,100% 48%,95% 69%,98% 89%,58% 87%,28% 98%,4% 85%,1% 67%);
+}
+#ui .pet-folio .need em::after{
+  content:"";position:absolute;left:5%;top:56%;width:75%;height:1px;
+  background:linear-gradient(90deg,#fff0b24a 6%,transparent 39%,#f7e8b736 71%,transparent);
+}
+#ui .pet-folio .need[data-condition=low] :is(small,span){font-weight:600}
+#ui .pet-folio .need:is([data-condition=low],[data-condition=warn]) i::before{
+  content:"";position:absolute;width:2px;left:25%;top:-2px;bottom:-2px;transform:rotate(9deg);
+  border-left:1px solid #782b23;
+}
 #ui .pet-folio .profile .milestone{padding-bottom:8px;border-bottom:1px dashed var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px}
 #ui .pet-folio .profile .milestone small{display:block}
 #ui .pet-folio .profile .milestone button{white-space:nowrap}
@@ -171,23 +198,126 @@
 #ui .pet-folio .profile dd{margin:0;overflow-wrap:anywhere}
 #ui .pet-folio .profile details{margin:7px 0 0}
 #ui .pet-folio .profile summary{color:#823e27;cursor:pointer}
-#ui .pet-folio .profile .diary{margin-bottom:9px}
+#ui .pet-folio .profile .stories .row{gap:5px;align-items:center;flex-wrap:wrap}
 #ui .pet-folio .profile .part{justify-content:flex-end}
 #ui .pet-folio .profile .part p{flex:1 1 auto}
 /* 笺记、赠物、习性索引及认养。 */
-#ui .pet-folio .diary .nav{position:sticky;top:-14px;padding:7px 5px;margin:0 0 9px;background:var(--folio-paper);border-bottom:1px solid var(--line);z-index:2}
-#ui .pet-folio .diary .nav .small{font-size:20px;line-height:1;width:35px}
-#ui .pet-folio .diary .pages{gap:10px}
-#ui .pet-folio .diary .page{border:0;color:var(--ink);background:repeating-linear-gradient(transparent 0 25px,#89553333 25px 26px) #fffbdb3b;padding:0 11px 0 16px;border-left:2px solid #a3583c68}
-#ui .pet-folio .diary .page h4{margin:0;line-height:26px;font-size:19px}
-#ui .pet-folio .diary .page p{font:15.5px/26px var(--folio-hand);margin:0;overflow-wrap:anywhere}
-#ui .pet-folio .collection .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(122px,100%),1fr));gap:10px}
-#ui .pet-folio .collection .slot{background:#fff1d137;border:1px solid #9a72484f;border-radius:3px;box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 6px}
-#ui .pet-folio .collection .slot.empty{color:var(--folio-notes);opacity:.84;border-style:dashed}
-#ui .pet-folio .collection .slot.empty canvas{background:radial-gradient(circle at center,#97704e1b 40%,transparent 46%)}
-#ui .pet-folio .collection .slot span,#ui .pet-folio .eggs .egg span{color:var(--folio-notes);font-family:var(--folio-hand);font-size:.9em}
-#ui .pet-folio .eggs .egg{background:transparent;border:0;border-bottom:1px dashed var(--line);font:inherit;align-items:baseline;display:grid;grid-template-columns:minmax(57px,.9fr) 2.1fr}
-#ui .pet-folio .eggs .egg.on{color:var(--folio-wax);background:#ffefb041}
+#ui .panel.pet-folio[data-folio=diary]{width:min(550px,calc(100vw - 34px))}
+#ui .pet-folio .diary .nav{
+  display:flex;position:sticky;top:-14px;padding:5px 0 8px;margin:0 0 7px;z-index:2;
+  border-bottom:1px solid #875c423a;
+}
+#ui .pet-folio .diary.turned .nav{
+  background:linear-gradient(180deg,#e9c89f,#f2ddbe 80%,#efdab7);
+  box-shadow:0 4px 5px -3px #925e4f66;
+}
+#ui .pet-folio .diary .date{font:21px/1.3 var(--folio-title);color:#714035}
+#ui .pet-folio .diary .nav .small{font:23px/1 Georgia,serif;min-width:35px;min-height:31px;border:0;background:none;color:#82382c}
+#ui .pet-folio .diary .nav .small:disabled{opacity:.25}
+#ui .pet-folio .diary .pages{gap:11px}
+#ui .pet-folio .diary .page{
+  border:none;color:var(--ink);background:transparent;padding:0;display:grid;
+  grid-template-columns:clamp(50px,14vw,80px) minmax(0,1fr);gap:12px;align-items:start;
+}
+#ui .pet-folio .diary .passage{
+  background:repeating-linear-gradient(transparent 0 28px,#89553340 28px 29px);
+  border-left:1px solid #a3583c4a;padding:0 0 0 14px;min-height:87px;
+}
+#ui .pet-folio .diary .page canvas{width:100%;height:auto;image-rendering:pixelated}
+#ui .pet-folio .diary .page.shared::before{content:"";height:68px;background:url(art/quill.svg) center/78% auto no-repeat}
+#ui .pet-folio .diary .page h4{margin:0;line-height:29px;font-size:20px;overflow-wrap:anywhere}
+#ui .pet-folio .diary .page p{font:17px/29px var(--folio-hand);margin:0;overflow-wrap:anywhere;text-wrap:pretty;white-space:pre-wrap}
+#ui .pet-folio .diary .page p.inscribed{color:#365069}
+#ui .pet-folio .diary .quiet-page{text-align:center;color:var(--folio-notes);padding:12px 0}
+#ui .pet-folio .diary .quiet-page::before{content:"";display:block;height:52px;background:url(art/quill.svg) center/auto 100% no-repeat}
+#ui .pet-folio .diary .quiet-page p{margin:.5em 0 0}
+@media(max-width:530px),(max-height:414px){
+  #ui .pet-folio .diary .date{font-size:18px}
+  #ui .pet-folio .diary .page{gap:6px}
+  #ui .pet-folio .diary .passage{padding-left:8px;min-height:58px}
+  #ui .pet-folio .diary .page p{font-size:15.5px}
+}
+/* 礼物是画在同一张纸上的写生。用横向干笔和纸白留出分组，不为未收集的物件占格。 */
+#ui .panel.pet-folio[data-folio=collection]{width:min(735px,calc(100vw - 34px))}
+#ui .pet-folio .find-cover .find-sign{color:var(--folio-wax);font:15px/1.4 var(--folio-hand);overflow-wrap:anywhere}
+#ui .pet-folio .find-cover{display:flex;flex-wrap:wrap;gap:3px 10px;justify-content:space-between;align-items:baseline;margin:1px 0 8px}
+#ui .pet-folio .find-cover .lead{margin:0;font:18px/1.32 var(--folio-hand);color:var(--folio-notes)}
+#ui .pet-folio .find-cover small{white-space:nowrap;font:15px/1.4 var(--folio-hand);color:var(--folio-wax)}
+#ui .pet-folio .collection .shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:14px 5px;align-items:start}
+#ui .pet-folio .collection .find{
+  text-align:center;display:flex;align-items:center;flex-direction:column;gap:3px;
+  max-width:204px;width:100%;padding:2px 4px 4px;justify-self:center;color:var(--folio-ink);
+  overflow-wrap:anywhere;position:relative;
+}
+#ui .pet-folio .find .study{position:relative;width:100%;max-width:136px}
+#ui .pet-folio .find svg{display:block;height:clamp(68px,14vh,102px);width:100%;margin:0 auto}
+#ui .pet-folio .find:nth-child(3n) svg{transform:rotate(-5deg)}
+#ui .pet-folio .find:nth-child(3n+2) svg{transform:rotate(3deg)}
+#ui .pet-folio .find b{font:21px/1.27 var(--folio-title);color:var(--tale-night)}
+#ui .pet-folio .find small{font:14px/1.2 var(--folio-hand);color:var(--folio-wax);white-space:nowrap}
+#ui .pet-folio .find span{font:14px/1.42 var(--folio-hand);text-wrap:balance;color:#64473a}
+#ui .pet-folio .find em{
+  padding:6px 3px 0;color:#873e2b;text-wrap:balance;font:14px/1.3 var(--folio-hand);max-width:100%;
+  background:linear-gradient(91deg,transparent,#88533470 16%,#a666505c 74%,transparent) 50% 2px/98% 1px no-repeat;
+}
+#ui .pet-folio .find-empty{text-align:center;margin:14px auto 26px}
+#ui .pet-folio .find-empty svg{width:min(176px,47%);display:block;margin:0 auto}
+#ui .pet-folio .find-empty p{font:17px/1.65 var(--folio-hand);margin:6px 0 0}
+@media(max-width:625px),(max-height:515px){
+  #ui .pet-folio .find-cover .lead{font-size:15px}
+  #ui .pet-folio .find-cover small{font-size:13px}
+  #ui .pet-folio .find-cover .find-sign{order:1;font-size:13px;flex-basis:100%}
+  #ui .pet-folio .collection .shelf{grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:12px 2px}
+  #ui .pet-folio .collection .find{padding:0 3px;gap:1px}
+  #ui .pet-folio .find svg{height:65px}
+  #ui .pet-folio .find b{font-size:18px}
+  #ui .pet-folio .find span,#ui .pet-folio .find small,#ui .pet-folio .find em{font-size:13px}
+  #ui .pet-folio .find-empty{margin:0 auto 4px}
+  #ui .pet-folio .find-empty svg{width:96px}
+  #ui .pet-folio .find-empty p{font-size:14px}
+}
+#ui .pet-folio .eggs :is(h4,b){font:21px/1.33 var(--folio-title);color:var(--folio-wax);margin:0}
+#ui .pet-folio .eggs .find-cover{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#ui .pet-folio .eggs .find-cover .lead{margin:0}
+#ui .pet-folio .eggs small{font:14px/1.5 var(--folio-hand);color:var(--folio-notes)}
+#ui .pet-folio .eggs svg{width:112px;max-width:100%;height:auto;display:block;mix-blend-mode:multiply}
+#ui .pet-folio .eggs :is(.discovery,.possibilities){
+  display:flex;gap:13px;align-items:center;margin:6px 0 10px;padding:5px 0 9px;
+  border-bottom:1px solid #83503945;
+}
+#ui .pet-folio .eggs .discovery b{font-size:25px}
+#ui .pet-folio .eggs .discovery p{margin:3px 0}
+#ui .pet-folio .eggs .possibilities svg{transform:rotate(-11deg);flex:0 0 auto}
+#ui .pet-folio .eggs .possibilities h4{flex:none;font-size:17px}
+#ui .pet-folio .eggs summary{display:block;cursor:pointer;padding:5px 3px 7px;color:var(--tale-night)}
+#ui .pet-folio .eggs summary::before{content:"＋";color:var(--folio-wax);margin-right:6px}
+#ui .pet-folio .eggs details[open] summary::before{content:"－"}
+#ui .pet-folio .eggs ul{padding:0;margin:0;list-style:none}
+#ui .pet-folio .eggs [data-clue]{padding:4px 0 4px 18px;position:relative}
+#ui .pet-folio .eggs [data-clue]::before{content:"";position:absolute;top:.9em;left:0;width:10px;height:5px;background:#6e7047;border-radius:88% 0;transform:rotate(-21deg)}
+#ui .pet-folio .eggs details [data-clue]{border-bottom:1px dashed var(--line)}
+#ui .pet-folio .eggs .past{margin-top:12px}
+#ui .pet-folio .eggs .past li{display:flex;align-items:center;gap:12px;border-bottom:1px solid #87462b22;padding:8px 0}
+#ui .pet-folio .eggs .past li div{display:flex;flex-direction:column;flex-basis:42%}
+#ui .pet-folio .eggs .past b{font-size:18px;overflow-wrap:anywhere}
+#ui .pet-folio .eggs .past p{flex:1;margin:0;color:var(--folio-notes)}
+#ui .pet-folio .bar .folio-back{order:1;flex:none;font:16px/1.25 var(--folio-hand);margin:0 1px 0 auto;box-shadow:none;padding:3px 4px;background:none;border:0;color:var(--folio-wax)}
+#ui .pet-folio .bar .folio-back:hover{background:#8c42341a}
+#ui .pet-folio .bar:has(.folio-back) .x{order:2;margin-left:0}
+#ui .pet-folio .profile .home-etch{display:none}
+@media(min-width:626px) and (min-height:516px){
+  #ui .pet-folio .profile .top{grid-template-columns:116px minmax(0,1fr) minmax(84px,28%)}
+  #ui .pet-folio .profile .nm{padding:0}
+  #ui .pet-folio .profile .home-etch{display:block;align-self:end;opacity:.78;mix-blend-mode:multiply;padding-bottom:6px}
+  #ui .pet-folio .profile .home-etch svg{width:100%;display:block}
+}
+@media(max-width:625px),(max-height:515px){
+  #ui .pet-folio .eggs svg{width:71px}
+  #ui .pet-folio .eggs .possibilities{gap:7px}
+  #ui .pet-folio .eggs .possibilities h4{font-size:15px}
+  #ui .pet-folio .eggs .discovery b{font-size:19px}
+  #ui .pet-folio .eggs .past b{font-size:17px}
+}
 #ui .pet-folio .census{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(262px,100%),1fr));gap:2px 14px}
 #ui .pet-folio .census .lead{grid-column:1/-1}
 #ui .pet-folio .census .sc{font:inherit;display:grid;grid-template-columns:7em 1fr;padding:7px 0;align-items:center;gap:11px;border-bottom:1px dashed var(--line)}
@@ -239,6 +369,12 @@
   #ui .pet-folio .tints input{height:25px;width:23px}
   #ui .pet-folio .coat-ed .row{margin-top:6px;padding-top:7px}
   #ui .pet-folio .profile{gap:4px}
+  #ui .pet-folio[data-notice-fit][data-folio=profile] .body{padding-block:4px 9px}
+  #ui .pet-folio[data-notice-fit][data-folio=profile] .bar{padding-block:7px 3px}
+  #ui .pet-folio[data-notice-fit] .profile{gap:2px}
+  #ui .pet-folio[data-notice-fit] .profile .top{grid-template-columns:58px minmax(0,1fr)}
+  #ui .pet-folio[data-notice-fit] .profile .info{gap:0}
+  #ui .pet-folio[data-notice-fit] .profile .tabs button{padding-block:2px;min-height:25px}
   #ui .pet-folio .profile .top{grid-template-columns:69px 1fr;gap:6px 10px}
   #ui .pet-folio .profile .relation{position:static;grid-column:1;grid-row:2;text-align:center;font-size:12px;margin-top:-5px}
   #ui .pet-folio .profile .info{grid-column:2;grid-row:1/3;gap:1px}
@@ -249,10 +385,13 @@
   #ui .pet-folio .profile .tabs{gap:5px}
   #ui .pet-folio .profile .tabs button{padding:4px 12px}
   #ui .pet-folio .profile .pet-page{max-height:unset;padding-right:1px;overflow:visible}
-  #ui .pet-folio .profile .mood{margin:0;line-height:1.25}
+  #ui .pet-folio .profile .mood{margin:0;font-size:14px;line-height:1.32}
+  #ui .pet-folio .need small{font-size:13px;width:1.45em}
+  #ui .pet-folio [data-vital] svg{width:14px;height:14px;stroke-width:1.85}
   #ui .pet-folio .needs{gap:1px 9px;margin:4px 0 1px}
   #ui .pet-folio .need{font-size:13px;line-height:1.16;gap:4px}
-  #ui .pet-folio .need span{width:4.1em}
+  #ui .pet-folio .need span{width:4.05em}
+  #ui .pet-folio .need i{height:6px}
   #ui .pet-folio .diary .nav{top:-8px;padding:4px}
 }
 @media(max-width:440px){

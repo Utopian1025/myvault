@@ -34,68 +34,6 @@
   background:var(--tale-night);color:var(--tale-thread);
 }
 
-/* 右键短笺可独立于游戏使用。高度留出系统任务栏，所有操作在同一列。 */
-#ui .menu{
-  --ink:var(--tale-ink);--paper:var(--tale-bright);--muted:var(--tale-note);
-  --m:var(--ms,.8);--row:clamp(24px,calc(37px * var(--m)),40px);
-  min-width:min(calc(100vw - 15px),clamp(158px,calc(228px * var(--m)),248px));
-  max-width:min(calc(100vw - 14px),310px);max-height:calc(100dvh - 60px);
-  align-items:stretch;padding:7px 5px 7px 6px;gap:1px;
-  cursor:default;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#69617aa3 transparent;
-  font:clamp(13px,calc(19.5px * var(--m)),21px)/1.22 var(--folio-hand);color:var(--ink);
-  background:linear-gradient(90deg,#58404925,transparent 11px 96%,#6745340c),var(--folio-paper);
-  border:1px solid #58404a;border-radius:3px 6px 4px 2px;
-  box-shadow:inset 0 0 0 2px #fcf0cc7d,inset 0 0 0 3px #8a5c484a,0 2px #81715b,0 3px #413241,0 7px 16px #21172c42;
-}
-#ui .menu:not(:has([data-command])){max-width:calc(100vw - 14px)}
-#ui .menu button{
-  position:relative;flex:0 0 auto;min-width:0;min-height:var(--row);font:inherit;font-weight:400;
-  padding:.26em .7em;gap:.55em;align-items:center;transform:none;
-  cursor:pointer;border:0;background:transparent;box-shadow:none;
-  outline-offset:-3px;color:var(--ink);text-shadow:var(--folio-bleed);text-overflow:ellipsis;
-  border-radius:2px 5px 3px;white-space:normal;overflow-wrap:anywhere;
-}
-#ui .menu button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:.91em var(--folio-hand);color:var(--tale-note)}
-#ui .menu button:disabled{cursor:default;opacity:.57}
-#ui .menu .sep{
-  flex:none;height:1px;margin:3px 8px;opacity:1;
-  background:linear-gradient(90deg,transparent,#834a3b66 9%,#53446747 68%,#9c66555b 89%,transparent);
-}
-#ui .menu button::before{
-  content:"";flex:0 0 1.24em;height:1.24em;color:var(--tale-blue);pointer-events:none;
-  /* CSS 遮罩在本地 file:// 上会被浏览器拦下，直接用同文件九行墨绘图。 */
-  background:url(art/travelSigns.svg) center var(--mark,0%)/100% 900% no-repeat;
-}
-#ui .menu :is([data-command=expand],[data-command=fold]){background:var(--tale-twill);color:var(--tale-thread);box-shadow:inset 0 -1px #221d2d58}
-#ui .menu [data-command=fold]{--mark:12.5%}
-#ui .menu [data-command=family]{--mark:25%}
-#ui .menu :is([data-command$=":care"],[data-command$=":adopt"]){--mark:37.5%}
-#ui .menu [data-command=quiet]{--mark:50%}
-#ui .menu [data-command=reminders]{--mark:62.5%}
-#ui .menu [data-command=settings]{--mark:75%}
-#ui .menu [data-command=scenery]{--mark:87.5%}
-#ui .menu [data-command=decorate]{--mark:100%}
-#ui .menu button:not([data-command])::before{display:none}
-#ui .menu :is([data-command=expand],[data-command=fold])::before{filter:brightness(0) invert(.953) sepia(.28)}
-#ui .menu .ck{
-  font:600 .94em/1 var(--folio-hand);color:var(--tale-thread);background-color:var(--tale-wax);
-  width:1.15em;height:1.15em;display:grid;place-items:center;border-radius:3px;
-  margin:0 0 0 auto;order:2;border:1px solid #85574580;
-}
-#ui .menu .ck:empty{background-color:#fffbeb75}
-#ui .menu button:is(:hover,:focus-visible):enabled{color:var(--tale-deep);background:#af5a471c;box-shadow:inset 2px 0 var(--tale-wax)}
-#ui .menu :is([data-command=expand],[data-command=fold]):is(:hover,:focus-visible):enabled{
-  color:var(--tale-thread);background:var(--tale-seal);box-shadow:var(--tale-pressed);
-}
-#ui .menu button:focus-visible:enabled{outline:1px dashed currentColor}
-#ui .menu button:active:enabled{color:var(--tale-thread);background:var(--tale-deep)}
-#ui .menu button:active:enabled:is(:hover,:focus-visible) :is(span,.ck){color:var(--tale-thread)}
-#ui .menu button:active:enabled:is(:hover,:focus-visible)::before{filter:brightness(0) invert(.953) sepia(.28)}
-@media(max-height:380px){
-  #ui .menu{--row:clamp(23px,calc(33px * var(--m)),30px)}
-  #ui .menu button{padding-block:.17em}
-}
-
 /* 书口与边页由 scrollwork 定点手绘，只从现有的留白里落笔。 */
 #ui > .scrollwork .sw-crown{filter:none}
 #ui > :is(.routebook,.journal-book,.actor-book,.ecopanel,.seedpick,.souvenir-book,.relic-book)[data-scroll]::before{border:0}

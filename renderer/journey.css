@@ -1,27 +1,23 @@
 /* 桌宠的一枚书签、照料札和同行名册。图标随纸签一起画，文字不随像素尺缩放。 */
 #ui .jy-pair,#ui .journey-arrival,#ui .journey-card {
-  --jy-night:var(--tale-night,#34394f);--jy-ink:var(--tale-ink,#322d39);
-  --jy-wax:var(--tale-wax,#913f42);--jy-paper:var(--tale-paper,#f4e7cb);
-  --jy-bright:var(--tale-bright,#fff4dc);--jy-note:var(--tale-note,#604d49);
-  --jy-font:var(--folio-hand,"Kaiti SC","Microsoft YaHei",sans-serif);
-  --jy-title:var(--folio-title,var(--jy-font));
+  --jy-night:var(--story-sky);--jy-ink:var(--story-ink);--jy-wax:var(--story-coral);
+  --jy-paper:var(--story-cream);--jy-bright:#fffef5;--jy-note:var(--story-dim);
+  --jy-font:var(--story-text);--jy-title:var(--story-title);
 }
 #ui .hoverbar.jy-pair,#ui .journey-arrival{
-  box-sizing:border-box;display:inline-flex;position:fixed;height:36px;width:max-content;
+  box-sizing:border-box;display:inline-flex;position:fixed;height:38px;width:max-content;
   max-width:calc(100vw - 12px);align-items:stretch;gap:2px;white-space:nowrap;
-  padding:3px 5px 3px 3px;isolation:isolate;color:var(--jy-ink);
-  background:linear-gradient(164deg,var(--jy-bright),var(--jy-paper) 62%,#e2c798);
-  border:1px solid #5a4041;border-radius:10px 4px 11px 5px;
-  box-shadow:inset 0 1px var(--jy-bright),inset 0 -2px #a4654029,0 1px 0 #f7e1b2,0 4px 9px #251d2e3a;
-  font:normal 14px/1.2 var(--jy-font);text-shadow:none;transform-origin:50% 100%;
-  transition:opacity .14s ease-out,transform .14s ease-out;
+  padding:4px;isolation:isolate;color:var(--jy-ink);
+  background:var(--story-pulp);border:0;border-radius:14px 10px 14px 10px;
+  box-shadow:0 5px 12px #1b30462e,0 0 0 1px #28465925;
+  font:normal 15px/1.2 var(--jy-font);text-shadow:none;transform-origin:50% 100%;
+  transition:opacity .12s ease-out,transform var(--story-time) var(--story-ease);
 }
 #ui .hoverbar.jy-pair{pointer-events:auto;opacity:0;transform:translateY(4px)}
 #ui .hoverbar.jy-pair.in{opacity:1;transform:none}
 #ui .journey-arrival{
   height:50px;gap:7px;padding:3px 4px 3px 3px;align-items:center;z-index:48;
-  color:var(--jy-night);pointer-events:auto;border-radius:6px 10px 4px 8px;
-  background:linear-gradient(149deg,#fffae6aa,transparent 39%),repeating-linear-gradient(175deg,#75452506 0 1px,transparent 1px 4px),var(--jy-paper)
+  color:var(--jy-ink);pointer-events:auto;
 }
 #ui .journey-arrival .jy-pass{flex:none;transform:rotate(-3deg);overflow:visible}
 #ui .journey-arrival span{display:grid;min-width:0;text-align:left;gap:2px;padding:0 4px 0 0}
@@ -41,15 +37,19 @@
 @keyframes jy-crossing{from{transform:translate(-2px,1px)}to{transform:translate(3px,-1px)}}
 #ui .hoverbar.jy-pair button{
   position:relative;display:flex;align-items:center;justify-content:center;gap:4px;
-  border:none;border-radius:6px 3px 7px 3px;box-shadow:none;height:28px;width:auto;min-width:0;letter-spacing:0;flex:0 0 auto;
-  padding:0 7px;background:transparent;color:var(--jy-night);font:normal 14px/1.2 var(--jy-title);
-  text-shadow:none;transform:none;outline-offset:-2px;cursor:pointer;transition:background .14s;
+  border:0;border-radius:10px 7px 12px 7px;box-shadow:none;height:30px;width:auto;min-width:0;letter-spacing:0;flex:0 0 auto;
+  padding:0 7px;background:transparent;color:var(--jy-ink);font:inherit;
+  text-shadow:none;transform:none;outline-offset:-2px;cursor:pointer;transition:background-color var(--story-fast);
 }
-#ui .hoverbar.jy-pair button:first-child{background:var(--jy-night);color:var(--jy-bright);padding:0 10px 0 8px}
-#ui .hoverbar.jy-pair button:hover{background:#953e3420;color:var(--jy-wax)}
-#ui .hoverbar.jy-pair button:first-child:hover{color:var(--jy-bright);background:var(--jy-wax)}
-#ui .hoverbar.jy-pair button:active{box-shadow:inset 0 2px 3px #33234b40;translate:0 1px}
-#ui .jy-pair button:focus-visible,#ui .journey-card button:focus-visible{outline:2px dashed currentColor;outline-offset:-3px}
+#ui .hoverbar.jy-pair button:first-child{background:#6b9cac2e}
+#ui .hoverbar.jy-pair button:is(:hover,:focus-visible){color:#162e42;background-color:#bcd7deaa}
+#ui .hoverbar.jy-pair button:active{background-color:#b5d0d9;translate:0 1px}
+#ui .jy-pair button:focus-visible,#ui .journey-card button:focus-visible{outline:1.5px solid var(--story-sky);outline-offset:-1.5px}
+#ui .hoverbar.jy-pair.jy-still,#ui .hoverbar.jy-pair.jy-still button{transition:none;translate:none}
+@media(max-width:310px){
+  #ui .hoverbar.jy-pair{font-size:14px}
+  #ui .hoverbar.jy-pair button{padding-inline:4px;gap:2px}
+}
 #ui .journey-card svg,#ui .jy-pair svg{display:block;flex-shrink:0;pointer-events:none}
 #ui .panel.pet-folio.journey-card{width:min(392px,100vw - 26px);color:var(--jy-ink);font:normal 15px/1.36 var(--jy-font)}
 #ui .panel.pet-folio.journey-card[data-folio=journey-care]{width:min(297px,100vw - 22px)}

@@ -4,6 +4,17 @@
   const U = PP.U, G = PP.G;
   const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function companionArea(p){
+    const b=PP.F?.spriteBounds?.(p);
+    if(!b)return null;
+    const door=G.pets.includes(p)&&PP.doorBounds?.(p);
+    if(door){
+      b.left=Math.min(b.left,door.left);b.right=Math.max(b.right,door.right);
+      b.top=Math.min(b.top,door.top);b.bottom=Math.max(b.bottom,door.bottom);
+    }
+    return b;
+  }
+
   let root, menuEl = null, panelEl = null, menus = [];
 
   // 提醒和操作回执共用可用空白。只在增删、变宽、翻开卷册等时刻测量，不跟随 3D 帧循环。
@@ -283,7 +294,7 @@
       if(page.visitor===p)return true;
       // 旁边有地方便继续陪着，只有画页正压到它时一起让位，避免脚、便签或一截门框露在底边。
       if(!page.classList.contains('pet-folio'))return false;
-      const b=PP.F?.spriteBounds?.(p);
+      const b=companionArea(p);
       if(!b)return false;
       let band=page._animalArea;
       const now=performance.now();
@@ -292,15 +303,10 @@
       }
       const a=band.bounds;
       if(a.width<1||a.height<1)return false;
-      const door=G.pets.includes(p)&&PP.doors?.find(d=>d.petId===p.d.id);
-      if(door){
-        const half=Math.min(22*G.S,(G.W-4)*.5,(G.ground-2)*.5);
-        b.left=Math.min(b.left,door.x-half);b.right=Math.max(b.right,door.x+half);
-        b.top=Math.min(b.top,G.ground-2*half);b.bottom=Math.max(b.bottom,G.ground);
-      }
       return b.right>a.left-5&&b.left<a.right+5&&b.bottom>a.top-4&&b.top<a.bottom+4;
     },
     modalOpen() { return !!panelEl || !!menuEl; },
+    namesPet(p){return !!p&&menuEl?.pet===p;},
     closeMenu() { if (menuEl || menus.length) { menus.forEach((m) => m.remove()); menus = []; menuEl = null; PP.refreshInteractive(); } },
     closeAll() { ui.closeMenu(); ui.closePanel(); },
     closePanel() { if (panelEl) { panelEl.releaseGrip?.(); PP.SCROLLWORK?.clear(panelEl); panelEl.remove(); panelEl = null; PP.refreshInteractive(); } },
@@ -385,7 +391,7 @@
         items.push({label:'打开收藏柜',mark:'family',fn:()=>ui.collectionPanel()});
       }
       if(it.type==='egg')items.push({label:'暖一暖',mark:'egg',fn:()=>{if(!it.dead&&G.items.includes(it))PP.events.warmEgg(it);}});
-      if (it.type === 'food' || it.type === 'water') items.push({ label: '添满', fn: () => { it.level = 1; } });
+      if (it.type === 'food' || it.type === 'water') items.push({ label: '添满', mark:it.type, fn: () => { it.level = 1; } });
       if (it.type === 'litter') items.push({ label: `清理（${it.data.dirty || 0}）`, fn: () => { it.data.dirty = 0; } });
       if (['ball', 'cup', 'poop', 'treat'].includes(it.type)) items.push({ label: '收起来', fn: () => { it.dead = true; } });
       if (['food', 'water', 'bed', 'litter'].includes(it.type)) items.push({ label: '按住拖动可换位置', disabled: true, note:true });
@@ -640,14 +646,23 @@
   function placeMenu(el,anchor,x,y){
     const w=innerWidth, bottom=Math.min(innerHeight,PP.safeB?.()||innerHeight);
     el.style.maxHeight=Math.max(1,bottom-14)+'px';
-    const {width,height}=el.getBoundingClientRect();
+    delete el.dataset.pairs;
+    let {width,height}=el.getBoundingClientRect();
     const left=q=>U.clamp(q,6,Math.max(6,w-width-6));
     const top=q=>U.clamp(q,6,Math.max(6,bottom-height-6));
     let l=left(x),t=top(y-height);
     if(anchor&&!G.isle&&Number.isFinite(anchor.x+anchor.y)){
-      const r=anchor.d?17*G.S*(anchor.scaleMul||1):anchor.inset?.()||8*G.S;
-      const h=anchor.d?Math.max(anchor.bodyH?.()||0,1.86*r):2*r;
-      const a=anchor.x-r-7,b=anchor.x+r+7,u=anchor.y-h-9,v=anchor.y+6;
+      const r=anchor.d?17*G.S:anchor.inset?.()||8*G.S;
+      const h=anchor.d?Math.max(anchor.bodyH?.()||0,2*r):2*r;
+      const frame=anchor.d?companionArea(anchor):null;
+      const a=Math.min(anchor.x-r,frame?.left??Infinity)-7,b=Math.max(anchor.x+r,frame?.right??-Infinity)+7;
+      const u=Math.min(anchor.y-h,frame?.top??Infinity)-9,v=Math.max(anchor.y+6,(frame?.bottom||0)+4);
+      // 中间的小窗，直排会压住主人公。保留字号和阅读顺序，必要时把相邻操作并排。
+      if(anchor.d&&el.querySelector('.views')&&Math.max(a,w-b)<width+6&&Math.max(u,bottom-v)<height+6){
+        el.dataset.pairs='true';
+        ({width,height}=el.getBoundingClientRect());
+        l=left(x);t=top(y-height);
+      }
       const hor=left(x-width*.55),mid=top(y-height*.82);
       let best=Infinity;
       for(const [X,Y] of [[left(b),mid],[left(a-width),mid],[hor,top(u-height)],[hor,top(v)],[l,t]]){
@@ -660,15 +675,26 @@
     el.style.left=Math.round(l)+'px';el.style.top=Math.round(t)+'px';
   }
 
+  const commandArt={
+    expand:'expand',planet:'planet',fold:'fold',family:'family',care:'care',adopt:'care',
+    reminders:'remind',quiet:'quiet',settings:'settings',egg:'egg',gift:'gift',
+    food:'feed',water:'water',bed:'rest',scenery:'arrival',decorate:'arrival'
+  };
   function openLevel(items, level, x, y, mode, anchor) {
     while (menus.length > level) menus.pop().remove();
     const el = $(`<div class="menu ${level ? 'sub' : ''}"></div>`);
+    let views=null;
     for (const it of items) {
       if (it === '-') { el.appendChild($('<div class="sep"></div>')); continue; }
       const mark = it.type ? `<i class="ck">${it.checked ? (it.type === 'radio' ? '●' : '✓') : ''}</i>` : '';
       const b = $(`<button ${it.enabled === false || it.disabled ? 'disabled' : ''} class="${it.sub ? 'has-sub' : ''} ${it.type ? 'tick' : ''}">${mark}${esc(it.label)}${it.hint ? `<span>${esc(it.hint)}</span>` : ''}${it.sub ? '<em>▸</em>' : ''}</button>`);
       if(it.hint)b.title=it.label+' · '+it.hint;
       if(it.mark)b.dataset.mark=it.mark;
+      const art=commandArt[it.mark||it.id?.split(':').at(-1)];
+      if(art){
+        b.dataset.art=art;
+        b.insertAdjacentHTML('afterbegin',PP.littleArt(art,23));
+      }
       if(it.caption)b.dataset.caption='';
       if(it.note)b.dataset.note='';
       if(it.id)b.dataset.command=it.id;
@@ -684,21 +710,30 @@
         if (it.sub) { const r = b.getBoundingClientRect(); openLevel(it.sub, level + 1, r.right - 2, r.top - 4, 'side'); return; }
         ui.closeMenu(); if (it.fn)it.fn();else if(it.id)PP.menuRun(it.id);
       });
-      el.appendChild(b);
+      if(['expand','planet','fold'].includes(it.id)){
+        if(!views){
+          views=$('<div class="views" role="group" aria-label="展示方式"></div>');
+          el.appendChild(views);
+        }
+        views.appendChild(b);
+      }else el.appendChild(b);
     }
+    if(anchor?.d)el.pet=anchor;
     el.setAttribute('role','menu');
+    if(G.save?.settings.reduceMotion)el.dataset.still='';
     el.openedAt=performance.now();
     el.onpointermove=()=>{delete el.dataset.keyboard;};
     el.setAttribute('aria-label',level?'更多操作':items[0]?.caption?items[0].label:'伙伴与世界');
     el.addEventListener('keydown',e=>{
-      if(e.isComposing)return;
+      if(e.isComposing||e.keyCode===229)return;
       el.dataset.keyboard='true';
-      if(!['ArrowDown','ArrowUp','Home','End','Tab','Escape'].includes(e.key))return;
+      const side=el.dataset.pairs&&(e.key==='ArrowLeft'||e.key==='ArrowRight');
+      if(!side&&!['ArrowDown','ArrowUp','Home','End','Tab','Escape'].includes(e.key))return;
       e.preventDefault();e.stopPropagation();
       if(e.key==='Escape'){ui.closeMenu();return;}
       const a=[...el.querySelectorAll('button:enabled')];
       if(!a.length)return;
-      const index=a.indexOf(document.activeElement),dir=e.key==='ArrowUp'||e.shiftKey?-1:1;
+      const index=a.indexOf(document.activeElement),dir=e.key==='ArrowUp'||e.key==='ArrowLeft'||e.shiftKey?-1:1;
       a[e.key==='Home'?0:e.key==='End'?a.length-1:(index+dir+a.length)%a.length].focus();
     });
     root.appendChild(el);

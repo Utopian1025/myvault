@@ -45,6 +45,16 @@
       const [w, h] = PP.SPR.itemSize(this.sprite, this.level);
       return [w * G.S, h * G.S];
     }
+    // 像素画带一格白边。放大或换屏时静止的物品也须贴在可点击的位置。
+    inset() {
+      if (this.type!=='gift') return 12;
+      const S=G.S;
+      if(this._scale!==S||this._mark!==this.sprite){
+        this._scale=S;this._mark=this.sprite;
+        this._inset=Math.ceil(this.size()[0]/2+S);
+      }
+      return Math.min(G.W/2,Math.max(12,this._inset));
+    }
     hit(mx, my) {
       const [w, h] = this.size();
       const pad = 6;
@@ -55,6 +65,11 @@
       const physical = ['ball', 'treat', 'gift', 'cup', 'holiday', 'poop'].includes(this.type);
       const fl = PP.itemFloor ? PP.itemFloor(this) : G.ground;
       if (!physical) { this.y = fl; return; }
+      const edge=this.inset();
+      if(this.type==='gift'&&this.vx===0){
+        this.x=U.clamp(this.x,edge,G.W-edge);
+        if(!this.vy&&this.y>fl)this.y=fl;
+      }
       if (this.y < fl || this.vy !== 0 || this.vx !== 0) {
         this.vy += 1400 * dt;
         this.x += this.vx * dt; this.y += this.vy * dt;
@@ -70,8 +85,8 @@
           // 被推下屏幕的杯子：越界就消失
           if (this.x < -40 || this.x > G.W + 40) this.dead = true;
         } else {
-          if (this.x < 12) { this.x = 12; this.vx = Math.abs(this.vx) * 0.6; }
-          if (this.x > G.W - 12) { this.x = G.W - 12; this.vx = -Math.abs(this.vx) * 0.6; }
+          if (this.x < edge) { this.x = edge; this.vx = Math.abs(this.vx) * 0.6; }
+          if (this.x > G.W - edge) { this.x = G.W - edge; this.vx = -Math.abs(this.vx) * 0.6; }
         }
       }
       if (this.life !== Infinity) { this.life -= dt; if (this.life <= 0) this.dead = true; }
@@ -83,12 +98,7 @@
       const [w, h] = PP.SPR.itemSize(name, this.level);
       let x = this.x - (w * S) / 2, y = this.y - h * S;
       if (this.type === 'egg' && this.data.wobble > 0) x += Math.sin(G.t * 40) * 2;
-      // 白色贴纸描边（跟宠物一致）
-      ctx.save();
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        ctx.globalCompositeOperation = 'source-over';
-      }
-      ctx.restore();
+      // 与宠物一致的白边复用下方缓存。
       drawItemWithRim(ctx, name, x, y, S, this.level);
       if ((this.type === 'food' || this.type === 'water') && this.level < 0.05 && Math.floor(G.t * 2) % 2 === 0) {
         PP.SPR.drawIcon(ctx, 'excl', this.x - 2 * S, y - 9 * S, S);
@@ -220,8 +230,60 @@
     }
   }
 
-  // 像素短签。与菜单用同一组墨蓝、亚麻与纸暖色，四角保留整像素台阶。
+  // 名字、便签和钟共用文字度量。先让排版知道实际笔迹和小图占多大，再把这一块交给避让。
+  const slipFont=size=>size+'px "Desktopia Ledger","PingFang SC","Microsoft YaHei",sans-serif';
+  function slip(ctx,value,kind,progress=0){
+    const timer=kind==='focus'||kind==='break',memo=kind==='note',sound=kind==='purr';
+    const size=G.bar?12:sound?13:timer?14:15;
+    const fg='#23394a',bg=memo?'#f9edcf':timer?(kind==='focus'?'#f6e5d6':'#e1eeeb'):'#fbf9ef';
+    const font=slipFont(size),lead=timer?26:memo?14:9,trail=memo?15:9;
+    const room=Math.max(16,G.W-12-lead-trail);
+    ctx.font=font;
+    let text=String(value),tw=ctx.measureText(text).width;
+    if(tw>room){
+      const chars=Array.from(text);
+      while(chars.length&&tw>room){chars.pop();text=chars.join('')+'…';tw=ctx.measureText(text).width;}
+    }
+    const w=Math.ceil(tw)+lead+trail,h=size+(sound?6:10);
+    return {kind,font,text,w,h,fg,bg,lead,trail,timer,memo,sound,progress};
+  }
+  function drawSlip(ctx,cx,top,t){
+    const {kind,lead,font,fg,bg,text,w,h,timer,memo,sound}=t;
+    const x=Math.round(Math.max(2,Math.min(cx-w/2,G.W-w-3)));
+    const y=Math.round(Math.max(2,Math.min(top,G.H-h-3)));
+    ctx.save();ctx.translate(x,y);ctx.font=font;
+    const paper=(offset,fill)=>{
+      ctx.beginPath();
+      ctx.roundRect(.5,offset+.5,w-1,h-1,memo?[4,6,3,6]:timer?10:Math.round(h/2));
+      ctx.fillStyle=fill;ctx.fill();
+    };
+    if(!sound)paper(1.5,'#20324621');
+    paper(0,bg);
+    ctx.lineWidth=1;ctx.strokeStyle='#38566e55';ctx.stroke();
+    const circle=(u,v,r,col)=>{
+      ctx.beginPath();ctx.arc(u,v,r,0,2*Math.PI);ctx.fillStyle=col;ctx.fill();
+    };
+    if(timer){
+      // 数字给出精确剩余时间，小表盘顺时针描出已过的部分。读数和进度不会分离。
+      const c=h*.5;
+      ctx.lineWidth=2;ctx.lineCap='round';ctx.strokeStyle='#35547137';
+      ctx.beginPath();ctx.arc(13,c,6.1,0,2*Math.PI);ctx.stroke();
+      ctx.strokeStyle=kind==='focus'?'#9e4e3b':'#336573';
+      ctx.beginPath();ctx.arc(13,c,6.1,-Math.PI*.5,Math.PI*(2*t.progress-.5));ctx.stroke();
+      ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(13,c-3);ctx.lineTo(13,c);ctx.lineTo(15,c+1);ctx.stroke();
+    }else if(memo){
+      ctx.fillStyle='#c49d6779';ctx.beginPath();ctx.moveTo(w-10,h-1);ctx.lineTo(w-1,h-9);
+      ctx.lineTo(w-1,h-4);ctx.quadraticCurveTo(w-1,h-1,w-4,h-1);ctx.fill();
+      circle(7,6,2.8,'#78382837');circle(7,5,2.5,'#a65444');circle(6.4,4.3,.68,'#fbe0bb');
+    }
+    ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillStyle=fg;
+    ctx.fillText(text,lead,h*.5+.8);ctx.restore();
+    return [w,h];
+  }
+  PP.slip=slip;
+  // 物品掉落与旧的场景特效仍按各自像素和缩放规则绘制。
   function drawPixelLabel(ctx, text, cx, y, style = {}) {
+    if(style.kind&&style.font)return drawSlip(ctx,cx,y,style);
     ctx.font = PP.FONT(style.size || 12);
     const w = Math.ceil(ctx.measureText(text).width) + 12, h = (style.size || 12) + 8;
     const x=Math.round(Math.max(2,Math.min(cx-w/2,G.W-w-3)));

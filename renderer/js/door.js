@@ -13,6 +13,14 @@
     return zone?[U.clamp(zone[0],a,b),U.clamp(zone[1],a,b)]:[a,b];
   }
   const doorX=x=>U.clamp(x,...span(size()/2));
+  // 窗口重排、点击区、门框绘制必须使用同一中心，特别是缩到桌面一角时。
+  PP.doorBounds=p=>{
+    if(!p?.d||G.isle||!doors.length)return null;
+    const d=doors.find(d=>d.petId===p.d.id);
+    if(!d)return null;
+    const n=size(),left=Math.round(doorX(d.x)-n/2);
+    return {left,right:left+n,top:G.ground-n,bottom:G.ground};
+  };
   const walkX=x=>U.clamp(x,...span());
   const lift=h=>Math.min(h*G.S/2,Math.max(0,G.ground-33*G.S-2));
   const RISE = 0.35, OPEN = 0.3;

@@ -184,6 +184,7 @@
   function setView(v,quiet=false) {
     if(!['top','in','isle','house','band'].includes(v))return;
     if (!canUseBar && v === 'in') v = 'top';
+    if(v!==curView())PP.cancelWalkHome?.(null,true);
     const s=S(),back=!!G.isle,old=anchorPet();
     if(!back&&isMini()&&old&&!G.bar&&Number.isFinite(old.x))s.deskX=old.x/G.W;
     if (v === 'top' || v === 'in') { s.taskbar = v === 'in'; s.isle = false; if (s.mode === 'mini') PP.setMode('mini', true, true); else PP.setMode('mini', true); s.lastMini = v; }
@@ -361,7 +362,7 @@
     placePop(); PP.SCROLLWORK?.bind(pop); hudKey = ''; buildHud(); PP.refreshInteractive();
   }
   function placePop() {
-    if(pop?.matches('.coffee-book,.vl-leaf,.desk-leaf')&&pop.layout){pop.layout();return;}
+    if(pop?.matches('.coffee-book,.vl-leaf,.desk-leaf,.tidepick')&&pop.layout){pop.layout();return;}
     // 避让期间已经按实际可用高度定位。不可把收拢后的宽高再次当原始纸张居中。
     if (!pop || pop.matches('.actor-book,.souvenir-book,[data-notice-fit]')) return;
     { const sb0 = PP.safeB ? PP.safeB() : G.H, zk0 = parseFloat(getComputedStyle(pop).zoom) || 1, lst = pop.querySelector('.sp-list'), r0 = pop.getBoundingClientRect(); if (lst && r0.height > sb0 - 8) { const lr = lst.getBoundingClientRect(); lst.style.maxHeight = Math.max(60, (lr.height - (r0.height - (sb0 - 8))) / zk0) + 'px'; lst.style.overflowY = 'auto'; } } // 窗口比屏幕还高：列表那一块变矮、可以滚动，整个窗口留在屏幕里
@@ -376,9 +377,11 @@
   }
   /* 0.38：选择窗（种子、鱼饵、加工……）都能用键盘选：方向键移动、数字键直接选第几个、回车 / 空格 / E 确定、Esc 关掉；选中的那个有一圈亮边 */
   function popButtons() { return pop ? [...pop.querySelectorAll('button.sp')].filter((b) => !b.disabled && b.offsetParent) : []; }
-  function popFocus(i) { const B = popButtons(); if (!B.length) return; i = (i + B.length) % B.length; B.forEach((b, k) => b.classList.toggle('kfocus', k === i)); B[i].scrollIntoView({ block: 'nearest' }); pop._ki = i; }
+  function popFocus(i) { const B = popButtons(); if (!B.length) return; i = (i + B.length) % B.length; B.forEach((b, k) => b.classList.toggle('kfocus', k === i)); B[i].scrollIntoView({ block: 'nearest', inline: 'nearest' }); pop._ki = i; pop._preview?.(B[i]); }
   window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || !pop || !pop.querySelector('button.sp')) return; if (/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    if (e.defaultPrevented || !pop || !pop.querySelector('button.sp')) return;
+    const focused=document.activeElement;
+    if (/INPUT|TEXTAREA|SELECT/.test(focused?.tagName||'') && !pop._passKeys?.(focused,e)) return;
     const B = popButtons(); if (!B.length) return; let i = pop._ki != null ? pop._ki : -1; const cols = Math.max(1, Math.round((pop.querySelector('.sp-list') || pop).getBoundingClientRect().width / Math.max(1, B[0].getBoundingClientRect().width + 5)));
     const k = e.key, hit = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     // 长按互动或数字键允许移动焦点，禁止连续结算和消费。
@@ -487,13 +490,14 @@
     if(!p||p.held||p.inDoor)return;
     ringPet=p;
     const wild=p.d.wild,here=PP.mainPet?.()===p;
-    const pair=wild?[['adopt','认养','care'],['info','档案','book']]:
-      here?[['expand','展开世界','expand'],['care','照料','care']]:[['care','照料','care'],['main','换主角','star']];
+    const pair=wild?[['adopt','认养','care'],['info','档案','info']]:
+      here?[['expand','展开世界','expand'],['care','照料','care']]:[['care','照料','care'],['main','换主角','family']];
     if(here&&isMini()&&PP.JOURNEY.planet)pair.push(['planet','水晶球','planet']);
     ring=$('<div class="hoverbar jy-pair" role="toolbar" aria-label="陪伴">'+pair.map(([k,t,art])=>
-      '<button type="button" data-h="'+k+'" title="'+(k==='expand'?esc('回到'+PP.JOURNEY.where()):t)+'">'+PP.JOURNEY.icon(art,k==='planet'?20:18)+t+'</button>'
+      '<button type="button" data-h="'+k+'" title="'+(k==='expand'?esc('回到'+PP.JOURNEY.where()):t)+'">'+PP.littleArt(art,20)+t+'</button>'
     ).join('')+'</div>');
     const el=ring;
+    if(G.save.settings.reduceMotion)el.classList.add('jy-still');
     document.getElementById('ui').appendChild(el);
     el.onmousedown=e=>{e.stopPropagation();locked=true;};
     el.onmouseup=()=>{locked=false;};
@@ -622,18 +626,22 @@
   PP.applyMenuScale = applyMenuScale;
 
   // ---------- 菜单：点别处就收起（点击会穿透到你的其他窗口） ----------
-  let outsideSince = 0;
+  let outsideSince = 0, watchedMenu=null;
   function menuWatch() {
     const menus = document.querySelectorAll('.menu');
-    if (!menus.length) { outsideSince = 0; return; }
+    if(menus[0]!==watchedMenu){outsideSince=0;watchedMenu=menus[0];}
+    if (!menus.length) return;
     const over=[...menus].some(m=>m.matches(':hover')||(m.dataset.keyboard&&m.contains(document.activeElement)));
     if (over) { outsideSince = 0; return; }
     if (!outsideSince) outsideSince = performance.now();
     if (performance.now() - outsideSince > 2500) { PP.ui.closeMenu(); outsideSince = 0; }
   }
   if (api && api.onGlobalDown) api.onGlobalDown(() => {
+    // 同一次右键的原生通知和页面事件顺序不固定。只允许收起点击前已经展开的菜单。
+    const current=document.querySelector('.menu'),time=performance.now();
     setTimeout(() => {
-      if (document.querySelector('.menu') && ![...document.querySelectorAll('.menu')].some((m) => m.matches(':hover'))) PP.ui.closeMenu();
+      if (current?.isConnected && time-current.openedAt>130 &&
+        ![...document.querySelectorAll('.menu')].some(m=>m.matches(':hover'))) PP.ui.closeMenu();
       if (pop && !pop.matches(':hover') && !(hud && hud.matches(':hover'))) hidePop();
     }, 30);
   });
