@@ -1,4 +1,4 @@
-// node scripts/test-metro-life-ui.cjs [截图目录] [--parcel-camera] [--software] [--pet=duck] [--left]
+// node scripts/test-metro-life-ui.cjs [截图目录] [--harvest] [--parcel-camera] [--software] [--pet=duck] [--left]
 // 默认使用隔离桌面档，只替换当前地点，检查菜单与读档。DESKTOPIA_GPU=1 时走真实 3D 城市。
 // --software 仅将同一条实景路径切换到离线软绘，以便比对视角。
 const {runPlaytest}=require('./playtest-browser.cjs');
@@ -57,7 +57,10 @@ async function test(page){
         if(D.bodyHits(f.q.u,f.q.v,f.q.z+.09,7.69))contacts++;
       }
       if(n>=3000)throw Error('未抵达 '+t+' '+JSON.stringify(f.q));
-      if(!observe)D.harborUse({k:'harbor',id:'metro',pk});
+      if(!observe){
+        f._camT=null;f.last=performance.now();PP.debug.render();
+        D.harborUse({k:'harbor',id:'metro',pk});
+      }
       const distance=Math.hypot(f.q.u-site.u,f.q.v-site.v);
       return {id:t,steps:n,contacts,distance,opened:!!document.querySelector('.metro-book')};
     },{t,real,observe});
@@ -65,6 +68,8 @@ async function test(page){
       await survey(t+'-before');
       result.opened=await page.evaluate(t=>{
         const s=PP.METRO3D.find(t);
+        const fp=PP.isle.fpState();
+        fp._camT=null;fp.last=performance.now();PP.debug.render();
         PP.isle.fpDebug.harborUse({k:'harbor',id:'metro',pk:s.pk});
         return !!document.querySelector('.metro-book');
       },t);
@@ -75,14 +80,24 @@ async function test(page){
     const b=await page.evaluate(()=>{
       const el=document.querySelector('.metro-book');if(!el)throw Error('城市弹窗消失');
       const r=el.getBoundingClientRect(),viewport=[innerWidth,innerHeight],missing=[];
-      for(const n of el.querySelectorAll('.mb-main,.mb-head,.mb-foot,.mb-clock,.mb-detail,.mb-main aside,.mb-products,.mb-step,.mb-item-word,.mb-caption,.mb-scroll,.mb-nav,button,input')){
+      for(const n of el.querySelectorAll('.mb-main,.mb-head,.mb-foot,.mb-clock,.mb-detail,.mb-main aside,.mb-products,.mb-step,.mb-item-word,.mb-caption,.mb-scroll,.mb-nav,.mb-ticket,.mb-itinerary,.mb-line,.mb-person h3,.mb-cmd,button,input')){
         if(!n.clientWidth||n.tagName==='INPUT')continue;
         if(n.scrollWidth-n.clientWidth>2)missing.push([n.className,n.textContent.slice(0,14),n.clientWidth,n.scrollWidth]);
       }
       return {viewport,x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right,missing};
     });
     frames.push({name,...b});
-    if(out&&pic)await page.screenshot({path:path.join(out,name+'.png'),clip:{x:b.x,y:b.y,width:b.width,height:b.height}});
+    if(out&&pic){
+      // 夹具关闭了循环时钟，离屏量镜头不等于玩家看到了主窗口。连同界面留一张正式合成图。
+      if(real){
+        await page.evaluate(()=>{
+          const f=PP.isle.fpState();f._camT=null;f.last=performance.now();PP.debug.render();
+          if(f._herr||f._err)throw Error(f._herr||f._err);
+        });
+        await page.waitForTimeout(207);
+      }
+      await page.screenshot({path:path.join(out,name+'.png'),clip:{x:b.x,y:b.y,width:b.width,height:b.height}});
+    }
     assert(b.x>=0&&b.y>=0&&b.right<=b.viewport[0]&&b.bottom<=b.viewport[1],name+' 超出窗口 '+JSON.stringify(b));
     return b;
   };
@@ -167,9 +182,7 @@ async function test(page){
     assert(await page.evaluate(id=>!!PP.METRO.tick().stamps[id],id));
   };
   const sky=await page.evaluate(async ({real,lead,left})=>{
-    const D=Date,base=D.now();
-    window.clockAt=new D(2026,5,14,13,2).getTime();
-    window.Date=class extends D {static now(){return window.clockAt+D.now()-base;}constructor(...args){super(...(args.length?args:[window.clockAt+D.now()-base]));}};
+    if(!window.clockAt)throw Error('测试时钟未在开档前挂接');
     window.requestAnimationFrame=()=>0;
     const I=PP.isle,M=PP.METRO;
     window.tx=[];
@@ -199,6 +212,8 @@ async function test(page){
       const g=c.getContext('2d'),f=I.fpState();f.last=performance.now();I.renderBack(g);I.renderFront(g);
     }else I.dest=()=>'metro';
     const e=PP.econ.E();e.fish=500;
+    const slot=M.tick().slot;
+    if(slot!==Math.floor(Date.now()/M.STEP))throw Error('账目未按测试时钟开档 '+slot);
     const source=M.source('kit_oak');
     if(!source||source.pk!==7403||source.price!==3)throw Error('建材接入错误');
     for(const id of M.ids){
@@ -267,11 +282,19 @@ async function test(page){
     assert.equal(await amount('coffeeGreen'),beans);
     await click('order:coffeeGreen',true);await inspect('14-signed');
     assert.equal(await amount('coffeeGreen'),beans-1);
+    assert.equal(await page.locator('.mb-itinerary').count(),0,'收货时不能预告还不存在的成品批次');
     assert.equal(await amount('coffeeHusk'),husks);
     for(const phase of ['making','driving','arrived']){
       await close();await page.evaluate(()=>{window.clockAt+=PP.METRO.STEP;});
       await enter('bakery');await click('tab:orders');await inspect('15-'+phase);
-      assert.equal(await page.evaluate(()=>PP.METRO.tasks(PP.METRO.view('bakery')).receipt.phase),phase);
+      const receipt=await page.evaluate(()=>{
+        const M=PP.METRO,m=M.tick(),v=M.tasks(M.view('bakery'));
+        return {delta:m.slot-m.harvest.at,id:v.receipt.id,phase:v.receipt.phase};
+      });
+      assert.deepEqual(receipt,{delta:['making','driving','arrived'].indexOf(phase)+1,id:'beansMedium',phase});
+      assert.equal(await page.locator('.mb-itinerary [aria-current="step"]').textContent(),
+        {making:'领料',driving:'发车',arrived:'到店'}[phase],'阶段须与实际货箱一致');
+      assert.equal(await page.locator('.mb-itinerary .past').count(),receipt.delta,'不能提前宣告下一步');
     }
     await click('trace:beansMedium',true);await inspect('16-book');
     await close();
@@ -366,4 +389,9 @@ async function test(page){
   return {real,sky,visits:pathLog.length,frames:frames.length,restored:true,tx:tx.length,
     steps:pathLog.reduce((n,p)=>n+(p.steps||0),0),contacts:pathLog.reduce((n,p)=>n+(p.contacts||0),0)};
 }
-runPlaytest(test,{nativeGPU,viewport:{width:1050,height:726}}).catch(e=>{console.error(e);process.exitCode=1;});
+// 角色和港口在启动时就会落账。进游戏后才把日期拨回六月会触发真实的时钟回拨保护。
+runPlaytest(test,{nativeGPU,viewport:{width:1050,height:726},setup:page=>page.addInitScript(()=>{
+  const D=Date,base=D.now();
+  window.clockAt=new D(2026,5,14,13,2).getTime();
+  window.Date=class extends D {static now(){return window.clockAt+D.now()-base;}constructor(...args){super(...(args.length?args:[window.clockAt+D.now()-base]));}};
+})}).catch(e=>{console.error(e);process.exitCode=1;});

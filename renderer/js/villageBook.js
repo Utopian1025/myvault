@@ -10,7 +10,10 @@
     if(!e.repeat)active.close();
   },true);
   const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-  const btn=(key,txt,cls='',more='')=>'<button type="button" data-vl="'+key+'" class="'+cls+'" '+more+'>'+txt+'</button>';
+  const btn=(key,txt,cls='',more='')=>{
+    const common=cls==='vl-main'?'story-cta':cls==='vl-exit'?'story-close':cls==='vl-link'?'story-back':'';
+    return '<button type="button" data-vl="'+key+'" class="'+cls+(common?' '+common:'')+'" '+more+'>'+txt+'</button>';
+  };
   const ico=(k,n=15)=>P.METRO_ART?.icon?.(k,n)||'';
   const back=()=>btn('back','‹ 翻回','vl-link');
   const guild=['potter','glazier','ringer','windArch'];
@@ -19,8 +22,8 @@
   const names=['form','glaze','tie'];
   const costs=['clay','sand','pin'];
   const action=['拉坯','上釉','装铃','悬挂'];
-  const craftTitles=['指尖的陶土','海水与灰釉','一寸铜丝','听风廊'];
-  const leads=['转动陶轮，收窄或放开铃口。','选一层釉，看看它贴上陶胎的颜色。','选一缕丝线，把铜舌穿在铃底。','轻拨铃舌。风会记住贝雕上的曲子。'];
+  const craftTitles=['转起陶轮','挑一色釉','穿线系铃','试一试铃声'];
+  const leads=['看陶轮转起来，选个喜欢的铃口。','换一种釉色，看看它在铃口留下的纹路。','系好铃舌和风签，再去听风廊。','对好吊钩，风签放在海风吹得到的地方。'];
   const jobs={
     farmer:['捡拾麦穗','地里的麦子要先等雨水，等籽粒灌满，才轮到镰刀。'],
     reaper:['收拢麦捆','割下来的麦捆还得脱粒晾干，留够下季的种子。'],
@@ -50,26 +53,54 @@
     if(!fp||fp.air||fp.swim||!here||Math.hypot(fp.q.u-here.u,fp.q.v-here.v)>3.983||Math.abs(fp.q.z-here.z)>3.61)return false;
     return !s.room||Q.within(fp.q.u,fp.q.v)===s;
   };
-  // 笔线随所选坯体改变，下缘、铜舌、绳结分别与台上的实物取同一组颜色。
-  function drawing(d){
-    const [c,h]=P.WINDOWSILLS.palette(d),n=d.form??0;
-    const profile=['M31 78 Q39 64 41 40 Q44 20 60 19 Q77 19 79 41 Q82 66 89 78',
-      'M20 77 Q32 69 34 48 C36 35 46 29 60 29 C75 29 85 35 86 48 Q89 70 100 77',
-      'M12 77 Q22 70 28 56 C33 35 86 35 92 55 Q97 69 108 77'][n];
-    const top=[20,29,39][n];
-    let ornament='';
-    for(let j=0;j<5;j++){
-      const x=60+(j-2)*(8+n*2.746),y=58-Math.abs(2-j)*1.226;
-      ornament+='<path fill="'+(j%2?h:'#ecd2a0')+'" d="M'+x+' '+(y-6)+'l4 6-4 7-4-7z" stroke="none"/>';
+  // 纸页取自工位车坯的实际横径和坯高。做坯时落在木轮上，系上铃舌后才画出挑梁和风签。
+  function drawing(d,stage){
+    const raw=stage===0,hang=stage>1,n=d.form??0;
+    const [c,h]=P.WINDOWSILLS.palette(raw?{form:n}:d);
+    const r=39+n*5.28,H=2*r*1.461*(1.17-n*.327)/(1.322*(.884+n*.12)*(2.83/1.155));
+    const base=hang?74:67+.5*H,top=base-H,start=60-r;
+    const at=(q,z)=>[(60+q*r).toFixed(2),(top+H*z).toFixed(2)].join(' ');
+    const side=j=>'C'+at(.52*j,.061)+' '+at(.672*j,.213)+' '+at(.729*j,.367)+
+      'Q'+at(.879*j,.757)+' '+at(.944*j,.813)+'Q'+at(1.019*j,.898)+' '+at(j,1);
+    const stroke='#344c59',shade=raw?'#713c32':'#213c50',clay=raw?'#efbc96':'#f2e2c5';
+    const arc=(z,k=.79,depth=.091)=>'M'+at(-k,z)+' Q'+at(-.142,z+depth)+' '+at(k,z-.008);
+    let paint='<path d="'+arc(.342,.709,.082)+' '+arc(.403,.732,.089)+'" stroke="'+clay+'" stroke-width=".97" opacity=".62"/>';
+    if(raw){
+      paint+='<path d="'+arc(.313,.688,.085)+' '+arc(.795,.883,.132)+'" opacity=".41" stroke="#67342b"/>';
+      paint+='<path d="'+arc(.736,.856,.105)+'" opacity=".46" stroke="#ffdcc4"/>';
+    }else{
+      // 对应真实烧成后的垂釉和五瓣口沿，避免把预览画成另一个器物。
+      paint+='<path d="M'+at(-.817,.616)+'C'+at(-.475,.46)+' '+at(-.403,.989)+' '+at(-.056,.617)+
+        'S'+at(.397,.951)+' '+at(.801,.547)+'" stroke="#f9e6c8" stroke-width="2.31" opacity=".80"/>';
+      for(const [x,y,d]of [[-.646,.622,.071],[-.332,.702,.104],[.153,.552,.051],[.462,.717,.075],[.67,.627,.053]]){
+        paint+='<path d="M'+at(x-d*.68,y)+'Q'+at(x-.018,y+d*.85)+' '+at(x-.03,y+d)+
+          'Q'+at(x+d*.428,y+.034)+' '+at(x+d*.824,y-.023)+'Z" stroke="none" fill="#feedd9" opacity=".76"/>';
+      }
     }
-    return '<svg viewBox="0 0 120 123" class="vl-drawing" aria-hidden="true" fill="none" stroke="#674536" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round">'+
-      '<path d="M60 0V'+top+'M48 6q14-6 22 0t-9 2t-12 1" /><ellipse fill="#bc8654" cx="60" cy="'+top+'" rx="6" ry="4"/>'+
-      '<path d="'+profile+'Q60 90 '+(31-n*9.5)+' 78Z" fill="'+c+'"/>'+ornament+
-      '<path stroke="#d6ae76" d="M'+(36-9*n)+' 70 Q60 81 '+(84+9*n)+' 70" stroke-width="2"/>'+
-      '<ellipse cx="60" cy="78" rx="'+(29+9.5*n)+'" ry="5.6" fill="#614336"/>'+
-      '<path d="M60 74v19" stroke="#c89362" stroke-width="2"/><circle cx="60" cy="86" r="5.25" fill="#ce995d"/>'+
-      '<path d="M56 93q-2 17-9 20l5-1 3 6q10-8 9-25z" fill="'+h+'"/>'+
-      '<path d="M18 94l9-6m72-53 6-4M91 7l2 10-7 2 8 2 1 7 2-8 5-3-5-1z" stroke-width="1"/></svg>';
+    const wheel='<ellipse cx="60" cy="'+(base+2)+'" rx="54" ry="8.6" fill="#9f7256"/><ellipse cx="60" cy="'+base+
+      '" rx="54" ry="7.9" fill="'+(raw?'#c98760':'#c79173')+'"/><path d="M15 '+(base+1)+'Q28 '+(base+8)+' 76 '+(base+6)+'" stroke="#f2c29c"/>';
+    const strand='<path stroke="'+stroke+'" d="M60 1Q58 9 60 '+(top+4)+'" stroke-width="1.67"/><path d="M56 '+(top-2)+
+      'C50 '+(top-12)+' 68 '+(top-13)+' 64 '+(top-2)+'Z" fill="#997355"/><ellipse cx="60" cy="'+(top-6)+'" rx="1.73" ry="1.53" fill="#fff9eb" stroke="none"/>';
+    const tag='<path d="M60 73l1 24" stroke-width="1.7"/><path d="M56 81Q53 85 54 88Q60 93 66 87Q67 84 64 81Z" fill="#b27c55"/>'+
+      '<path d="M56 94Q49 103 54 111T49 121L65 117C72 110 60 105 66 93Z" fill="'+h+'"/>'+
+      '<path d="M61 100q-5 4-1 9M55 114L66 112" stroke="#fff2db"/><circle cx="60" cy="96" r="1.57" fill="#ddba89" stroke-width="1"/>';
+    return '<svg viewBox="0 0 120 123" class="vl-drawing" aria-hidden="true" fill="none" stroke="'+stroke+'" stroke-width="1.49" stroke-linecap="round" stroke-linejoin="round">'+
+      (hang?'':wheel)+'<path d="M'+at(-.154,0)+'L'+at(.154,0)+side(1)+'Q60 '+(base+11)+' '+start+' '+base+
+      'Q'+at(-1.013,.926)+' '+at(-.944,.813)+'Q'+at(-.877,.729)+' '+at(-.729,.367)+'C'+at(-.672,.213)+' '+at(-.471,.049)+' '+at(-.154,0)+'Z" fill="'+c+'"/>'+
+      '<path d="M'+at(.348,.064)+'Q'+at(.506,.647)+' '+at(.608,1)+'L'+at(.976,1)+'Q'+at(.832,.592)+' '+at(.722,.36)+'Z" fill="'+shade+'" stroke="none" opacity=".32"/>'+
+      '<path d="M'+at(-.146,.064)+'Q'+at(-.431,.09)+' '+at(-.573,.279)+'" stroke="#ffefd5" stroke-width="3.13" opacity=".68"/>'+
+      '<ellipse cx="60" cy="'+top+'" rx="4.47" ry="1.77" fill="'+shade+'"/>'+paint+
+      '<ellipse cx="60" cy="'+base+'" rx="'+r+'" ry="'+(hang?6.13:3.18)+'" fill="'+(hang?shade:'#995335')+'"/>'+
+      '<path d="'+arc(.891,.956,.177)+'" stroke="'+clay+'" stroke-width="1.92"/>'+
+      (hang?strand+tag:raw?'<path d="M17 105q33 9 68 3m18-4 9-2" stroke-width="1"/>':'<path d="M16 112l61-18" stroke="#805e45" stroke-width="3"/><path d="M76 92q14-8 23-4q-6 9-21 4Z" fill="'+c+'"/>')+'</svg>';
+  }
+  function choiceDrawing(stage,j){
+    const body=P.WINDOWSILLS.palette(stage===0?{form:j}:stage===1?{glaze:j}:{tie:j})[stage===2?1:0];
+    const profiles=['M2 21Q6 17 8 9C10 1 19 2 21 9Q22 17 26 21Q15 24 2 21Z',
+      'M1 21Q6 17 7 13C8 6 20 6 21 13Q22 17 27 21Q15 24 1 21Z','M1 21C4 19 4 10 15 12C24 12 24 20 28 21Q15 24 1 21Z'];
+    const strand='M15 9C7-2 2 5 6 9Q11 12 15 9Q30 12 23 4Q19 2 15 9L19 21L15 19L13 24L10 22Z',
+      drop='M3 13C6 11 9 11 13 5L19 4C27 11 28 18 21 22C11 27 2 19 3 13Z';
+    return '<svg viewBox="0 0 29 26" class="vl-sample" aria-hidden="true"><path d="'+(stage===0?profiles[j]:stage===1?drop:strand)+'" fill="'+body+'" stroke="#344c59" stroke-width="1.4"/><path d="'+(stage===0?'M6 19Q15 21 22 19':stage===1?'M9 12l4-3':'M13 9l3 1')+'" fill="none" stroke="#f9e8cb" stroke-width="1.6" stroke-linecap="round"/></svg>';
   }
   function open(s,walk){
     const world=P.isle?.dest?.();
@@ -89,16 +120,17 @@
       if(active?.el===el)active=null;
     }
     function layout(){
-      const W=P.G.W||innerWidth,H=Math.min(P.G.H||innerHeight,P.safeB?.()||innerHeight);
-      const small=W<782,low=H<555;
+      const W=Math.min(P.G.W||innerWidth,innerWidth),H=Math.min(P.G.H||innerHeight,P.safeB?.()||innerHeight,innerHeight);
+      const small=W<712||H<438,low=H<525;
+      const dialogue=view==='person'||view==='post',down=dialogue||small;
       el.classList.toggle('vl-compact',small||low);
-      el.classList.toggle('vl-bottom',small);
-      const h=Math.round(H*(small&&view==='craft'?(low?.536:.47):.948));
-      el.style.maxHeight=Math.max(125,h)+'px';
-      el.style.width=Math.min(W-16,small?550:Math.min(389,Math.round(W*.409)))+'px';
+      el.classList.toggle('vl-bottom',down);
+      const fraction=dialogue?(low?.625:.52):small&&view==='craft'?(low?.517:.474):.914;
+      el.style.maxHeight=Math.max(125,Math.round(H*fraction))+'px';
+      el.style.width=Math.min(W-18,dialogue?Math.min(814,Math.max(630,W*.794)):small?611:Math.min(362,Math.round(W*.409)))+'px';
       const r=el.getBoundingClientRect();
-      el.style.left=Math.round(small?(W-r.width)/2:W-r.width-Math.min(24,W*.019))+'px';
-      el.style.top=Math.round(small?H-r.height-9:(H-r.height)*.5)+'px';
+      el.style.left=Math.round(down?(W-r.width)/2:W-r.width-Math.min(30,W*.032))+'px';
+      el.style.top=Math.round(down?H-r.height-(small?7:16):(H-r.height)*.5)+'px';
       village.bounds={left:parseInt(el.style.left),top:parseInt(el.style.top)};
     }
     el.layout=layout;
@@ -110,34 +142,35 @@
     }
     if(index>=0&&index<3)choose(craft()[names[index]]??0);
     const jump=h=>btn('walk/'+h.id,ico('pin')+' 去'+h.nm,'vl-main');
-    const intro=(title,sign,brow='Porto Vellora')=>'<header><div><small lang="it">'+esc(brow)+'</small><h2>'+esc(title)+'</h2>'+
-      (sign?'<em lang="it">'+esc(sign)+'</em>':'')+'</div>'+btn('close','×','vl-exit','aria-label="合起手札"')+'</header>';
+    const face=k=>P.METRO_ART?.portrait?.(k)||'';
+    const intro=(title,sign,brow='维洛拉')=>'<header><h2>'+esc(title)+'</h2>'+
+      (brow?'<small>'+esc(brow)+'</small>':'')+
+      btn('close',ico('close',19)||'×','vl-exit','aria-label="结束交谈" title="关闭 · Esc"')+'</header>';
     function change(k,n=''){view=k;note=n;notice=false;}
     function school(){
       const h=kit(),found=h.stage>=index,next=Q.find(guild[h.stage]),d=craft();
       const done=h.stage>index||index===3&&d.hung;
       const chosen=found&&index<3?styles[index][selected]:'';
       const hasPreview=village.preview||d;
-      const head=intro(craftTitles[index],s.sign,'Vellora　·　'+['I','II','III','IV'][index]);
-      const title=action[index]+'　'+s.nm;
-      const body='<div class="vl-plan">'+drawing(hasPreview)+'<div><h3>'+title+'</h3>'+
-        '<p class="vl-pitch">'+esc(found?leads[index]:'还要先去'+next.nm+'。'+leads[h.stage])+'</p>'+
+      const head=intro(craftTitles[index],s.sign,'风铃工坊 · '+(index+1)+' / 4');
+      const title=index===3&&found?forms[d.form??0]:s.nm;
+      const pitch=index===3&&d.hung?(m.chime?.length?'轻轻拨动铃舌，听听你在贝雕上刻下的旋律。':'轻拨铃舌，听这件陶铃的声音。'):leads[index];
+      const body='<div class="vl-plan">'+drawing(hasPreview,index)+'<div><h3>'+title+'</h3>'+
+        '<p class="vl-pitch">'+esc(found?pitch:'还要先去'+next.nm+'。'+leads[h.stage])+'</p>'+
         (index<3&&found?'<p class="vl-cost">'+(done?'沿用原来的铃身':index===0?'公仓陶土一份':index===1?'公仓釉砂一份':h.used==='scrap'?'回收铜件一枚':'铜环一枚')+'</p>':'')+'</div></div>';
-      const bottoms=(s.household?btn('home','翻开家账','vl-link'):'')+(index<3?btn('talk/'+s.id,'找'+person(s.id).person,'vl-link'):'');
+      const bottoms=(s.household?btn('home','看看这家人','vl-link'):'')+(index<3?btn('talk/'+s.id,'问问'+person(s.id).person,'vl-link'):'');
       let control='';
       if(!found)control=jump(next);
       else if(index===3){
         const names=d.hung?'拨动铃舌':'挂上风铃';
-        const echo=m.chime?.length?'循着你的贝雕旋律':'循着铃身的音色';
-        control='<div class="vl-result">'+forms[d.form??0]+' · '+glazes[d.glaze??0]+' · '+ties[d.tie??0]+'</div>'+
-          btn('hang',ico('heart')+names,'vl-main')+'<p class="vl-help">'+echo+'</p>'+
+        const echo=m.chime?.length?'贝雕 · '+m.chime.length+' 音':'陶铃原声';
+        control='<div class="vl-result">'+glazes[d.glaze??0]+' · '+ties[d.tie??0]+'</div>'+
+          btn('hang',ico('chime')+names,'vl-main')+'<p class="vl-help">'+echo+'</p>'+
           (d.hung?btn('walk/potter','回陶坊换样式','vl-link')+btn('echo','去贝雕录曲','vl-link'):'');
       }else{
         const mode=done&&selected===(d[names[index]]??0);
         control='<div class="vl-choices" aria-label="选择'+action[index]+'样式">'+styles[index].map((name,j)=>
-          btn('choose/'+j,'<i aria-hidden="true" style="--pigment:'+[
-            ['#b96145','#d19168','#995640'],['#38766c','#465e76','#a3594d'],['#a2533f','#dda557','#465e76']
-          ][index][j]+'"></i>'+name,'','aria-pressed="'+(selected===j)+'"')).join('')+'</div>';
+          btn('choose/'+j,choiceDrawing(index,j)+name,'','aria-pressed="'+(selected===j)+'"')).join('')+'</div>';
         if(!done&&h.why)control+='<p class="vl-warn">'+esc(h.why)+'</p>'+btn('talk/'+s.id,'看看工坊缺什么','vl-main');
         else if(mode)control+=(d.hung?btn('walk/windArch','回听风廊','vl-main'):jump(next));
         else control+=btn('make',action[index]+' · '+chosen,'vl-main');
@@ -152,23 +185,23 @@
       return esc(w.task||site?.title||'当班');
     };
     const rows=(ids,a)=>'<div class="vl-rows">'+ids.map(k=>{
-      const p=person(k),w=a.workers[k];
-      return btn('talk/'+k,'<span><b>'+esc(p.person)+'</b><small>'+esc(role(p))+'</small></span><span class="vl-state">'+liveState(p,a)+'</span><i>›</i>',
-        'vl-person '+(w?.active?'vl-duty':''));
+      const p=person(k),w=a.workers[k],showRole=liveState(p,a);
+      return btn('talk/'+k,'<span class="vl-name">'+face(k)+'<b>'+esc(p.person)+'</b><small>'+esc(role(p))+'</small></span><span class="vl-state">'+showRole+'</span>'+ico('right',18),
+        'vl-person '+(w?.active?'vl-working':''));
     }).join('')+'</div>';
     function family(a){
       const data=a.homes.find(x=>x.id===base.id);
       if(!data)return '';
       const line=[['熟饭','food','碗'],['净水','water','罐'],['薪炭','fuel','捆']];
-      return intro(base.nm,base.sign,'Casa　·　家账')+'<div class="vl-counts">'+line.map(([k,key,u])=>'<span>'+k+'<b>'+data[key]+'</b>'+u+'</span>').join('')+'</div>'+
-        '<p class="vl-caption">家里现存 · '+data.n+' 人，领用后才入家账</p>'+rows(base.household.map(q=>q.id),a)+
+      return intro(base.nm,base.sign,'家中储备')+'<div class="vl-counts">'+line.map(([k,key,u])=>'<span>'+k+'<b>'+data[key]+'</b>'+u+'</span>').join('')+'</div>'+
+        '<p class="vl-caption">一家 '+data.n+' 人，领回的东西都在这里。</p>'+rows(base.household.map(q=>q.id),a)+
         '<div class="vl-foot">'+(first!=='home'?back():'')+btn('city','去钟楼看公仓','vl-link')+'</div>';
     }
     function post(a){
       const keys=[...new Set(s.ids.map(k=>person(k).job))];
-      return intro(s.nm,s.sign,'Vellora　·　共用工场')+
-        keys.map(k=>'<p class="vl-special">'+esc(a.sites[k].detail)+'</p>').join('')+
-        rows(s.ids,a)+'<p class="vl-caption">'+(s.town?'工场的货物归公仓，交班后也能在这里搭把手。':'这里备给镇上的人家。你自己栽下的作物归你。')+'</p>';
+      return intro(s.nm,s.sign,s.town?'工场':'乡间')+
+        '<div class="vl-takings">'+keys.map(k=>'<p>'+esc(a.sites[k].detail)+'</p>').join('')+'</div>'+
+        rows(s.ids,a)+'<p class="vl-caption">'+(s.town?'帮忙做好的东西会送进公仓。':'这里的收成送往港口。你自己种的可以带回家。')+'</p>';
     }
     function talk(a){
       const p=person(id),w=a.workers[id],site=a.sites[p.job];
@@ -177,29 +210,33 @@
         (p.id===s.id||p.id==='cook');
       const mayHelp=!!(same&&jobs[id]&&(s.regional||s.worker||onSite&&Math.hypot(onSite.u-s.u,onSite.v-s.v)<3.42));
       const b=jobs[id]||['','进港的货和村里的收成都在钟楼记着。想知道一件东西从哪来，去翻翻来历手记。'];
-      const info=w.paused?'已告假 · 在议事厅安排复工':w.duty?w.task:'下一班在 '+L.clockText(p);
+      const info=w.paused?'已告假，在钟楼安排复工':!w.duty?'下次当班 '+L.clockText(p):w.active?w.task:'';
       const dispatch=p.world!=='metro'?'往'+p.place:(w.duty&&!w.paused?'去找'+p.person:'去'+home.nm);
-      return intro(p.person,p.local,role(p)+'　·　'+L.clockText(p))+
-        '<p class="vl-line">「'+esc(b[1])+'」</p>'+
-        '<section class="vl-entry"><strong>'+esc(site?.title||p.place)+'</strong><p>'+esc(site?.detail||p.place)+'</p><p class="vl-detail">'+esc(info)+'</p></section>'+
-        (mayHelp?btn('aid/'+id,ico('hand')+(w.help?b[0]:'这一趟已帮过忙'),'vl-main',w.help?'':'disabled') :
-        world==='metro'&&!(s.home===true&&p.world==='metro'&&(!w.duty||w.paused))?btn('seek/'+id,ico('pin')+dispatch,'vl-main'):'')+
-        '<div class="vl-foot">'+(first!=='person'?back():'')+(world!=='metro'?btn('return/'+home.id,'回维洛拉港看家账','vl-link'):s.pk!==home.pk?btn('walk/'+home.id,'到'+home.nm,'vl-link'):'')+
-        (index>=0&&first!=='person'?btn('craft','回到工作台','vl-link'):'')+'</div>';
+      const where=world==='metro'&&!(s.home===true&&p.world==='metro'&&(!w.duty||w.paused));
+      const links=(first!=='person'?back():'')+(world!=='metro'?btn('return/'+home.id,'去港里看家人','vl-link'):
+        s.pk!==home.pk?btn('walk/'+home.id,'去'+home.nm,'vl-link'):'')+(index>=0&&first!=='person'?btn('craft','回到工作台','vl-link'):'');
+      return intro(p.person,p.local,role(p)+' · '+L.clockText(p))+
+        '<div class="vl-speech"><p class="vl-line">'+esc(b[1])+'</p>'+
+        '<div class="vl-entry"><strong>'+esc(site?.title||p.place)+'</strong><span>'+esc(site?.detail||p.place)+'</span>'+
+        (info?'<small>'+esc(info)+'</small>':'')+'</div></div>'+
+        '<div class="vl-response">'+(mayHelp?btn('aid/'+id,(w.help?b[0]:'这一趟已帮过忙'),'vl-main',w.help?'':'disabled') :
+        where?btn('seek/'+id,ico('pin')+dispatch,'vl-main'):'')+'<div class="vl-foot">'+links+'</div></div>';
     }
     function render(){
       const a=M.ecology.snapshot(m);if(!a){close();return;}
       const focus=el.contains(document.activeElement)&&document.activeElement.dataset?.vl;
       seen=m.seq;
       const target=view==='person'&&L.byId[id]?.world===world?id:'';
-      if(village.target!==target){
+      village.subjects=view==='post'?s.ids.filter(id=>L.byId[id]?.world===world):target?[target]:[];
+      if(village.target!==target||village.el.dataset.page!==view){
         village.from=active===village&&framing?.page===el?framing:null;
         village.focusAt=performance.now();
         village.target=target;
       }
       const body=view==='craft'?school():view==='home'?family(a):view==='post'?post(a):talk(a);
       el.setAttribute('data-page',view);
-      el.innerHTML='<div class="vl-sheet">'+body+'<div class="vl-status'+(notice?' vl-warn':'')+'" role="status">'+esc(note)+'</div></div>';
+      el.innerHTML='<div class="vl-sheet">'+(P.METRO_ART?.inlet?.(world==='metro'?'village':'field')||'')+body+
+        '<div class="vl-status'+(notice?' vl-warn':'')+'" role="status">'+esc(note)+'</div></div>';
       layout();
       const primary=el.querySelector('.vl-main:not(:disabled)');
       const old=focus&&[...el.querySelectorAll('button')].find(b=>!b.disabled&&b.dataset.vl===focus);
@@ -257,11 +294,11 @@
         P.save?.soon();busy=true;setTimeout(()=>busy=false,325);
       }
       if(cmd==='hang'&&index===3&&kit().done){
-        const d=m.windcraft||={};
+        const d=m.windcraft||={},struck=!!d.hung;
         const save=d.hung={form:d.form??0,glaze:d.glaze??0,tie:d.tie??0};
         P.save?.soon();notice=false;
         const muted=P.G.save.settings?.quiet||P.F?.hushed?.()||P.sleepTime?.()||!P.G.save.settings?.sound;
-        note=muted?'风吹过铃舌 · 已静音':'风铃已经挂好了';
+        note=muted?(struck?'铃舌轻摇 · 已静音':'风铃已挂好 · 已静音'):struck?'余音随海风散去':'风铃已经挂好了';
         P.HARBOR?.chimes(save.form,(i,n)=>{
           beat={at:performance.now(),i,n};
           const bell=el.querySelector('.vl-drawing');
@@ -320,22 +357,39 @@
       return;
     }
     if(cam.third>.32||!rect?.vw)return;
+    // 按 E 时人物可能正在回身。只让仍在工位上的人入镜，
+    // 尽量保留工台和守值者的脸，翻到个人札记后再把视线落到说话人。
     const {site:s,world,bounds:r}=active;
     if(!r)return;
     const wide=!active.el.classList.contains('vl-bottom');
     const open=wide?r.left-rect.vx0:r.top-rect.vy0,span=wide?rect.vw:rect.vh;
     const fraction=Math.max(0,Math.min(1,open/span));
     if(fraction>=.974)return;
-    const shift=wide?Math.min(.453,1-fraction):Math.min(.523,1-fraction);
     const take=Math.min(1,(t-active.since)/187),k=take*take*(3-2*take);
-    const speaker=active.target&&L.live(L.byId[active.target],world);
-    const inView=speaker&&!speaker.walking&&Math.hypot(speaker.u-s.u,speaker.v-s.v)<3.39;
-    const zoom=wide&&s.home===true&&!inView?.91:wide&&s.worker?1.093:1;
+    const holding=active.el.dataset.page==='post';
+    let count=0,eyeU=0,eyeV=0,eyeZ=0;
+    for(const id of active.subjects){
+      const p=L.live(L.byId[id],world);
+      if(!p||p.walking||Math.hypot(p.u-s.u,p.v-s.v)>3.56)continue;
+      const scale=P.METRO3D?.appearance?.(id)?.[6]||1;
+      eyeU+=p.u;eyeV+=p.v;eyeZ+=p.z+6.54*scale;count++;
+    }
+    const inView=count>0;
+    const shift=wide?Math.min(.453,1-fraction):Math.min(inView?.781:.523,1-fraction);
+    const zoom=wide&&s.home===true&&!inView?.91:wide&&s.worker&&!inView?1.036:1;
     const focal=Math.tan(cam.fov*zoom*.5);
-    const mark=inView?speaker:s.worker?L.find(s.pk)||s:s;
-    const pt=mark.interior?mark.interior(s.id==='glazier'?-.492:0,-1.216,
-      s.pk===7462?4.686:s.pk===7460?3.619:s.pk===7461?3.372:3.088)
-      :[mark.u,mark.v,mark.z+(inView?5.965:s.worker?s.regional?4.351:5.781:7.442)];
+    let pt;
+    if(inView){
+      // 仰望职员时以真身身高定落点。打开小窗时，把人物眉眼留在札记上沿与天际线之间。
+      const share=holding&&count===1?.215:0;
+      const a=eyeU/count,b=eyeV/count;
+      pt=[a+(s.u-a)*share,b+(s.v-b)*share,eyeZ/count-(wide?(holding?.746:.339):(holding?.236:-.131))];
+    }else{
+      const mark=s.worker?L.find(s.pk)||s:s;
+      pt=mark.interior?mark.interior(s.id==='glazier'?-.492:0,-1.216,
+        s.pk===7462?4.686:s.pk===7460?3.619:s.pk===7461?3.372:3.088)
+        :[mark.u,mark.v,mark.z+(s.worker?s.regional?4.351:5.781:7.442)];
+    }
     const x=pt[0]-cam.eye[0],y=pt[1]-cam.eye[1],z=(pt[2]-cam.eye[2])/2.45;
     const base=Math.atan2(y,x),pitch=Math.atan2(z,Math.max(.3,Math.hypot(x,y)));
     const limit=(x,h)=>Math.max(-h,Math.min(h,x));

@@ -98,11 +98,13 @@ async function test(page){
     assert(leg.inside&&leg.target===leg.pk&&leg.kind==='harbor','未在室内对准对应柜台');
     await page.keyboard.press('e');
     assert(await page.locator('.metro-book').count(),'按 E 未能开簿');
-    // RAF 被测具接管时浏览器可能等到合成器下一帧才启动卷轴。等动画真实结束再量字距。
-    await page.waitForFunction(()=>{
-      const pair=[...document.querySelectorAll('.metro-book[data-scroll],.scrollwork.sw-ledger')];
-      return pair.length===2&&pair.every(el=>el.getAnimations().every(a=>a.playState==='finished'));
-    },null,{polling:40,timeout:12000});
+    // 服务簿已经独立展开，不等旧版的两道卷端。必须等标题、当前分页和第一处操作一起到屏。
+    await page.waitForFunction(id=>{
+      const book=document.querySelector('.metro-book[data-district="'+id+'"]');
+      const first=id==='civic'?'.mb-ration':'.mb-nav button[data-bay="tab:city"]';
+      return book?.querySelector('.mb-head .mb-x')&&book.querySelector(first)&&
+        book.getAnimations().every(a=>a.playState==='finished');
+    },id,{polling:40,timeout:12000});
   };
   await enter('civic');
   const click=async key=>{
@@ -124,23 +126,36 @@ async function test(page){
       for(const el of book.querySelectorAll('div,button,span,p,strong,small,header,footer,nav,section,main,h2,h3')){
         if(el.clientWidth&&el.scrollWidth-el.clientWidth>2)bad.push([el.className,el.textContent.slice(0,12),el.clientWidth,el.scrollWidth]);
       }
-      // 只检查文字实际占到的区域。控件的透明留白可以伸到卷端，但文字不能被压住。
-      const paper=document.querySelector('#ui .scrollwork.sw-ledger');
-      const top=paper?.querySelector('.sw-crown')?.getBoundingClientRect(),foot=paper?.querySelector('.sw-foot')?.getBoundingClientRect();
-      if(book.dataset.scroll!=='ledger'||!top||!foot||!paper.inert||getComputedStyle(paper).pointerEvents!=='none')bad.push(['卷端未挂好']);
+      // 同小窗的真实书面。横幅、分页与支出栏目必须各有留白，任一按钮的中心都能点到本身。
+      const top=book.querySelector('.mb-head')?.getBoundingClientRect();
+      const tabs=book.querySelector('.mb-nav')?.getBoundingClientRect();
+      const index=book.querySelector('.mb-categories')?.getBoundingClientRect();
+      const footer=book.querySelector('.mb-foot')?.getBoundingClientRect();
+      const foot=footer?.height>0?footer:null;
+      if(document.querySelector('#ui .scrollwork.sw-ledger')||!top||!tabs||!index)bad.push(['沿用了上一版卷端或遗漏导航']);
       else{
-        if(top.top<-.5||foot.bottom>(PP.safeB?.()??innerHeight)+.5)bad.push(['卷端超出可用高度',top.top,foot.bottom]);
-        for(const el of book.querySelectorAll('.mb-word h2,.mb-word>div,.mb-wallet,.mb-foot .mb-note,.mb-head button,.mb-foot button')){
+        if(top.top<-.5||top.bottom>tabs.top+.5||tabs.bottom>index.top+.5||index.bottom>port.top+.5||
+           port.bottom>(foot?.top??r.bottom)+.5||r.bottom>(PP.safeB?.()??innerHeight)+.5)
+           bad.push(['顶端/页签/操作栏挤压',top.bottom,tabs.top,tabs.bottom,index.top,index.bottom,port.top,port.bottom,foot?.top]);
+        const close=book.querySelector('.mb-head .mb-x').getBoundingClientRect();
+        for(const el of book.querySelectorAll('.mb-where h2,.mb-by,.mb-wallet,.mb-foot .mb-note,.mb-head button,.mb-foot button,.mb-nav button,.mb-categories button')){
           if(!el.clientWidth)continue;
           const range=document.createRange();range.selectNodeContents(el);
           const lines=range.getBoundingClientRect();
-          if(lines.bottom>foot.top+.5||lines.top<top.bottom-.5)bad.push(['卷端压字',el.className,lines.top,top.bottom,lines.bottom,foot.top]);
+          if(lines.width&&(lines.bottom>r.bottom+.5||lines.top<r.top-.5||lines.left<r.left-.5||lines.right>r.right+.5))
+            bad.push(['标题或页签外溢',el.className,lines.toJSON()]);
+          if(el.closest('.mb-head')&&!el.matches('.mb-x')&&lines.width&&lines.right>close.left+.5)
+            bad.push(['标题与关闭相压',el.className,lines.right,close.left]);
+          if(el.matches('button:not(:disabled)')){
+            const q=el.getBoundingClientRect();
+            if(!el.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2)))bad.push(['按钮被遮挡',el.dataset.bay]);
+          }
         }
       }
       const visible=[...book.querySelectorAll('.mb-letter button,.mb-ration,.mb-letter h3')].map(n=>{
         const r=n.getBoundingClientRect();return [n.dataset.bay||n.innerText,r.top>=port.top-1&&r.bottom<=port.bottom+1];
       });
-      return {width:innerWidth,height:innerHeight,roll:[top?.height,foot?.height],viewport:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=(PP.safeB?.()??innerHeight)+1,bad,visible,
+      return {width:innerWidth,height:innerHeight,regions:[top?.height,tabs?.height,index?.height,foot?.height||0],viewport:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=(PP.safeB?.()??innerHeight)+1,bad,visible,
         label:book.querySelector('.mb-letter')?.innerText,controls:book.querySelector('.mb-categories button[aria-pressed=true]')?.innerText};
     });
     panels.push({name,...details});
@@ -179,8 +194,23 @@ async function test(page){
     await click('staff:spring');await click('leave:spring');await inspect(name+'-confirm');
     await page.keyboard.press('Escape');
     assert.equal((await state('撤回停工')).paused,false);
-    await click('sub:sea');await inspect(name+'-sea');
-    await click('flag:pier');await inspect(name+'-seal');
+    await click('sub:sea');const sea=await inspect(name+'-sea');
+    assert(sea.visible.every(a=>a[1]),name+' 首屏船况或三件原料未展示 '+JSON.stringify(sea.visible));
+    const raws=await page.evaluate(()=>{
+      const art=PP.METRO_ART;
+      const old={beans:'beansMedium',sugar:'cake',metal:'bait_lure'};
+      return [...document.querySelectorAll('button[data-import]')].map(el=>{
+        const k=el.dataset.import;
+        const parse=source=>new DOMParser().parseFromString(source,'image/svg+xml').documentElement;
+        const svg=el.querySelector('.mb-cover svg');
+        return [k,!!svg&&svg.isEqualNode(parse(art.cargo(k)))&&!svg.isEqualNode(parse(art.item(old[k])))];
+      });
+    });
+    assert.deepEqual(raws,[['beans',true],['sugar',true],['metal',true]],name+' 原料与加工品图案不符');
+    await click('flag:pier');const seal=await inspect(name+'-seal');
+    for(const [view,actions] of [[sea,['staff:pier','flag:pier']],[seal,['cancelSign','seal:pier']]]){
+      for(const act of actions)assert(view.visible.some(([id,seen])=>id===act&&seen),name+' 船况首屏缺少 '+act);
+    }
     await click('cancelSign');assert.equal((await state('撤回封航')).sea.manual,false);
     await click('sub:stock');await inspect(name+'-stock');
     await click('ware:货箱');await inspect(name+'-freight');
@@ -263,7 +293,7 @@ async function test(page){
   await page.evaluate(()=>paintPort());
   await click('visit:cook');
   assert.equal(await page.locator('.metro-book').count(),0);
-  assert.equal(await page.locator('.scrollwork').count(),0,'带路时未收起卷端');
+  assert.equal(await page.locator('.scrollwork').count(),0,'带路时残留旧卷端');
   await enter(null);
   assert.equal(walk.at(-1).target,walk.at(-1).pk,'带路未对准目标');
   // 面包坊的账只能查阅。回到议事厅与铁锚驿站后，才可办理相应事务。

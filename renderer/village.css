@@ -1,128 +1,122 @@
-/* 页边的工作札，不遮住手中的实物。窄窗自动改为横向短笺。 */
+/* 维洛拉的街坊。人说话时留出视线与双手，做铃时把位置让给桌上的陶坯。 */
 #ui .orb-pop.vl-leaf{
-  --dye:var(--tale-wax);outline:none;
-  position:fixed;z-index:66;zoom:1;box-sizing:border-box;
-  max-width:none;max-height:94vh;overflow:auto;overscroll-behavior:contain;
-  pointer-events:auto;display:block;background:var(--folio-paper);
-  border:1px solid #6f4b34b0;border-radius:6px 17px 4px 12px;
-  box-shadow:0 15px 40px #2a151635,0 4px 12px #24100f33,inset 0 0 23px #8c511934;
-  padding:7px;color:var(--folio-ink);font:16px/1.45 var(--folio-hand);
-  text-shadow:var(--folio-bleed);scrollbar-width:thin;scrollbar-color:#9f7854 transparent;
+  --ink:#23394a;--bay:#375a70;--mute:#476270;--foam:#fbf8ef;--sun:#edbd76;--ember:#aa4837;
+  --body:var(--story-text,"Microsoft YaHei UI","PingFang SC",sans-serif);
+  --title:var(--story-title,"Desktopia Brush","Kaiti SC",serif);
+  --ease:var(--story-ease,cubic-bezier(.18,.68,.22,1));
+  position:fixed;z-index:66;zoom:1;max-width:none;max-height:94vh;
+  pointer-events:auto;box-sizing:border-box;display:block;outline:0;border:0;padding:0;
+  color:var(--ink);font:400 16px/1.46 var(--body);letter-spacing:.008em;font-variant-numeric:tabular-nums;
+  background:linear-gradient(109deg,#fffdf6 0%,#fbf8ef 51%,#eff5ef 97%);isolation:isolate;
+  border-radius:33px 17px 40px 19px/24px 21px 31px 41px;
+  box-shadow:0 7px 19px #102d4040,0 3px 6px #102d4025,0 1px 1px #fff9;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#73939880 transparent;
 }
-.vl-leaf :where(h2,h3,p,div,small,em,strong,i,b,span,button){box-sizing:border-box;letter-spacing:0}
-.vl-leaf .vl-sheet{padding:17px 20px 16px 25px;border-radius:3px 14px 3px 10px;
-  border:1px solid var(--folio-stroke);position:relative}
-.vl-leaf .vl-sheet::before{content:"";position:absolute;top:5%;bottom:5%;left:8px;width:1px;
-  border-left:1.3px dashed #90523496;filter:drop-shadow(1px 1px #fff2d2)}
-.vl-leaf header{position:relative;margin:0 0 14px;padding:0 32px 12px 0;border-bottom:1px solid #9f6d4a76}
-.vl-leaf header::after{position:absolute;content:"";background:var(--tale-wax);bottom:-3px;left:9px;width:5px;height:5px;transform:rotate(45deg)}
-.vl-leaf h2{margin:4px 0 2px;font:400 29px/1.15 var(--folio-title);color:var(--tale-night)}
-.vl-leaf header small,.vl-leaf header em{display:block;font:italic 15px/1.19 Georgia,"Times New Roman",var(--folio-hand);color:#79472e}
-.vl-leaf header small{color:var(--tale-note);font:small-caps 14px/1.26 Georgia,"Times New Roman",var(--folio-hand);letter-spacing:1px}
-.vl-leaf h3,.vl-leaf strong{margin:0;color:var(--dye);font:400 19px/1.27 var(--folio-title)}
-.vl-leaf p{margin:6px 0;line-height:1.45}
-.vl-leaf .vl-caption,.vl-leaf .vl-detail,.vl-leaf .vl-cost,.vl-leaf .vl-help{
-  color:var(--folio-notes);font-size:14px;margin:5px 0}
-.vl-leaf .vl-cost{color:#75452e}
-.vl-leaf .vl-counts{display:flex;align-items:center;justify-content:space-between;font-size:14px}
-.vl-counts b{display:inline-block;margin:0 2px;color:var(--dye);font:400 20px Georgia,serif}
-.vl-leaf .vl-plan{display:flex;align-items:center;gap:11px;position:relative}
-.vl-plan .vl-drawing{width:31%;min-width:62px;max-width:117px;flex:none;transform-origin:50% 3%;filter:drop-shadow(1px 2px #70392113)}
-#ui .vl-leaf button{min-width:0;box-shadow:none;outline-offset:2px;
-  border:0;border-radius:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
-  font:inherit;color:inherit;background:none;padding:5px;margin:0;line-height:1.25;gap:5px;text-align:center;
-  cursor:pointer;transition:background-color .11s,color .11s}
-#ui .vl-leaf button:not(:disabled):hover{background-color:#a85f3320;color:#612d20}
-#ui .vl-leaf button:focus-visible{outline:2px solid var(--tale-deep);outline-offset:-3px}
-#ui .vl-leaf .vl-exit{
-  font:24px Georgia;position:absolute;right:-2px;top:-3px;width:29px;height:33px;
-  color:var(--tale-thread);background:var(--tale-wine);clip-path:var(--tale-pin);padding:0 0 4px
-}
+#ui .vl-leaf::before,#ui .vl-leaf::after{display:none}
+#ui .vl-leaf :is(h2,h3,p,small,strong,b){margin:0;padding:0;font-weight:400;letter-spacing:inherit}
+.vl-leaf .vl-sheet{display:grid;gap:10px;position:relative;isolation:isolate;padding:16px 21px 18px}
+.vl-leaf .vl-inlet{position:absolute;width:min(78%,427px);bottom:0;right:0;pointer-events:none;z-index:-1;opacity:.25;mask-image:linear-gradient(100deg,transparent,#111 95%)}
+.vl-leaf header{display:flex;align-items:center;min-height:34px;min-width:0;gap:11px;position:relative;grid-column:1/-1;padding-right:34px}
+.vl-leaf header:before{content:'';background:var(--sun);height:19px;width:7px;transform:rotate(22deg);border-radius:80% 10% 70% 24%}
+#ui .vl-leaf h2{font:400 29px/1.21 var(--title);color:var(--bay);letter-spacing:.06em}
+#ui .vl-leaf h3{font:400 23px/1.27 var(--title);color:var(--bay)}
+#ui .vl-leaf small,.vl-leaf .vl-caption,.vl-leaf .vl-entry,.vl-leaf .vl-help{font-size:14px;line-height:1.46;color:var(--mute)}
+#ui .vl-leaf button{margin:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;
+  font:inherit;line-height:1.3;color:var(--bay);border:none;border-radius:12px 17px 13px 11px;box-shadow:none;
+  padding:7px 10px;min-height:33px;background:transparent;transition:background-color var(--story-fast,110ms),color var(--story-fast,110ms),transform var(--story-fast,110ms) var(--ease)}
+#ui .vl-leaf button:focus-visible{outline:2px solid #396587;outline-offset:1px}
+#ui .vl-leaf button:not(:disabled):hover{background-color:#d8e9e5;color:var(--ink)}
+#ui .vl-leaf button:not(:disabled):active{transform:translateY(1.5px)}
+#ui .vl-leaf .vl-exit{border-radius:53% 42% 57% 47%;position:absolute;right:-6px;top:calc(50% - 17px);padding:0;width:34px;height:34px;background-color:#dce9e6;color:var(--ink)}
 #ui .vl-leaf .vl-main{
-  background:var(--tale-seal);color:var(--tale-thread);border-radius:3px 6px 3px 5px;
-  min-height:38px;font:400 19px/1.25 var(--folio-title);margin:9px 0 2px;width:100%;box-shadow:var(--tale-pressed)
+  display:flex;width:100%;min-height:39px;font-size:17px;font-weight:600;padding:8px 14px;
+  border-radius:20px 27px 24px 31px/26px 18px 24px 19px;background:var(--ember);color:#fffdf6;letter-spacing:.055em;
 }
-#ui .vl-leaf button:is(.vl-main,.vl-exit):enabled:is(:hover,:focus-visible){color:var(--tale-thread);background:var(--tale-deep);outline-color:currentColor}
-#ui .vl-leaf button:disabled{opacity:.72;cursor:default;filter:grayscale(.6)}
-.vl-leaf .vl-rows{margin:11px 0 3px}
-#ui .vl-leaf .vl-person{width:100%;text-align:left;justify-content:space-between;padding:9px 4px;border-top:1px solid #82502c44}
-.vl-person span:first-child{flex:none;display:grid;min-width:70px;gap:3px}
-.vl-person small,.vl-person .vl-state{color:#66432f;font-size:14px}
-#ui .vl-person b{font:400 18px var(--folio-title)}
-.vl-person i{color:var(--dye);font:24px/1 Georgia}
-.vl-person .vl-state{margin-left:auto;margin-right:4px;max-width:64%;text-align:right}
-.vl-person.vl-duty .vl-state{color:#385044}
-.vl-leaf .vl-choices{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0 1px}
-#ui .vl-leaf .vl-choices button{flex:1 0 64px;padding:7px 2px;white-space:nowrap;font-size:15px;border-bottom:2px solid #9a705137}
-.vl-choices i{width:12px;height:12px;background:var(--pigment);border-radius:64% 43% 58% 36%;box-shadow:0 0 1px #643e33}
-#ui .vl-leaf .vl-choices button[aria-pressed=true]{border-color:var(--tale-blue);color:var(--tale-thread);background:var(--tale-twill);outline-color:currentColor}
-.vl-leaf .vl-result{font-size:15px;color:var(--dye);text-align:center;margin:5px auto 0}
-.vl-leaf .vl-status{min-height:1.2em;font-size:15px;border-top:1px solid #67472b4b;margin-top:6px;padding:8px 0 0;color:var(--tale-night)}
-.vl-leaf .vl-line{font-size:17px;margin:17px -3px;line-height:1.6}
-.vl-leaf .vl-entry{border-top:1px solid #6e402a51;padding:13px 2px 2px}
-.vl-leaf .vl-foot{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:7px}
-.vl-leaf .vl-foot:empty,.vl-leaf .vl-status:empty{display:none}
-#ui .vl-leaf .vl-link{font:15px/1.2 var(--folio-hand);color:#673928;text-decoration:underline;text-decoration-color:#9f664b99;text-underline-offset:4px}
-.vl-leaf .vl-warn{color:#7d281b}
-#ui .vl-leaf.vl-compact{font-size:15px;padding:4px}
-.vl-compact .vl-sheet{padding:9px 12px 7px 17px}
-.vl-compact h2{font-size:23px;margin:0}
-.vl-compact header{margin-bottom:7px;padding-bottom:6px}
-.vl-compact header em,.vl-compact header small{font-size:13px}
-.vl-compact .vl-choices,.vl-compact .vl-foot{margin-top:4px}
-.vl-compact .vl-drawing{max-width:82px}
-.vl-leaf .vl-status:empty{min-height:0}
-@media(max-width:781px){
-  .vl-bottom[data-page=craft] .vl-sheet{display:grid;grid-template-columns:.97fr 1.06fr;gap:0 12px}
-  .vl-bottom[data-page=craft] header{grid-column:1/-1}
-  .vl-bottom[data-page=craft] h2,.vl-bottom[data-page=craft] header em{display:inline;margin-right:9px}
-  .vl-bottom[data-page=craft] .vl-plan{gap:6px}
-  .vl-bottom[data-page=craft] .vl-plan p{font-size:14px;line-height:1.2}
-  .vl-bottom[data-page=craft] .vl-drawing{min-width:44px;max-width:65px}
-  .vl-bottom[data-page=craft] .vl-status{grid-column:1/-1}
-  .vl-bottom[data-page=craft] header small{display:none}
-  .vl-bottom[data-page=craft] .vl-foot{grid-column:1/-1}
-  #ui .vl-bottom .vl-choices button{font-size:14px;flex-basis:48px}
-  #ui .vl-bottom .vl-main{min-height:34px;font-size:17px}
-  #ui .vl-bottom .vl-choices button i{display:none}
+#ui .vl-leaf .vl-main:not(:disabled):hover{background:#963726;color:white;transform:translateY(-1px)}
+#ui .vl-leaf button:disabled{background:#dfe8e3;color:#496172;cursor:default;opacity:1}
+.vl-leaf :is(.vl-foot,.vl-control){display:flex;align-items:center;flex-wrap:wrap;gap:5px 11px;min-width:0}
+.vl-leaf .vl-foot{justify-content:space-between}
+#ui .vl-leaf .vl-link{font-size:14px;font-weight:500;min-height:28px;line-height:1.2;padding:4px 7px;text-decoration:underline;text-decoration-color:#6896a88f;text-underline-offset:4px}
+.vl-leaf .mb-icon{flex:none;vertical-align:middle}
+.vl-leaf .vl-rows{display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr))}
+#ui .vl-leaf .vl-person{justify-content:space-between;min-width:0;padding:5px 9px 5px 5px;gap:7px;background-color:#d9e9e761;text-align:left}
+.vl-name{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto;gap:0 9px;align-items:center}
+#ui .vl-person .vl-name b{font-size:17px;font-weight:500;color:var(--ink);white-space:nowrap}
+.vl-name svg{grid-row:1/3;width:46px;height:auto}
+.vl-name small{grid-column:2}
+#ui .vl-leaf .vl-person .vl-state{margin-left:auto;max-width:56%;min-width:0;font-size:14px;line-height:1.35;text-align:right;color:var(--mute)}
+#ui .vl-leaf .vl-person.vl-working .vl-state{color:#306362}
+.vl-takings{display:flex;flex-wrap:wrap;column-gap:16px}
+.vl-leaf .vl-takings p{flex:1 1 221px}
+.vl-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:9px}
+.vl-counts span{display:flex;flex-direction:column;text-align:center;line-height:1.38;color:var(--mute);font-size:14px}
+#ui .vl-counts b{font:500 24px/1.32 var(--body);color:var(--ink)}
+.vl-leaf .vl-status{color:#274e61;font-size:15px;font-weight:550;grid-column:1/-1;line-height:1.45;animation:shoreReply var(--story-time,180ms) var(--ease)}
+.vl-leaf :is(.vl-warn,.vl-status.vl-warn){color:#933a29}
+.vl-leaf .vl-status:empty,.vl-leaf .vl-foot:empty,.vl-leaf .vl-response:empty{display:none}
+.vl-leaf .vl-entry{display:flex;flex-wrap:wrap;gap:2px 13px;align-items:baseline;font-size:14px}
+#ui .vl-entry strong{color:var(--bay);font-weight:550}
+#ui .vl-leaf .vl-line{font-size:18px;line-height:1.55;color:var(--ink);margin-bottom:7px}
+.vl-response{display:grid;gap:5px;align-self:center;min-width:0}
+.vl-response .vl-foot{justify-content:center;gap:6px}
+.vl-leaf .vl-plan{display:flex;gap:10px;align-items:center;position:relative}
+.vl-plan .vl-drawing{width:34%;height:auto;flex:none;transform-origin:50% 4%;animation:shoreReply var(--story-time,180ms) var(--ease)}
+#ui .vl-plan .vl-cost{font-size:14px;color:var(--mute);margin-top:4px}
+#ui .vl-plan .vl-pitch{margin-top:5px}
+#ui .vl-control .vl-result{font-size:15px;color:var(--bay);width:100%}
+#ui .vl-leaf .vl-choices{display:flex;width:100%;gap:5px;margin-bottom:6px}
+#ui .vl-leaf .vl-choices button{flex:1 1 auto;flex-direction:column;gap:3px;white-space:nowrap;padding:5px 2px;font-size:15px}
+.vl-leaf .vl-sample{width:41px;height:auto;display:block}
+#ui .vl-leaf .vl-choices button[aria-pressed=true]{color:var(--ink);background-color:#f7deae;font-weight:600}
+#ui .vl-leaf .vl-choices button[aria-pressed=true] svg{filter:drop-shadow(0 2px #fff8df)}
+.vl-leaf[data-page=craft] .vl-foot{margin-top:1px}
+@media(min-width:666px){
+  #ui .vl-leaf:is([data-page=person],[data-page=post]){border-radius:73px 31px 69px 42px/38px 61px 29px 32px}
+  .vl-leaf:is([data-page=person],[data-page=post]) .vl-sheet{padding:15px 32px 20px 36px;gap:8px 25px}
+  .vl-leaf[data-page=person] .vl-sheet{grid-template-columns:minmax(0,1fr) minmax(209px,30%)}
+  .vl-leaf[data-page=person] .vl-line{max-width:27em}
+  .vl-leaf[data-page=person] .vl-response{align-self:end}
+  .vl-leaf[data-page=post] .vl-rows{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
 }
-@media(max-width:504px){
-  .vl-bottom[data-page=craft] .vl-sheet{grid-template-columns:.88fr 1.12fr;gap:1px 7px}
-  .vl-bottom[data-page=craft] .vl-drawing{display:none}
-  .vl-bottom h3{font-size:16px}
-  .vl-bottom header em{display:none!important}
+@media(max-width:711px),(max-height:524px){
+  #ui .vl-leaf .vl-sheet{padding:9px 16px 11px;gap:6px 9px;font-size:15px}
+  #ui .vl-leaf h2{font-size:23px}
+  #ui .vl-leaf h3{font-size:19px}
+  #ui .vl-leaf header{min-height:29px;gap:9px}
+  #ui .vl-leaf .vl-line{font-size:16px;line-height:1.4;margin-bottom:4px}
+  #ui .vl-leaf small,.vl-leaf .vl-caption,.vl-leaf .vl-entry,.vl-leaf .vl-help,.vl-leaf .vl-status{font-size:13px;line-height:1.34}
+  #ui .vl-leaf .vl-link{font-size:14px;min-height:25px;padding:3px 6px}
+  #ui .vl-leaf .vl-main{min-height:32px;line-height:1.3;font-size:16px;padding:5px 11px}
+  #ui .vl-leaf .vl-response{gap:3px}
+  #ui .vl-leaf .vl-name svg{width:36px}
+  #ui .vl-leaf .vl-person{padding:3px 7px;line-height:1.19}
+  .vl-leaf .vl-takings p{flex-basis:180px}
+  #ui .vl-leaf .vl-rows{gap:5px}
+  .vl-leaf .vl-state{font-size:13px}
+  .vl-leaf.vl-bottom[data-page=craft] .vl-sheet{grid-template-columns:minmax(0,.793fr) minmax(0,1.207fr);align-items:center}
+  .vl-leaf.vl-bottom[data-page=craft] .vl-foot{grid-column:1/-1;justify-content:flex-start}
+  .vl-leaf.vl-bottom .vl-plan .vl-drawing{width:28%;max-width:78px}
+  #ui .vl-leaf .vl-choices{gap:3px;margin-bottom:0}
+  #ui .vl-leaf .vl-control{gap:5px 3px}
+  #ui .vl-leaf .vl-choices button{font-size:14px;gap:1px;padding:3px 1px}
+  #ui .vl-leaf .vl-sample{width:27px}
+  #ui .vl-leaf .vl-inlet{opacity:.203}
 }
-@media(max-height:438px){
-  .vl-compact .vl-plan .vl-cost,.vl-compact .vl-help{display:none}
-  .vl-bottom[data-page=craft] .vl-foot{margin-top:0}
-  .vl-compact .vl-plan p{margin:0}
+@media(max-width:490px){
+  #ui .vl-leaf .vl-drawing{display:none}
+  #ui .vl-leaf .vl-plan p{font-size:13px;line-height:1.3;margin:2px 0 0}
+  #ui .vl-leaf .vl-sheet{padding:7px 14px 9px}
+  #ui .vl-leaf.vl-bottom[data-page=craft] .vl-choices button{font-size:13px}
+  #ui .vl-leaf .vl-entry{gap:0 7px}
+  #ui .vl-leaf .vl-takings{font-size:14px;line-height:1.35}
 }
-@media(max-height:515px){
-  #ui .vl-leaf.vl-bottom{padding:3px}
-  .vl-compact .vl-rows{margin-top:6px}
-  #ui .vl-compact .vl-person{padding:5px 2px;min-height:34px}
-  #ui .vl-compact .vl-person span:first-child{grid-template-columns:auto auto;align-items:center;gap:8px}
-  .vl-compact .vl-person .vl-state{font-size:14px;line-height:1.2}
-  .vl-compact .vl-line{font-size:15px;margin:8px 0;line-height:1.29}
-  .vl-compact .vl-entry{padding-top:7px}
-  .vl-compact .vl-counts b{font-size:17px}
-  .vl-compact .vl-status{padding-top:3px;margin-top:3px}
-  .vl-compact .vl-foot{margin-top:2px}
-  .vl-compact .vl-caption,.vl-compact .vl-detail{font-size:14px;line-height:1.16;margin:3px 0}
-  .vl-compact .vl-sheet{padding:6px 8px 5px 15px}
-  .vl-compact header{padding-bottom:4px;margin-bottom:5px;display:flex}
-  .vl-compact header em,.vl-compact header small{display:none!important}
-  .vl-bottom[data-page=craft] .vl-plan{flex-direction:column;align-items:flex-start;gap:2px;justify-content:center}
-  .vl-bottom[data-page=craft] .vl-drawing{display:none}
-  .vl-bottom[data-page=craft] .vl-sheet{grid-template-columns:.865fr 1.135fr;gap:0 6px}
-  .vl-bottom[data-page=craft] .vl-foot{grid-column:1/-1;margin-top:1px}
-  .vl-bottom[data-page=craft] .vl-exit{top:-6px}
-  .vl-bottom[data-page=craft] h2{font-size:19px;line-height:1.05}
-  .vl-bottom[data-page=craft] .vl-result{font-size:14px;line-height:1.15;margin-top:0}
-  .vl-bottom[data-page=craft] .vl-status{grid-row:3;grid-column:1/-1;margin:0}
-  #ui .vl-compact .vl-link{font-size:14px;line-height:1;padding:3px 1px}
-  #ui .vl-compact .vl-main{margin-top:4px;min-height:31px;font-size:16px}
-  #ui .vl-compact .vl-choices{margin-top:1px;gap:1px}
-  #ui .vl-compact .vl-choices button{padding:4px 0;font-size:14px}
-  #ui .vl-compact .vl-control>.vl-link{margin:1px 4px;line-height:1.14}
+@media(max-height:420px){
+  #ui .vl-leaf .vl-sheet{gap:4px 7px}
+  #ui .vl-leaf .vl-plan .vl-cost{font-size:12px}
+  #ui .vl-leaf .vl-main{min-height:30px}
+  #ui .vl-leaf .vl-sample{width:24px}
+}
+@keyframes shoreReply{from{opacity:.25;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  #ui .vl-leaf :is(button,.vl-status,.vl-drawing,.vl-person,.vl-inlet){animation:none;transition:none}
 }

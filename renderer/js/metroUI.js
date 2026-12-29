@@ -20,7 +20,11 @@
   const lead={market:'freshmilk',bakery:'beansMedium',garden:'s_carrot',works:'beanie',pier:'bait_lure'};
   const esc=a=>String(a).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad=t=>String(t).padStart(2,'0'), clock=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes());};
-  const btn=(act,body,cls='',attrs='')=>'<button type="button" data-bay="'+act+'" class="'+cls+'" '+attrs+'>'+body+'</button>';
+  const btn=(act,body,cls='',attrs='')=>{
+    const type=act==='close'&&cls==='mb-x'?'story-close':cls.includes('mb-primary')?'story-cta':
+      (cls==='mb-go'||cls==='mb-quiet')?'story-back':'';
+    return '<button type="button" data-bay="'+act+'" class="'+cls+(type?' '+type:'')+'" '+attrs+'>'+body+'</button>';
+  };
   const selected=k=>'aria-pressed="'+!!k+'"';
   const disabled=k=>k?'disabled':'';
   const fish=(n,size=18)=>'<span class="mb-fish">'+i('fish',size)+n+'</span>';
@@ -152,21 +156,30 @@
     };
     const notice=(text,ok=true)=>{
       const e=$('.mb-flash');if(!e)return;
+      const copy=el.dataset.page==='shop'&&$('.mb-detail-copy');
+      if(copy)copy.prepend(e);
       e.textContent=text;e.hidden=false;e.classList.toggle('bad',!ok);
+      if(copy)e.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
       flashUntil=Date.now()+2800;
     };
     function head(){
-      const m=v.m,d=new Date(),h=d.getHours(),night=h>=19||h<6,duty=M.staffed(p.id);
-      const state=p.pk>=7410?p.lane||'维洛拉港':p.id==='civic'?(duty?'正在当值':'议事厅留簿'):duty?'开门':'按册取货';
+      const m=v.m,d=new Date(),h=d.getHours(),night=h>=19||h<6,duty=M.staffed(p.id),counter=tab==='shop'&&!test;
+      const state=p.pk>=7410?p.lane||'维洛拉港':p.id==='civic'?(duty?'当值':'留簿'):duty?'营业':'自选';
       const weather=PP.env?.weatherName?.(m.sky)||'',total=Object.keys(m.stamps).length;
-      const tabs=[...(street?[['talk','heart','交谈']]:shop?[['shop','shop','选购']]:[]),['book','hand','来历手记'],['orders','route','街坊委托'],['city','city','港务簿']];
-      return '<header class="mb-head '+(night?'night':'')+'">'+A.bay(night)+
-        '<div class="mb-portrait">'+portrait(p.id)+'</div><div class="mb-word"><h2>'+p.name+'<small lang="it" class="mb-inscription">'+(p.sign||p.local)+'</small></h2><div><b>'+(street?p.role:p.person)+'</b>'+
-        '<span class="mb-dot"></span>'+state+(p.pk<7410?'<span class="mb-hours"> · '+pad(p.start)+':00–'+pad(p.end)+':00</span>':'')+
-        '</div></div><div class="mb-wallet" aria-label="小鱼干余额">'+fish(PP.econ.E().fish,23)+'<small>小鱼干</small></div>'+
-        btn('close',i('close',21),'mb-x','aria-label="关闭" title="关闭 (Esc)"')+'</header>'+
-        '<nav class="mb-nav" aria-label="维洛拉服务">'+tabs.map(([k,key,name])=>btn('tab:'+k,i(key,18)+name+(k==='book'&&total?'<small>'+total+'</small>':k==='orders'&&m.carry?'<b class="mb-pulse"></b>':''),'',selected(k===tab))).join('')+
-        '<span class="mb-clock">'+i(night?'moon':'sun',16)+'<span>'+esc(weather)+'</span><time>'+clock(d)+'</time></span></nav>';
+      const tabs=[...(street?[['talk','heart','交谈']]:shop?[['shop','shop','选购']]:[]),['book','hand','来历'],['orders','route','委托'],['city','city','港务']];
+      const heading=test?'跟师傅学手艺':tab==='book'?'物资的来历':tab==='orders'?'街坊的委托':tab==='city'?'钟楼议事厅':p.name;
+      const credit=counter?'<span class="mb-tender">'+fish(PP.econ.E().fish,19)+'<small>小鱼干</small></span>':fish(PP.econ.E().fish,20);
+      return '<header class="mb-head">'+
+        '<div class="mb-word">'+(counter?'':'<div class="mb-portrait">'+portrait(p.id)+'</div>')+
+        '<div class="mb-where"><h2>'+esc(heading)+'</h2><div class="mb-by">'+
+        (counter?esc(p.person)+' · '+state+' <span class="mb-hours">'+pad(p.start)+':00–'+pad(p.end)+':00</span>':
+          (p.id==='civic'&&tab==='city'?esc(p.person)+' · '+state:
+            esc(p.name)+(tab==='book'?' · 已学 '+total+' 件':street?' · '+esc(p.role):' · '+esc(p.person))))+
+        '</div></div></div><div class="mb-wallet" aria-label="小鱼干余额">'+credit+
+        '<span class="mb-clock">'+i(night?'moon':'sun',15)+'<span>'+esc(weather)+'</span><time>'+clock(d)+'</time></span></div>'+
+        btn('close',i('close',19),'mb-x','aria-label="关闭" title="关闭 · Esc"')+'</header>'+
+        '<nav class="mb-nav" aria-label="维洛拉服务">'+tabs.map(([k,key,name])=>btn('tab:'+k,i(key,18)+
+        '<span>'+name+'</span>'+(k==='orders'&&m.carry?'<b class="mb-pulse"></b>':''),'',selected(k===tab))).join('')+'</nav>';
     }
     function shopList(){
       const options=['全部',...new Set(p.items.map(g=>g.group))];
@@ -190,12 +203,17 @@
       return M.ids.map(k=>M.goods[k]).filter(g=>(!district||g.shop===district)&&(!term||
         [g.name,g.group,M.site(g.shop).name,g.use].some(s=>s.includes(term))));
     }
-    function bookList(){
-      const list=filtered();
+    // 空白页不保留上一件货的价签、工序或购买入口。找不到时让人一键回到完整名录。
+    const emptyList=()=>'<p class="mb-plain">这个分类里没有匹配的物资。</p>';
+    const emptyLeaf=()=>'<article class="mb-detail mb-empty" role="status">'+i('search',28)+
+      '<h2>还没找到</h2><p>'+(district?'试试其他商铺，也许有合用的东西。':'也能输入用途，比如「咖啡」。')+'</p>'+
+      (district?btn('everywhere','到全城找找','mb-quiet'):'')+'</article>';
+    const indexFoot=()=>'<span class="mb-note">来历手记</span>'+btn('allgoods','清除筛选','mb-quiet');
+    function bookList(list){
       return '<aside class="mb-aside"><div class="mb-find">'+i('search',17)+
         '<input type="search" placeholder="找物资或用途" aria-label="找物资或用途" maxlength="26" value="'+esc(search)+'"/>'+
         '<span>'+list.length+' 件</span></div><div class="mb-filters">'+['',...Object.keys(keys)].map(k=>btn('district:'+k,keys[k]||'全市','',selected(district===k))).join('')+
-        '</div><div class="mb-products" aria-label="物资名录">'+(list.map(g=>row(g,true)).join('')||'<p class="mb-plain">没找到。换个物品名试试。</p>')+'</div></aside>';
+        '</div><div class="mb-products" aria-label="物资名录">'+(list.map(g=>row(g,true)).join('')||emptyList())+'</div></aside>';
     }
     // 只帮忙挑好货或调数量，仍要玩家自己核价、点购买。下一件优先找这家店里的。
     function checklist(){
@@ -211,31 +229,28 @@
         (label?'<small>'+label+'</small>':'')+(portion||to)+'</div>';
     }
     function product(){
-      const g=M.goods[current],m=v.m,d=M.trade(m,current),s=M.chain(current),u=PP.econ.ITEMS[current],owned=!!PP.econ.E().owned[current];
+      const g=M.goods[current],m=v.m,d=M.trade(m,current),u=PP.econ.ITEMS[current],owned=!!PP.econ.E().owned[current];
       const group=g.group+(d.inSeason?' · 正当季':''),canUse=PP.econ.has(current)&&(PP.econ.edible(current)||g.group==='花礼');
       const why=d.trend>0?'货少，较平日多 '+d.trend+' 小鱼干':d.trend<0?'当季充足，少 '+(-d.trend)+' 小鱼干':'平日价';
       const storage=g.own?(owned?'已拥有':'尚未拥有'):'背包 '+(PP.econ.E().bag[current]||0)+' 份';
       const key=u.kind==='furn'?'city':u.kind==='hat'?'gift':u.kind==='seed'?'leaf':'bag';
-      const points=summary(current);
-      return '<article class="mb-detail"><div class="mb-showcase">'+
-        '<div class="mb-display">'+A.specimen(p.id)+cover(current,'large')+'</div><div class="mb-caption"><small>'+group+'</small><h2>'+g.name+'</h2>'+
-        '<div class="mb-cost">'+fish(d.unit,23)+'<span>小鱼干 / 份</span></div><small>'+why+'</small></div></div>'+
-        '<div class="mb-detail-copy">'+checklist()+'<div class="mb-own">'+small(key,storage)+
-        '<span>'+small('box','货架 '+d.stock+' 份'+(d.arriving?' · 待收 '+d.arriving+' 份':''))+'</span></div>'+
-        '<p>'+g.use+'</p>'+
-        btn('trace','<span class="mb-enter"><b>'+i('hand',19)+'它从哪里来？</b><small>'+s.length+' 道记录 '+i('right',16)+'</small></span>'+
-          '<span class="mb-route">'+points.map(k=>'<span>'+k+'</span>').join(i('more',13))+'</span>','mb-preview')+
-        (canUse?btn('use',i(PP.econ.edible(current)?'heart':'gift')+(PP.econ.edible(current)?'从背包喂一份':'从背包送一份给伙伴'),'mb-use'):
-          '<p class="mb-voice">'+p.person+'的便签 · '+p.hello+'</p>')+
-        '</div></article>';
+      const about=btn('trace',i('hand',17)+'看它怎么做'+i('right',13),'mb-preview');
+      const use=canUse?btn('use',i(PP.econ.edible(current)?'heart':'gift',16)+(PP.econ.edible(current)?'喂一份':'送给伙伴'),'mb-use'):'';
+      const example='<div class="mb-display">'+A.specimen(p.id,current)+cover(current,'large')+'</div>';
+      return '<article class="mb-detail">'+checklist()+'<div class="mb-showcase">'+example+
+        '<div class="mb-caption"><small>'+group+'</small><h2>'+g.name+'</h2><div class="mb-cost">'+fish(d.unit,21)+
+        '<span>小鱼干 / 份</span></div>'+(d.trend?'<small class="mb-trend">'+why+'</small>':'')+'</div></div>'+
+        '<div class="mb-detail-copy"><p>'+g.use+'</p>'+
+        '<div class="mb-own">'+small(key,storage)+small('box','店里 '+d.stock+' 份'+(d.arriving?' · 在途 '+d.arriving+' 份':''))+'</div>'+
+        '<div class="mb-ways">'+about+use+'</div></div></article>';
     }
     function checkout(){
       const g=M.goods[current],q=M.quote(v,current,qty);
       if(!q.unit)return '<div class="mb-note">'+esc(q.why||'请重新核对报价')+'</div>';
-      return '<div class="mb-note">'+small('truck','下次调拨 '+clock(M.nextAt(v.m)))+'</div><div class="mb-amount">'+
+      return '<div class="mb-note">'+small('truck','补货 '+clock(M.nextAt(v.m)))+'</div><div class="mb-amount">'+
         (g.own?'':btn('minus',i('minus'),'mb-n','aria-label="减少数量" '+disabled(qty<=1))+'<b>'+qty+'</b>'+
         btn('plus',i('plus'),'mb-n','aria-label="增加数量" '+disabled(qty>=q.stock)))+'</div>'+
-        btn('buy',q.ok?i('bag',19)+'购买 · '+fish(q.total,19):q.why,'mb-primary',disabled(!q.ok));
+        btn('buy',q.ok?'买下'+fish(q.total,19):q.why,'mb-primary',disabled(!q.ok));
     }
     function cutState(a){
       if(a.making)return '鲜切台正做 '+a.making+' 盏';
@@ -277,6 +292,7 @@
         '</article>';
     }
     function bookFoot(){
+      if(!filtered().length)return indexFoot();
       const g=M.goods[current],local=g.shop===p.id,learn=local||p.id==='civic';
       const left=local?btn('back',i('left')+'回店选购','mb-quiet'):
         move(g.shop,'去'+M.site(g.shop).name+i('right'),'mb-quiet');
@@ -287,12 +303,12 @@
       const q=test.list[test.answers.length],g=M.goods[current];
       const pages=test.list.map((k,n)=>'<span class="'+(test.answers.length>n?'done':test.answers.length===n?'now':'')+'">'+(test.answers.length>n?i('ok',15):pad(n+1))+' '+k.label+'</span>').join('');
       const learnt=!!v.m.stamps[current];
-      return '<section class="mb-lesson"><div class="mb-steps">'+pages+'</div><div class="mb-study">'+cover(current)+
+      return '<section class="mb-lesson"><div class="mb-steps">'+pages+'</div><div class="mb-study">'+'<div class="mb-display">'+A.specimen(g.shop,current)+cover(current,'large')+'</div>'+
         '<div><small>'+g.name+' · 学徒体验</small><h2>'+(q?q.title:'这批货可以出发了')+'</h2>'+
         '<p>'+(q?q.detail:'已核对来历、工具和运输方式。'+(learnt?'复习不重复发放报酬。':'提交后可收集一枚手记印章。当天前三枚各有 1 小鱼干报酬，有库存空位和原料时还会安排一次补货。'))+'</p></div></div>'+
-        (q?'<div class="mb-answers">'+q.choices.map((c,n)=>btn('answer:'+n,'<span>'+['A','B','C'][n]+'</span>'+c,'',disabled(test.wrong.includes(n)))).join('')+'</div>':
+        (q?'<div class="mb-answers">'+q.choices.map((c,n)=>btn('answer:'+n,'<kbd class="story-key">'+['A','B','C'][n]+'</kbd>'+c,'',disabled(test.wrong.includes(n)))).join('')+'</div>':
           '<div class="mb-solution">'+test.list.map(q=>'<span>'+small('ok',q.answer)+'</span>').join('')+'</div>')+
-        '<p class="mb-reply">'+(q&&test.wrong.length?'再读一下提示，试试剩下的选择。':'')+'</p></section>';
+        '<p class="mb-reply" role="status">'+(q&&test.wrong.length?'这个做法不合适。看一眼上面的线索，再试一次。':q?'可点选，或按 A、B、C 选择。':'')+'</p></section>';
     }
 
     // 走出店门的居民只交谈和带路。布鲁诺在工作时可以直接收取空箱。
@@ -322,36 +338,58 @@
     }
     function orders(){
       const {run,order:base,alternate,boxes,grounds,receipt}=M.tasks(v),order=alternate||base;
-      const when=clock((order.period+1)*16*M.STEP)+' 换单。';
-      const use=order.product?'可做'+M.goods[order.product].name+'。':'';
-      const history=receipt?.text||'谢谢你帮忙。';
       const dest=M.site(run.to),buyer=M.site(order.to),smallStock=order.have<1;
-      function parcel(owner,title,id,qty,caption,note,action){
-        return '<section class="mb-ticket"><div class="mb-person">'+portrait(owner)+'<div><small>'+M.site(owner).person+' · '+M.site(owner).role+'</small><h3>'+title+'</h3></div></div>'+
-        '<div class="mb-line">'+(id?cover(id):i('truck',37))+'<div><b>'+(id?M.goods[id].name+' × '+qty:'正在集货')+'</b>'+
-        '<small>'+caption+'</small></div></div><p>'+note+'</p><div class="mb-cmd">'+action+'</div></section>';
+      const when=clock((order.period+1)*16*M.STEP)+' 换单';
+      const priority=(!run.active||!run.allowed)&&order.allowed&&!smallStock||!run.id||!run.active&&order.done&&!run.allowed;
+      // 先突出一单，其他委托仍能在原处办。
+      function parcel(owner,title,id,qty,caption,note,status,action,extra=''){
+        const site=M.site(owner),town=owner==='neighbour';
+        return '<section class="mb-ticket" data-owner="'+owner+'"><div class="mb-person">'+A.stopView(town)+
+          portrait(owner)+'<div><small>'+site.person+' · '+site.role+'</small><h3>'+title+'</h3></div></div>'+
+          '<div class="mb-line">'+(id?cover(id):'<span class="mb-cover">'+A.tubs+'</span>')+'<div><b>'+(id?M.goods[id].name+' × '+qty:'正在集货')+
+          '</b><small>'+caption+'</small></div></div><p>'+note+'</p>'+extra+
+          '<div class="mb-cmd"><small>'+status+'</small>'+action+'</div></section>';
       }
       function service(icon,name,n,copy,action){
         return '<div class="mb-service">'+i(icon,24)+'<div><b>'+name+' · '+n+'</b><small>'+copy+'</small></div>'+action+'</div>';
       }
-      const primary=(act,t,off=false)=>btn(act,t,'mb-primary',disabled(off));
+      // 成品批次第一次领用同种原料时才出现路线。镇里合仓，不能把这份生豆说成某一袋成品。
+      function batch(){
+        if(!order.done||!receipt?.id)return '';
+        const phase=receipt.phase,current={making:1,driving:2,carrying:2,arrived:3}[phase];
+        if(!current)return '';
+        const pieces=['收货','领料',phase==='carrying'?'你在送':'发车','到店'];
+        return '<ol class="mb-itinerary" aria-label="同种原料首批去向">'+
+          pieces.map((s,j)=>'<li'+(j===current?' aria-current="step"':j<current?' class="past"':'')+'>'+s+'</li>').join('')+
+          '</ol>';
+      }
+      const freight=parcel('courier',run.active?'正在送货':'帮忙送货',run.id,run.n,
+        run.id?(run.active?'已经接货':'港区备货')+' · 运费 3 小鱼干':'周转箱正在清洗',
+        !run.id?'等港区备好下一箱货，再来找我吧。':run.active?
+          districts[run.to]+'的'+dest.name+'在等这批货。到柜台打开委托，签收后领取运费。':
+          '在驿站或尼科手里领箱，送往'+dest.name+'。',
+        !run.id?clock(run.after*M.STEP)+' 后再来':run.active?'送到'+dest.name:'货物由港区提供',
+        !run.id?'':run.allowed?btn(run.active?'drop':'take',run.active?'交货领运费':'接下这批货',priority?'mb-go':'mb-primary'):
+          move(run.active?run.to:'pier',null,priority?'mb-go':'mb-primary'));
+      const requested=alternate?'原先要'+M.goods[base.id].name+'，也可以用这份。':smallStock?
+        order.origin+'。':order.product?'镇里正等着做'+M.goods[order.product].name+'。':'';
+      const q=v.m.harvest;
+      const history=receipt?.id&&q?.n&&receipt.phase!=='missed'?
+        '公仓首批用料 · '+M.goods[receipt.id].name+' × '+q.n+'，'+(receipt.phase==='arrived'?'已到':'送往')+M.site(receipt.to).name+'。':
+        receipt?.text||'谢谢你帮忙。';
+      const request=parcel('neighbour',order.done?'街坊已签收':alternate?'可以换交':'替街坊采购',order.id,1,
+        order.done?'已领 '+order.pay+' 小鱼干 · 贡献 +1':'背包 '+order.have+' 份 · 交货得 '+order.pay+' 小鱼干',
+        order.done?history:requested+'交给阿达或'+buyer.name+'。',when,
+        order.done?(receipt?.id?btn('trace:'+receipt.id,'看成品来历'+i('right',15),'mb-go'):''):
+          order.allowed?(smallStock?'':btn('order:'+order.id,'交付一份',priority?'mb-primary':'mb-go')):move(order.to,null,priority&&!smallStock?'mb-primary':'mb-go'),
+        batch());
+      const atFull=v.m.compost>10;
       return '<div class="mb-scroll mb-errands"><div class="mb-errand-grid">'+
-        parcel('courier',run.active?'送到'+dest.name:'帮尼科送箱货',run.id,run.n,
-          run.id?(run.active?'已接货':'待领取')+' · 运费 3 小鱼干':clock(run.after*M.STEP)+' 后再来',
-          run.id?(run.active?'送到'+districts[run.to]+'的'+dest.name+'。到柜台按 E，打开街坊委托签收。':
-            '从驿站或尼科手里领箱，送往'+dest.name+'。货物由港区提供，不扣背包。'):'刚送完的周转箱还在清洗，等港区发下一单。',
-          !run.id?primary('take','稍后再来',true):run.allowed?primary(run.active?'drop':'take',run.active?'交货并领运费':'接下这批货'):
-            move(run.active?run.to:'pier',null,'mb-primary'))+
-        parcel('neighbour',order.done?'街坊已签收':alternate?'街坊也收这份':'帮街坊采购',order.id,1,
-          order.done?'已领 '+order.pay+' 小鱼干 · 贡献 +1':'包里有 '+order.have+' · 收 '+order.pay+' 小鱼干',
-          order.done?history+when:
-            (alternate?'原单要'+M.goods[base.id].name+'，现可改交一份。':smallStock?order.origin+'。':use)+
-            '交给阿达或'+buyer.name+'。'+when,
-          order.done?(receipt?.id?primary('trace:'+receipt.id,'看这批成品'):primary('order','已交付',true)):
-            order.allowed?primary('order:'+order.id,smallStock?'背包里还没有':'交付一份',smallStock):move(order.to,null,'mb-primary'))+
-        '</div><div class="mb-services">'+
-        service('box','归还外箱',boxes.n+' 只','交给驿站、议事厅、布鲁诺或尼科。累计 3 只，贡献 +1。',boxes.allowed?primary('boxes','全部归还',!boxes.n):move('pier'))+
-        service('leaf','回收咖啡渣',grounds.n+' 份','和落叶一起熟化，补给花房。每份贡献 +1。',grounds.allowed?primary('grounds','送一份',!grounds.n||v.m.compost>10):move('garden'))+
+        (priority?request+freight:freight+request)+'</div><div class="mb-services">'+
+        service('box','归还外箱',boxes.n+' 只','交给驿站、议事厅、布鲁诺或尼科。累计 3 只，贡献 +1。',
+          boxes.allowed?(boxes.n?btn('boxes','全部归还'+i('right',15),'mb-go'):''):move('pier'))+
+        service('leaf','回收咖啡渣',grounds.n+' 份',atFull?'收集桶快满了，整点处理后再送来。':'与落叶一起熟化，补给花房。每份贡献 +1。',
+          grounds.allowed?(grounds.n&&!atFull?btn('grounds','送一份'+i('right',15),'mb-go'):''):move('garden'))+
         '</div></div>';
     }
     // 首屏只给一个去处。缺口按已经到饭点的人数算，空仓与早些时候错过一餐是两件事。
@@ -447,11 +485,11 @@
           'mb-roll',selected(id===station));
       }).join('');
       const hours=pad(person.start)+':00 – '+pad(person.end)+':00'+(station==='cleaner'?'、15:00 – 20:00':'');
-      const when=(a.paused?'恢复后 ':'下次 ')+nextDuty(m,station)+' 轮值';
-      return nav+'<div class="mb-spread mb-rota"><div>'+people+'</div><section class="mb-letter">'+
-        '<h3>'+person.person+' <small>'+titleOf(person)+' · '+shift(a)+'</small></h3>'+
-        '<small>'+hours+'　'+when+'</small><p>'+work.title+' · '+a.task+'<br>'+work.detail+'</p>'+
-        '<p class="mb-impact">'+(a.paused?'停工后':'若停工')+'，'+impacts[station]+'</p>'+
+      const when=!a.duty&&!a.paused?'　再来 '+nextDuty(m,station):'';
+      const warning=signing===station||a.paused?'<p class="mb-impact">'+(a.paused?'已停工':'若停工')+'，'+impacts[station]+'</p>':'';
+      return '<div class="mb-spread mb-rota"><div class="mb-roster">'+nav+people+'</div><section class="mb-letter mb-friend">'+
+        '<div class="mb-profile">'+portrait(station)+'<div><h3>'+person.person+' <small>'+titleOf(person)+' · '+shift(a)+'</small></h3>'+
+        '<small>'+hours+when+'</small></div></div><p><b>'+work.title+'</b>　'+a.task+'<br>'+work.detail+'</p>'+warning+
         '<div class="mb-controls">'+(signing===station?'':guide(station,person.world==='metro'?'带我去看看':'前往'+person.place))+switchWork(m,station)+'</div>'+
         '</section></div>';
     }
@@ -464,22 +502,24 @@
       const title=delay||(!trade&&asked?'等候装船':trade?'返航途中':'航路通畅');
       const reason=delay?(sea.manual?'降下引航旗，暂停出航与卸货。':sea.closed?'等风浪过去，才能继续航行。':'请内里奥复工，才能装船或卸货。'):
         trade?'如天气允许，预计 '+time+' 卸货。':asked?'等换回'+demand+'。'+(tools.hull<25?'先修船板。':m.pool.power<8?'先补薪炭。':workers.pier.task+'。'):
-        workers.civic.paused?'议事厅停工，没人开换货单。':'生豆、糖或铜坯不足时，议事厅开单，驿站用镇里多余的毛、蜡、麦秆或木料换货。';
-      const rows=[['beans','袋','beansMedium','烘豆 '+(m.stock.beansLight+m.stock.beansMedium+m.stock.beansDark)+' 份'],
-        ['sugar','份','cake','甜点 '+(m.stock.cake+m.stock.biscuit)+' 份'],
-        ['metal','块','bait_lure','轴套和环扣 '+m.pool.pin+' 枚']].map(([k,unit,item,what])=>{
+        workers.civic.paused?'议事厅停工，没人开换货单。':'缺生豆、糖或铜坯时，议事厅开单，用余下的毛、蜡、麦秆或木料换货。';
+      const rows=[['beans','袋','烘豆 '+(m.stock.beansLight+m.stock.beansMedium+m.stock.beansDark)+' 份'],
+        ['sugar','份','甜点 '+(m.stock.cake+m.stock.biscuit)+' 份'],
+        ['metal','块','轴套和环扣 '+m.pool.pin+' 枚']].map(([k,unit,what])=>{
           const left=sheet.imports[k];
-          return btn('supply:'+k,cover(item)+'<span><strong>'+M.resources[k][0]+'</strong><small>'+what+'</small></span>'+
+          return btn('supply:'+k,'<span class="mb-cover">'+A.cargo(k)+'</span><span><strong>'+M.resources[k][0]+'</strong><small>'+what+'</small></span>'+
             '<span class="mb-tally'+(!left?' mb-short':'')+'">'+(left?left+' '+unit:'已用尽')+
             '<small>'+(sea.load?.[k]?'船上 '+sea.load[k]:'公仓')+'</small></span>'+i('more',13),'mb-ration','data-import="'+k+'"');
         }).join('');
       const member=workers.pier.paused?'pier':!trade&&!asked&&workers.civic.paused?'civic':tools.hull<25?'boatwright':'pier';
       const controls=signing==='pier'?'':btn('staff:'+member,'看'+members[member].person+'的班次','mb-go');
-      return '<div class="mb-spread mb-living"><div><h3>外海换货 <small>已到港 '+counter.voyages+' 趟</small></h3>'+rows+'</div>'+
+      // 先报船况和可办理的事项，再列货品，窄屏与键盘的浏览顺序相同。
+      return '<div class="mb-spread mb-living mb-voyage">'+
         '<section class="mb-letter'+(delay?' mb-urgent':'')+'"><h3>'+title+'</h3>'+
         '<small>暮星号 · 船板 '+Math.floor(tools.hull)+'%</small><p>'+sketch('ship')+reason+'</p>'+
         (trade?'<p class="mb-impact">运出'+load(trade.offer)+'。换回'+load(trade.pack)+'。</p>':'')+
-        '<div class="mb-controls">'+controls+switchWork(m,'pier',true)+'</div></section></div>';
+        '<div class="mb-controls">'+controls+switchWork(m,'pier',true)+'</div></section>'+
+        '<div><h3>外海换货 <small>已到港 '+counter.voyages+' 趟</small></h3>'+rows+'</div></div>';
     }
     function supplyPage(m,sheet){
       const s=m.port,c=s.counter,group=cargo==='货箱'?cargo:Object.keys(supplyGroups).find(k=>supplyGroups[k].includes(cargo));
@@ -503,12 +543,24 @@
         '">'+m.pool[k]+' / '+M.resources[k][1]+'</span><small>'+(s.pending[k]?'待入 '+s.pending[k]:'')+'</small>','mb-roll',selected(cargo===k))).join('');
       const person=members[providers[cargo]],source=sheet.sites[person.job],bins=s.bins[cargo];
       const types=bins?'<p class="mb-impact">'+Object.entries(bins).map(([k,n])=>M.goods[k].name+' '+n).join(' · ')+'</p>':'';
-      const where=group==='外海'?'外海换货，公仓留料给镇里的作坊。':source.title+' · '+source.detail;
-      return nav+'<div class="mb-spread mb-rota"><div>'+rows+'</div><section class="mb-letter">'+
-        '<h3>'+M.resources[cargo][0]+' <small>公仓余 '+m.pool[cargo]+'</small></h3><p>'+where+'</p>'+
-        '<p>立账时 '+s.initial[cargo]+'，累计入仓 '+c.in[cargo]+'<br>领用与外运 '+c.out[cargo]+'，损耗 '+c.loss[cargo]+'</p>'+types+
-        (group==='外海'?btn('sub:sea','看船期'+i('right',14),'mb-go'):btn('staff:'+person.id,'看'+person.person+'的班次'+i('right',14),'mb-go'))+
-        '</section></div>';
+      const [title,limit]=M.resources[cargo],count=m.pool[cargo];
+      const where=group==='外海'?'外海换货，留给镇上的作坊。':source.title+' · '+source.detail;
+      const flow=['期初 '+s.initial[cargo],c.in[cargo]&&'入仓 '+c.in[cargo],c.out[cargo]&&'取走 '+c.out[cargo],
+        c.loss[cargo]&&'损耗 '+c.loss[cargo]].filter(Boolean);
+      // 和钟楼柜台的三排拨珠一样，存量拨往左，右边为空位。具体数量始终保留阿拉伯数字。
+      const tint={meal:'#b76c4d',water:'#578893',power:'#768553'}[cargo]||'#497982';
+      const active=Math.round(8*Math.max(0,Math.min(1,count/limit)));
+      const beads='<svg class="mb-beads" viewBox="0 0 193 28" aria-hidden="true">'+
+        '<path d="M2 13.3Q81 13.8 191 13.2" stroke="#5d655e" stroke-width="2.7" fill="none"/>'+
+        Array.from({length:8},(_,i)=>'<g transform="translate('+(14+20*i+(i<active?0:25))+' 14)">'+
+          '<path d="M-6-10C-11-6-10 7-6 10Q0 13 6 10Q12 1 6-10Q0-13-6-10" fill="'+(i<active?tint:'#c7cdc3')+'"/>'+
+          '<path d="M-5-6Q0-10 5-6" fill="none" stroke="#fdfaf1" stroke-linecap="round" opacity=".56" stroke-width="1.9"/>'+
+          '<path d="M-5 8Q0 10 5 8" fill="none" stroke="#263e50" opacity=".28" stroke-width="2"/></g>').join('')+'</svg>';
+      return nav+'<div class="mb-spread mb-rota"><div>'+rows+'</div><section class="mb-letter mb-bin">'+
+        '<div class="mb-rack"><h3>'+title+' <small>'+count+' / '+limit+'</small></h3>'+beads+'</div><p>'+where+'</p>'+
+        '<small>'+flow.join(' · ')+'</small>'+types+
+        '<div class="mb-controls">'+(group==='外海'?btn('sub:sea','看船期'+i('right',14),'mb-go'):
+          btn('staff:'+person.id,'看'+person.person+'的班次'+i('right',14),'mb-go'))+'</div></section></div>';
     }
     function city(){
       const m=v.m;
@@ -543,7 +595,7 @@
       return '<div class="mb-town">'+choice+'<div class="mb-scroll">'+body+'</div></div>';
     }
     function render(focus='',reset=false){
-      const h=$('.mb-products')?.scrollTop||0,detail=$('.mb-detail,.mb-scroll')?.scrollTop||0;
+      const currentShelf=$('.mb-products'),h=currentShelf?.scrollTop||0,u=currentShelf?.scrollLeft||0,detail=$('.mb-detail,.mb-scroll')?.scrollTop||0;
       v=M.view(pk);if(!v){close();return;}
       shopping=tab==='shop'?PP.journal?.shopping?.():null;
       let body,foot;
@@ -561,31 +613,78 @@
       }else if(tab==='shop'){
         body=shopList()+product();foot=checkout();
       }else if(tab==='book'){
-        body=bookList()+chainPanel();foot=bookFoot();
+        const list=filtered();
+        if(list.length&&!list.some(g=>g.id===current))current=list[0].id;
+        body=bookList(list)+(list.length?chainPanel():emptyLeaf());foot=bookFoot();
       }else{
         body=tab==='orders'?orders():city();
         const receipt=tab==='orders'&&!v.m.request.done&&v.m.harvest?M.tasks(v).receipt:null;
-        const msg=tab==='orders'?(receipt?'上回交货 · '+receipt.text:'送货和采购都要到店交付。每次完成，贡献 +1。'):'镇里每刻记一笔账，下一刻是 '+clock(M.nextAt(v.m))+'。';
-        foot='<div class="mb-note">'+msg+'</div>'+btn('close','再逛逛'+i('right'),'mb-quiet');
+        const msg=tab==='orders'?(receipt?'上回交货 · '+receipt.text:'交货或送货，每完成一单，镇上贡献 +1。'):'镇里每刻记一笔账，下一刻是 '+clock(M.nextAt(v.m))+'。';
+        foot=(tab==='orders'?btn('nextTask','','mb-go','hidden'):'')+
+          '<div class="mb-note">'+msg+'</div>'+btn('close','再逛逛'+i('right'),'mb-quiet');
       }
-      el.innerHTML=head()+'<main class="mb-main '+(!test&&(tab==='shop'||tab==='book')?'columns':'')+'">'+body+'</main>'+
+      const page=test?'lesson':tab;
+      // 同个商品只改数量、库存和价钱时不重复演整页入场。首页选中品可由采购单带入。
+      const turn=el.dataset.page!==page,item=el.dataset.item!==current;
+      el.dataset.page=page;el.dataset.item=current;
+      el.classList.toggle('mb-turn',turn);
+      el.classList.toggle('mb-pick',!turn&&item);
+      el.dataset.district=p.id;
+      el.innerHTML=A.inlet(tab==='city'?'civic':p.id)+head()+'<main class="mb-main '+(!test&&(tab==='shop'||tab==='book')?'columns':'')+'">'+body+'</main>'+
+        (page==='shop'?'<aside class="mb-speaker"><b>'+esc(M.staffed(p.id)?p.person:p.person+'的留话')+'</b><span>'+esc(p.hello)+'</span></aside>':'')+
         '<div class="mb-flash" role="status" aria-live="polite" hidden></div><footer class="mb-foot">'+foot+'</footer>';
       const a=$('.mb-products'),b=$('.mb-detail,.mb-scroll');
       if(!reset&&b)b.scrollTop=detail;
       if(a){
-        a.scrollTop=h;
+        a.scrollTop=h;a.scrollLeft=u;
         const active=a.querySelector('[aria-pressed=true]');
-        if(active){
-          if(active.offsetTop<a.scrollTop)a.scrollTop=active.offsetTop;
-          else if(active.offsetTop+active.offsetHeight>a.scrollTop+a.clientHeight)a.scrollTop=active.offsetTop-a.clientHeight+active.offsetHeight;
-        }
+        if(active)active.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
+        $('.mb-filters [aria-pressed=true]')?.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
       }
-      const target=focus&&[...el.querySelectorAll('button:enabled')].find(b=>b.dataset.bay===focus);
+      const target=focus?[...el.querySelectorAll('button:enabled')].find(b=>b.dataset.bay===focus):null;
       if(el.isConnected){
-        (target||el).focus({preventScroll:true});
+        const active=target?.getClientRects().length?target:el;
+        active.focus({preventScroll:true});
+        if(active!==el)active.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
         const shown=$('.mb-consent')||(reset&&focus?.startsWith('staff:')&&$('.mb-letter'));
         if(shown)shown.scrollIntoView({block:'nearest'});
       }
+      bindOrders();
+    }
+    // 窄窗正好容纳第一件委托时，看不到后面还有采购和回收。用脚注带到下一处，底部再带回开头。
+    let observe;
+    function bindOrders(){
+      observe?.disconnect();
+      const area=$('.mb-errands'),jump=$('[data-bay=nextTask]');
+      if(!area||!jump)return;
+      const note=$('.mb-foot .mb-note'),blocks=area.querySelectorAll('.mb-ticket,.mb-services');
+      function refresh(){
+        const ext=area.scrollHeight-area.clientHeight;
+        const clipped=ext>5;
+        jump.hidden=!clipped;note.hidden=clipped;
+        if(!clipped)return;
+        let hint='回到委托',top=0;
+        if(area.scrollTop+3<ext){
+          const view=area.getBoundingClientRect();
+          for(const block of blocks){
+            const r=block.getBoundingClientRect();
+            if(r.bottom<view.bottom+4)continue;
+            const next=r.top>view.top+16;
+            top=Math.min(ext,Math.max(0,area.scrollTop+(next?r.top-view.top-6:r.bottom-view.bottom+6)));
+            hint=!next?'继续看':block.dataset.owner==='neighbour'?'阿达的采购':block.dataset.owner==='courier'?'尼科的送货':'归还和回收';
+            break;
+          }
+          if(!top){top=ext;hint='归还和回收';}
+        }
+        jump.dataset.top=top;
+        if(jump.dataset.hint!==hint){
+          jump.dataset.hint=hint;
+          jump.innerHTML=hint+i(top?'down':'up',16);
+        }
+      }
+      area.addEventListener('scroll',refresh,{passive:true});
+      observe=new ResizeObserver(refresh);observe.observe(area);observe.observe(blocks[0].parentNode);
+      refresh();
     }
 
     function choose(command,keyboard){
@@ -594,6 +693,11 @@
       let target=keyboard?command:'',reset=true,result;
       if(act!=='seal'&&act!=='pause')signing='';
       switch(act){
+        case 'nextTask':{
+          const jump=$('[data-bay=nextTask]'),rail=$('.mb-errands');
+          if(rail&&jump&&!jump.hidden)rail.scrollTo({top:+jump.dataset.top,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+          return;
+        }
         case 'close':close();return;
         case 'checklist':close();PP.journal.open('city');return;
         case 'portions':{
@@ -630,6 +734,8 @@
         case 'chat':topic=Number(key);break;
         case 'findStory':district='';search='';current=p.story;tab='book';break;
         case 'trace':if(key&&M.goods[key])current=key;district='';search='';tab='book';break;
+        case 'allgoods':district=search='';current=M.goods[current]?.id||M.ids[0];break;
+        case 'everywhere':district='';current=filtered()[0]?.id||current;break;
         case 'district':district=key;current=filtered()[0]?.id||current;break;
         case 'back':if(!shop||M.goods[current].shop!==p.id)return;filter='全部';hereId=current;qty=1;tab='shop';break;
         case 'minus':case 'plus':qty=Math.min(Math.max(1,v.m.stock[current]),Math.max(1,qty+(act==='minus'?-1:1)));reset=false;break;
@@ -691,33 +797,59 @@
       if(event.detail>1&&/^(use|buy|claim|order|drop|take|boxes|grounds|project|answer|leave|flag|seal|unseal|pause|resume)(:|$)/.test(act))return;
       choose(act,event.detail===0);
     });
-    el.addEventListener('input',event=>{
-      if(!event.target.matches('input[type=search]'))return;
-      search=event.target.value;
+    function searchGoods(input){
+      if(!input?.matches('input[type=search]')||tab!=='book'||test)return;
+      search=input.value;
       const rows=filtered();
+      const a=$('.mb-products');
       $('.mb-find span').textContent=rows.length+' 件';
-      $('.mb-products').innerHTML=rows.map(g=>row(g,true)).join('')||'<p class="mb-plain">没找到。换个物品名试试。</p>';
-    });
+      if(rows.length&&!rows.some(g=>g.id===current))current=rows[0].id;
+      a.innerHTML=rows.map(g=>row(g,true)).join('')||emptyList();
+      const active=a.querySelector('[aria-pressed=true]');
+      if(active)active.scrollIntoView({block:'nearest',behavior:'instant'});else a.scrollTop=0;
+      // 只换右页。保留左页输入框与光标，避免输入法组合时中断候选。
+      $('.mb-detail').outerHTML=rows.length?chainPanel():emptyLeaf();
+      $('.mb-foot').innerHTML=bookFoot();
+    }
+    el.addEventListener('wheel',e=>{
+      if(e.ctrlKey||e.altKey||e.deltaX||!e.deltaY)return;
+      const rail=e.target.closest('.mb-products,.mb-filters,.mb-nav');
+      if(!rail||rail.scrollWidth<rail.clientWidth+4||rail.scrollHeight>rail.clientHeight+4)return;
+      e.preventDefault();
+      rail.scrollLeft+=e.deltaY*(e.deltaMode===1?17:e.deltaMode===2?rail.clientWidth:1);
+    },{passive:false});
+    el.addEventListener('compositionend',event=>searchGoods(event.target));
+    el.addEventListener('input',event=>{if(!event.isComposing)searchGoods(event.target);});
     el.addEventListener('keydown',e=>{
       e.stopPropagation();
       if(e.key==='Tab'){
-        const list=[...el.querySelectorAll('button:enabled,input')],idx=list.indexOf(document.activeElement);
+        const list=[...el.querySelectorAll('button:enabled,input')].filter(b=>b.getClientRects().length),idx=list.indexOf(document.activeElement);
         const next=list[(idx+(e.shiftKey?-1:1)+list.length)%list.length];
         e.preventDefault();next?.focus();return;
       }
       if(e.target.matches('input[type=search]')){
         if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const top=$('.mb-product');if(top)choose(top.dataset.bay,true);}return;
       }
+      if(test&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&/^[abcABC]$/.test(e.key)){
+        const key='answer:'+('abc'.indexOf(e.key.toLowerCase()));
+        e.preventDefault();
+        if(!e.repeat&&el.querySelector('button[data-bay="'+key+'"]:enabled'))choose(key,true);
+        return;
+      }
       if(e.repeat&&['Enter','Space'].includes(e.code)){e.preventDefault();return;}
-      if((e.key==='ArrowDown'||e.key==='ArrowUp')&&$('.mb-products')){
-        const list=[...el.querySelectorAll('.mb-product')],idx=list.findIndex(b=>b.getAttribute('aria-pressed')==='true');
+      const items=$('.mb-products');
+      const lateral=items&&items.scrollWidth>items.clientWidth+3;
+      const forward=e.key==='ArrowDown'||lateral&&e.key==='ArrowRight',prev=e.key==='ArrowUp'||lateral&&e.key==='ArrowLeft';
+      if(items&&(forward||prev)&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+        const list=[...items.querySelectorAll('.mb-product')],idx=list.findIndex(b=>b.getAttribute('aria-pressed')==='true');
         if(!list.length)return;
-        e.preventDefault();choose(list[(idx+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].dataset.bay,true);
+        e.preventDefault();choose(list[(idx+(forward?1:-1)+list.length)%list.length].dataset.bay,true);
       }
     });
     render();PP.hud.pop(el,null);el.focus({preventScroll:true});
+    $('.mb-products [aria-pressed=true]')?.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
     function pulse(){
-      if(!el.isConnected)return;
+      if(!el.isConnected){observe?.disconnect();return;}
       if(PP.isle?.dest?.()!=='metro'){close();return;}
       const t=$('.mb-clock time');if(t)t.textContent=clock(Date.now());
       const f=$('.mb-flash');if(f&&flashUntil<Date.now())f.hidden=true;

@@ -20,7 +20,9 @@ const viewport={width:+w,height:+h},opts={persistOnReload:true,nativeGPU:process
 async function run(page){
  const checks=[];
  async function boot(){
-  await page.evaluate(async world=>{
+  await page.evaluate(async ({world,desktop})=>{
+    // 网页模式另外留了网页横条，桌面布局下不应在底部露出这部分。仍跑同一套离线浏览器 QA 存档。
+    if(desktop){document.body.classList.remove('web');window.dispatchEvent(new Event('resize'));}
     const P=PP,I=P.isle,D=I.fpDebug;
     if(!P.g3.init())throw Error('缺少 WebGL2');
     Object.assign(P.G.save.settings,{sound:true,quiet:true,fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpDist:0,isleBg:true,fpQ:'fine',islePix:false});
@@ -64,7 +66,7 @@ async function run(page){
     }
     window.vl={I,D,f,m,walk,frame,aim};
     await aim();
-  },place.startsWith("post-")?"metro":place);
+  },{world:place.startsWith("post-")?"metro":place,desktop:process.argv.includes("--desktop")});
  }
  const press=key=>page.keyboard.press(key);
  const read=()=>page.evaluate(()=>{const m=PP.G.save.econ.metro;
@@ -86,7 +88,7 @@ async function run(page){
      if(!el)return null;
      const r=el.getBoundingClientRect();
      const overflow=[...el.querySelectorAll('button')].filter(x=>x.clientWidth+1<x.scrollWidth).map(x=>x.textContent);
-     return {area:[r.x,r.y,r.width,r.height].map(Math.round),scroll:[el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight],
+     return {web:document.body.classList.contains('web'),canvas:[PP.G.W,PP.G.H,PP.G._g0],area:[r.x,r.y,r.width,r.height].map(Math.round),scroll:[el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight],
        overflow,body:el.innerText.slice(0,130)};
    });
    if(out)await page.screenshot({path:path.join(out,name+'.jpg'),type:'jpeg',quality:95,timeout:30000});
@@ -94,6 +96,7 @@ async function run(page){
    if(open){
      assert(info,'未打开 '+name+' '+JSON.stringify(await read()));
      const [x,y,W,H]=info.area;
+     if(process.argv.includes('--desktop'))assert(!info.web&&info.canvas[2]>=viewport.height-4,'桌面仍保留网页横条 '+info.canvas.join('×'));
      assert(x>=-1&&y>=-1&&x+W<=viewport.width+2&&y+H<=viewport.height+2,name+' 越界 '+info.area);
      assert(info.scroll[0]<=1&&!info.overflow.length,name+' 内容超宽 '+JSON.stringify(info));
    }else assert(!info,'未合上 '+name);

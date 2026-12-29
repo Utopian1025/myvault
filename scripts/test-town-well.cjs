@@ -17,6 +17,8 @@ const check=(valid,reason,row)=>{if(!valid&&report.errors.length<10)report.error
 for(let i=0;i<6;i++){
   let coil=0,tip=0,spread=0,high=-Infinity,low=Infinity,support=Infinity,spillage=0;
   const base=1.525+.042*i;
+  const petals=Array.from({length:10},()=>({ridge:0,root:0,tip:0,fold:0}));
+  let splash=0,ringLow=Infinity,jet=0,ring=0,outer=0;
   for(let j=0;j<61;j++){
     const m=new G.Mesh();
     m.capturePet=(t,p,n,pk)=>{
@@ -26,7 +28,16 @@ for(let i=0;i<6;i++){
         const [x,y,z]=local(p,k);
         if(z>2.814&&z<3.827&&t.M[(k/9)|0]===G.MAT.metal){
           const d=hypot(x,(z-3.323)/K);
-          if(d>.154){tip++;spread=max(spread,abs(y+.156));}
+          const a=Math.atan2((z-3.323)/K,x)*5/Math.PI;
+          const sector=petals[(Math.round(a)+10)%10],theta=(a-Math.round(a))*Math.PI/5;
+          // 卷边有两片向内的折角。逐瓣认背座、折边、冠脊和两片共用的瓣尖。
+          if(abs(d-.069)<.001&&abs(y+.13)<.002&&abs(theta)<.002)sector.root++;
+          if(abs(d-.129)<.001&&abs(y+.108)<.002&&abs(theta)<.002)sector.ridge++;
+          if(abs(d-.151)<.001&&abs(y+.181)<.002&&abs(abs(theta)-.175)<.009)sector.fold++;
+          if(d>.161){
+            sector.tip++;tip++;
+            spread=max(spread,abs(y+.138),abs(d-.163),abs(theta-.018));
+          }
           if(d>.1&&d<.121&&y<-.212)coil++;
         }
         if(i&&z<2&&hypot(x,y)<.372)support=min(support,abs(z-base));
@@ -38,12 +49,23 @@ for(let i=0;i<6;i++){
     for(let k=0;k<m.p.length;k+=3){
       if(m.m[k/3]%32!==G.MAT.flat)continue;
       const [x,y,z]=local(m.p,k);
-      low=min(low,z);high=max(high,z);
-      spillage=max(spillage,hypot(x,y-.125));
+      const r=hypot(x,y-.125);
+      if(abs(z-base-.008)<1e-4){
+        ring++;
+        splash=max(splash,r);ringLow=min(ringLow,r);
+        outer=max(outer,hypot(x,y));
+      }else{
+        jet++;
+        low=min(low,z);high=max(high,z);
+        spillage=max(spillage,r);
+      }
       check(m.m[k/3]===s.pk*32,'泉流不能拾取',{i,j});
     }
   }
-  const row={i,coil,tip,spread,support,high,low,spillage};report.rows.push(row);
+  const row={i,coil,tip,spread,support,high,low,spillage,jet,ring,splash,ringLow,outer};report.rows.push(row);
+  check(petals.every(p=>p.ridge>=4&&p.root>=2&&p.tip===2&&p.fold>=2),'有花瓣离开铜座，或缺了折边',{i,petals});
+  if(i)check(jet&&ring&&ringLow>.019&&splash>.18&&splash<.21&&outer<.374,'涟漪需要留在池壁内，从水柱落点周围展开',row);
+  else check(!ring&&!jet,'干井仍在出水',row);
   check(coil>=10&&tip===20&&spread<.003,'花冠没有围绕本地管轴或底托没有入石',row);
   if(i)check(abs(low-base)<1e-4&&abs(high-3.178)<1e-4&&support<1e-4&&spillage<.053,'水流与黄铜口或盆面错开',row);
 }

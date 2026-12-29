@@ -3,10 +3,10 @@
   const PP=window.PP,M=PP.METRO,A=PP.METRO_ART,S=PP.HARBOR_ART;
   const HELM=7420,SHELL=7421;
   const bellNames=['宫','商','角','徵','羽'],freq=[293.665,329.628,369.994,440,493.883];
-  const clamp=x=>Math.max(0,Math.min(1,x)),seq=(n,f)=>Array.from({length:n},(_,j)=>f(j)).join('');
+  const seq=(n,f)=>Array.from({length:n},(_,j)=>f(j)).join('');
   const esc=t=>String(t).replace(/[<>&"']/g,x=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[x]));
   const key=(op,text,cls='',opt='')=>`<button type="button" class="${cls}" data-hp="${op}" ${opt}>${text}</button>`;
-  const closeKey=()=>key('close',A.icon('close',21),'hp-x','aria-label="关闭" title="关闭 (Esc)"');
+  const closeKey=()=>key('close',A.icon('close',21),'hp-x story-close','aria-label="关闭" title="关闭 (Esc)"');
   const icon={
     bell:'M6 8a6 6 0 0 1 12 0c0 6 3 7 3 9H3c0-2 3-3 3-9M10 20q2 3 4 0',
     ear:'M4 14V9a8 8 0 0 1 16 0v5M4 11h4v9H5a2 2 0 0 1-2-2v-5q0-2 1-2M20 11h-4v9h3q2 0 2-2v-5q0-2-1-2',
@@ -122,7 +122,7 @@
       return el;
     };
     el.addEventListener('click',e=>{
-      // 可以直接敲贝雕上的五枚铜片，和下方的音键走同一条录音及静音路径。
+      // 可以直接敲贝雕上的五枚贝叶，和下方的音键走同一条记录及静音路径。
       const rib=shell&&e.target.closest('[data-rib]');
       const b=rib?el.querySelector('button[data-hp="key-'+rib.dataset.rib+'"]'):e.target.closest('button[data-hp]');
       if(!b||b.disabled||!el.contains(b)||active!==z)return;
@@ -136,7 +136,7 @@
     if(!v)return null;
     const win=station(HELM),el=win.el,$=q=>el.querySelector(q);
     let choice=v.items[0]?.id,stockKey='',district='',seen=null,messageEnd=0;
-    let trip=v.boat?.until||0;
+
     const names={market:'生鲜',bakery:'烘焙',garden:'花房',works:'工房',pier:'驿站'};
     const message=(str,hold=3000)=>{
       const out=$('.hp-msg');if(!out)return;
@@ -144,7 +144,7 @@
     };
     const summary=()=>{
       const m=v.m;
-      return `<div class="hp-budget"><span>${i('power')}薪炭 <b>${m.pool.power}</b></span><span>${i('box')}空箱 <b>${m.boxes}</b></span><span>${i('time')}航程 <b>${v.seconds} 秒</b></span></div>`;
+      return `<div class="hp-budget"><span>${i('power')}薪炭 <b>${m.pool.power}</b></span><span>${i('box')}空箱 <b>${m.boxes}</b></span><span>${i('time')}全程 <b>${v.seconds} 秒</b></span></div>`;
     };
     const filtered=()=>v.items.filter(it=>!district||M.goods[it.id].shop===district);
     const listRow=it=>`<button type="button" class="hp-goods" data-hp="cargo-${it.id}" aria-pressed="${it.id===choice}">
@@ -171,35 +171,41 @@
       const pending=v.m.road.concat(v.m.work,v.m.carry?[v.m.carry]:[]).filter(b=>b.id===it.id).reduce((n,b)=>n+b.n,0);
       const power=it.parts.find(([name])=>name===M.resources.power[0])?.[1]||0;
       const mat=it.parts.filter(([k])=>k!==M.resources.power[0]).map(([k,n])=>line(esc(k),n)).join('');
+      // 点收表里的方格与真实货架容量相等，斜纹为已派出、尚未交付的货。
+      const booked=it.amount+pending;
+      $('.hp-paper').scrollTop=0;
       $('.hp-paper').innerHTML=`<div class="hp-batch">
-        ${view(it.id)}<div><small>${esc(it.to)} · 收货</small><h3>${esc(it.name)} <em>× ${it.n}</em></h3>
-        <p>在架 ${it.amount}${pending?' · 待到店 '+pending:''} · 可放 ${it.capacity}</p></div></div>
-        <div class="hp-meter" role="img" aria-label="当前在架 ${it.amount} 份，待到 ${pending} 份，本次补给 ${it.n} 份">
+        ${view(it.id)}<div><small>${esc(it.to)} · 待补货</small><h3>${esc(it.name)} <em>× ${it.n}</em></h3>
+        <p>现有 ${it.amount}${pending?' · 在途 '+pending:''}　补至 ${booked+it.n} / ${it.capacity}</p></div></div>
+        <div class="hp-meter" role="img" style="--slot:${100/Math.max(1,it.capacity)}%" aria-label="当前在架 ${it.amount} 份，待到 ${pending} 份，本次补给 ${it.n} 份">
           <b style="width:${100*it.amount/it.capacity}%"></b><i style="width:${100*pending/it.capacity}%"></i><u style="width:${100*it.n/it.capacity}%"></u></div>
-        <h4>本批占用<span>镇内共用</span></h4><div class="hp-inputs">${mat}${line('周转箱','1 个')}</div>${line('薪炭 <small>备货 '+power+' ＋ 船灶 '+v.charge+'</small>',(power+v.charge)+' 捆')}
-        <p class="hp-rule">送达后自动上架。你可以先离开。</p>`;
+        <div class="hp-inputs"><span>从公仓取</span>${mat}${line('周转箱','1 个')}</div>
+        ${line('薪炭'+(power?' <small>备货 '+power+' ＋ 船灶 '+v.charge+'</small>':''),(power+v.charge)+' 捆')}
+        <p class="hp-rule">靠岸后自动上架，不必在这里等。</p>`;
       $('.hp-confirm').innerHTML=key('send',i('sail',20)+'发往'+esc(it.to),'hp-primary');
     }
     function status(){
       const b=v.boat;if(!b)return;
-      const t=Date.now(),part=clamp((t-b.sail)/Math.max(1,b.until-b.sail));
+      const t=Date.now();
       const count=$('.hp-clock');
-      if(count)count.textContent=Math.max(0,Math.ceil((b.until-t)/1000))+' 秒';
+      if(count)count.textContent='余 '+Math.max(0,Math.ceil((b.until-t)/1000))+' 秒';
       const stage=$('.hp-phase');
-      if(stage)stage.textContent=PP.HARBOR3D?.phase(b)||'正在运送';
-      const line=$('.hp-stage');
-      if(line)line.style.setProperty('--travel',100*part+'%');
-      const ferry=$('.hp-sail');
-      if(ferry)ferry.setAttribute('transform',`translate(${178+421*part} 81) scale(.958)`);
+      const course=PP.HARBOR3D,waiting=course?.waiting();
+      if(stage)stage.textContent=waiting?'正让泳客先过':course?.phase(b)||'正在运送';
+      // 遇到游泳者会让行。读取实船的停靠、转向和候航状态，不能让另一艘装饰船代替它前进。
+      const route=$('.hp-course');
+      if(route&&course)route.setAttribute('transform',S.heading(course,course.pose()));
+      const eta=$('.hp-eta');
+      if(eta)eta.textContent=waiting?'到港稍候':clock(b.until)+' 到港';
     }
     function sailing(b){
       const g=M.goods[b.id],s=M.site(g.shop);
       return `<section class="hp-flight"><div class="hp-freight">${view(b.id)}
           <div><small><span class="hp-phase">正在运送</span> · ${esc(s.name)}</small><h3>${esc(g.name)} × ${b.n}</h3></div>
           <span class="hp-clock"></span></div>
-        <div class="hp-stage"><b></b><i>${i('sail',23)}</i></div>
-        <div class="hp-harbors"><span>暮星号</span><span>${clock(b.until)} 到港</span></div>
-        <p>已为这批货留好位置。靠岸卸货后，店里的库存才会增加。</p>
+        ${PP.HARBOR3D?S.harborPassage(PP.HARBOR3D):''}
+        <div class="hp-harbors"><span>铁锚驿站</span><span class="hp-eta">${clock(b.until)} 到港</span><span>暮星号</span></div>
+        <p>店里已留好位置，补给艇靠岸后才上架。</p>
         <div class="hp-done">${key('close','回甲板','hp-outline')}${key('go-'+b.id,i('route')+'去'+esc(s.name),'hp-primary')}</div></section>`;
     }
     function build(){
@@ -208,8 +214,9 @@
       const night=when()==='night'||when()==='dusk';
       const m=v.m,boat=v.boat,empty=!v.items.length&&!boat;
       const hide=empty||boat;
+      el.classList.toggle('hp-evening',night);
       el.classList.toggle('hp-sent',!!hide);
-      if(boat)trip=boat.until;
+
       el.innerHTML=`<header class="hp-head">${S.harbor(night)}
         <div><small>维洛拉港 · ${boat?'航行中':'沿港补给'}</small><h2>暮星号驾驶台</h2></div>${closeKey()}</header>
         ${summary()}<div class="hp-content"></div><output class="hp-msg" role="status" hidden></output>`;
@@ -234,11 +241,12 @@
       const current=M.tick();
       if(!current){win.close();return;}
       if(!force&&current===seen&&stockKey===String(current.seq)+'/'+current.slot&&(v.boat?.until||0)===(M.activeBoat(current)?.until||0))return;
-      const arrival=trip&&current.lastBoat?.at===trip&&v.boat;
+      // 礼让水中的玩家会延后这一次靠岸。抵港提示核对同一条在途记录的最新时刻。
+      const arrival=v.boat&&current.lastBoat?.id===v.boat.id&&current.lastBoat.at>=v.boat.until&&current.lastBoat;
       v=M.manifest();if(!v){win.close();return;}
       build();
       if(arrival){
-        trip=0;message(M.goods[arrival.id].name+' × '+arrival.n+' 已交给'+M.site(M.goods[arrival.id].shop).name);
+        message(M.goods[arrival.id].name+' × '+arrival.n+' 已交给'+M.site(M.goods[arrival.id].shop).name);
       }else if(reason)message(reason);
     };
     win.onTime=()=>{
@@ -249,6 +257,7 @@
     win.action=(op,b)=>{
       if(op.startsWith('shop-')){
         district=op.slice(5);drawList();
+        $('.hp-goods[aria-pressed=true]')?.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
         el.querySelector('[data-hp="'+op+'"]')?.focus({preventScroll:true});
       }else if(op.startsWith('cargo-')){
         choice=op.slice(6);
@@ -257,7 +266,7 @@
       }else if(op==='send'){
         b.disabled=true;
         const result=M.launch(v,choice);
-        sync(result.ok?'货已备好，补给艇出发了':result.text,true);
+        sync(result.ok?'补给艇已出发，正去暮星号取货':result.text,true);
         if(result.ok)el.focus({preventScroll:true});
       }else if(op==='pier'||op.startsWith('go-')){
         const id=op.slice(3),place=op==='pier'?M.site('pier'):M.site(M.goods[id]?.shop);
@@ -267,6 +276,27 @@
         go?.(place.pk);
       }
     };
+    // 小窗采用横向货架。移动焦点时只换待补物品，不转动视角。
+    el.addEventListener('wheel',event=>{
+      const list=event.target.closest('.hp-list,.hp-filters');
+      if(!list||event.ctrlKey||event.altKey||event.deltaX||!event.deltaY||list.scrollWidth<=list.clientWidth+2)return;
+      event.preventDefault();
+      list.scrollLeft+=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?list.clientWidth:1);
+    },{passive:false});
+    el.addEventListener('keydown',event=>{
+      if(event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return;
+      const list=$('.hp-list');
+      if(!list||event.target!==el&&!event.target.closest('.hp-goods'))return;
+      const step=event.key==='ArrowRight'||event.key==='ArrowDown'?1:event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:0;
+      if(!step)return;
+      const goods=[...list.querySelectorAll('[data-hp]')],at=goods.findIndex(b=>b.getAttribute('aria-pressed')==='true');
+      if(at<0)return;
+      const dest=goods[(at+step+goods.length)%goods.length];
+      event.preventDefault();event.stopPropagation();
+      dest.focus({preventScroll:true});
+      dest.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
+      dest.click();
+    });
     build();return win.launch();
   }
   function shellPanel(){
@@ -279,7 +309,7 @@
       <div class="hp-pearls" aria-label="回声，最多八个音"></div></header>
       <section class="hp-music"><div class="hp-readout"><p>留下一段靠近时响起的旋律</p><span class="hp-mute"></span></div>
       <div class="hp-keys" aria-label="用数字键 1 至 5 演奏">
-        ${bellNames.map((name,k)=>key('key-'+k,`<span>${name}</span><kbd>${k+1}</kbd>`,'hp-note',`style="--hue:${S.paint[k]}" aria-label="${name}，数字键 ${k+1}" aria-keyshortcuts="${k+1}"`)).join('')}
+        ${bellNames.map((name,k)=>key('key-'+k,`${S.tongue(k)}<span>${name}</span><kbd class="story-key">${k+1}</kbd>`,'hp-note',`style="--hue:${S.paint[k]}" aria-label="${name}，数字键 ${k+1}" aria-keyshortcuts="${k+1}"`)).join('')}
       </div><div class="hp-ready"><span class="hp-count"></span><output role="status"></output></div>
       <footer>${key('undo',i('erase')+'退一音','hp-link')}${key('clear','清空','hp-link')}${key('play','','hp-outline')}${key('save',i('check')+'留下回声','hp-primary')}</footer></section>`;
     const info=(text,ms=2600)=>{
@@ -302,8 +332,9 @@
       const btn=k=>$('[data-hp="'+k+'"]');
       btn('play').innerHTML=running?i('stop')+'停止':i('play')+'回放';
       btn('play').disabled=btn('undo').disabled=btn('clear').disabled=!notes.length;
-      btn('save').disabled=String(score(m))===String(notes);
-      btn('save').innerHTML=i('check')+(notes.length?'留下回声':'清除回声');
+      const unchanged=String(score(m))===String(notes);
+      btn('save').disabled=unchanged;
+      btn('save').innerHTML=i('check')+(notes.length?'留下回声':unchanged?'留下回声':'清除回声');
       if(performance.now()>=flash)$('output').textContent=normal();
       soundState();
     }
