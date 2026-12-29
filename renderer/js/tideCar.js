@@ -131,10 +131,13 @@
     finally{mesh.pk(pick);mesh.sway=sway;}
   }
 
-  const ink='#293940',iron='#46555a',steel='#757d77',wood='#785342',heart='#975939',grain='#ad7043',
-        honey='#c38a51',biscuit='#ddab6c',edge='#e6bf7c',amber='#b38247',bronze='#865b39',brass='#d0a058',
-        enamel='#325970',marine='#447788',azure='#5b8f96',mist='#8eb2aa',foam='#cfceb1',
-        dusk='#355060',wool='#5c8292',selvage='#8ba8b0',linen='#dfc9a2',rust='#964234',red='#af5440';
+  // 海风里先见搪青的车体，窗下是被掌心磨亮的油木。只有车门合日、
+  // 调速指针和常碰的短段保留暖亮色，雨槽、弯边和铆钉各有自己的材质。
+  const ink='#293940',iron='#46555a',steel='#757d77',wood='#694e42',heart='#895a42',grain='#9e7153',
+        honey='#b88861',biscuit='#c9a882',edge='#dfbc86',amber='#966b4d',bronze='#6d5547',brass='#ad805a',
+        enamel='#30566c',marine='#457181',azure='#638d92',mist='#95b4ad',foam='#cfceb1',
+        dusk='#355060',wool='#5c8292',selvage='#91adaf',linen='#dfc9a2',rust='#964234',red='#af5440',
+        zinc='#889790',patina='#52726e',pearl='#b3c5ba',sun='#dc9b62',wear='#c09269';
   const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
   const unit=a=>{const n=hypot(...a)||1;return [a[0]/n,a[1]/n,a[2]/n];};
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -179,13 +182,13 @@
         const radius=Array.isArray(r)?r[j]:r;
         const row=Array.from({length:n},(_,i)=>{
           const a=TAU*i/n,N=across.map((v,k)=>v*cos(a)+normal[k]*sin(a));
-          return {p:add(q,N,radius),n:N,c};
+          return {p:add(q,N,radius),n:N,c:typeof c==='function'?c(j,i):c};
         });
         for(let i=0;i<n;i++){
           const l=(i+1)%n;
           if(prev){tri(prev[i],prev[l],row[l],mat);tri(prev[i],row[l],row[i],mat);}
-          if(cap&&j===0)m.tri(q,row[l].p,row[i].p,c,mat);
-          if(cap&&j===last)m.tri(q,row[i].p,row[l].p,c,mat);
+          if(cap&&j===0)m.tri(q,row[l].p,row[i].p,row[i].c,mat);
+          if(cap&&j===last)m.tri(q,row[i].p,row[l].p,row[i].c,mat);
         }
         prev=row;
       }
@@ -367,8 +370,8 @@
       box(e*endX,0,2.421,e*front,s*endY,floor,wood,M.plank,grain);
       const rim=(h,d)=>half(h,d);
       const outside=low?[[floor,0],[5.246,0,enamel]]:[
-        [floor,0],[3.13,0,ink],[3.154,.024,amber],[3.233,.024,brass],[3.258,0,bronze],[4.329,0,enamel],
-        [4.386,.016,marine],[4.644,.016,azure],[4.677,0,enamel],[4.738,0,biscuit],[4.809,.031,amber],
+        [floor,0],[3.13,0,ink],[3.154,.024,iron],[3.233,.024,zinc],[3.258,0,patina],[4.329,0,enamel],
+        [4.386,.016,marine],[4.644,.016,azure],[4.677,0,enamel],[4.738,0,pearl],[4.809,.031,bronze],
         [4.95,.031,grain],[5.062,.019,honey],[5.247,.011,wood]];
       for(let i=1;i<outside.length;i++){
         const [h,d]=outside[i-1],[H,D,c]=outside[i];
@@ -401,14 +404,14 @@
       if(!low)band([curve(12.526,-.095),curve(11.918,-.091)],grain);
       // 上收的铜包角，压住真缝，靠近两侧站台时不会碰门板。
       if(!low)for(const a of [.122,.786,1.442]){
-        w.rod(rail(e,s,3.192,.013,a),rail(e,s,4.75,.013,a),.017,a>.4&&a<1?brass:marine,M.metal,6);
+        w.rod(rail(e,s,3.192,.013,a),rail(e,s,4.75,.013,a),.017,a>.4&&a<1?zinc:marine,M.metal,6);
       }
     }
     if(low)box(-endX,-outer,2.82,endX,outer,floor,grain,M.plank);
     else{
       // 长短相接的拼板，间隙里仍有一整层底木。中央候车区镶一条窄桦木边。
       deckInlay(w);
-      const count=14,W=2*outer/count,woods=[honey,'#b77947','#c28552','#bc814d','#c38f5e'];
+      const count=14,W=2*outer/count,woods=[honey,'#ac7852','#b8835c','#ac7a59','#b58b65'];
       for(let j=0;j<count;j++){
         const y=j*W-outer,mark=(j%3-1)*1.377;
         const line=[-endX,mark-4.681,mark,mark+4.19,endX];
@@ -416,7 +419,13 @@
           const a=line[l],b=line[l+1];
           const idx=m.w.length,code=64.2+2*j;
           box(a+.009,y+.008,2.816,b-.009,y+W-.008,floor,heart,M.plank,woods[(j*3+l)%woods.length]);
-          for(let h=0;h<6;h++)m.w[idx+h]=-code-(h===2||h>=4?.993:.007);
+          // 踩踏和进水只留在步带与门边。沿木板顶点晕开，镜头贴地不会浮出第二层木片。
+          for(let h=0;h<6;h++){
+            const i=3*(idx+h),u=abs(m.p[i]),v=abs(m.p[i+1]);
+            const wear=.084*ease(1.12-v),salt=.151*ease((v-1.41)*.706)*ease((2.414-u)*.75);
+            m.w[idx+h]=-code-(h===2||h>=4?.993:.007);
+            for(let n=0;n<3;n++)m.c[i+n]*=.884+.086*ease(3-v)+wear*(.79+.21*n)-salt*(1.249-.302*n);
+          }
         }
       }
       for(const s of signs){
@@ -485,17 +494,17 @@
       strip(-.084,0,-.141,-.097,biscuit,M.plank,sg);
       strip(-.141,-.097,-.13,-.19,wood,M.plank,sg);
       strip(-.13,-.19,.004,-.146,heart,M.plank,sg);
-      strip(.004,-.146,.025,-.061,brass,M.metal,sg);
-      strip(.025,-.061,0,.071,bronze,M.metal,sg);
+      strip(.004,-.146,.025,-.061,azure,M.metal,sg);
+      strip(.025,-.061,0,.071,patina,M.metal,sg);
       for(const l of [a+.017,b-.017]){
         rod(point(l,-.086,5.248),point(l,-.086,high-.551),.054,wood,M.plank,8,true);
         rod(point(l,-.13,5.421),point(l,-.13,high-.767),.012,biscuit,M.plank,5,false);
       }
-      // 外沿是水滴形的包金榫头。只画窗框的上角，不把图案铺到窗心。
+      // 外沿的青灰榫头朝下导雨。只画窗框的上角，不把图案铺到窗心。
       for(const u of [a+.176,b-.176]){
         const x=point(u,.008,12.371),l=point(u-.057,.008,12.277);
         const r=point(u+.057,.008,12.277),z=point(u,.012,12.091);
-        m.quad(x,l,z,r,amber,M.metal);
+        m.quad(x,l,z,r,mist,M.metal);
       }
     }
     for(const e of signs){
@@ -518,7 +527,7 @@
           box(e*(j-.042),s*(outer-.151),5.29,e*(j+.042),s*(outer-.133),11.533,honey);
           box(e*(j-.05),s*(outer+.018),5.224,e*(j+.05),s*(outer+.033),11.569,enamel,M.metal);
           for(const h of [5.246,11.376]){
-            box(e*(j-.081),s*(outer-.163),h,e*(j+.081),s*(outer+.036),h+.176,brass,M.metal);
+            box(e*(j-.081),s*(outer-.163),h,e*(j+.081),s*(outer+.036),h+.176,h>10?patina:steel,M.metal);
             w.stud(at(j,-.167,h+.089),.021,bronze,M.metal,6);
           }
         }
@@ -526,8 +535,9 @@
           // 门洞内扶手沿窗柱回弯。铜皮在手握处磨得更亮。
           const y=outer-.215;
           const h=(x,d,z)=>[e*x,s*(y+d),z];
-          pipe([h(1.7,.116,4.023),h(1.7,0,4.023),h(1.7,-.052,4.184),h(1.7,-.052,8.236),
-            h(1.7,0,8.401),h(1.7,.116,8.401)],.037,brass,M.metal,8);
+          const handle=[patina,bronze,amber,bronze,brass,wear,brass,bronze,amber,bronze,patina];
+          pipe([h(1.7,.116,4.023),h(1.7,0,4.023),...[4.184,4.918,5.24,6.268,7.25,7.774,8.236]
+            .map(z=>h(1.7,-.052,z)),h(1.7,0,8.401),h(1.7,.116,8.401)],.037,j=>handle[j],M.metal,8);
           for(const z of [4.799,7.761])rod(h(1.7,-.052,z),h(1.7,-.052,z+.158),.047,bronze,M.metal,8);
           box(e*1.604,s*(outer-.117),4.097,e*1.679,s*(outer+.009),4.342,bronze,M.metal);
         }
@@ -537,7 +547,7 @@
       if(!low)nameplate(w,s);
       box(-1.78,s*(outer-.176),12.336,1.78,s*(outer+.036),12.731,wood);
       box(-3.418,s*(outer+.034),12.344,3.418,s*(outer+.164),12.601,enamel,M.metal);
-      if(!low)box(-3.371,s*(outer+.154),12.304,3.371,s*(outer+.169),12.413,brass,M.metal);
+      if(!low)box(-3.371,s*(outer+.154),12.304,3.371,s*(outer+.169),12.413,steel,M.metal);
     }
   }
 
@@ -598,8 +608,8 @@
         else m.quad(l,base(a,.263),base(b,.263),r,wood,M.plank);
       }
       if(!low){
-        pipe(seq(28,v=>arc(end,v)),.048,brass,M.metal,7,true);
-        pipe(seq(30,v=>arc(end,v,.261)),.051,grain,M.plank,7,true);
+        pipe(seq(24,v=>arc(end,v)),.048,azure,M.metal,6,true);
+        pipe(seq(24,v=>arc(end,v,.261)),.051,grain,M.plank,6,true);
         // 低于天光的内灯，两端共用一对细吊链，玻璃与灯托都在梁底。
         const x=e*3.432;
         for(const d of signs)rod([x,.227*d,12.748],[x,.227*d,13.605],.023,bronze,M.metal,6);
@@ -615,22 +625,52 @@
     m.pk(firstChair+s.id);
     const at=(x,y,h)=>[s.x+x*c-y*v,s.y+x*v+y*c,s.z+h];
     const power=t=>Math.sign(t)*abs(t)**.612;
-    const n=low?8:20;
+    const n=low?8:24;
     const seatAt=(u,r,h)=>at(-.136+(cos(u)>0?.323:.408)*r*power(cos(u)),.635*r*power(sin(u)),h);
     const plank=(u,h)=>at(-.771+.086*u*u-.018*h,.493*u,h);
-    const L=s.id%3===1?'#598593':'#648895',H=s.id%3===1?'#7e9fa2':'#85a6aa';
+    const L=['#527e89','#557983','#4b7183','#577983'][s.id%4],H=tint(L,pearl,.304);
     // 不在狭窄过道边放伸出的扶手。两块弧木从垫底承重，靠背有独立的木带。
     for(const d of signs){
       const y=d*.446;
-      const legs=[at(-.416,y,-.418),at(-.454,y,-pad),at(.097,y,-pad),at(.117,y,-.418)];
-      const inner=legs.map(q=>[q[0]+.071*d*v,q[1]-.071*d*c,q[2]]);
-      m.quad(...legs,wood,M.plank);m.quad(...inner,grain,M.plank);
-      for(let j=0;j<4;j++)m.quad(legs[j],inner[j],inner[(j+1)%4],legs[(j+1)%4],j===1?bronze:honey,M.plank);
-      pipe([at(-.44,y,-.562),at(-.78,y,-.379),at(-.81,y,.286),plank(d*.91,1.735)],
-        .051,wood,M.plank,7,true);
+      // 榉木架沿坐垫下缘剜出浅拱，脚尖落在同一块地板上。靠背弯榫穿到后腿，
+      // 侧面留出通风和擦洗的净空；脚根包两圈铁片，少量磨亮只留在外角。
+      const cuts=low?[[-.445,-pad],[-.352,-pad],[-.284,-.72],[-.07,-.72],[.014,-pad],[.103,-pad]]:
+        [[-.446,-pad],[-.358,-pad],[-.34,-.941],[-.315,-.803],[-.286,-.722],[-.216,-.665],
+          [-.139,-.659],[-.087,-.686],[-.031,-.77],[.004,-.941],[.021,-pad],[.102,-pad]];
+      const edge=(j,q,z=cuts[j][1])=>at(cuts[j][0],y-(d-q)*.042,z);
+      for(let j=1;j<cuts.length;j++){
+        const a=j-1,b=j,z=-.408;
+        for(const q of signs){
+          const l=q>0?a:b,r=q>0?b:a;
+          m.quad(edge(l,q,z),edge(r,q,z),edge(r,q),edge(l,q),q===d?wood:heart,M.plank);
+        }
+        m.quad(edge(a,1),edge(b,1),edge(b,-1),edge(a,-1),bronze,M.plank);
+        if(j===cuts.length-1)m.quad(edge(0,1,z),edge(0,-1,z),edge(j,-1,z),edge(j,1,z),wood,M.plank);
+      }
+      for(const j of [0,cuts.length-1]){
+        const q=j?1:-1;
+        m.quad(edge(j,q),edge(j,q,-.408),edge(j,-q,-.408),edge(j,-q),grain,M.plank);
+        if(!low){
+          const x=cuts[j][0],u=cuts[j-q][0];
+          // 脚铁只在外露面收边，不在踩踏面加厚。
+          const tag=(u,h)=>at(u,y+d*.005,h);
+          m.quad(tag(x,-1.129),tag(u,-1.129),tag(u,-1.009),tag(x,-1.009),iron,M.metal);
+          m.quad(tag(x,-1.009),tag(u,-1.009),tag(u,-.985),tag(x,-.985),steel,M.metal);
+        }
+      }
+      const crook=low?[at(-.431,y,-.569),at(-.774,y,-.375),at(-.81,y,.263),plank(d*.91,1.735)]:
+        [at(-.421,y,-.573),at(-.637,y,-.51),at(-.737,y,-.428),at(-.796,y,-.26),
+          at(-.812,y,-.022),at(-.793,y,.321),plank(d*.91,.829),plank(d*.91,1.735)];
+      pipe(crook,low?.051:[.067,.061,.058,.056,.054,.054,.05,.05],wood,M.plank,6,true);
       if(!low){
-        rod(at(.058,y,-.562),at(.058,y,-.974),.028,bronze,M.metal,6);
-        w.stud(at(-.732,y,.947),.033,amber,M.metal,7);
+        // 下面用两枚齐平的穿榫，避免单边亮杆凸出椅腿。
+        const inlay=(x,h,j,r=.018)=>at(x+r*cos(j*TAU/6),y+d*.002,h+K*r*sin(j*TAU/6));
+        for(const h of [-.609,-.879]){
+          for(let j=1;j<5;j++)m.tri(inlay(.058,h,0),inlay(.058,h,j),inlay(.058,h,j+1),grain,M.plank);
+        }
+        // 弯木外侧只露铆钉的圆头，内段已经沉入木中。
+        const peg=j=>at(-.719+.033*cos(j*TAU/8),y+d*.031,.947+.08*sin(j*TAU/8));
+        for(let j=0;j<8;j++)m.tri(peg(j),peg(j+1),at(-.719,y+d*.059,.947),amber,M.metal);
       }
     }
     const shape=low?[[-.481,.807,wood],[-.374,.975,grain],[-.097,.99,L],[.011,.664,L]]:
@@ -684,7 +724,7 @@
           m.quad(A(.814,t),A(.855,t+.04),A(.894,t),A(.855,t-.04),brass,M.metal);
         }
       }
-      // 海风纹的嵌片是两片错切的木料，远看是顺着靠背弧度的一道窄金边。
+      // 海风纹用两片错切的浅榉木，顺着靠背弧度收边。
       for(const d of signs){
         for(let j=0;j<8;j++){
           const a=j/8,b=(j+1)/8;
@@ -693,7 +733,7 @@
           else m.quad(arc(a,0),arc(b,0),arc(b,.063),arc(a,.063),honey,M.plank);
         }
         const p=(u,t)=>seam(t,d*u);
-        m.tri(p(0,.303),p(.151,.463),p(0,.653),d<0?amber:brass,M.metal);
+        m.tri(p(0,.303),p(.151,.463),p(0,.653),d<0?honey:biscuit,M.plank);
         m.tri(p(.213,.412),p(.458,.468),p(.211,.341),biscuit,M.plank);
       }
       for(const d of signs){
@@ -707,8 +747,26 @@
           m.quad(edge(v,0),edge(u,0),edge(u,1),edge(v,1),selvage,M.cloth);
         }
       }
-      pipe(seq(n,t=>seatAt(t*TAU,.989,-.132)),.011,selvage,M.cloth,5,false);
-      pipe(seq(12,t=>back(2*t-1,1,.014)),.026,honey,M.plank,6);
+      // 缝线沿垫侧面的实轮廓走，不在坐骨和腿的支撑面叠厚。局部横向针脚
+      // 留在靠走廊的补过的包边，每张椅子的位置略有不同。
+      // 收口沿软垫的一圈真实折边贴合，底部埋在布下，不再绕整圈建实心管。
+      for(let j=0;j<n;j++){
+        const hem=(i,z)=>seatAt(i*TAU/n,.997-(z+.146)*.444,z);
+        m.quad(hem(j,-.145),hem(j+1,-.145),hem(j+1,-.117),hem(j,-.117),selvage,M.cloth);
+      }
+      const hem=(i,t)=>interpHem(seatAt(i*TAU/n,.997,-.151),seatAt(i*TAU/n,.953,-.051),t);
+      function interpHem(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+      const start=8+(s.id*3)%5;
+      for(let i=start;i<start+5;i++){
+        const patch=(u,t)=>interpHem(hem(i,t),hem(i+1,t),u);
+        m.quad(patch(0,.466),patch(1,.466),patch(1,.892),patch(0,.892),
+          s.id%4===1?'#9c8371':dusk,M.cloth);
+        for(const q of [.17,.63]){
+          const stitch=(v,t)=>add(patch(v,t),[c,Math.sin(s.yaw),0],-.002);
+          m.quad(stitch(q,.34),stitch(q+.074,.34),stitch(q+.19,.981),stitch(q+.115,.981),selvage,M.cloth);
+        }
+      }
+      pipe(seq(10,t=>back(2*t-1,1,.014)),.026,honey,M.plank,5);
     }
     m.pk(car);
   }
@@ -727,15 +785,15 @@
         const wing=(q,y)=>at(d*(.246+q*.57),.137+.331*q*q+y,.013);
         for(let j=0;j<6;j++){
           const a=j/6,b=(j+1)/6;
-          m.quad(wing(a,0),wing(b,0),wing(b,.097*(1-b)+.014),wing(a,.097*(1-a)+.014),brass,M.metal);
+          m.quad(wing(a,0),wing(b,0),wing(b,.097*(1-b)+.014),wing(a,.097*(1-a)+.014),mist,M.metal);
         }
         for(let j=0;j<3;j++){
           const u=.421-.073*j,h=.084-.173*j;
-          m.tri(at(d*u,h,.012),at(d*(u+.338-.037*j),h+.079,.012),at(d*u,h-.103,.012),j===1?amber:biscuit,M.metal);
+          m.tri(at(d*u,h,.012),at(d*(u+.338-.037*j),h+.079,.012),at(d*u,h-.103,.012),j===1?azure:pearl,M.metal);
         }
       }
       for(const s of signs)m.tri(at(.033*d,.039*s,.084),at(.211*d,0,.03),at(0,.594*s,.035),
-        d*s>0?linen:brass,M.metal);
+        d*s>0?pearl:mist,M.metal);
     }
   }
 
@@ -810,8 +868,8 @@
           hood(j,0,-.072),hood(i,0,-.072),wood,M.plank);
         m.quad(Q(.912+1.271*l,5.239,.016),Q(.912+1.271*r,5.239,.016),
           hood(j,0,.036),hood(i,0,.036),i===4?marine:enamel,M.metal);
-        m.quad(hood(i,0,.036),hood(j,0,.036),hood(j,.076,.026),hood(i,.076,.026),amber,M.metal);
-        m.quad(hood(i,.076,.026),hood(j,.076,.026),hood(j,0,-.072),hood(i,0,-.072),brass,M.metal);
+        m.quad(hood(i,0,.036),hood(j,0,.036),hood(j,.076,.026),hood(i,.076,.026),zinc,M.metal);
+        m.quad(hood(i,.076,.026),hood(j,.076,.026),hood(j,0,-.072),hood(i,0,-.072),patina,M.metal);
       }
       for(const i of [0,9])m.quad(hood(i,0,.036),hood(i,0,-.072),
         Q(i?2.183:.912,5.223,-.017),Q(i?2.183:.912,5.223,.016),bronze,M.metal);
@@ -824,7 +882,7 @@
             p(x-.021,-.051),p(x-.119,.028),p(-.019,.263)];
         };
         for(let i=0;i<8;i++){
-          const a=rib(i),b=rib(i+1),hues=[enamel,marine,brass,bronze,wood,heart];
+          const a=rib(i),b=rib(i+1),hues=[enamel,marine,zinc,patina,wood,heart];
           for(let j=0;j<6;j++)m.quad(a[j],a[j+1],b[j+1],b[j],hues[j],j<4?M.metal:M.plank);
         }
         for(const i of [0,8]){
@@ -989,8 +1047,9 @@
       const p=e*gap,h=(x,y,z)=>[p+e*x,side*(3.204+y),z];
       const plank=(x,y,z,b,d,H,c,mat=M.plank)=>box(...h(x,y,z),...h(b,d,H),c,mat);
       plank(0,-.047,2.902,1.627,.046,5.275,enamel,M.metal);
-      plank(.011,-.053,4.922,1.627,.054,5.239,honey);
-      plank(.014,-.053,3.212,1.623,.054,3.309,brass,M.metal);
+      plank(.011,-.053,4.95,1.627,.054,5.247,honey);
+      // 防踢压条与木衬从车裙同一高度起收，合门时不再跳一级。
+      plank(.014,-.053,3.154,1.623,.054,3.233,zinc,M.metal);
       // 吊门滑靴沿导轨下缘移动，外侧铜压边错开，不再嵌入门板。
       const shoe=(x,y,z)=>h(x,y,12.336+.008*z);
       for(const d of [-.046,.045])m.quad(shoe(.112,d,0),shoe(1.511,d,0),shoe(1.511,d,1),shoe(.112,d,1),ink,M.metal);
@@ -1007,12 +1066,12 @@
           const at=(x,z,d=0)=>h(x,l*(.047+d),z);
           m.quad(at(.028,5.649),at(.141,5.649),at(.141,6.872),at(.028,6.872),brass,M.metal);
           m.quad(at(.053,5.736,.003),at(.121,5.736,.003),at(.121,6.791,.003),at(.053,6.791,.003),ink,M.metal);
-          // 出水的半轮铜日，只有两扇门合上才完整。潮线跨过中缝，一边高一边低。
+          // 出水的半轮朱日，只有两扇门合上才完整。潮线跨过中缝，一边高一边低。
           const sunrise=(angle,r,d)=>at(.006+r*cos(angle),3.989+K*r*sin(angle),d);
           for(let j=0;j<8;j++){
             const a=j*PI/16,b=(j+1)*PI/16;
-            m.tri(at(.006,3.989,.003),sunrise(a,.242,.004),sunrise(b,.242,.004),j<4?amber:brass,M.metal);
-            m.quad(sunrise(a,.283,.003),sunrise(b,.283,.003),sunrise(b,.304,.003),sunrise(a,.304,.003),edge,M.metal);
+            m.tri(at(.006,3.989,.003),sunrise(a,.242,.004),sunrise(b,.242,.004),j<4?'#b96d4a':sun,M.metal);
+            m.quad(sunrise(a,.283,.003),sunrise(b,.283,.003),sunrise(b,.304,.003),sunrise(a,.304,.003),pearl,M.metal);
           }
           for(const d of [0,1]){
             const tide=(u,v)=>at(.008+1.59*u,3.924-.199*d+.117*sin(6.72*u*e+.311+d*.918)
@@ -1024,7 +1083,7 @@
           }
           for(const a of [4.253,4.424]){
             const x=a>4.3?.672:.937;
-            m.quad(at(x,a,.003),at(x+.21,a,.003),at(x+.149,a+.051,.003),at(x-.061,a+.051,.003),brass,M.metal);
+            m.quad(at(x,a,.003),at(x+.21,a,.003),at(x+.149,a+.051,.003),at(x-.061,a+.051,.003),mist,M.metal);
           }
           for(const a of [5.924,6.584]){
             m.quad(at(.042,a,.005),at(.126,a,.005),at(.127,a+.053,.005),at(.041,a+.053,.005),amber,M.metal);
@@ -1186,7 +1245,7 @@
         const edge=(x,z)=>[e*x,s*outer,z];
         const ring=z=>[edge(1.603,z),...seq(3,t=>rail(e,s,z,0,t*PI/2)),[e*front,0,z]];
         let lower=ring(floor);
-        for(const [z,c] of [[3.154,ink],[3.258,brass],[4.386,enamel],[4.677,azure],[5.253,honey]]){
+        for(const [z,c] of [[3.154,ink],[3.233,zinc],[4.386,enamel],[4.677,azure],[5.253,honey]]){
           const upper=ring(z);
           for(let j=1;j<upper.length;j++){
             const a=e*s>0?j-1:j,b=e*s>0?j:j-1;
@@ -1198,17 +1257,17 @@
         for(const k of signs){
           const tip=(x,z)=>[e*5.426+x*k,s*(outer+.034),z];
           const toe=tip(.19,3.789),wing=tip(.61,4.15),head=tip(.196,3.968);
-          if(k===s)m.tri(toe,head,wing,brass,M.metal);
-          else m.tri(toe,wing,head,brass,M.metal);
+          if(k===s)m.tri(toe,head,wing,mist,M.metal);
+          else m.tri(toe,wing,head,mist,M.metal);
         }
         const leaf={from:m.w.length,side:s,dir:e};
         const at=(x,z,d=0)=>[e*x,s*(3.245+d),z];
         const plane=(a,b,c,d,ink)=>e===s?m.quad(a,b,c,d,ink,M.metal):m.quad(d,c,b,a,ink,M.metal);
         const panel=(x,z,y,H,c)=>plane(at(x,z),at(x,H),at(y,H),at(y,z),c);
-        panel(.012,2.902,1.627,3.212,enamel);
-        panel(.012,3.212,1.627,3.309,brass);
-        panel(.012,3.309,1.627,4.922,enamel);
-        panel(.012,4.922,1.627,5.275,honey);
+        panel(.012,2.902,1.627,3.154,enamel);
+        panel(.012,3.154,1.627,3.233,zinc);
+        panel(.012,3.233,1.627,4.95,enamel);
+        panel(.012,4.95,1.627,5.275,honey);
         panel(0,5.275,.17,11.824,wood);
         panel(1.458,5.275,1.627,11.824,wood);
         const arc=x=>at(1.627*x,11.376+.461*sin(PI*x));
@@ -1216,7 +1275,7 @@
           const a=i/3,b=(i+1)/3;
           plane(arc(a),at(1.627*a,12.336),at(1.627*b,12.336),arc(b),grain);
           const dawn=t=>at(.006+.242*cos(PI*.5*t),3.989+K*.242*sin(PI*.5*t),.018);
-          m.tri(at(.006,3.989,.018),dawn(e===s?b:a),dawn(e===s?a:b),i?brass:amber,M.metal);
+          m.tri(at(.006,3.989,.018),dawn(e===s?b:a),dawn(e===s?a:b),i?sun:'#b96d4a',M.metal);
         }
         const wave=(v,h)=>at(.008+1.59*v,3.899+.117*sin(6.72*v*e+.311)+h,.018);
         for(let i=0;i<4;i++){

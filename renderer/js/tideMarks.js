@@ -4,7 +4,7 @@
   const P=window.PP,G=P.g3,M=G.MAT,K=2.83/1.155;
   const {cos,sin,PI}=Math,T=2*PI,signs=[-1,1];
   const iron='#414b50',black='#2e393e',zinc='#6f807e',patina='#496e6c',light='#ffd278';
-  const rust='#885341',red='#994f3c',wood='#886049',oak='#bb8b61',brass='#b5804b',rim='#d4ac6d';
+  const rust='#885341',red='#994f3c',wood='#886049',oak='#bb8b61',brass='#946849',rim='#b08f68';
   function mesh(kind,side,lod=0){
     const m=new G.Mesh(),d=side<0?-1:1,low=!!lod;
     const box=(x,y,z,X,Y,Z,c,k=M.metal)=>m.box(x,y,z,X,Y,Z,c,k);
@@ -16,7 +16,15 @@
       for(let i=0;i<n;i++)for(let j=0;j<rows.length-1;j++){
         const a=rows[j],b=rows[j+1],c=a[2],k=a[3]??M.metal;
         const A=p(i,a),B=p(i+1,a),C=p(i+1,b),D=p(i,b);
-        if(!b[1])m.tri(A,B,C,c,k);
+        // 车窗会从信号灯旁经过。铸壳按圆周传法线，前端的玻璃、
+        // 检修压圈和尾盖各自收边，不把透镜和折角磨成一个光球。
+        if(sight&&!low&&kind==='entry'&&a[1]&&b[1]){
+          const dx=b[0]-a[0],dr=a[1]-b[1],l=Math.hypot(dx,dr);
+          const normal=v=>[dr/l,dx*cos(v*T/n)/l,dx*sin(v*T/n)/l];
+          const u=normal(i),v=normal(i+1);
+          m.triN(A,B,C,u,v,v,c,c,c,k);
+          m.triN(A,C,D,u,v,u,c,c,c,k);
+        }else if(!b[1])m.tri(A,B,C,c,k);
         else if(!a[1])m.tri(A,C,D,c,k);
         else m.quad(A,B,C,D,c,k);
       }
@@ -52,21 +60,36 @@
         const z=7.374;
         spin(0,0,z,[[-.542,0,'#ffe9b3',M.glow],[-.513,.185,light,M.glow],[-.451,.365,'#d08e39',M.glow],
           [-.423,.398,rim],[-.445,.42,brass],[-.417,.487,black],[-.36,.512,zinc],[-.274,.514,iron],
-          [.263,.496,brass],[.309,.512,patina],[.423,.339,iron],[.449,0]],13,true);
+          [.263,.496,zinc],[.309,.512,patina],[.423,.339,iron],[.449,0]],24,true);
         const edge=(a,x,r)=>[x,r*cos(a),z+r*K*sin(a)];
-        for(let i=0;i<10;i++){
-          const a=PI*i/10,b=PI*(i+1)/10,t=a=>-.586-.32*sin(a);
-          m.quad(edge(a,-.277,.508),edge(b,-.277,.508),edge(b,t(b),.556),edge(a,t(a),.556),black,M.metal);
+        // 半圆遮檐与外壳第八圈共用十二条边，低视线下也不会互相切出锯齿。
+        for(let i=0;i<12;i++){
+          const a=PI*i/12,b=PI*(i+1)/12,t=a=>-.586-.32*sin(a);
+          m.quad(edge(a,-.274,.514),edge(b,-.274,.514),edge(b,t(b),.556),edge(a,t(a),.556),black,M.metal);
           beam(edge(a,t(a),.556),edge(b,t(b),.556),.029,patina);
         }
         for(let i=0;i<8;i++){
           const a=T*i/8;
           beam(edge(a,-.438,.455),edge(a,-.479,.455),.026,rim,5);
         }
-        box(-.199,-.179,8.54,.157,.181,8.778,brass);
+        // 后盖有两枚铸耳和锁舌，沿梯上来能打开。凸缘只在下沿留两道雨痕。
+        for(const s of signs){
+          box(.335,.234*s-.041,7.181,.435,.234*s+.041,7.565,patina);
+          beam([.421,.234*s,7.148],[.421,.234*s,7.592],.026,s>0?zinc:brass,6);
+          const a=-PI*.5+s*.492;
+          m.tri(edge(a-.046,.259,.497),edge(a+.041,.259,.497),edge(a,.035,.506),'#395250',M.metal);
+        }
+        box(-.157,-.108,8.54,.113,.119,8.762,patina);
         spin(-.037,0,8.711,[[0,.136,iron],[.24,.091,brass],[.462,0]],7);
         // 朝向线路的小侧窗让离站者也能辨出灯是否亮着。
-        box(.344,-.493,5.877,.553,.498,6.738,iron);
+        // 检修信号的侧灯罩，雨盖上出檐、下缘倒角，焦点留给透光窗。
+        const sill=[[.331,6.61],[.365,6.738],[.53,6.738],[.581,6.61],
+          [.551,6.025],[.5,5.886],[.379,5.886],[.333,5.961]];
+        const panel=(i,s)=>[sill[i%8][0],s*.494,sill[i%8][1]];
+        for(let i=0;i<8;i++){
+          m.quad(panel(i,-1),panel(i,1),panel(i+1,1),panel(i+1,-1),i===1?zinc:i===2?patina:iron,M.metal);
+          for(const s of signs)m.tri([.433,s*.494,6.33],panel(i,s),panel(i+1,s),iron,M.metal);
+        }
         const y=d*-.509;
         box(.369,y-.024,6.016,.519,y+.024,6.522,light,M.glow);
         beam([0,0,5.456],[.427,0,6.179],.069,zinc,5);
@@ -74,6 +97,7 @@
         for(const v of signs){
           const y=v*.197;
           beam([.511,y,1.341],[.511,y,7.066],.039,iron,5);
+          beam([.511,y,7.043],[.376,y,7.106],.037,iron,5);
           for(const z of [1.434,3.921,5.467])beam([.037,.421*y,z],[.512,y,z],.038,zinc);
         }
         for(let i=0;i<7;i++)beam([.504,-.201,1.896+.714*i],[.504,.201,1.896+.714*i],.029,i%2?zinc:brass);
