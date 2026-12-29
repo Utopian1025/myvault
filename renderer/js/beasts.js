@@ -1021,32 +1021,67 @@
     h.stitch(fine,x-.74*f,y-2.16,x+1.23*f,y-2.2,C.light);
     if(probe)h.ell(fine,u+5.2*f,v+4.14,3.26,2.88,C.base);
   }
+  // 提前弯颈再以吻尖轻触键面。只在角色上记最后一张看得见的姿势和节拍，不保存按键。
+  function eelReach(p,g,pts,loose){
+    const k=g.keys,s=p.eelPose,f=g.f;
+    const limited=!!(s&&PP.G?.save?.settings?.reduceMotion);
+    const at=k&&s&&!limited?s.beat:null;
+    if(limited&&k)k.down=false;
+    if(!k&&!s)return null;
+    const tip=pts[pts.length-1],home={x:tip[0]+f*1.2,y:tip[1]-.4,face:f,curl:0};
+    const active=!loose&&(k||g.rest&&!g.lie||g.rub)&&p.eelRoll==null;
+    if(s&&(g.t-s.frame>.35||g.t<s.frame)){
+      s.pose=null;s.at=null;s.from=null;s.until=0;
+    }
+    if(s)s.frame=g.t;
+    if(s&&!active){
+      s.pose=home;s.at=null;s.from=null;s.until=0;s.facing=f;s.visit=false;
+      if(k)k.down=false;
+      return null;
+    }
+    const turn=s&&!k&&s.pose&&(f!==s.facing||s.visit&&!g.visit&&Math.hypot(home.x-s.pose.x,home.y-s.pose.y)>1.1);
+    if(s&&(at!==s.at||turn)){
+      s.from=s.pose||home;
+      // 减弱动效时只有跟随目光的转向，放慢这个既有动作，不为按键再添点头。
+      s.span=limited?.348:.21;
+      s.until=turn||at==null&&s.at!=null?g.t+s.span:0;
+      s.at=at;
+    }
+    if(s){s.visit=!!g.visit;s.facing=f;}
+    let pose,touch=false;
+    const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+    const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,
+      face:a.face+(b.face-a.face)*t,curl:a.curl+(b.curl-a.curl)*t});
+    if(k&&!limited&&(at!=null||!s)){
+      const age=Math.max(0,p.keyAge??0),side=k.side,start=s?.from||home;
+      const dip={x:k.x-side*1.8,y:22.16,face:side,curl:1};
+      const wait={x:k.x-side*1.61,y:18.61,face:side,curl:.66};
+      const distance=Math.hypot(start.x-dip.x,start.y-dip.y);
+      const reach=Math.max(68,Math.min(138,23+distance*9));
+      if(!s)pose=k.down?dip:wait;
+      else if(age<reach)pose=mix(start,dip,.52*ease(age/reach)+.48*age/reach);
+      else if(age<reach+53)pose=dip;
+      else if(age<reach+158)pose=mix(dip,wait,ease((age-reach-53)/105));
+      else if(age<715)pose=mix(wait,home,ease((age-322)/393));
+      touch=s?age>=reach-3&&age<reach+53:k.down;
+      // F.onKey 仍在这一帧显示真键名，实体键只在吻端抵达后压下。
+      k.down=touch;
+    }else if(s?.until>g.t)pose=mix(s.from,home,ease(1-(s.until-g.t)/s.span));
+    if(s)s.pose=pose||home;
+    if(!pose)return null;
+    // 同一条有斑点的身体从沙洞里向前弯，近头部才改变方向。窝口始终固定。
+    const base=pts[0][1],dx=pose.x-pose.face*1.2-tip[0],dy=pose.y+.4-tip[1];
+    for(let i=1;i<pts.length;i++){
+      const u=i/(pts.length-1),pt=pts[i],bend=pose.curl*Math.sin(u*Math.PI);
+      const restX=16+(tip[0]-16)*u*u,restY=base+(tip[1]-base)*u;
+      pt[0]+=(restX-pt[0])*pose.curl+u*u*dx-3.94*pose.face*bend;
+      pt[1]+=(restY-pt[1])*pose.curl+u*dy-6.08*bend;
+    }
+    return pose;
+  }
   X.gardeneel = {
     custom(b, p, g, h) {
       const C = p.pal, t = g.t, anim = g.anim, f = g.f, lie = anim === 'sleep' || anim === 'lie';
-      if (g.keys) {
-        // 从沙窝探出，脖子弯成倒钩。左右敲击只转头，根部仍在同一处。
-        const {side,down,x,y} = g.keys, hx = x-side*2.6, hy = down ? 23.6 : y-4.1;
-        h.ell(b,16,26,5,1.8,C.sand);
-        burrow(b.fine,C,h,25.3);
-        for (let k=0;k<=22;k++) {
-          const a=k/22, px=16-side*Math.sin(2*a*Math.PI)*2.8+(hx-16)*a, py=26+(hy-26)*a-11*Math.sin(a*Math.PI);
-          h.ell(b,px,py,1.7,1.45,C.base);
-          if (k%5===2) b.setOn(px,py,C.dark);
-        }
-        h.ell(b,hx,hy-1,3.4,3.1,C.base);
-        h.ell(b,hx+side*2.4,hy+1.3,1.9,1.8,C.base);
-        // 颈部先弯，再以吻尖触键。留出眼睛、嘴和受压键面之间的空隙。
-        const chin=b.fine&&down?hy-1.36:hy-.7;
-        eelHead(b.fine,C,h,hx,chin,side,down);
-        if(b.fine&&down) {
-          const u=2*x+1;
-          h.ell(b.fine,u,50.7,3.56,4.21,C.base);
-          h.ell(b.fine,u,53.1,2.24,1.91,h.tint(C.base,.21,0),true);
-        }
-        p.__geo = {kind:'eel',hx,hy:chin,f:side,hatX:16,hatY:16.7};
-        return;
-      }
       const loose=b.inset && (anim==='held'||anim==='jump'||anim==='fall');
       const sway=anim==='held'?g.swing*1.5:anim==='jump'?-f*4:f*2.6;
       const q=g.visit;
@@ -1074,10 +1109,17 @@
         const drift=loose?(1-a)*(sway+Math.sin(t*2-k*.33)*1.8):0;
         pts.push([16 + sw + lean + drift, base - k + Math.pow(a, 3) * 2.2]);
       }
+      const tap=eelReach(p,g,pts,loose),dir=tap?.face??f;
       // 离地时只露出收细的尾梢，沙洞留在沙里。
       if(!loose){
         h.ell(b, 16, base + 0.8, 5.2, 1.6, C.sand); h.ell(b, 16, base + 0.9, 3, 0.9, C.sandDark);
         burrow(b.fine,C,h,base+.63);
+        if(g.keys){
+          // 键盘靠在沙丘前面，键后仍能看到同一处洞口。
+          h.ell(b,16,26.38,5.18,1.83,C.sand);
+          h.ell(b,16,26.33,3.29,1.22,C.sandDark);
+          if(b.fine)for(const [x,y] of [[23,51],[25,50],[38,50],[36,49]])b.fine.setOn(x,y,h.tint(C.sand,.6,1));
+        }
       }
       // 身体：越往上越细一点
       pts.forEach(([x, y], i) => {
@@ -1085,8 +1127,10 @@
         h.ell(b,x,y,r,1,C.base);
         if(b.fine&&!loose)b.fine.setOn(2*(x-f*.95)-.5,2*y-.5,h.tint(C.base,.47,1));
       });
-      const [hx0, hy0] = pts[pts.length - 1], hx = hx0 + f * 1.2, hy = hy0 - 0.4;
-      h.ell(b, hx, hy, 2.8, 2.2, C.base); h.ell(b, hx + f * 2.2, hy + 0.6, 1.6, 1.2, C.base);
+      const [hx0, hy0] = pts[pts.length - 1], hx = hx0 + dir * 1.2, hy = hy0 - 0.4;
+      // 换向经过正中时仍给侧脸留足长度，否则一个像素的眼睛会占满整张脸。
+      const profile=(dir<0?-1:1)*(.76+.24*Math.abs(dir));
+      h.ell(b, hx, hy, 2.8, 2.2, C.base); h.ell(b, hx + profile * 2.2, hy + 0.6, 1.6, 1.2, C.base);
       // 斑点
       pts.forEach(([x, y], i) => { if (i % 5 === 2 && i > 3) b.setOn(Math.round(x + ((i * 3) % 2 ? 0.6 : -0.6)), Math.round(y), C.dark); });
       if(b.fine)for(let i=2;i<pts.length-3;i+=3){
@@ -1100,9 +1144,17 @@
         h.stitch(f,14,28.55,16.4,28.7,h.tint(C.sand,.52,1));
         h.ell(f,36,58,.86,.72,C.sandDark);
       }
-      eelHead(b.fine,C,h,hx,hy,f,false);
+      eelHead(b.fine,C,h,hx,hy,profile,g.keys?.down);
+      if(g.keys?.down){
+        const u=2*g.keys.x+1;
+        h.ell(b,hx+dir*1.61,hy+2.49,1.82,1.91,C.base);
+        if(b.fine){
+          h.ell(b.fine,u,50.7,3.56,4.21,C.base);
+          h.ell(b.fine,u,53.1,2.24,1.91,h.tint(C.base,.21,0),true);
+        }
+      }
       g.hx = hx; g.hy = hy;
-      p.__geo = { kind: 'eel', hx, hy, f, hatX: hx, hatY: hy + 3 };
+      p.__geo = { kind: 'eel', hx, hy, f:dir<0?-1:1, hatX: hx, hatY: hy + 3 };
     },
     face(b, p, g, h) {
       const q = p.__geo, f = q.f || 1, ex = Math.round(q.hx + f * 0.6), ey = Math.round(q.hy - 0.6);

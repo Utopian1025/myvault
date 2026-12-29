@@ -971,6 +971,8 @@
       const glance=!G.isle && G.save?.settings.mode==='mini' && !this.sleeping && !this.petting && this.eyeS;
       const bow=glance&&this.loosen&&this.anim==='stretch'&&!G.save.settings.reduceMotion?this.loosen:null;
       const stretchAt=bow?Math.min(1,Math.max(0,(this.t-bow.at)/bow.span)):null;
+      const eelPose=!G.isle&&this.d.species==='gardeneel'?(this._eelPose||={}):null;
+      if(eelPose)eelPose.beat=this.lastBeat;
       if(bow&&!this.expr&&!this.dizzy){
         eyes=stretchAt<.17||stretchAt>.68?(stretchAt>.88?'open':'sleepy'):'closed';
         mouth=stretchAt<.23?'w':stretchAt<.32?'o':stretchAt<.59?'open':stretchAt<.69?'o':'w';
@@ -980,6 +982,7 @@
         // 32 像素的小档在 200% 屏也能显示 64 个点，低密度屏保留独立小稿避免隔格丢线。
         miniDetail:!G.isle&&G.save?.settings.mode==='mini'&&S*(this.scaleMul||1)*(window.devicePixelRatio||1)>=2,
         burrowRise:this.burrowRise??this.hideFraction,eelRoll:this.eelRoll,specialStroke:!G.isle?this.talentBeat:null,
+        eelPose,
         hopCycle:this.target!=null&&this.sp.gait==='hop'&&!this.airborne&&!this.held?this.hopP:null,
         hopFast:this.running,
         stepCycle: this.target!=null||this.transit&&this.doorClip ? this.stepCycle : null, stroke, strokeDir:pose?.dir, strokeHead:pose?.head,
