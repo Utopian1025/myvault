@@ -131,56 +131,33 @@
     }
     requestAnimationFrame(frame);
   }
-  // 星环亭的转盘和手册共用经纬度。珐琅陆地、深浅海和细金线放在同一张索引网格上。
+  // 星环亭的转盘和手册共用经纬度。转动时只更改位置和光照法线，沿用纸面印版。
   let shell=null;
   function makeShell(){
-    const ink=PP.ORB_TINT,rows=ink?.rows,h=rows?rows.length-1:32,w=rows?rows[0].length:64;
-    const p=[],n=[],c=[],idx=[],tau=Math.PI*2;
-    function vertex(a,b,r,rgb){
-      const u=Math.cos(a)*Math.cos(b),v=Math.sin(a)*Math.cos(b),z=Math.sin(b);
-      n.push(u,v,z);p.push(u*r,v*r,z*r);c.push(rgb[0],rgb[1],rgb[2]);return p.length/3-1;
-    }
-    const sea={'#2a6688':[.102,.279,.379],'#2f7898':[.109,.332,.421],'#4892ae':[.226,.553,.59],'#c8e0ec':[.657,.795,.783]};
-    const groups=new Map();
-    function color(code){
-      if(groups.has(code))return groups.get(code);
-      const i=parseInt(code.slice(1),16);
-      const rgb=sea[code]||[.188+.753*(i>>>16)/255,.107+.783*((i>>>8)&255)/255,.073+.691*(i&255)/255];
-      groups.set(code,rgb);return rgb;
-    }
-    for(let j=0;j<=h;j++){
-      const phi=Math.PI*(.5-j/h);
-      for(let i=0;i<w;i++){
-        const a=tau*(i/w-.5);
-        const code=rows?ink.palette[rows[j].charCodeAt(i)-65]:biome(i*360/w-180,90-j*180/h);
-        vertex(a,phi,sea[code]?1:1.003,color(code));
-        if(j){
-          const x=j*w+i,y=j*w+(i+1)%w;
-          if(j>1)idx.push(x-w,x,y-w);
-          if(j<h)idx.push(y-w,x,y);
+    // 同一份海岸图版覆盖两个半球。半球边界的顶点分开，四个像素的接边也随球转。
+    // 用同轴的几何经纬度落旗，旧的金丝和大块顶点色不再盖住纸图。
+    const p=[],n=[],c=[],idx=[],chart=[],rows=42,cols=42;
+    const R=Math.PI/rows;
+    for(let half=0;half<2;half++){
+      const offset=p.length/3;
+      for(let j=0;j<=rows;j++){
+        const b=(rows/2-j)*R,co=Math.cos(b);
+        for(let i=0;i<=cols;i++){
+          const a=(half-1)*Math.PI+i*R;
+          const x=co*Math.cos(a),y=co*Math.sin(a),z=Math.sin(b);
+          const mid=j===0?-3:j===rows?3:0;
+          const u=2+i*6+(j===0&&!i||j===rows&&i===cols?0:mid),v=2+j*6;
+          p.push(x,y,z);n.push(x,y,z);c.push(.53,.579,.527);
+          chart.push(-458752-(half+1)*65536-u-256*v);
+          if(i===cols||j===0)continue;
+          const k=offset+j*(cols+1)+i,l=k-cols-1;
+          if(j>1)idx.push(l,k,l+1);
+          if(j<rows)idx.push(l+1,k,k+1);
         }
       }
     }
-    // 镀金经纬线在球面上贴合，极区略收细。独立抬高，避免与表面共面闪动。
-    function filament(count,point,tone){
-      let a,b;
-      for(let i=0;i<=count;i++){
-        const e=vertex(...point(i/count,-1),1.006,tone),f=vertex(...point(i/count,1),1.006,tone);
-        if(i)idx.push(a,b,e,b,f,e);
-        a=e;b=f;
-      }
-    }
-    const pale=[.707,.622,.416],gold=[.842,.706,.413];
-    for(let i=0;i<12;i++){
-      const a=i*tau/12;
-      filament(48,(t,s)=>[a+s*.0028,(t-.5)*2.844],pale);
-    }
-    for(let j=-3;j<=3;j++){
-      const f=j*Math.PI/9;
-      filament(112,(t,s)=>[t*tau,f+s*(j?.00191:.00373)],j?pale:gold);
-    }
-    shell={P:new Float32Array(p),N:new Float32Array(n),C:new Float32Array(c),I:new Uint16Array(idx),M:new Uint8Array(idx.length/3),
-      windingDepth:new Float32Array(p.length/3),
+    shell={P:new Float32Array(p),N:new Float32Array(n),C:new Float32Array(c),I:new Uint16Array(idx),
+      M:new Uint8Array(idx.length/3).fill(PP.g3?.MAT?.cloth??11),windingDepth:new Float32Array(chart),
       posedP:new Float32Array(p.length),posedN:new Float32Array(n.length),rotation:NaN};
     return shell;
   }
@@ -199,7 +176,7 @@
     for(let k=0;k<I.length;k++){
       const j=3*I[k];
       m.p.push(p[j],p[j+1],p[j+2]);m.n.push(n[j],n[j+1],n[j+2]);
-      m.c.push(C[j],C[j+1],C[j+2]);m.m.push(pk);m.w.push(0);
+      m.c.push(C[j],C[j+1],C[j+2]);m.m.push(pk+t.M[0]);m.w.push(t.windingDepth[I[k]]);
     }
   }
   // 桌面地图保留所有生境。传送厅只给仍能真正推门抵达的地点钉上旗标。

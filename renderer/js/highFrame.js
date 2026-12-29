@@ -227,12 +227,14 @@
     m.quad(p(.465,.177,z-.452),p(.507,.177,z-.566),p(.548,.177,z-.451),p(.507,.177,z-.33),copper,M.metal);
   }
   function tower(m,F,r,o){
-    const [x,y,R]=r.c,n=Math.max(24,Math.round(R*5)),step=TAU/n,z=F.Z[r.lv];
+    const [x,y,R]=r.c,{n,step,cells}=F.wallProfile(r),z=F.Z[r.lv];
     const lower=F.ROOMS.find(q=>q.c&&q.lv+1===r.lv&&hypot(q.c[0]-x,q.c[1]-y)<.5);
     const bottom=lower?F.Z[lower.lv]+F.roomH(lower):z;
     const wet=r.stilts||r.id==='laundry'||r.id==='store';
     const adjacent=F.ROOMS.filter(q=>q!==r&&q!==lower&&q.lv>=Math.max(1,r.lv-1)&&q.lv<=r.lv&&!q.noShell);
     for(let i=0;i<n;i++){
+      // 一层的旧基石露出地面，门楣下面要断开。高层承重圈位于板底，仍然连续。
+      if(r.lv===1&&cells[i].door)continue;
       const a=step*i,b=a+step,ca=cos(a),sa=sin(a),dx=cos(b)-ca,dy=sin(b)-sa;
       const p=(s,d,h)=>[x+(R+.25+d)*(ca+s*dx),y+(R+.25+d)*(sa+s*dy),h];
       // 侧屋往往只吃掉半个墙格。把木枋截在两墙真正相交处，不能空下一整块。

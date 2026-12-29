@@ -544,6 +544,36 @@
 
   // 板材窄倒角。顶面保留材质，开槽与收边只在板侧。
   // 桌板从脚线向上车出圆角和亮边。嵌线与桌面共用平面和边，不叠浮在表面。
+  // 板心由相邻的木条拼成。先裁到圆角包边，再给每块板单独传递真实的横纹位置。
+  // 与廊板共用 M.plank 编码，在屋里转动家具时纹路也顺着木头转。
+  function tableBoards(t,field,y,depth,top){
+    const n=Math.max(3,Math.round(depth/.62)),step=depth/n;
+    const clip=(poly,edge,side)=>{
+      const list=[];
+      let a=poly.at(-1);
+      for(const b of poly){
+        const i=(a[1]-edge)*side>=0,j=(b[1]-edge)*side>=0;
+        if(i!==j){
+          const u=(edge-a[1])/(b[1]-a[1]);
+          if(u>1e-6&&u<1-1e-6)list.push([a[0]+u*(b[0]-a[0]),edge,a[2]]);
+        }
+        if(j)list.push(b);
+        a=b;
+      }
+      return list;
+    };
+    for(let row=0;row<n;row++){
+      const a=y-.5*depth+row*step,b=a+step;
+      const q=clip(clip(field,a-1e-7,1),b+1e-7,-1);
+      const wood=tone(top,[1.017,.963,1.03,.991,.942][row%5]);
+      const base=64.2+2*((row+13)%32+(t.r%2?32:0));
+      for(let i=1;i+1<q.length;i++){
+        const points=[q[0],q[i],q[i+1]],start=t.m.w?.length;
+        t.tri(...points,wood,M.plank);
+        if(start!=null)for(let j=0;j<3;j++)t.m.w[start+j]=-base-.01-.98*(points[j][1]-a)/step;
+      }
+    }
+  }
   function board(t, x, y, w, d, z, h, c = CHESTNUT, top = PEAR, mat = M.plank, inlay = false) {
     const b = Math.min(.176, d * .146, w * .146), e = Math.min(h * .205, .112);
     const ring = (r, a) => {
@@ -570,12 +600,13 @@
     const field = inlay ? ring(.163, h) : rim;
     if (inlay) {
       const line = ring(.131, h);
-      band(rim, line, CHESTNUT, mat);
-      band(line, field, '#d8ad67', M.metal);
+      band(rim, line, '#815343');
+      band(line, field, '#563a32');
+      tableBoards(t,field,y,d-.326,top);
     }
     for (let i = 0; i < foot.length; i++) {
       const j = (i + 1) % foot.length;
-      t.tri([x, y, z + h], field[i], field[j], top, mat);
+      if(!inlay)t.tri([x, y, z + h], field[i], field[j], top, mat);
       t.tri([x, y, z], foot[j], foot[i], c);
     }
   }
@@ -754,7 +785,7 @@
       t.cyl(x, y, z + s * low[1], z + s * high[1], s * low[0], s * high[0], b[2], b[3] || M.flat, n, false);
     }
   }
-  // 拉坯沿轮廓算平滑法线。色釉和窑口的几道金线用独立色带，避免圆壶看成多面体。
+  // 拉坯沿轮廓算平滑法线。底胎和淌釉用独立色带，避免圆壶看成多面体。
   function thrown(t,x,y,z,scale,profile,n=22){
     const rings=profile.map(([r,h])=>Array.from({length:n},(_,j)=>{
       const a=j*TAU/n;
@@ -772,57 +803,84 @@
       }
     }
   }
+  // 工作台、餐桌、茶台出自同一窑口。耳根两头都压进外胎，内侧薄釉仍完整。
   function teaCup(t, x, y, z, side = 1, saucer = true) {
-    const s = saucer ? 1.826 : 1;
+    const s = saucer ? 1.72 : 1;
     if (saucer) {
-      porcelain(t, x, y, z, 1, [[.294, 0], [.486, .103, JADE], [.476, .154, BRASS, M.metal],
-        [.439, .153, LINEN], [.322, .082, '#88a99a'], [0, .083, '#c2d6be']]);
+      thrown(t,x,y,z,1,[[.218,0],[.247,.026,'#ae7e61'],[.406,.139,'#527b77'],
+        [.408,.169,'#759b93'],[.396,.177,'#e1e2d3'],[.357,.154,'#bdcfc8'],
+        [.312,.119,'#58768c'],[.257,.083,'#e2e2d3'],[0,.083,'#e8e3d5']],16);
       z += .083;
     }
-    const vessel=saucer?porcelain:thrown;
-    // 未入座的杯子保持空杯，内壁可见拉坯时留下的浅青釉。
-    vessel(t,x,y,z,s,[[.081,0],[.098,.028,'#477067'],[.092,.063,JADE],[.143,.142,'#90a899'],
-      [.156,.227,'#ecdfca'],[.161,.316,'#ddd4ba'],[.162,.349,JADE],[.164,.375,'#f7ead1'],
-      [.16,.389,BRASS,M.metal],[.142,.387,'#dfc48b'],[.14,.331,'#ede2c0'],
-      [.128,.196,'#c7d8c8'],[.097,.114,'#8caba2'],[0,.109,'#98b5a9']],saucer?12:16);
-    const grip = Array.from({length:7}, (_, i) => {
-      const a = Math.PI * i / 6, r = side * s * (.137 + .099 * Math.sin(a));
-      return [x + r * .976, y + r * .219, z + s * (.236 + .098 * Math.cos(a))];
-    });
-    cord(t, grip, s * .019, '#efddbb', M.flat, 5);
+    thrown(t,x,y,z,s,[[.061,0],[.077,.023,'#b67e5e'],[.079,.063,'#805249'],
+      [.107,.145,'#5d8278'],[.119,.23,'#8ca392'],[.13,.353,'#dde1d5'],
+      [.132,.408,'#e9e6d9'],[.133,.431,'#546e7e'],[.128,.45,'#94afa4'],
+      [.115,.456,'#f7ecdb'],[.112,.395,'#ede6d6'],[.088,.178,'#d3d4bf'],
+      [.063,.113,'#b0c4b8'],[0,.113,'#adbdaf']],saucer?16:22);
+    const grip = [[.119,.342],[.16,.361],[.197,.344],[.208,.303],[.203,.25],[.18,.199],
+      [.148,.173],[.098,.169]].map(([r,h])=>[x+side*s*r*.976,y+side*s*r*.219,z+s*h]);
+    cord(t,grip,s*.0145,'#d7dece',M.flat,6);
   }
 
-  function placeSetting(t, x, y, z, side, large, style) {
-    const s = large ? 1.748 : 1, glaze = style ? '#437479' : '#618274';
-    (large?porcelain:thrown)(t, x, y, z, s, [[.188, 0], [.216, .035, '#af9673'], [.339, .11, '#d0b691'],
-      [.348, .145, glaze], [.313, .149, '#f0c18c'], [.28, .116, '#fff0d1'],
-      [.265, .105, glaze], [.233, .08, '#ddc7a6'], [0, .081, '#fff0d8']], large ? 12 : 22);
-    // 餐巾沿折线隆起，缎带沿同一截面包裹。折角都收在盘心以内。
-    const p = (u, v, h) => [x + side * s * u, y + side * s * v, z + s * h];
-    const pleat = [[-.103, .081], [-.069, .143], [-.005, .101], [.052, .156], [.111, .081]];
-    const nap = (i, v, k = 0) => {
-      const [u, h] = pleat[i];
-      return p(u - v * .173, v + u * .173, h + k);
+  // 和手中餐勺一样，旧钢勺口折出一道浅边，背面有弧度。匙腹和木柄末端共同着桌。
+  function laidSpoon(t,p){
+    const n=12,edge=(r,h,i)=>{
+      const a=TAU*i/n,u=.048*r*Math.cos(a),v=.077*r*Math.sin(a);
+      return t.q(p(-.432+u*(1-.162*Math.sin(a))+.037*v,-.147+v,h));
     };
-    for (let i = 0; i < 4; i++) {
-      const j = i + 1, c = i % 2 ? '#a4bf9f' : glaze;
-      t.quad(nap(i, -.141), nap(j, -.141), nap(j, .116), nap(i, .116), c, M.cloth);
-      t.quad(nap(i, .024, .008), nap(j, .024, .008), nap(j, .067, .008), nap(i, .067, .008), LINEN, M.cloth);
+    const plate=[[.46,.009,'#7e8b93'],[.854,.035,'#859399'],[1,.056,'#c4cbcb'],
+      [.937,.066,'#e4e3d9'],[.785,.048,'#b5bfbe'],[.53,.031,'#879ca1']];
+    const rows=plate.map(([r,h])=>Array.from({length:n},(_,i)=>edge(r,h,i)));
+    surface(t,rows,plate.map(([,h,c])=>rows[0].map((q,j)=>tone(c,1+.073*Math.cos(.94*j+h)))),M.metal);
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n,b=rows[0],a=rows[rows.length-1];
+      t.m.tri(a[i],a[j],edge(0,.023,0),'#9eacab',M.metal);
+      t.m.tri(b[j],b[i],edge(0,0,0),'#79878d',M.metal);
     }
-    for (const v of [-.141, .116]) {
-      t.tri(nap(0, v), nap(1, v), nap(2, v), '#416761', M.cloth);
-      t.tri(nap(2, v), nap(3, v), nap(4, v), '#62867a', M.cloth);
+    tube(t,p(-.429,-.081,.052),p(-.458,.217,.054),[[0,.01,'#7a8990'],
+      [.153,.012,'#445460'],[.168,.016,'#acc1bf'],[.217,.016,'#805239',M.flat],
+      [.337,.017,'#946445',M.flat],[.83,.021,'#9e6b46',M.flat],[.908,.022,'#774936',M.flat],
+      [.965,.019,'#774832',M.flat],[1,0]],8);
+  }
+
+  function placeSetting(t,x,y,z,side,large,style){
+    const s=large?1.748:1,glaze=style?'#507c79':'#536c82';
+    thrown(t,x,y,z,s,[[.151,0],[.17,.023,'#b67e5e'],[.19,.046,'#835345'],
+      [.296,.105,glaze],[.312,.136,'#64887e'],[.315,.149,'#b4c6b9'],
+      [.306,.158,'#ede6d6'],[.257,.12,'#f4ebdc'],[.247,.108,glaze],
+      [.206,.081,'#d6dfcf'],[0,.081,'#ede6d6']],large?14:28);
+    const p=(u,v,h)=>[x+side*s*u,y+side*s*v,z+s*h];
+    // 一角反折，折脊有暗面。每张手巾的折法和角度略不同，藏针边沿着布纹走。
+    const angle=-.072+.125*style+.084*side,ca=Math.cos(angle),sa=Math.sin(angle);
+    const hem=(u,v,k)=>p(u*ca-v*sa,u*sa+v*ca,k);
+    const fold=[[-.092,.081],[-.096,.107],[-.085,.13],[-.06,.137],[-.013,.118],
+      [.054,.104],[.089,.11],[.088,.083],[.045,.081]];
+    const palette=style*side>0?['#8a9b90','#b9c7b6','#dae0cd']:['#627f82','#8ca199','#bac7bb'];
+    const at=(i,v,k=0)=>{
+      const [u,h]=fold[i];
+      return hem(u,v+.098*u,h+k);
+    };
+    for(let i=1;i<fold.length;i++){
+      const j=i-1,c=palette[[0,1,2,2,1,1,0,0][j]];
+      const lower=-.13+.004*side,upper=.121+.004*style;
+      t.quad(at(j,lower),at(i,lower),at(i,upper),at(j,upper),c,M.cloth);
+      if(i>1&&i<7)for(const [l,h,ink] of [[-.111,-.103,'#496674'],[-.097,-.092,'#f3e8d6']])
+        t.quad(at(j,l,.002),at(i,l,.002),at(i,h,.002),at(j,h,.002),ink,M.cloth);
+      if(i>1)for(const v of [lower,upper])t.tri(at(0,v),at(j,v),at(i,v),palette[0],M.cloth);
     }
-    if (large) {
-      for (const a of [-.044, .044]) rod(t, p(.51 + a, -.278, .021), p(.51 + a, .278, .021),
-        .024, WALNUT, M.flat, .036, 5);
+    const a=at(3,.104,.004),b=at(6,.018,.009),d=at(6,.121,.004),c=at(4,.113,.012),ridge=at(5,.074,.029);
+    t.tri(a,b,ridge,palette[2],M.cloth);
+    t.tri(ridge,b,d,palette[1],M.cloth);
+    t.tri(a,ridge,c,palette[2],M.cloth);
+    t.tri(ridge,d,c,palette[2],M.cloth);
+    if(large){
+      for(const a of [-.044,.044])tube(t,p(.473+a,-.267,.012*ZR),p(.473+a,.258,.021*ZR),
+        [[0,.009,'#b78151',M.flat],[.022,.012,'#a76c42',M.flat],[.766,.018,'#58372d',M.flat],
+          [.794,.018,'#6a4738',M.flat],[.973,.021,'#7e5942',M.flat],[1,0]],8);
       return;
     }
-    teaCup(t, x + side * .536, y - side * .158, z, side, false);
-    tube(t, p(-.433, -.147, .036), p(-.425, .237, .051), [[0, .011, BRASS],
-      [.69, .013, BRASS], [.905, .02, BRASS], [1, 0]], 6);
-    const rim = i => p(-.433 + .06 * Math.cos(i * TAU / 10), -.196 + .094 * Math.sin(i * TAU / 10), .068);
-    for (let i = 0; i < 10; i++) t.tri(rim(i), rim(i + 1), p(-.433, -.193, .002), '#deb172', M.metal);
+    teaCup(t,x+side*.493,y-side*.151,z,side,false);
+    laidSpoon(t,p);
   }
   function kitchenRack(t) {
     const frame = '#46545b';
@@ -871,61 +929,110 @@
     }
     return atlas;
   }
-  function deskGlobe(t) {
-    const cols=36,rows=18,z=5.94,radius=.941;
-    globeAtlas();
-    const ring = (u, v, h) => [u * .94 + h * .3412, v, -u * .3412 + h * .94];
-    const q = ([x, y, h]) => [x, y, z + h * ZR];
-    const section = j => {
-      const a = Math.PI * (j / rows - .5), c = Math.cos(a);
-      return Array.from({length:cols}, (_, i) => {
-        const b = i * TAU / cols - .176, v = ring(c * Math.cos(b), c * Math.sin(b), Math.sin(a));
-        const p = t.q(q(v.map(n => n * radius))), n = t.p(v[0], v[1]);
-        const normal = [(n[0] - t.u) / t.s, (n[1] - t.v) / t.s, v[2]];
-        return { p, normal, ...(atlas ? atlas[j][i] : {water:true,color:'#508094'}) };
+  // 经纬度落在纸瓣上，半球分界和旧站海图沿用同一套印版地址。三个顶点须属于同一张图。
+  function textileFace(m,layer,a,b,c){
+    const start=m.w?.length;
+    m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,M.cloth);
+    if(start==null)return;
+    let i=start;
+    for(const v of [a,b,c])m.w[i++]=-458752-(layer-24)*65536-Math.round(v.u)-256*Math.round(v.v);
+  }
+  // 球壳是绕自身轴旋转的球面，经度随手拨的方向前进。木架、两端地轴和经圈不动。
+  // 用家具对象认球，玩家挪动家具或移走另一件时，动作不能串到别的底座上。
+  const spins=new Map(),turns=new Float32Array(128);
+  function deskTurn(item,now=performance.now()){
+    const record=spins.get(item);
+    if(!record)return {angle:0,moving:false};
+    const t=Math.min(1,Math.max(0,(now-record.start)/record.span));
+    // 手掌先带动球体，再靠惯性多走一小段。速度在两头连续为零。
+    const f=t*t*(6+t*(-8+3*t));
+    return {angle:record.from+record.arc*f,moving:t<1&&record.arc!==0};
+  }
+  function flickGlobe(item,dir=1,instant=false,now=performance.now()){
+    if(item?.f!=='globe')return false;
+    const {angle,moving}=deskTurn(item,now);
+    const sign=dir<0?-1:1;
+    // 再按一次可让球停在眼前的海岸。减动时直接翻过两片八分圆，不自动转动镜头。
+    const from=angle-Math.floor(angle)+(instant?sign*.25:0);
+    spins.set(item,{from,arc:instant||moving?0:sign*.619,start:now,span:3390});
+    return true;
+  }
+  function paperAngles(furniture,now=performance.now()){
+    if(!spins.size)return turns;
+    turns.fill(0);
+    if(!furniture)return turns;
+    for(const item of spins.keys()){
+      const i=furniture.indexOf(item);
+      if(i<0||i>=turns.length||item.f!=='globe'){spins.delete(item);continue;}
+      turns[i]=deskTurn(item,now).angle;
+    }
+    return turns;
+  }
+  function deskGlobe(t){
+    const cols=56,rows=28,z=5.94,radius=.941;
+    const map=globeAtlas();
+    const ring=(u,v,h)=>[u*.94+h*.3412,v,-u*.3412+h*.94];
+    const q=([x,y,h])=>[x,y,z+h*ZR];
+    const section=j=>{
+      const a=Math.PI*(j/rows-.5),c=Math.cos(a);
+      return Array.from({length:cols+1},(_,i)=>{
+        const b=i*TAU/cols-.176,v=ring(c*Math.cos(b),c*Math.sin(b),Math.sin(a));
+        const p=t.q(q(v.map(n=>n*radius))),N=t.p(v[0],v[1]);
+        const cell=map?.[Math.round(18*j/rows)]?.[Math.round(36*i/cols)%36];
+        const tint=cell&&!cell.water?'#c7b483':'#718e91';
+        return {p,n:[(N[0]-t.u)/t.s,(N[1]-t.v)/t.s,v[2]],c:tint,v:2+9*(rows-j)};
       });
     };
-    // 海岸两侧各用自己的色值，避免陆地和海水混成一片。网格中仅过岸的三角形需要切开。
-    const facet = (a, b, c) => t.m.triN(a.p, b.p, c.p, a.normal, b.normal, c.normal, a.color, b.color, c.color);
-    const mid = (a, b) => a.map((x, i) => .5 * (x + b[i]));
-    const shore = (a, b) => ({p:mid(a.p, b.p), normal:mid(a.normal, b.normal), color:a.water ? '#548d9b' : a.color});
-    const tri = (a, b, c) => {
-      if (a.water === b.water && b.water === c.water) return facet(a, b, c);
-      if (a.water === b.water) [a, b, c] = [c, a, b];
-      else if (a.water === c.water) [a, b, c] = [b, c, a];
-      const edge = shore(b, a);
-      facet(a, shore(a, b), shore(a, c));
-      facet(edge, b, c);
-      facet(edge, c, shore(c, a));
-    };
-    let lo = section(0);
-    for (let j = 1; j <= rows; j++) {
-      const hi = section(j);
-      for (let i = 0; i < cols; i++) {
-        const k = (i + 1) % cols;
-        if (j !== 1) tri(lo[i], lo[k], hi[i]);
-        if (j !== rows) tri(lo[k], hi[k], hi[i]);
+    let lo=section(0);
+    for(let j=1;j<=rows;j++){
+      const hi=section(j);
+      for(let i=0;i<cols;i++){
+        const layer=i<cols/2?25:26,x=2+9*(i%(cols/2));
+        const a=lo[i],b=lo[i+1],c=hi[i],d=hi[i+1];
+        a.u=c.u=x;b.u=d.u=x+9;
+        if(j===1)b.u=x+4.5;
+        if(j===rows)c.u=x+4.5;
+        if(j>1)textileFace(t.m,layer,a,b,c);
+        if(j<rows)textileFace(t.m,layer,b,d,c);
       }
-      lo = hi;
+      lo=hi;
     }
-    // 子午圈和倾斜地轴，接在同一座铜托上。
-    for (let i = 0; i < 32; i++) {
-      const p = (j, r, h) => [r * Math.cos(j * TAU / 32), h, z + r * ZR * Math.sin(j * TAU / 32)];
-      for (const s of [-.043, .043]) t.quad(p(i, 1.031, s), p(i + 1, 1.031, s),
-        p(i + 1, 1.11, s), p(i, 1.11, s), i % 4 ? BRASS : LINEN, M.metal);
-      for (const r of [1.031, 1.11]) t.quad(p(i, r, -.043), p(i + 1, r, -.043),
-        p(i + 1, r, .043), p(i, r, .043), OLD_BRASS, M.metal);
-      const equator = (j, du) => {
-        const a = j * TAU / 32;
-        return q(ring(.954 * Math.cos(a), .954 * Math.sin(a), du));
-      };
-      t.quad(equator(i, -.011), equator(i + 1, -.011),
-        equator(i + 1, .011), equator(i, .011), BRASS, M.metal);
+    // 纸面的一条纬线不再悬在球壳外。刻度嵌在实木子午圈，两头轴套才用黄铜。
+    const N=64,bronze='#906544',shadow='#473832',oak='#694734';
+    const p=(j,r,b)=>[r*Math.cos(j*TAU/N),b,z+r*ZR*Math.sin(j*TAU/N)];
+    for(let i=0;i<N;i++){
+      for(const sign of [-1,1]){
+        const band=(a,b,lo,hi,d,c,mat=M.flat)=>{
+          const h=sign*d;
+          t.quad(p(a,lo,h),p(b,lo,h),p(b,hi,h),p(a,hi,h),c,mat);
+        };
+        band(i,i+1,.998,1.087,.049,oak,M.plank);
+        band(i,i+1,1.006,1.064,.052,'#b6a286');
+        band(i,i+.133,1.004,i%4===0?1.065:1.033,.055,shadow);
+      }
+      for(const r of [.998,1.087]){
+        t.quad(p(i,r,-.049),p(i+1,r,-.049),p(i+1,r,.049),p(i,r,.049),r<1?shadow:oak,M.plank);
+      }
     }
-    for (const s of [-1, 1]) rod(t, q(ring(0, 0, .934 * s)), q(ring(0, 0, 1.156 * s)), .05, BRASS, M.metal);
-    turn(t, 0, 0, [[0, .86, WALNUT], [.17, .87, PEAR], [.28, .79, CHESTNUT],
-      [.41, .68, BRASS, M.metal], [.47, .57, CHESTNUT], [.69, .34, WALNUT],
-      [1.06, .21, CHESTNUT], [2.87, .136, BRASS, M.metal], [3.32, .236]]);
+    for(const s of [-1,1]){
+      const at=h=>q(ring(0,0,h*s));
+      rod(t,at(.924),at(1.114),.038,bronze,M.metal,.039,9);
+      rod(t,at(1.075),at(1.118),.078,shadow,M.plank,.059,10);
+      rod(t,at(1.102),at(1.174),.052,bronze,M.metal,.021,10);
+    }
+    // 旧桃木旋座有一道磨亮的肩，靠地处低而厚，过渡到细腰。柱顶抱住子午圈下缘。
+    turn(t,0,0,[[0,.836,shadow],[.079,.86,WALNUT],[.137,.851,'#956947'],
+      [.192,.812,oak],[.237,.704,'#543b32'],[.266,.699,'#8a5a3e'],[.304,.706,oak],
+      [.334,.636,CHESTNUT],[.411,.49,'#5a3d32'],[.444,.371,WALNUT],
+      [.472,.339,'#8d5c3e'],[.578,.313,oak],[.632,.288,WALNUT],[.673,.224,'#875b3f'],
+      [.735,.254,oak],[1.127,.186,'#67412d'],[1.734,.125,WALNUT],[2.531,.115,oak],
+      [2.592,.161,bronze,M.metal],[2.67,.172,oak],[2.797,.139,WALNUT],[2.869,.188,'#82523b'],
+      [2.913,.217,oak],[3.102,.244,'#584031'],[3.246,.317,WALNUT],[3.333,.277]],18);
+    for(const d of [-1,1]){
+      const a=48+4*d;
+      rod(t,[0,0,2.61],p(a,1.062,0),.061,WALNUT,M.plank,.094,7);
+      rod(t,p(a,1.044,-.067),p(a,1.044,.069),.027,bronze,M.metal,.027);
+    }
   }
 
   // 画架上的两幅旅行写生。山脊、滩影和树枝沿画布投影，换角度也贴着画面。
@@ -2028,19 +2135,22 @@
     t.disc(0, .806, z, .109, 'v', BRASS, M.metal, 10);
   }
 
-  function teaPot(t, x, y, z) {
-    porcelain(t, x, y, z, 1, [[.322, 0], [.344, .112, '#32645e'], [.466, .317, JADE],
-      [.506, .549, '#6ba190'], [.478, .824, '#9cbca3'], [.373, 1.051, '#b7cba7'],
-      [.396, 1.121, '#477c72'], [.395, 1.172, BRASS, M.metal], [.333, 1.243, JADE],
-      [.112, 1.357, '#73a593'], [.091, 1.454, BRASS, M.metal], [.121, 1.514, CHESTNUT], [.112, 1.563, WALNUT], [0, 1.563, WALNUT]]);
-    tube(t, [x + .337, y, z + .433], [x + .834, y, z + 1.191],
-      [[0, .144, JADE, M.flat], [.42, .114, '#6c9b87', M.flat], [.852, .076, JADE, M.flat],
-        [.963, .094, BRASS], [1, .086, BRASS], [1, .057, '#274b4b', M.flat], [.879, 0]], 8);
-    const handle = Array.from({length:9}, (_, i) => {
-      const a = i * Math.PI / 8;
-      return [x - .307 - .384 * Math.sin(a), y, z + .677 + .409 * Math.cos(a)];
-    });
-    cord(t, handle, .056, OLD_BRASS, M.metal);
+  function teaPot(t,x,y,z){
+    thrown(t,x,y,z,1,[[.301,0],[.33,.089,'#ae7c59'],[.341,.134,'#815346'],
+      [.462,.317,'#4d7274'],[.506,.549,'#698c82'],[.478,.824,'#89a693'],
+      [.373,1.051,'#b7cbb0'],[.391,1.094,'#587d78'],[.383,1.126,'#395351'],
+      [.397,1.157,'#d4d8c8'],[.377,1.193,'#d9dfcb'],[.333,1.243,'#647f76'],
+      [.112,1.357,'#759b87'],[.091,1.454,'#593726'],[.121,1.514,'#794f3b'],
+      [.112,1.563,'#ac7753'],[0,1.563,'#85543a']],18);
+    tube(t,[x+.336,y,z+.471],[x+.804,y,z+1.224],
+      [[0,.127,'#64877c',M.flat],[.42,.114,'#83a491',M.flat],[.852,.076,'#4e7376',M.flat],
+        [.963,.094,'#91b1a1',M.flat],[1,.086,'#e8e5d5',M.flat],[1,.057,'#354b4b',M.flat],[.866,0]],11);
+    // 上下耳根分别埋入壶肩和下腹。桥心留净，握持处叠一小圈夹纱。
+    const hand=[[.321,1.004],[.503,1.089],[.651,1.069],[.734,.952],[.774,.785],
+      [.768,.621],[.708,.445],[.573,.346],[.399,.325]].map(([u,h])=>[x-u,y,z+h]);
+    cord(t,hand,.047,'#527775',M.flat,8);
+    for(let i=3;i<6;i++)tube(t,hand[i],hand[i+1],
+      [[0,.052,'#89684a',M.flat],[.118,.053,'#b69368',M.flat],[.971,.053,'#745540',M.flat],[1,.052]],8);
   }
   function coffeeTable(t) {
     LEGS(t, 4.19, 2.42, 2.45, CHESTNUT, .159);
@@ -2070,87 +2180,253 @@
       t.cyl(x, 0, 1.226 + i * .229, 1.45 + i * .229, .36, .567, i % 2 ? LINEN : JADE, M.flat, 7);
   }
   // 餐巾的经纬配色贯穿整段布料。固定餐桌两头有垂边，随手可摆的长桌收在桌板内。
-  function runner(t, large) {
-    const end = large ? 4.366 : 2.408, z = large ? 5.354 : 3.016;
-    const body = large ? '#ad564b' : '#ebd9bb', edge = large ? LINEN : '#b35b44';
-    const bands = [[-.46, body], [-.397, edge], [-.353, body], [-.326, JADE], [-.298, body],
-      [.298, JADE], [.326, body], [.353, edge], [.397, body], [.46]];
-    for (let i = 0; i < bands.length - 1; i++) {
-      const [a, c] = bands[i], b = bands[i + 1][0];
-      t.quad([-end, a, z], [end, a, z], [end, b, z], [-end, b, z], c, M.cloth);
+  // 一枝从瓶座旁向桌端伸展的花梗，双股针脚压在经线之上。
+  // 两端用同一绣样，花苞朝向与针距稍有不同。
+  function willowStitch(t,s,z,large){
+    const scale=large?1.927:1;
+    const q=(u,v,h=.007)=>[s*u*scale,s*v,z+h];
+    const stitch=(xa,ya,xb,yb,r,ink,h)=>{
+      const l=Math.hypot(yb-ya,xb-xa),a=(yb-ya)*r/l,b=(xa-xb)*r/l;
+      t.quad(q(xa-a,ya-b,h),q(xa+a,ya+b,h),q(xb+a,yb+b,h),q(xb-a,yb-b,h),ink,M.cloth);
+    };
+    const leaf=(x,y,a,b,w,col,light,h)=>{
+      const dx=a-x,dy=b-y,l=Math.hypot(dx,dy),u=dy*w/l,v=-dx*w/l;
+      const p=(r,k)=>q(x+dx*r+u*k,y+dy*r+v*k,h);
+      for(const k of [-1,1]){
+        const c=k===1?light:col;
+        t.tri(p(0,0),p(.37,k-.19),p(.428,-.18),c,M.cloth);
+        t.quad(p(.37,k-.19),p(.64,k*.754-.16),p(1,0),p(.428,-.18),c,M.cloth);
+      }
+    };
+    const y=x=>.083*Math.sin(4.53*x-1.802+s*.128)-.009;
+    const thread=large?'#ca9f70':'#81765b';
+    for(let i=0;i<21;i++){
+      const x=.42+i*.081;
+      stitch(x,y(x),x+.082,y(x+.082),.011-.003*i/21,thread,.006);
     }
-    for (const s of [-1, 1]) {
-      const y = s * .46;
-      t.quad([-end, y, z - .046], [end, y, z - .046], [end, y, z], [-end, y, z], body, M.cloth);
-      if (large) {
-        const x = s * end;
-        t.quad([x, -.46, z - .046], [x, .46, z - .046], [x, .46, z], [x, -.46, z], body, M.cloth);
+    for(let i=0;i<9;i++){
+      const x=.528+i*.168,b=y(x),k=i%2?-1:1;
+      const lift=b+k*(.115+.032*Math.cos(i+s)),length=.13+.075*Math.sin(i*1.94+s);
+      const faded=i%3===0;
+      leaf(x,b,x+length,lift,.038,large?'#9bba9a':faded?'#53786d':'#637b60',
+        large?'#dfce9d':faded?'#97ac91':'#89a086',.012);
+      if(i%3===1){
+        const u=x+.052,v=b-.109*k;
+        stitch(x,b,u,v,.007,thread,.014);
+        for(let j=0;j<5;j++){
+          const a=.722*j+.54;
+          leaf(u,v,u+.074*Math.cos(a),v+.065*Math.sin(a),.022,
+            large?'#d5ae7d':'#ac6048',large?'#efd09b':'#d68b6b',.019);
+        }
+        t.quad(q(u-.026,v,.023),q(u,v+.033,.023),q(u+.027,v,.023),q(u,v-.025,.023),'#c8995c',M.cloth);
+      }
+    }
+    for(let i=0;i<3;i++){
+      const x=2.05+i*.036,b=y(x);
+      leaf(x,b,x+.142,b+.119*(i-1),.03,'#58786b','#849675',.015);
+    }
+  }
+  function runner(t, large) {
+    const end=large?4.366:2.408,z=large?5.354:3.016;
+    const body=large?'#984e40':'#ead9bf',edge=large?'#e2c99e':'#a45545',selvedge=large?'#af8362':'#d1b994';
+    const bands=[[-.46,selvedge],[-.442,body],[-.404,edge],[-.393,body],[-.378,edge],[-.346,body],
+      [-.304,'#59746c'],[-.286,body],[.286,'#59746c'],[.304,body],[.346,edge],[.378,body],
+      [.393,edge],[.404,body],[.442,selvedge],[.46]];
+    for(let i=0;i<bands.length-1;i++){
+      const [a,c]=bands[i],b=bands[i+1][0];
+      t.quad([-end,a,z],[end,a,z],[end,b,z],[-end,b,z],c,M.cloth);
+    }
+    for(const s of [-1,1]){
+      const y=s*.46;
+      t.quad([-end,y,z-.046],[end,y,z-.046],[end,y,z],[-end,y,z],selvedge,M.cloth);
+      willowStitch(t,s,z,large);
+      if(large){
+        const x=s*end;
+        t.quad([x,-.46,z-.046],[x,.46,z-.046],[x,.46,z],[x,-.46,z],selvedge,M.cloth);
         continue;
       }
-      const drop = (v, down) => [s * (end + .045 + .027 * Math.cos(v * 25)), v,
-        z - down + .031 * Math.cos(v * 15)];
-      for (let i = 0; i < 12; i++) {
-        const a = .92 * (i / 12 - .5), b = a + .92 / 12;
-        const trim = i === 1 || i === 10;
-        t.quad([s * end, a, z], [s * end, b, z], drop(b, .649), drop(a, .649), trim ? edge : body, M.cloth);
-        t.quad(drop(a, .649), drop(b, .649), drop(b - .017, .798), drop(a + .017, .798), trim ? edge : '#d0a775', M.cloth);
+      // 布边翻过桌端后再受重力垂落。色带沿原位置转过折面，织线落到后襟。
+      const drop=(v,f)=>{
+        const k=Math.cos(v*23.4+s*.037),x=[0,.031,.048,.061+.033*k,.056+.032*k][f];
+        const h=[0,.037,.192,.679-.027*k,.712-.026*k][f];
+        return [s*(end+x),v+.01*f/4*Math.sin(12*v),z-h];
+      };
+      for(let i=0;i<bands.length-1;i++){
+        const [a,c]=bands[i],b=bands[i+1][0],m=Math.ceil((b-a)/.095);
+        for(let j=0;j<m;j++){
+          const v=a+(b-a)*j/m,w=a+(b-a)*(j+1)/m;
+          for(let f=0;f<4;f++)
+            t.quad(drop(v,f),drop(w,f),drop(w,f+1),drop(v,f+1),f===3?selvedge:c,M.cloth);
+        }
       }
-      // 由瓶底向外绣两枝弯叶，留出盘沿和杯底。
-      const p = (u, v) => [u * s, v * s, z + .013];
-      const stem = [[.544, .072], [.801, .098], [1.024, .023], [1.3, -.071], [1.598, -.069], [1.822, .017], [2.027, .094]];
-      for (let i = 1; i < stem.length; i++) {
-        const [x, y] = stem[i - 1], [u, v] = stem[i], k = i % 2 ? -1 : 1;
-        t.quad(p(x, y - .012), p(u, v - .012), p(u, v + .012), p(x, y + .012), '#af8653', M.cloth);
-        t.quad(p(x, y + k * .01), p(x + .076, y + k * .115), p(x + .213, y + k * .161),
-          p(x + .138, y + k * .071), i % 3 ? '#789682' : '#538178', M.cloth);
+      for(let j=0;j<18;j++){
+        const a=-.436+j*.0513,b=a+.028;
+        const p=drop(a,4),q=drop(b,4),h=.113+.032*Math.cos(7*j+s);
+        const endOf=(u,k)=>[u[0]-s*.012,u[1]+.012*Math.sin(2*j)+k,u[2]-h];
+        t.quad(p,q,endOf(q,-.003),endOf(p,.003),j===1||j===16?edge:selvedge,M.cloth);
       }
     }
   }
 
   // 常设餐桌和可移动餐桌共用青釉餐盘。椅子、地板、拾取与桌面的原有位置不动。
+  // 桌布上的对生细叶也出现在瓶肚。把细笔痕贴到烧成的多边形釉面，沿瓶腹弯曲，
+  // 用起笔和收锋的宽差留下笔意，免得花纹像挂了一圈金属片。
+  function willowBottle(t,z){
+    const n=28,body=[[.119,0],[.154,.024,'#ac795a'],[.166,.068,'#814234'],
+      [.173,.102,'#406560'],[.233,.208,'#487072'],[.263,.332,'#7c9990'],[.274,.485,'#9ab3a3'],
+      [.269,.538,'#bac7b0'],[.266,.597,'#c5cfba'],[.242,.698,'#abc0ac'],[.213,.739,'#9db5a5'],
+      [.189,.777,'#547c78'],[.141,.817,'#63857b'],[.119,.924,'#72988e'],[.129,1.006,'#547876'],
+      [.157,1.067,'#335259'],[.161,1.107,'#96afa6'],[.138,1.141,'#dce2d1'],[.102,1.131,'#ede6d6'],
+      [.093,1.028,'#34514a'],[0,1.028,'#324746']];
+    thrown(t,0,0,z,1,body,n);
+    const point=(a,h,depth=.0014)=>{
+      const i=body.findIndex(([,y])=>h<=y),[r0,h0]=body[i-1],[r1,h1]=body[i];
+      const angle=TAU/n,plane=(Math.floor(a/angle)+.5)*angle;
+      const r=(r0+(r1-r0)*(h-h0)/(h1-h0))*Math.cos(angle*.5)/Math.cos(a-plane)+depth;
+      return [r*Math.cos(a),r*Math.sin(a),z+h];
+    };
+    for(let side=0;side<2;side++){
+      const center=Math.PI*(.5+side)-.051,stem=a=>.458+.138*Math.sin(a*1.264+.16*side);
+      const edge=(a,d)=>point(center+a,stem(a)+d*(.004-.0016*a),.002);
+      for(let i=0;i<16;i++){
+        const a=-1.25+.155*i,b=a+.155;
+        t.quad(edge(a,-1),edge(b,-1),edge(b,1),edge(a,1),'#4f6867');
+      }
+      for(const [a,j,k] of [[-.979,1,.72],[-.623,-1,.6],[-.371,1,.53],[-.231,-1,.71],
+        [.166,1,.59],[.282,-1,.73],[.657,-1,.601],[.793,1,.467]]){
+        const at=(u,v)=>point(center+a+k*u*(j<0?.634:.498),
+          stem(a)+j*k*u*(j<0?.267:.222)+v*.035*Math.sin(Math.PI*u),.0025);
+        const ink=j>0?'#466c71':'#42616b';
+        // 叶腹按曲率拆为四段，细笔画也留在表面，底色由相同朝向的法线透出。
+        const brush=(a,b,c,col)=>t.m.triN(t.q(a),t.q(b),t.q(c),...[a,b,c].map(p=>{
+          const v=t.q(p),x=v[0]-t.u,y=v[1]-t.v,r=Math.hypot(x,y)||1;
+          const h=p[2]-z,s=h<.405?-.39:h>.562?.315:0,d=Math.hypot(1,s);
+          return [x/(r*d),y/(r*d),s/d];
+        }),col,col,col,M.flat);
+        let last=at(0,0),u=last,v=last;
+        for(const a of [.238,.471,.742,1]){
+          const l=at(a,.915),m=at(a,.078),r=at(a,-.793);
+          if(a<1){brush(last,m,l,ink);brush(last,r,m,'#62877d');}
+          if(a>.238){brush(u,last,l,ink);brush(v,r,last,'#608479');}
+          last=m;u=l;v=r;
+        }
+      }
+    }
+  }
+
+  const mealColumns=Object.freeze([-1.2,0,1.2]);
   function mealTable(t) {
     for (const s of [-1, 1]) for (const x of [-2.174, 2.174]) {
-      turn(t, x, s * 1.08, [[0, .086, WALNUT], [.221, .092, BRASS, M.metal], [.327, .104, CHESTNUT],
-        [2.079, .109, PEAR], [2.192, .137, CHESTNUT], [2.602, .136]], 7, false);
+      turn(t, x, s * 1.08, [[0, .086, WALNUT], [.188, .097, '#724a39'], [.234, .106, WALNUT],
+        [.304,.082,'#956748'],[1.79,.103,CHESTNUT],[1.914,.125,'#9e694e'],
+        [2.011,.121,WALNUT],[2.065,.103,CHESTNUT],[2.211,.136,'#714634'],[2.602,.136]], 7, false);
     }
     board(t, 0, 0, 4.8, 2.6, 2.54, .436, CHESTNUT, '#996348', M.plank, true);
     runner(t, false);
-    for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) placeSetting(t, i * 1.47, .866 * s, 2.976, s, false, i);
+    // 外侧的两套餐具也在对应椅面中轴上。
+    for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) placeSetting(t, mealColumns[i+1], .866 * s, 2.976, s, false, i);
     const z = 3.016;
-    thrown(t,0,0,z,1,[[.119,0],[.154,.024,'#224842'],[.166,.068,BRASS,M.metal],
-      [.173,.102,'#345955'],[.233,.208,'#427578'],[.263,.332,JADE],[.274,.485,'#70968c'],
-      [.269,.538,'#ecce94'],[.266,.597,'#467a72'],[.242,.698,JADE],[.213,.739,'#ecdfb6'],
-      [.189,.777,LINEN],[.141,.817,'#6d9f92'],[.119,.924,'#739f93'],[.129,1.006,'#436f6c'],
-      [.157,1.067,'#427270'],[.161,1.107,BRASS,M.metal],[.138,1.141,LINEN],[.102,1.131,'#fce8b8'],
-      [.093,1.028,'#34514a'],[0,1.028,'#253934']],28);
-    for(let i=0;i<13;i++){
-      const a=i*TAU/13,at=(h,r,d)=>[r*Math.cos(a+d),r*Math.sin(a+d),z+h];
-      const right=at(.335,.269,.141),left=at(.335,.269,-.141),low=at(.223,.242,0),high=at(.443,.278,0);
-      const ridge=at(.337,.274,0);
-      for(const [p,q] of [[left,low],[low,right],[right,high],[high,left]])t.tri(ridge,p,q,'#e7cb92');
-    }
+    willowBottle(t,z);
     for (let i = 0; i < 5; i++) {
       const x = i < 4 ? .381 * Math.sin(2.39 * i) : 0, y = i < 4 ? .297 * Math.cos(2.39 * i) : 0;
       const color = ['#d57761', '#fbdda7', '#dc8e67', '#f2bb63', '#fff1cf'][i];
-      blossom(t, [x * .122, y * .113, z + 1.034], [x, y, z + [1.652, 1.879, 1.718, 1.953, 2.122][i]],
+      blossom(t, [x * .084, y * .077, z + 1.028], [x, y, z + [1.652, 1.879, 1.718, 1.953, 2.122][i]],
         i === 4 ? .163 : .149, color, i + 1);
     }
   }
-  function mealChair(t) {
-    for (const x of [-.325, .325]) for (const y of [-.329, .329]) {
-      t.cyl(x, y, 0, y < 0 ? 3.58 : 1.615, .049, .064, CHESTNUT, M.plank, 7);
+  // 六个席位从走道一边入座；靠背留给独立座椅，餐凳的叶纹移到座下弯枨间。
+  function mealStool(t,seat=0){
+    const i=seat%3,wood=['#83543c','#774d3b','#80503b'][i],rim='#a36945';
+    for(const sx of [-1,1])for(const sy of [-1,1]){
+      // 脚榫内收，近地略外撇。四点承重，榫肩和下端磨圆处保留浅木色。
+      const point=(x,z)=>[x*sx,x*sy,z];
+      turn(t,.346*sx,.346*sy,[[0,.05,WALNUT],[.113,.059,rim],[.204,.049]],6,false);
+      rod(t,point(.346,.194),point(.306,1.157),.049,wood,M.flat,.059,6);
+      turn(t,.306*sx,.306*sy,[[1.142,.059,rim],[1.231,.072,wood],[1.459,.068]],6,false);
     }
-    board(t, 0, 0, .9, .9, 1.419, .233, CHESTNUT, '#956947');
-    pad(t, 0, .08, 1.636, .794, .705, .188, '#6d8d7c', LINEN);
-    for (const x of [-.188, 0, .188]) rod(t, [x, -.31, 1.614], [x, -.358, 3.346], .027, PEAR, M.flat, .034);
-    const row = (j, h, d) => {
-      const a = (j - 3) / 3, q = 1 - a * a;
-      return [a * .34, -.322 - q * .049 + d, 3.061 + q * .14 + h];
+    for(let a=0;a<4;a++){
+      const q=(x,y,z)=>a===0?[x,-y,z]:a===1?[y,x,z]:a===2?[-x,y,z]:[-y,-x,z];
+      // 后枨与两侧枨错高，迎膝一面内收。双犀角弧在中榫相接。
+      const z=a%2?.613:a===2?.431:.516,r=.346-.04*(z-.194)/.963;
+      rod(t,q(-r,r,z),q(r,r,z),.025,wood,M.flat,.025,5);
+      cord(t,[q(-.314,.314,1.015),q(-.236,.308,1.201),q(-.126,.304,1.305),
+        q(0,.301,1.34),q(.126,.304,1.305),q(.236,.308,1.201),q(.314,.314,1.015)],.037,wood,M.flat,5);
+      // 瘦叶两片从弯枨背缘长出，纵脊略厚，叶尾榫入两端肩木。
+      for(const s of [-1,1]){
+        const A=q(.047*s,.305,1.34),B=q(.257*s,.32,1.395),G=q(.159*s,.322,1.334);
+        const C=q(.156*s,.302,1.396),D=q(.173*s,.299,1.273),E=q(.159*s,.283,1.334);
+        for(const [l,h] of [[A,C],[C,B],[B,D],[D,A]]){
+          t.tri(l,h,G,h===D||l===D?'#8c583e':'#b47c50',M.flat);
+          t.tri(h,l,E,wood,M.flat);
+        }
+      }
+    }
+    board(t,0,0,.89,.89,1.404,.232,wood,'#976748');
+    // 麻布包边与两对收紧线迹分色，留出一寸素木沿。垫顶与实际座位标高一致。
+    const flax=['#c6be9e','#b2b9a7','#d0c2a1'][i];
+    pad(t,0,0,1.636,.804,.794,.188,['#6b8078','#567378','#697f7d'][i],flax);
+    for(let a=0;a<4;a+=2){
+      const q=(x,y,z)=>a===0?[x,-y,z]:a===1?[y,x,z]:a===2?[-x,y,z]:[-y,-x,z];
+      const d=a%2?.402:.397;
+      for(const s of [-1,1]){
+        // 系带由侧面包到凳板下，微浅织线收过木沿。
+        const x=s*.203,leg=[[d*.958,1.731],[.423,1.648],[.449,1.585],[.449,1.451],[.393,1.398],[.349,1.415]];
+        for(let j=1;j<leg.length;j++){
+          const A=leg[j-1],B=leg[j];
+          t.quad(q(x-.015,...A),q(x+.015,...A),q(x+.015,...B),q(x-.015,...B),j===2||j===3?'#8a937f':'#a7ac92',M.cloth);
+        }
+      }
+    }
+  }
+  function mealChair(t,seat=0) {
+    // 椅脚落点、椅垫顶点和通行边界不变。靠背让出腰背，靠两根弧形弯木把压力传到椅框。
+    const timber=seat%3===1?'#744c3b':'#794f39',edge='#ad7651';
+    for(const x of [-.325,.325])for(const y of [-.329,.329]){
+      turn(t,x,y,[[0,.049,WALNUT],[.144,.053,timber],[1.224,.057,timber],
+        [1.284,.07,'#97623e'],[1.536,.069]],6,false);
+      if(y<0)turn(t,x,y,[[1.482,.063,timber],[3.31,.046,edge],[3.387,.052,timber],
+        [3.45,.045,edge],[3.482,.029]],7,true);
+    }
+    for(const s of [-1,1]){
+      rod(t,[s*.325,-.329,.614],[s*.325,.329,.641],.023,timber,M.flat,.023,5);
+      rod(t,[-.326,s*.329,1.316],[.326,s*.329,1.316],.043,timber,M.flat,.043,6);
+    }
+    rod(t,[-.326,-.328,.692],[.326,-.328,.692],.026,timber,M.flat,.026,6);
+    board(t,0,0,.9,.9,1.419,.233,CHESTNUT,'#926046');
+    // 坐垫后侧系在两根椅柱上，松紧与织边随座位略有变化。
+    pad(t,0,.073,1.636,.794,.694,.188,['#687f79','#587575','#687f7d'][seat%3],'#d6c698');
+    for(const s of [-1,1]){
+      const point=(x,y,z)=>[x*s,y,z];
+      const fold=[[.255,-.19,1.724],[.375,-.282,1.706],[.387,-.346,1.682],
+        [.333,-.397,1.655],[.27,-.371,1.679],[.258,-.287,1.698],[.296,-.194,1.724]];
+      for(let j=1;j<fold.length;j++){
+        const a=fold[j-1],b=fold[j];
+        t.quad(point(...a),point(...b),point(b[0],b[1],b[2]+.042),point(a[0],a[1],a[2]+.042),'#918967',M.cloth);
+      }
+      // 背板开出一对垂叶。两道弧的交点藏进上下横木，空隙可以透出窗外的光。
+      const leaf=(u,v,h)=>[s*u,v,h];
+      const curve=[[.042,-.335,1.742],[.073,-.35,2.005],[.126,-.384,2.295],
+        [.148,-.393,2.562],[.131,-.387,2.765],[.064,-.36,3.108],[.04,-.349,3.331]];
+      cord(t,curve.map(p=>leaf(...p)),.024,timber,M.flat,5);
+    }
+    rod(t,[-.326,-.334,1.76],[.326,-.334,1.76],.041,timber,M.flat,.042,6);
+    const row=(u,h,d)=>{
+      const r=u*u,peak=1-r;
+      const hi=3.336+peak*.208+.104*Math.cos(u*4.91);
+      const lo=2.936+peak*.188+.064*Math.cos(u*5.12);
+      return [u*.337,-.326-.05*peak+d,lo+(hi-lo)*h];
     };
-    for (let i = 0; i < 6; i++) {
-      const j = i + 1;
-      for (const d of [-.037, .037]) t.quad(row(i, 0, d), row(j, 0, d), row(j, .341, d), row(i, .341, d), CHESTNUT, M.plank);
-      for (const h of [0, .341]) t.quad(row(i, h, -.037), row(j, h, -.037), row(j, h, .037), row(i, h, .037), h ? PEAR : WALNUT);
+    for(let i=0;i<10;i++){
+      const a=i*.2-1,b=a+.2;
+      for(const d of [-.035,.035])t.quad(row(a,0,d),row(b,0,d),row(b,.903,d),row(a,.903,d),timber);
+      t.quad(row(a,0,-.035),row(b,0,-.035),row(b,0,.035),row(a,0,.035),WALNUT);
+      for(const d of [-1,1])t.quad(row(a,.903,d*.035),row(b,.903,d*.035),row(b,1,d*.023),row(a,1,d*.023),'#966141');
+      t.quad(row(a,1,-.023),row(b,1,-.023),row(b,1,.023),row(a,1,.023),edge);
+    }
+    // 两面都看得到小小的杏仁形木钉，暖边只留在磨光的上沿。
+    for(const s of [-1,1])for(const side of [-1,1]){
+      const p=(x,h)=>row(s*x,h,side*.038);
+      t.quad(p(.071,.318),p(.212,.617),p(.534,.626),p(.237,.364),'#94674c');
     }
   }
   function diningTable(t) {
@@ -2161,8 +2437,10 @@
     runner(t, true);
     for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) placeSetting(t, i * 2.833, 1.216 * s, 5.308, s, true, i);
     teaPot(t, -.32, 0, 5.354);
-    for (const x of [-2, 2]) porcelain(t, x, 0, 5.354, 1, [[.197, 0], [.227, .09, JADE],
-      [.39, .412, '#729881'], [.394, .462, BRASS], [.361, .462, LINEN], [.314, .331, '#ddcba6'], [0, .332, '#ce8d4e']], 8);
+    for(const x of [-2,2])thrown(t,x,0,5.354,1,[[.191,0],[.211,.053,'#b87955'],
+      [.227,.092,'#714739'],[.301,.18,'#4c7676'],[.386,.395,'#8da895'],
+      [.39,.439,'#4b657a'],[.372,.462,'#dae0cc'],[.348,.443,'#ede6d6'],
+      [.314,.331,'#cecab9'],[0,.332,'#b58256']],16);
   }
   function diningChair(t) {
     LEGS(t, 2.018, 1.92, 2.929, CHESTNUT, .116);
@@ -2318,24 +2596,24 @@
     for (let i = 0; i < 10; i++) rod(t, p(i), p(i + 1), .056, i >= 3 && i < 7 ? CHESTNUT : BRASS, M.metal);
   }
 
-  function roundRug(t, large) {
-    const r = large ? 5.4 : 5, field = large ? '#a9534d' : '#4e797a', rim = large ? '#783f42' : '#365256';
-    const radial = (a, u, z) => [r * u * Math.cos(a), r * u * Math.sin(a), z];
-    t.cyl(0, 0, 0, .123, r, r, rim, M.cloth, 18);
-    for (const [u, z, c] of [[.966, .145, LINEN], [.942, .157, field], [.721, .166, rim],
-      [.688, .179, '#cf995b'], [.655, .192, field], [.144, .213, rim]])
-      t.cyl(0, 0, z - .012, z, r * u, r * u, c, M.cloth, 18);
-    const count = large ? 12 : 9;
-    for (let i = 0; i < count; i++) {
-      const a = i * TAU / count, step = TAU / count;
-      for (const sign of [-1, 1]) t.tri(radial(a, .077, .222), radial(a, .608, .222),
-        radial(a + sign * .287 * step, .359, .222), sign < 0 ? LINEN : '#d59a5e', M.cloth);
-      for (let j = 0; j < 3; j++) {
-        const b = a + j * step / 3;
-        t.quad(radial(b, .747, .172), radial(b + .113 * step, .82, .172),
-          radial(b, .91, .172), radial(b - .113 * step, .82, .172), j ? '#d3a166' : LINEN, M.cloth);
-      }
+  // 包边、压实的毯肩和织面共享同一圈顶点。图案不叠在可踩的位置上方。
+  function woolRug(t,r,z,rust=false){
+    const n=48,ink=rust?'#553736':'#2f4850',body=rust?'#895049':'#415f61';
+    const edge=rust?'#9d6750':'#6b8271';
+    const point=(i,f,h)=>[r*f*Math.cos(TAU*i/n),r*f*Math.sin(TAU*i/n),h];
+    const e=(i)=>{
+      const a=TAU*i/n,x=Math.cos(a),y=Math.sin(a);
+      return {p:t.q(point(i,.99,z)),n:[0,0,1],u:127.5+125.5*x,v:127.5+125.5*y,c:body};
+    };
+    const core={p:t.q([0,0,z]),n:[0,0,1],u:127.5,v:127.5,c:body};
+    for(let i=0;i<n;i++){
+      t.quad(point(i,1,0),point(i+1,1,0),point(i+1,1,z*.76),point(i,1,z*.76),ink,M.cloth);
+      t.quad(point(i,1,z*.76),point(i+1,1,z*.76),point(i+1,.99,z),point(i,.99,z),i%3?edge:ink,M.cloth);
+      textileFace(t.m,rust?28:27,core,e(i),e(i+1));
     }
+  }
+  function roundRug(t,large){
+    woolRug(t,large?5.4:5,.134,large);
   }
   function treeStool(t) {
     // 凳面是同一块横切木。年轮、心材、树皮在同一平面拼合，不叠五张浮空的圆片。
@@ -2623,7 +2901,7 @@
   nd('mirror', 'bath', { name: '落地镜', w: 2.6, d: 1.2, use: 'look', act: '照照镜子', say: ["今天毛很顺！", "镜子里的我也在看我"], build: floorMirror });
   nd('duck', 'bath', { name: '小黄鸭和肥皂', w: 2, d: 1.6, use: 'play', act: '捏一捏，吱吱叫', build: duckSoap });
   // 书房
-  nd('globe', 'study', { name: '地球仪', w: 2.4, d: 2.4, use: 'look', act: '转一转地球仪', say: ["转到哪儿就去哪儿玩", "这块绿的是森林吧"], build: deskGlobe });
+  nd('globe', 'study', { name: '地球仪', w: 2.4, d: 2.4, use: 'look', act: '拨动', say: ["转到哪儿就去哪儿玩", "这块绿的是森林吧"], build: deskGlobe });
   nd('ladder', 'study', { name: '书梯', w: 2.4, d: 2, use: 'climb', seat: [0, 0, 7], build: bookLadder });
   nd('readlamp', 'study', { name: '阅读灯', w: 2, d: 2, use: 'lamp', light: [0, .317, 7.79], build: readingLight });
   nd('bigshelf', 'study', { name: '高书柜', w: 6, d: 2.2, use: 'book', build(t) { libraryShelf(t, 6, 2.2, 4, 2.612); } });
@@ -2817,6 +3095,6 @@
       return {covered,close,depth:pic.z};
     };
   }
-  PP.FURN = { globeAtlas, landscape, fixed: { windowCase, sillCase, windowSeat, readingChair, mealTable, mealChair, hallBench, shoeCase, towelRail, workshopTable, kitchenRange, storageHeater }, displayView, startHome,D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 128 };
+  PP.FURN = { globeAtlas, flickGlobe, deskTurn, paperAngles, landscape, cord, surface, fixed: { woolRug, mealColumns, windowCase, sillCase, windowSeat, readingChair, mealTable, mealChair, mealStool, hallBench, shoeCase, towelRail, workshopTable, kitchenRange, storageHeater }, displayView, startHome,D, TM, STARTER, owned, defaultLayout, layout, rect, front, seat, build, setScale, PICK0, CATS, MAXN: 128 };
   (window.PP.geometryModules ||= {}).furn=loadFurn;
 })();

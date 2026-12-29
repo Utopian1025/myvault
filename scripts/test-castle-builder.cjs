@@ -8,7 +8,7 @@ const w={PP:{},addEventListener(){}},context=vm.createContext({window:w,performa
 vm.runInContext('const Math=globalThis.Math;',context);
 function load(rel){vm.runInContext(read(rel),context,{filename:rel});}
 const P=w.PP;
-for(const n of ['js/isle3d','js/limewash','js/isleRoots','js/atelier','art/meshes/castleSouvenirs','art/meshes/castleThermoscope','art/meshes/trailLights','js/coffee3d','js/furn','js/isle_models','js/fort_city','js/botany','js/ravine','js/ravineSill','js/ravineGrove','js/highFrame','js/dewHouse','js/pierPump','js/fort','js/coffeeGarden3d','js/country3d','js/cottages','js/wildlands3d','js/vellora','js/metroTerrain','js/coveHouses','js/tideGardens','js/craftyards','js/metro3d','js/brook3d','js/gateCrown3d','js/dest3d','js/souvenir','js/gateBuilder','js/globe','js/basinSurvey','js/fisheries','js/fishdex','js/riverLife','js/aqua3d'])load(n);
+for(const n of ['js/isle3d','js/limewash','js/isleRoots','js/atelier','art/meshes/castleSouvenirs','art/meshes/castleThermoscope','art/meshes/trailLights','js/coffee3d','js/furn','js/isle_models','js/fort_city','js/botany','js/ravine','js/ravineSill','js/ravineGrove','js/highFrame','js/dewHouse','js/pierPump','js/fort','js/coffeeGarden3d','js/country3d','js/cottages','js/wildlands3d','js/vellora','js/metroTerrain','js/coveHouses','js/tideGardens','js/craftyards','js/metro3d','js/brook3d','js/gateCrown3d','js/dest3d','js/souvenir','js/homePets','js/gateBuilder','js/globe','js/basinSurvey','js/fisheries','js/fishdex','js/riverLife','js/aqua3d'])load(n);
 const island=read('js/island'),start=island.indexOf('  function voxStart('),end=island.indexOf('  function voxStep(',start);
 const model=vm.runInContext('(()=>{const g3=window.PP.g3;'+island.match(/  const VX = [^\n]+/)[0]+'\n'+island.slice(start,end)+';return {voxStart,fillVox,VX,VZ,MAT_SKIP}})()',context);
 const F=P.FORT,C=P.CITY,B=P.GATE_BUILDER;
@@ -16,6 +16,21 @@ const e={keepsakes:{brook:{finish:2,glaze:1,off:true},sea:{finish:3,glaze:2},lak
 vm.runInContext('(()=>{'+read('js/life').split('  const PLANTS =')[0].split('  const PL = {}')[1].replace(/^;/,'const PL={};')+';window.PP.LIFE={PL};})()',context);P.econ={E:()=>e};
 P.FURN.setScale(F.FS);e.layout=P.FURN.defaultLayout(e);P.FURN.startHome(e);
 const source=B.script(model,true);
+{
+  // 入口和池区共用大岛的材料，不能连同外岛几何一起编译。返程后仍能再次生成外岛。
+  const outer=B.script(model);
+  for(const id of ['wildlands3d','metro3d','coffeeGarden3d','country3d']){
+    const code=P.geometryModules[id].toString();
+    assert(!source.includes(code),id+' leaked into castle');
+    assert(outer.includes(code),id+' missing from destinations');
+  }
+  for(const id of ['gateCrown3d','dest3d']){
+    const code=P.geometryModules[id].toString();
+    assert(source.includes(code)&&outer.includes(code),id+' missing');
+  }
+  assert.equal(B.script(model,true),source);
+  console.log(JSON.stringify({castleWorkerBytes:Buffer.byteLength(source),outsideWorkerBytes:Buffer.byteLength(outer)}));
+}
 // 用很小的初始空间逼出多轮扩容，并覆盖门洞裁剪后再追加、局部顶点变换和大数拾取码。
 {
   const {small,normal}=vm.runInNewContext(source+`
@@ -42,10 +57,63 @@ const source=B.script(model,true);
   }
 }
 const prep=`const {parentPort}=require('node:worker_threads');
- const self={postMessage:(data,buffers)=>parentPort.postMessage(data,buffers)};
+ const self={postMessage:(data,buffers)=>{
+   const m=data.mesh;
+   if(m&&(m.courtDeck||m.courtHint)){
+     const table=m.courtDeck,extra=table?[table.bins,...table.refs]:[m.courtHint.scope];
+     if(extra.some(a=>buffers.filter(b=>a.buffer===b).length!==1))throw Error('地坪数据未真正移交');
+     data._footBytes=extra.reduce((t,a)=>t+a.byteLength,0);
+   }
+   parentPort.postMessage(data,buffers);
+ }};
  parentPort.once('message',data=>self.onmessage({data}));`;
+// 全传输和追认两种情况都用 worker 生成的同一批地表。检查逐坐标范围，逐实脚点及补扫累计数量。
+function groundTransfer(msg,travel){
+  const mesh=msg.mesh,deck=mesh.courtDeck,box=mesh.courtHint,H=P.HOME_PETS;
+  const rebuilt=H.floorIndex({p:mesh.p,m:mesh.m,w:mesh.w},Infinity,P.g3.MAT,F.Z);
+  if(travel){
+    assert(!box&&deck&&Number.isFinite(msg.castle.footingMs));
+    assert.equal(deck.n,rebuilt.n);
+    assert.equal(deck.src,mesh.p);assert.equal(deck.wind,mesh.w);assert.equal(deck.tags,mesh.m);
+    assert.equal(msg._footBytes,deck.bins.byteLength+32768*deck.refs.length);
+    assert.equal(H.deck(mesh,0).main,deck);
+    return;
+  }
+  assert(!deck&&box&&box.scope instanceof Int16Array);
+  assert.equal(box.src,mesh.p);assert.equal(box.tags,mesh.m);assert.equal(box.wind,mesh.w);
+  assert.equal(box.size%9,0);assert.equal(box.scope.length,6*Math.ceil(mesh.p.length/box.size));
+  assert.equal(msg._footBytes,box.scope.byteLength);
+  for(let i=0,k=0;i<mesh.p.length;i+=box.size,k+=6){
+    const stop=Math.min(i+box.size,mesh.p.length);
+    for(let d=0;d<3;d++){
+      let lo=Infinity,hi=-Infinity;
+      for(let j=i+d;j<stop;j+=3){lo=Math.min(lo,mesh.p[j]);hi=Math.max(hi,mesh.p[j]);}
+      // Int16Array 中的零没有符号，浮点 ceil(-.1) 会给出 -0。
+      assert.equal(box.scope[k+d],Math.floor(16*lo)+0);
+      assert.equal(box.scope[k+d+3],Math.ceil(16*hi)+0);
+    }
+  }
+  const partial=H.deck(mesh,0);
+  assert(!partial.ready);
+  let samples=0;
+  for(const [u,v,lv] of [[16.5,40.5,1],[25,49.5,1],[24,41.25,1],[17,28,2],[29,31,3],[16.5,40.5,1]]){
+    const q={u,v,z:F.Z[lv],lv};
+    const ordinary=H.support({main:rebuilt,ready:true},{},q),now=H.support(partial,{},q);
+    assert.equal(now.root,ordinary.root);
+    for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
+      const x=u+i*.168,y=v+j*.162;
+      assert.equal(now.at(x,y),ordinary.at(x,y));
+      samples++;
+    }
+  }
+  const ordered=H.deck(mesh,Infinity);
+  assert(ordered.ready&&!ordered.main.hint&&!ordered.main.used&&!mesh.courtHint);
+  assert.equal(ordered.main.n,rebuilt.n,'优先区域不可重复入表或漏记');
+  console.log({区域支撑:samples,总索引:ordered.main.n,地坪表字节:msg._footBytes});
+}
 async function compare(o){
   const house=B.houseInput(o,e);
+  house.home.footing=process.argv.includes('--company');
   assert(!JSON.stringify(house).includes('private-must-stay-local'));
   assert(house.home.atlas);
   const worker=new Worker(prep+source,{eval:true});
@@ -55,6 +123,7 @@ async function compare(o){
   }).finally(()=>worker.terminate());
   if(msg.error)throw Error(msg.error);
   assert.equal(msg.id,null);assert.deepEqual(msg.trees,[]);
+  groundTransfer(msg,house.home.footing);
   const m=F.build(o),V=model.voxStart(m,null);
   require('./check-globe-layers.cjs')(m,msg,null,C);
   console.log('城堡缓冲字节',require('./check-surface-index.cjs')(msg,'castle'));
@@ -113,7 +182,7 @@ async function compare(o){
   F.retainHabitats(V.V,msg.castle.aquatic);assert(F.hasHabitats(V.V));
   // 地表的挂点与避让范围必须能在切回主岛后恢复，后台不再携带其它地下设施清单。
   const meta=['FLAT','BUSY'],saved=JSON.stringify(meta.map(k=>C[k]));
-  assert.deepEqual(Object.keys(msg.castle).sort(),['BUSY','FLAT','aquatic']);
+  assert.deepEqual(Object.keys(msg.castle).sort(),house.home.footing?['BUSY','FLAT','aquatic','footingMs']:['BUSY','FLAT','aquatic']);
   assert.equal(saved,JSON.stringify(meta.map(k=>msg.castle[k])));
   for(const k of meta)C[k]=null;
   B.restoreHouse(msg.castle);

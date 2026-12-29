@@ -278,7 +278,13 @@
       const support=headland?
         plinth+nose+.059*lead+.041*flake+.023*crack+.026*rough-.012*side:
         plinth+.136*lead+.084*flake+.039*crack+.052*rough-.069*side;
-      const width=r*max(.036,min(t<.115?.998:1.047,lerp(slab,max(slab,support),surf)));
+      // 湖的外壁在海面以上形成台地。贴着岸边看，若整体向里缩，
+      // 岸会变成薄片。崖头沿海岸线的实测外缘下落，在节理之上分出小岩肩；
+      // 深部逐渐回到基岩走向，不动土面、内湖、潮线和水下礁盘。
+      const lakeRim=id==='lake'?sat((z-waterline(id)-7.4)/16.1):0;
+      const wall=lerp(slab,max(slab,support),surf);
+      const apron=1+min(1,10*t)*(.026+.019*seam+.016*lead+.017*crack+.013*rough)-.029*t;
+      const width=r*max(.036,lerp(min(t<.115?.998:1.047,wall),max(apron,wall),lakeRim));
       if(!tidal){
         // 层面在山背较薄，向主脊逐步加厚。平滑变化留给土层，深部沿裂隙整块错开。
         const step=sin(phase+5*a+.6*sin(3*a-wind));
@@ -289,7 +295,7 @@
         const slip=wet*.72+crack*.17+rough*.2+.39*flake;
         z=lerp(z,lerp(p[2],-mass,sat(t*2.64))-(1.-sat(t*2.64))*depth*t-.093*depth*slip*shear,sat(.39+i*.12));
       }
-      const turn=a+(.018*sin(a*5+wind)+.032*side-(tidal?.103:.049))*arc;
+      const turn=a+(.018*sin(a*5+wind)+.032*side-(tidal?.103:.049))*arc*(1.-.937*lakeRim);
       const skew=shift*base*24*(headland?1.-.838*surf:1.);
       const pos=[24+width*cos(turn)+W*skew,24+width*sin(turn)+V*skew,z];
       pos[2]=basinRoof(pos);

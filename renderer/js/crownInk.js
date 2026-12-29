@@ -24,25 +24,28 @@
     // 先把单片的外缘描成一条软曲线，再在叶面上铺色和细小侧脉。
     function leaf(a,b,w,kind,tone,roll=0){
       const dx=b[0]-a[0],dy=b[1]-a[1],len=hypot(dx,dy),bend=(rnd()-.5)*.311;
-      const birch=kind===0,oak=kind===1,slim=kind===2,tropic=kind===3;
+      const birch=kind===0,oak=kind===1,slim=kind===2,tropic=kind===3,alder=kind===6;
       const curve=t=>w*(roll*t*(1-t)*1.7+bend*sin(PI*t));
       const half=(t,d)=>{
         const bias=1+d*(roll*.263+bend*.381);
-        const body=birch?Math.pow(t,.41)*Math.pow(1-t,1.03)*2.33:
+        // 桤树叶柄窄，近梢更宽，叶尖是圆的，中央偶有浅凹。
+        const body=alder?Math.pow(t,.654)*Math.pow(1-t,.368)*1.915:birch?Math.pow(t,.41)*Math.pow(1-t,1.03)*2.33:
           oak?Math.pow(max(0,sin(t*PI)),.552)*(.88+.136*sin(25*t+.511*d)):
           slim?Math.pow(max(0,sin(t*PI)),.848):tropic?Math.pow(max(0,sin(t*PI)),.698)*(.86+.31*(1-t)):Math.pow(max(0,sin(t*PI)),.611);
         return d*w*bias*body;
       };
       x.save();x.translate(...a);x.rotate(Math.atan2(-dx,dy));
       x.beginPath();x.moveTo(0,0);
-      const n=birch?26:oak||tropic?34:14;
+      const n=alder?30:birch?26:oak||tropic?34:14;
       for(const d of [1,-1]){
         for(let j=1;j<=n;j++){
           const t=d>0?j/n:1-j/n;
           let r=half(t,d);
           if(birch&&j%2)r*=.902+.048*rnd();
           if(tropic&&j%8===4&&t>.3&&t<.83)r*=.74+.17*rnd();
-          x.lineTo(curve(t)+r,t*len);
+          if(alder&&j%2===0&&t<.954)r*=.929+.049*rnd();
+          const hollow=alder&&t>.945?.036*Math.pow((t-.945)/.055,3):0;
+          x.lineTo(curve(t)+r,(t-hollow)*len);
         }
       }
       x.closePath();
@@ -109,7 +112,7 @@
       branch(root,bow,tip,12,dark?131:165,true);
     }
     function broad(style){
-      const kind=style<6?0:style===6?1:style<9?2:style===9?3:style-10;
+      const kind=style===5?6:style<6?0:style===6?1:style<9?2:style===9?3:style-10;
       const root=[128,0],mid=[107+42*rnd(),119],end=[128,245];
       const stem=(p,q,r,width)=>line(p,q,r,width,'rgb(157,111,92)');
       if(style>=10&&style!==14){
@@ -144,6 +147,18 @@
     }
     return board;
   }
+  // 只有 3D 场景真正用到图集才解码纸球与羊毛毯，桌面像素宠物不占这块显存。
+  // 解码前显示同一网格上的底色。每个 WebGL 上下文只写一次，不因换房间、转身或改装重复解码。
+  let paper,inkFailure=false;
+  function prepareHome(){
+    if(!P.ROOM_INK||!P.ORB_TINT||inkFailure||typeof Image==='undefined')return false;
+    if(!paper){
+      paper=new Image();
+      paper.onerror=()=>{inkFailure=true;paper=null;};
+      paper.src=P.ROOM_INK;
+    }
+    return true;
+  }
   function bind(gl,u,station=false){
     if(u.uCrownInk==null)return;
     let t=cache.get(gl);
@@ -160,7 +175,8 @@
         pixels[i]*=a;pixels[i+1]*=a;pixels[i+2]*=a;
       }
       gl.bindTexture(target,tex);
-      gl.texStorage3D(target,6,gl.RGBA8,256,256,layers+(chart?1:0));
+      const home=chart&&prepareHome();
+      gl.texStorage3D(target,6,gl.RGBA8,256,256,layers+(home?5:chart?1:0));
       gl.texSubImage3D(target,0,0,0,0,256,256,layers,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -172,9 +188,16 @@
       if(extension)gl.texParameterf(target,extension.TEXTURE_MAX_ANISOTROPY_EXT,
         min(4,gl.getParameter(extension.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
       image.width=image.height=1;
-      t={tex,generation,chart};cache.set(gl,t);
+      t={tex,generation,chart,home};cache.set(gl,t);
     }else gl.bindTexture(gl.TEXTURE_2D_ARRAY,t.tex);
-    // 与静态墨迹合用同一采样器。只在看到观测屋所在岛时写入最后一层。
+    if(t.home&&paper?.complete&&paper.naturalWidth===256&&paper.naturalHeight===1024){
+      // 拆成 4 层，分别缩小。球面东西半球共用接缝的出血，不能让红毯和蓝毯在远处混色。
+      const target=gl.TEXTURE_2D_ARRAY;
+      gl.texSubImage3D(target,0,0,0,25,256,256,4,gl.RGBA,gl.UNSIGNED_BYTE,paper);
+      gl.generateMipmap(target);
+      t.home=false;
+    }
+    // 与静态墨迹合用同一采样器。只在看到观测屋所在岛时写入第 24 层。
     if(station&&t.chart&&P.DEST){
       const target=gl.TEXTURE_2D_ARRAY;
       gl.texSubImage3D(target,0,0,0,24,256,256,1,gl.RGBA,gl.UNSIGNED_BYTE,P.STATION_CHART.pixels());
@@ -184,5 +207,5 @@
     gl.uniform1i(u.uCrownInk,4);
     gl.activeTexture(gl.TEXTURE0);
   }
-  P.CROWN_INK={paint,bind};
+  P.CROWN_INK={paint,bind,prepareHome};
 })();

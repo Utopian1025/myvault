@@ -281,7 +281,8 @@ const controller=()=>state(P,()=>S,P.U,{now:()=>now},Object.assign(Object.create
   (fn,ms)=>(timer={at:now+ms,fn}),t=>{if(t===timer)timer=null;});
 const gate=(g,phase)=>piece(m=>gateDyn(m,{gate:g}),phase);
 const hasDoor=r=>r.records.some(a=>a.key?.startsWith('oak-door/'));
-const angle=id=>-12*Math.PI/180-world.GEO[id][1]*Math.PI/180;
+const entryAngle=Math.atan2(F.GATEI.front[1]-F.GATEI.globe[1],F.GATEI.front[0]-F.GATEI.globe[0]);
+const angle=id=>entryAngle-world.GEO[id][1]*Math.PI/180;
 assert.deepEqual([...D.LIST].sort(),[...world.gatePins()].sort(),'旅行目的地与球面站点应当一一对应');
 assert.deepEqual(Object.keys(world.GEO).filter(k=>!D.LIST.includes(k)).sort(),['cave','meadow','undergrove'],'三处桌面生境应保留坐标但不设图钉');
 assert.equal(world.gatePins().length,18);

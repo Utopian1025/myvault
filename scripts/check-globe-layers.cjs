@@ -126,7 +126,23 @@ module.exports=function layers(m,packet,id,base){
    assert(vent>500&&roof>330,'水晶球里花房结构缺失 '+JSON.stringify({vent,roof}));
   }else if(['metro','brook','lake'].includes(label)){
     const rows=table.wet;
-    assert.deepEqual(rows.map(q=>q.layer),[5,0]);
+    // 湖的第二段一直延展到末端。港镇与溪谷要跳过后绘的门廊和岸边植被，末段只容纳水底附着物。
+    const extra=label==='metro'||label==='brook';
+    assert.deepEqual(rows.map(q=>q.layer),extra?[5,0,0]:[5,0]);
+    if(extra){
+      const last=rows[2],site=label==='metro'?base.METRO3D:base.BROOK;
+      assert(last.start>rows[1].start+rows[1].n&&last.start+last.n===m.w.length);
+      assert(last.n>0&&last.n<=base.BENTHOS.caps[label]*3&&!last.np);
+      const {flat,leaf}=base.g3.MAT;
+      let reeds=0,pebbles=0;
+      for(let i=last.start;i<m.w.length;i++){
+        assert.equal(m.m[i]>>5,0,'水下层夹带可交互物件');
+        if((m.m[i]&31)===leaf)reeds++;
+        else{assert.equal(m.m[i]&31,flat);pebbles++;}
+        assert(m.p[3*i+2]<site.water,'底栖层越出水面 '+label+' '+i);
+      }
+      assert(reeds>0&&pebbles>0&&reeds%24===0&&pebbles%54===0);
+    }
     assert.equal(rows[0].start,0);
     assert.ok(rows[0].n>0&&rows[0].n<rows[1].start&&rows[1].n>0);
     assert.ok(rows[1].start+rows[1].n<=m.w.length);

@@ -14,7 +14,7 @@ let result;
 const self={postMessage(data,buffers){
   if(data.error)throw new Error(data.error);
   const {bounds,indices,packed}=data.info;
-  const transfer=[bounds,indices,packed?.vertices,packed?.order].filter(Boolean);
+  const transfer=[bounds,indices,packed?.vertices,packed?.order,data.mesh.rockSpans].filter(Boolean);
   assert.equal(buffers.length,6+transfer.length);
   for(const v of transfer)assert(buffers.includes(v.buffer));
   assert.equal(new Set(buffers).size,buffers.length);
@@ -30,7 +30,7 @@ for(const season of seasons)for(const id of ids){
   result=null;self.onmessage({data:{...options,models:PP.ATELIER.collect(id)}});
   assert.equal(result.id,id);
   const m=D.build(id,options);
-  require('./check-globe-layers.cjs')(m,result,id);
+  require('./check-globe-layers.cjs')(m,result,id,PP);
   const surface=require('./check-surface-index.cjs')(result,id);
   const info=PP.g3.staticIndex(result.mesh);
   for(const k of ['bounds','indices']){
@@ -40,6 +40,8 @@ for(const season of seasons)for(const id of ids){
   const grid=model.voxStart(m,id);
   model.fillVox(grid,null);
   for(const k of ['p','n','c','m','w'])assert.ok(bytes(result.mesh[k]).equals(bytes(new Float32Array(m[k]))),id+' '+k+' 与主线程网格不同');
+  assert.equal(!!result.mesh.rockSpans,!!m.rockSpans,id+' 实岩区间缺失或误发');
+  if(m.rockSpans)assert.ok(bytes(result.mesh.rockSpans).equals(bytes(m.rockSpans)),id+' 实岩区间不同');
   assert.equal(JSON.stringify(result.trees),JSON.stringify(D.trees(id)),id+' 树木拾取顺序不同');
   const bird=D.B[id].fauna.includes('bird');
   const crab=D.B[id].fauna.includes('crab');

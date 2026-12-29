@@ -3,7 +3,11 @@
   const PP=window.PP;
   // 用主程序已载入的固定几何模块创建离线工作线程。file: 下无须 importScripts，
   // 不给页面放开 eval，也不向 worker 发送存档、游戏对象或可执行的用户输入。
-  const names=['isle3d','limewash','isleRoots','atelier','coffeeGarden3d','country3d','cottages','wildlands3d','headwaters','benthos','vellora','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','fieldwork','fieldwork3d','gateCrown3d','dest3d'];
+  const base=['isle3d','limewash','isleRoots','atelier'];
+  const gates=['gateCrown3d','dest3d'];
+  // 城堡只需要共用门框。编译大岛和池区工作线程时不加载整套外岛工坊、野外与城镇建模器。
+  const castle=base.concat(gates,'coffee3d','furn','isle_models','fort_city','botany','ravine','ravineSill','ravineGrove','highFrame','dewHouse','pierPump','fort','souvenir');
+  const islands=base.concat('coffeeGarden3d','country3d','cottages','wildlands3d','headwaters','benthos','vellora','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','fieldwork','fieldwork3d',gates);
   // 只为回程带上构图需要的家具坐标、釉色、盆栽和季节状态。既不克隆整个存档也不访问界面。
   const fishShapes=()=>PP.FISHDEX.FISH.map(({id,look,size,waters,rare})=>({id,look,size,waters,rare}));
   function houseInput(o,e) {
@@ -25,7 +29,8 @@
     const atlas=furn.some(it=>it.f==='globe')?PP.FURN.globeAtlas():null;
     const input=PP.FORT.waterStock?.(o);
     const pond=input&&{input,fish:fishShapes()};
-    return {models,home:{dyes,plants,atlas,pond,opts:{season,snow,eco,deco,tripping,finishes,furn,skip,pinkBed,pots,livePots,thermostat,cut:null,focus:null}}};
+    const footing=!!PP.HOME_PETS?.hasCompanion?.();
+    return {models,home:{dyes,plants,atlas,pond,footing,opts:{season,snow,eco,deco,tripping,finishes,furn,skip,pinkBed,pots,livePots,thermostat,cut:null,focus:null}}};
   }
   function restoreHouse(meta) {
     const C=PP.CITY;
@@ -116,7 +121,21 @@
           buffers.push(data[k].buffer);
         }
         if(mesh.globeLayers)data.globeLayers=mesh.globeLayers;
+        if(mesh.rockSpans){
+          data.rockSpans=mesh.rockSpans;
+          buffers.push(data.rockSpans.buffer);
+        }
+        // 有同行伙伴才需要。模型已转成渲染精度，在同一次传输中交回索引，首帧就能落脚。
+        // p/m 引用与网格共用一对缓冲，额外的只有格子目录和各格的三角编号。
+        if(castle&&event.data.home.footing&&typeof floorIndex==='function'){
+          const start=performance.now();
+          const d=data.courtDeck=floorIndex(data,Infinity,PP.g3.MAT,PP.FORT.Z);
+          castle.footingMs=performance.now()-start;
+          buffers.push(d.bins.buffer);
+          for(const slot of d.refs)buffers.push(slot.buffer);
+        }else if(castle)data.courtHint=true;
         const info=PP.g3.staticIndex(data);
+        if(data.courtHint?.scope)buffers.push(data.courtHint.scope.buffer);
         for(const a of [info.bounds,info.indices])if(a)buffers.push(a.buffer);
         if(info.packed)buffers.push(info.packed.vertices.buffer,info.packed.order.buffer);
         self.postMessage({id,mesh:data,grid,info,castle,trees:castle?[]:PP.DEST.trees(id),air:castle?null:PP.DEST.airspace?.(id),
@@ -129,7 +148,7 @@
   function script({voxStart,fillVox,VX,VZ,MAT_SKIP},home=false){
     const k=home?1:0;
     if(cached[k])return cached[k];
-    const all=home?names.concat('coffee3d','furn','isle_models','fort_city','botany','ravine','ravineSill','ravineGrove','highFrame','dewHouse','pierPump','fort','souvenir'):names;
+    const all=home?castle.slice():islands;
     if(home&&PP.geometryModules?.aqua3d)all.push('aqua3d');
     const code=all.filter(id=>!['atelier','headwaters','benthos','vellora','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','fieldwork','fieldwork3d'].includes(id)||PP.geometryModules?.[id]).map(id=>{
       const builder=PP.geometryModules?.[id];
@@ -138,6 +157,7 @@
     });
     const source=cached[k]=["'use strict'; const window = self, PP = self.PP = {};",...code,
       'const VX='+VX+',VZ='+VZ+',MAT_SKIP=new Set('+JSON.stringify([...MAT_SKIP])+');',
+      home&&PP.HOME_PETS?.floorIndex?PP.HOME_PETS.floorIndex.toString():'',
       voxStart.toString(),fillVox.toString(),planPond.toString(),home?houseMesh.toString():'','('+workerMain.toString()+')();'].join('\n');
     return source;
   }
