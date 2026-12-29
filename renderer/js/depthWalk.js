@@ -135,22 +135,35 @@
   }
   function roomBesideRim(L,u,v,z){
     const rim=rimContact(L,u,v,z,7.8,true);
-    if(!rim)return null;
+    // 老记录可能在新增石脚内。只在实际接触实体时沿原层地表寻找可双向走出的邻近位置。
+    const overlap=!rim&&L?P.DEPTH_MAP.blockers(L,u,v).filter(a=>
+      z+.14<a.z+a.h&&z+7.8>=a.z-.12&&(a.u-u)**2+(a.v-v)**2<(a.r+.363)**2):[];
+    const solid=overlap.length>0;
+    if(!rim&&!solid)return null;
     const room=(x,y)=>{
       const h=base(L,x,y);
       if(h==null||abs(h-z)>max(.52,2.831*hypot(x-u,y-v))||hits(L,x,y,h))return null;
-      return {u:x,v:y,z:h};
+      const q={u:x,v:y,z:h};
+      if(solid){
+        let free=0;
+        for(let j=0;j<8;j++){
+          const a=j*PI/4,b={u:x+.249*cos(a),v:y+.249*sin(a)};
+          if(canStep(L,q,b)&&canStep(L,b,q)&&++free>1)return q;
+        }
+        return null;
+      }
+      return q;
     };
-    if(rim.depth){
+    if(rim&&rim.depth){
       const d=rim.depth+.019,p=room(u+rim.nx*d,v+rim.ny*d);
       if(p)return p;
     }
     // 旧档若刚好贴在两面岩墙夹角，沿同一侧原地找空位，不能隔山挪到另一条路。
     let best=null,rank=1e3;
     // 旧存档也可能卡在陡崖薄棱上，优先找同高的安全立足点，沿等高线而非直退下山。
-    for(let n=1;n<=13&&.168*n<rank;n++)for(let j=0;j<48;j++){
+    for(let n=1;n<=(solid?26:13)&&.168*n<rank;n++)for(let j=0;j<48;j++){
       const t=j*PI/24,x=.168*n*cos(t),y=.168*n*sin(t);
-      if(rim.depth&&x*rim.nx+y*rim.ny<-.047)continue;
+      if(rim&&rim.depth&&x*rim.nx+y*rim.ny<-.047)continue;
       const p=room(u+x,v+y);
       if(!p)continue;
       const cost=.168*n+.419*abs(p.z-z);
@@ -158,7 +171,10 @@
       let reachable=true;
       for(let i=1;i<n;i++){
         const a=u+x*i/n,b=v+y*i/n,h=base(L,a,b);
-        if(h==null||L.edge(a,b)<.169||abs(h-z)>.512*i+.137){reachable=false;break;}
+        if(h==null||L.edge(a,b)<.169){reachable=false;break;}
+        // 原记录本就在这块斜石的坡脚里。石面下的地形可以陡，越出原石脚和路壁仍按坡度限制。
+        if(abs(h-z)>.512*i+.137&&(!solid||!overlap.some(o=>
+          (a-o.u)**2+(b-o.v)**2<=(o.r+.374)**2&&h>o.z-2&&h<o.z+o.h+2))){reachable=false;break;}
       }
       if(reachable){best=p;rank=cost;}
     }
@@ -183,6 +199,56 @@
     const z=base(L,b.u,b.v),from=base(L,a.u,a.v);
     if(z==null||from==null||abs(z-from)>max(1.16,2.714*xy(a,b)))return false;
     return !hits(L,b.u,b.v,z);
+  }
+  function canGo(q,b,L){
+    const n=Math.ceil(xy(q,b)/.17);let from=q;
+    for(let j=1;j<=n;j++){
+      const v={u:mix(q.u,b.u,j/n),v:mix(q.v,b.v,j/n)};
+      if(!canStep(L,from,v))return false;from=v;
+    }
+    return true;
+  }
+  // 工位旁的灯有时在器具后方。隔一小段只邀请走近，抵达、松手后才由玩家再按 E 动手。
+  // 用本帧或上一帧同一角色的眼位，不将肩后镜头越过的石头当成看得见。
+  function workApproach(L,p,pin){
+    const q=p.q;
+    if(!L||!pin||pin.kind!=='work'||p.air||p.swim||p.orbit||!near(q,pin,4.42)||
+      xy(q,pin)<=3.222||!Number.isFinite(p.yaw+p.pitch)||abs(wrap(dir(q,pin)-p.yaw))>.254)return;
+    const eye=p._hero?.eyeWorld||(p._cam?.third===0&&p._cam.eye);
+    if(!eye||!Number.isFinite(eye[0]+eye[1]+eye[2])||hypot(eye[0]-q.u,eye[1]-q.v)>1.25||
+      eye[2]<q.z+.753||eye[2]>q.z+9.183)return;
+    const origin={u:eye[0],v:eye[1]},span=xy(pin,origin);
+    const x=(pin.u-origin.u)/span,y=(pin.v-origin.v)/span,z=(pin.z+2.076-eye[2])/span;
+    if(abs(wrap(atan2(z,K)-p.pitch))>.438||wallLimit(L,origin,eye[2],x,y,z,span-.542)<span-.542)return;
+    for(let t=.077;t<span-.15;t+=.116){
+      const u=eye[0]+x*t,v=eye[1]+y*t,h=eye[2]+z*t,floor=L.ground(u,v);
+      if(floor==null||h<=floor+.049||h>=L.roof(u,v)-.071)return;
+      for(const s of P.DEPTH_MAP.blockers(L,u,v)){
+        if(h<s.z-.061||h>s.z+s.h+.061||abs(s.u-u)>s.r+.068||abs(s.v-v)>s.r+.068)continue;
+        if((s.u-u)**2+(s.v-v)**2<(s.r+.068)**2&&xy(s,pin)>.178)return;
+      }
+    }
+    return workPath(L,q,pin);
+  }
+  function workPath(L,q,a){
+    let pts;
+    const end={u:a.u-2.13,v:a.v};
+    if(canGo(q,end,L))pts=[end];
+    else{
+      // 从工位背面过来时沿器物外侧绕行，既不穿过器具也不瞬移到另一边。
+      const t0=dir(a,q);
+      for(const sign of [1,-1]){
+        const route=[],span=((PI-t0)*sign+2*PI)%(2*PI),steps=Math.ceil(span/.254);
+        for(let i=0;i<=steps;i++){
+          const phi=t0+sign*span*i/max(1,steps);
+          const b={u:a.u+2.13*cos(phi),v:a.v+2.13*sin(phi)};
+          if(!canGo(route.at(-1)||q,b,L))break;
+          route.push(b);
+        }
+        if(route.length===steps+1&&(!pts||route.length<pts.length))pts=route;
+      }
+    }
+    return pts;
   }
   const distances=new WeakMap();
   // 沿现有山径在岔路口选方向。只把下一小段交给脚底寻路，未到过的地貌不会出现在图上。
@@ -452,6 +518,7 @@
       d.index=index;d.eco=null;d.tEco=-Infinity;d.pending=!cache.ready(index);
       if(d.request&&!restoring)d.dirty=true;
       d.near=null;d.go=null;d.quiet=0;d.checkpoint=null;
+      d.actions=null;d.mapOpen=null;
       d.arrival=restoring||index<0&&!returning?null:{returning,yaw:p.yaw,...uvt(p.q)};
       if(!restoring){
         d.safe=uvt(p.q);
@@ -619,7 +686,10 @@
         const step=max(.293,span*2.864);
         if(z>max(foot,q.z)+step)return false;
         if(foot-z>max(.672,span*3.132))return false;
-        if(hits(next,x,y,max(z,p.air?q.z:z),p.crouch?4.27:7.8))return false;
+        const height=p.crouch?4.27:7.8;
+        if(hits(next,x,y,max(z,p.air?q.z:z),height))return false;
+        // 双脚离地时仍要有能站回去的位置，松开方向不能坠进低岩芯。越过有可落脚地面的台阶不受影响。
+        if(p.air&&q.z>z+.001&&hits(next,x,y,z,height+q.z-z))return false;
         q.u=x;q.v=y;
         if(!p.air||z>q.z)q.z=z;
         if(at){L=next;setLevel(at.link,at.side>0);}
@@ -642,7 +712,7 @@
         const post=mast(L,x,y,foot,h,.363);
         const blocks=post?[post]:L?P.DEPTH_MAP.blockers(L,x,y):[];
         for(const a of blocks){
-          if(!post&&(foot+.14>=a.z+a.h||foot+h<a.z-.12))continue;
+          if(!post&&(ground+.14>=a.z+a.h||foot+h<a.z-.12))continue;
           const r=.363+a.r;
           if((a.u-x)**2+(a.v-y)**2>=r*r)continue;
           const gap=xy(a,q);
@@ -721,7 +791,17 @@
         }
       }
       // 路标、门和手艺优先。按 E 寻灯时绝不把玩家带到动物旁。
-      return choice||(!d.request&&!d.go&&!d.work&&!f().air&&P.DEPTH_WILDLIFE?.nearby?.(L,f()))||null;
+      if(choice||d.request||d.go||d.work||f().air)return choice;
+      const wild=P.DEPTH_WILDLIFE?.nearby?.(L,f());
+      if(wild)return wild;
+      // 载入的第一帧还没有头部坐标，等真身完成再补一次拾取，避免先画“去下一盏灯”。
+      d.needSight=!f()._hero?.eyeWorld&&!(f()._cam?.third===0);
+      if(d.needSight)return null;
+      for(const pin of L.pins){
+        const pts=workApproach(L,f(),pin);
+        if(pts?.length)return {type:'approach',pin,pts,label:'走近'+pin.name};
+      }
+      return null;
     }
     function outward(L,returning=false){
       const pts=L.main;
@@ -835,14 +915,6 @@
       }
       d.eco=null;note(result.line,4100);mark();persist();
     }
-    function canGo(q,b,L){
-      const n=Math.ceil(xy(q,b)/.17);let from=q;
-      for(let j=1;j<=n;j++){
-        const v={u:mix(q.u,b.u,j/n),v:mix(q.v,b.v,j/n)};
-        if(!canStep(L,from,v))return false;from=v;
-      }
-      return true;
-    }
     // 侧面按 E 时，沿同一座井的外圈绕行，择可通过的近侧。每一段仍由正常行走判据验证。
     function enterWell(q,c,L){
       let best,score=Infinity;
@@ -870,6 +942,12 @@
     }
     function approach(choice){
       const d=state(),p=f(),L=land(),q=p.q;
+      if(choice.type==='approach'){
+        const pts=choice.pts;
+        p.keys.clear();p.orbit=null;d.stuck=0;
+        d.go={pts,i:0,align:true,yaw:dir(pts.at(-1),choice.pin),pin:choice.pin,closer:true};
+        return;
+      }
       const run=()=>choice.action?launchWork(choice):berth(d,choice);
       let pts;
       if(choice.type==='craft'){
@@ -886,24 +964,8 @@
           }
         }
       }else if(choice.type==='work'){
-        const a=choice.pin;
         if(!choice.action.can){note(choice.action.why);return;}
-        const end={u:a.u-2.13,v:a.v};
-        if(canGo(q,end,L))pts=[end];
-        else{
-          // 从工位背面过来时沿器物外侧绕行，既不穿过器具也不瞬移到另一边。
-          const t0=dir(a,q);
-          for(const sign of [1,-1]){
-            const route=[],span=((PI-t0)*sign+2*PI)%(2*PI),steps=Math.ceil(span/.254);
-            for(let i=0;i<=steps;i++){
-              const phi=t0+sign*span*i/max(1,steps);
-              const b={u:a.u+2.13*cos(phi),v:a.v+2.13*sin(phi)};
-              if(!canGo(route.at(-1)||q,b,L))break;
-              route.push(b);
-            }
-            if(route.length===steps+1&&(!pts||route.length<pts.length))pts=route;
-          }
-        }
+        pts=workPath(L,q,choice.pin);
       }else{
         if(cache.failed(choice.target)){note('暂时过不去，按 E 重试或原路折返');return;}
         if(!cache.ready(choice.target)){note('绳轮还在回转，稍等片刻',1500);return;}
@@ -988,7 +1050,7 @@
           if(cache.failed(target)){note('暂时过不去，按 E 重试或原路折返');return;}
         }
       }
-      if(pick.type==='ride'||pick.type==='work'||pick.type==='craft')return approach(pick);
+      if(pick.type==='approach'||pick.type==='ride'||pick.type==='work'||pick.type==='craft')return approach(pick);
       if(pick.type==='door'){
         const {x,y,X,Y,side}=pick.j;
         d.go={pts:[{u:x-side*X*.962,v:y-side*Y*.962}],i:0,gate:pick.j};f().keys.clear();
@@ -1049,10 +1111,11 @@
       const L=land(),g=p.stride,keys=p.keys;
       const mv=+keys.has('f')-+keys.has('b'),st=+keys.has('r')-+keys.has('l'),turn=+keys.has('tr')-+keys.has('tl');
       if((mv||st||turn)&&p.orbit)H.dropOrbit();
-      if((mv||st)&&d.go)abandon();
+      if(d.go&&(mv||st||turn&&d.go.closer))abandon();
       if(turn)p.yaw+=2.4*dt*turn;
       if(!turn&&!d.go)H.edges?.(dt);
-      p.crouch=(!!p.crouchT||keys.has('crouch'))&&!p.swim;
+      const low=!!p.crouchT||keys.has('crouch');
+      p.crouch=!p.swim&&(low||p.crouch&&hits(L,q.u,q.v,q.z)&&!hits(L,q.u,q.v,q.z,4.27));
       if(d.go)follow(dt,d,q,p);
       else{
         const wet=L?.water(q.u,q.v),height=wet==null?0:max(0,wet-q.z);
@@ -1069,7 +1132,16 @@
       const roof=area?area.roof(q.u,q.v):A.neckPoint(q.u,q.v).roof;
       if(p.air){
         const cap=roof-(p.crouch?4.46:8.006);
-        q.z+=p.vz*dt-22.4*dt*dt;p.vz-=44.8*dt;
+        const rise=p.vz*dt-22.4*dt*dt,clear=p.crouch?4.27:7.8;
+        // 岩洞和石桥上方的局部顶面未必就是山体最高的顶。向上才查增高后的整段，碰到低檐时允许保留原有跳幅。
+        if(rise>0&&hits(area,q.u,q.v,q.z,clear+rise)){
+          let lo=0,hi=rise;
+          for(let i=0;i<8;i++){
+            const h=.5*(lo+hi);
+            if(hits(area,q.u,q.v,q.z,clear+h))hi=h;else lo=h;
+          }
+          q.z+=lo;p.vz=0;
+        }else{q.z+=rise;p.vz-=44.8*dt;}
         if(q.z>cap){q.z=cap;p.vz=min(0,p.vz);}
         if(q.z<=z){p.vz=0;p.air=false;g.impact=.576;}
       }
@@ -1232,54 +1304,195 @@
       const def=defs[d.index];
       return def?(def.tier===3.5?'':levels[def.tier]+'层 · ')+def.name:'雾岬 · 西壁隘口';
     }
+    // 停下和开始同用 E，松键、切站、到达终点可能恰好夹在绘制与点击之间。
+    function command(d){
+      if(d.go)return 'stop';
+      if(d.run)return 'ride:'+d.run.k+':'+Number(d.run.pause);
+      const near=d.near;
+      return near?near.type+':'+(near.pin?.i??near.id??'')+':'+near.label:d.request?'route:'+d.request.label:'road';
+    }
     function paint(ctx,x,y,w,h,open,menu){
       const d=state(),q=pos(),p=f(),L=land();
-      if(!d||menu)return;
-      if(!L||d.run)open=false;
-      if(L&&!d.run&&!d.pending)chart.paint(ctx,x,y,w,h,{L,q,yaw:p.yaw,open,hideMini:S().fpMap===false,route:d.go,mouse:p.mx!=null?{x:p.mx,y:p.my}:null});
-      d.hit=null;
-      // 动手前给出操作提示，接触期间把手和器具留给玩家看，结束后原位反馈。
-      if(open||d.work)return;
-      const mini=w<460,riding=d.run,cur=d.near;
-      const depth=Math.round(-q.z*drop*10)/10;
-      let h1=where()+'    '+depth+' 米',h2='';
-      if(d.pending)h2='循灯火，辨水声…';
-      else if(d.go)h2='沿脚印前进   ·   E 停下';
-      else if(riding)h2=riding.pause?'空格  继续行进':'E  折返   ·   空格  悬停';
-      else if(cur)h2='E   '+cur.label;
-      else if(d.request&&!p.air&&!p.swim)h2='E  往'+d.request.label.split(' · ').at(-1)+'走   ·   Esc 结束指路';
-      else if(!p.air&&!p.swim&&(stamp()<d.until||S().fpKeysHide===false||!L))h2=L?'E   找下一盏灯   ·   M  行迹图':'E   沿隘口前行';
-      if(stamp()<d.until&&!riding&&!d.work)h1=d.message;
-      ctx.save();ctx.textBaseline='middle';ctx.textAlign='center';
-      const size=clamp(floor(w/42),11,15),X=x+w*.5,Y=y+h-(h2?52:38);
-      const family='"Desktopia Brush","STKaiti","KaiTi","Microsoft Yahei",sans-serif';
-      ctx.font=(mini?11:13)+'px '+family;
-      const title=ctx.measureText(h1).width;
-      ctx.font='600 '+size+'px '+family;
-      const label=ctx.measureText(h2).width;
-      const width=min(w-24,max(title,label)+48),Y1=Y-(h2?10:0);
-      const fade=ctx.createLinearGradient(X-width*.65,Y,X+width*.65,Y);
-      fade.addColorStop(0,'rgba(19,28,32,0)');fade.addColorStop(.211,'rgba(21,31,35,.70)');
-      fade.addColorStop(.508,'rgba(24,33,38,.76)');fade.addColorStop(.79,'rgba(21,31,35,.70)');fade.addColorStop(1,'rgba(19,28,32,0)');
-      ctx.fillStyle=fade;ctx.fillRect(X-width*.65,Y1-14,width*1.3,h2?52:28);
-      ctx.shadowColor='#1f1e22';ctx.shadowBlur=3;
-      ctx.fillStyle='#ffedc9';ctx.fillText(h2,X,Y+13,width-12);
-      if(h2&&!d.pending&&!d.work)d.hit=[X-width*.5,Y-1,width,28];
-      ctx.font=(mini?11:13)+'px '+family;ctx.fillStyle='#f6f2df';ctx.fillText(h1,X,Y1,width-14);
+      if(!d)return;
+      d.actions=null;d.mapOpen=null;
+      if(menu)return;
+      const ride=d.run,show=L&&!ride&&!d.pending;
+      const panel=show&&chart.paint(ctx,x,y,w,h,{L,q,yaw:p.yaw,open,hideMini:S().fpMap===false,route:d.go,mouse:p.mx!=null?{x:p.mx,y:p.my}:null});
+      if(show)d.mapOpen=!!open;
+      if(open||d.work||w<117||h<69)return;
+      // 只在落地后首次拿到双眼时补算，当帧已有的门、器具和动物保持优先。
+      if(show&&d.needSight&&!d.near&&!d.request&&!d.go&&!p.air&&(p._hero?.eyeWorld||p._cam?.third===0)){
+        d.needSight=false;d.near=nearby();
+      }
+      // 每个动词单独落墨和命中，翻地图、折返时不能顺手碰了前一件工具。
+      const cur=d.near,msg=stamp()<d.until&&d.message,short=h<222||w<341;
+      const note=msg&&!ride?msg:null;
+      let line=note||'',list=d.actions=[];
+      d.intent=command(d);
+      const key=(kind,key,label,brief=label)=>list.push({kind,key,label,brief});
+      if(d.pending)line=note||'循灯火，辨水声…';
+      else if(d.go){
+        key('use','E','停下');
+        const pin=d.go.pin;
+        if(!line)line=d.go.gate?'穿过石门':d.go.closer?'走近'+pin.name:d.go.run?'走近些':pin&&L&&chart.seen(L,pin)?'前往'+pin.name:'循灯而行';
+      }else if(ride){
+        if(!ride.pause)key('use','E','折返');
+        key('pause','空格',ride.pause?'继续行进':'悬停');
+      }else if(!p.air){
+        if(cur){
+          if(cur.type==='onward'){
+            if(cur.ascending){
+              key('use','E',d.index<0?'沿路出谷':'沿来路上行');
+              if(!line)line='回身可折返';
+            }else{
+              key('use','E','去下一盏灯');key('up','U','返回');
+            }
+          }else key('use','E',cur.label);
+        }else if(!p.swim){
+          if(d.request){
+            key('use','E','往'+d.request.label.split(' · ').at(-1)+'走','继续带路');key('cancel','Esc','结束指路','结束');
+          }else if(stamp()<d.until||S().fpKeysHide===false||!L){
+            key('use','E',L?'找下一盏灯':'沿隘口前行');
+            if(show&&!panel?.box)key('map','M','行迹图','地图');
+          }
+        }
+      }
+      // 操作和场景共用一行视野，只有主要动作有朱色键面。提示分开测量，不把中文字形压窄。
+      if(!line&&!panel?.box&&(!short||!list.length||ride)){
+        line=where()+'  ·  崖下 '+Math.round(-q.z*drop*10)/10+' 米';
+      }
+      if(!line&&!list.length)return;
+      const H=short?31:w<550?37:42;
+      // 操作点前始终让出双手和工具。停步/走近用一处，不在运动中途换边。
+      const beside=w>=441&&h>=295&&(d.go?d.go.closer:cur?.type==='approach'||cur?.type==='work');
+      const middle=Math.round(x+w*(beside?.257:.5)),base=Math.round(y+h-clamp(h*.044,6,31)),top=base-(list.length?H:0);
+      const edge=clamp(w*.047,5,35),limit=beside?2*(middle-x-edge):w-2*edge,body=short?13:w<560?15:17;
+      const ink='#23394a',cloud='#fbf8ef',slate='#375a70',coral='#aa4837',honey='#edbd76';
+      const type=(n,bold=false)=>P.DEPTH_MAP.type(ctx,n,false,bold);
+      ctx.save();ctx.lineJoin=ctx.lineCap='round';
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      const wash=(x,y,width,h,fill)=>{
+        ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,width,h,h*.5);ctx.fill();
+      };
+      const cut=(t,room)=>{
+        if(ctx.measureText(t).width<=room)return t;
+        let s=t;while(s&&ctx.measureText(s+'…').width>room)s=s.slice(0,-1);
+        return s+'…';
+      };
+      if(line){
+        const sz=short?12:h<433?14:16,step=sz+5,lines=[];
+        type(sz);
+        let width=min(limit-16,474);
+        if(panel?.box){
+          const [u,v,a,b]=panel.box;
+          if(v+b>top-(step*2+16)&&middle>u+a+68)width=min(width,2*(middle-u-a-12));
+        }
+        let s=line;
+        const n=max(1,min(3,floor((top-y-14)/step)));
+        for(let j=0;j<n&&s;j++){
+          if(j===n-1||ctx.measureText(s).width<=width){lines.push(cut(s,width));break;}
+          let i=1;
+          while(i<s.length&&ctx.measureText(s.slice(0,i+1)).width<=width)i++;
+          while(i>2&&/[，。；、！：？）]/.test(s[i]))i--;
+          lines.push(s.slice(0,i));s=s.slice(i).trimStart();
+        }
+        const b=top-(list.length?5:0),h0=lines.length*step+6;
+        // 左右晕入原画，轮廓跟随行宽。明亮背景的笔画下保留足够的明暗差。
+        let cy=b-h0+3+step*.5;
+        for(let j=0;j<lines.length;j++){
+          const len=ctx.measureText(lines[j]).width;
+          const l=min(limit*.5,len*.5+52),g=ctx.createLinearGradient(middle-l,0,middle+l,0);
+          const edge=clamp((l-len*.5)/l*.471,.037,.375);
+          g.addColorStop(0,ink+'00');g.addColorStop(edge,ink+'c7');
+          g.addColorStop(.5,ink+'e2');g.addColorStop(1-edge,ink+'c7');g.addColorStop(1,ink+'00');
+          wash(middle-l,cy-step*.62,l*2,step*1.24,g);
+          cy+=step;
+        }
+        ctx.fillStyle=cloud;ctx.shadowColor=ink;ctx.shadowBlur=1.79;
+        lines.forEach((s,j)=>ctx.fillText(s,middle,b-h0+3+(j+.5)*step));
+        ctx.shadowBlur=0;
+      }
+      if(list.length){
+        const gap=short?6:10,border=short?3:5,tab=H-2*border;
+        const width=limit-gap*(list.length-1);
+        type(body);
+        let sum=0;
+        for(const a of list){
+          a.tab=tab+(a.key.length===1?0:short?11:14);
+          a.extra=a.tab+border*2+(short?10:21);
+          a.w=a.extra+Math.ceil(ctx.measureText(a.label).width);sum+=a.w;
+        }
+        for(let i=list.length-1;i>=0&&sum>width;i--){
+          const a=list[i];sum-=a.w;a.label=a.brief;
+          let space=width-sum;
+          if(!i&&space<a.extra+body*3&&list.length>1){
+            const last=list.at(-1);
+            sum-=last.w;last.w=last.tab+border*2;last.label='';sum+=last.w;space=width-sum;
+          }
+          a.label=space<a.extra+body?'':cut(a.label,space-a.extra);
+          a.w=a.label?a.extra+Math.ceil(ctx.measureText(a.label).width):a.tab+border*2;
+          sum+=a.w;
+        }
+        let left=Math.round(middle-(sum+(list.length-1)*gap)*.5);
+        for(const a of list){
+          a.x=left;a.y=top;a.h=H;
+          const hot=p.mx!=null&&p.my!=null&&p.mx>=left&&p.mx<left+a.w&&p.my>=top&&p.my<base;
+          const cy=top+H*.5,primary=a===list[0],tx=left+border;
+          ctx.shadowColor=ink+'83';ctx.shadowOffsetY=1.7;ctx.shadowBlur=5;
+          wash(left,top,a.w,H,primary?hot?'#fffdf8':cloud:hot?slate:ink+'d6');
+          ctx.shadowColor='transparent';ctx.shadowBlur=ctx.shadowOffsetY=0;
+          wash(tx,top+border,a.tab,tab,primary?hot?'#933b30':coral:hot?honey:cloud);
+          type(a.key.length===1?body+1:body-1,true);
+          ctx.fillStyle=primary?cloud:ink;ctx.fillText(a.key,tx+a.tab*.5,cy);
+          if(a.label){
+            type(body);
+            ctx.fillStyle=primary?ink:cloud;
+            ctx.fillText(a.label,(tx+a.tab+left+a.w-border)*.5-(short?.67:1.39),cy);
+          }
+          if(hot){
+            ctx.beginPath();ctx.arc(left+H*.5,cy,H*.5-3.5,-2.36,-.79);
+            ctx.strokeStyle=primary?honey:cloud;ctx.lineWidth=1.89;ctx.stroke();
+          }
+          left+=a.w+gap;
+        }
+      }
       ctx.restore();
     }
     function click(x,y,open){
       const d=state();if(!d)return false;
-      const a=!d.run&&!d.pending&&land()?chart.click(x,y):null;
-      if(!a){
-        const b=d.hit;
-        if(b&&x>b[0]&&x<b[0]+b[2]&&y>b[1]&&y<b[1]+b[3]){use();return true;}
-        return !!open;
+      if(!open&&!d.pending&&!d.work){
+        const action=d.actions?.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
+        if(action){
+          d.actions=null;
+          if(command(d)!==d.intent)return true;
+          if(action.kind==='map'){if(mapReady())H.toggle();}
+          else if(action.kind==='pause')pauseRide();
+          else if(action.kind==='up'){
+            const pick=nearby(true);
+            if(pick?.up||pick?.j?.side===1)use(true);else guide(true);
+          }else if(action.kind==='cancel')abandon();
+          else use();
+          return true;
+        }
       }
-      if(a.kind==='open'||a.kind==='close'){H.toggle();return true;}
+      if(d.mapOpen!==!!open)return !!open;
+      const a=!d.run&&!d.pending&&land()?chart.click(x,y):null;
+      return mapAction(d,open,a);
+    }
+    function mapInput(fn){
+      const d=state();
+      if(!d?.mapOpen||d.work||d.run||d.pending||!land())return false;
+      const a=fn();
+      return !!a&&mapAction(d,true,a);
+    }
+    const mapKey=(key,repeat)=>mapInput(()=>chart.key(key,repeat));
+    const mapWheel=delta=>mapInput(()=>chart.wheel(delta));
+    function mapAction(d,open,a){
+      if(!a)return !!open;
+      if(a.kind==='open'||a.kind==='close'){chart.blur();H.toggle();return true;}
       if(a.kind==='go'&&!d.work&&!d.run&&!f().air){
         d.go={pts:a.pts,i:0,pin:a.pin};d.stuck=0;f().keys.clear();f().orbit=null;
-        if(open)H.toggle();
+        if(open){chart.blur();H.toggle();}
       }
       return true;
     }
@@ -1291,8 +1504,8 @@
       }
       return true;
     }
-    return {consider,restore,persist,dispose,prepare,step,use,guide,destination,direct,leave,jump,abandon,restoreStep,nearby,where,paint,click,mapReady,
+    return {consider,restore,persist,dispose,prepare,step,use,guide,destination,direct,leave,jump,abandon,restoreStep,nearby,where,paint,click,mapReady,mapKey,mapWheel,
       camera,homeLink,onHome,scenes,land,read,cache,chart:()=>chart};
   }
-  P.DEPTH_WALK={create,base,support,hits,canStep,lamp,landscape,seamVisible};
+  P.DEPTH_WALK={create,base,support,hits,canStep,workPath,workApproach,lamp,landscape,seamVisible};
 })();
