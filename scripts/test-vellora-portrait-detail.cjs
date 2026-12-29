@@ -11,12 +11,12 @@ function load(file=current){
   const PP=require('./load-landscapes.cjs')(env);
   // 在绑定时记录每个人自己的脸部曲线，采样实际提交批绘的数据。
   const js=fs.readFileSync(file,'utf8')
-    .replace("  PP.METRO3D={","  PP.qaPort={inhabitant,citizensById,outfits,citizens,gait,passOrder,clothBuild};PP.METRO3D={")
+    .replace("  PP.METRO3D={","  PP.qaPort={inhabitant,citizensById,outfits,citizens,gait,passOrder,clothBuild,handcraft:typeof handcraft==='undefined'?null:handcraft};PP.METRO3D={")
     .replace('      tailored(torso,n,rows.length,(j,k)=>p(rows[k]',m=>'      const qaCloth=torso.p.length;\n'+m)
     .replace('      const thread=(a,h)=>',m=>'      const qaThread=torso.p.length;\n'+m)
     .replace('      if(i===0||i===3)turn(torso,world,0,0,0,[[3.731',m=>'      if(typeof qaThread!=="undefined")PP.qaNeedle={cloth:torso.p.slice(qaCloth,qaThread),thread:torso.p.slice(qaThread)};\n'+m)
     .replace('    const brush=(mesh,pts,width,col,depth=',"    PP.qaCurve=face;const brush=(mesh,pts,width,col,depth=")
-    .replace('    const {P:q,N:n}=rig.template,',"    if(key==='head')PP.qaHead={rig,p,yaw,pitch,scale,bank};if(key==='hand1')PP.qaPalm={p,yaw,pitch,scale,bank};const {P:q,N:n}=rig.template,")
+    .replace('    const {P:q,N:n}=rig.template,',"    if(key==='head')PP.qaHead={rig,p,yaw,pitch,scale,bank,span:typeof span==='number'?span:1};if(key==='hand1')PP.qaPalm={p,yaw,pitch,scale,bank};const {P:q,N:n}=rig.template,")
     .replace('return {...bindParts(parts),w,scale,cold','return {qaCurve:PP.qaCurve,...bindParts(parts),w,scale,cold');
   vm.runInContext(js,env);
   const {inhabitant,citizensById}=PP.qaPort;
@@ -47,7 +47,19 @@ function load(file=current){
       return p;
     };
     const total=batches.reduce((n,b)=>n+b.tpl.I.length/3,0);
-    return {id,rig,actor,points,batches,total,local};
+    const span=PP.qaHead.span;
+    // 从真实提交的颊骨反算变换，保障量眼间距的坐标和画面里的经线一致。
+    function verifySpan(){
+      const {head}=rig.ranges,template=rig.template.P;
+      for(let j=head.from;j<head.to;j+=3)if(abs(template[j])>.169){
+        const ratio=local(j)[0]/template[j];
+        assert(abs(ratio-span)<.0003&&span>.8&&span<1.2,id+' 头部横向变换 '+ratio+' / '+span);
+        return;
+      }
+      throw Error(id+' 头模没有可测宽度');
+    }
+    const surfaceAt=(x,z)=>rig.qaCurve(x/span,z)[1];
+    return {id,rig,actor,points,batches,total,local,verifySpan,surfaceAt};
   }
   return {draw,ids,PP,clock(t){stamp=t;}};
 }
@@ -373,7 +385,7 @@ function measure(file){
       const t=(j+1)/36;
       // 每隔一帧交替推进三档姿态。工作信号直接给定满幅，隔离日程里正常歇手的阶段。
       const work=j%3===1,respond=j%3===2;
-      const {rig,points,batches,total}=draw(i,t,{working:work,talk:+respond});
+      const {rig,points,batches,total,verifySpan,surfaceAt}=draw(i,t,{working:work,talk:+respond});
       const eyes=points('gaze'),lids=points('open');
       const closed=eyes[0][1]<.273;
       report.poses++;
@@ -397,10 +409,10 @@ function measure(file){
       }
       // 7 与工作、应答的三帧轮次互质，取样同时覆盖三种神态。
       if(j%7===0){
-        const curve=rig.qaCurve;
-        assert.equal(typeof curve,'function',id+' 缺颊部曲面');
+        verifySpan();
+        assert.equal(typeof rig.qaCurve,'function',id+' 缺颊部曲面');
         for(const [x,y,z] of eyes){
-          const gap=y-curve(x,z)[1];
+          const gap=y-surfaceAt(x,z);
           depths.push(gap);report.eyeGaps++;
         }
       }

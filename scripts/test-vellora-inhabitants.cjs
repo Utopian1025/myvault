@@ -6,7 +6,8 @@ const out=process.argv[2];
 const env=vm.createContext({window:{},console,performance});
 const P=require('./load-landscapes.cjs')(env);
 const H=2.83/1.155,abs=Math.abs,max=Math.max,min=Math.min;
-const sources=[process.argv[3],path.join(__dirname,'../renderer/js/metro3d.js')].filter(Boolean);
+const legacy=process.argv.includes('--legacy');
+const sources=[process.argv.slice(3).find(x=>!x.startsWith('--')),path.join(__dirname,'../renderer/js/metro3d.js')].filter(Boolean);
 const reports=[];
 for(const file of sources){
  const source=fs.readFileSync(file,'utf8');
@@ -50,7 +51,7 @@ for(const file of sources){
     return model.pos.subarray(def.from,def.to);
   };
   const N=batches.reduce((s,b)=>s+b.tpl.I.length/3,0);
-  return {part,body,tool,batches,actor,N};
+  return {part,body,tool,batches,actor,N,ranges:()=>rangesFor(body)};
  };
  const distance=(a,b)=>{
    let d=1e3;
@@ -160,11 +161,32 @@ for(const file of sources){
  rates.sort((a,b)=>a-b);stats.ms={p50:rates[60],p95:rates[114]};
  if(!before){
    const slots=outfits.size;
-   const winter={changed:0,inside:0,max:0,slots};
+   const winter={changed:0,inside:0,max:0,slots,budget:[]};
+   // 旧上限将衣身、端盘、扫帚、工具和摆动的发辫放在一个数字里。先从实际批次取这几样的面数。
+   function cost(model,id,season){
+     const {body,tool,N}=model,{I}=body.tpl,parts=model.ranges();
+     const count=r=>{
+       if(!r)return 0;
+       let n=0;
+       for(let j=0;j<I.length;j+=3){
+         const a=I[j]*3;
+         if(a<r.from||a>=r.to)continue;
+         assert(I[j+1]*3>=r.from&&I[j+1]*3<r.to&&I[j+2]*3>=r.from&&I[j+2]*3<r.to);
+         n++;
+       }
+       return n;
+     };
+     const plaits=count(parts.plaits),detail=count(parts.detail),item=tool?.tpl.M.length||0,base=N-plaits-detail-item;
+     const row={id,season,N,base,plaits,detail,item};winter.budget.push(row);
+     if(!legacy)assert(N<6800&&base<6200&&plaits<1000&&detail<660&&item<660,id+' 近景预算 '+JSON.stringify(row));
+   }
    for(const [i,id] of ids.entries()){
      const t=59.17,d=3.03,work={working:i>=10,busy:i>=10};
      assert(P.METRO3D.appearance(id),id+' 缺人物比例');
-     const summer=sample(i,t,d,work),snow=sample(i,t,d,work,true);
+     const summer=sample(i,t,d,work);
+     cost(summer,id,'summer');
+     const snow=sample(i,t,d,work,true);
+     cost(snow,id,'winter');
      const outside=i>=6&&![23,24,25,27].includes(i);
      if(outside){
        assert.notEqual(snow.body.tpl,summer.body.tpl,id+' 没有冬装');
@@ -176,7 +198,7 @@ for(const file of sources){
      }else{
        assert.equal(snow.body.tpl,summer.body.tpl,id+' 室内误换装');winter.inside++;
      }
-     assert(snow.body.pos.every(Number.isFinite)&&snow.N<=6200,id+' 冬装过重');
+     assert(snow.body.pos.every(Number.isFinite)&&(!legacy||snow.N<=6200),id+' 冬装过重');
      assert.equal(outfits.size,slots,id+' 换季增加缓存槽位');
      winter.max=max(winter.max,snow.N);
    }

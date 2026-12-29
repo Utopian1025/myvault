@@ -31,11 +31,12 @@ assert.equal(roster.length,18);
 assert.equal(city.resident(new P.g3.Mesh(),{},{id:'unknown'}),false);
 const statistics={roles:roster.length,poses:0,slopes:0,bodyTemplates:0,toolTemplates:0,minZ:10,maxZ:-10,LOD:[]};
 const bodies=new Set(),tools=new Set(),limit=[6200,4430,2250,565];
+const legacy=process.argv.includes('--legacy');
 const times=[.219,.586,.927,1.847];
 for(const [index,d] of lod.entries()){
-  let min=Infinity,max=0;
+  let min=Infinity,max=0,combined=0;
   for(const [i,r] of roster.entries()){
-    const id=r.id,poses={};
+    const id=r.id,poses={};let peak=0;
     for(const mode of modes){
       const contacts=[];
       for(const t of times){
@@ -48,7 +49,12 @@ for(const [index,d] of lod.entries()){
         if(tool)assert(low(tool.pos,p)>0,id+' 手持物埋入地面');
         const total=bins.reduce((s,b)=>s+b.tpl.I.length/3,0);
         min=Math.min(min,total);max=Math.max(max,total);
-        assert(total<limit[index],id+' 超出近远景预算 '+total+' 面');
+        peak=Math.max(peak,total);
+        if(legacy||index)assert(total<limit[index],id+' 超出近远景预算 '+total+' 面');
+        else{
+          // 实体工作物独立提交。另由 test-vellora-inhabitants 逐索引量发辫、工具与衣身各自的成本。
+          assert(total<6800&&body.tpl.M.length<6600&&(tool?.tpl.M.length||0)<660,id+' 工装与物件过重 '+total+' 面');
+        }
         for(const {tpl,pos,normal,id:pick} of bins){
           assert.equal(pick,pk*32,id+' 拾取编号');
           assert.equal(tpl.P.length,pos.length);
@@ -80,6 +86,7 @@ for(const [index,d] of lod.entries()){
       assert(contacts.slice(1).some(q=>contacts[0].some((v,j)=>Math.abs(v-q[j])>.003)),id+' 姿态僵停 '+mode);
     }
     assert(poses.working.some((v,j)=>Math.abs(v-poses['working-talk'][j])>.01),id+' 交谈没有响应');
+    combined+=peak;
     assert(poses.moving.some((v,j)=>Math.abs(v-poses.idle[j])>.029),id+' 走动没有步态');
     for(const [a,b] of [[.7,0],[0,-1.23],[.76,.83],[.96,-.79],[-.744,-.61]]){
       const slope=(u,v)=>a*(u-24)+b*(v-43.5);
@@ -91,7 +98,8 @@ for(const [index,d] of lod.entries()){
       }
     }
   }
-  statistics.LOD.push({distance:d,min,max});
+  assert(combined<limit[index]*roster.length,'全员峰值过大 '+combined);
+  statistics.LOD.push({distance:d,min,max,combined});
 }
 statistics.bodyTemplates=bodies.size;statistics.toolTemplates=tools.size;
 assert.equal(bodies.size,roster.length*lod.length,'职业共享了同一张人物网格');

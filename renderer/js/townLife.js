@@ -14,16 +14,13 @@
   const gate=[24,43.5];
   // 靠近门的护林人守在劈柴一侧，窑后的工人看着风道。交班也沿用同一条进出线。
   // 烧炭人看火，护林人在入口一侧整理待劈的木头。两位都给来取炭的人留出窑口。
-  const kilnOffset=p=>p.world==='forest'?(p.id==='coppice'?1.244:-1.133):0;
-  const stationWidth=p=>p.world==='forest'?(p.id==='coppice'?1.635:1.521):1.206;
   function jobPoint(p,x=0){
     const local=cityWork[p.id];
     if(local)return [local[0]+cos(local[5])*x,local[1]+sin(local[5])*x,local[2]];
     if(p.world!=='metro'){
       const post=district(p.world);
-      const [u,v]=post.uv((post.ids.indexOf(p.id)===0?1:-1)*stationWidth(p),x-.044+kilnOffset(p));
-      if(p.world==='forest')return [u,v,p.id==='coppice'?-.662:2.132];
-      return [u,v,post.yaw+PI+(post.ids.indexOf(p.id)===1?-1:1)*1.28];
+      const pos=post.work[p.id];
+      return [...post.uv(pos.x,pos.y+x),pos.yaw];
     }
     const s=p.base,[u,v]=s.interior(1.99,(p.id==='glazier'?.191:.061)+x,0),[a,b]=s.interior(.18,-1.226,0);
     return [u,v,atan2(b-v,a-u)];
@@ -124,9 +121,9 @@
       if(clock>=begin-gap&&clock<begin||clock>=end&&clock<=end+gap){
         // 绕工作台外侧，从田埂短行到交班位置。远途越过城门的时间单独保留。
         const back=clock>=end,post=district(world);
-        const sign=post.ids[1]===p.id?-1:1,len=1.91,elapsed=back?clock-end:begin-clock;
+        const len=1.91,elapsed=back?clock-end:begin-clock;
         if(elapsed>len)return null;
-        const [x,y]=post.uv(sign*stationWidth(p),elapsed-.044+kilnOffset(p));
+        const [x,y]=jobPoint(p,elapsed);
         return {u:x,v:y,yaw:post.yaw+(back?PI:0),step:smoother(elapsed*2.27),pace:.98,carry:back,busy:false,walking:true};
       }
     }
@@ -161,11 +158,25 @@
     miller:[2,24,28,31],builder:[2,7,11,15,20],potter:[2,6,9,12,19,21,24],
     glazier:[3,6,9,11,23,26],ringer:[9,12,16,26],cook:[5,7,10,12,23,27]
   };
+  // 只在发起自动行走时读排班。每个工位两位分别标记贴身、视线，任一端就在柜台旁时只解除该人的那一圈。
+  function onDuty(post,now=Date.now()){
+    const sec=nativeHours(now),m=mNow();
+    let bits=0;
+    for(let i=0;i<post.ids.length;i++){
+      const p=byId[post.ids[i]];
+      if(p&&sec>=p.start*3600&&sec<p.end*3600&&(!m?.port||!P.METRO?.ecology?.worker(m,p.id)?.paused))bits|=3<<(2*i+2);
+    }
+    return bits;
+  }
   const spaces=new Map(),passing=new Map();
   function shelter(p){
     if(spaces.has(p.id))return spaces.get(p.id);
     const [x,y]=jobPoint(p),pairs=[];
-    for(const k of aisles[p.id]){
+    if(p.world!=='metro'){
+      // 林窑与四个棚下只沿已经清过草、实测没有器具的交班线退让。不能朝桌后、畜栏或柴架里平移。
+      const post=district(p.world);
+      for(const d of [-.25,.279,.548,.839,1.173,1.478,1.693,1.887])pairs.push(post.relief(p.id,d));
+    }else for(const k of aisles[p.id]){
       const a=PI*k/16;
       // 灶房朝炉台的一侧留出一只鞋长，不让后脚踩上炭床。
       const reach=p.id==='glazier'&&k>16?1.391:p.id==='potter'&&k>16?1.45:!cityWork[p.id]&&k>16?1.324:1.588;
@@ -178,7 +189,8 @@
   // 先判断来路。客人迎面走来时，沿过道横移比等到脚下才往后退更自然。
   // 过门、传送和近景重建只看当前落点，不沿旧坐标推算下一步。
   function giveRoom(p,s,t,guest,eyes,d){
-    if(s.walking||!guest||d>6.68||!aisles[p.id]){
+    const outside=p.world!=='metro';
+    if(s.walking||!guest||d>6.68||!outside&&!aisles[p.id]){
       passing.delete(p.id);return;
     }
     let a=passing.get(p.id);
@@ -192,24 +204,37 @@
     let lead=pace>.55?min(5.381,pace*.451):0;
     const dx=lead?(guest.u-a.x)/move:0,dy=lead?(guest.v-a.y)/move:0;
     // 首次预判就看过完街后的落点，避免在玩家离得最近时才发现刚让出的地方也在他的去路上。
+    let canClear=false;
     if(lead){
       const f=(x-guest.u)*dx+(y-guest.v)*dy;
-      if(f>=0&&f<=lead+.625)lead=max(lead,f+1.82);
+      // 摊边只有交班线可走。来人斜切时，先看外端能否让出完整的肩宽。
+      // 若能，预留走完整条交班线的距离，避免退到一半又横穿客人面前。
+      if(outside&&f>=0&&f<=lead+1.967){
+        const [sx,sy]=pairs[pairs.length-1];
+        canClear=abs((sx-guest.u)*dy-(sy-guest.v)*dx)>1.48;
+      }
+      if(canClear||f>=0&&f<=lead+.625)lead=max(lead,f+1.82);
     }
     const path=(u,v)=>{
       const w=u-guest.u,h=v-guest.v,k=max(0,min(lead,w*dx+h*dy));
       return hypot(w-k*dx,h-k*dy);
     };
     const near=path(x,y);
-    const same=near<1.975&&(cityWork[p.id]?!Q.within(guest.u,guest.v)&&!P.METRO3D.room(guest.u,guest.v):Q.within(guest.u,guest.v)===p.base);
+    const same=near<(outside?2.37:1.975)&&(outside||(cityWork[p.id]?!Q.within(guest.u,guest.v)&&!P.METRO3D.room(guest.u,guest.v):Q.within(guest.u,guest.v)===p.base));
     const u=a?.u??s.u,v=a?.v??s.v;
     let goalX=s.u,goalY=s.v;
     if(same){
       const use=eyes&&hypot(eyes[0]-guest.u,eyes[1]-guest.v)<1.327;
+      const nearing=p.id==='coppice'&&a?.moving&&hypot(x-u,y-v)>.963;
+      // 斜对窑口也有人站定看火。帽沿已经离开眼前时，上臂仍可能压住窑肩。
+      // 只在真实眼位朝向窑口、访客已停步后，沿净空的石径再让出半步。
+      const fore=use&&!lead&&p.id==='coppice'?district(p.world):null;
+      const tx=fore?fore.u-eyes[0]:0,ty=fore?fore.v-eyes[1]:0,range=hypot(tx,ty);
+      const oven=fore&&range>.48&&(eyes[0]-guest.u)*tx+(eyes[1]-guest.v)*ty>.165*range;
       const penalty=(a,b)=>{
         const lane=path(a,b);
-        const side=lead&&near<1.193&&hypot(x-guest.u,y-guest.v)>.015?
-          28.7*max(0,(x-a)*dx+(y-b)*dy-.064)**2:0;
+        const side=lead&&!canClear&&near<1.193&&hypot(x-guest.u,y-guest.v)>.015?
+          (outside?221:28.7)*max(0,(x-a)*dx+(y-b)*dy-.064)**2:0;
         // 不只判断终点。若该步要先横穿客人的前路，选另一侧。
         const duration=hypot(a-u,b-v)/5.217;
         const du=a-u-duration*pace*dx,dv=b-v-duration*pace*dy;
@@ -220,14 +245,18 @@
         // 来到眼前时按主角与实际眼点的连线让出视野。保持可交谈的一步距离，
         // 避免在泉下抬头或贴近柜台时被一顶帽子盖住半个画面。
         let screen=0;
-        if(use&&!lead&&cityWork[p.id]&&near<1.478&&sight<1.856){
+        if(use&&!lead&&(outside||cityWork[p.id])&&(near<1.478||outside&&sight<1.584)&&sight<1.856){
           const ex=eyes[0]-guest.u,ey=eyes[1]-guest.v,dl=hypot(ex,ey);
           if(dl>.178){
             const forward=(ex*(a-eyes[0])+ey*(b-eyes[1]))/(dl*(sight||1));
             screen=15.7*max(0,forward-.367)**2;
           }
         }
-        return screen+side+107*max(0,1.297-separation)**2+31*max(0,1.591-lane)**2+25*max(0,1.318-sight)**2+
+        // 露天摊常手持枝束、草帽很宽，按原来室内的让位长度会让手伸进来人的眼前。
+        const lens=use?max(0,(outside?1.834:1.318)-sight):0;
+        const gap=oven?abs((a-eyes[0])*ty-(b-eyes[1])*tx)/range:10;
+        const blocked=oven?83*max(0,1.344-gap)**2:0;
+        return blocked+screen+side+107*max(0,1.297-separation)**2+31*max(0,(nearing?1.888:1.591)-lane)**2+25*lens*lens+
           .663*((a-x)**2+(b-y)**2)+.536*((a-u)**2+(b-v)**2);
       };
       let best=penalty(s.u,s.v);
@@ -238,11 +267,16 @@
       }
     }
     // 已经让开时守住这块石板，身后有工作台，不追着经过的人左右来回跑。
-    if(a?.moving&&same&&hypot(a.u-guest.u,a.v-guest.v)>1.487&&hypot(a.u-x,a.v-y)>1.137){
-      if(path(a.u,a.v)>.814||near<.936&&hypot(x-guest.u,y-guest.v)<1.254){goalX=a.u;goalY=a.v;}
+    const backed=p.id==='coppice'&&a?.moving&&eyes&&hypot(eyes[0]-guest.u,eyes[1]-guest.v)<1.29;
+    const room=backed?hypot(a.u-eyes[0],a.v-eyes[1])>1.73&&hypot(a.u-guest.u,a.v-guest.v)>1.827:
+      !outside||!eyes||!a||hypot(a.u-eyes[0],a.v-eyes[1])>1.615;
+    if(a?.moving&&same&&room&&hypot(a.u-guest.u,a.v-guest.v)>1.487&&hypot(a.u-x,a.v-y)>1.137){
+      // 刚才让出的只是半程时，不能因为脚下暂时安全就停住。要看客人的来路是否也能通过。
+      const clear=path(a.u,a.v)>(canClear?1.566:.814);
+      if(clear||!canClear&&near<.936&&hypot(x-guest.u,y-guest.v)<1.254){goalX=a.u;goalY=a.v;}
     }
     // 来客回身离开时，身旁已有安全距离就稍待。别追着对方在炉前折返，再横穿客人的退路。
-    if(a?.moving&&same&&lead&&(guest.u-x)*dx+(guest.v-y)*dy>0&&path(a.u,a.v)>1.148){
+    if(a?.moving&&(!backed||room)&&same&&lead&&(guest.u-x)*dx+(guest.v-y)*dy>0&&path(a.u,a.v)>1.148){
       goalX=a.u;goalY=a.v;
     }
     const len=hypot(goalX-u,goalY-v),urgent=same&&near<1.476;
@@ -281,7 +315,10 @@
       g=null;
     }
     // 隔墙遇到住户，不让屋里的人对着墙外点头。工场的客人留在街边。
-    const same=d<3.821&&(cityWork[p.id]?!Q.within(guest.u,guest.v)&&!P.METRO3D.room(guest.u,guest.v):Q.within(guest.u,guest.v)===p.base);
+    // 码头和桥头的来客站在工位另一端。对着指定接待面才放宽距离，街上过路人沿用原半径。
+    const desk=cityWork[p.id];
+    const visitor=desk&&d<5.29?smoother((1.09-hypot(guest.u-desk[3],guest.v-desk[4]))*1.568):0;
+    const same=(d<3.821||visitor>0)&&(desk?!Q.within(guest.u,guest.v)&&!P.METRO3D.room(guest.u,guest.v):Q.within(guest.u,guest.v)===p.base);
     if(!same&&!g)return;
     if(!g){
       g={t,x:guest.u,y:guest.v,u:s.u,v:s.v,yaw:s.yaw,feet:[0,0],lead:null,
@@ -294,7 +331,7 @@
     const moved=hypot(guest.u-g.x,guest.v-g.y)>.0016+.273*dt;
     g.x=guest.u;g.y=guest.v;g.t=t;g.clock+=dt;
     g.still=same&&!moved?g.still+dt:0;
-    const wait=smoother((g.still-.099)/.193),follow=same?smoother((3.816-d)*1.073):0;
+    const wait=smoother((g.still-.099)/.193),follow=same?max(visitor,smoother((3.816-d)*1.073)):0;
     const gaze=follow*wait;
     g.gaze+=min(5.212*dt,max(-3.774*dt,gaze-g.gaze));
     // 跨街快走或换景后，第一帧的主角骨架仍可能在上个地点。此时先看站位，下一帧过渡。
@@ -343,7 +380,8 @@
   const worldGround=new Map();
   function ground(world){
     if(world==='metro')return C.walkZ;
-    if(!worldGround.has(world))worldGround.set(world,(x,y)=>P.DEST.walkZ(world,x,y));
+    // 林窑背面是缓坡，脚下是按对角线连接的三角形面。渲染的双足不能从面下另取连续噪声。
+    if(!worldGround.has(world))worldGround.set(world,(x,y)=>P.DEST.bed?.(world,x,y)??P.DEST.walkZ(world,x,y));
     return worldGround.get(world);
   }
   function actors(world,t=performance.now()/1000,at=Date.now(),player=null,m=mNow(),others=[],eyes=null){
@@ -353,26 +391,47 @@
       const s=awake(p,world,sec,t,m);if(!s)continue;
       let {u,v,yaw}=s,z=floor(u,v);
       const inFront=player&&abs(player.z-z)<3.59;
-      const d=inFront?hypot(player.u-u,player.v-v):1e3;
-      const head=inFront?atan2(player.v-v,player.u-u):0;
+      let d=inFront?hypot(player.u-u,player.v-v):1e3;
+      giveRoom(p,s,t,player,eyes,d);
+      if(s.sidestep){
+        u=s.u;v=s.v;z=floor(u,v);
+        if(world!=='metro'&&inFront)d=hypot(player.u-u,player.v-v);
+      }
       if(world==='metro'){
-        giveRoom(p,s,t,player,eyes,d);
-        if(s.sidestep){u=s.u;v=s.v;z=floor(u,v);}
         const anchored=receive(p,s,t,player,eyes,d);
         if(anchored){({u,v,yaw}=anchored);z=floor(u,v);}
         const previous=passing.get(p.id);
         if(previous){previous.u=u;previous.v=v;}
-      }else if(inFront&&d<3.821&&!s.walking){
-        const a=atan2(sin(head-yaw),cos(head-yaw));
-        const follow=smoother((3.817-d)*.81);
-        yaw+=max(-.683,min(.683,a*.54))*follow;
+      }else if(inFront&&d<6.324&&!s.walking){
+        const head=atan2(player.v-v,player.u-u),a=atan2(sin(head-yaw),cos(head-yaw));
+        // 两位工人分立长案的两侧。站在账册给的案前，距每人常超过四格，原先的个人半径够不着。
+        const post=district(world),stand=post.stand;
+        const atDesk=smoother((2.146-hypot(player.u-stand[0],player.v-stand[1]))*.727);
+        const follow=max(smoother((3.817-d)*.81),atDesk)*smoother((2.545-abs(a))/.443);
+        const reach=.683+.205*atDesk;
+        const turn=max(-reach,min(reach,a*(.54+.049*atDesk)))*follow;
+        yaw+=turn;
         const at=greetings.get(p.id);
-        if(at==null||t<at)greetings.set(p.id,t);
+        if(!follow)greetings.delete(p.id);
+        else if(at==null||t<at)greetings.set(p.id,t);
         const seconds=Math.max(0,t-(at??t));
         // 见面才招一次手。打过招呼后放下手臂，交谈时只让脸朝向玩家。
-        s.talk=follow*smoother(seconds*4.28)*smoother((1.726-seconds)*2.071);
+        // 交班的两位一先一后应答。先挥手的人收手时，同伴才点头或示意台前的物件。
+        const reply=post.ids[1]===p.id,age=seconds-(reply?.916:0);
+        // 双方贴身擦肩时仍侧首照面，手和工具先收回围裙前。眼前没有空档时不朝镜头挥手。
+        const freeArm=smoother((d-2.083)*1.642);
+        if(p.id==='coppice')s.carryClose=1-freeArm;
+        s.talk=freeArm*follow*smoother(age*(reply?3.63:4.28))*smoother(((reply?1.28:1.116)-age)*2.304)*(1-(s.sidestep?.weight||0));
         s.attention=follow;
         if(d<2.08)s.working=false;
+        // 室外摊位只在原地转身。保留自己的步态，不接入港内迎客时的换脚。
+        // 看向客人的实际眼位，镜头切到肩后也不会跟着抬头。来人已经转到身后就收回视线。
+        const attend=follow*smoother((1.554-abs(a-turn))/.579);
+        if(attend>0){
+          const gaze=eyes&&Number.isFinite(eyes[0]+eyes[1]+eyes[2])&&hypot(eyes[0]-player.u,eyes[1]-player.v)<1.492;
+          const task=s.working?smoother((seconds-3.7)*1.14)*smoother((sin(.916*seconds+.462*p.pk)-.503)/.491):0;
+          s.notice={gaze:attend*(1-.764*task),eye:gaze?eyes:[player.u,player.v,player.z+5.568]};
+        }
       }else if(player&&d>4.129)greetings.delete(p.id);
       // 很近时让半步。只在平整且空旷的地段横移，不把脚探进炉膛、海里或相邻货架。
       function aside(q,r){
@@ -392,7 +451,7 @@
       }
       for(const q of others)aside(q,1.452);
       for(const q of items)aside(q,1.352);
-      if(inFront&&d<1.5&&(world!=='metro'||s.walking))aside(player,1.41);
+      if(inFront&&d<1.5&&s.walking)aside(player,1.41);
       items.push({...s,pk:p.pk,id:p.id,nm:p.nm,role:p.role,u,v,z,yaw,ground:floor});
     }
     return items;
@@ -460,7 +519,7 @@
     if(world!=='metro'&&!district(world))return;
     const now=Date.now(),time=o.t||0,m=mNow(),prev=world==='metro'?P.METRO3D.traffic?.()||[]:[];
     // 采用主角骨架的视点。第三人称镜头拉远不会让街坊看向天上。
-    const f=world==='metro'&&o.player&&!o.remote&&P.isle?.fpState?.();
+    const f=o.player&&!o.remote&&P.isle?.fpState?.();
     const eyes=f&&f.q===o.player?f._hero?.eyeWorld:null;
     const people=actors(world,time,now,o.player,m,prev,eyes),viewer=o.player||o.viewer;
     const camera=o.wildCam,eye=camera?.eye;
@@ -495,6 +554,6 @@
   }
   const visible=world=>cache.get(world)?.people||[];
   P.TOWNLIFE={visible,list,district,posts,quays,point,stop,jobPoint,trail,commute,atStep,byId,heated,actors,live,
-    find,label,guideHome,guide,connect,show,update,clockText,
+    find,label,guideHome,guide,connect,show,update,clockText,onDuty,
     use:(s,walk)=>P.VILLAGE_BOOK?.open(s,walk)};
 })();

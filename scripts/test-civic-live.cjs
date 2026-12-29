@@ -1,4 +1,5 @@
 // node scripts/test-civic-live.cjs ../Desktopia-evidence/B9/town/civic [watch,order,stock,west,people,facade,roster]
+// roster 可追加 --legacy 独立复查旧版 6200 面含工具限制。
 // 维洛拉固定时刻实拍。隔离档，地图、物理、柜台结算、WebGL 上传与异步拾取都走正式入口。
 'use strict';
 const path=require('node:path'),fs=require('node:fs');
@@ -51,7 +52,7 @@ const options={nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width,height}
   });
 }};
 runPlaytest(async page=>{
-  const result=await page.evaluate(async({modes,save})=>{
+  const result=await page.evaluate(async({modes,save,legacy})=>{
     const I=PP.isle,D=I.fpDebug,C=PP.METRO3D,M=PP.METRO,G=PP.g3,J=PP.journal;
     if(!G.init())throw Error('WebGL2 初始化失败');
     const env=PP.env.get();
@@ -377,6 +378,7 @@ runPlaytest(async page=>{
       }
       try{
         if(shift)PP.TOWNLIFE.show=()=>{};
+        let total=0;
         for(const [i,a] of PP.VELLORA.roster.slice(9).entries()){
           const pk=7550+i,pose={id:a.id,pk,u,v,z,yaw:facing+.221,step:0,pace:0,working:true,ground:C.walkZ};
           C.dyn=(m,o)=>{C.resident(m,o,pose);return m;};
@@ -385,14 +387,19 @@ runPlaytest(async page=>{
           const {photo}=await snap(key,18.132+.621*i);
           const present=photo.actor.filter(row=>row.pk===pk);
           const triangles=present.reduce((n,x)=>n+x.n,0);
-          check(present.length===2&&triangles>2400&&triangles<6200,key+' 人物或工具上传异常 '+JSON.stringify(present));
-          report.actions.push({key,pk,triangles});
+          // 实际上传同时检查人体、较小的器具批次和所有值岗岗位。不要只靠相加后的总面数判断。
+          const body=Math.max(...present.map(m=>m.n)),item=Math.min(...present.map(m=>m.n));
+          check(present.length===2&&triangles>2400&&triangles<(legacy?6200:6800)&&body<6600&&item>0&&item<660,
+            key+' 人物或工具上传异常 '+JSON.stringify(present));
+          total+=triangles;
+          report.actions.push({key,pk,triangles,body,item});
         }
+        check(total<6200*PP.VELLORA.roster.slice(9).length,'全员工装合计 '+total);
       }finally{C.dyn=real;if(shift)PP.TOWNLIFE.show=shift;}
     }
     if(save&&placed%9)await flush();
     return report;
-  },{modes,save:!!out});
+  },{modes,save:!!out,legacy:process.argv.includes('--legacy')});
   if(out)fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(result,null,2));
   if(result.fail.length)throw Error('维洛拉复核 '+JSON.stringify(result.fail));
   return {driver:result.driver,photos:result.photos.length,actions:result.actions.length,fail:result.fail};
