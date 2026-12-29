@@ -5,7 +5,7 @@
   const P=window.PP,Q=P.QUARTER,C=P.COVE,M=P.g3.MAT;
   const {board,beam,step,screen,post,mix,coin}=Q.kit;
   const {PI,sin,cos,abs,floor,hypot,max,min,pow}=Math,T=2*PI,K=2.83/1.155;
-  const ink='#493128',oak='#734d35',alder='#a5704d',wheat='#dda557',bronze='#b8794b',iron='#58504f',
+  const ink='#493128',oak='#734d35',alder='#a5704d',wheat='#dda557',bronze='#88684e',iron='#514e4c',verdigris='#55716c',blackIron='#564b46',polish='#a48964',
     cream='#efddba',oat='#e7c492',rust='#a2533f',red='#923d33',indigo='#465e76',lagoon='#38766c',
     aqua='#6c9b92',violet='#7d5664',fern='#617348',oil='#424e38',silt='#7c6653',old='#897158';
   const pouch=(m,f,x,y,z,r,R,c,mat=M.cloth,n=9)=>m.ball(...f(x,y,z),r,R,c,mat,5,n);
@@ -22,41 +22,88 @@
       }
     }
   }
-  function glaze(m,f,x,y,z,S,c,form=0,loop=false){
-    const profile=[
-      [[.171,0],[.187,.108],[.188,.136,bronze],[.288,.381],[.304,.558],[.286,.738],
-        [.224,.884],[.134,.968],[.124,1.133],[.151,1.16],[.151,1.232,oat],[.128,1.248],[.105,1.2],[.102,1.106,ink],[0,1.02,ink]],
-      [[.121,0],[.148,.082],[.277,.183],[.343,.348],[.381,.572],[.397,.624,oat],[.371,.678],
-        [.344,.634],[.335,.483],[.266,.25],[0,.188,silt]],
-      [[.171,0],[.193,.132],[.249,.662],[.251,.701,cream],[.238,.754],[.211,.752],[.194,.628],[0,.592,ink]],
-      [[.073,0],[.216,.208],[.215,.536],[.178,.819],[.061,.947],[.065,1.391],
-        [.091,1.406],[.091,1.479,oat],[.084,1.506],[.066,1.519,oak],[.07,1.639,oak],[0,1.654,alder]]
-    ][form];
+  // 拉坯与施釉共用闭合的截面。明暗落在坯体上，沿釉口略有积色，侧看没有浮起来的彩片。
+  // 从底向上为外面；风铃从穿绳孔起，沿外壁向下，方向反过来。
+  function lathe(m,f,x,y,z,S,rows,n,mat,paint,inverted=false){
+    const O=f(x,y,z),last=rows.length-1,dir=inverted?-1:1;
+    const ring=rows.map(([r,h,c],j)=>{
+      const pre=rows[j?j-1:inverted?last-1:0],next=rows[j===last?(inverted?1:last):j+1],
+        nr=dir*(next[1]-pre[1]),nz=-dir*(next[0]-pre[0])*K;
+      return Array.from({length:n},(_,i)=>{
+        const t=T*i/n,C=cos(t),D=sin(t),[tone,dR=0,dZ=0]=paint(t,j===last&&inverted?0:j,c,h,r),
+          p=f(x+S*(r+dR)*C,y+S*(r+dR)*D,z+S*(h+dZ)),
+          q=f(x+nr*C,y+nr*D,z+nz*K),nx=(q[0]-O[0])*K,ny=(q[1]-O[1])*K,dz=q[2]-O[2],len=hypot(nx,ny,dz)||1;
+        return {p,n:[nx/len,ny/len,dz/len],c:tone};
+      });
+    });
+    const tri=(a,b,c)=>m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,mat);
+    for(let j=1;j<=last;j++)for(let i=0;i<n;i++){
+      const k=(i+1)%n,p=ring[j-1][i],q=ring[j][i],r=ring[j][k],u=ring[j-1][k];
+      if(inverted){tri(p,q,r);tri(p,r,u);}
+      else{tri(p,u,q);if(rows[j][0])tri(q,u,r);}
+    }
+  }
+  function glaze(m,f,x,y,z,S,c,form=0,loop=false,niche=false){
+    const phase=4.673*x+2.54*y-.031*z;
     if(form===3){
-      // 玻璃窗的材质会映出整个天空，调色小瓶改画弯月液面和局部反光。
-      const level=.286+coin(Math.round(x*11),Math.round(y*8))*.401;
-      const py=mix(c,indigo,.152),lt=mix(c,'#fff3d7',.53),high=mix(c,'#fcddb5',.293);
-      const bottle=[[.073,0],[.206,.157,py],[.218,level,py],[.218,level+.032,high],[.179,.819,lt],
-        [.065,.935,lt],[.063,1.374,lt],[.093,1.389,high],[.094,1.477,lt],[.086,1.497,high],
-        [.066,1.506,oak,M.plank],[.071,1.625,oak,M.plank],[0,1.644,alder,M.plank]];
-      turn(m,f,x,y,z,bottle.map(([r,h,d,a])=>[S*r,S*h,d,a]),c,M.metal,13);
-      const p=(a,r,h)=>f(x+S*r*cos(a),y+S*r*sin(a),z+h*S);
-      for(const a of [1.032,2.527,4.521]){
-        m.quad(p(a,.216,.498),p(a+.165,.213,.493),p(a+.099,.187,.796),p(a-.017,.189,.748),cream,M.flat);
-        m.quad(p(a,.071,1.063),p(a+.237,.071,1.08),p(a+.146,.07,1.347),p(a,.069,1.34),cream,M.flat);
-      }
+      // 半透样瓶里液面略翘，细白光走过瓶腹再收于细颈。软木塞仍按木料绘制。
+      const level=.341+coin(Math.round(x*11),Math.round(y*8))*.308;
+      const py=mix(c,indigo,.152),lt=mix(c,'#fff3d7',.58),high=mix(c,'#fcddb5',.339);
+      const bottle=[[.134,0,iron],[.17,.037,py],[.215,.171,py],[.218,level,py],[.218,level+.039,high],[.199,.763,lt],
+        [.152,.876,lt],[.073,.931,high],[.061,1.361,lt],[.093,1.389,high],[.094,1.463,lt],[.085,1.502,cream],[.053,1.487,silt]];
+      lathe(m,f,x,y,z,S,bottle,14,M.metal,(t,j,tone,h)=>{
+        const wave=sin(phase+t*3),shine=pow(max(0,cos(2*t-.7+.225*h)),13);
+        return [mix(tone,'#fffbec',shine*(j<2?.06:j===7?.52:.39)),0,j===3||j===4?.015*wave:0];
+      });
+      post(m,f,x,y,z+1.454*S,.17*S,.057*S,.071*S,oak,M.plank,9);
+      post(m,f,x,y,z+1.623*S,.017*S,.071*S,.058*S,alder,M.plank,9);
       return;
     }
-    turn(m,f,x,y,z,profile.map(([r,h,d])=>[S*r,S*h,d]),c,M.plaster,S>1.27?16:11);
-    if(loop){
-      const arc=t=>[x+S*(.158+.218*sin(PI*t)),y+.08*S*sin(PI*t),z+S*(.44+.273*cos(PI*t))];
-      for(let j=0;j<7;j++)beam(m,f,arc(j/7),arc((j+1)/7),.035*S,c,M.plaster,5);
+    if(!form){
+      const bare=mix(oat,c,.682),ash=mix(ink,c,.63),wash=mix(cream,c,.769);
+      const wall=[[.167,0,ash],[.185,.028,bare],[.187,.104,bare],[.19,.131,ash],[.203,.17,c],
+        [.274,.357,c],[.291,.441,wash],[.301,.536,c],[.301,.579,c],[.299,.6,bare],[.299,.627,c],[.285,.736,c],
+        [.233,.859,c],[.14,.957,wash],[.13,.997,ash],[.129,1.029,wash],[.126,1.136,c],[.147,1.158,c],
+        [.155,1.202,bare],[.147,1.237,wash],[.119,1.244,bare],[.101,1.207,ash],[.1,1.099,ink],[0,.962,ink]];
+      // 壁龛里的成列样罐保留足圈、折肩和内翻唇。细窄车线用间隔的釉色衔接。
+      const outline=niche?[0,2,4,5,7,9,10,12,13,15,17,19,20,21,23].map(i=>wall[i]):wall;
+      lathe(m,f,x,y,z,S,outline,niche?(S>1.29?20:13):(S>1.29?23:16),M.plaster,(t,j,tone,h,r)=>{
+        if(!r)return [tone];
+        const firing=sin(2*t+3*h+phase)+.46*cos(5*t+phase-.4*h),
+          stain=j>4&&j<14?.045+max(0,firing)*.22:.033,groove=sin(3*t+.5*h+phase);
+        return [mix(tone,firing>0?bare:ink,stain),.007*r*groove,j>2?.0031*groove:0];
+      });
+    }else{
+      const wall=form===1?
+        [[.121,0,silt],[.15,.088,c],[.277,.183,c],[.345,.37,c],[.372,.539,c],[.391,.612,oat],
+          [.378,.664,cream],[.349,.635,c],[.334,.508,c],[.266,.25,c],[0,.188,mix(c,silt,.514)]]:
+        [[.171,0],[.193,.132],[.249,.662],[.251,.701,cream],[.238,.754],[.211,.752],[.194,.628],[0,.592,ink]];
+      if(form===1)lathe(m,f,x,y,z,S,wall,niche?(S>1.12?17:12):(S>1.12?20:14),M.plaster,(t,j,tone,h,r)=>{
+        const w=sin(t*3+phase+h)+.567*cos(t*5+.839);
+        return r?[mix(tone,w>0?oat:iron,.038+.082*abs(w)),.008*r*w,j>3?.007*w:0]:[tone];
+      });
+      else turn(m,f,x,y,z,wall.map(([r,h,d])=>[S*r,S*h,d]),c,M.plaster,11);
     }
-    if(form===0)for(let j=0;j<14;j++){
-      const p=(da,r,h)=>f(x+S*cos((j+da)*T/14)*r,y+S*sin((j+da)*T/14)*r,z+S*h);
-      const c=j%3?oat:bronze;
-      m.tri(p(.042,.314,.569),p(.521,.304,.437),p(.501,.306,.711),c,M.plaster);
-      m.tri(p(.958,.314,.569),p(.521,.304,.437),p(.501,.306,.711),c,M.plaster);
+    if(loop){
+      const jug=form===0,bowl=form===1,n=niche?10:12,o=f(0,0,0),h=jug?.216:bowl?.149:.186;
+      // 先掐住器颈，再把泥条贴回腰部。收口段比手指握住的中段宽，接点埋入胎体。
+      const section=Array.from({length:n+1},(_,j)=>{
+        const t=PI*j/n,C=cos(t),D=sin(t),rad=.032+.02*pow(1-D,2),
+          X=(jug?.23:bowl?.268:.163)+(jug?.012:bowl?.044:.014)*C+.197*D,
+          H=(jug?.539:bowl?.363:.367)+h*C;
+        const dx=.197*C-(jug?.012:bowl?.044:.014)*D,dz=-h*D/K,len=hypot(dx,dz);
+        return Array.from({length:8},(_,i)=>{
+          const a=T*i/8,u=-dz/len*cos(a),v=sin(a),w=dx/len*cos(a);
+          const p=f(x+S*(X+u*rad),y+S*(D*.031+v*rad),z+S*(H+w*rad*K)),d=f(u,v,w),
+            normal=[d[0]-o[0],d[1]-o[1],d[2]-o[2]],tone=mix(c,cos(a)>.15?oat:ink,.027+.071*(1-D));
+          return {p,n:normal,c:tone};
+        });
+      });
+      const tri=(u,v,w)=>m.triN(u.p,v.p,w.p,u.n,v.n,w.n,u.c,v.c,w.c,M.plaster);
+      for(let j=1;j<=n;j++)for(let i=0;i<8;i++){
+        const k=(i+1)%8,u=section[j-1],v=section[j];
+        tri(u[i],v[i],v[k]);tri(u[i],v[k],u[k]);
+      }
     }
   }
   function willow(m,f,x,y,z,S=1,full=false){
@@ -81,18 +128,17 @@
   // 与床的长轴同向，负 v 是伸手够得到梯子的一侧。发冠、枕芯、肩线和被角都取这份睡相。
   function pillowPose(bed){
     if(bed.pose)return bed.pose;
-    const {index:i,seed}=bed,n=17,k=.906+.096*coin(i,seed);
+    const {index:i,seed}=bed,k=.906+.096*coin(i,seed);
     const kind=(i*3+seed)%5,a=[-.983,-.438,.063,.773,-.748][kind]+.153*(coin(seed,31+i)-.5);
     const u=1.043+.063*coin(i+231,seed),v=-.118+.057*sin(a)+.028*cos(seed+3*i);
-    const yaw=.168*sin(seed+.931*i),edge=j=>.543-.651*(1-cos(T*j/n))+.077*cos(T*j*6/n+i);
-    // 让发冠真正压到枕芯上。直接按相同的发圈和仰转角求它的最低点，避免侧睡时面颊陷进枕头。
-    let support=0;
-    for(let j=0;j<n;j++)for(let h=0;h<=4;h++){
-      const t=h/4,l=edge(j)+(PI*.5-edge(j))*t;
-      support=min(support,.923*k*(1.061+.061*sin(t*PI))*cos(j*T/n+a)*cos(l));
-    }
-    const height=.636-support;
-    return bed.pose={u,v,yaw,a,k,n,edge,height,bend:sin(a),kind};
+    const yaw=.168*sin(seed+.931*i);
+    const pad=Array.from({length:9},(_,l)=>Array.from({length:11},(_,j)=>{
+      const a=(l-4)/4,b=(j-5)/5,t=a**8+b**8;
+      const x=1.166+a*.319*(1-.067*b**6)+.044*sin(b*2.4),y=-.12+b*.466*(1-.059*a**6);
+      const r=(x-u)**2+(y-v)**2,puff=max(0,min(1,(r-.028)*9.2));
+      return [x,y,.631+puff*(.187-.062*a*a-.046*b*b+.017*a-.041*t)];
+    }));
+    return bed.pose={u,v,yaw,a,k,pad,bend:sin(a),kind};
   }
   // 布面跟随每家的工种和常用染料。相邻两床把两种底色换位，手缝的收边仍认得出是一家。
   const weaves={
@@ -179,23 +225,49 @@
       }
     }
   }
+  // 两片填棉的枕套在侧面合一圈细滚边。边角向内卷，底围落在床垫里。
+  // 保留睡姿承托高度和中间凹窝，让日常空床与晚间住人用同一片枕面。
+  function cotton(m,bed){
+    const {f:g,z}=bed,pose=pillowPose(bed),origin=g(0,0,0),L=g(1,0,0),R=g(0,1,0);
+    const hand=(L[0]-origin[0])*(R[1]-origin[1])-(L[1]-origin[1])*(R[0]-origin[0])<0?-1:1;
+    const nodes=[],tris=[];
+    const node=(u,v,h,c)=>{
+      const o={p:g(u,v,z+h),n:[0,0,0],c};
+      nodes.push(o);return o;
+    };
+    const clothTri=(a,b,c)=>{
+      const [x,y,w]=a.p,X=(b.p[0]-x)*K,Y=(b.p[1]-y)*K,Z=b.p[2]-w;
+      const U=(c.p[0]-x)*K,V=(c.p[1]-y)*K,H=c.p[2]-w;
+      const dx=Y*H-Z*V,dy=Z*U-X*H,dz=X*V-Y*U,scale=hand/(hypot(dx,dy,dz)||1);
+      for(const v of [a,b,c]){v.n[0]+=scale*dx;v.n[1]+=scale*dy;v.n[2]+=scale*dz;}
+      tris.push([a,b,c]);
+    };
+    const quad=(a,b,c,d)=>{clothTri(a,b,c);clothTri(a,c,d);};
+    const grid=Array.from({length:9},(_,i)=>Array.from({length:11},(_,j)=>{
+      const [u,v,top]=pose.pad[i][j],a=(i-4)/4,b=(j-5)/5;
+      const out=[node(u,v,top,cream)];
+      if(i===0||j===0||i===8||j===10){
+        const around=(r,h,c)=>node(1.166+(u-1.166)*r,-.12+(v+.12)*r,h,c);
+        const seam=.519+.021*sin(4.2*a+3.7*b+bed.index);
+        out.push(around(1.018,seam+.029,cream),around(1.021,seam,oat),around(.934,.302,oat));
+      }
+      return out;
+    }));
+    const seam=(a,b)=>{for(let k=0;k<3;k++)quad(a[k],a[k+1],b[k+1],b[k]);};
+    for(let i=0;i<8;i++)for(let j=0;j<10;j++){
+      const a=grid[i][j],b=grid[i+1][j],c=grid[i+1][j+1],d=grid[i][j+1];
+      quad(a[0],b[0],c[0],d[0]);
+      if(j===0)seam(a,b);
+      if(i===7)seam(b,c);
+      if(j===9)seam(c,d);
+      if(i===0)seam(d,a);
+    }
+    for(const {n}of nodes){const d=hypot(...n)||1;n[0]/=d;n[1]/=d;n[2]/=d;}
+    for(const [a,b,c]of tris)m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,M.cloth);
+  }
   function quilt(m,bed){
     const {f:g,z,i}=bed,y=-.12;
-    // 两瓣枕面与收口窄滚边。中间留下贴枕的凹口，托住耳后，靠近收口处棉絮薄些。
-    const pose=pillowPose(bed);
-    const pillow=(a,b,t)=>{
-      const u=1.166+a*.319+.048*sin(b*2.4),v=y+b*.474;
-      const r=(u-pose.u)**2+(v-pose.v)**2,puff=max(0,min(1,(r-.028)*9.2));
-      const top=.631+puff*(.187-.062*a*a-.046*b*b+.017*a);
-      return g(u,v,z+(t>0?top:.312+.064*(a*a+b*b)));
-    };
-    for(let j=-4;j<4;j++)for(let l=-5;l<5;l++){
-      const a=j/4,A=(j+1)/4,b=l/5,B=(l+1)/5;
-      for(const t of [1,-1])m.quad(pillow(a,b,t),pillow(A,b,t),pillow(A,B,t),pillow(a,B,t),cream,M.cloth);
-      for(const v of [a===-1?-1:A===1?1:0])if(v)m.quad(pillow(v,b,1),pillow(v,B,1),pillow(v,B,-1),pillow(v,b,-1),oat,M.cloth);
-      if(b===-1||B===1){const v=b===-1?-1:1;
-        m.quad(pillow(a,v,1),pillow(A,v,1),pillow(A,v,-1),pillow(a,v,-1),oat,M.cloth);}
-    }
+    cotton(m,bed);
     // 迎街端的靠板把枕头挡在窗下。曲边与立柱在同一块板上收口。
     const high=bed.turned?1.328:i?2.211:2.892;
     const tint=bed.turned?alder:oak;
@@ -210,9 +282,11 @@
       for(const a of [-1,1])beam(m,g,[1.689,y+a*.475,z+.887],[1.689,y+a*.475,z+high-.028],.032,alder);
       for(const t of [1.052,high-.223])beam(m,g,[1.69,y-.49,z+t],[1.69,y+.49,z+t],.026,alder);
     }
+    // 被手摸亮的榫头。沿端木收口，木节和弧边接在同一根桩上。
     for(const u of [-1.622,1.64]){
-      post(m,g,u,y-.559,z+.903,.24,.068,.043,alder,M.plank,6);
-      pouch(m,g,u,y-.559,z+1.211,.077,.18,wheat,M.plank,7);
+      const stain=mix(oak,alder,.127+.529*coin(bed.seed+i,u));
+      turn(m,g,u,y-.559,z+.897,[[.081,0],[.075,.091,stain],[.055,.112,oak],
+        [.054,.161],[.08,.193,stain],[.079,.249],[.059,.302,mix(stain,oat,.177)],[0,.311,stain]],stain,M.plank,6);
     }
     if(i===1){
       for(let j=0;j<6;j++){
@@ -223,16 +297,49 @@
       beam(m,g,[.212,-.687,z+.898],[1.605,-.687,z+.898],.043,oak);
     }
   }
+  // 窗边的薄荷与炉边晾干的鼠尾草。枝条先从壶口内合拢，才在盆沿以上分杈。
+  // 晒药时则把梢捆在杆上，叶片下卷。庭前水泉复用短根，风量留给室外草层。
   function herb(m,f,x,y,z,s,k=0,dry=false){
-    const axis=dry?-1:1;
-    for(let j=0;j<8;j++){
-      const a=2.384*j+1.714*k,l=.68+.47*coin(k,j);
-      const u=x+cos(a)*.279*s*l,v=y+sin(a)*.286*s*l,h=z+axis*(.467+.911*coin(k+1,j+7))*s;
-      const pt=(t,b,q)=>f(x+(u-x)*t+sin(a)*b*s,y+(v-y)*t-cos(a)*b*s,z+(h-z)*t+axis*q*s);
-      const color=[fern,oil,'#818445','#928b56'][j%4];
-      m.tri(pt(.15,.015,0),pt(.137,-.022,0),pt(.874,0,0),color,M.leaf);
-      m.quad(pt(.18,0,0),pt(.695,-.117,.259),pt(1.185,0,-.198),pt(.64,.1,.192),color,M.leaf);
-      if(j%3!==1)pouch(m,f,u,v,h+axis*.05*s,.061*s,.14*s,[oat,violet,red,wheat][k%4],M.cloth,6);
+    const axis=dry?-1:1,grab=dry?-.082:-.106,lean=y<0?-1:1;
+    const base=f(x,y,z+grab*s*axis),root=f(x,y,z+.236*s*axis);
+    const stalk=dry?'#8a6943':'#4f653b',hue=dry?'#a59961':k%2?'#85a356':'#749869';
+    m.stem(base,root,.026*s,.023*s,stalk,M.flat,5);
+    if(dry){
+      // 双圈麻绳与悬挂横杆交扣，余尾自然垂下。
+      for(let i=0;i<2;i++)post(m,f,x,y,z-s*(.222-i*.078),s*.076,.058*s,.056*s,i?oat:silt,M.cloth,6,false);
+      beam(m,f,[x,y+.041*s,z-.138*s],[x-.087*s,y+.103*s,z-.433*s],.009*s,oat,M.cloth,3);
+    }
+    for(let j=0;j<3;j++){
+      const rnd=coin(k,j+4),a=j*2.096+2.322*k+.315*(rnd-.47),h=.791+.239*coin(j,k+27)+.182*(j===0);
+      const radial=.186+.086*rnd,stem=(t,d=0,w=0,r=0)=>f(
+        x+s*(cos(a)*(radial*t+d)-sin(a)*w),
+        y+s*(sin(a)*(radial*t+d)*.573+cos(a)*w*.648+lean*.034*t),
+        z+axis*s*(.206+t*(h-.206)+r));
+      const cap=stem(1);
+      m.stem(stem(0),cap,.019*s,.012*s,stalk,M.flat,3);
+      for(let i=0;i<2;i++)for(const sign of [-1,1]){
+        const at=.258+.281*i+.047*sign,tint=mix(stalk,hue,.317+.369*i+.24*rnd);
+        const blade=(t,b)=>stem(at,t*(.046+.061*rnd)+sign*.023*b,
+          sign*(.114+.066*i)*t+b*.078,t*(dry?.292:.147)+.133*sin(t*PI)-abs(b)*.084);
+        const dot=(u,w)=>({p:blade(u,w),uv:[w,u,0]});
+        const foot=dot(0,0),tip=dot(1,0),spine=dot(.487,0);
+        const side=(p,q,r,c)=>m.tri(p.p,q.p,r.p,c,M.leaf).crownUV(dry?12:11,p.uv,q.uv,r.uv);
+        for(const d of [-1,1]){
+          const A=dot(.312,.846*d),B=dot(.717,.917*d);
+          side(foot,A,spine,mix(tint,oil,.361));
+          side(A,B,spine,tint);side(spine,B,tip,mix(tint,cream,d<0?.085:.159));
+        }
+      }
+      const tint=dry?mix('#a5765a','#a08495',rnd):[oat,'#ab8394','#e5c0b1','#f0dfb7'][k%4];
+      const bell=(v,r,b)=>stem(1,r*cos(v),r*sin(v),b);
+      for(let i=0;i<5;i++){
+        const t=a+T*i/5,q=bell(t+.574,.112,.081),v=bell(t+1.032,.092,.046);
+        const b=bell(t+.419,.083,.161+.044*coin(k,i));
+        m.tri(cap,q,v,mix(stalk,tint,.382),M.cloth);
+        m.tri(q,v,b,mix(tint,cream,i%3===0?.416:.22),M.cloth);
+        m.tri(q,b,bell(t-.215,.093,.12),tint,M.cloth);
+        m.tri(cap,b,stem(1,0,0,.128),mix(tint,cream,.116),M.cloth);
+      }
     }
   }
   function tapestry(m,f,x,y,z,w,h,col,mark,rodY,rodZ,short=false){
@@ -267,6 +374,57 @@
     }
     for(const a of [.14,.366,.633,.862])diamond(a,.673,.04,.068,cream);
   }
+  // 烟罩依据砌好的坡面叠灰。上沿压进烟喉一皮帽砖，下沿留炉灰、补泥和一小段手刷的白边。
+  // 新灰没有统一的镀边。窑工重抹过整段，煮酪和暖面包的小灶保留陶土露出的旧角。
+  function smokeMantle(m,s,f){
+    const {pk,id,top,stove:{lip,neck,r,reach,brick,hood,hob}}=s;
+    const base=lip-.009,run=reach-.627,rise=neck-base;
+    const half=v=>r+(.344-r)*v,world=(x,v,h)=>f(x*half(v),reach-.916-run*v+h,base+rise*v);
+    const O=f(0,0,0),D=f(0,rise,0),norm=hypot(rise,K*run),n=[(D[0]-O[0])/norm,(D[1]-O[1])/norm,K*run/norm];
+    const stone=mix(hood,brick,.469),fume=mix(stone,ink,.544),lime=mix(hood,cream,.39);
+    const kiln=id==='potter'||id==='glazier'||id==='ringer',C=mix(hood,iron,kiln?.339:.251);
+    const line=(u0,u1,a,b,color,tag)=>{
+      const z=x=>(x-u0)/(u1-u0),p=(x,h)=>world(x,h,.006);
+      let old;
+      for(let i=0;i<=6;i++){
+        const x=u0+(u1-u0)*i/6,h=a+b*(.07+.93*sin(z(x)*PI))*(.437+.538*coin(i,tag));
+        const edge=mix(hood,color,.107*coin(i+1,pk)),base=mix(color,stone,.221*coin(i+4,pk));
+        const left=p(x,min(a,h)),right=p(x,max(a,h)),hi=b>0?edge:base,lo=b>0?base:edge;
+        if(old){
+          m.triN(old.left,left,right,n,n,n,old.lo,lo,hi,M.plaster);
+          m.triN(old.left,right,old.right,n,n,n,old.lo,hi,old.hi,M.plaster);
+        }
+        old={left,right,lo,hi};
+      }
+    };
+    line(-.991,.991,.015,.29,C,pk);
+    line(-.989,.989,.968,-.154,fume,pk+57);
+    if(hob||id==='quay'){
+      // 下沿按失灰处补泥。手扫的白痕绕过原有的渍痕，避开成排的直线。
+      const a=coin(pk,154)>.57?1:-1,p=(x,y)=>world(a*x,y,.009);
+      const A=p(.939,.127),B=p(.833,.189),D=p(.582,.167),E=p(.411,.101);
+      m.tri(A,B,D,lime,M.plaster);
+      m.tri(A,D,E,mix(hood,lime,.789),M.plaster);
+      m.tri(E,D,p(.267,.134),mix(hood,lime,.423),M.plaster);
+    }
+    const band=(z,w,h,c)=>board(m,f,-w,-.854,z,w,-.207,z+h,c,M.stone,19);
+    band(neck-.079,.411,.241,mix(hood,brick,.53));
+    const color=mix(hood,oak,.367);
+    // 这一层缝使喉管在天花下收住。两道铆钉对应角箍的重叠面。
+    const hot=kiln||id==='stone',z=top-.855;
+    if(hot)band(z,.391,.197,mix(iron,brick,.436));
+    const seam=hot?z:neck+.034;
+    for(const a of [-1,1]){
+      const x=a*.296;
+      screen(m,f,x-.027,-.203,seam+.046,x+.027,seam+.123,mix(iron,brick,.314),M.metal);
+    }
+    // 围烟处改用旧砖填缝。让灰泥边线断在烟管两侧，不沿每条砖缝涂满。
+    for(let i=0;i<4;i++){
+      const a=i%2?-1:1,z=neck+.337+(top-neck-1.531)*(.077+.244*i);
+      const u=coin(pk+3,i),v=.087+.168*u,w=.051+.096*coin(pk,i+5);
+      m.tri(f(a*.342,-.282,z),f(a*(.341-v),-.282,z+w*.72),f(a*.341,-.282,z+w),mix(color,lime,.53+.21*u),M.plaster);
+    }
+  }
   function hearth(m,s){
     const {w,d,id,stove,interior:pt}=s,x=w-1.142,y=-d+.916;
     const f=step(pt,x,y);
@@ -293,37 +451,33 @@
       beam(m,f,frame(x,0),frame(x,1),.032,iron,M.metal,5);
       for(const t of [.051,.844])beam(m,f,[x,.038,frame(x,t)[2]],frame(x,t),.027,iron,M.metal,5);
       beam(m,f,[x,.075,.57],frame(x,1),.019,iron,M.metal,5);
-      post(m,f,x,.299,2.219,.188,.048,.061,bronze,M.metal,6);
+      post(m,f,x,.299,2.219,.188,.048,.061,polish,M.metal,6);
     }
     for(let j=0;j<=8;j++){
       const x=.119*(j-4);
       if(j>0&&j<8)beam(m,f,frame(x,0),frame(x,1),.016,iron,M.metal,4);
       if(!j)continue;
-      for(const t of [.039,1])beam(m,f,frame(x-.119,t),frame(x,t),.027,t===1?bronze:iron,M.metal,5);
+      for(const t of [.039,1])beam(m,f,frame(x-.119,t),frame(x,t),.027,t===1?blackIron:iron,M.metal,5);
       beam(m,f,frame(x-.119,j%2?.238:.037),frame(x,j%2?.037:.238),.014,iron,M.metal,4);
     }
     board(m,f,-.513,.301,.357,.509,.412,.651,'#62524a',M.rock,3);
     const {lip,reach,r,neck}=stove;
+    smokeMantle(m,s,f);
     if(stove.hob){
       // 灶房的铁壶、牧人家的奶罐和小院里回温的面包都落在砌好的凹室内。
       if(id==='stone'){
         kettle(m,f,.016,-.068,3.639,1.073,'#495156');
         beam(m,f,[.012,-.069,5.194],[.012,-.069,lip-.225],.024,iron,M.metal);
-        for(const a of [-1,1])beam(m,f,[a*.647,.039,3.783],[a*.647,.21,lip-.208],.061,bronze,M.metal);
+        for(const a of [-1,1])beam(m,f,[a*.647,.039,3.783],[a*.647,.21,lip-.208],.061,iron,M.metal);
       }else if(id==='glen'){
         glaze(m,f,-.191,-.218,3.642,.848,'#eee0be',0,true);
         glaze(m,f,.274,.043,3.642,.617,'#907152',1);
       }else{
         turn(m,f,0,-.111,3.639,[[.317,.004],[.489,.206],[.474,.237,wheat],[.453,.195,oak],[.311,.066],[0,.074]],rust,M.plaster,11);
-        loaf(m,f,0,-.111,3.854,.951);
+        // 饼底平贴中央的盘面，沿口留出两指，停在左近的割纹与案上面包同一刀法。
+        bread(m,step(f,0,-.592),0,3.711,.923,-.407,1);
       }
-      // 抹灰罩有一道接砖，横向收边沿斜面变窄。
-      const point=(k,v)=>f(k*(r+(.344-r)*v),reach-.91+(.627-reach)*v,lip-.009+(neck-lip+.009)*v);
-      for(let j=0;j<9;j++){
-        const a=j/4.5-1,b=a+.215;
-        m.quad(point(a,.07),point(b,.07),point(b,.19),point(a,.19),
-          j%2?mix(s.accent,stove.hood,.23):oat,M.plaster);
-      }
+
       return;
     }
     if(id==='glazier'||id==='cistern'){
@@ -346,20 +500,20 @@
       const p=(j,r,y)=>f(r*cos(j*PI/11),y,z+r*K*.821*sin(j*PI/11));
       for(let j=0;j<11;j++){
         m.tri(p(j,.47,.039),p(j+1,.47,.039),f(0,.039,z),iron,M.metal);
-        m.quad(p(j,.47,.054),p(j+1,.47,.054),p(j+1,.411,.054),p(j,.411,.054),kiln?bronze:wheat,M.metal);
+        m.quad(p(j,.47,.054),p(j+1,.47,.054),p(j+1,.411,.054),p(j,.411,.054),kiln?blackIron:mix(blackIron,polish,.25+.32*cos(j*.43)),M.metal);
         m.quad(p(j,.47,.054),p(j+1,.47,.054),p(j+1,.47,-.049),p(j,.47,-.049),silt,M.metal);
       }
       for(const a of [-1,1]){
-        board(m,f,-.601,.036,z-.243+.33*a,-.246,.088,z-.138+.33*a,bronze,M.metal);
+        board(m,f,-.601,.036,z-.243+.33*a,-.246,.088,z-.138+.33*a,iron,M.metal);
         post(m,f,-.484,.073,z-.326+.33*a,.278,.052,.052,iron,M.metal,6);
-        beam(m,f,[.221,.041,z+.263*a],[.221,.183,z+.263*a],.033,bronze,M.metal,5);
+        beam(m,f,[.221,.041,z+.263*a],[.221,.183,z+.263*a],.033,polish,M.metal,5);
       }
       beam(m,f,[.221,.183,z-.277],[.221,.183,z+.273],.05,oak);
       for(let j=0;j<3;j++)screen(m,f,-.188,.05,z-.361+j*.158,.094,z-.276+j*.158,'#302b2a',M.flat);
       if(!kiln){
         for(const a of [-1,1]){
           const point=t=>[a*(r+(.344-r)*t),reach-.916+(.627-reach)*t,lip+(neck-lip)*t];
-          beam(m,f,point(0),point(1),.039,bronze,M.metal);
+          beam(m,f,point(0),point(1),.039,iron,M.metal);
         }
       }
       return;
@@ -367,7 +521,7 @@
     if(id==='courtyard'||id==='woodside'){
       const rod=lip-.289;
       for(const a of [-1,1])beam(m,f,[a*.627,-.051,rod],[a*.626,.218,rod],.024,iron,M.metal,5);
-      beam(m,f,[-.663,.188,rod],[.664,.188,rod],.032,bronze,M.metal,6);
+      beam(m,f,[-.663,.188,rod],[.664,.188,rod],.032,blackIron,M.metal,6);
       if(id==='courtyard'){
         for(const x of [-.367,.026,.352])herb(m,f,x,.194,rod,.445,x>0?0:2,true);
       }else{
@@ -384,7 +538,7 @@
     // 罗盘只留在引航员家。
     const p=(j,r)=>f(r*cos(j*T/18),.029,5.288+r*K*sin(j*T/18));
     for(let j=0;j<18;j++){
-      m.quad(p(j,.337),p(j+1,.337),p(j+1,.279),p(j,.279),j%3?bronze:wheat,M.metal);
+      m.quad(p(j,.337),p(j+1,.337),p(j+1,.279),p(j,.279),j%3?blackIron:bronze,M.metal);
       m.tri(p(j,.281),p(j+1,.281),f(0,-.015,5.288),s.accent,M.plaster);
     }
     for(let j=0;j<8;j++){
@@ -425,43 +579,132 @@
       }
     }
   }
-  function bell(m,f,x,y,z,s,shape,c,accent,form=1){
-    const a=.884+shape*.12,b=1.17-shape*.327,u=.439*a;
-    const rows=[[.17,1.434*b],[.318*a,1.349*b],[.455*a,1.098*b],[.514*a,.766*b],[.55*a,.487*b],
-      [.627*a,.212*b],[.654*a,.154*b,oat],[.662*a,.063*b,c],[.621*a,.016*b,accent],[.581*a,.117*b,oak],
-      [.475*a,.545*b,ink],[.333*a,1.027*b,silt],[0,1.115*b,silt]];
-    // 悬梁小样直径只有手边铃铛的三分之一。近拿的与门廊大铃仍保留完整的二十边口沿。
-    turn(m,f,x,y,z,rows.map(([r,h,d])=>[r*s,h*s,d]),c,M.plaster,s<.32?16:20);
-    for(let j=0;j<10;j++){
-      const p=(t,r,h)=>f(x+cos((j+t)*T/10)*r*a*s,y+sin((j+t)*T/10)*r*a*s,z+h*b*s);
-      m.quad(p(.142,.546,.564),p(.497,.64,.245),p(.849,.546,.564),p(.5,.512,.858),j%2===0?accent:oat,M.plaster);
-      if(form===2)m.tri(p(.16,.494,.964),p(.79,.494,.964),p(.49,.406,1.22),oat,M.plaster);
-    }
-    if(!form)return;
-    post(m,f,x,y,z+1.368*s*b,.34*s,.092*s,.068*s,bronze,M.metal,6);
-    post(m,f,x,y,z-s*.864,1.478*s,.032*s,.024*s,ink,M.cloth,5);
-    pouch(m,f,x,y,z-.046*s,.139*s,.356*s,wheat,M.plaster,8);
-    const q=(r,j)=>f(x+r*s,y+.082*s*sin(j*3.634),z-s*(.729+1.311*j));
-    for(let j=0;j<4;j++){
-      const k=j/4,h=k+.25;
-      m.quad(q(-.144,k),q(.144,k),q(.144,h),q(-.144,h),j===2?oat:accent,M.cloth);
-    }
-    m.tri(q(-.15,1),q(.144,1),q(.039,1.234),accent,M.cloth);
+  // 脚轮、施釉与系铃用同一坯。刻花的高低随角度变动，直接分配到胎壁的面上，
+  // 用同一条母线的法线着色，转动时没有悬在表皮上、隔一帧就被埋进去的花贴。
+  function wheelShell(m,f,x,y,z,s,a,b,c,accent,raw,fine){
+    const shoulder=mix(c,cream,raw?.058:.164),copper=mix(c,oak,.294),clay=mix(c,oat,.394),
+      slip=raw?mix(c,cream,.147):mix(cream,oat,.292),neck=mix(c,ink,.154);
+    const rows=[
+      [.042,1.126,ink],[.042,1.434,silt],[.067,1.461,slip],[.134,1.458,shoulder],
+      [.226,1.418,c],[.321,1.349,shoulder],[.399,1.235,c],[.445,1.122,c],[.461,1.061,c],
+      ...(!fine?[]:raw?[[.464,1.038,neck],[.475,1.018,slip],[.474,.997,copper],[.48,.983,shoulder],
+        [.481,.958,copper],[.487,.941,shoulder],[.487,.93,c]]:[[.482,.941,neck],[.488,.929,clay],[.493,.913,shoulder]]),
+      [.495,.883,c],[.508,.82,c],[.524,.65,c],[.547,.504,c],[.574,.366,c],
+      [.614,.248,c],[.639,.18,copper],[.653,.152,slip],[.66,.118,shoulder],[.656,.063,c],
+      [.642,.025,copper],[.623,.011,clay],[.602,.028,clay],
+      ...(!fine||raw?[[.58,.146,oak]]:[[.595,.078,slip],[.58,.146,shoulder],
+        [.564,.202,c],[.546,.247,clay],[.521,.373,mix(c,ink,.298)]]),
+      [.466,.625,ink],[.332,1.029,silt],[.042,1.126,ink]
+    ];
+    // 案前的手里件和悬在远梁上的掌心小样共用轮廓。细小样片不重复背面磨边。
+    const shell=fine?rows:[0,1,3,6,8,11,13,15,17,20,21,22,24,25].map(k=>rows[k]);
+    const phase=a*7+b*11,N=fine?(raw?28:32):s<.32?10:14;
+    // 朱泥上保留手指带出的车线。烧成品用涨落的釉边与不等长的垂釉，花瓣刻在口沿本身。
+    lathe(m,f,x,y,z,s,shell.map(([r,h,t])=>[r*a,h*b,t]),N,M.plaster,(t,j,tone,H,r)=>{
+      const h=H/b,k=r/a,lip=k>.557,edge=lip&&h<.275,belly=k>.456&&h>.223&&h<.917&&j<shell.length-(fine?(raw?5:9):4);
+      const wet=sin(t*3+.143+phase)*.318+cos(t*7+.91-.306*h)*.163;
+      const scallop=pow(.5+.5*cos(5*t-.27),2.1),soft=fine&&!raw;
+      const drop=.66+.122*sin(4*t+phase-.067)+.068*cos(7*t+.12)+.108*wet,
+        brush=cos(t*6+h*1.774+phase+.52*sin(t*2));
+      const edgeRad=edge&&soft?.017*scallop:0,
+        rise=edge&&soft?.061*(1-scallop)*max(0,1-h*3.3):0;
+      if(!raw&&belly){
+        const petal=min(1,max(0,(brush+.041)*1.426)),line=min(1,max(0,1-abs(drop-h)*5.024));
+        tone=mix(tone,accent,.041+.369*max(0,(drop-h)*3)*petal);
+        tone=mix(tone,slip,line*(.262+.648*petal));
+      }
+      if(fine&&!raw&&j>rows.length-10&&j<rows.length-3){
+        const ripple=pow(max(0,cos(5*t+1.291*h)),2);
+        tone=mix(tone,h<.115?cream:slip,h<.115?.631:.057+.516*ripple);
+      }
+      if(k>.084)tone=mix(tone,wet>0?cream:ink,(.024+abs(wet)*.153)*(raw?.752:1));
+      const radial=.009*wet+(raw&&belly?.0026*cos(27*h+t):0);
+      return [tone,(edgeRad+radial)*a,min(.93,h*4)*(.009*wet+.0016*sin(t*4+3*h))*b+rise*b];
+    },true);
   }
-  // 彩窗匠在蜡纸上排玻璃样片，图案不靠把窗贴亮来假装透光。
+  function bell(m,f,x,y,z,s,shape,c,accent,form=1,hand=false,clink=0,flutter=0){
+    const a=.884+shape*.12,b=1.17-shape*.327;
+    if(form===2&&hand){
+      // 廊下每帧会摆动。釉面只在改器形或颜色时重做，帧间与铃口、绳、舌共用同一转轴。
+      const o=f(x,y,z),xx=f(x+1,y,z),yy=f(x,y+1,z),zz=f(x,y,z+1);
+      const u=xx.map((v,i)=>v-o[i]),v=yy.map((d,i)=>d-o[i]),w=zz.map((d,i)=>d-o[i]);
+      const across=hand==='street';
+      P.g3.detail(m,across?'wind-shell-street':'wind-shell',g=>wheelShell(g,(x,y,z)=>[x,y,z],0,0,0,s,a,b,c,accent,false,!across),
+        Q.arch.pk,[shape,c,accent,s].join('/'),(V,N,A,B)=>{
+          for(let j=0;j<A.length;j+=3){
+            const p=A[j],q=A[j+1],r=A[j+2],nx=B[j],ny=B[j+1],nz=B[j+2]*K;
+            for(let i=0;i<3;i++){
+              V[j+i]=o[i]+u[i]*p+v[i]*q+w[i]*r;
+              N[j+i]=(u[i]*nx+v[i]*ny+w[i]*nz)/(i===2?K:1);
+            }
+          }
+        });
+    }else wheelShell(m,f,x,y,z,s,a,b,c,accent,hand==='raw',!!hand);
+    if(!form)return;
+    if(!hand){
+      // 小样的吊环嵌进圈口，木舌穿绳并与纸签同轴。和手里件一样保留中空的铃口。
+      turn(m,f,x,y,z,[[.086,1.368*b],[.095,1.396*b],[.068,1.368*b+.322],[0,1.368*b+.338]]
+        .map(([r,h])=>[r*s,h*s]),bronze,M.metal,6);
+      beam(m,f,[x,y,z+1.457*b*s],[x,y,z-.788*s],.021*s,ink,M.cloth,4);
+      turn(m,f,x,y,z,[[.022,-.338],[.114,-.152,alder],[.135,-.041,oak],[.096,.132,alder],[.023,.309]]
+        .map(([r,h,c])=>[r*s,h*s,c]),oak,M.plaster,6);
+      const p=(r,t)=>f(x+s*(r+.039*t*t),y+s*.11*t*sin(t*3.634),z-s*(.696+1.238*t+.152*r*t));
+      for(let i=0;i<5;i++)m.quad(p(-.144,i/5),p(.144,i/5),p(.144,(i+1)/5),p(-.144,(i+1)/5),
+        i===3?cream:i===4?accent:mix(accent,cream,.236),M.cloth);
+      return;
+    }
+    // 吊环、穿孔和扁舌各有真正的转轴。摆起时线的两个端点随钟体改变，不能只旋转下端。
+    turn(m,f,x,y,z,[[.085,1.368*b],[.097,1.409*b],[.091,1.368*b+.232],
+      [.064,1.368*b+.322],[0,1.368*b+.338]].map(([r,h])=>[r*s,h*s]),bronze,M.metal,8);
+    beam(m,f,[x,y,z+1.457*b*s],[x,y,z+1.113*b*s],.026*s,ink,M.cloth,6);
+    const swing=(u,v,h)=>{
+      const rise=(h-1.113*b)/K;
+      return f(x+s*(u*cos(clink)-rise*sin(clink)),y+s*v,z+s*(1.113*b+K*(rise*cos(clink)+u*sin(clink))));
+    };
+    beam(m,swing,[0,0,1.124*b],[0,0,-.788],.022*s,ink,M.cloth,6);
+    striker(m,swing,0,0,0,1,hand?13:8);
+    // 纸幡上端有穿孔纸扣。起笔挂在线尾，沿折痕稍卷，最长一款也不会扫过下面的桌板。
+    const l=hand&&form===1?1.151:1.238;
+    const q=(r,j)=>swing(r+.039*j*j+flutter*j*j,.11*j*sin(j*3.634)-.122*r*j+flutter*j*sin(2*j)*.426,-(.696+l*j+.152*r*j));
+    const paper=mix(accent,cream,.253);
+    for(let j=0;j<6;j++){
+      const k=j/6,h=k+1/6;
+      const shade=j===4?mix(paper,cream,.465):j===5?accent:mix(paper,ink,.061*sin(1.73+j*2.137)+.062);
+      if(hand&&j>0&&j<4){
+        const r=.047*cos(k*5.382),w=.047*cos(h*5.382);
+        const u=j===1?.003:.025,v=j===3?.003:.025;
+        m.quad(q(-.144,k),q(r-u,k),q(w-v,h),q(-.144,h),shade,M.cloth);
+        m.quad(q(r-u,k),q(r+u,k),q(w+v,h),q(w-v,h),mix(cream,paper,.216),M.cloth);
+        m.quad(q(r+u,k),q(.144,k),q(.144,h),q(w+v,h),shade,M.cloth);
+      }else m.quad(q(-.144,k),q(.144,k),q(.144,h),q(-.144,h),shade,M.cloth);
+    }
+    const eye=q(0,.061);
+    m.ball(...eye,.044*s,.079*s,bronze,M.plaster,3,6);
+  }
+  // 木舌磨圆的腰线比两端浅，接绳下沿留一圈刀口。静悬的小铃和正在试音的大铃共用这段轮廓。
+  function striker(m,f,x,y,z,r,n){
+    lathe(m,f,x,y,z,r,[[.025,-.338,oak],[.062,-.299,oak],[.078,-.242,alder],
+      [.129,-.152,alder],[.136,-.082,mix(alder,oat,.292)],[.127,.012,mix(alder,oat,.242)],
+      [.099,.137,alder],[.054,.199,oak],[.051,.269,oak],[.023,.309,ink]],n,M.plaster,
+      (t,j,c,h,r)=>[mix(c,oak,.082*(1+sin(t*4+h*7.81))),.017*r*sin(t*5+h*3.31)]);
+  }
+  // 铅条把样片扣在木模上。切口朝里，外圈留出可以翻边的深灰沟，晶心留一点清亮。
   function rosette(m,f,x,y,z,r,num,c,alt,horizontal=false){
     const pt=(a,q,w=0)=>horizontal?f(x+r*q*cos(a),y+r*q*sin(a),z+w):f(x+r*q*cos(a),y+w,z+r*q*K*sin(a));
     const tip=(j,q,r,h=0)=>pt(T/num*(j+q),r,h);
     for(let j=0;j<num;j++)for(let k=0;k<3;k++){
       const a=j+k/3;
-      m.tri(tip(a,0,1.03),tip(a,1/3,1.03),pt(0,0),ink,M.metal);
-      m.quad(tip(a,0,.942,.01),tip(a,1/3,.942,.01),tip(a,1/3,1.05,.01),tip(a,0,1.05,.01),bronze,M.metal);
+      m.tri(tip(a,0,1.03),tip(a,1/3,1.03),pt(0,0),iron,M.metal);
+      const edge=mix(iron,verdigris,.2+.32*coin(j,k));
+      m.quad(tip(a,0,.954,.01),tip(a,1/3,.954,.01),tip(a,1/3,1.05,.01),tip(a,0,1.05,.01),edge,M.metal);
     }
     for(let j=0;j<num;j++){
-      const p=(a,b)=>tip(j,a,b,.023);
-      m.quad(p(0,.14),p(.47,.373),p(.01,.894),p(-.47,.373),j%2?c:alt,M.plaster);
-      m.quad(p(.499,.492),p(.081,.887),p(.499,.903),p(.903,.887),oat,M.flat);
-      m.tri(p(-.499,.102),p(.499,.102),pt(0,0,.028),wheat,M.metal);
+      const p=(a,b)=>tip(j,a,b,.023),glass=j%2?c:alt,lean=(coin(r,j)-.5)*.057;
+      const a=p(.024,.14),b=p(.46,.381+lean),d=p(lean,.901),e=p(-.46,.395-lean);
+      m.tri(a,b,d,mix(glass,cream,.165),M.plaster);
+      m.tri(a,d,e,mix(glass,lagoon,.274),M.plaster);
+      m.quad(p(.499,.493),p(.112,.899),p(.499,.913),p(.885,.899),mix(cream,aqua,.24+.22*coin(j,z)),M.flat);
+      m.tri(p(-.499,.102),p(.499,.102),pt(0,0,.028),j%2?polish:cream,M.flat);
     }
   }
   function pole(m,f,x,y,z,r,h,c,flag=false){
@@ -487,19 +730,17 @@
     }
     m.tri(g(.074,0,1.085),g(.927,0,1.132),g(.07,0,2.713),indigo,M.cloth);
   }
+
   function loaf(m,f,x,y,z,S){
-    pouch(m,f,x,y,z+.274*S,.344*S,.411*S,'#b86b36',M.plaster,11);
-    for(let j=-1;j<=1;j++){
-      const p=(i,d)=>f(x+i*.106*S+j*.115*S,y+S*i*.176,z+S*(.69-i*i*.091-j*j*.035+d));
-      m.quad(p(-1,0),p(0,.003),p(1,0),f(x+j*.11*S-.064*S,y+.011*S,z+S*.67),oat,M.cloth);
-    }
+    // 保留原来糕点外部接口的底点，凹槽和颜色改由同一条面包剖面生成。
+    bread(m,step(f,0,y-.481),x,z-.137*S,S,-.407,1);
   }
   function kettle(m,f,x,y,z,s,c=iron){
     turn(m,f,x,y,z,[[.28,0],[.363,.17],[.389,.486],[.318,.726],[.339,.781,bronze],
       [.32,.876],[.254,.904,bronze],[.132,1.046],[.043,1.104],[0,1.121]].map(([r,h,d])=>[r*s,h*s,d]),c,M.metal,14);
     const p=j=>[x+s*.366*cos(j/8*PI),y,z+s*(.681+.779*sin(j/8*PI))];
     for(let j=0;j<8;j++)beam(m,f,p(j),p(j+1),.028*s,oak,M.metal,5);
-    beam(m,f,[x-.19*s,y,z+.196*s],[x-.525*s,y,z+.841*s],.063*s,bronze,M.metal,7);
+    beam(m,f,[x-.19*s,y,z+.196*s],[x-.525*s,y,z+.841*s],.063*s,blackIron,M.metal,7);
   }
   function stack(m,f,x,y,z,k,n){
     for(let l=0;l<n;l++){
@@ -545,7 +786,7 @@
       const x=side===1?1.202:-1.457;
       board(m,g,x-.055,.309,3.526,x+.054,.767,5.281,oak);
       board(m,g,x-.062,.297,4.95,x+.064,.776,5.095,iron,M.plank);
-      pouch(m,g,x,.776,5.026,.022,.052,bronze,M.plank);
+      pouch(m,g,x,.776,5.026,.022,.052,alder,M.plank);
     }
   }
   // 后墙不是拼一套层板再换陈列品。窑龛、彩窗和木架各自从同一块矮柜的顶面向上生长。
@@ -561,17 +802,23 @@
     for(const a of [-1,1]){
       const u=x+(r+.049)*a;
       board(m,g,u-.049,y,start,u+.049,y+.059,z+.036,c);
-      board(m,g,u-.081,y-.021,z-.184,u+.081,y+.094,z+.019,bronze,M.metal);
+      board(m,g,u-.081,y-.021,z-.184,u+.081,y+.094,z+.019,iron,M.metal);
     }
   }
   function leaf(m,g,x,y,z,a,b,h,R,tint){
-    const p=(u,w,k)=>g(x+a*u-h*w*.36*R,y+b*u+.049*(1-abs(w))*sin(PI*u)+k,z+h*u+a*w*R*K);
-    const c=mix(tint,cream,.205);
-    const mid=p(.489,0,.049),tip=p(1,0,0),base=p(0,0,0);
-    for(const s of [-1,1]){
-      const w=p(.428,s,0),e=p(.747,s*.627,.021),l=p(.196,s*.717,0);
-      m.tri(base,l,mid,s<0?tint:c,M.leaf);m.quad(l,w,e,mid,s<0?oil:tint,M.leaf);
-      m.tri(mid,e,tip,s>0?c:tint,M.leaf);
+    const s=.081*cos(h*2.46+x*1.12),turn=.173*sin(4*a+h*.93),hue=mix(tint,cream,.275);
+    const dim=hypot(a,h/K)||1,style=h<0?11:15;
+    const at=(u,w)=>g(x+a*u-h*w*R*.617/(K*dim),y+b*u+sin(PI*u)*(.081+.156*(1-abs(w))*R)+w*turn*R,
+      z+h*u+a*w*R*K*.714/dim+(.152+s)*sin(PI*u));
+    const base=at(0,0),tip=at(1.087,0),tag=(u,w)=>[w,u,u*u*.016];
+    for(const d of [-1,1]){
+      const band=(u,w)=>({p:at(u,w*d),t:tag(min(1,u),w*d*.722)});
+      const A=band(.216,.539),b=band(.514,.972),e=band(.824,.827),p=band(.427,0),q=band(.767,0);
+      const tri=(u,v,w,c)=>m.tri(u.p,v.p,w.p,c,M.leaf).crownUV(style,u.t,v.t,w.t);
+      const c=d<0?mix(oil,tint,.646):mix(tint,hue,.427);
+      tri({p:base,t:tag(0,0)},A,p,mix(c,oil,.43));tri(A,b,p,c);
+      tri(p,b,q,c);tri(b,e,q,mix(c,hue,.163));
+      tri(q,e,{p:tip,t:tag(1,0)},mix(c,hue,.315));
     }
   }
   function coil(m,g,x,y,z,r,n=3,c=oat){
@@ -596,7 +843,7 @@
         screen(m,g,x+.009,Y-.062,.364,x+(end-enter)/6-.012,Z-.381,i%3?tile:accent,M.plank);
       }
       for(const h of [.342,Z-.549])board(m,g,enter,Y-.116,h,end,Y-.031,h+.156,alder,M.plank,2);
-      for(const a of [-1,1])pouch(m,g,mid+a*.126,Y-.011,(Z-.179)*.5,.037,.091,bronze,M.metal,5);
+      for(const a of [-1,1])pouch(m,g,mid+a*.126,Y-.011,(Z-.179)*.5,.037,.091,polish,M.metal,5);
     }else{
       board(m,g,L+.049,.178,.309,R-.049,Y-.034,.494,oak,M.plank,2);
       const count=id==='woodside'?1:2;
@@ -605,7 +852,13 @@
     const shelf=(a,b,h,r=.712,c=alder)=>{
       board(m,g,a,.091,h-.167,b,r,h,c);
       screen(m,g,a+.041,r+.003,h-.143,b-.04,h-.11,oat,M.plank);
-      for(const x of [a+.148,b-.148])beam(m,g,[x,.088,h-.832],[x,r-.092,h-.159],.049,oak);
+      for(const x of [a+.148,b-.148]){
+        // 刨厚的榫座嵌进后墙，斜撑上端抵在搁板底，前缘留出侧看时的收头。
+        board(m,g,x-.073,.011,h-.962,x+.073,.163,h-.151,oak,M.plank,11);
+        board(m,g,x-.06,.123,h-.261,x+.063,r-.046,h-.16,oak,M.plank,11);
+        beam(m,g,[x,.119,h-.831],[x,r-.138,h-.218],.054,alder);
+        beam(m,g,[x-.077,.143,h-.897],[x+.083,.143,h-.897],.018,iron,M.metal,5);
+      }
     };
     if(id==='potter'){
       // 窑洞墙面两道不等宽的拱，露出晾干、素烧、施釉三种胎色。
@@ -614,22 +867,26 @@
         arch(m,g,x,.175,h,r,Z,oak,'#644133');
         shelf(x-r-.064,x+r+.064,deck,.784);
       }
-      glaze(m,g,-1.127,.544,Z,1.31,rust,0,true);
-      glaze(m,g,-1.413,.503,4.967,.828,oat,0);
-      glaze(m,g,-.922,.476,4.967,.668,lagoon,0);
-      glaze(m,g,.231,.534,Z,1.349,cream,1);
-      glaze(m,g,.236,.511,5.443,1.622,'#b46a4a',0,true);
-      arch(m,g,.292,.265,8.803,.421,8.226,bronze);
+      glaze(m,g,-1.127,.544,Z,1.31,rust,0,true,true);
+      glaze(m,g,-1.413,.503,4.967,.828,oat,0,false,true);
+      glaze(m,g,-.922,.476,4.967,.668,lagoon,0,false,true);
+      glaze(m,g,.231,.534,Z,1.349,cream,1,false,true);
+      glaze(m,g,.236,.511,5.443,1.622,'#b46a4a',0,true,true);
+      arch(m,g,.292,.265,8.803,.421,8.226,oak);
       // 住在这里的花匠把球根晾在窗边，不盖过尚未干透的瓶身。
       const plant=step(g,-2.389,.463);
       beam(m,plant,[0,-.375,9.83],[0,.133,9.83],.037,oak);
       for(const a of [-1,1])beam(m,plant,[0,0,9.806],[a*.294,0,7.493],.017,oat,M.cloth);
-      glaze(m,plant,0,0,7.115,.828,accent,1);
+      glaze(m,plant,0,0,7.115,.828,accent,1,false,true);
       for(let j=0;j<13;j++){
         const a=j*2.39;
         leaf(m,plant,0,0,7.642,.523*cos(a),.219*sin(a),.741*sin(2.89*a)-.21,.279,j%2?fern:'#657c50');
       }
-      for(let j=0;j<4;j++)pouch(m,plant,.229*cos(j*1.987),.188*sin(j*1.987),7.899+.34*sin(j*2.21),.081,.174,j%2?wheat:oat,M.cloth,7);
+      for(let j=0;j<4;j++){
+        const fruit=[.229*cos(j*1.987),.188*sin(j*1.987),7.899+.34*sin(j*2.21)];
+        beam(m,plant,[0,0,7.314],fruit,.018,oil,M.plaster,5);
+        pouch(m,plant,...fruit,.081,.174,j%2?wheat:oat,M.cloth,7);
+      }
     }else if(id==='glazier'){
       // 成扇形的铅条和彩玻璃嵌在同一副柳叶拱样架上。
       const X=-.395;
@@ -644,10 +901,17 @@
           m.quad(g(...slope(t)),g(...slope(h)),bead(0,8.447+3.225*h,.296),bead(0,8.447+3.225*t,.296),indigo,M.plaster);
         }
         const x=X+a*.527;
-        arch(m,g,x,.258,6.775,.456,Z,bronze,ink);
-        for(let j=0;j<3;j++)for(const b of [-1,1]){
-          const h=4.862+.744*j;
-          m.quad(g(x,.369,h-.391),g(x+b*.384,.367,h),g(x,.369,h+.377),g(x+b*.149,.377,h+.035),[aqua,oat,violet][j],M.plaster);
+        arch(m,g,x,.258,6.775,.456,Z,alder,ink);
+        for(let j=0;j<3;j++){
+          const h=4.864+.744*j,c=[aqua,'#c09a7a',violet][j],k=(a,b,z=0)=>g(x+a,.32+z,h+b);
+          const p=[[-.337,0],[-.111,-.263],[0,-.31],[.111,-.263],[.337,0],[.111,.263],[0,.31],[-.111,.263]];
+          for(let i=0;i<8;i++){
+            const a=p[i],b=p[(i+1)%8],rim=([a,b])=>k(a*.812,b*.781,.025);
+            m.quad(k(...a),k(...b),rim(b),rim(a),iron,M.metal);
+            m.tri(rim(a),rim(b),k(.019,.004,.047),mix(c,i<3?cream:indigo,.107+.264*coin(i,j)),M.plaster);
+          }
+          for(const a of [-1,1])beam(m,g,[x+a*.316,.316,h],[x+a*.452,.267,h],.018,iron,M.metal,5);
+          beam(m,g,[x,.316,h-.315],[x,.26,h-.428],.016,iron,M.metal,5);
         }
       }
       for(let j=0;j<8;j++){
@@ -656,7 +920,7 @@
       }
       rosette(m,g,X,.413,8.389,.815,12,aqua,violet);
       rosette(m,g,X,.345,10.626,.182,6,cream,wheat);
-      for(let j=0;j<6;j++)glaze(m,g,X-.943+j*.369,.455,Z,.648+.164*coin(j,pk),[red,bronze,fern,aqua,indigo,violet][j],3);
+      for(let j=0;j<6;j++)glaze(m,g,X-.943+j*.369,.455,Z,.648+.164*coin(j,pk),[red,'#a77055',fern,aqua,indigo,violet][j],3);
       shelf(-2.59,-1.743,6.82,.533);
       glaze(m,g,-2.198,.375,6.82,.79,indigo,2);
       for(let i=0;i<5;i++)beam(m,g,[-2.198,.378,7.118],[-2.473+.122*i,.37,8.473+coin(7,i)],.024,i%2?oat:alder);
@@ -672,14 +936,14 @@
       for(let j=0;j<3;j++){
         const u=(j-1)*.605,[x,y,h]=arch(u),t=j===1?.647:.507,z=7.743+(j===1?.339:j===0?.132:-.282);
         const shape=(j+1)%3;
-        beam(m,g,[x,y,h],[x,y,z+t*(1.368*(1.17-shape*.327)+.283)],.018,bronze,M.metal);
+        beam(m,g,[x,y,h],[x,y,z+t*(1.368*(1.17-shape*.327)+.283)],.018,iron,M.metal);
         bell(m,g,x,y,z,t,shape,[aqua,wheat,rust][j],tile,1);
       }
       pole(m,g,L+.052,.713,6.058,R-L-.107,0,oak);
       for(const x of [L+.075,R-.071])beam(m,g,[x,.091,6.056],[x,.746,6.056],.048,oak);
-      for(let i=0;i<3;i++)bell(m,g,-1.236+i*.884,.441,Z,.483,i%3,[oak,cream,lagoon][i],accent,0);
+      for(let i=0;i<3;i++)bell(m,g,-1.236+i*.884,.441,claySeat(Z,.483,i%3),.483,i%3,[oak,cream,lagoon][i],accent,0);
       beam(m,g,[-2.293,.084,7.142],[-2.293,.523,7.142],.053,oak);
-      coil(m,g,-2.293,.304,6.263,.214,2.1,bronze);
+      coil(m,g,-2.293,.304,6.263,.214,2.1,alder);
     }else domestic(m,s,g,shelf);
   }
   // 其余七户的后墙按一家人的工作留空间，桌上的册子始终能从门边看见。
@@ -760,7 +1024,7 @@
       arch(m,g,-.55,.146,7.14,1.371,Z,alder,'#4f6468');
       for(const r of [.927,1.25]){
         for(let i=0;i<32;i++){
-          m.quad(p(i,r),p(i+1,r),p(i+1,r+.077),p(i,r+.077),r>1?bronze:oak,M.plank);
+          m.quad(p(i,r),p(i+1,r),p(i+1,r+.077),p(i,r+.077),r>1?alder:oak,M.plank);
           m.quad(p(i,r),p(i+1,r),p(i+1,r,-.091),p(i,r,-.091),ink,M.plank);
         }
       }
@@ -768,7 +1032,7 @@
         if(i%2===0)beam(m,wheel,[0,-.028,0],t(i),.049,alder);
         m.quad(p(2*i,1.191,.033),p(2*i+.424,1.318,.013),p(2*i+.256,1.327,-.176),p(2*i-.269,1.195,-.176),i%2?oak:alder,M.plank);
       }
-      rosette(m,g,-.55,.452,6.866,.244,8,lagoon,bronze);
+      rosette(m,g,-.55,.452,6.866,.244,8,lagoon,rust);
       board(m,g,.974,.169,Z,1.144,.249,9.933,oak);
       for(let i=0;i<15;i++)screen(m,g,1.002,.26,4.356+.331*i,1.137-(i%3===0?0:.059),4.424+.331*i,oat,M.metal);
       glaze(m,g,-1.426,.542,Z,.911,lagoon,0,true);
@@ -778,22 +1042,156 @@
       kettle(m,g,-2.404,.386,6.354,.764);
     }else provisions(m,s,g,shelf);
   }
-  function bread(m,g,x,z,h,a=0){
-    // 烤好的面包伏在底板上，刻痕沿表面曲率向两侧收口。
-    const f=step(g,x,.513,z,a);
-    const curve=(u,v)=>.598*Math.sqrt(max(0,1-u*u-v*v))+.112;
-    const crust=(u,v,k=0)=>f(u*h*.397,v*h*.313,h*curve(u,v)+k);
-    const p=(j,i,r=cos(PI*i/8))=>crust(r*cos(T*j/14),r*sin(T*j/14));
-    for(let i=0;i<4;i++)for(let j=0;j<14;j++){
-      const c=['#a35b30','#c37d43','#da9653','#d49958'][i];
-      if(i===3)m.tri(p(j,i),p(j+1,i),crust(0,0),c,M.plaster);
-      else m.quad(p(j,i),p(j+1,i),p(j+1,i+1),p(j,i+1),c,M.plaster);
-      if(!i)m.quad(p(j,0),p(j+1,0),f(.351*h*cos(T*(j+1)/14),.26*h*sin(T*(j+1)/14),0),f(.351*h*cos(T*j/14),.26*h*sin(T*j/14),0),'#975333',M.plaster);
+  // 先沿面包长轴分切口和面筋，再把整张外皮贴到同一圈烤边。割纹从皮内裂开。
+  function bread(m,g,x,z,h,a=0,type=0){
+    const f=step(g,x,.481,z,a),half=h*[.408,.333,.438][type],width=h*[.286,.309,.249][type];
+    const lift=h*[.622,.711,.531][type],slots=[[-.481,.152],[0],[-.528,-.047,.434]][type];
+    const profile=[[-.934,0],[-.766,0]];
+    for(const at of slots)profile.push([at-.117,0],[at-.063,1],[at+.021,2],[at+.115,0]);
+    profile.push([.725,0],[.917,0]);profile.sort((a,b)=>a[0]-b[0]);
+    const base=type===1?'#914931':type===2?'#b96433':'#a55633',crust=type===1?'#b16b47':type===2?'#cc8650':'#d09758';
+    const N=8,origin=f(0,0,0);
+    function slice([u,cut]){
+      const r=pow(1-u*u,.492),slice=[];
+      for(let j=0;j<=N;j++){
+        const t=j/N*PI,side=cos(t),dome=sin(t),n=coin(cut+61,j+29);
+        const bias=.084*side*(1-u*u)+.017*cos(u*11+side*4);
+        const offset=side*width*r*(1+.038*sin(11*u+type));
+        const strength=cut?pow(dome,2.17):0;
+        const rise=lift*(.154+r*dome*(.975+.034*sin(17*u)+.037*n)-.083*strength);
+        const c=mix(base,crust,.861*dome+.122*n);
+        const color=mix(c,cut===1?'#edc68f':'#d6a163',strength*.904);
+        const pt=f(half*(u+bias),offset,rise),q=f(u*.824,side*r,dome*r*lift/(width*K));
+        const Nrm=q.map((v,i)=>v-origin[i]),r0=hypot(...Nrm);
+        slice.push({p:pt,n:Nrm.map(v=>v/r0),color});
+      }
+      return slice;
     }
-    for(let j=-1;j<=1;j++)for(let i=-2;i<2;i++){
-      const q=(k,d)=>crust(.398*j+k*.118+d*(1-.223*k*k),k*.296,.017);
-      m.quad(q(i,-.083),q(i,.083),q(i+1,.083),q(i+1,-.083),oat,M.cloth);
+    const edge=(A,B,C)=>m.triN(A.p,B.p,C.p,A.n,B.n,C.n,A.color,B.color,C.color,M.plaster);
+    const curb=q=>f(0,0,0).map((v,i)=>i===2?v:v+.872*(q.p[i]-v));
+    const wall=(p,q)=>m.quad(p.p,q.p,curb(q),curb(p),mix(base,ink,.168),M.plaster);
+    let prev;
+    for(const s of profile.map(slice)){
+      if(prev){
+        for(let j=0;j<N;j++){
+          edge(prev[j],s[j],s[j+1]);edge(prev[j],s[j+1],prev[j+1]);
+        }
+        wall(prev[0],s[0]);wall(prev[N],s[N]);
+      }
+      prev=s;
     }
+    for(const sign of [-1,1]){
+      const ring=slice(profile[sign<0?0:profile.length-1]);
+      const t={p:f(sign*half,0,lift*.154),n:f(sign,0,0).map((v,j)=>v-origin[j]),color:base};
+      for(let i=0;i<N;i++)edge(ring[i],ring[i+1],t);
+      wall(ring[0],t);wall(ring[N],t);
+    }
+  }
+  function banneton(m,g,x,z,i){
+    const f=step(g,x,.479,z-.001),r=[.293,.349,.312][i],h=[.641,.454,.527][i],clothColor=i?cream:'#d3b18c';
+    // 粗柳条收口，压在筛沿的布向下垂，筛内只留两团面种。
+    turn(m,f,0,0,0,[[r*.609,0],[r*.71,.066],[r,h*.923],[r*.944,h,oat],
+      [r*.838,h-.017,alder],[r*.684,h*.462,oak],[0,h*.291,oak]],'#966241',M.cloth,11);
+    for(let j=0;j<2;j++){
+      const rr=r*(.772+.131*j),t=h*(.238+j*.342);
+      turn(m,f,0,0,t,[[rr,.008],[rr+.017,.092]],j?alder:oat,M.cloth,11);
+    }
+    if(i!==2)turn(m,f,0,0,h*.41,[[r*.691,0],[r*.804,h*.527],[r*.483,h*.683],[0,h*.794]],clothColor,M.cloth,12);
+    if(i!==1){
+      const p=(u,v)=>{
+        const a=1.454+u*.723,r0=r*[.859,1.054,1.14][v],fold=.026*sin(u*11);
+        return f(r0*cos(a),r0*sin(a),h+[-.017,.051+fold,.144*fold-.227][v]);
+      };
+      for(let j=0;j<5;j++){
+        const u=j*.2-.5;
+        for(let v=0;v<2;v++)m.quad(p(u,v),p(u+.2,v),p(u+.2,v+1),p(u,v+1),j===1?rust:clothColor,M.cloth);
+      }
+    }
+  }
+  function pressTwist(m,g,x,z){
+    const base=z+1.465,top=6.835,count=56;
+    // 一条连续的右旋粗牙在木梁内收口。旧的九枚截锥在侧视时像松开的垫片。
+    const q=(j,r,t)=>{
+      const theta=j*T/9;
+      return g(x+cos(theta)*r,.468+sin(theta)*r,base+(top-base)*j/count+t);
+    };
+    for(let i=0;i<count;i++){
+      m.quad(q(i,.082,0),q(i+1,.082,0),q(i+1,.129,.094),q(i,.129,.094),oak,M.plank);
+      m.quad(q(i,.129,.094),q(i+1,.129,.094),q(i+1,.081,.185),q(i,.081,.185),alder,M.plank);
+    }
+  }
+  function curds(m,g,x,y,z,r,h,type=0){
+    const f=step(g,x,y,z),cut=type===1,n=cut?13:16,skin=type===2?'#d9c39b':type?'#a35935':'#bb8151';
+    const inside=type===2?'#efe1b7':'#e0b87a',turn=type===2?.09:.23;
+    const angle=j=>cut?1.987+(T-.953)*j/n:turn+j*T/n;
+    const point=(j,v,t)=>f(cos(angle(j))*r*v,sin(angle(j))*r*v,t*h);
+    for(let j=0;j<n;j++){
+      const c=mix(skin,ink,.101*coin(j,type)+.04);
+      const p=(a,u,A,b,color)=>m.quad(point(j,a,u),point(j+1,a,u),point(j+1,A,b),point(j,A,b),color,M.plaster);
+      p(.875,0,.991,.152,c);p(.991,.152,1,.773,mix(c,cream,.096*coin(j+72,type)));
+      p(1,.773,.909,.973,skin);p(.909,.973,.744,1,mix(inside,skin,.472));
+      m.tri(point(j,.744,1),point(j+1,.744,1),f(0,0,h),inside,M.plaster);
+    }
+    if(cut)for(const j of [0,n]){
+      // 切面内侧能看到凝乳气孔。下层先落到砧板上，再从同一标高收上边。
+      const u=angle(j),towards=j===0?-.004:.004;
+      const seam=[[.875,0],[.991,.152],[1,.773],[.909,.973],[.744,1]];
+      const c=f(0,0,.5*h);
+      for(let i=1;i<seam.length;i++)m.tri(c,point(j,...seam[i-1]),point(j,...seam[i]),inside,M.plaster);
+      m.tri(c,f(0,0,0),point(j,.875,0),inside,M.plaster);
+      m.tri(c,f(0,0,h),point(j,.744,1),inside,M.plaster);
+      for(let i=0;i<5;i++){
+        const a=r*(.143+i*.145),b=h*(.252+.432*coin(j,i+12)),w=.014+.007*coin(j,i);
+        const p=(v,t)=>f((a+v*w)*cos(u)-sin(u)*towards,(a+v*w)*sin(u)+cos(u)*towards,b+t*w*K);
+        m.quad(p(-1,0),p(-.09,-.774),p(.83,.074),p(0,.693),mix(skin,inside,.452),M.plaster);
+      }
+    }
+  }
+  // 留作明年种麦的熟穗收拢在一枚墙钉上。束腰、秆与穗轴共用接点，向上分叉，向下剪短。
+  function seedSheaf(m,g,x,z){
+    const y=.327,u=.078;
+    beam(m,g,[x,-.011,z-.086],[x,y+.075,z+.04],.031,oak,M.plank,5);
+    for(let k=0;k<7;k++){
+      const j=k-3,delta=.21*coin(52,k),sign=j<0?-1:1;
+      const X=x+.091*j,Y=y+.023*cos(k*4.7),H=z+.728+delta+.179*cos(3*k);
+      const start=[x+.054*j,y-.026*sin(4*k),z-.692+.155*coin(k,5)],knot=[x+.022*j,y-.017*cos(k*9),z];
+      const stalk=mix(oat,alder,.29+.318*coin(37,k)),h=.595+.123*coin(k,32);
+      const raw=(t,v=0,w=0)=>[X+.079*sign*t+v,Y+.023*t+w,H+h*t];
+      beam(m,g,start,knot,.013,stalk,M.plank,3);
+      beam(m,g,knot,raw(0),.012,stalk,M.plank,3);
+      beam(m,g,raw(-.043),raw(1.098),.009,stalk,M.plank,3);
+      for(let q=0;q<6;q++){
+        const s=q%2===1?1:-1,t=q*.143,width=.068-.003*q;
+        const p=(a,b,c=0)=>g(...raw(t+a,s*width*b,c)),c=mix(stalk,cream,.228+.237*coin(q,k+21));
+        const root=p(-.022,0),tip=p(.332,.874),ridge=p(.187,.667,.026);
+        m.tri(root,p(.192,1.17),tip,c,M.plaster);
+        m.tri(root,ridge,tip,mix(c,alder,.224),M.plaster);
+        m.tri(root,tip,p(.177,.097),c,M.plaster);
+        if(q>=4)m.tri(ridge,p(.465,1.067),tip,stalk,M.plaster);
+      }
+    }
+    post(m,g,x,y,z-.085,.136,u+.011,u+.014,rust,M.cloth,8,false);
+    post(m,g,x,y,z+.008,.073,u+.014,u+.007,oat,M.cloth,8,false);
+    for(const s of [-1,1]){
+      const p=(t,w)=>g(x+t*(s*.064+.023)+w,y+.093+.042*t,z-.211*t-.094*t*t);
+      m.quad(p(0,-.023),p(0,.019),p(.473,.017),p(.473,-.019),rust,M.cloth);
+      m.quad(p(.473,-.019),p(.473,.017),p(1,.017),p(.91,-.029),red,M.cloth);
+    }
+  }
+  // 圆下沿伸进面包炉，薄前缘是推入和收回时磨出的颜色。
+  function peel(m,g,x){
+    const rim=[[-.098,4.567],[.098,4.567],[.312,4.26],[.34,3.816],[.311,3.103],[.202,2.811],[0,2.709],
+      [-.192,2.799],[-.292,3.112],[-.316,3.813],[-.288,4.271]];
+    const p=(j,y)=>g(x+rim[j][0],y,rim[j][1]);
+    for(let i=0;i<rim.length;i++){
+      const j=(i+1)%rim.length;
+      m.tri(p(i,.34),p(j,.34),g(x,.371,3.72),mix(alder,oak,i>=4&&i<=7?.446:.087),M.plank);
+      m.tri(p(j,.271),p(i,.271),g(x,.268,3.741),oak,M.plank);
+      m.quad(p(i,.34),p(j,.34),p(j,.271),p(i,.271),i>3&&i<8?old:oak,M.plank);
+    }
+    beam(m,g,[x,.348,4.138],[x,.32,9.116],.04,oak,M.plank,6);
+    beam(m,g,[x,-.011,8.639],[x,.432,8.635],.034,alder);
+    for(const h of [4.294,4.435])beam(m,g,[x,.278,h],[x,.39,h],.021,iron,M.metal,5);
   }
   function provisions(m,s,g,shelf){
     const {id,accent,dresser:[L,R,Z]}=s;
@@ -802,23 +1200,36 @@
       const X=-.973;
       for(const x of [X-.592,X+.602]){
         board(m,g,x-.064,.186,Z,x+.065,.613,8.531,alder);
-        beam(m,g,[x,.679,4.089],[x+(x<X?1:-1)*.466,.663,5.084],.047,oak);
+        // 两根托枋缩回立柱内，斜接承重横梁，给压头和旋轴留出全程空档。
+        beam(m,g,[x,.451,5.816],[x+(x<X?1:-1)*.352,.465,6.839],.074,oak);
+        for(const z of [5.807,6.967])beam(m,g,[x,.578,z],[x,.727,z],.033,iron,M.metal,5);
       }
       board(m,g,X-.797,.234,6.766,X+.81,.716,7.245,oak);
       board(m,g,X-.774,.153,8.363,X+.787,.739,8.588,alder);
+
       post(m,g,X,.468,Z,.955,.371,.447,alder,M.plank,12);
       post(m,g,X,.468,Z+.044,.1,.384,.393,iron,M.metal,12,false);
-      post(m,g,X,.468,Z+.709,.098,.437,.447,bronze,M.metal,12,false);
+      post(m,g,X,.468,Z+.709,.098,.437,.447,verdigris,M.metal,12,false);
       post(m,g,X,.468,Z+.935,.284,.471,.476,cream,M.cloth,12);
       post(m,g,X,.468,Z+1.184,.235,.452,.439,oak,M.plank,11);
       post(m,g,X,.468,Z+1.405,4.603,.084,.095,oak,M.plank,7);
-      for(let i=0;i<9;i++)post(m,g,X,.468,Z+1.575+i*.321,.134,.146,.104,alder,M.plank,7);
+      pressTwist(m,g,X,Z);
       beam(m,g,[X-.562,.481,7.922],[X+.523,.468,7.843],.041,oak);
       shelf(-.187,1.043,5.321,.798);
-      for(let i=0;i<2;i++)for(let j=0;j<(i===1?3:2);j++){
-        const z=(i?5.327:Z)+j*.562,x=.438+.049*cos(21*j),c='#d09444';
-        turn(m,g,x,.508,z,[[.337,0],[.417,.092],[.419,.436],[.36,.536],[0,.543,oat]],c,M.plaster,15);
-        turn(m,g,x,.508,z,[[.421,.161],[.422,.338]],cream,M.cloth,15);
+      // 酪架前垂下洗净的布。上面两轮阴干，一侧取下，下面刚切过一角。
+      curds(m,g,.469,.455,5.319,.322,.617);
+      curds(m,g,.437,.452,5.934,.268,.434,2);
+      board(m,g,-.097,.131,Z-.012,1.03,.879,Z+.089,alder);
+      curds(m,g,.437,.527,Z+.087,.334,.481,1);
+      const cloth=(u,j)=>{
+        const wave=.033*sin(15*u+.054*j),fall=.066*sin(5.256*u-.64)+.033*cos(10*u);
+        return g(.146+.602*u,[.711,.825,.887,.903][j]+wave*[0,.36,.847,1][j],
+          [5.323,5.341,4.812,4.759][j]+(j>1?fall:0));
+      };
+      for(let i=0;i<12;i++){
+        const u=i/12,v=(i+1)/12;
+        for(let j=0;j<3;j++)m.quad(cloth(u,j),cloth(v,j),cloth(v,j+1),cloth(u,j+1),
+          j===2?oat:i===1||i===9?mix(lagoon,cream,.312):cream,M.cloth);
       }
       kettle(m,g,X-.251,.419,8.591,.915,iron);
       const x=-2.326;
@@ -827,18 +1238,13 @@
         const head=k=>[x+.276-.276*cos(PI*k/9),.31,8.403+.825*sin(PI*k/9)];
         beam(m,g,head(j),head(j+1),.039,oak,M.plank,6);
       }
-      beam(m,g,[x,.082,4.23],[x,.583,4.24],.028,bronze,M.metal,5);
+      beam(m,g,[x,.016,4.23],[x,.476,4.24],.028,iron,M.metal,5);
     }else if(id==='sheaf'){
       const top=6.034;
       shelf(-1.393,1.046,top,.81);
       for(let j=0;j<3;j++){
-        bread(m,g,-1.13+j*.778,Z,.849+.032*j,.182*j);
-        const x=-1.034+j*.757;
-        turn(m,g,x,.513,top,[[.232,0],[.36,.416],[.351,.466,oat],[0,.477,cream]],'#b5824b',M.cloth,12);
-        for(let i=0;i<3;i++){
-          const r=.262+.046*i;
-          turn(m,g,x,.513,top+.054+i*.137,[[r,0],[r+.022,.087]],alder,M.cloth,12);
-        }
+        bread(m,g,-1.169+j*.796,Z-.002,[.867,.989,.865][j],[-.191,.162,-.069][j],j);
+        banneton(m,g,-1.034+j*.757,top,j);
       }
       beam(m,g,[-1.513,.088,10.416],[-1.511,.452,9.916],.036,oak);
       beam(m,g,[.974,.088,10.416],[.979,.455,9.916],.036,oak);
@@ -856,26 +1262,8 @@
           m.quad(p(a,0),p(b,0),p(b,1),p(a,1),i===1||i===7?red:cream,M.cloth);
         }
       }
-      // 长面包铲与束好的一小捆麦穗，悬在托架上。
-      const X=-2.319;
-      board(m,g,X-.338,.261,2.633,X+.339,.351,4.561,alder);
-      beam(m,g,[X,.328,4.143],[X,.32,9.116],.039,oak,M.plank,6);
-      beam(m,g,[X,.089,8.639],[X,.505,8.635],.034,bronze);
-      for(let k=0;k<9;k++){
-        const x=X+.185+.598*k/9;
-        const b=[x,.398,5.214+.374*coin(k,5)],e=[X-.017+.117*k,.476,6.189+.903*coin(3,k)];
-        beam(m,g,b,e,.011,wheat,M.plank,3);
-        beam(m,g,e,[e[0],e[1],e[2]+.615],.013,wheat,M.plank,3);
-        for(let i=0;i<5;i++){
-          const a=i%2?1:-1,u=.118*(i+1);
-          m.tri(g(e[0],e[1],e[2]+u-.112),g(e[0]+a*.073,e[1]+.018,e[2]+u+.112),
-            g(e[0],e[1],e[2]+u+.039),i%2===0?oat:wheat,M.cloth);
-        }
-      }
-      // 斜挂在两枚墙钉之间，红绳把散落的穗柄压回墙边。
-      for(const peg of [X+.012,X+.817])beam(m,g,[peg,.044,5.976],[peg,.563,6.051],.025,oak);
-      beam(m,g,[X,.543,6.045],[X+.851,.541,6.071],.029,red,M.cloth);
-      beam(m,g,[X,.446,5.985],[X+.851,.449,5.946],.017,wheat,M.cloth);
+      peel(m,g,-2.319);
+      seedSheaf(m,g,-1.887,6.062);
     }else if(id==='quay'){
       // 针脚不是一把直线。每个绳结同时落在两条下垂的绳索上。
       const x0=-2.817,n=10,H=8;
@@ -919,7 +1307,7 @@
       }
       pole(m,wall,-1.314,.447,4.909,2.583,0,iron);
       for(let i=0;i<3;i++){
-        const x=(i-1)*.714,z=2.737-.207*(i%2),c=i===1?iron:bronze;
+        const x=(i-1)*.714,z=2.737-.207*(i%2),c=i===1?blackIron:i===2?verdigris:bronze;
         beam(m,wall,[x,.45,z+.421],[x,.432,4.947],.044,c,M.metal,6);
         const p=(k,r,v)=>wall(x+cos(k*T/15)*r,.452+v,z+sin(k*T/15)*r*K);
         for(let j=0;j<15;j++){
@@ -928,7 +1316,7 @@
         }
       }
       for(const x of [-1.488,.726])beam(m,g,[x,.086,Z+4.941],[x,.642,Z+4.943],.038,oak);
-      kettle(m,g,-.972,.417,Z,1.083,bronze);
+      kettle(m,g,-.972,.417,Z,1.083,blackIron);
       glaze(m,g,.054,.486,Z,.995,cream,1);
       glaze(m,g,.667,.485,Z,.764,rust,2,true);
       board(m,g,-2.697,.084,5.132,-1.986,.659,5.341,oak);
@@ -971,20 +1359,18 @@
       for(let i=0;i<3;i++){
         board(m,q,-.441,-.19,2.166+i*1.636,.764,.502,2.316+i*1.636,oak);
         // 深口碗的最大口径比瓶腹大。两只碗之间和转角花架旁都要能留一只手的位置。
-        for(let k=0;k<2;k++)glaze(m,q,-.109+k*.563,.258,2.32+i*1.636,(i===2?.723:.54)+.044*coin(k,i),i%2?rust:oat,i===2?0:1);
+        for(let k=0;k<2;k++)glaze(m,q,-.109+k*.563,.258,2.32+i*1.636,(i===2?.723:.54)+.044*coin(k,i),i%2?rust:oat,i===2?0:1,false,true);
       }
-      for(const a of [-1,1])for(let i=0;i<4;i++){
-        const p=(t,j)=>s.desk.f(a*(.726+.021*j),.028+.267*cos(j*2.099),1.366+t);
-        m.stem(p(0,i),p(.182+i*.04,i),.017,.043,wheat,M.plank,5);
+      // 脚盘用轮辐连到桌心，不再将几根漆钉悬在轴的外侧。
+      const spindle=s.desk.f;
+      post(m,spindle,0,0,.756,.214,.843,.835,oak,M.plank,18);
+      post(m,spindle,0,0,.963,.095,.847,.811,alder,M.plank,18);
+      for(let j=0;j<7;j++){
+        const a=j*T/7;
+        beam(m,spindle,[.453*cos(a),.453*sin(a),1.073],[.734*cos(a),.734*sin(a),1.054],.043,oak,M.plank,5);
       }
     }else if(id==='glazier'){
-      // 玻璃样板架，侧边几根铜梃在桌面上冲出不同的拱形。
-      const q=step(s.desk.f,0,.004,2.925);
-      for(let i=0;i<13;i++){
-        const a=T*i/13+.122;
-        const p=(t,v)=>q(t*cos(a+v),t*sin(a+v),.024);
-        m.quad(p(.822,.02),p(.954,.006),p(1.115,.442),p(.893,.447),[indigo,aqua,red,cream,bronze][i%5],M.plaster);
-      }
+      // 切好的样片跟瓶架放在门口的近景工位；这里只留墙上的花窗和边架。
       rosette(m,g,2.037,.061,6.137,.753,12,indigo,red);
       beam(m,g,[2.037,-.167,6.137],[2.037,.058,6.137],.109,oak);
       const a=step(g,2.159,.014);
@@ -996,18 +1382,18 @@
     }else if(id==='ringer'){
       // 从房梁垂下的吊样，由长至短；最下一个铃舌仍在头顶之外。
       beam(m,f,[-1.917,-1.49,10.92],[1.764,-1.49,10.92],.067,oak);
-      for(const a of [-1,1])beam(m,f,[a*1.669,-1.49,10.94],[a*1.669,-.6*d,s.top-.673],.037,bronze,M.metal,5);
+      for(const a of [-1,1])beam(m,f,[a*1.669,-1.49,10.94],[a*1.669,-.6*d,s.top-.673],.037,iron,M.metal,5);
       for(let i=0;i<6;i++){
         const x=-1.576+i*.604,z=9.062+.213*i;
-        post(m,f,x,-1.49,z,10.93-z,.017,.019,bronze,M.metal,4,false);
-        bell(m,f,x,-1.49,z,.267,i%3,[bronze,accent,aqua][i%3],i%2?cream:rust,1);
+        post(m,f,x,-1.49,z,10.93-z,.017,.019,iron,M.metal,4,false);
+        bell(m,f,x,-1.49,z,.267,i%3,[verdigris,accent,aqua][i%3],i%2?cream:rust,1);
       }
       const q=step(h,0,.62,4.739,0);
       for(let n=0;n<9;n++){
         const x=-1.242+.262*n,H=.51+.213*(n%5);
         post(m,q,x,0,.962-H,H,.042,.051,bronze,M.metal,7);
         beam(m,q,[x,0,1.34],[x,0,.911],.011,ink);
-        post(m,q,x,0,.968-H,.067,.063,.061,wheat,M.metal,7);
+        post(m,q,x,0,.968-H,.067,.063,.061,polish,M.metal,7);
       }
     }else if(id==='stone'){
       // 备餐架。锅、砧板与鲜菜都在实际的账页一侧。
@@ -1016,7 +1402,7 @@
         const a=i*.391-.484;
         beam(m,q,[a,-.149,7.52],[a,.253,7.62],.047,oak);
         const p=j=>q(a+.237*cos(j*T/14),.127,5.848+.575*sin(j*T/14));
-        for(let j=0;j<14;j++)m.tri(p(j),p(j+1),q(a,.227,5.861),i?bronze:iron,M.metal);
+        for(let j=0;j<14;j++)m.tri(p(j),p(j+1),q(a,.227,5.861),i?polish:iron,M.metal);
         beam(m,q,[a,.127,6.305],[a,.267,7.661],.053,oak);
       }
       const e=step(s.desk.f,0,0,2.903);
@@ -1034,8 +1420,15 @@
       beam(m,g,[x,-.137,3.77],[x,-.137,7.894],.067,oak);
       beam(m,g,[x,-.138,7.798],[center,-.138,9.026],.069,oak);
     }
-    board(m,g,center-1.139,high?-.188:-.302,3.756,center+1.133,-.095,4.004,alder);
-    beam(m,g,[center,-.057,4.022],[center,-.057,8.92],.039,ink);
+    const out=high?-.188:-.314;
+    board(m,g,center-1.139,out,3.756,center+1.133,-.031,4.004,alder);
+    if(!high)for(const k of [-1,1]){
+      const x=center+.772*k;
+      // 在短窗和落地帘的下槛，窗台前缘让出托臂及磨旧的圆角。上铺不占枕边的空间。
+      beam(m,g,[x,-.019,3.311],[x,out+.069,3.784],.057,oak,M.plank,5);
+      board(m,g,x-.057,out+.034,3.605,x+.057,-.038,3.77,mix(alder,ink,.281),M.plank,11);
+    }
+    beam(m,g,[center,-.057,3.984],[center,-.057,8.92],.039,ink);
     beam(m,g,[center-.932,-.061,6.307],[center+.933,-.061,6.307],.042,oak);
     const airy=['glen','courtyard','glazier','potter'].includes(s.id);
     const blinds=['woodside','quay','ringer'].includes(s.id);
@@ -1049,11 +1442,17 @@
       beam(m,g,[center-1.196,-.239,stop],[center+1.191,-.239,stop],.087,oak,M.plank,7);
       for(const b of [-.73,.724]){
         beam(m,g,[center+b,-.268,stop-.107],[center+b,-.248,9.528],.016,oat,M.cloth);
-        beam(m,g,[center+b,-.081,9.524],[center+b,-.279,9.526],.028,iron,M.metal);
+        beam(m,g,[center+b,-.026,9.524],[center+b,-.279,9.526],.028,iron,M.metal);
+      }
+      if(!high){
+        const right=a*(pk%2?1:-1),x=center+1.058*right,t=stop-1.585-.121*coin(a,pk);
+        beam(m,g,[x,-.009,9.388],[x,-.339,9.388],.034,iron,M.metal,5);
+        beam(m,g,[x,-.296,9.391],[x,-.309,t+.172],.014,cream,M.cloth);
+        turn(m,g,x,-.309,t,[[.041,-.027],[.057,.062],[.034,.196],[.021,.221]],verdigris,M.metal,6);
       }
     }else{
       beam(m,g,[center-1.197,-.241,9.305],[center+1.197,-.241,9.305],.05,oak);
-      for(const b of [-1,1])beam(m,g,[center+1.136*b,-.08,9.243],[center+1.136*b,-.253,9.309],.037,bronze,M.metal);
+      for(const b of [-1,1])beam(m,g,[center+1.136*b,-.08,9.243],[center+1.136*b,-.253,9.309],.037,iron,M.metal);
       if(high||airy){
         const tint=s.id==='glazier'?violet:airy?'#edd7ae':accent;
         const p=(u,t)=>g(center+(2*u-1)*1.132,-.233-.031*cos(u*T*6)-.038*t,9.317-(.743+.605*abs(cos(u*PI*2.273)))*t);
@@ -1067,9 +1466,17 @@
         const edge=airy?.411:.601,H=airy?4.24:5.37;
         const p=(j,t)=>g(center+k*(.924+(j-.592)*(edge-.33*sin(t*PI))+.159*sin(3.162*t)),
           -.222-.052*cos(j*20.37)-.121*sin(t*PI),9.318-H*t+.052*sin(j*12.674+t));
+        const knots=[0,.144,.283,.438,.533,.587,.723,.869,1],tint=airy?cream:accent;
+        const tie=mix(airy?accent:tile,s.lime,.359);
         for(let i=0;i<9;i++)for(let j=0;j<8;j++){
-          const x=i/9,y=j/8,b=(i+1)/9,t=(j+1)/8;
-          m.quad(p(x,y),p(b,y),p(b,t),p(x,t),j===5?wheat:airy?cream:accent,M.cloth);
+          const x=i/9,y=knots[j],b=(i+1)/9,t=knots[j+1];
+          m.quad(p(x,y),p(b,y),p(b,t),p(x,t),j===4?tie:mix(tint,ink,.072*(1-cos((x+b)*10.185))),M.cloth);
+        }
+        const knot=p(.664,.565);
+        for(const b of [-1,1]){
+          const edge=(t,r)=>g(center+k*(1.097+.104*b*t+.013*sin(t*4.4+b)+r),-.401-.06*t,9.318-H*.564-(.615+.117*b)*t-.054*b*r);
+          m.tri(knot,edge(.417,-.024),edge(.417,.026),tie,M.cloth);
+          m.quad(edge(.417,-.024),edge(.417,.026),edge(1,.023),edge(.969,-.019),mix(tie,ink,.159),M.cloth);
         }
       }
     }
@@ -1087,7 +1494,7 @@
     else for(const j of [-1,1])beam(m,g,[j*.53,.131,7.79-s.frontCap],[0,.131,7.79],.054,oak);
     if(a<0&&!s.rear||s.bunks(a)>1||id==='cistern'&&a>0){
       // 只有窗下缘做遮挡，立在桌旁仍然看得见门外。
-      beam(m,g,[-.71,.181,5.839],[.71,.181,5.839],.033,bronze,M.metal,5);
+      beam(m,g,[-.71,.181,5.839],[.71,.181,5.839],.033,verdigris,M.metal,5);
       for(const k of [-1,1])beam(m,g,[k*.639,.067,5.828],[k*.639,.22,5.828],.018,iron,M.metal);
       const trim=s.work?tile:accent;
       const p=(u,t)=>g((u-.5)*1.217,.201+.031*sin(34*u)+.042*t,5.854-t*(1.421+.097*cos(34*u)));
@@ -1103,14 +1510,192 @@
     const b=step(g,0,.151);
     board(m,b,-.566,-.063,3.711,.565,.317,3.984,oak);
     glaze(m,b,.219,.105,3.99,.513,tile,2);
-    if(id!=='stone')herb(m,b,.219,.105,4.453,.671,pk);
+    if(id!=='stone')herb(m,b,.219,.105,4.322,.671,pk);
     if(id==='sheaf'||id==='stone'){
       beam(m,b,[-.621,.051,7.94],[.614,.051,7.94],.043,oak);
       for(const x0 of [-.47,.482]){
-        beam(m,b,[x0,-.073,7.928],[x0,.203,7.928],.021,bronze,M.metal);
+        beam(m,b,[x0,-.073,7.928],[x0,.203,7.928],.021,verdigris,M.metal);
         herb(m,b,x0,.169,7.923,.497,pk+(x0>0?1:0),true);
       }
     }
+  }
+  // 同住的驿使、船匠和织网人。矮柜一边晒补好的帆，炉旁收油衣和信袋。
+  // 衣物沿后墙悬垂，离上下铺、添柴处和梯子各留一道空隙。
+  function pilotsKit(m,s){
+    const {w,d,interior:f}=s;
+    const g=step(f,.948,-d+.107,0);
+    const height=9.649;
+    board(m,g,-.974,-.018,height-.118,.994,.403,height,oak);
+    board(m,g,-.949,.006,height-.774,.941,.038,height-.21,'#866246');
+    for(const x of [-.901,.915]){
+      beam(m,g,[x,.01,height-1.117],[x,.323,height-.084],.051,alder);
+      beam(m,g,[x,.039,height-.269],[x,.214,height-.416],.031,iron,M.metal,6);
+    }
+    // 油衣靠颈后的短绳受力，湿的一侧衣摆偏低，住户把右袖口翻到浅色衬布上。
+    const shoulder=-.431,ochre='#b68247',seam='#895537',lining='#dbc298';
+    for(const x of [shoulder,.476]){
+      beam(m,g,[x,.035,9.154],[x,.241,9.207],.041,iron,M.metal,6);
+      post(m,g,x,.246,9.182,.085,.052,.044,old,M.metal);
+      beam(m,g,[x,.194,9.207],[x,.157,8.984],.016,iron,M.metal);
+    }
+    const drape=(rows,n,hue,style)=>{
+      let bottom;
+      for(const [i,[x,y,h,w,d,tilt,fold]]of rows.entries()){
+        const ring=Array.from({length:n},(_,j)=>{
+          const a=(j+.162)*T/n,r=1+fold*sin(a*3+.488*i)+.062*sin(a*5-.146*i);
+          return g(x+w*cos(a)*r,y+d*sin(a)*(1+.198*cos(6*a+.324*i)),
+            h+cos(a)*tilt+(.029+abs(tilt)*.244)*sin(a*3+.33*i));
+        });
+        if(bottom)for(let j=0;j<n;j++){
+          const k=(j+1)%n,bias=.046+.148*(.5+.5*sin((j+.317*i)*3*T/n));
+          const c=style(i,j,hue),panel=mix(c,ink,bias);
+          m.quad(bottom[j],bottom[k],ring[k],ring[j],panel,M.cloth);
+        }
+        if(i===0||i===rows.length-1){
+          const p=g(x,y,h+(i===0?.041:-.051));
+          for(let j=0;j<n;j++)m.tri(p,ring[j],ring[(j+1)%n],i===0?'#684630':hue,M.cloth);
+        }
+        bottom=ring;
+      }
+    };
+    drape([[-.443,.153,5.574,.361,.119,-.132,.146],[-.445,.156,5.681,.359,.12,-.129,.139],
+      [-.49,.148,6.683,.274,.115,.114,.127],[-.447,.156,7.272,.247,.103,.074,.073],
+      [-.407,.17,8.271,.312,.123,-.027,.048],[-.428,.154,8.646,.263,.091,.057,.071],
+      [-.441,.155,8.909,.119,.078,-.023,.061],[-.443,.154,9.104,.064,.044,.02,.027]],
+      16,ochre,(i,j,c)=>i===1?seam:i===7?lining:j===3?'#aa5c38':c);
+    for(const side of [-1,1]){
+      const X=t=>shoulder+side*t;
+      const elbow=side<0?.121:.353,y=side<0?.328:.203,z=side<0?6.379:6.602;
+      drape([[X(elbow),y,z,.084,.062,.127*side,.019],[X(elbow+.049),y,z+.156,.084,.064,.119*side,.037],
+        [X(.339),y-.026,z+.609,.079,.065,-.077*side,.028],[X(.334),.204,7.986,.106,.076,-.031*side,.046],
+        [X(.278),.171,8.439,.084,.078,-.081*side,.061],[X(.202),.154,8.644,.048,.037,-.095*side,.037]],
+        9,ochre,(i,j,c)=>i===1?(side<0?lining:seam):j===5?'#976234':c);
+      const a=g(X(.036),.317,8.441),b=g(X(.191),.284,8.669);
+      const c=g(X(.101),.231,8.897),d=g(X(.013),.258,8.742);
+      m.quad(a,b,c,d,lining,M.cloth);m.tri(a,b,g(X(.139),.278,8.359),seam,M.cloth);
+    }
+    for(let j=0;j<3;j++){
+      const h=7.543+j*.313;
+      beam(m,g,[-.499,.264,h],[-.371,.302,h+.024],.012,seam,M.cloth,4);
+      beam(m,g,[-.375,.308,h-.036],[-.384,.307,h+.083],.018,bronze,M.metal,6);
+    }
+    // 旧信袋的肩带贴着钩头走，拐弯处露出内层皮。袋底的缝和弯曲的搭盖留一点磨亮的边。
+    const leather='#704731',dark='#553528',warm='#aa6846',flap='#94543d';
+    for(const side of [-1,1]){
+      const x=.469+side*.296;
+      let a=[.476,.193,9.186];
+      for(const b of [[.476+side*.058,.178,9.123],[x-side*.043,.166,8.179],[x,.197,7.619]]){
+        const end=(p,c)=>g(p[0]+c*.023,p[1],p[2]+c*.021*side);
+        m.quad(end(a,-1),end(a,1),end(b,1),end(b,-1),leather,M.cloth);
+        beam(m,g,a,b,.014,dark,M.plaster,4);a=b;
+      }
+      beam(m,g,[x,.197,7.571],[x,.202,7.741],.032,bronze,M.metal,6);
+    }
+    const curves=[[6.521,.207,.066],[6.579,.304,.095],[6.786,.337,.102],
+      [7.477,.329,.104],[7.724,.281,.091],[7.804,.212,.057]];
+    const soft=t=>Math.sign(t)*abs(t)**.54;
+    const bag=(k,j)=>{
+      const [h,w,d]=curves[k],a=j*T/16;
+      return g(.461+w*soft(cos(a)),.17+d*soft(sin(a)),h+.051*cos(a)+.039*sin(3*a)*sin(2*a));
+    };
+    for(let k=1;k<curves.length;k++)for(let j=0;j<16;j++){
+      m.quad(bag(k-1,j),bag(k-1,j+1),bag(k,j+1),bag(k,j),k===1?dark:k===2?mix(leather,dark,.393):leather,M.cloth);
+      if(k===1||k===curves.length-1){
+        const top=k===1?0:k;
+        m.tri(bag(top,j),bag(top,j+1),g(.461,.17,curves[top][0]),dark,M.cloth);
+      }
+    }
+    const cover=(u,k)=>{
+      const h=[7.776,7.736,7.478,7.127,7.064][k],w=[.245,.303,.337,.304,.278][k];
+      const y=[.179,.254,.303,.309,.304][k];
+      return g(.461+u*w,y-.016*u*u,h+.034*u+.223*u*u*(k>=3?1:.209));
+    };
+    for(let j=0;j<10;j++)for(let k=1;k<=4;k++){
+      const a=j/5-1,b=a+.2;
+      m.quad(cover(a,k-1),cover(b,k-1),cover(b,k),cover(a,k),k===4?warm:flap,M.cloth);
+      if(k===4&&j%2===0)m.stem(cover(a,4),cover(b,4),.006,.006,'#c47f54',M.flat,3);
+    }
+    board(m,g,.427,.259,6.876,.502,.314,7.459,leather,M.cloth);
+    for(const x of [.403,.522])beam(m,g,[x,.321,6.977],[x,.321,7.129],.012,bronze,M.metal,5);
+    for(const h of [6.977,7.129])beam(m,g,[.402,.32,h],[.522,.32,h],.012,bronze,M.metal,5);
+    for(const [x,h,c] of [[-.691,.607,indigo],[-.178,.422,'#9b5949'],[.611,.371,'#557e74']]){
+      glaze(m,g,x,.19,height,h,c,2,true);
+    }
+    // 织网人从窗前抽出的一小枝薄荷。釉陶底压在耳板上。
+    glaze(m,g,.169,.201,height,.53,'#735039',0);
+    herb(m,g,.169,.201,height+.533,.468,17);
+    // 从炉子到床梯的地板收边留接槎。门心保留原蓝色舱毯。
+    for(let k=0;k<14;k++){
+      const x=w*((k+.565)/7-1),v=-d*.862+d*1.735*coin(k,441);
+      const point=(x,y)=>f(x,y,.069);
+      const c=mix(oak,ink,.18+.26*coin(381,k));
+      m.quad(point(x,-d+.121),point(x,d-.129),point(x+.017,d-.129),point(x+.014,-d+.121),c,M.plank);
+      if(k<13)m.quad(point(x+.02,v),point(x+.02,v+.017),point(x+w/7,v+.015),point(x+w/7,v),c,M.plank);
+    }
+  }
+  // 站在屋内朝街道看。门拱侧边跟随外墙的十块弧段，斜梁终点取实柱心。
+  // 长围裙和挑担者常擦到的内竖角留一段浅木本色，不在门心和头上添挂件。
+  function doorReturn(m,s){
+    const {d,w,top,pk,porch:{arch}}=s,pt=(x,y,z)=>s.pt(x,d+y,z);
+    const wood=arch?'#705543':s.style===3?'#775032':'#714732';
+    const oakEnd=mix(wood,ink,.412),stone=mix(s.lime,'#6a6862',.611);
+    for(const a of [-1,1]){
+      const f=(x,y,z)=>pt(x*a,y,z);
+      const key=coin(pk,a),z=arch?8.021:8.479,base=arch?stone:wood;
+      // 柱顶收一层斗口，斜枋从斗口进墙角的立柱。桁片不再斜着插进门洞。
+      board(m,f,1.094,-.311,z-.084,1.421,-.128,z+.169,base,arch?M.rock:M.plank,3);
+      const h=min(top-1.364,11.348);
+      beam(m,f,[1.311,-.207,z+.137],[w-.225,-.222,h],.109,oak,M.plank,4);
+      const cheek=(x,v,y=-.246)=>f(x,y,z+v);
+      // 承梁端的销眼，梁端留出旧漆层下露出的木胎。
+      const a0=cheek(1.113,-.076),a1=cheek(1.113,-.426),b1=cheek(1.318,-.604),b0=cheek(1.318,-.091);
+      m.quad(a0,a1,b1,b0,oakEnd,M.plank);
+      beam(m,f,[1.207,-.206,z-.287],[1.207,-.269,z-.287],.043,bronze,M.metal,6);
+      // 竖料内侧磨圆，口沿向后斜收进柱身，边缘没有悬空的尖角。
+      const corner=(i,t)=>{
+        const v=1.302+t*(z-1.812);
+        const dz=.026*sin(3*t+key)*(i>1?1:.5);
+        return f([1.092,1.094,1.132,1.149][i],[-.181,-.244,-.251,-.226][i],v+dz);
+      };
+      for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+        const A=corner(i,j/3),B=corner(i,(j+1)/3),C=corner(i+1,(j+1)/3),D=corner(i+1,j/3);
+        m.quad(A,B,C,D,mix(wood,alder,i===1?.447-.121*j:.166-.063*j),M.plank);
+      }
+      if(!arch){
+        // 木门楣上交钉的一角，明榫压在大枋下，不跨越可通行的门心。
+        board(m,f,1.067,-.282,8.729,1.343,-.246,8.968,mix(wood,alder,.17),M.plank,3);
+        for(const x of [1.104,1.279])beam(m,f,[x,-.269,8.845],[x,-.298,8.845],.025,ink,M.plank,5);
+        continue;
+      }
+      // 原内径、圈石、外侧砂浆在同一放样角上。正面石楔留的缝后面是真实灰浆。
+      const edge=(j,r,y)=>f(r*cos(j*PI/10),y,8.138+.976*r*sin(j*PI/10));
+      for(let j=0;j<5;j++){
+        const c=mix(stone,s.lime,.314*coin(pk,7*a+j)),t=k=>k===5?.018:0;
+        const p=(k,i)=>edge(k,[1.181,1.102,1.137,1.318,1.379][i],[-.142,-.224,-.286-t(k),-.286-t(k),-.213][i]);
+        const grout=mix(stone,ink,.374);
+        m.quad(edge(j,1.181,.174),edge(j+1,1.181,.174),edge(j+1,1.103,.222),edge(j,1.103,.222),grout,M.rock);
+        // 从屋里向上仰望时，还要盖住最外缘石楔的浅色背面。灰缝向外侧收窄，
+        // 在圈石前缘下做一道短小的回口。比正对拱肩时多让出略小于一指的深度。
+        m.quad(edge(j,1.103,.222),edge(j+1,1.103,.222),edge(j+1,1.093,.233),edge(j,1.093,.233),grout,M.rock);
+        m.quad(edge(j,1.093,.233),edge(j+1,1.093,.233),edge(j+1,1.432,.227),edge(j,1.432,.227),grout,M.rock);
+        if(!j)m.quad(edge(0,1.181,.174),edge(0,1.103,.222),edge(0,1.432,.227),edge(0,1.432,.174),grout,M.rock);
+        for(let i=0;i<4;i++){
+          const col=i<2?mix(c,ink,i===0?.273:.1):i===3?mix(c,s.lime,.191):j===4?mix(c,cream,.228):c;
+          m.quad(p(j,i),p(j+1,i),p(j+1,i+1),p(j,i+1),col,M.rock);
+        }
+      }
+    }
+  }
+  function lampSeat(m,s){
+    // 第二道承梁留在屋面和挑空两种显示层里。吊灯的杆头、铁箍、木座都坐在这根实梁上。
+    const {top,d,interior:f,style,lamp:[x,y]}=s;
+    const Y=-.2*d,g=step(f,x,Y,top-.782),tint=style===2?verdigris:style===1?iron:blackIron;
+    board(m,g,-.263,-.119,-.164,.279,.126,.027,mix(oak,ink,.334),M.plank,11);
+    board(m,g,-.094,-.137,-.197,.112,.139,-.021,tint,M.metal,11);
+    post(m,g,0,y-Y,-.355,.185,.06,.086,tint,M.metal,7,false);
+    const l=step(f,...s.lamp);
+    post(m,l,0,0,-.595,.103,.052,.112,bronze,M.metal,6);
+    post(m,l,0,0,style%2?.333:.609,.187,.114,.085,tint,M.metal,7);
   }
   function finish(m,s){
     const {interior:f,w,d,accent,tile,pk,top}=s;
@@ -1121,31 +1706,36 @@
       // 梁托、窗角和门边的挂钩，挡住泥墙与立柱的接缝。
       for(const l of [-1,1]){
         const x=(w-.227)*a,y=(d-.218)*l;
-        board(m,f,x-.119,y-.121,-.042,x+.119,y+.117,top-.489,oak);
+        board(m,f,x-.119,y-.121,-.042,x+.119,y+.117,top-.438,oak,M.plank,1);
+        // 穿柱处沿受力方向留一方枋头。位置随梁和撑的角度而动，端头不戳过外墙。
+        board(m,f,x-.146,y-.159,top-.987,x+.146,y+.157,top-.453,mix(oak,ink,.318),M.plank,11);
+        beam(m,f,[x,y,top-4.104],[x,y-l*.139,top-4.104],.041,mix(alder,ink,.221),M.plank,5);
         beam(m,f,[x,y,top-4.286],[x-a*1.272,y,top-.301],.127,oak);
         beam(m,f,[x,y,top-3.676],[x,y-1.141*l,top-.449],.117,oak);
       }
-      beam(m,f,[a*1.217,d-.236,8.491],[a*2.734,d-.179,11.024],.109,alder);
       streetLight(m,s,a);
     }
+    doorReturn(m,s);
+    lampSeat(m,s);
     const l=step(f,...s.lamp);
     if(s.style===1){
       for(let j=0;j<12;j++){
         const p=(u,z,r)=>l(r*cos(u*T/12),r*sin(u*T/12),z);
         m.quad(p(j,-.377,.184),p(j+1,-.377,.184),p(j+1,.384,.287),p(j,.384,.287),
-          j%3===0?accent:j%2===1?'#ffdb92':'#e2ab60',j%3===0?M.metal:M.glow);
+          j%3===0?mix(accent,iron,.53):j%2===1?'#efdab2':'#e2bc90',j%3===0?M.metal:M.glow);
       }
     }
-    turn(m,l,0,0,-.573,[[.053,.022],[.196,.147],[.209,.21],[.169,.247]],bronze,M.metal,8);
+    turn(m,l,0,0,-.573,[[.053,.022],[.196,.147],[.209,.21],[.169,.247]],blackIron,M.metal,8);
     for(let j=0;j<6;j++){
       const x=sin(T*j/6),y=cos(T*j/6),r=s.style===1?.279:.191;
       beam(m,l,[.192*x,.192*y,-.397],[r*x,r*y,.389],.018,iron,M.metal);
     }
     if(s.style===2||s.style===0){
       const col=s.style===0?rust:lagoon;
-      turn(m,l,0,0,.301,[[.364,.14],[.474,.024,bronze],[.448,.104,col],[.331,.247,col],[.159,.401,col],[.091,.406,wheat]],s.tile,M.metal,13);
+      turn(m,l,0,0,.301,[[.364,.14],[.474,.024,iron],[.448,.104,col],[.331,.247,col],[.159,.401,col],[.091,.406,verdigris]],s.tile,M.metal,13);
     }
     floorMat(m,s);
+    if(s.id==='quay')pilotsKit(m,s);
     hearth(m,s);cabinet(m,s);
     if(s.work)workshop(m,s);
   }
@@ -1209,18 +1799,170 @@
       }
     }
   }
+  // 纸上的海湾按实地海岸等高线画，驿站、提灯宅和石屋的点位也来自同一张地图。
+  // 锚点在对应的纸面三角形上重心插值，避免墨线从卷起的边缘漂起或埋到纸背。
+  // 按纸面原三角形插值，书脊和卷边处的墨迹不会穿到背面。
+  function inkSurface(sheet,R,N){
+    return (x,y,h=.006)=>{
+      const i=(x/R+1)*N*.5,j=(y+.327)/.214;
+      const a=min(N-1,max(0,floor(i))),b=min(2,max(0,floor(j))),u=i-a,v=j-b;
+      const A=sheet((2*a/N-1)*R,-.327+.214*b),B=sheet((2*(a+1)/N-1)*R,-.327+.214*(b+1));
+      const D=u>v?sheet((2*(a+1)/N-1)*R,-.327+.214*b):sheet((2*a/N-1)*R,-.327+.214*(b+1));
+      return A.map((z,k)=>z*(1-max(u,v))+B[k]*min(u,v)+D[k]*abs(u-v)+(k===2?h:0));
+    };
+  }
+  // 左边是各户的手艺，右边按同住家人的真实班次留出不同长度的值班行。
+  // 只用细小的示意画和分行标记，详细姓名、时间和储量仍由可翻开的家账提供。
+  function householdMark(m,s,inkAt,R){
+    const {id,pk,household}=s,tone=mix(s.accent,ink,.279),ochre='#bc7955',soft='#ad926f';
+    const p=(x,y,h=.014)=>inkAt(R*x,y,h);
+    const line=(x,y,X,Y,w,c,h)=>{
+      const len=hypot((X-x)*R,Y-y)||1,dx=w*(y-Y)/(R*len),dy=w*(X-x)*R/len;
+      // 长笔画必须跟着书脊两边的纸拱。用短线段接笔，共用正反两侧的端点。
+      const n=max(1,Math.ceil(len/.096)),edge=(i,a)=>p(x+(X-x)*i/n+dx*a,y+(Y-y)*i/n+dy*a,h);
+      let left=edge(0,1),right=edge(0,-1);
+      for(let i=1;i<=n;i++){
+        const l=edge(i,1),r=edge(i,-1);
+        m.quad(left,right,r,l,c,M.flat);
+        left=l;right=r;
+      }
+    };
+    const spot=(x,y,w,H,tilt,c,n=10,h=.014)=>{
+      const edge=i=>{
+        const a=T*i/n,r=w*cos(a),t=H*sin(a);
+        return p(x+r*cos(tilt)-t*sin(tilt)/R,y+r*R*sin(tilt)+t*cos(tilt),h);
+      };
+      const center=p(x,y,h);
+      for(let j=0;j<n;j++)m.tri(center,edge(j),edge(j+1),c,M.flat);
+    };
+    const x=-.521,y=-.035;
+    if(id==='cistern'||id==='woodside'){
+      // 守泉人记下水车辐条，木工记下树轮与锯口。
+      const saw=id==='woodside',r=saw?.231:.265;
+      for(let j=0;j<16;j++){
+        const a=j*PI/8,b=a+PI/8;
+        line(x+r*cos(a),y+R*r*sin(a),x+r*cos(b),y+R*r*sin(b),.008,saw?rust:lagoon);
+        if(saw){
+          const q=x-.051;
+          line(q+.131*cos(a),y+.067*sin(a),q+.131*cos(b),y+.067*sin(b),.005,ochre);
+        }else if(j%2===1)line(x,y,x+r*cos(a),y+R*r*sin(a),.005,silt,.009);
+      }
+      if(saw)line(x+.066,y+.012,x+.271,y+.183,.007,tone,.023);
+      else for(let i=0;i<2;i++)for(let j=0;j<8;j++){
+        const H=j=>.128+.029*i+.011*cos(j*2.76+.83*i);
+        line(-.857+.082*j,H(j),-.857+.082*(j+1),H(j+1),.005,lagoon,.022);
+      }
+      spot(x-.013,y,.059,.031,0,oak,8,.023);
+    }else if(id==='sheaf'){
+      // 两枝麦芒。
+      for(const direction of [-1,1]){
+        const a=direction*.145;
+        line(x,.172,x+a,-.159,.008,alder);
+        for(let j=0;j<6;j++){
+          const side=(j%2?1:-1),u=x+a*(.602+.061*j);
+          spot(u+.064*side,-.043-.029*j,.092,.018,.894*side,side<0?oak:ochre,7,.021);
+        }
+      }
+    }else if(id==='courtyard'){
+      spot(x,y+.044,.202,.113,0,red,14);
+      spot(x+.026,y+.041,.131,.078,0,'#e3a074',11,.022);
+      for(let i=0;i<5;i++)spot(x+.023+.076*cos(i*T/5),y+.046+.044*sin(i*T/5),.029,.014,0,red,5,.028);
+      line(x-.011,y-.072,x+.083,y-.177,.009,oak);
+      spot(x+.138,y-.166,.139,.026,.243,oil,9,.018);
+      spot(x-.084,y-.166,.168,.033,.384,fern,9,.02);
+    }else if(id==='glen'){
+      spot(x,y+.058,.269,.099,0,ochre,15);
+      spot(x,y+.017,.274,.107,0,'#d5a257',15,.021);
+      for(let i=0;i<5;i++)spot(x-.035+.124*cos(i*T/5),y+.023+.051*sin(i*T/5),.021,.012,0,oak,5,.027);
+      line(x,y+.025,x+.231,y-.069,.006,rust,.028);
+      line(x,y+.025,x+.278,y+.026,.005,rust,.028);
+    }else{
+      spot(x,y+.069,.213,.091,0,indigo,14);
+      spot(x,y+.019,.216,.046,0,lagoon,13,.019);
+      line(x-.296,y+.029,x+.296,y+.029,.014,ink,.021);
+      for(let j=0;j<3;j++){
+        const a=x-.084+.088*j;
+        line(a,y-.003,a+.053,y-.082,.007,silt);
+        line(a+.053,y-.082,a-.019,y-.143,.007,silt);
+      }
+    }
+    // 色点、晨昏和一天里外出的区间。翻阅处留出空白。
+    for(let j=0;j<2;j++)line(x-.194+.239*j,.203,x-.095+.285*j,.196,.006,ochre);
+    const morning=.141,night=.864,clock=h=>morning+(night-morning)*h/24;
+    line(morning,-.237,night,-.232,.006,soft,.01);
+    for(let i=0;i<5;i++){
+      const t=clock(i*6);
+      line(t,-.245,t,-.224,.005,ink);
+    }
+    for(const [j,person]of household.entries()){
+      const v=-.156+.386*(j+.133)/household.length;
+      const a=clock(person.start),b=clock(person.end),r=coin(pk,j);
+      spot(.132,v,.047,.024,r*.77,j%2?rust:tone,7);
+      line(a,v,b,v+.008*(r-.5),.006,silt);
+      line(a,v-.024,a,v+.008,.008,rust,.018);
+      line(b,v-.009,b-.019,v+.018,.006,tone,.019);
+      for(let i=0;i<4;i++){
+        const left=a+(b-a)*i*.25,y=v+.027+.006*coin(j,i);
+        line(left,y,left+.044+.046*coin(pk*i,j),y-.002,.004,soft);
+      }
+    }
+    line(.098,.224,.492,.222,.006,red);
+    line(.526,.225,.624,.219,.005,soft);
+  }
+  function quayChart(m,s,sheet,R,N){
+    const xMin=22,xMax=57.75,yMin=-10,yMax=25;
+    const inkAt=inkSurface(sheet,R,N);
+    const toPaper=(u,v,h,dx=0,dy=0)=>inkAt(.442-.884*(u-xMin)/(xMax-xMin)+dx,-.282+.551*(v-yMin)/(yMax-yMin)+dy,h);
+    const cols=24,rows=14,relief=[];
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const x=xMin+i*(xMax-xMin)/cols,y=yMin+j*(yMax-yMin)/rows;
+      relief.push([x,y,C.floor(x,y)-.01733]);
+    }
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+      const p=j*(cols+1)+i,ring=[relief[p],relief[p+1],relief[p+cols+2],relief[p+cols+1]];
+      const water=[],cuts=[];
+      for(let k=0;k<4;k++){
+        const [x,y,h]=ring[k],[u,v,z]=ring[(k+1)%4];
+        if(h<=0)water.push(toPaper(x,y,.009));
+        if((h<=0)!==(z<=0)){
+          const t=h/(h-z),a=x+t*(u-x),b=y+t*(v-y);
+          water.push(toPaper(a,b,.009));cuts.push([a,b]);
+        }
+      }
+      const wash=mix('#548782','#9dbbb0',cuts.length?.749:.222+.258*coin(i,j));
+      for(let k=2;k<water.length;k++)m.tri(water[0],water[k-1],water[k],wash,M.flat);
+      for(let k=1;k<cuts.length;k+=2){
+        const [u,v]=cuts[k-1],[a,b]=cuts[k],length=hypot(u-a,v-b)||1;
+        const tip=(x,y,t)=>toPaper(x,y,.017,(v-b)*t/length,(u-a)*t/length);
+        m.quad(tip(u,v,-.003),tip(a,b,-.003),tip(a,b,.003),tip(u,v,.003),ink,M.flat);
+      }
+    }
+    for(const q of C.homes){
+      const u=q.cx,v=q.cy;
+      if(u<xMin+1||u>xMax-1||v<yMin+1||v>yMax-1)continue;
+      const home=q.id===s.id,r=home?.023:.014;
+      const p=(x,y)=>toPaper(u,v,.024,x*r,y*r);
+      m.quad(p(-.856,.627),p(.829,.629),p(.829,-.609),p(-.856,-.609),home?red:silt,M.flat);
+      m.tri(p(-1.09,-.609),p(0,-1.378),p(1.1,-.609),rust,M.flat);
+    }
+    const instrument=inkAt(-.294,.174,.011);
+    const north=(x,y,z)=>{const p=s.desk.f(x-.294,y+.174,0);return [p[0],p[1],z+instrument[2]];};
+    post(m,north,0,0,-.034,.046,.094,.112,bronze,M.metal,15);
+    rosette(m,north,0,0,.013,.103,8,iron,s.accent,true);
+  }
   // 工作台上读到的家账。账页压在木封面上，航图、木样和种苗单横向卷收，近看仍有纸背。
   function ledger(m,s){
     const {desk:{f,tw:w},id,accent}=s;
     const rolled=['quay','woodside','courtyard'].includes(id);
-    const sheet=(x,y,h=0)=>f(x,y,3.021+h+(rolled?.022*cos(y*9+x*2):
-      .094*sin(PI*abs(x)/.843)+.039*abs(x))+.012*sin(y*13.8+4.32*x));
+    const sheet=(x,y,h=0)=>f(x,y,3.026+h+(rolled?.016*cos(y*9+x*2):
+      .094*sin(PI*abs(x)/.843)+.039*abs(x))+.009*sin(y*13.8+4.32*x));
     const R=rolled?.498:.636,N=14;
     for(let i=0;i<N;i++){
       const x=R*(2*i/N-1),X=R*(2*(i+1)/N-1);
       for(let j=0;j<3;j++){
         const y=-.327+.214*j,Y=y+.214;
-        m.quad(sheet(x,y),sheet(X,y),sheet(X,Y),sheet(x,Y),i<7||rolled?'#efdcb1':'#e6c494',M.cloth);
+        const paper=rolled?'#ece0c2':i<7?'#ead8b1':'#e5cc9f';
+        m.quad(sheet(x,y),sheet(X,y),sheet(X,Y),sheet(x,Y),!rolled&&(i===6||i===7)?mix(paper,silt,.094):paper,M.cloth);
       }
       for(const v of [-.327,.315]){
         m.quad(sheet(x,v),sheet(X,v),f(X,v,2.989),f(x,v,2.989),oat,M.cloth);
@@ -1235,7 +1977,8 @@
       const r=id==='courtyard'?.091:.082;
       const spiral=(j,t)=>{
         const v=j*PI/7,step=r*(1-j*.031);
-        return f(a*(R+step*sin(v)),t,3.02+(r-step*cos(v))*K+.01*cos(10*t));
+        const p=sheet(a*R,t),q=f(a*(R+step*sin(v)),t,0);
+        return [q[0],q[1],p[2]+(r-step*cos(v))*K];
       };
       for(let j=0;j<25;j++){
         m.quad(spiral(j,-.33),spiral(j+1,-.33),spiral(j+1,.32),spiral(j,.32),j<7?oat:j<17?cream:'#bf8d5e',M.cloth);
@@ -1244,44 +1987,49 @@
           m.quad(spiral(j,v),spiral(j+1,v),edge(j+1),edge(j),alder,M.cloth);
         }
       }
-      beam(m,f,[R*a,-.397,3.02+r*K],[R*a,.387,3.02+r*K],.019,bronze,M.metal,6);
+      beam(m,f,[R*a,-.397,3.02+r*K],[R*a,.387,3.02+r*K],.019,blackIron,M.metal,6);
     }
     if(id==='quay'){
-      const bank=(j,d=0)=>sheet(-.422+.061*j,-.046+.134*sin(4.714*j/14)+.046*sin(11.635*j/14)+d,.023);
-      for(let j=0;j<14;j++){
-        m.quad(bank(j),bank(j+1),sheet(-.422+.061*(j+1),-.264,.02),sheet(-.422+.061*j,-.264,.02),'#90b3a2',M.cloth);
-        m.quad(bank(j),bank(j+1),bank(j+1,.018),bank(j,.018),oak,M.cloth);
-      }
-      rosette(m,f,-.256,.174,3.096,.103,8,iron,accent,true);
+      quayChart(m,s,sheet,R,N);
     }else{
-      for(const a of [-1,1])for(let j=0;j<(a===1?4:5);j++){
-        const y=-.226+j*.102,x=.051*a,X=x+a*R*(.416+.337*coin(j,s.pk));
-        m.quad(sheet(x,y,.029),sheet(X,y,.029),sheet(X,y+.017,.029),sheet(x,y+.017,.029),silt,M.flat);
-        if((j+s.pk)%3===2)screenTick(j,a,y);
-      }
-      function screenTick(j,a,y){
-        const x=a*R*.831;
-        m.tri(sheet(x-.013,y+.018,.034),sheet(x+.015,y-.029,.034),sheet(x+.025,y+.044,.034),rust,M.flat);
-      }
-      const seal=(j,r,h)=>sheet(R*.622+r*cos(j*T/11),.191+r*sin(j*T/11),h);
-      for(let j=0;j<11;j++){
-        m.quad(seal(j,.078,.023),seal(j+1,.078,.023),seal(j+1,.073,.066),seal(j,.073,.066),red,M.plaster);
-        m.tri(seal(j,.073,.066),seal(j+1,.073,.066),seal(j,0,.049),rust,M.plaster);
+      householdMark(m,s,inkSurface(sheet,R,N),R);
+      if(!rolled){
+        // 从书脊贴着皮封折出的织绦，沿前缘向桌面下垂，不伸入书页。
+        const edge=(y,h,w)=>f(-.039+(y-.311)*.377+w,y,h);
+        let prev;
+        for(const [y,z] of [[.302,2.994],[.342,2.997],[.364,2.98],[.376,2.928],[.398,2.911],[.466,2.909]]){
+          const next=[edge(y,z,-.026),edge(y,z,.01),edge(y,z,.022)];
+          if(prev){
+            m.quad(prev[0],prev[1],next[1],next[0],s.accent,M.cloth);
+            m.quad(prev[1],prev[2],next[2],next[1],oat,M.cloth);
+          }
+          prev=next;
+        }
       }
     }
     const a=['stone','cistern','woodside'].includes(id)?1:-1,X=(w-.261)*a;
-    post(m,f,X,-.041,2.903,.287,.107,.128,iron,M.metal,7);
-    post(m,f,X,-.041,3.181,.081,.128,.084,bronze,M.metal,7);
+    // 羽毛笔插进墨口，墨点只落在用笔的这一侧。
+    const pot=mix(accent,blackIron,.63);
+    turn(m,f,X,-.041,2.901,[[.103,0],[.126,.044],[.139,.181],[.101,.267,pot],
+      [.105,.302,lagoon],[.113,.325],[.089,.36,silt],[.073,.344,ink],[.077,.286,ink],[0,.286,'#352b33']],pot,M.plaster,9);
+    for(let i=0;i<3;i++){
+      const x=X+a*(.093-.083*i),y=.145+.028*coin(i,s.pk),r=.009+.014*coin(i,3);
+      for(let j=0;j<6;j++){
+        const p=t=>f(x+.87*r*cos(T*t/6),y+r*sin(T*t/6),2.907);
+        m.tri(f(x,y,2.907),p(j),p(j+1),i?ink:silt,M.flat);
+      }
+    }
     const tone=id==='quay'||id==='cistern'?'#c3cfcc':id==='glen'||id==='sheaf'?'#dcbd90':'#e4d3b0';
-    Q.kit.quill(m,f,X,-.041,3.217,a*(.263+.083*coin(s.pk)), -.073-.084*coin(s.pk,43),1.432,s.pk,tone);
+    Q.kit.quill(m,f,X,-.041,3.169,a*(.263+.083*coin(s.pk)), -.073-.084*coin(s.pk,43),1.432,s.pk,tone);
     const u=-X;
     if(id==='stone')bread(m,f,u+.088,2.903,.631,0);
     else if(id==='woodside')glaze(m,f,u,.051,2.903,.679,oil,2,true);
     else if(id==='cistern')glaze(m,f,u,.015,2.903,.652,aqua,3);
     else if(id==='courtyard')pouch(m,f,u,0,3.236,.135,.336,rust,M.plaster,8);
     else if(id==='glen'){
-      post(m,f,u,0,2.903,.361,.156,.145,oak,M.plank,7);
-      post(m,f,u,0,3.222,.066,.161,.146,cream,M.plaster,7);
+      glaze(m,f,u,.026,2.901,.579,lagoon,1);
+      turn(m,f,u,.026,3.191,[[.196,-.008],[.185,.006],[0,.001]],'#f5e5bd',M.plaster,14);
+      m.stem(f(u-.048,-.081,3.173),f(u+.071,.318,3.476),.014,.022,alder,M.plank,6);
     }else if(id==='quay'){
       post(m,f,u,0,2.903,.158,.219,.229,bronze,M.metal,11);
       rosette(m,f,u,0,3.068,.196,8,ink,red,true);
@@ -1289,58 +2037,276 @@
   }
   const bodies=['#b96145','#d19168','#995640'],glazes=[lagoon,indigo,'#a3594d'],ties=[rust,wheat,indigo];
   const palette=(d={})=>[d.glaze>=0?glazes[d.glaze]:(bodies[d.form]||bodies[0]),ties[d.tie]||cream];
+  // 桌面上可滚动的转盘只传入一次局部顶点。外框不随拉坯一起转。
+  const claySeat=(top,s,shape)=>top-.011*s*(1.17-.327*shape);
+  function wheel(m,s,t,shape,d){
+    const {desk:{f},pk}=s;
+    const a=d?.preview?t*1.794:d?.form>=0?.137:t*.227,
+      k=step(f,0,0,2.807,a),O=k(0,0,0),U=k(1,0,0),dx=U[0]-O[0],dy=U[1]-O[1];
+    const disc=(x,y,z)=>[x,y,z];
+    P.g3.detail(m,'cove-throw-'+shape,g=>{
+      // 外圈环沟、湿泥和擦去泥浆后的弧痕同高，边缘被擦破，里圈憎水处仍见木色。
+      const clay=bodies[shape],seat=mix(clay,alder,.642);
+      const turntable=[[.683,0,oak],[.749,.027,ink],[.782,.10,seat],[.789,.169,alder],
+        [.782,.202,seat],[.762,.229,mix(oat,seat,.678)],[.733,.228,seat],[.717,.209,seat],
+        [.706,.195,oak],[.683,.192,clay],[.658,.195,seat],[.649,.207,seat],[.633,.211,clay],[.121,.211,seat],[0,.211,clay]];
+      lathe(g,disc,0,0,0,1,turntable,30,M.plaster,(t,j,color,h,r)=>{
+        const trace=.12+.457*max(0,cos(t*2-j*.467)+.371*sin(7*t+j*.209));
+        return r?[mix(color,j===10?ink:oat,trace*(j===9||j===11?.463:.269)),0,j>1&&j<12?.003*cos(4*t+j):0]:[color];
+      });
+      for(let j=0;j<9;j++){
+        const t=.033*j+.459*sin(4.614*j)+2.051*(j%3),r=.667+.031*coin(j,4),w=.009+coin(j,22)*.016;
+        pouch(g,disc,cos(t)*r,sin(t)*r,.199,w,.014+w*(j%3===1?1.33:.42),j%3?clay:seat,M.plaster,5);
+      }
+      bell(g,disc,0,0,claySeat(.211,.834,shape),.834,shape,clay,rust,0,'raw');
+    },pk,undefined,(V,N,A,B)=>{
+      for(let j=0;j<A.length;j+=3){
+        V[j]=O[0]+A[j]*dx-A[j+1]*dy;V[j+1]=O[1]+A[j]*dy+A[j+1]*dx;V[j+2]=O[2]+A[j+2];
+        N[j]=B[j]*dx-B[j+1]*dy;N[j+1]=B[j]*dy+B[j+1]*dx;N[j+2]=B[j+2];
+      }
+    });
+  }
+  // 切剩的彩玻露出有厚度的浅色豁口，斜放在操作者近手一侧。
+  function glassCut(m,f,x,y,a,w,h,c){
+    const k=step(f,x,y,0,a),corners=[[-w*.61,-h*.34],[w*.117,-h*.68],[w*.642,h*.122],[-w*.297,h*.504]];
+    for(let i=0;i<4;i++){
+      const u=corners[i],v=corners[(i+1)%4];
+      m.quad(k(...u,0),k(...v,0),k(...v,.038),k(...u,.038),mix(c,ink,.36),M.plaster);
+      m.quad(k(...u,.038),k(...v,.038),k(v[0]*.893,v[1]*.893,.047),k(u[0]*.893,u[1]*.893,.047),i%3?mix(c,cream,.448):cream,M.plaster);
+      m.tri(k(u[0]*.893,u[1]*.893,.047),k(v[0]*.893,v[1]*.893,.047),k(0,0,.048),mix(c,aqua,.067*i),M.plaster);
+    }
+  }
+  function tryGlaze(m,f){
+    // 布铺在十边形台面的内接圆内。先放三只颜料瓶，再留两块实作净面给花样与铃身。
+    board(m,f,-.891,-.338,0,.719,.528,.018,'#c2aa86',M.cloth);
+    for(let j=0;j<3;j++){
+      const x=-.679+j*.642,y=-.594+.044*cos(j*2.29),s=.593+j*.044;
+      glaze(m,f,x,y,0,s,glazes[j],3);
+      const t=.925*j-.8;
+      glassCut(m,f,-.589+.374*j,.761-.069*(j===0),t,.198-j*.018,.144+.033*j,[aqua,'#b06650',indigo][j]);
+    }
+    for(const a of [-.867,.691]){
+      cloth(m,f,a,-.325,.019,.011,.826,'#896454');
+      for(let j=0;j<20;j++)cloth(m,f,a-.001,-.324+j*.041,.02,.014,.024,cream);
+    }
+    post(m,f,-.497,.091,.018,.037,.397,.392,oak,M.plank,23);
+    post(m,f,-.497,.091,.054,.012,.39,.385,'#a27456',M.plaster,23);
+    post(m,f,.306,.079,.018,.051,.361,.357,iron,M.metal,24);
+    rosette(m,f,.306,.079,.067,.344,8,lagoon,'#9c5d53',true);
+    const p=(t,h)=>[.837+.103*t,.577-.876*t,h];
+    beam(m,f,p(0,.032),p(.784,.032),.032,alder,M.plank,8);
+    beam(m,f,p(.758,.036),p(.836,.036),.036,verdigris,M.metal,8);
+    beam(m,f,p(.834,.029),p(.932,.029),.029,oak,M.cloth,7);
+    beam(m,f,p(.919,.023),p(1,.023),.023,indigo,M.cloth,7);
+  }
+  function chimeStand(m,q){
+    for(const x of [-.716,.722]){
+      post(m,q,x,-.1,0,3.629,.063,.073,alder,M.plank,9);
+      post(m,q,x,-.1,0,.125,.153,.151,oak,M.plank,8);
+      post(m,q,x,-.1,.116,.249,.151,.078,oak,M.plank,8);
+      for(const h of [.357,.444,3.053,3.324,3.568])post(m,q,x,-.1,h,.072,.082,.082,h===.444?bronze:oak,M.plank,9);
+      beam(m,q,[x,-.1,3.112],[x-Math.sign(x)*.196,-.1,3.459],.042,oak);
+      for(const a of [-1,1])beam(m,q,[x,-.1,.319],[x,-.106+a*.31,.051],.039,oak);
+      board(m,q,x-.113,-.454,0,x+.113,.243,.083,oak);
+    }
+    beam(m,q,[-.846,-.1,3.481],[.843,-.1,3.481],.074,oak,M.plank,8);
+    for(let j=0;j<3;j++)beam(m,q,[-.043+j*.033,-.1,3.481],[-.012+j*.034,-.1,3.481],.087,j===0?rust:oat,M.cloth,8);
+    // 丝线缠在同一个木线轴上，最下方的木边压在桌面。浅碗内留数块穿绳的小舌。
+    const u=-1.133,v=.139;
+    post(m,q,u,v,0,.798,.073,.072,alder,M.plank,9);
+    for(let j=0;j<3;j++){
+      const z=.019+j*.23;
+      post(m,q,u,v,z-.019,.065,.216,.217,alder,M.plank,14);
+      for(let k=0;k<4;k++){
+        const r=.185+.009*sin(k*.91+2.3*j);
+        // 相邻两层线共用一道接缝，内侧看不到独立的两块整圆。
+        const next=k===3?r*.994:.185+.009*sin((k+1)*.91+2.3*j);
+        post(m,q,u,v,z+.045+k*.045,.045,r,next,k%2?ties[j]:mix(ties[j],oak,.157),M.cloth,14,false);
+      }
+    }
+    post(m,q,u,v,.689,.067,.218,.213,alder,M.plank,14);
+    const X=1.032,Y=.29;
+    glaze(m,q,X,Y,0,.643,aqua,1);
+    for(let i=0;i<4;i++){
+      const a=i*T/4;
+      pouch(m,q,X+.095*cos(a),Y+.099*sin(a),.271+.078*(i%2),.062,i%2?.214:.137,i%3?oak:'#865445',M.plaster,7);
+    }
+  }
   function craft(m,s,t,d) {
     const {id,pk,desk:{f}}=s;
     d=P.VILLAGE_BOOK?.preview(id)||d;
     const ready=d?.form>=0,shape=ready?d.form:0;
     const [c,a]=palette(d);
     m.pk(pk);
-    if(id==='potter'){
-      const k=step(f,0,0,2.821,d?.preview?t*1.794:ready?.137:t*.227);
-      turn(m,k,0,0,.017,[[.706,0],[.777,.115],[.701,.175],[0,.183]],alder,M.plank,24);
-      turn(m,k,0,0,.192,[[.566,0],[.572,.018],[.632,.018],[.637,0]],oat,M.plaster,24);
-      bell(m,k,0,0,.217,.834,shape,bodies[shape],rust,0);
-      post(m,k,0,0,1.503-.41*shape,.074,.068,.06,ink,M.plaster,8);
-    }else if(id==='glazier'){
-      const q=step(f,0,.031,2.923);
-      cloth(m,q,-.794,-.47,.007,1.571,.913,'#d5bb8a',.026);
-      rosette(m,q,0,.05,.039,.437,7,lagoon,c,true);
-      for(let j=0;j<3;j++)glaze(m,q,-.779+j*.774,-.363,.019,.614,glazes[j],3);
-      bell(m,q,-.497,.091,.065,.514,shape,ready?c:cream,lagoon,0);
-      beam(m,q,[.663,.342,.031],[1.113,-.217,.071],.029,alder);
-      beam(m,q,[1.111,-.212,.073],[1.183,-.312,.098],.048,c,M.cloth);
+    if(id==='potter')wheel(m,s,t,shape,d);
+    else if(id==='glazier'){
+      const q=step(f,0,.031,2.898);
+      P.g3.detail(m,'port-bench-glazier',g=>tryGlaze(g,q),pk);
+      P.g3.detail(m,'port-glaze',g=>bell(g,q,-.497,.091,claySeat(.066,.514,shape),.514,shape,ready?c:cream,lagoon,0,true),pk,shape+'-'+(ready?c:cream));
     }else{
-      const q=step(f,0,0,2.913);
-      for(const x of [-.716,.722]){
-        post(m,q,x,-.1,0,3.539,.063,.073,alder,M.plank,7);
-        post(m,q,x,-.1,0,.418,.155,.118,oak,M.plank,6);
-      }
-      beam(m,q,[-.846,-.1,3.481],[.843,-.1,3.481],.074,oak);
-      beam(m,q,[0,-.1,3.514],[0,-.1,1.572],.022,cream,M.cloth);
-      bell(m,q,0,-.099,1.518,.679,shape,ready?c:bronze,a,1);
-      for(let j=0;j<3;j++){
-        const x=-1.139;
-        post(m,q,x,.139,j*.236,.243,.203,.203,ties[j],M.cloth,10);
-        post(m,q,x,.139,j*.236+.207,.064,.227,.227,oat,M.plank,10);
-      }
-      glaze(m,q,.914,.264,.02,.583,lagoon,1);
+      const q=step(f,0,0,2.902);
+      P.g3.detail(m,'port-bench-ringer',g=>chimeStand(g,q),pk);
+      P.g3.detail(m,'port-chime',g=>{
+        const eye=1.518+.679*(1.368*(1.17-shape*.327)+.272);
+        beam(g,q,[0,-.1,3.469],[0,-.099,eye],.016,ink,M.cloth,6);
+        bell(g,q,0,-.099,1.518,.679,shape,ready?c:verdigris,a,1,true);
+      },pk,shape+'-'+(ready?c:verdigris)+'-'+a);
     }
     m.pk(0);
   }
-  function suspended(m,t,d,hung){
+  // 拨音台面只留换签、补绳与调音所需。越过中部的铃舌始终能看到海。
+  function tuning(m,f){
+    const top=3.151,sea='#537972';
+    for(const a of [-1,1]){
+      const y=a*1.041;
+      // 铜销把伸出的门楣钉进榫肩，临海一面留一道磨成银灰的旧箍。
+      for(const s of [-1,1]){
+        const x=s*1.737;
+        board(m,f,x-.098,y-.111,8.926,x+.098,y+.111,9.169,'#89654d');
+        board(m,f,x-.11,y-.119,9.087,x+.11,y+.119,9.151,verdigris,M.metal);
+        board(m,f,x-.093,y-.113,3.079,x+.093,y+.113,3.487,oak);
+        board(m,f,x-.103,y-.117,3.388,x+.103,y+.117,3.461,'#52625f',M.metal);
+        for(const h of [3.254,9.249])pouch(m,f,x,y+a*.112,h,.029,.072,bronze,M.metal,6);
+        beam(m,f,[x,y,8.662],[x-s*.26,y,9.23],.07,oak);
+        beam(m,f,[x-s*.047,y,3.386],[x-s*.306,y,3.137],.046,oak);
+        for(const z of [1.259,2.597])pouch(m,f,s*1.49,a*1.077,z,.032,.078,iron,M.metal,6);
+      }
+      board(m,f,-1.722,y-.119,9.104,1.722,y+.119,9.154,'#9c7454',M.plank,11);
+      board(m,f,-1.742,a*1.178-.017,2.776,1.742,a*1.178+.017,2.904,'#503a2e');
+      for(let j=0;j<3;j++){
+        const x=(j-1)*1.07;
+        board(m,f,x-.49,a*1.088-.014,.886,x+.49,a*1.088+.014,2.544,oak,M.plank,7);
+        board(m,f,x-.459,a*1.105-.004,.989,x+.459,a*1.105+.004,2.439,'#805c41',M.plank,7);
+        beam(m,f,[x-.091,a*1.116,2.273],[x+.091,a*1.116,2.273],.029,iron,M.metal,7);
+      }
+    }
+    // 弯曲的海风外檐按实际瓦面折点布榫，后口和前侧两边都有承托。
+    const offset=C.windArch[1]-Q.arch.v,rafter=(a,t,d)=>[a*t*2.786,d,15.873-4.98*t-.694*sin(t*PI)];
+    for(const v of [-2.352,-1.446,1.446])for(const a of [-1,1])for(let i=0;i<5;i++)
+      beam(m,f,rafter(a,i/5,v+offset),rafter(a,(i+1)/5,v+offset),.104,'#684935');
+    for(let j=0;j<3;j++){
+      const x=(j-1)*1.359;
+      post(m,f,x,0,10.582,.198,.082,.122,'#526360',M.metal,9);
+      post(m,f,x,0,10.45,.157,.046,.071,bronze,M.metal,8);
+      post(m,f,x,0,10.423,.082,.063,.047,iron,M.metal,8);
+      if(j!==1){
+        turn(m,f,x,0,7.573,[[.289,.048],[.31,.03],[.302,-.051,oat],[.263,-.049,bronze],[.259,.035,verdigris],[.171,.249,ink],[0,.311,ink]],j?sea:bronze,M.metal,10);
+        striker(m,f,x,0,7.496,.697,11);
+        pouch(m,f,x,0,6.899,.042,.077,bronze,M.metal,7);
+      }
+    }
+    // 一叠换下的木签扎在盒里，上面的小孔已经被多次抽线磨大。
+    const g=step(f,1.037,.26,top,-.231);
+    board(m,g,-.333,-.458,0,.331,.456,.09,oak);
+    for(const d of [-1,1]){
+      board(m,g,d*.326-.023,-.476,.061,d*.326+.023,.467,.308,alder);
+      board(m,g,-.322,d*.452-.012,.078,.322,d*.452+.012,.301,'#935f43');
+    }
+    for(let i=0;i<3;i++){
+      const x=(i-1)*.196,shade=[sea,cream,'#ac6544'][i];
+      for(let k=0;k<=i;k++)board(m,g,x-.084,-.38,.087+.061*k,x+.084,.386,.148+.061*k,k<i?mix(oat,oak,k*.26):shade);
+      const h=.149+.061*i;
+      post(m,g,x,.277,h,.006,.025,.024,ink,M.plaster,7);
+      for(let k=0;k<3;k++)cloth(m,g,x-.052,-.201+.093*k,h+.001,.079+.017*cos(i+k),.032,i===1?indigo:cream);
+    }
+    const reel=step(f,-1.092,.227,top,.169);
+    post(m,reel,0,0,0,.732,.073,.068,alder,M.plank,10);
+    for(const h of [0,.588]){
+      post(m,reel,0,0,h,.091,.245,.238,oak,M.plank,16);
+      post(m,reel,0,0,h+.019,.034,.252,.251,'#967156',M.plank,16);
+    }
+    for(let i=0;i<9;i++){
+      const r=.19+.007*sin(i*3.1+.13);
+      post(m,reel,0,0,.083+i*.057,.061,r,r,([sea,'#668982','#557870'])[i%3],M.cloth,16,false);
+    }
+    const thread=u=>[.149+.552*u-.192*u*u,-.124+.513*u-.251*sin(T*u),.011+.224*max(0,1-u*6)];
+    for(let i=0;i<13;i++)beam(m,reel,thread(i/13),thread((i+1)/13),.011,sea,M.cloth,4);
+    for(let i=0;i<3;i++){
+      const x=-.83+i*.158,y=-.401+.128*sin(i*2.184);
+      post(m,f,x,y,top,.137-.021*i,.063,.076,i?alder:rust,M.plaster,10);
+      post(m,f,x,y,top+.135-.021*i,.007,.024,.024,ink,M.plaster,8);
+    }
+    // 挡风灯用压住台面的陶油胆、窄灯芯和六片挡风玻璃。灯焰和夜间照明取同一点。
+    const [U,V,Z]=Q.arch.light,wick=(x,y,z)=>[U+x,V+y,Z+z],base=Q.arch.z+top-Z;
+    turn(m,wick,0,0,0,[[.221,base],[.247,base+.063],[.242,base+.137,bronze],
+      [.228,-.582,sea],[.197,-.452,sea],[.134,-.408,bronze],[.118,-.293,iron],[0,-.282,alder]],iron,M.metal,14);
+    post(m,wick,0,0,-.37,.189,.034,.026,ink,M.cloth,7);
+    pouch(m,wick,0,0,-.023,.083,.235,'#f3b374',M.glow,8);
+    const pane=(a,r,h)=>[r*cos(a),r*sin(a),h];
+    for(let i=0;i<6;i++){
+      const a=i*T/6,b=(i+1)*T/6,p=pane(a,.187,-.511),q=pane(a,.176,.343);
+      beam(m,wick,p,q,.013,iron,M.metal,5);
+      m.quad(wick(...p),wick(...pane(b,.187,-.511)),wick(...pane(b,.176,.343)),wick(...q),'#aab7ae',M.glass);
+    }
+    turn(m,wick,0,0,0,[[.218,.301],[.218,.379,bronze],[.12,.553,verdigris],[.096,.629,iron],[0,.648]],ink,M.metal,12);
+    for(let i=0;i<7;i++){
+      const loop=t=>[.096*cos(t*PI),0,.607+.236*sin(t*PI)];
+      beam(m,wick,loop(i/7),loop((i+1)/7),.012,bronze,M.metal,5);
+    }
+    // 右后柱攀上来的一支常春藤只沿柱面生长，不侵入横路和落手区。
+    glaze(m,f,1.368,-.739,top,.539,'#9a6650',1);
+    post(m,f,1.368,-.739,top+.085,.202,.113,.175,'#4f402e',M.soil,13);
+    const tendril=t=>[1.368+.253*min(1,4.336*t)+.042*sin(17*t),-.739-.211*min(1,6*t)+.05*sin(20*t),3.396+4.913*t];
+    for(let j=0;j<19;j++){
+      const u=tendril(j/19),v=tendril((j+1)/19);
+      beam(m,f,u,v,.022-j*.000639,oil,M.bark,5);
+      if(j%3||j===0){
+        const side=j%2?-1:1,p=.36+sin(j*1.748)*.314;
+        const node=[v[0]+side*(.032+.053*p),v[1]+.038+.016*p,v[2]+.061-.028*p];
+        beam(m,f,v,node,.01,oil,M.bark,4);
+        leaf(m,f,...node,side*(.143+.167*p),.096*cos(j),-.105-.358*p,.089+.109*p,j%2?fern:'#80915f');
+        if(p>.376){
+          const tip=[node[0]+side*.032,node[1]+.058,node[2]+.032];
+          beam(m,f,node,tip,.008,oil,M.bark,4);
+          leaf(m,f,...tip,-side*.117,.073,.179-.36*p,.097,'#9ca86c');
+        }
+      }
+    }
+  }
+  // 从另一条街或工坊窗口能认出台上三样东西。转到近处才画穿绳眼、补漆、线轴的单股绕线和铜销。
+  // 盘面高度、挡风罩火芯、挂点和远处铃身摆角与近处实物相同。
+  function tuningFromStreet(m,f){
+    const top=3.151;
+    const q=step(f,1.037,.26,top,-.231);
+    board(m,q,-.333,-.458,0,.331,.456,.308,alder,M.plank,7);
+    for(let i=0;i<3;i++){
+      const x=(i-1)*.196;
+      board(m,q,x-.084,-.38,.23,x+.084,.386,.31+.021*i,[lagoon,cream,'#ac6544'][i],M.plank,7);
+    }
+    turn(m,f,-1.092,.227,top,[[.244,0],[.244,.11],[.197,.11,lagoon],[.194,.61,lagoon],[.238,.61],[.238,.69],[0,.69]],oak,M.plank,8);
+    const [U,V,Z]=Q.arch.light,wick=(x,y,h)=>[U+x,V+y,Z+h],base=Q.arch.z+top-Z;
+    turn(m,wick,0,0,0,[[.222,base],[.242,base+.134,verdigris],[.134,-.39,lagoon],[0,-.282,alder]],iron,M.metal,6);
+    turn(m,wick,0,0,0,[[.217,.301],[.218,.379,bronze],[.096,.627,iron],[0,.649]],iron,M.metal,6);
+    post(m,wick,0,0,-.37,.24,.034,.026,ink,M.cloth,4,false);
+    pouch(m,wick,0,0,-.023,.083,.235,'#f3b374',M.glow,5);
+    for(const side of [-1,1])beam(m,wick,[side*.176,0,-.567],[side*.176,0,.367],.014,iron,M.metal,4);
+    turn(m,f,1.368,-.739,top,[[.139,0],[.206,.331],[0,.34,oil]],rust,M.plaster,6);
+    let a=[1.368,-.739,top+.309];
+    for(let j=1;j<10;j++){
+      const d=j/9,b=[1.368+.253*min(1,4.336*d)+.042*sin(17*d),-.739-.211*min(1,6*d)+.05*sin(20*d),3.396+4.913*d];
+      beam(m,f,a,b,.018,oil,M.bark,3);
+      leaf(m,f,...b,(j%2?1:-1)*.286,.11,-.312,.166,j%3?fern:'#80915f');
+      a=b;
+    }
+  }
+  function suspended(m,t,d,hung,across=false){
     const f=(x,y,z)=>[Q.arch.u+x,Q.arch.v+y,Q.arch.z+z];
     const [c,a]=palette(d);
     m.pk(Q.arch.pk);
-    beam(m,f,[0,0,10.856],[0,0,8.433],.028,bronze,M.metal,5);
+    P.g3.detail(m,across?'chime-gallery-street':'chime-gallery',g=>across?tuningFromStreet(g,f):tuning(g,f),Q.arch.pk);
+    const hook=Q.arch.hook;
+    beam(m,f,[0,0,10.856],[0,0,hook-.03],.019,iron,M.metal,6);
     const hit=P.VILLAGE_BOOK?.beat(),lag=hit?(performance.now()-hit.at)/1000:10;
     const impulse=lag>=0?Math.exp(-2.469*lag)*.286:0;
     const sway=sin(t*2.07)*.0184+impulse*sin(lag*14.17);
     const k=(x,y,z)=>{
-      const h=(z-8.463)/K;
-      return f(x*cos(sway)-h*sin(sway),y,8.463+K*(h*cos(sway)+x*sin(sway)));
+      const h=(z-hook)/K;
+      return f(x*cos(sway)-h*sin(sway),y,hook+K*(h*cos(sway)+x*sin(sway)));
     };
     const shape=d?.form??0;
-    bell(m,k,0,0,8.436-.871*(1.434*(1.17-shape*.327)+.191),.871,shape,hung?c:cream,hung?a:rust,2);
+    const clink=.028*sin(t*2.28+.776)+2.017*impulse*sin(lag*19.04-.088),
+      flutter=.062*sin(t*2.931+.217)+.784*impulse*sin(lag*21.88+.58);
+    bell(m,k,0,0,hook-.027-.871*(1.434*(1.17-shape*.327)+.191),.871,shape,hung?c:cream,hung?a:rust,2,across?'street':true,clink,flutter);
     m.pk(0);
   }
   function show(m,o){
@@ -1359,7 +2325,8 @@
         if(P.TOWNLIFE?.heated?.(s)!==false)flames(m,s,t);
       }
     }
-    if(hypot(u-Q.arch.u,v-Q.arch.v)<19.376)suspended(m,t,d.hung,!!d.hung);
+    const archRange=hypot(u-Q.arch.u,v-Q.arch.v);
+    if(archRange<19.376)suspended(m,t,d.hung,!!d.hung,archRange>11.693);
     m.pk(0).at(0,0,0);
   }
   // 熄灯后仍在家的人。复用同一户籍、出勤时段和角色外观，休息时不复制街上值勤或返家的人。
@@ -1371,76 +2338,71 @@
       return {p,i,bed};
     }).filter(Boolean);
   }
+  // 只在第一次做出这张床的入睡姿态时量一次。枕面与出图共用顶点和对角线，
+  // 沿前额、发梢和耳廓背侧压枕，避免用一个固定球心让不同侧脸穿进去。
+  function sleepHeight(pose,head){
+    if(pose.height)return pose.height;
+    let lift=0;
+    const {pad,u,v,yaw}=pose,C=cos(yaw),S=sin(yaw);
+    function touch(a,b,c,x,y,z){
+      const X=b[0]-a[0],Y=b[1]-a[1],U=c[0]-a[0],V=c[1]-a[1],det=X*V-U*Y;
+      const r=((x-a[0])*V-(y-a[1])*U)/det,t=((y-a[1])*X-(x-a[0])*Y)/det;
+      if(r>=-.00001&&t>=-.00001&&r+t<=1.00001)lift=max(lift,a[2]+r*(b[2]-a[2])+t*(c[2]-a[2])-z);
+    }
+    for(const [X,Y,Z]of head){
+      if(.829-Z<lift)continue;
+      const x=u+X*C-Y*S,y=v+X*S+Y*C;
+      const l=floor((x-1.166)/.07975)+4,j=floor((y+.12)/.0932)+5;
+      for(let i=max(0,l-1);i<=min(7,l+1);i++)for(let k=max(0,j-1);k<=min(9,j+1);k++){
+        const a=pad[i][k],b=pad[i+1][k],c=pad[i+1][k+1],d=pad[i][k+1];
+        touch(a,b,c,x,y,Z);touch(a,c,d,x,y,Z);
+      }
+    }
+    return pose.height=lift+.011;
+  }
   function dreaming(m,s,obj){
-    const {p,i,bed}=obj,{f,z}=bed,[skin,hair,shirt,,pants]=P.METRO3D.appearance(p.id);
-    const {u,v,yaw,a,k,n,edge,height,bend}=pillowPose(bed);
-    const q=step(f,u,v,z+height,yaw),center=q(0,0,0);
-    const curls=['potter','miller','market','courier','boatwright'].includes(p.id);
-    const braid=['garden','glazier','tiller','keeper','dairy','charcoal','reaper','cook'].includes(p.id);
-    // 面部和额发共用一个枕上转角，耳后留发束的空间。
-    const face=(l,c,t=1)=>{
-      const theta=c+a;
-      return q(.367*k*t*sin(l),.361*k*t*sin(theta)*cos(l),.923*k*t*cos(theta)*cos(l));
-    };
-    const outward=point=>{
-      const x=point[0]-center[0],y=point[1]-center[1],z=(point[2]-center[2])/K,r=hypot(x,y,z)||1;
-      return [x/r,y/r,z/r];
-    };
-    const started=m.nFn;
-    m.nFn=outward;
-    const vertex=(u,v)=>face(-PI/2+u*PI/10,T*v/n);
-    for(let h=0;h<10;h++)for(let j=0;j<n;j++){
-      if(h>0)m.tri(vertex(h,j),vertex(h+1,j),vertex(h,j+1),skin,M.flat);
-      if(h<9)m.tri(vertex(h,j+1),vertex(h+1,j),vertex(h+1,j+1),skin,M.flat);
+    const {p,bed}=obj,{f,z}=bed,[skin,,shirt,,pants]=P.METRO3D.appearance(p.id);
+    const pose=pillowPose(bed),{u,v,yaw,a,k,bend}=pose,tilt=cos(a),scale=.814*k;
+    const parts=P.METRO3D.restPortrait(p.id),head=[];
+    for(const batch of parts)for(let i=0;i<batch.p.length;i+=3){
+      const x=batch.p[i],y=batch.p[i+1];
+      head.push([scale*batch.p[i+2]/K,scale*(x*tilt+y*bend),K*scale*(y*tilt-x*bend)]);
     }
-    const cap=(j,u)=>face(edge(j)+(PI*.5-edge(j))*u,j*T/n,1.061+.061*sin(u*PI));
-    const honey=mix(hair,wheat,.082);
-    for(let j=0;j<n;j++){
-      for(let h=0;h<3;h++){
-        const lo=h/4,hi=(h+1)/4;
-        m.quad(cap(j,lo),cap(j+1,lo),cap(j+1,hi),cap(j,hi),h===1?honey:hair,M.flat);
+    const height=sleepHeight(pose,head),q=step(f,u,v,z+height,yaw),center=q(0,0,0);
+    let j=0;
+    for(const batch of parts)for(let i=0;i<batch.p.length;i+=9){
+      const point=t=>q(...head[j+t]),color=t=>batch.c.slice(i+t*3,i+t*3+3);
+      const normal=t=>{
+        const r=i+t*3,x=batch.n[r],y=batch.n[r+1],z=batch.n[r+2];
+        const N=q(z,x*tilt+y*bend,y*tilt-x*bend);
+        return [N[0]-center[0],N[1]-center[1],N[2]-center[2]];
+      };
+      m.triN(point(0),point(1),point(2),normal(0),normal(1),normal(2),color(0),color(1),color(2),M.flat);
+      j+=3;
+    }
+    // 睡衣从被沿以下拢到肩窝，领边口、颈侧和下巴依次叠住。
+    const fold=mix(shirt,pants,.366),linen=mix(cream,shirt,.524);
+    const rows=[[-.78,.313,-.56,.305,shirt],[-.568,.362,-.489,.442,shirt],
+      [-.501,.311,-.416,.491,shirt],[-.453,.224,-.353,.424,fold],
+      [-.444,.221,-.339,.442,linen],[-.418,.211,-.331,.426,linen],
+      [-.409,.196,-.331,.369,fold],[-.383,.153,-.236,.291,skin],
+      [-.289,.151,-.134,.327,skin],[-.221,.147,-.098,.369,skin]];
+    const N=12;
+    let before;
+    for(const [x,r,h,H,tint]of rows){
+      const loop=Array.from({length:N},(_,i)=>{
+        const t=T*i/N,C=cos(t),S=sin(t),arm=x<-.5?.046*S*bend:0;
+        // 枕边允许歪头，胸背却沿着床身放平。肩宽过渡到被面弧线内，呼气时也要把衣口收进被中。
+        const tuck=min(1,max(0,(-x-.409)/.371)),drift=(-.12-v-x*sin(yaw))/cos(yaw);
+        const p=q(x+.021*S*bend,r*S+tuck*drift,h+H*C+arm),n=q(0,S,C);
+        return {p,n:n.map((d,i)=>d-center[i])};
+      });
+      if(before)for(let i=0;i<N;i++){
+        const j=(i+1)%N,A=before[i],B=before[j],C=loop[j],D=loop[i];
+        m.triN(A.p,B.p,C.p,A.n,B.n,C.n,tint,tint,tint,M.cloth);
+        m.triN(A.p,C.p,D.p,A.n,C.n,D.n,tint,tint,tint,M.cloth);
       }
-      m.tri(cap(j,.75),cap(j+1,.75),cap(j,1),hair,M.flat);
-    }
-    for(let j=-3;j<3;j++){
-      const tip=face(max(.29,edge(j+.32)-.146-.119*coin(s.pk,j)),T*(j+.674)/n,1.086);
-      m.tri(cap(j,.268),cap(j+1,.281),tip,hair,M.flat);
-      m.tri(cap(j+.191,.341),cap(j+.298,.322),tip,honey,M.flat);
-    }
-    // 红晕画在两颊，沿同一曲率向肤色淡出。避免睡着后两颊变成两个硬珠子。
-    for(const d of [-1,1]){
-      const c=face(-.222,d*.672,1.023),shade=mix(skin,red,.294);
-      const cheek=j=>face(-.222+.112*sin(T*j/10),d*.672+.197*cos(T*j/10),1.015);
-      for(let j=0;j<10;j++){
-        const b=cheek(j),e=cheek(j+1);
-        m.triN(c,b,e,outward(c),outward(b),outward(e),shade,skin,skin,M.flat);
-      }
-    }
-    m.nFn=started;
-    // 额发与垂在枕头上的松散发束分别塑形。
-    if(braid||curls)for(const d of [-1,1])for(let j=0;j<4;j++){
-      const r=(braid?.084:.073)*(1-j*.115);
-      const pos=q(.058-.058*j, d*(.304+.064*sin(j*1.079)-.008*j),-.253+.018*j);
-      m.ball(...pos,r*1.196,r*K,hair,M.flat,4,7);
-      if(j===3&&braid)m.ball(...q(-.136,d*.271,-.189),.037,.116,pants,M.cloth,4,7);
-    }
-    const stitch=(e,rot,w,c,thick)=>{
-      const p=t=>face(e-.073*sin(PI*t),rot+(t-.5)*w,1.033);
-      for(let j=0;j<4;j++)m.stem(p(j/4),p((j+1)/4),thick*(j===0?.436:1),thick*(j===3?.436:1),c,M.flat,5);
-    };
-    for(const d of [-1,1]){
-      stitch(.024,d*.426,.462,ink,.013);
-      stitch(.256,d*.435,.297,hair,.009);
-      m.ball(...face(-.124,d*1.38),.058,.17,skin,M.flat,5,7);
-    }
-    m.ball(...face(-.224,0,1.019),.036,.095,skin,M.flat,5,7);
-    stitch(-.438,0,.322,mix(red,hair,.46),.009);
-    const g=step(f,.613,v-.034*bend,z,yaw);
-    pouch(m,g,.036,0,1.134,.307,.468,shirt,M.cloth);
-    for(const d of [-1,1]){
-      const lift=.102*bend*d;
-      beam(m,g,[.036,.061*bend,1.571],[.119,d*.216,1.459+lift],.032,oat,M.cloth,5);
-      beam(m,g,[.034,.061*bend,1.592],[.116,d*.211,1.476+lift],.014,pants,M.cloth,5);
+      before=loop;
     }
   }
   // 卧室的帘头只遮枕旁一角，避开上铺的梯口。靠街的窗纱收在窗洞内，起身与进门都不用穿过帘子。
@@ -1464,7 +2426,7 @@
       const g=step(step(s.interior,0,0,0,-a*PI/2),0,s.w),center=s.flip*(a*s.flip<0?.316:-.723);
       const bottom=s.bunks(a)>1?4.124:5.342;
       // 竹帘下和织物帘下都加一层家纺，保留细细的透气缝，海风从上亮进来。
-      beam(m,g,[center-.951,-.129,8.024],[center+.951,-.129,8.024],.026,bronze,M.metal);
+      beam(m,g,[center-.951,-.129,8.024],[center+.951,-.129,8.024],.026,iron,M.metal);
       for(const k of [-1,1]){
         const p=(u,t)=>g(center+k*(.069+u*.905-.059*t),-.128-.023*sin(u*T*3.7),8.038+(bottom-8.038+.042*cos(u*T*3.7))*t);
         for(let j=0;j<11;j++){

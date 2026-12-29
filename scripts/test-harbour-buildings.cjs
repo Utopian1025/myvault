@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {P,load,context}=require('./isolated-castle.cjs')();
 require('./load-landscapes.cjs')(context);
 for(const n of ['coffee3d','fishdex','aqua3d','angling'])load('js/'+n);
-load('js/metro3d',src=>src.replace('  PP.METRO3D={','  PP.harbourPlate=orderTray;PP.METRO3D={'));
+load('js/metro3d',src=>src.replace('  PP.METRO3D={','  PP.harbourPlate=orderTray;PP.harbourObjects=counterObjects;PP.METRO3D={'));
 load('art/walkableRooms');load('js/homeGrid');
 load('js/island',s=>s.replace('  function voxels() {','  function voxels() { if(vox)return vox;')
   .replace('  PP.isle = {',`  PP.harbourQA={start(m){
@@ -220,14 +220,25 @@ for(const [i,s] of U.sites.entries()){
     const h=scan(3.538,5.313,1,(h,t)=>h>-s.d+.422&&h<-s.d+.721);
     check(h.some(t=>t.mat===M.plank)&&h.some(t=>t.mat===M.metal),id,'长柄铲缺握柄或挂扣',h);
   }
+  // 航图墨线和议事厅沙盘只在靠近时随柜台发往渲染器。用实际站位提交近景。
+  // 静态结构仍单独测，不能把 counterHits 碰撞副本当作已送绘的面。
+  let near;
+  if(i===4||i===5){
+    const art=new P.g3.Mesh(),[u,v]=s.stand;
+    P.harbourObjects(art,{player:{u,v,z:s.z}});
+    near=localFaces(s,art);
+    row.faces={fixed:localFaces(s,mesh).length,near:near.length};
+    check(near.length>0,id,'柜前未绘制近景',row.faces);
+  }
   if(i===4){
     // 每个点位从纸上透出来，背后有纸，前面没有木框或遮挡风标。
     const origin=2.393,y=-s.d+.483;
     const dot=([u,v],h)=>{
       const x=origin+.89*(u-24)/42,z=6.73-2.17*(v-20)/42;
-      const hit=scan(x,z,1,(q,t)=>t.mat===M.flat&&q>=y+.04&&q<y+.147);
-      const paper=hit.some(t=>Math.abs(t.h-y-.046)<.001);
-      return paper&&hit.length>1&&Math.abs(hit.at(-1).h-y-h)<.002;
+      const front=(q,t)=>t.mat===M.flat&&q>=y+.04&&q<y+.147;
+      const sheet=scan(x,z,1,front),ink=scan(x,z,1,front,near);
+      const paper=sheet.some(t=>Math.abs(t.h-y-.046)<.001);
+      return paper&&ink.length&&Math.abs(Math.max(sheet.at(-1).h,ink.at(-1).h)-y-h)<.002;
     };
     row.chart={houses:0,bridges:0};
     for(const b of C.homes){
@@ -246,7 +257,7 @@ for(const [i,s] of U.sites.entries()){
     row.miniatures=0;
     for(const home of C.homes){
       const x=(s.w+1.12)*.5+(home.cx-23)*.031,y=s.d-1.548+(home.cy-19)*.031;
-      const rays=scan(x,y,2,(h,t)=>t.pk===s.pk&&h>=3.58&&h<=5.48);
+      const rays=scan(x,y,2,(h,t)=>t.pk===s.pk&&h>=3.58&&h<=5.48,near);
       const solid=rays.some(t=>t.h<3.88),roof=rays.some(t=>t.h>4.081);
       check(solid&&roof,id,'沙盘越过木边或缺少屋顶',[home.id,x,y,rays]);
       if(solid&&roof)row.miniatures++;

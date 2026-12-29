@@ -98,6 +98,8 @@
   function rig(name){
     if(fleet.has(name))return fleet.get(name);
     const {v,f,palette}=PP.ATELIER.model(name),points=new Map();
+    // 往返补给艇迎盐雾的一面压深。帆布绳、朱旗和夜航灯各自保留原来的识别色。
+    const tones=palette.map(p=>name==='metroSkiff'&&p.name==='黄铜'?[.383,.371,.342]:p.col);
     const P=[],N=[],C=[],I=[],M=[];
     for(let k=0;k<f.length;k+=4){
       const slot=f[k+3],mat=palette[slot];
@@ -107,7 +109,7 @@
         if(!points.has(key)){
           const j=6*ix;
           points.set(key,P.length/3);
-          P.push(v[j],v[j+1],v[j+2]);N.push(v[j+3],v[j+4],v[j+5]);C.push(...mat.col);
+          P.push(v[j],v[j+1],v[j+2]);N.push(v[j+3],v[j+4],v[j+5]);C.push(...tones[slot]);
         }
         I.push(points.get(key));
       }
@@ -211,8 +213,8 @@
       const t=2.423-(j-2)*.457;
       const r=point(.803*cos(t),.694*sin(t),.342);
       const w=light?.tone===j?warm:0;
-      m.cyl(r[0],r[1],r[2]-.071,r[2]+.048,.139,.124,'#bf8846',M.metal,12);
-      m.cyl(r[0],r[1],r[2]+.048,r[2]+.088,.124,.109,'#ffdc85',M.metal,12);
+      m.cyl(r[0],r[1],r[2]-.071,r[2]+.048,.139,.124,'#53736f',M.metal,12);
+      m.cyl(r[0],r[1],r[2]+.048,r[2]+.088,.124,.109,'#a4bab0',M.metal,12);
       m.ball(r[0],r[1],r[2]+.091,.097,.186+.037*w,hues[j],dusk>.4||w>.01?M.glow:M.flat,5,11);
       if(w>.025){
         m.ball(r[0],r[1],r[2]+.236,.045*w,.081*w,'#ffffce',M.glow,4,8);
@@ -229,21 +231,32 @@
     const s=.602,c=Math.sqrt(1-s*s);
     return [41.15+x,19.47+.112+s*y+c*d,5.272+H*(.259-c*y+s*d)];
   }
-  function instruments(m,t){
+  function instruments(m,t,dusk=0){
     if(!PP.ATELIER?.has('metroBridge'))return;
     const M=PP.g3.MAT,data=city(),power=clamp((data?.pool?.power??40)/80);
     const angle=(-.793+.58*power)*PI;
     m.pk(7420);
     const a=panelPoint(-.599,.027,.184),b=panelPoint(-.599+.138*cos(angle),.027+.138*sin(angle),.184);
-    m.stem(a,b,.008,.004,'#ad4727',M.metal,6);
-    m.ball(...a,.014,.03,'#846433',M.metal,4,9);
+    // 航海夜表只有四个方位、煤仓刻度和船位夜光。日间仍读烤漆与纸，避免整片表盘自发光。
+    const night=dusk>.43;
+    m.stem(a,b,.008,.004,night?'#db8265':'#ad4727',night?M.glow:M.metal,6);
+    m.ball(...a,.014,.03,'#80644e',M.metal,4,9);
+    if(night){
+      const mark=(x,y,d,t,r,h,w,c)=>{
+        const at=l=>panelPoint(x+l*cos(t),y+l*sin(t),d);
+        m.stem(at(r),at(h),w,w*.81,c,M.glow,5);
+      };
+      for(let i=0;i<4;i++)mark(-1.014,0,.193,(i-1)*PI/2,.128,.157,.0053,i?'#a5c5bc':'#e19b76');
+      for(let i=0;i<=10;i+=2)mark(-.599,.027,.175,(-.793+i*.0586)*PI,.132,.155,.0048,i===10?'#d0826e':'#a4bcb3');
+      m.ball(...panelPoint(-1.014,0,.219),.008,.019,'#bad7b7',M.glow,3,6);
+    }
     const p=pose(),x=.907+.028*(p.u-mid),y=-.013+.028*(p.v-23.175);
     const marker=panelPoint(x,y,.219),to=panelPoint(x+sin(p.yaw)*.032,y-cos(p.yaw)*.032,.22);
     const signal=state?.waiting?'#b54832':active(data)?'#b57132':'#537576';
     m.stem(marker,to,.009,.002,'#77462f',M.metal,6);
-    m.ball(...marker,.0145+.002*sin(4*t),.035,signal,M.metal,4,9);
+    m.ball(...marker,.0145+.002*sin(4*t),.035,night?(state?.waiting?'#d6684c':active(data)?'#df925f':'#9bc5c2'):signal,night?M.glow:M.metal,4,9);
     m.pk(0);
   }
-  function draw(m,o,dusk){boat(m,o,dusk);bells(m,dusk);instruments(m,o.t||0);}
+  function draw(m,o,dusk){boat(m,o,dusk);bells(m,dusk);instruments(m,o.t||0,dusk);}
   PP.HARBOR3D={advance,draw,cruise,clearance,pose,hit,reset,detail,phase,waiting:()=>!!state?.waiting};
 })();

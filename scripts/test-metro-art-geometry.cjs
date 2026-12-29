@@ -93,6 +93,19 @@ function boughGaps(season,staticMesh,trees){
   assert.equal(seen.size,24,season+' 近景枝叶未加载');
   assert.equal(n,0,season+' 树枝/叶/树下植物过近');
 }
+// 实际账架的横轴要一直穿过整行木珠。核对每季建筑和近景提交，而不是从库存直接算杆长。
+const ledgerHeights=[5.837,5.406,4.975];
+function ledgerRows(mesh,mat,visit){
+  const hall=C.sites[5];
+  for(let i=0;i<mesh.m.length;i++){
+    if(mesh.m[i]>>5!==hall.pk||(mesh.m[i]&31)!==mat)continue;
+    const k=i*3,z=mesh.p[k+2]-hall.z;
+    const row=ledgerHeights.findIndex(v=>Math.abs(z-v)<.073);
+    if(row<0)continue;
+    const [x,y]=hall.local(mesh.p[k],mesh.p[k+1]);
+    visit(row,x,y,z-ledgerHeights[row]);
+  }
+}
 for(const season of ['spring','summer','autumn','winter']){
   const start=performance.now(),m=D.build('metro',{season,snow:season==='winter'});
   const n=m.p.length/9;
@@ -107,6 +120,12 @@ for(const season of ['spring','summer','autumn','winter']){
     assert(!C.room(u,v)&&D.inside(u,v,1.2,'metro')&&Math.abs(C.floor(u,v)-z)<.02,sp+' 根部悬空或穿墙');
   }
   boughGaps(season,m,trees);
+  const rods=ledgerHeights.map(()=>[]);
+  ledgerRows(m,PP.g3.MAT.metal,(i,x,y,dz)=>{
+    if(Math.abs(y+.105)<.018&&Math.abs(dz)<.045)rods[i].push(x);
+  });
+  rods.forEach((r,i)=>assert(Math.min(...r)<=-2.12&&Math.max(...r)>=-.795,
+    season+' 账架缺轴或轴过短 '+i));
   const clearance=trees.map(()=>Infinity);
   for(let i=0;i<m.m.length;i+=3){
     const id=m.m[i]>>5,tree=id-D.PK.tree;ids.add(id);
@@ -170,8 +189,11 @@ console.log({walkers,fastest,nearest,nearestRail});
 
 // 直接截取真实网格的三根钟针和公所面板，核对本机昼夜与只读社会数据。
 const board=PP.G={save:{econ:{metro:{pool:{power:60,water:35},boxes:28,projects:{solar:1,water:2,ferry:1}}}}};
-const snapshot=JSON.stringify(board);
-for(const [hour,minute,second] of [[0,0,0],[6,15,41],[12,31,55],[15,37,24],[23,59,59]]){
+for(const [hour,minute,second,power,water,boxes] of [
+  [0,0,0,60,35,28],[6,15,41,0,0,0],[12,31,55,80,70,32],[15,37,24,20,64,0],[23,59,59,60,35,28]
+]){
+  Object.assign(board.save.econ.metro,{pool:{power,water},boxes});
+  const snapshot=JSON.stringify(board);
   epoch=new Date(2026,9,22,hour,minute,second).getTime();
   const mesh=new PP.g3.Mesh(),stems=[],fn=mesh.stem;
   mesh.stem=function(...args){if(stems.length<3)stems.push(args[1]);return fn.apply(this,args);};
@@ -186,7 +208,21 @@ for(const [hour,minute,second] of [[0,0,0],[6,15,41],[12,31,55],[15,37,24],[23,5
   let active=0;
   for(let i=0;i<mesh.m.length;i+=3)
     if((mesh.m[i]>>5)===7405&&(mesh.m[i]&31)===PP.g3.MAT.glow)active++;
-  assert.equal(active,(6+4+7)*2+(1+2+1)*6);
+  assert.equal(active,(1+2+1)*6,'工程灯应与三项在用等级对应');
+  // 由两端盖中心重建实际珠心与珠宽，检验余量、空栏与满栏；木珠不应再当作自发光面统计。
+  const caps=ledgerHeights.map(()=>new Set());
+  ledgerRows(mesh,PP.g3.MAT.plank,(i,x,y,dz)=>{
+    if(x>-2.15&&x<-.72&&Math.abs(y+.105)<1e-5&&Math.abs(dz)<1e-5)caps[i].add(+x.toFixed(5));
+  });
+  caps.forEach((row,i)=>{
+    const ends=Array.from(row).sort((a,b)=>a-b),on=Math.round([power/80,water/70,boxes/32][i]*8);
+    assert.equal(ends.length,16,'应有八枚完整的木珠 '+i);
+    for(let n=0;n<8;n++){
+      const [l,r]=ends.slice(2*n,2*n+2);
+      assert(Math.abs(r-l-.126)<1e-4,'端盖脱离珠身');
+      assert(Math.abs((r+l)/2-(-2.049+n*.139+(n<on?0:.222)))<1e-4,'库存与木珠错位 '+i+'/'+n);
+    }
+  });
   assert.equal(JSON.stringify(board),snapshot,'绘制公所时擅自扣除了资源');
 }
 console.log('clock and public panel verified at 5 local times');

@@ -168,62 +168,123 @@ def lettering():
 
 
 def shell():
-    """潮音。螺旋的黄铜节线随生长线展开，珍珠层翻到内面。"""
+    """海螺回声台。隔线的起伏、流釉和螺室共用环面，口缘内翻到珍珠母腔。"""
     new()
-    verdigris = pigment('氧化铜', '307d80', 'metal')
-    blue = pigment('珐琅', '3f9392', 'metal')
-    pearl = pigment('珍珠母', 'eae2bc', 'metal')
-    gold = pigment('黄铜', 'dda65c', 'metal')
-    amber = pigment('铜锈', 'a05a31', 'metal')
-    azure = pigment('深青釉', '345462', 'metal')
-    stone = pigment('玄武岩', '405562', 'rock')
-    light = pigment('透光嵌条', 'ffc98d', 'glow')
-    spindle('台基', (0, 0, 0), [(0, 1.05), (.08, 1.05), (.13, .98), (.31, .93), (.34, .88)], stone, 36, .89)
-    spindle('台基环', (0, 0, 0), [(.248, .95), (.271, .949)], gold, 36, .89)
-    spindle('螺座', (0, 0, 0), [(.34, .71), (.42, .69), (.47, .63), (.51, .58), (.72, .49)], verdigris, 28, .79)
-    for i in range(18):
-        a = TAU*i/18
-        line('底纹', [(.693*cos(a), .553*sin(a), .409), (.59*cos(a+.17), .47*sin(a+.17), .51),
-                    (.501*cos(a+.2), .40*sin(a+.2), .704)], .012, gold, sides=0)
+    stone = pigment('磨砂石基', '405868', 'rock')
+    foot = pigment('潮湿石沿', '374858', 'rock')
+    bronze = pigment('老铜箍', '6a7d77', 'metal')
+    ear = pigment('百合灰釉', '95b2ad', 'metal')
+    glaze = pigment('深海釉', '4a7884', 'metal')
+    pool = pigment('积釉', '3c6570', 'metal')
+    light = pigment('水光釉', '639395', 'metal')
+    salt = pigment('潮白', 'acc4bc', 'metal')
+    # 与五个触点共用 0.34 m 的台面，侧缘向内收分。铜只放在收口、压螺的两根鞍条上。
+    plinth = spindle('玄石听台', (0, 0, 0), [
+        (0, 1.018), (.044, 1.04), (.118, 1.04), (.212, .966),
+        (.234, .969), (.258, .969), (.281, .956), (.327, .947), (.342, .936),
+        (.341, .918), (.326, .904), (.328, .889), (.343, .869), (.34, .846)
+    ], [stone, foot, bronze, glaze], 36, .89)
+    for p in plinth.data.polygons[:-2]:
+        p.material_index = [1, 0, 0, 3, 2, 1, 0, 2, 3, 1, 1, 2, 0][p.index // 36]
+    cradle = spindle('听台琉璃托', (.046, .002, 0), [
+        (.32, .592), (.36, .596), (.389, .594), (.398, .565), (.441, .535), (.481, .462),
+        (.548, .387), (.624, .367), (.698, .421), (.765, .459), (.789, .451)
+    ], [glaze, light, pool, ear], 28, .84)
+    for p in cradle.data.polygons[:-2]:
+        k, i = divmod(p.index, 28)
+        p.material_index = 2 if k in (0, 2, 8) else 3 if k in (1, 9) else 1 if (i-k) % 7 < 2 else 0
+    for i, point in enumerate(cradle.data.vertices):
+        k, j = divmod(i, 28)
+        if 3 <= k <= 7:
+            f = 1 + (.024 + .014*sin(k*pi/4)) * cos(j*pi*.5+.46-.35*k)
+            point.co.x = .046 + f * (point.co.x-.046)
+            point.co.y = .002 + f * (point.co.y-.002)
+    # 交替的宽窄起伏沿螺旋生长，近侧到腹面有轻微延迟，避免一排等长金属圈。
+    nacre = pigment('珍珠母', 'e2e3d6', 'metal')
+    milk = pigment('薄贝层', 'edf0e2', 'metal')
+    under = pigment('内唇阴', '8aa5ab', 'metal')
+    ridge = pigment('清水脊线', 'cbdad1', 'metal')
+    coral = pigment('陶衣', 'c58b78', 'flat')
+    rose = pigment('贝口粉', 'e4c6b4', 'metal')
+    flute = pigment('贝室', '385464', 'metal')
+    materials = [glaze, light, pool, salt, nacre, milk, ridge, ear, under, coral, rose, flute]
+    n, chambers = 26, 44
     end = 4.69*pi
 
-    def core(t, a, mult=1, off=0):
-        q = t-2.65
-        r = .065*exp(.191*t)
-        gap = .86+.14*sin(t*9.74)**2
-        edge = .504*mult*r*(1+.11*cos(2*a))
-        body = r+edge*cos(a)
-        slide = off+.13*r*sin(2*a)
-        return (body*cos(q)-slide*sin(q)-.08, .84*gap*edge*sin(a)+.035*r*sin(q),
-                1.72 + body*sin(q)+slide*cos(q))
+    def core(qt, a, swell=1.0, zoff=0):
+        # 螺层之间留出间隙给两侧的凸肋，内缘和背面的珐琅不能相穿。
+        q = qt-.347
+        r = 1.041*exp(.191*qt)
+        edge = .458*swell*r*(1+.086*cos(2*a))
+        barrel = r+edge*cos(a)
+        shift = r*(.076*cos(2*a+.34)+.039*sin(3*a)*cos(a))+zoff
+        return (barrel*cos(q)-shift*sin(q)-.138, 1.189*edge*sin(a)+.021*r*sin(q),
+                1.913 + barrel*sin(q)+shift*cos(q))
 
-    n, k = 18, 96
-    rows = [[core(end*i/k, j*TAU/n) for j in range(n)] for i in range(k+1)]
-    shell_obj = loft('螺旋舱体', rows, [blue, verdigris, pearl, gold, azure], closed=False)
-    for p in shell_obj.data.polygons:
-        j = p.index % n
-        p.material_index = 2 if j in (0, 1, n-1) else 3 if j in (2, n-2) else 0 if j < 7 or j > n-7 else 1
-    for i in range(1, 26):
-        t = end*(.22+.77*i/26)
-        band = [core(t+.07*sin(a*2), a, 1.015) for a in (TAU*j/13 for j in range(13))]
-        line('气室隔线', band, .004+.011*(i/26)**2, gold if i % 3 else amber, closed=True, sides=0)
-    for phase in [.23*pi, 1.77*pi]:
-        line('螺缘', [core(end*i/96, phase, 1.02) for i in range(97)], .011, pearl, sides=0)
-    mouth = [[core(end+t, TAU*i/n, radius) for i in range(n)]
-             for t, radius in [(0, 1), (.052, 1.025), (.079, 1), (.087, .95), (.065, .9), (.023, .86)]]
-    loft('唇口', mouth, gold, closed=False)
-    bowl = [[core(end+t, TAU*i/n, radius) for i in range(n)]
-            for t, radius in [(.023, .86), (-.143, .727), (-.259, .58), (-.287, .29), (-.32, .07)]]
-    loft('珠母内壁', bowl, pearl)
-    for i in range(2):
-        row = []
-        for j in range(75):
-            t = j/74
-            arg = -pi*.71 + 1.6*pi*t
-            row.append((1.28*cos(arg)+.06, -.21+i*.36+.14*cos(arg),
-                        1.69+1.25*sin(arg), .49+.65*sin(pi*t)))
-        line('潮线', row, .012 if i else .029, light if i else gold, sides=0)
-    emit('metroShell', 11500)
+    rings, colors = [], []
+    # 每个抬起的肋沿与左右的螺室共享顶点，颜色最浅的釉集中在凸面中间。
+    for i in range(chambers):
+        a0 = (i+.147*sin(pi*i*4/chambers)+.029*sin(pi*i*14/chambers))/chambers
+        a1 = (i+1+.147*sin(pi*(i+1)*4/chambers)+.029*sin(pi*(i+1)*14/chambers))/chambers
+        pulse = .76+.21*sin(i*2.621)+.12*sin(i*.762)
+        cut = ((0, .989), (.38, 1.015)) if i < 26 else (
+            (0, .981), (.144, .996), (.25, 1.027), (.426, 1.013), (.708, 1.002))
+        for k, (t, h) in enumerate(cut):
+            z = a0+(a1-a0)*t
+            strength = min(1, i/6)
+            row, tint = [], []
+            for j in range(n):
+                a = j*TAU/n
+                bend = .116*sin(a)**2+.047*sin(2*a)+.043*cos(4*a-z*5)+.017*sin(7*a+z*6)
+                d = end*(z-1) + bend*sin(z*pi)**.58
+                form = 1+strength*((h-1)*pulse*(.86+.14*cos(a*2))+.013*cos(7*a+z*2.11))
+                row.append(core(d, a, form))
+                # 潮褶像墨笔一样长短相间。纹束从外圈分叉后收尖，近口保留大片珍珠母。
+                v = min(j, n-1-j)
+                side = sin((j+.5)*TAU/n)
+                tide = .5+.31*sin(i*1.983+side)+.19*cos(i*1.17-side)
+                width = v+.53*sin(i*1.79+v*.86)+.25*side
+                lean = .51*cos(v*1.1+i)*side+.44*sin(v*.73+i)
+                tip = 4.6+3.86*tide+1.01*cos(i*3.02+side)
+                depth = width-.93*cos(i*.64)-.47*side+1.46*tide
+                c = 4 if depth < 3.93 else 6 if depth < 5.32 else 3 if depth < 6.88 else 7 if depth < 7.78 else 1 if depth < 9.33 else 0 if depth < 11.58 else 2
+                if k == 2:
+                    c = 5 if depth < 3.93 else 4 if depth < 6.33 else 3 if depth < 8.93 else 1
+                if i < chambers-3 and width < tip and (i % 7 != 0 or width > 3):
+                    finger = abs(k-1+lean)
+                    if finger < .51+(.84+.48*tide)*max(0, 1-width/tip):
+                        c = (9 if v < 2 else 10) if i % 12 == 4 else 0 if tide < .46 or finger > .84 else 2
+                    elif k == 3 and v < 4 and i % 4 == 1:
+                        c = 7
+                elif i >= chambers-3:
+                    c = 5 if v == 0 else 4 if width < 5 else 6 if width < 7 else 3 if width < 9 else 7 if width < 10 else 2
+                tint.append(c)
+            rings.append(row)
+            colors.append(tint)
+
+    # 贝唇先变薄再向内翻。内壁沿收口退向深色喉部，不用一个平圆盘挡在前面。
+    for t, s, tint in [(0, 1, 4), (.036, 1.019, 6), (.061, 1.033, 10),
+                       (.078, 1.032, 5), (.086, 1.009, 5), (.077, .979, 10),
+                       (.034, .948, 4), (-.067, .902, 4), (-.164, .781, 6),
+                       (-.277, .684, 10), (-.371, .548, 8), (-.461, .384, 0),
+                       (-.509, .169, 2), (-.515, .083, 11)]:
+        rings.append([core(t, j*TAU/n, s) for j in range(n)])
+        colors.append([tint]*n)
+    body = loft('听潮螺', rings, materials, closed=True)
+    for p in body.data.polygons[:-2]:
+        p.material_index = colors[p.index//n][p.index % n]
+    for p in body.data.polygons[-2:]:
+        p.material_index = 11
+    # 石基向上伸出托住外壳的两支铜鞍。端榫埋入器身，弧线沿受力面走。
+    for sign in (-1, 1):
+        for side in (-1, 1):
+            seat = []
+            for j in range(11):
+                t = j/10
+                seat.append((.105+sign*(.172+.42*t), side*(.21+.065*sin(t*pi)-.098*t),
+                             .603+.177*t+.159*t*t, 1.11-.47*t))
+            line('听台铜鞍', seat, .039, bronze, sides=0)
+    emit('metroShell', 10280)
 
 
 def ferry():
