@@ -5,7 +5,7 @@
   const PP=window.PP=window.PP||{};
   const {PI,sin,cos,min,max,abs,pow,sqrt}=Math, TAU=PI*2;
   PP.COFFEE_HANDS=function create(g){
-    const {Shape,loft,line,oval,tube,ring,sprig,rgb,rotation,frame,orient,pt,child,cross,unit,
+    const {Shape,loft,line,oval,tube,ring,sprig,clay,rgb,rotation,frame,orient,pt,child,cross,unit,
       add,sub,mul,mix,clamp,lerp,ramp,steel,cloth,origin,X,Y,Z,ID}=g;
     const farm=new Set(['cplant','cpick','cdry','cturn','ccollect','chull']);
     const home=new Set(['roastBeans','grindBeans','tamp','espresso','steam','art','bloom','pour','dilute','sip']);
@@ -49,7 +49,7 @@
         q(-.011,-.076,-.026),q(.068,-.126,-.011)],.012*k,ivory,0,6,false);
       for(const i of [-1,1]){
         const pts=arc(8,t=>q(i*(.12+.112*sin(t*2.78)),.098-.299*t,.038*t+.03*sin(t*PI)));
-        tube(s,pts,.009*k,gold,steel,5,false);
+        tube(s,pts,.009*k,clay.wash(clay.iron,clay.bisque,i*.7,1,.66),0,5,false);
         for(let j=0;j<3;j++)oval(s,add(pts[2+j*2],[i*.027*k,.011*k,0]),[.021*k,.051*k,.013*k],col,0,7,4,-i*(.71+.23*j));
       }
     }
@@ -72,7 +72,7 @@
         const r=r0+(y+.192)*slope+.0028;
         return {point:[-r*cos(a),y,-r*sin(a)],slope};
       };
-      // 对准釉面第二根母线，不拿两个顶点间的理论圆弧充当支点。
+      // 对准由 30 段加密为 60 段后保留的原釉面母线。
       return {r0,r1,carry:at(-.116,2*TAU/30),brew:at(-.057,.813)};
     }
     const normalCup={...handledCup(.577,.443,.779),...chinaBody(.49,.535)};
@@ -83,29 +83,42 @@
     const cupDef=family=>family==='cap'?capCup:family==='ice'?tallCup:normalCup;
     function china(s,family){
       const cap=family==='cap',espresso=family==='shot',v=cupDef(family);
-      const stripe=cap?walnut:espresso?gold:teal,glaze=espresso?teal:ivory;
+      // 仅在杯唇下留一笔釉下彩。露胎在圈足、浓釉在耳根，握柄中央和触口面都用素釉。
+      const stripe=cap?clay.iron:espresso?clay.ash:clay.cobalt,glaze=espresso?teal:clay.white;
+      const rimColor=espresso?clay.white:mix(clay.white,clay.ash,.32),stem=cap?clay.iron:clay.celadon;
       const foot=cap ? .287:.328,r=v.r,h=v.h;
-      glazed(s,[[-.458,0,teal],[-.459,foot-.043,pine],[-.429,foot-.021,teal],[-.382,foot,glaze],
-        [-.356,foot+.018,glaze],[-.317,foot+.079,glaze],[-.192,v.r0,glaze],
-        [.041,v.r1,glaze],[h-.148,r-.013,glaze],[h-.088,r-.009,glaze],
-        [h-.076,r-.008,stripe],[h-.019,r,stripe],[h,r,gold],[h+.012,r-.021,ivory],
-        [h,r-.046,ivory],[h-.113,r-.054,ivory],[.071,r-.092,ivory],[-.174,.388,ivory],
-        [-.289,.244,ivory],[-.312,0,ivory]],30);
-      rim(s,-.392,foot,.014,gold,22);
-      rim(s,h-.106,r-.012,.009,brass);
-      rim(s,h-.027,r,.011,gold);
-      const x=v.grip[0];
-      const pts=[[r-.034,.264,0],[r+.081,.381,0],[x-.104,.413,0],[x-.028,.371,0],[x,.322,0],
-        [x,.247,0],[x,-.233,0],[x,-.322,0],[x-.04,-.366,0],[x-.118,-.413,0],[r+.044,-.38,0],[r-.155,-.297,0]];
-      const grip=v.gripRadius;
-      handle(s,pts,[.038,.065,.065,.065,.065,grip,grip,.051,.057,.059,.061,.055],glaze,0,12);
-      for(const j of [1,10]){
-        const a=sub(pts[j+1],pts[j]);
-        const x=unit(a),z=unit(cross(x,Z));
-        ring(s,pts[j],.062,.014,gold,steel,12,[Z,z],5);
+      // 上口和两圈釉线一体拉坯。周向加密到 60 条母线，保留原先每一个握点的落点。
+      const gleam=mix(glaze,stripe,.16),band=mix(glaze,stripe,.72);
+      glazed(s,[[-.458,0,clay.bisque],[-.459,foot-.043,clay.iron],[-.429,foot-.021,clay.bisque],[-.382,foot,glaze],
+        [-.356,foot+.018,glaze],[-.317,foot+.079,glaze],[-.192,v.r0,glaze],[.041,v.r1,glaze],
+        [h-.148,r-.013,glaze],[h-.113,r-.011,glaze],[h-.103,r-.007,band],[h-.091,r-.008,glaze],
+        [h-.073,r-.008,gleam],[h-.035,r,rimColor],[h-.023,r+.003,glaze],[h-.011,r+.003,rimColor],
+        [h+.006,r-.005,clay.white],[h+.014,r-.021,clay.white],[h+.007,r-.039,ivory],
+        [h-.008,r-.046,ivory],[h-.113,r-.054,ivory],[.071,r-.092,ivory],[-.174,.388,ivory],
+        [-.289,.244,ivory],[-.312,0,ivory]],60);
+      ring(s,[0,-.392,0],foot,.014,clay.edge(clay.bisque,glaze,30),0,30);
+      // 耳根比指窝饱满，拇指与三指接触的中段仍是竖直圆柄。
+      const x=v.grip[0],grip=v.gripRadius,pts=[],radii=[];
+      function bow(a,b,c,d,n=6){
+        for(let j=pts.length?1:0;j<=n;j++){
+          const t=j/n,u=1-t;
+          const val=k=>a[k]*u*u*u+3*b[k]*t*u*u+3*c[k]*t*t*u+d[k]*t*t*t;
+          pts.push([val(0),val(1),0]);radii.push(val(2));
+        }
+      }
+      const high=[x-.126,.401,.064],low=[x-.121,-.396,.055];
+      bow([r-.036,.261,.076],[r+.054,.25,.072],[x-.19,.401,.065],high,8);
+      bow(high,[x-.048,.401,.061],[x,.375,.065],[x,.313,grip]);
+      for(const y of [.247,-.233,-.305]){pts.push([x,y,0]);radii.push(grip);}
+      bow([x,-.305,grip],[x,-.376,.055],[x-.059,-.396,.056],low);
+      bow(low,[x-.241,-.396,.061],[.523,-.314,.064],[cap?.428:.407,-.225,.068],8);
+      handle(s,pts,radii,glaze,0,12);
+      for(const j of [4,pts.length-5]){
+        const axis=unit(sub(pts[j+1],pts[j-1])),z=unit(cross(axis,Z));
+        ring(s,pts[j],radii[j]-.003,.009,clay.edge(glaze,stripe,16,j===4?.142:.31),0,16,[Z,z],5);
       }
       // 迎客一面留整朵徽花，两侧都给爪掌保留连续的光釉。
-      emblem(s,[0,.044,r-(cap ? .019:.037)],espresso?gold:teal,cap ? .921:.932);
+      emblem(s,[0,.044,r-(cap ? .019:.037)],espresso?clay.ash:stripe,cap ? .921:.932);
       if(!cap&&!espresso){
         // 两片墨绿色釉叶从杯脚向上舒展。
         for(const side of [-1,1]){
@@ -113,13 +126,22 @@
             const a=side*(.257+.568*t),y=-.167+.254*t,R=.499+.047*t;
             return [sin(a)*R,y,R*cos(a)];
           });
-          tube(s,curve,.011,teal,0,6,false);
+          tube(s,curve,.011,clay.ink,0,6,false);
           for(let j=0;j<3;j++){
             const p=curve[3+j*2];
-            oval(s,add(p,[side*.012,.049,0]),[.033,.079,.019],j%2?teal:gold,0,8,4,-side*.47,.031);
+            oval(s,add(p,[side*.012,.049,0]),[.033,.079,.019],j%2?clay.sage:stem,0,8,4,-side*.47,.031);
           }
         }
       }
+    }
+    // 同一条玻璃内壁剖线控制杯体、液面与最后一口残液。顶口到杯底按高度递减。
+    const insideGlass=[[.785,.395],[.651,.384],[.314,.377],[.098,.353],[-.382,.341],[-.599,.316],[-.603,0]];
+    function glassLine(y){
+      for(let i=1;i<insideGlass.length;i++){
+        const [h,r]=insideGlass[i],[a,b]=insideGlass[i-1];
+        if(y>=h)return lerp(r,b,clamp((y-h)/(a-h)));
+      }
+      return 0;
     }
     function coldGlass(s,milk){
       const ice=rgb('#bdddda'),shade=milk?rgb('#db9f65'):rgb('#a15d32'),cream=milk?ivory:rgb('#c88a44');
@@ -127,7 +149,7 @@
       glazed(s,[[-.716,0,pine],[-.727,.296,water],[-.692,.349,ice],[-.619,.361,water],
         [-.599,.357,cream],[-.407,.372,cream],[-.223,.377,shade],[-.152,.381,cream],
         [.039,.387,shade],[.287,.399,walnut],[.428,.403,shade],[.607,.411,cream],
-        [.711,.417,water],[.754,.416,ice],[.773,.427,edge],[.785,.395,edge],[.651,.384,shade],[.314,.377,walnut],[.098,.353,shade],[-.382,.341,cream],[-.599,.316,wood],[-.603,0,walnut]],
+        [.711,.417,water],[.754,.416,ice],[.773,.427,edge],...insideGlass.map(([h,r],i)=>[h,r,[edge,shade,walnut,shade,cream,wood,walnut][i]])],
         44,0,(p,a,i)=>[p[0],p[1]+(i>4&&i<12 ? .067*sin(4*a-i*.69)+.024*sin(8*a+i*.41):0),p[2]]);
       rim(s,.769,.421,.017,edge);
       for(const a of [-.844,-.714,.691]){
@@ -153,16 +175,50 @@
     // 半径 1 的杯面。局部 x、z 构成图案平面，曲面高度由奶泡厚度决定。
     function coffeeSurface(s,type,roast){
       const white=type==='milk',crema=type==='crema',art=type==='latte'||type==='cap',cap=type==='cap';
-      const base=white?ivory:art?rgb(cap?'d7a570':'b97141'):crema?mix(roasts[roast],copper,.427):mix(umber,roasts[roast],.203);
-      const froth=white?snow:art?rgb(cap?'ffe7bb':'efc07d'):mix(roasts[roast],gold,crema ? .61:.378);
+      const base=white?ivory:art?rgb(cap?'b36739':'914b2a'):crema?mix(roasts[roast],copper,.427):mix(umber,roasts[roast],.203);
+      const froth=white?snow:art?rgb(cap?'eed2a4':'dfae75'):mix(roasts[roast],gold,crema ? .61:.378);
       const h=cap ? .142:art ? .03:.004;
-      const rows=[[-.10,0,base],[-.095,1,base],[0,1,froth],[.011,.967,froth],[.018,.922,mix(froth,base,.44)],
+      // 白沫和咖啡的交界留在内壁，不随每一口缩成规整的亮圈。泡沫边沿随灌注方向回转。
+      const rows=art?[
+        [-.08,0,base],[-.068,1,base],[.004,1,mix(base,froth,.69)],[.019,.979,froth],
+        [.022,.954,mix(base,froth,.56)],[.023,.897,mix(base,froth,.233)],
+        [.024,.866,mix(base,froth,.416)],[.026,.796,mix(base,froth,.212)],
+        [.026,.711,base],[.026,.44,base],[.026,.235,base],[.026,0,base]
+      ]:[[-.10,0,base],[-.095,1,base],[0,1,froth],[.011,.967,froth],[.018,.922,mix(froth,base,.44)],
         [.021,.865,froth],[.022,.811,mix(base,froth,.289)],[.026,.726,base],[.026,.511,base],[.026,.326,base],[.026,0,base]];
-      glazed(s,rows,32,0,(p,a,i)=>{
-        const r=rows[i][1],k=i>2&&i<8?1+.014*sin(4*a+.533*i)+.009*cos(9*a-i*.415):1;
-        return [p[0]*k,p[1]+h*(1-r*r),p[2]*k];
+      const n=art?54:42;
+      loft(s,rows.map(([y,w])=>[y,w]),n,(p,a,i)=>{
+        let col=rows[i][2];
+        if(art&&i>3&&i<11){
+          const r=rows[i][1],wave=.5+.35*cos(3*a-5.53*r)+.132*cos(7*a+9.6*r);
+          col=mix(col,froth,(.047+.28*wave*wave)*(.7+.3*sin(2*a+.58*i)));
+        }
+        return light(col,.95+.071*max(0,-sin(a))+.031*cos(3*a+i*.27));
+      },0,(p,a,i)=>{
+        const r=rows[i][1],k=i>2&&i<8?1+(.019*sin(4*a+.491*i)+.013*cos(8*a-i*.377)+.017*sin(a-.67*i))*min(1,(i-2)*.251):1;
+        return [p[0]*k,p[1]+h*(1-r*r*k*k),p[2]*k];
       });
       if(white)return;
+      if(art){
+        // 气泡围着汇流处聚在一起，沿内壁有少量大泡。小斑不是漂浮在奶面上的白珠子。
+        for(let j=0;j<8;j++){
+          const az=j*2.397+.397,radius=.826+.072*cos(j*3.13);
+          const count=2+(j%3);
+          for(let k=0;k<count;k++){
+            const a=az+k*(.042+.009*sin(j+k)),r=radius+.031*cos(j*2.36+k*3.84);
+            const x=r*cos(a),z=r*sin(a),w=(.011+.009*cos(2.17*j))*[1.3,.52,.81,.39][k]+.005;
+            const y=h*(1-r*r)+.029,lightSide=mix(froth,snow,.733);
+            const centre=s.vertex([x,y+.004,z],unit([2*h*x,1,2*h*z]),mix(base,froth,.25),0),rim=[];
+            for(let m=0;m<8;m++){
+              const b=m*PI/4,X=x+w*cos(b),Z=z+w*sin(b)*.957;
+              const edge=mix(froth,lightSide,.4+.38*sin(b-.38));
+              rim.push(s.vertex([X,h*(1-X*X-Z*Z)+.030,Z],unit([2*h*X,1,2*h*Z]),edge,0));
+            }
+            s.join(rim,[centre]);
+          }
+        }
+        return;
+      }
       if(crema){
         for(let j=0;j<4;j++){
           const pts=arc(18,t=>{
@@ -180,61 +236,100 @@
       tube(s,pts,pts.map((p,i)=>.015*max(.025,sin(PI*i/14))),mix(snow,froth,.25),0,5,false);
     }
     function pattern(s,name,cap){
-      // 拉花是奶泡表面的色带。沿杯面写入顶点与法线，透视偏转时不能长出一根根白管。
-      const h=cap?.142:.03,milk=rgb('f6e5c8'),caramel=rgb('c47e54');
-      const at=(x,z,hue,lift=0)=>s.vertex([x,.034+h*(1-x*x-z*z)+lift*.34,z],unit([2*h*x,1,2*h*z]),hue,0);
-      function heart(cx,cz,k,hue,y){
-        const N=44,centre=at(cx,cz+.142*k,hue,y);let prev=[centre];
-        for(let ring=1;ring<=4;ring++){
-          const ids=[],f=ring*.25;
+      // 融合后先拖出一层焦糖色的薄边。最厚处保留奶白，流速变化留下不对称的细纹。
+      const h=cap?.142:.03,milk=rgb('faead0'),rim=rgb('eabf8c'),nut=rgb(cap?'ad6138':'974920');
+      const gold=mix(nut,rim,.488),foam=mix(rim,milk,.735);
+      const at=(x,z,hue,lift=0)=>{
+        const X=x+.015*sin(3.71*z-.8)*(.62+.47*x)+.004*sin(13.4*z+5.81*x);
+        const Z=z+.014*sin(5*x+1.38*z)-.012*x+.004*cos(17*x-6*z);
+        const c=light(hue,.982+.026*sin(x*8.411-z*15.13)+.011*sin(x*23.39+z*27.768));
+        return s.vertex([X,.033+h*(1-X*X-Z*Z)+lift,Z],unit([2*h*X,1,2*h*Z]),c,0);
+      };
+      function heart(cx,cz,k,height){
+        // 壶嘴最后穿过奶团，中心收成一道短沟，圆肩向一边稍倾。
+        const N=k>.4?48:26;
+        const centre=at(cx,cz+.143*height,milk,.009);
+        let prev=[centre];
+        const blend=k>.4?[[.36,milk],[.59,milk],[.63,foam],[.661,milk],[.711,foam],[.81,milk],[.83,rim],[.856,gold],[.899,rim],[.945,foam],[.988,rim],[1,gold]]:
+          [[.37,milk],[.803,milk],[.934,foam],[1,rim]];
+        for(const [f,hue] of blend){
+          const ids=[];
           for(let j=0;j<N;j++){
-            const theta=TAU*j/N,x=cx+f*k*pow(sin(theta),3);
-            const z=cz+(1-f)*.142*k+f*k*(13*cos(theta)-5*cos(2*theta)-2*cos(3*theta)-cos(4*theta))/16;
-            ids.push(at(x,z,hue,y));
+            const t=TAU*j/N,a=sin(t),b=cos(t);
+            const x=cx+f*k*a*(1+.296*b-.472*b*b);
+            const y=.939*b-.342*pow(max(0,b),11)+.103-.143*pow(max(0,-b),12);
+            const z=cz+height*(.144*(1-f)+f*y-.029*a);
+            ids.push(at(x,z,hue,.006+.003*(1-f)));
           }
           s.join(prev,ids);prev=ids;
         }
       }
-      function stroke(fn,radius,hue,lift,n=26){
+      // 笔画两岸先沾上咖啡色，中间为新鲜的奶泡。三条带子共用接缝，来自同一股奶流。
+      function stroke(fn,radius,hue,lift,n=20,fringe=false){
+        const lines=fringe?[[-1,gold],[-.736,mix(hue,rim,.246)],[.671,hue],[1,rim]]:[[-1,hue],[1,hue]];
+        let prev;
         for(let j=0;j<n;j++){
-          const t=j/(n-1),[x,z]=fn(t),[x0,z0]=fn(max(0,t-.01)),[x1,z1]=fn(min(1,t+.01));
-          const w=radius*max(.007,pow(max(0,sin(PI*t)),.69))/max(.0001,Math.hypot(x0-x1,z0-z1));
+          const t=j/(n-1),[x,z]=fn(t),[x0,z0]=fn(max(0,t-.014)),[x1,z1]=fn(min(1,t+.014));
+          const w=radius*max(.013,pow(max(0,sin(PI*t)),.635))*(1+.033*sin(t*17.31))/max(.0001,Math.hypot(x0-x1,z0-z1));
           const dx=w*(z0-z1),dz=w*(x1-x0);
-          const v=at(x+dx,z+dz,hue,lift);at(x-dx,z-dz,hue,lift);
-          if(j)s.I.push(v-2,v-1,v,v,v-1,v+1);
+          const row=lines.map(([k,c])=>at(x+dx*k,z+dz*k,c,lift-.00049*abs(k)));
+          if(prev)for(let l=1;l<row.length;l++)s.I.push(prev[l-1],prev[l],row[l-1],row[l-1],prev[l],row[l]);
+          prev=row;
+        }
+      }
+      // 收线牵着两股淡色细流环抱图案。左右两道余痕的长度和弧度不同。
+      for(const side of [-1,1]){
+        for(let i=0;i<2;i++){
+          const start=.488+i*.178+side*.039,end=2.631-.129*i+side*.159;
+          stroke(t=>{const a=lerp(start,end,t),r=.774+.061*i+.038*sin(2*a+.343*side);
+            return [side*r*sin(a),r*cos(a)-.018];},i?.014:.026,i?gold:rim,.0012+.0008*i,22);
         }
       }
       if(name==='heart'){
-        heart(0,.092,cap ? .696:.709,cap?rgb('9f5227'):ivory,.029);
-        heart(0,.142,.582,cap?milk:caramel,.054);
-        heart(0,.173,.474,cap?ivory:milk,.073);
-        for(const i of [-1,1])stroke(t=>[i*(.424+.383*sin(t*PI)),.507-t*.977],.029,milk,.006);
-        stroke(t=>[.011*sin(t*7),.663-1.374*t],.023,ivory,.066);
+        heart(-.012,.032,.629,.712);
+        stroke(t=>[.011+.014*sin(4.39*t),.528-1.27*t],.016,milk,.012,25);
+        stroke(t=>[-.028-.023*sin(PI*t),-.199-.388*t],.008,foam,.012,14);
       }else{
-        // 两瓣从同一股奶流分开，先向外舒展、再轻轻回勾，内圈留一线咖啡色。
         const fern=name==='rosette',pairs=fern?8:4;
-        const mid=z=>.021*sin(5*z+.26);
+        const mid=z=>.032*sin(3*z+.531)-.024;
         for(const sign of [-1,1])for(let j=0;j<pairs;j++){
-          const start=fern?-.623+.14*j:-.569+.248*j;
-          const span=fern?.563+.072*sin(j*.66)-.024*j-.002*j*j:[.665,.646,.531,.369][j];
-          const reach=fern?.225-.004*j:.369-.022*j;
-          const leaf=(t,k)=>{
-            const z=start+reach*(t*t-.052*sin(PI*t))+.015*sign*t+k*sin(t*PI);
-            return [mid(z)+sign*(.009+span*sin(t*(fern?1.57:1.89))),z];
+          const start=fern?-.608+.132*j:[-.586,-.384,-.156,.068][j];
+          const span=(fern?[.535,.613,.674,.628,.564,.476,.337,.225][j]:[.663,.614,.51,.353][j])*(1+sign*.041);
+          const lift=fern?.456-.031*j:[.579,.51,.458,.336][j];
+          const width=fern?.044-.00131*j:.075-.002*j;
+          const leaf=(t,offset)=>{
+            const e=sin(t*PI),roll=sin(t*1.678);
+            const z=start+lift*(t*t-.036*e)+.023*sign*t+.037*sign*e+offset*e;
+            return [mid(z)+sign*(.001+span*(roll-.126*t**6)),z];
           };
-          const width=fern?.032:.066;
-          stroke(t=>leaf(t,0),width,milk,.008+.001*j,26);
-          stroke(t=>leaf(t,-width*.99),width*.23,ivory,.015+.001*j,24);
-          if(!fern)stroke(t=>leaf(t,width*1.65),.013,milk,.017,20);
+          stroke(t=>leaf(t,0),width,milk,.0026+.00034*j,fern?17:22,true);
+          if(!fern)stroke(t=>leaf(t,width*1.28),.012,foam,.0053+.00031*j,20);
         }
-        heart(0,.538,fern?.112:.161,milk,.023);
-        stroke(t=>{const z=-.762+1.377*t;return [mid(z),z]},.022,ivory,.04);
+        heart(-.014,fern?.536:.438,fern?.103:.181,fern?.136:.19);
+        stroke(t=>{const z=.502-1.245*t;return [mid(z),z];},fern?.024:.027,milk,.013,33);
       }
     }
     function vapor(s,n){
-      const pts=arc(13,t=>[.064*sin(6.49*t+n)+.071*t*t,t*.702,.043*cos(t*4.84+n)]);
-      const w=pts.map((p,i)=>.022*max(.034,sin(PI*i/12))*(1-.34*i/12));
-      tube(s,pts,w,(i,j,a)=>mix(water,snow,.77+.131*sin(a)),0,6,false);
+      // 两条交错的薄雾带共用温泉的透明浓度。正侧、俯看都有体积，左右与两端融入空气。
+      // 雾带仍跟着液面，杯沿和角色会挡住它；不在镜头平面画装饰。
+      const haze=mix(water,snow,.91),mist=mix(water,snow,.67);
+      s.W=[];
+      for(let wing=0;wing<2;wing++){
+        let prev;
+        for(let i=0;i<=11;i++){
+          const t=i/11,h=t*.733,swirl=n*2.28+5.52*t,angle=swirl*.381+wing*1.571;
+          const x=.061*sin(swirl)+.081*t*t,z=.053*cos(t*4.84+n);
+          const r=(.023+.118*t)*(wing?.84:1),row=[];
+          for(const k of [-1,0,1]){
+            const a=angle+k*.239;
+            const w=(k===0?.98:0)*max(0,sin(PI*t))**.72*(1-.386*t);
+            row.push(s.vertex([x+r*k*cos(a),h,z+r*k*sin(a)],[sin(a),0,-cos(a)],mix(haze,mist,t),5));
+            s.W.push(-997-w);
+          }
+          if(prev)s.join(prev,row);
+          prev=row;
+        }
+      }
     }
     function liquidColor(kind){
       return kind==='water'?water:kind==='milk'?ivory:kind==='espresso'?rgb('803f1b'):gold;
@@ -629,8 +724,8 @@
       const fresh=1-ramp(8,22,age);
       const rise=range(0,.167,u),off=1-rise,step=action;
       const X0=min(1.883,hx*.51),station=q.station;
-      const gear=step==='espresso'||step==='steam'||step==='tamp'||step==='art';
-      const shape=(key,fn,f)=>emit(model(key,fn),f,gear?key:undefined);
+      // 杯具、液面、冰与奶纹在制作、端杯和品饮时沿用同一个部件标识，细分变化不影响追踪。
+      const shape=(key,fn,f)=>emit(model(key,fn),f,key);
       const paint=(name,f)=>shape(name,parts[name],f);
       // 握柄的轴、掌心法向随器具走，托持按物体真实外壁落点。旧预览仍可只取握点。
       function touch(side,p,f,n,close,type='support',axis=null,radius=0,curve=0){
@@ -680,25 +775,38 @@
       }
       function pourCup(f,level=1,foam=1,warm=true,kind=family,ice=1){
         const v=cupDef(kind),cold=kind==='ice',creamy=milk&&!cold&&kind!=='shot';
-        const y=lerp(cold?-.381:-.146,v.h-(creamy ? .071:.094),level);
-        const r=(v.r-(cold ? .019:.047))*(.887+.113*level);
-        let face=surface(f,y,r,kind==='shot'?'crema':'black');
-        if(creamy&&foam>.017){
-          const radius=r*(.092+.907*pow(foam,.718));
+        const drain=cold&&(step==='vessel'||carrying||step==='sip')?1-ramp(0,.211,level):0;
+        const y=lerp(cold?-.381:-.146,v.h-(creamy ? .071:.094),level)-.215*drain;
+        // 沿口表面带一圈向下 0.095 倍半径的立边。以立边底端限宽，饮尽时收回杯底水痕。
+        const r=cold?min(glassLine(max(-.598,y-.039))-.003,(y+.599)*8)*(1-drain**11):(v.r-.047)*(.887+.113*level);
+        // 喝下去时，液面贴着内壁下降，奶泡留在上面。不能随口数把它缩成浓缩里孤零零的白圆。
+        const served=step==='vessel'||step==='sip'||carrying;
+        const milkLine=served?1:ramp(.011,.831,foam);
+        let face=null;
+        if(!creamy||milkLine<1)face=surface(f,y,r,kind==='shot'?'crema':'black');
+        if(creamy&&(served||milkLine>.001)){
+          const radius=r*(.082+.918*pow(milkLine,.703));
           face=surface(f,y+.011,radius,cap?'cap':'latte');
-          const draw=ramp(.331,.947,foam);
-          if(draw>.017){
-            const stamp=child(face,origin,rotation(0,0,.318*(1-draw)),draw);
+          const draw=served?(.642+.358*sqrt(level))*ramp(.013,.215,level):ramp(.266,.967,foam);
+          if(draw>.063){
+            // y = H - h*(x²+z²)。笔画宽度变为 d 倍时，起伏应变为 d² 倍。
+            // 抬高原点抵消被压缩的高度，保留一层仅仅够贴住液面的奶白色。
+            const square=draw*draw,lift=(.033+(cap?.142:.03))*(1-square);
+            const stamp=child(face,[0,lift,0],rotation(0,0,(served?-.229:.219)*(1-draw)),square);
+            stamp.sx=stamp.sz=1/draw;
             shape('art/'+art+(cap?'/cap':''),s=>pattern(s,art,cap),stamp);
           }
         }
         if(cold){
+          // 倒饮料前杯中已有冰。冰随液面浮沉，少掉一口时下沉缩小，不能把加冰动作倒放进鼻尖。
+          // 分占四个象限，保留内壁及彼此的净隙。冷饮久置后整块消融，小倒角也不会浮在液面上。
           for(let i=0;i<4;i++){
-            const a=i*PI/2+.311+.115*sin(t+i),j=clamp(ice*4-i);
-            if(j<=0||fresh<.012)continue;
-            const bob=.021*sin(t*3+i);
-            const p=[.213*cos(a),y-.031+bob+.714*(1-j),.213*sin(a)];
-            paint('cube',child(f,p,rotation(.43*i,.21+.016*i,a),j*(.677+.027*i)*sqrt(fresh)));
+            const j=ramp(0,1,ice*4-i)*sqrt(fresh);
+            if(j<.001)continue;
+            const a=t*1.473+i*2.403,k=j*(.628+.019*i),b=.037*sin(t+i);
+            const x=(i<2?1:-1)*(.122+.004*sin(a)),z=(i===0||i===3?1:-1)*(.122+.003*cos(a));
+            const p=[x,y+k*(-.073+.009*sin(3*t+i)),z];
+            paint('cube',child(f,p,rotation(.024*cos(a),b,.091*sin(a)),k));
           }
         }else if(warm)steamAt(face.p,f.k,clamp(level+.351)*fresh);
         return face;
@@ -709,7 +817,7 @@
         const take=action==='vessel'&&work?.verb==='sip'?ramp(.4,.705,u):0;
         const level=clamp((count-take)/3);
         vessel(f);
-        pourCup(f,level,.09+.91*level,true,family,level);
+        if(level>.001)pourCup(f,level,.09+.91*level,true,family,level);
         return ref;
       }
       if(farm.has(step)){garden();return;}
@@ -813,7 +921,7 @@
         vessel(f);
         const total=max(1,q.maxSips||q.totalSips||3);
         const level=clamp((sips-drank)/total);
-        if(level>.003)pourCup(f,.126+.874*level,.46+.54*level,true);
+        if(level>(iced?.001:.003))pourCup(f,iced?level:.126+.874*level,.46+.54*level,true,family,level);
         cupEar(f,v);
         const rest=position(-min(2.793,hx*.611)-.093*stride,.876-.102*stride,.13);
         const wall=[iced?-.361:cap?-.392:-.416,iced?-.324:-.287,-.098];
@@ -941,7 +1049,6 @@
         ctx.pourTogether?.();
         const drawing=step==='art',coneOn=step==='bloom'||step==='pour',bloom=step==='bloom';
         const pour=range(.094,.315,u),swell=ramp(.212,.852,u);
-        const show=iced?ramp(.287,.822,u):1;
         const x=coneOn?-.94:-.782;
         // 放下时略靠向身体中线，留住手腕在杯腹下的空间。
         const y=(iced?1.465:coneOn?1.232:1.569)+.043*tremor-1.576*off;
@@ -956,8 +1063,9 @@
         vessel(turn?child(f,origin,rotation(0,0,turn)):f);
         const {point,slope}=cupDef(family).brew;
         restAgainst(-1,f,point,slope,.596);
-        const fill=bloom ? .006:step==='pour' ? .211+.711*swell: .327+.644*swell;
-        const face=pourCup(f,fill,drawing?swell:0,false,family,show);
+        const fill=iced?(bloom?.006+.074*swell:coneOn?.08+.92*swell:.327+.673*swell):
+          bloom ? .006:step==='pour' ? .211+.711*swell: .327+.644*swell;
+        const face=pourCup(f,fill,drawing?swell:0,false,family);
         let target=pt(face,[0,.039,0]);
         const sketch=ramp(.377,.772,u);
         const phase=TAU*(coneOn?2.57:art==='heart'?1.974:4.671)*swell;

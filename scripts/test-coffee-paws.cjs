@@ -35,8 +35,12 @@ function frame(action='carry',phase=.47,options={}){
   }
   const a=make(fp,ps,{id:field?'coffee':null});
   const hands=a.actualGrips?.map((p,i)=>({side:i?1:-1,p}))||[];
-  const items=a.objects.map(({shape:m,transform:f})=>({m,f}));
-  for(const item of items)templates.add(item.m);
+  const items=a.objects.map(({shape:m,transform:f,key})=>({m,f,key}));
+  for(const {m,key} of items){
+    // 奶缸里的液面逐帧和缸壁求交。只把确定不变的器具、咖啡杯、杯面和奶纹计作模板。
+    if(key==='liquid/milk'||key?.startsWith('top/milk/'))continue;
+    templates.add(m);
+  }
   return {a,hands,items};
 }
 function run(){
@@ -112,7 +116,19 @@ function run(){
     assert(half.items.at(-1).f.k<fresh.items.at(-1).f.k,'放置后冰块或水汽未缩小 '+drink);
   }
   const reference=templates.size;
-  for(let j=0;j<100;j++)frame('art',j*.01);
+  const fluid=new Set();let bytes=0;
+  for(let j=0;j<100;j++){
+    const {items}=frame('art',j*.01);
+    const parts=items.filter(x=>x.key==='liquid/milk');
+    assert.equal(parts.length,1,'注奶时应恰有一份缸内液面');
+    const {m}=parts[0];
+    assert(m.P.length>0&&m.P.every(Number.isFinite)&&m.N.every(Number.isFinite)&&m.I.every(i=>3*i<m.P.length));
+    const size=[m.P,m.N,m.C,m.M,m.I].reduce((a,v)=>a+v.byteLength,0);
+    bytes=Math.max(bytes,size);
+    fluid.add([m.I.length,...m.P.slice(0,6)].join(','));
+  }
+  assert(fluid.size>12&&bytes<65536,'奶缸液面停滞或膨胀 '+fluid.size+' / '+bytes);
+  data.fluidShapes=fluid.size;data.maxMilkBytes=bytes;
   assert.equal(reference,templates.size,'连续帧产生新模板');
   data.coffeeMeshes=templates.size;
   const times={};

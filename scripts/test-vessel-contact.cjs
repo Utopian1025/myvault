@@ -21,7 +21,7 @@ function wall(mesh){
   const r=j=>Math.hypot(V[j],V[j+2]);
   let n=1;
   while(n<80&&(Math.abs(V[3+3*n+2])>1e-6||V[3+3*n]<0))n++;
-  assert([28,30,44].includes(n),'未识别的器皿截面 '+n);
+  assert([28,30,44,60].includes(n),'未识别的器皿截面 '+n);
   const edge=2*Math.PI/n,iv=1/Math.sin(edge),a=[],b=[];
   for(let j=3;j<V.length;j+=3*n){
     if(r(j)<1e-5)break;

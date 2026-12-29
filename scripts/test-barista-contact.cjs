@@ -284,7 +284,12 @@ function attend(f,verb,u,i,n){
     if(process.argv.includes('--wrists')){
       const hands=forearms(m);
       close.push(...hands);
-      if(verb==='art'&&u>.26&&u<.737)sight(f,hands,o.find(a=>a.key.startsWith('top/black/')));
+      if(verb==='art'&&u>.26&&u<.737){
+        // 注奶前看浓缩，奶泡铺满后看最上层。两者共存时按幅面较大的一面验净空。
+        const faces=o.filter(a=>/^top\/(black|cap|latte)\//.test(a.key));
+        assert(faces.length,'拉花缺少杯面 '+l);
+        sight(f,hands,faces.reduce((a,b)=>a.transform.k*a.scale>b.transform.k*b.scale?a:b));
+      }
     }
     R.neckSamples=(R.neckSamples||0)+1;
     R.headTriangles=(R.headTriangles||0)+probeHead(head,close,clear);
