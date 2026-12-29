@@ -1,18 +1,27 @@
 /* 随身手记。从书脊翻开两页，页眉和返回不参与正文的滚动。四个窗边工具的热区仍由 island.js 计算。 */
 body.fpon #ui .fpbar.journey-tools{
   isolation:isolate;zoom:1;gap:0;
-  color:var(--story-ink);border:1px solid #35475326;padding:2px 3px;
-  border-radius:12px 10px 14px 8px;background:var(--story-pulp);outline:0;
-  box-shadow:0 2px 10px #1c2a3b36,0 1px 2px #14203821;
+  /* 收起时是和伙伴签同料的窄布条。经纬丝只落在底色上，不压文字和小画。 */
+  --thread-top:color-mix(in srgb,#436376 var(--thread-sun,100%),#2d4357);
+  --thread-foot:color-mix(in srgb,#29495e var(--thread-sun,100%),#1d3043);
+  --thread-ink:color-mix(in srgb,#fffcf2 var(--thread-sun,100%),#e4e9e3);
+  --thread-page:color-mix(in srgb,#f4eddc var(--thread-sun,100%),#c8d6d5);
+  color:var(--thread-ink);border:1px solid #172c3cbd;padding:2px 3px;
+  border-radius:10px 8px 12px 6px;outline:0;
+  background:
+    repeating-linear-gradient(114deg,#dae9e50a 0 .7px,transparent .8px 3px),
+    linear-gradient(168deg,var(--thread-top),var(--thread-foot) 90%);
+  box-shadow:inset 0 1px #f5efdf4a,inset 0 -1px #0d233642,0 2px 6px #13253b3b;
   &>button[data-a]{
     display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;
     color:inherit;background:none;border:0;padding:0;border-radius:8px 6px;box-shadow:none;
     transition:background-color var(--story-fast);
     &::before{display:none}
     & small{font:400 14px/1.14 var(--story-text);color:inherit;letter-spacing:.01em;text-shadow:none}
-    &:is(.on,:hover,:focus-visible){background:#d6e6e9;color:var(--story-ink);transform:none}
-    &:active{background:#ecdbca}
-    &:focus-visible{outline:2px solid var(--story-coral);outline-offset:-2px}
+    & svg{stroke:#192f40}
+    &:is(.on,:hover,:focus-visible){background:var(--thread-page);color:#20374a;transform:none}
+    &:active{background:#dfc7ac;color:#20374a}
+    &:focus-visible{outline:2px solid #924232;outline-offset:-2px}
   }
   &.is-slim>button[data-a] small{font-size:12px}
   &.is-short>button[data-a] small{display:none}

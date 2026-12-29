@@ -102,7 +102,11 @@ body.isle #ui .orb-pop.seedpick:not(.jr-seeds){zoom:1}
   font-size:22px;letter-spacing:.026em;color:var(--tale-night)
 }
 #ui .seedpick:not(.jr-seeds,.tidepick) .sp-head:has(.sp-close) .sp-close{
-  align-self:flex-start;margin-top:calc(2px - var(--sp-lift));height:35px
+  align-self:center;height:29px;width:29px;padding:0;color:var(--story-sky);border:1px solid var(--story-rule);
+  background:#ffffff65;clip-path:none;border-radius:50%;font:22px/1 Georgia,serif;
+}
+#ui .seedpick:not(.jr-seeds,.tidepick) .sp-head:has(.sp-close) .sp-close:is(:hover,:focus-visible){
+  background:#375a701a;outline-color:var(--story-coral)
 }
 #ui .seedpick .sp-list{
   min-height:0;grid-auto-rows:max-content;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9674558f transparent;
@@ -111,12 +115,11 @@ body.isle #ui .orb-pop.seedpick:not(.jr-seeds){zoom:1}
 #ui .seedpick:not(.tidepick,.jr-seeds) .sp{
   min-width:0;justify-content:center;gap:4px;padding:8px 5px;white-space:normal;
   color:var(--folio-ink);background:transparent;border:1px solid transparent;
-  border-radius:2px 3px 2px 2px;line-height:1.27;font-size:14px;text-shadow:none;
+  border-radius:12px;line-height:1.27;font-size:14px;text-shadow:none;
 }
-#ui .seedpick:not(.tidepick) .sp:not(:disabled):hover{background:#fff5e5a1;border-color:var(--desk-seam);box-shadow:inset 0 -2px var(--tale-wax)}
+#ui .seedpick:not(.tidepick) .sp:not(:disabled):hover{background:#456f8811;border-color:transparent;box-shadow:none}
 #ui .seedpick:not(.tidepick) .sp:not(:disabled):is(.kfocus,:focus-visible){
-  outline:2px solid var(--folio-wax);outline-offset:-2px;background:var(--desk-wash);box-shadow:none;
-  border-radius:13px 9% 12px 8% / 11% 15px 16% 8px;
+  outline:1.5px solid #375a70aa;outline-offset:-2px;background:#56859519;box-shadow:none;border-radius:12px;
 }
 #ui .seedpick .sp .kn{font:500 13px/1.35 var(--folio-hand);color:var(--folio-wax)}
 #ui .seedpick .creek-ways .sp .kn{color:#fff0ca}
@@ -143,25 +146,52 @@ body.isle #ui .orb-pop.seedpick:not(.jr-seeds){zoom:1}
 #ui .seedpick.craftpick .sp:nth-child(n+4){border-top:1px dashed var(--folio-stroke)}
 #ui .seedpick.craftpick .sp b{color:var(--tale-ink);font-size:16px}
 #ui .seedpick.craftpick .sp:disabled b{color:var(--tale-note)}
-#ui .seedpick.craftpick .sp:enabled:is(:hover,.kfocus,:focus-visible){background:#8c493216}
+#ui .seedpick.craftpick .sp:enabled:is(:hover,.kfocus,:focus-visible){background:#527b9216}
 #ui .seedpick.craftpick .sp:enabled :is(.kn){text-decoration:underline;text-underline-offset:3px}
 #ui .seedpick.craftpick .sp:disabled :is(.kn){visibility:hidden}
 @media(max-width:535px){#ui .seedpick.craftpick .sp b{font-size:14px}}
 #ui .seedpick.craftpick .sp :is(.ico,.bico){height:30px;min-height:30px;width:auto}
 #ui .seedpick.craftpick .sp :is(.kn){left:7px;top:4px}
-#ui .seedpick.shrinepop{width:min(365px,calc(100vw - 24px));overflow-y:auto}
-#ui .seedpick.shrinepop .sp-list{grid-template-columns:1fr 1fr;flex:none}
-#ui .seedpick.shrinepop .wishform{align-items:center;gap:5px}
-#ui .seedpick.shrinepop .wishform input{flex:1;padding:6px 9px}
-#ui .seedpick.shrinepop .wishrow{display:flex;align-items:center;gap:8px;padding-block:5px}
-#ui .seedpick.shrinepop .wishrow small{color:var(--folio-notes);display:block}
-#ui .seedpick.shrinepop .sp.small{padding:6px 12px 6px 19px;min-height:36px;min-width:max-content}
-#ui .seedpick.shrinepop .sp.small .kn{top:9px}
+#ui .seedpick.shrinepop{width:min(392px,calc(100vw - 24px));overflow-y:auto;overscroll-behavior:contain}
+#ui .seedpick.shrinepop .sp-list{grid-template-columns:1fr 1fr;flex:none;gap:10px;padding-block:3px}
+#ui .seedpick.shrinepop .sp-list .sp{padding:7px 8px;gap:3px}
+#ui .seedpick.shrinepop .sp-list .sp b{font-size:16px}
+#ui .seedpick.shrinepop .sp-list .sp .kn{left:10px;top:7px}
+#ui .seedpick.shrinepop .sp-list .sp:disabled svg{opacity:.67}
+#ui .seedpick.shrinepop .sp-sub{display:flex;gap:8px;align-items:baseline;flex:none;font:16px/1.48 var(--story-title);padding:4px 0 1px;color:var(--story-sky)}
+#ui .seedpick.shrinepop .sp-sub small{font:13px/1.4 var(--story-text);color:var(--story-dim);margin-left:auto}
+#ui .seedpick.shrinepop .wishform{flex:none;align-items:center;gap:6px;padding:2px 0 6px}
+#ui .seedpick.shrinepop .wishform[hidden]{display:none}
 #ui .seedpick.shrinepop .wishform input{
-  min-width:0;border:1px solid var(--folio-stroke);background:var(--desk-lift);color:var(--folio-ink);font-size:14px;
+  min-width:0;flex:1;padding:6px 10px;min-height:34px;box-sizing:border-box;background:#fffffd8f;border:1px solid #4964755b;
+  color:var(--story-ink);box-shadow:none;font:15px/1.34 var(--story-text);border-radius:7px;
 }
-#ui .seedpick.shrinepop .wishrow{border-bottom:1px dashed var(--folio-stroke)}
-#ui .seedpick.shrinepop .wishrow span{min-width:0;overflow-wrap:anywhere}
+#ui .seedpick.shrinepop .wishform input.wishin:focus-visible{outline:1.5px solid #3d6b86;outline-offset:-1px}
+#ui .seedpick.shrinepop .wishin::placeholder{color:var(--story-dim)}
+#ui .seedpick.shrinepop .vow-rack{max-height:min(32vh,222px);min-height:52px;overflow:auto;scroll-snap-type:y proximity;scrollbar-width:thin;scrollbar-color:#829b9f transparent}
+#ui .seedpick.shrinepop .wishrow{
+  display:flex;font-size:15px;align-items:center;gap:13px;scroll-snap-align:start;padding:7px 3px 6px 0;border-top:1px solid var(--story-rule);
+}
+#ui .seedpick.shrinepop .wishrow span{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+#ui .seedpick.shrinepop .wishrow small{font:12px/1.44 'Segoe UI',var(--story-text);color:var(--story-dim);display:block;margin-top:2px}
+#ui .seedpick.shrinepop .sp.small{
+  padding:6px 12px 6px 23px;min-height:34px;min-width:max-content;border:1px solid var(--story-rule);
+  border-radius:22px;color:var(--story-sky);font-size:15px
+}
+#ui .seedpick.shrinepop .sp.small:not(:has(.kn)){padding-left:12px}
+#ui .seedpick.shrinepop .sp.small .kn{top:7px;left:9px}
+#ui .seedpick.shrinepop .wishform .sp.small{background:var(--story-sky);color:var(--story-cream)}
+#ui .seedpick.shrinepop .wishform .sp.small .kn{color:#d9ebed}
+#ui .seedpick.shrinepop .wishform .sp.small:enabled:is(:hover,:focus-visible,.kfocus){background:var(--story-ink);outline-color:var(--story-cream);outline-offset:-4px}
+@media(max-height:430px),(max-width:370px){
+  #ui .seedpick.shrinepop .sp-list .sp{padding:6px 3px;gap:0}
+  #ui .seedpick.shrinepop .sp-list svg{width:34px;height:34px}
+  #ui .seedpick.shrinepop .sp-sub{font-size:15px;padding:1px 0}
+  #ui .seedpick.shrinepop .vow-rack{min-height:52px;max-height:104px}
+  #ui .seedpick.shrinepop:has(.wishform:not([hidden])) .vow-rack{max-height:52px}
+  #ui .seedpick.shrinepop .wishform input{font-size:14px;padding-inline:6px}
+  #ui .seedpick.shrinepop .wishrow{padding-block:5px}
+}
 @media(max-width:530px){
   #ui .soilpick .sp-list{grid-template-columns:1fr}
   #ui .soilpick .sp{display:grid;grid-template-columns:60px 1fr;gap:2px 5px}

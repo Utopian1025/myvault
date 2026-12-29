@@ -66,6 +66,58 @@ if(out)fs.mkdirSync(out,{recursive:true});
     await key('Shift+Tab');assert(String((await stats()).focus).includes('sp-close'));
     await key('Enter');assert(!(await stats()).shown);assert.equal((await stats()).count,2);
     await ev(()=>openShrine());await key('2');await key('Escape');assert(!(await stats()).shown);
+    // 长心愿能完整读完，六条之前的牌也能从键盘或鼠标还愿。禁止把心愿正文复述到桌面。
+    await page.setViewportSize({width:350,height:342});
+    await ev(()=>{
+      const e=PP.econ.E();
+      Object.assign(PP.G,{W:innerWidth,H:innerHeight});
+      PP.ui.clearChatter();window.fishAtRack=e.fish;
+      e.shrine={incense:0,day:'',wishes:Array.from({length:18},(_,i)=>({id:'elm'+i,t:Date.now()+i,
+        text:i===0?'在泉边看见白鹿':i===2?'春天去旅行'.repeat(8):i===5?'<span>寻一颗蓝色的种子</span>':'让林间小路的风铃再响起 '+(i+1),done:i===7}))};
+      openShrine();
+    });
+    await shot('03-rack');
+    const widthCheck=()=>ev(()=>{
+      const root=document.querySelector('.orb-pop'),rect=root.getBoundingClientRect();
+      const off=[root,...root.querySelectorAll('.sp,.wishrow,.wishrow span,.vow-rack,.wishform,.sp-head')]
+        .filter(b=>b.clientWidth&&b.scrollWidth>b.clientWidth+1).map(b=>b.className);
+      if(rect.left<0||rect.right>innerWidth||rect.top<0||rect.bottom>innerHeight)off.push([rect.left,rect.top,rect.right,rect.bottom]);
+      return off;
+    });
+    assert.deepEqual(await widthCheck(),[]);
+    assert.equal((await stats()).stamps.length,19);
+    assert.equal((await stats()).stamps.filter(b=>b[1]).length,9);
+    assert(await ev(()=>document.querySelector('.vow-rack').textContent.includes('<span>寻一颗蓝色的种子</span>')));
+    await key('2');await shot('04-rack-write');
+    assert.deepEqual(await widthCheck(),[]);
+    await page.keyboard.insertText('桌面提示不显示这条私愿');
+    await key('Enter');assert.equal((await stats()).count,19);
+    assert(await ev(()=>![...document.querySelectorAll('.toast')].some(t=>t.textContent.includes('私愿'))));
+    await ev(()=>{
+      PP.ui.clearChatter();openShrine();window.receipts=[];
+      window.traceInfo=new MutationObserver(entries=>{
+        for(const e of entries)for(const node of e.addedNodes)if(node.matches?.('.toast.info'))receipts.push(node.textContent);
+      });
+      traceInfo.observe(document.querySelector('#ui'),{childList:true});
+    });
+    await key('3');
+    const reward=await ev(()=>{traceInfo.disconnect();return [PP.econ.E().fish-fishAtRack,receipts]});
+    assert.deepEqual(reward,[20,['已还愿 · 心情 +15 · 小鱼干 +20']]);
+    assert(await ev(()=>PP.econ.E().shrine.wishes.filter(w=>w.done).length===2&&PP.econ.E().shrine.wishes[0].done));
+    assert(await ev(()=>![...document.querySelectorAll('.toast')].some(t=>t.textContent.includes('白鹿'))));
+    await ev(()=>{PP.ui.clearChatter();openShrine()});
+    for(let j=0;j<18;j++)await key('ArrowRight');
+    const current=await ev(()=>{
+      const el=document.activeElement,b=el.getBoundingClientRect();
+      return [el.dataset.id,el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))];
+    });
+    assert(current[0]?.endsWith('-18')&&current[1],JSON.stringify(current));
+    await shot('05-rack-end');await key('Enter');
+    assert(await ev(()=>PP.econ.E().shrine.wishes.at(-1).done));
+    await ev(()=>openShrine());await key('1');assert(!(await stats()).shown);
+    assert(await ev(()=>PP.econ.E().fish===fishAtRack+50));
+    await ev(()=>openShrine());assert.deepEqual((await stats()).disabled,['incense']);
+    await key('Escape');
     // 没有可用动作时仍能返回。勾选与取消保留原生空格行为。
     await ev(()=>{
       const el=document.createElement('section');el.className='seedpick';
