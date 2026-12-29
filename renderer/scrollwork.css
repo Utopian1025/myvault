@@ -6,16 +6,6 @@
 .scrollwork .sw-foot{filter:drop-shadow(0 3px 2.4px #24120d6b)}
 #ui .orb-pop[data-scroll]{outline:0;box-shadow:inset 4px 0 9px #6f432627,inset -5px 0 19px #774b1b24,0 13px 35px #24140d4f;
   border-radius:2px 3px 2px 2px}
-#ui .orb-pop[data-scroll=ledger]{border-left:3px solid #956343}
-#ui .coffee-book[data-scroll]{
-  border:0;background:#daba8a;
-  box-shadow:inset 1px 0 #794b33,inset -1px 0 #7b4c32,inset 12px 0 16px -8px #80502971,inset -8px 0 18px -9px #723814a6,0 14px 32px #2418204a;
-}
-#ui .coffee-book[data-scroll]:before{inset:2px 1px 2px 2px;
-  background:linear-gradient(87deg,#8144220a,transparent 3% 96%,#64381b08),var(--folio-paper);box-shadow:inset 0 0 31px #8540111c;border-radius:0}
-#ui .coffee-book[data-scroll]:after{opacity:.79;left:2px}
-#ui .vl-leaf[data-scroll]{border:0;box-shadow:inset 0 0 28px #a9632c45,inset 1px 0 #8453309b,inset -1px 0 #8453309b,0 9px 32px #160b0e56}
-#ui .vl-leaf[data-scroll] .vl-sheet{border-radius:0;border-top-color:transparent;border-bottom-color:transparent}
 #ui:has(>.vl-leaf,>.desk-leaf) :is(.cutbar,.petbar,.rtags,.sdock,.hud,.islebar,.fphot,.toast:not(.remind,.system)){visibility:hidden}
 #ui:has(>.orb-pop[data-scroll]) .toast:is(.remind,.system){visibility:visible}
 /* 卷芯和纸页在同一个时间轴上。遮罩只影响墨色，不会把按钮的命中区裁掉。 */
@@ -37,38 +27,48 @@
   100%{opacity:1;--sw-depth:1}
 }
 /* 原位种植。折页只放一盆的事，四盆清单和暖气设定留给手册。 */
+#ui .panel.herb-page,#ui .seedpick:not(.jr-seeds,.tidepick,.metro-book,.harbor-life,.vl-leaf){
+  --folio-hand:var(--story-text);--folio-title:var(--story-title);--folio-notes:var(--story-dim);
+  --folio-stroke:var(--story-rule);--folio-wax:var(--story-coral);--folio-ink:var(--story-ink);
+  --tale-note:var(--story-dim);--tale-ink:var(--story-ink);--tale-night:var(--story-ink);
+  --folio-paper:linear-gradient(114deg,#f9f6edde,#fdfcf5ec 49%,#e8efedde),
+               var(--folio-skin,none) center/110% 104% no-repeat #f8f1e2;
+  color:var(--story-ink);background:var(--folio-paper);
+  box-shadow:var(--story-lift),inset 2px 1px 2px #89683e23,inset -1px -1px 1px #89683e23;
+  border:1px solid #63615238;border-radius:2px;outline:0;
+}
 #ui .panel.herb-page{
-  z-index:54;box-sizing:border-box;top:49%;width:min(389px,calc(100vw - 32px));max-height:calc(100vh - 65px);zoom:1;
-  padding:13px 17px 15px;border:1px solid #90603d;border-radius:2px;outline:0;
-  color:var(--folio-ink);background:var(--folio-paper);background-color:#eed8b1;
-  box-shadow:inset 0 0 0 4px #cc995033,inset 3px 3px 12px #96633530,0 12px 27px #3216075c;
-  font:16px/1.48 var(--folio-hand);
+  z-index:54;box-sizing:border-box;top:49%;width:min(393px,calc(100vw - 32px));max-height:calc(100vh - 65px);zoom:1;
+  padding:12px 18px 14px;font:16px/1.5 var(--story-text);
 }
 #ui .herb-page :is(.bar,.body){background:none;color:inherit;border:none;border-radius:0;margin:0;padding:0}
 #ui .herb-page .bar{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  flex:none;color:#4f3225;font:20px/1.4 var(--folio-title);border-bottom:1px dashed #90592e8a;padding:1px 1px 6px
+  flex:none;color:var(--story-sky);font:20px/1.4 var(--story-title);padding-bottom:6px;border-bottom:1px solid var(--story-rule)
 }
-#ui .herb-page .body {min-height:0;overflow:auto;scrollbar-width:thin}
+#ui .herb-page .body{min-height:0;overflow:auto;scrollbar-width:thin}
 #ui .herb-page :is(button,select){
-  margin:0;background:#fff1ce62;text-shadow:none;color:#5b3425;box-shadow:none;border-radius:3px;border:1px solid #89533280;
-  padding:6px 12px;min-height:33px;font:16px/1.3 var(--folio-hand);cursor:pointer
+  margin:0;background:transparent;text-shadow:none;color:var(--story-sky);box-shadow:none;border-radius:20px;border:1px solid var(--story-rule);
+  padding:6px 14px;min-height:34px;font:16px/1.35 var(--story-text);cursor:pointer
 }
-#ui .herb-page button:hover,#ui .herb-page select:hover{background:#fff7e8a0}
-#ui .herb-page .bar button.x{font:21px/1 Georgia,serif;min-height:24px;border:0;padding:1px 6px}
-#ui .herb-page .seal{background:#813f2e;color:#ffefcc;border-color:#632f25}
-#ui .herb-page .seal:hover{background:#9a4c36}
-#ui .herb-page :is(button,select):focus-visible {outline:2px solid #a4673f;outline-offset:-4px}
-#ui .potcard article {display:flex;align-items:center;gap:13px;padding:7px 0 4px}
-#ui .potcard figure {flex:0 0 92px;margin:0;align-self:center;rotate:-4deg}
-#ui .potcard svg {width:100%;height:auto;display:block}
-#ui .potcard article>div {min-width:0}
-#ui .potcard h3 {margin:0 0 3px;font:24px/1.2 var(--folio-title);color:#63432c}
-#ui .potcard select {max-width:100%;min-height:29px;padding:3px 7px}
-#ui .potcard p {margin:0;font:inherit;text-align:left;color:inherit;letter-spacing:.015em}
-#ui .potcard section {padding:7px 11px;margin:1px 0 11px;background:#9a592410;border-left:2px solid #95532e91}
-#ui .potcard small {font:15px/1.33 var(--folio-hand);display:block;margin-top:4px;color:#804026}
-#ui .potcard footer {display:flex;flex-wrap:wrap;justify-content:flex-start;gap:7px;padding:1px 0 2px}
+#ui .herb-page :is(button,select):hover{background:#40688414}
+#ui .herb-page .bar button.x{font:21px/1 Georgia,serif;min-height:28px;min-width:28px;border:0;padding:0}
+#ui .herb-page .seal{background:var(--story-sky);color:var(--story-cream);border-color:transparent}
+#ui .herb-page .seal:hover{background:var(--story-ink)}
+#ui .herb-page :is(button,select):focus-visible{outline:2px solid var(--story-coral);outline-offset:-3px}
+#ui .herb-page .seal:focus-visible{outline-color:#fff}
+#ui .potcard article{display:flex;align-items:center;gap:12px;padding:6px 0 2px}
+#ui .potcard figure{flex:0 0 91px;margin:0;align-self:center}
+#ui .potcard figure:empty{display:none}
+#ui .potcard canvas{width:100%;height:auto;display:block;image-rendering:auto}
+#ui .potcard article>div{min-width:0}
+#ui .potcard h3{margin:0 0 3px;font:24px/1.24 var(--story-title);color:var(--story-ink)}
+#ui .potcard select{max-width:100%;min-height:29px;padding:3px 7px;border-radius:6px;background:#fff8}
+#ui .potcard p{margin:0;font:inherit;text-align:left;color:inherit;letter-spacing:.012em}
+#ui .potcard article p{color:var(--story-dim);font-size:.94em;text-wrap:balance}
+#ui .potcard section{padding:7px 0 7px 12px;margin:2px 0 10px;border-left:2px solid #668f82}
+#ui .potcard small{font:14px/1.43 var(--story-text);display:block;margin-top:4px;color:var(--story-sky)}
+#ui .potcard footer{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:7px;padding:2px 0}
 #ui .herb-page[data-scroll]{animation:unseal-paper .184s cubic-bezier(.22,.74,.29,.99) backwards}
 @media(max-height:446px),(max-width:400px){
   #ui .panel.herb-page{padding:10px 12px 9px;font-size:15px;line-height:1.35;max-height:calc(100vh - 57px)}

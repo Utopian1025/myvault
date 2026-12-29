@@ -2,7 +2,7 @@
 const {runPlaytest}=require('./playtest-browser.cjs'),assert=require('node:assert/strict');
 const opts={viewport:{width:940,height:688},async setup(page){await page.addInitScript(()=>{window.requestAnimationFrame=()=>0;});}};
 runPlaytest(async page=>{
-  let count=0;
+  let count=0,letters=0,plain=0;
   for(const reduced of ['reduce','no-preference']){
     await page.emulateMedia({reducedMotion:reduced});
     for(const [w,h] of [[350,342],[472,390],[785,527],[940,688],[1280,720],[1680,1050]]){
@@ -14,10 +14,10 @@ runPlaytest(async page=>{
         check(S,'未载入纸卷组件');
         const bottom=Math.min(P.G.H,P.safeB?.()||h);
         const results=[];
-        for(const [j,type] of ['coffee-book','vl-leaf','seedpick','routebook','metro-book','harbor-life','relic-book','souvenir-book','journal-book','actor-book','ecopanel','desk-leaf'].entries()){
+        for(const [j,type] of ['coffee-book','vl-leaf','seedpick','routebook','metro-book','harbor-life','herb-page','souvenir-book','journal-book','actor-book','ecopanel','desk-leaf','seedpick tidepick','settings-folio','paper-leaf','portrait-book'].entries()){
           const el=document.createElement('section');
-          el.className='orb-pop '+type;
-          if(type==='desk-leaf')el.dataset.folio='letter';
+          el.className=(type==='herb-page'?'panel ':'orb-pop ')+type;
+          if(['desk-leaf','herb-page','settings-folio','portrait-book'].includes(type))el.dataset.folio='letter';
           const m=[5,13,26][j%3];
           el.style.cssText='position:fixed!important;left:'+m+'px!important;top:'+m+'px!important;'+
             'height:'+(bottom-2*m)+'px!important;width:'+(w-2*m)+'px!important;max-height:none!important;max-width:none!important;'+
@@ -25,6 +25,17 @@ runPlaytest(async page=>{
           el.innerHTML='<button type="button" style="position:absolute;top:44px;left:30px;height:34px;width:100px">翻到背面</button><p style="height:1300px"></p>';
           ui.append(el);S.bind(el);
           const paper=ui.querySelector('.scrollwork');
+          // 独立书页已自带装订，不应再套第二份纸卷或拦截输入。与真实窗口分开复核装饰层。
+          if(['coffee-book','vl-leaf','metro-book','harbor-life','ecopanel','seedpick tidepick','settings-folio','paper-leaf','portrait-book'].includes(type)){
+            check(!paper&&!el.dataset.scroll,type+' 重复卷端');
+            for(const a of el.getAnimations())a.finish();
+            const key=el.querySelector('button'),r=key.getBoundingClientRect();
+            check(key===document.elementFromPoint(r.x+r.width*.5,r.y+r.height*.5),type+' 挡键');
+            el.scrollTop=154;S.place();
+            check(el.scrollTop>0&&!ui.querySelector('.scrollwork'),type+' 滚动后重复卷端');
+            el.remove();await Promise.resolve();
+            results.push(0);continue;
+          }
           if(!paper)throw Error('漏掉纸卷 '+type);
           check(paper.inert&&paper.getAttribute('aria-hidden')==='true',type+' 可获取焦点');
           const checkPos=()=>{
@@ -52,7 +63,7 @@ runPlaytest(async page=>{
               check(style.clipPath==='none','纸面裁掉按键 '+type);
               for(const x of [.13,.88])for(const y of [.08,.91]){
                 const pick=document.elementFromPoint(q.left+q.width*x,q.top+q.height*y);
-                check(el===pick||el.contains(pick),type+' 开卷中点击穿透 '+[t,x,y,pick?.className]);
+                check(el===pick||el.contains(pick),type+' 开卷中点击穿透 '+[t,x,y,pick?.className,pick?.tagName,q.x,q.y,q.width,q.height,style.pointerEvents]);
               }
             }
           }
@@ -66,12 +77,12 @@ runPlaytest(async page=>{
           await Promise.resolve();S.place();checkPos();
           el.remove();await Promise.resolve();
           check(!ui.querySelector('.scrollwork'),type+' 关闭后残留');
-          results.push(type);
+          results.push(1);
         }
-        return results.length;
+        return results;
       },{w,h,reduced});
-      count+=n;
+      count+=n.length;letters+=n.filter(Boolean).length;plain+=n.filter(v=>!v).length;
     }
   }
-  assert.equal(count,144);return {count};
+  assert.equal(count,192);assert.equal(letters,84);assert.equal(plain,108);return {count,letters,plain};
 },opts).catch(e=>{console.error(e);process.exitCode=1;});

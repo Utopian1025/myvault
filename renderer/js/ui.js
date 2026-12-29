@@ -20,7 +20,7 @@
   // 提醒和操作回执共用可用空白。只在增删、变宽、翻开卷册等时刻测量，不跟随 3D 帧循环。
   let notices,noticeChanges,noticeMove,noticeFrame,noticeCard,watched,adjusted,mapBand,holding=false,release,reflow;
   const paperPages='[data-scroll],.panel,.pet-folio,.orb-pop,.jr-seeds,.jr-welcome';
-  const fixedTools='.walk-card,.fpbar,.petbar,.islebar,.sdock,.hud,.rtags,.fphot,.furnbar,.cutbar,.menu,.hoverbar';
+  const fixedTools='.walk-card,.fpbar,.petbar,.islebar,.sdock,.hud,.rtags,.fphot,.furnbar,.cutbar,.menu,.hoverbar,.fishcard[data-desk]';
   const visible=el=>{
     const style=getComputedStyle(el);
     return style.visibility==='visible'&&style.display!=='none'&&+style.opacity>0&&el.offsetHeight>0;
@@ -104,31 +104,76 @@
       for(const row of rows)row.place(x+(width-row.w)/2,y+row.y);
     }};
   }
-  function openSpace(blocks,W,H,box,topFirst=false){
+  function openSpace(blocks,W,H,box,topFirst=false,gap=5){
     const {width:w,height:h}=box;
     const xs=[(W-w)/2,6,W-w-6],ys=topFirst?[5,H-h-4]:[H-h-4,5];
     for(const r of blocks){
-      ys.push(r.top-h-5,r.bottom+5);
+      ys.push(Math.floor(r.top-h-gap),Math.ceil(r.bottom+gap));
       xs.push(r.left-w-4,r.right+4);
     }
     for(const y of ys)for(const x of xs){
       if(x<4||x+w>W-4||y<3||y+h>H-3)continue;
-      if(!blocks.some(r=>x+w+3>r.left&&x-3<r.right&&y+h+3>r.top&&y-3<r.bottom))return {x,y};
+      if(!blocks.some(r=>x+w+3>r.left&&x-3<r.right&&y+h+Math.min(gap,3)>r.top&&y-Math.min(gap,3)<r.bottom))return {x,y};
     }
   }
   function splitRows(box,blocks,W,H,topFirst){
+    // 四条提醒挤进小窗时，最长的一行可能只放得进拨盘和头像之间。
+    // 优先保持原顺序和行距，仍然放不下时只交换等高行，不改字号、内容和计时器。
+    const rows=box.rows,uniform=rows.every(r=>r.h===rows[0].h);
+    function seat(row,y,pad){
+      const w=row.w,near=blocks.filter(r=>r.bottom>y-pad&&r.top<y+row.h+pad);
+      const center=Math.round((W-w)/2),xs=[center,5,W-w-5];
+      for(const b of near)xs.push(Math.floor(b.left-w-pad),Math.ceil(b.right+pad));
+      let best=Infinity;
+      for(const x of xs){
+        if(x<3||x+w>W-3||Math.abs(x-center)>=Math.abs(best-center))continue;
+        if(near.every(b=>b.right<=x-pad||b.left>=x+w+pad))best=x;
+      }
+      return best;
+    }
+    for(const pad of [3,2,1]){
+      const gap=pad===3?4:2,height=box.height-(4-gap)*(rows.length-1);
+      if(height+5>H)continue;
+      const ys=new Set(topFirst?[4,H-height-3]:[H-height-3,4]);
+      for(const b of blocks){
+        ys.add(Math.ceil(b.bottom+pad));ys.add(Math.floor(b.top-pad-height));
+      }
+      for(const top of ys){
+        if(top<2||top+height>H-2)continue;
+        const slots=rows.map((r,j)=>top+r.y-(4-gap)*j);
+        const p=rows.map((r,j)=>seat(r,slots[j],pad));
+        if(p.every(Number.isFinite)){
+          rows.forEach((r,i)=>r.place(p[i],slots[i]));return true;
+        }
+        if(!uniform||rows.length>8)continue;
+        const order=rows.map((_,i)=>i).sort((a,b)=>rows[b].w-rows[a].w);
+        const layout=[],used=new Set();
+        for(const i of order){
+          let target=-1,x;
+          for(const j of [i,...rows.keys()]){
+            if(used.has(j))continue;
+            x=seat(rows[i],slots[j],pad);
+            if(Number.isFinite(x)){target=j;break;}
+          }
+          if(target<0)break;
+          used.add(target);layout.push([rows[i],x,slots[target]]);
+        }
+        if(layout.length===rows.length){for(const [row,x,y] of layout)row.place(x,y);return true;}
+      }
+    }
     const taken=blocks.slice(),spots=[];
+    const gap=W<=350?2:5;
     for(const row of box.rows){
-      let pt=openSpace(taken,W,H,{width:row.w,height:row.h},topFirst);
-      if(!pt&&W<276&&row.items.length===1){
+      let pt=openSpace(taken,W,H,{width:row.w,height:row.h},topFirst,gap);
+      if(!pt&&W<=350&&row.items.length===1){
         // 屏幕仅一扇小窗宽时，工具条旁的最后一条短提醒可以单独折行。
         for(const b of blocks){
-          const w=Math.floor(Math.max(b.left,W-b.right)-12);
+          const w=Math.floor(Math.max(b.left,W-b.right)-8);
           if(w<46||w>=row.w)continue;
           const tip=row.items[0].el;
           tip.style.setProperty('--notice-w',w+'px');
           const r=measuredTip(tip);
-          pt=openSpace(taken,W,H,r,topFirst);
+          pt=openSpace(taken,W,H,r,topFirst,gap);
           if(pt){row.w=r.width;row.h=r.height;break;}
         }
       }
@@ -165,7 +210,7 @@
     if(!pt&&free){
       // 特别矮的屏幕可以拆成两处留白，或在侧边窄列内换行，不让卡片骑到按钮上。
       if(box.rows.length>1&&splitRows(box,blockers,W,H,topFirst))return;
-      const widths=new Set(blockers.map(b=>Math.floor(Math.max(b.left,W-b.right)-12)));
+      const widths=new Set(blockers.map(b=>Math.floor(Math.max(b.left,W-b.right)-(W<=350?8:12))));
       for(const w of [...widths].sort((a,b)=>b-a)){
         if(w<72||w>=box.width)continue;
         const slim=pack(lines,w),fit=openSpace(blockers,W,H,slim,topFirst);
@@ -217,7 +262,8 @@
     const reading=document.body.classList.contains('reading-map');
     const timed=all.some(t=>t.matches('.remind,.system'));
     const card=!sheet&&!reading&&G.isle?children.find(el=>el.matches('.petbar.traveler-seal')):null;
-    const manage=sheet||reading||menuEl||timed||card?.matches('.is-open')||G.isle&&document.body.classList.contains('walk-guided');
+    const manage=sheet||reading||menuEl||timed||card?.matches('.is-open')||G.isle&&document.body.classList.contains('walk-guided')||
+      !G.isle&&children.some(el=>el.matches('.fishcard[data-desk]'));
     const frame=manage&&!sheet&&!reading&&!document.body.classList.contains('world-changing')?
       children.find(el=>el.matches('.world-frame')&&visible(el)):null;
     const hover=manage&&!G.isle&&!sheet?children.find(el=>el.matches('.hoverbar')&&el.offsetHeight):null;
@@ -336,7 +382,7 @@
           continue;
         }
         if(G.isle||t.classList.contains('out')||t.dataset.layer==='3d'||
-           (kind==='arrival'&&t.classList.contains('arrival'))||t.textContent===line)discardToast(t);
+           (kind==='arrival'&&t.classList.contains('arrival'))||t.querySelector('span')?.textContent===line)discardToast(t);
       }
       const el=$('<div class="toast '+kind+'" role="status" aria-atomic="true">'+(G.isle&&!['remind','system'].includes(kind)?'':seal(kind))+'<span>'+esc(line)+'</span></div>');
       el.dataset.layer=G.isle?'3d':'2d';

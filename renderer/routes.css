@@ -380,17 +380,34 @@ body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer]{
 }
 @media(max-height:480px),(max-width:520px){
   body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer]{
-    padding:3px 7px;font-size:13px;line-height:1.29;border-radius:4px;
+    padding:3px 7px;font-size:13px;line-height:1.29;border-radius:12px;
   }
 }
 @media(max-height:342px),(max-width:350px){
   body:is(.isle,.fpon) #ui:has(>.traveler-seal.is-open) > .toast[data-notice][data-layer]{
-    padding:2px 3px;line-height:1.26;
+    display:block;padding:2px 4px;line-height:1.23;border-radius:11px;text-wrap:pretty;
+  }
+  body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer] svg{
+    width:15px;height:15px;vertical-align:-3px;
+  }
+  body:is(.isle,.fpon) #ui:has(>.traveler-seal.is-open) > .toast[data-notice][data-layer] svg{
+    margin-right:3px;
+  }
+}
+@media(max-width:319px) and (max-height:300px){
+  body:is(.isle,.fpon) #ui:has(>.traveler-seal.is-open) > .toast[data-notice][data-layer]{
+    font-size:12px;line-height:1.2;
+  }
+  body:not(.isle,.fpon) #ui:has(>.hoverbar) > .toast[data-notice][data-layer]{
+    display:block;font-size:13px;line-height:1.24;padding:2px 4px;text-wrap:pretty;
+  }
+  body:not(.isle,.fpon) #ui:has(>.hoverbar) > .toast[data-notice][data-layer] svg{
+    width:15px;height:15px;margin-right:3px;vertical-align:-3px;
   }
 }
 @media(max-width:275px){
   body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer]{padding:2px 5px;line-height:1.24}
   body:is(.isle,.fpon) #ui:has(>.traveler-seal.is-open) > .toast[data-notice][data-layer]{
-    padding:1px 3px;font-size:12px;line-height:1.2;
+    padding:1px 3px;font-size:12px;line-height:1.18;letter-spacing:-.1px;
   }
 }

@@ -62,6 +62,18 @@ async function play(page){
         paper=!!(!seal&&loaded&&art&&art.width>=128&&rect(art).bottom<=r.bottom+.5&&
           rect(art).left>=r.left-.5&&btn?.getAttribute('aria-label')&&(btn.disabled||contact(btn)));
       }
+      if(host.matches('.ecopanel')){
+        // 行囊和四盆总览用分栏目录。每盆的原位小笺仍须检验真实卷纸首尾。
+        const tabs=host.querySelectorAll('.ex-tabs [data-tab]'),group=host.querySelector('.ex-tabs [aria-pressed=true]');
+        const leaf=host.querySelector('.ex-nav [aria-pressed=true]');
+        paper=!seal&&contact(x)&&tabs.length===4&&contact(group)&&contact(leaf)&&contact(host.querySelector('.ex-journal'));
+        evidence={count:tabs.length,group:group?.dataset.tab,leaf:leaf?.dataset.tab,sealed:!!seal};
+      }
+      if(host.matches('.herb-page')){
+        const cv=host.querySelector('figure canvas[data-part]');
+        paper=!!(paper&&cv&&cv.width>=224&&rect(cv).width>=62&&contact(host.querySelector('[data-herb]')));
+        evidence={art:cv?.dataset.part,width:cv&&rect(cv).width};
+      }
       if(host.matches('.paper-leaf')){
         const stage=host.querySelector('.painting');
         const url=stage&&getComputedStyle(stage).backgroundImage.match(/url\(["']?(.+?)["']?\)/)?.[1];
@@ -74,7 +86,7 @@ async function play(page){
           evidence={loaded,url,w:stage&&rect(stage).width,h:stage&&rect(stage).height};
         }
       }
-      const portraits=[...host.querySelectorAll('.adopt canvas,.profile canvas,.coat-ed canvas,.adopt-wild canvas')],missing=[];
+      const portraits=[...host.querySelectorAll('.adopt canvas,.profile canvas,.coat-ed canvas,.adopt-wild canvas,.potcard figure canvas')],missing=[];
       for(const [i,c]of portraits.entries()){
         const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
         if(!a.some((q,j)=>j%4===3&&q))missing.push(i);

@@ -27,21 +27,21 @@
   // 给每种纸留下不同的装订和翻折方式。书脊在左，近手的下角先磨薄，封底露出一两页。
   function edge(id,W,bottom,kind,margin,stub,paperH,depth,a){
     const root=id+(bottom?'b':'t'),url=k=>'url(#'+root+k+')';
-    const book=kind==='ledger'||kind==='folio',loose=kind==='recipe',right=W;
+    const book=kind==='folio',right=W;
     const edgeX=curve(min(3.1,max(.3,margin*.46))),n=bottom?2:0;
     const pen=(d,ink='#694132',w=.9,o=1)=>'<path d="'+d+'" fill="none" stroke="'+ink+'" stroke-width="'+w+'" opacity="'+o+'"/>';
     const body=(d,c,ink='none',w=.76,o=1)=>'<path d="'+d+'" fill="'+c+'" stroke="'+ink+'" stroke-width="'+w+'" opacity="'+o+'"/>';
     const paint=(k,stops,h=false)=>'<linearGradient id="'+root+k+'" x2="'+(h?1:0)+'" y2="'+(h?0:1)+'">'+stops.map(([at,c,o=1])=>'<stop offset="'+at+'%" stop-color="'+c+'" stop-opacity="'+o+'"/>').join('')+'</linearGradient>';
-    const tone=book?'#d8bc99':'#d5af81';
+    const tone=book?'#dec9a7':'#e8dcc7';
     const x=t=>curve(t*W);
     const spine=book&&!stub;
     // 一道长缓波和三处小缺口。与正文接缝处停笔，只留纸绒的淡色。
     const lip=bottom?
       'M0 21L0 9L'+x(.13)+' 5.3L'+x(.14)+' 6.4Q'+x(.3)+' 9.4 '+x(.46)+' 6.2L'+x(.467)+' 8L'+x(.484)+' 6Q'+x(.73)+' 2 '+x(.82)+' 6L'+x(.9)+' 4.1L'+(W-1)+' 9L'+W+' 21':
       'M0 21L1.2 9Q'+x(.13)+' 2.6 '+x(.27)+' 6.9L'+x(.31)+' 5.1L'+x(.318)+' 6L'+x(.324)+' 5.6Q'+x(.43)+' 2.5 '+x(.562)+' 5Q'+x(.74)+' 8 '+x(.8)+' 5.1L'+x(.87)+' 3.6L'+x(.877)+' 4.9L'+x(.908)+' 3Q'+(W-4)+' 3.8 '+W+' 9V21';
-    const defs=paint('deck',[[0,'#98714c'],[22,tone],[43,'#eed5a8'],[72,'#f1dfbf'],[100,'#ead5b6']])+
-      paint('fold',[[0,'#a87d58'],[18,'#dec59e'],[36,'#fff3cf'],[66,'#edd7b0'],[84,'#c6a47b'],[100,'#835941']])+
-      paint('pin',[[0,'#624330'],[23,'#b4845d'],[72,'#ecd1a1'],[100,'#f9e4c4']],true)+
+    const defs=paint('deck',[[0,'#b9a88f'],[22,tone],[43,'#f6e7cf'],[72,'#fff9eb'],[100,'#f6efe1']])+
+      paint('fold',[[0,'#b39d80'],[18,'#e5d9c1'],[36,'#fffdf2'],[66,'#f1e9d8'],[84,'#dac9ab'],[100,'#9b886d']])+
+      paint('pin',[[0,'#715e51'],[23,'#c1ad8d'],[72,'#e1d5c4'],[100,'#f7efdb']],true)+
       paint('seam',[[0,'#895938',.27],[22,'#4a382b',.22],[62,'#714632',.05],[100,'#75452b',0]],true)+
       paint('soften',[[0,'#fff'],[79,'#fff'],[87,'#fff',.77],[94,'#fff',.18],[100,'#fff',0]])+
       '<mask id="'+root+'blend" maskUnits="userSpaceOnUse" x="-1" y="0" width="'+(W+2)+'" height="21"><rect x="-1" y="0" width="'+(W+2)+'" height="21" fill="'+url('soften')+'"/></mask>'+
@@ -57,7 +57,7 @@
       src+=pen('M4 7Q'+x(.12)+' 3.1 '+x(.36)+' 5L'+x(.48)+' 4.7M'+x(.61)+' 4.7Q'+x(.75)+' 5.9 '+(W-9)+' 3.2','#fff0ce',1,.77);
     }
     src+=body(lip+'Z',url('deck'))+pen(lip,B,.95,.87);
-    src+='<g clip-path="'+url('deckClip')+'"><image href="'+P.VELLUM+'" x="0" y="'+(bottom?-80:0)+'" width="'+W+'" height="110" preserveAspectRatio="none" opacity=".33"/>';
+    src+='<g clip-path="'+url('deckClip')+'"><image href="'+P.VELLUM+'" x="0" y="'+(bottom?-80:0)+'" width="'+W+'" height="110" preserveAspectRatio="none" opacity=".151"/>';
     // 纸边并不是等距的虚线。两处残墨、断纤维、磨得很亮的旧折痕聚在经常被翻动的局部。
     for(let i=0;i<16;i++){
       const t=i<10?.08+.102*sin(i*17+n):.86+.058*cos(i*37+n);
@@ -73,9 +73,9 @@
     }
     src+='</g>';
     // 只卷一侧，另一侧放开。收边随尺寸浮动，避免一根笔直的木杆贯穿短笺。
-    if((bottom&&kind!=='ledger')||(!bottom&&!book)){
-      const len=curve(min(W*.56,loose?229:book?119:178));
-      const end=loose?24.9:23.5;
+    if(bottom||!book){
+      const len=curve(min(W*.493,book?112:145));
+      const end=23.5;
       const mirror=bottom?'translate('+W+' 0)scale(-1 1)':'translate(0 0)';
       src+='<g transform="'+mirror+'">';
       const fold='M.4 '+end+'C'+curve(len*.21)+' 21 '+curve(len*.31)+' 10.4 '+len+' 5.2Q'+curve(len*.4)+' 7 '+curve(len*.31)+' 3.9L26 2.8Q2 1 -1 9Z';
@@ -108,7 +108,7 @@
       const knots=[.082,.22,.68,.935];
       for(const [i,t] of knots.entries()){
         const y=curve(t*H),len=i%2?12:14;
-        const cord=kind==='ledger'?'#a38975':'#9d6251';
+        const cord='#577082';
         src+='<g transform="translate(0 '+y+')rotate('+(i%2?-12:-6)+')'+(W<490?'scale(.65 .82)':'')+'">';
         src+=body('M9 -2q4-2 5 1q2 3-3 3q-3-.2-2-3Z','#563b33');
         src+=pen('M'+len+' 0Q7 -2 -1 1Q-4 3-1 5L9 4','#482e29',2.5);
@@ -120,12 +120,6 @@
           src+=pen('M9 -.7Q4 -6 4 -10M10 0Q7 7 9 11M6 10L9 12',cord,.8);
         }
         src+='</g>';
-      }
-      if(kind==='ledger'&&margin>9){
-        src+='<g transform="translate(1 '+curve(H*.31)+')">';
-        const l=min(13,margin-1);
-        src+=body('M1 0L-'+l+' 2L-'+l+' 31L1 32Z','#555978','#473742',.82);
-        src+=pen('M-3 4V26M-'+(l-2)+' 7V24','#f3d7b2',.92,.7)+'</g>';
       }
     }
     return src+'</g>';
@@ -149,10 +143,10 @@
     if(!w||!h){paper.hidden=true;return;}
     const W=P.G.W||innerWidth,H=min(P.G.H||innerHeight,P.safeB?.()||innerHeight);
     const margin=max(0,min(round(r.x),round(W-r.right))-1);
-    const basic=kind==='letter'?18.9:kind==='recipe'?23.859:kind==='ledger'?25.3:21.3;
+    const basic=kind==='letter'?18.9:21.3;
     const slim=w<490||h<322;
     const full=max(6.4,basic*(slim?.904:1));
-    const cap=kind==='letter'?3.265:kind==='recipe'?4.596:4.981;
+    const cap=kind==='letter'?3.265:4.981;
     const a=max(1,min(r.y-1,full-cap)),b=max(1,min(H-r.bottom-1,full-cap));
     const hh=a+cap,hh2=b+cap;
     const x=max(0,round(r.x)),y=max(0,round(r.y));

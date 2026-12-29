@@ -35,12 +35,14 @@
   // 从伙伴此刻的造型截一枚全身像。着色、异色、装扮、垂耳与桌宠走同一条路径。
   function portrait(canvas,p){
     const d=p.d,S=P.SPR;
-    const buf=S.drawPet({
-      species:d.species,pal:p.pal,coatKey:d.shiny&&!d.coatOverride?'shiny':d.coat,
+    const sprite=S.drawPet({
+      folioPortrait:true,miniDetail:true,species:d.species,pal:p.pal,coatKey:d.shiny&&!d.coatOverride?'shiny':d.coat,
       anim:p.sleeping?'sleep':'sit',t:0,facing:1,eyes:p.sleeping?'closed':'open',
       mouth:'w',look:[0,0],blush:p.affLevel>=3,lop:d.lop,custom:d.custom||null,
       hat:p.hat||d.outfit||null
     });
+    // 直接按半格稿的实像素裁掉空白。徽章缩小时由整张图取样，小角和胡须不会整行丢失。
+    const buf=sprite.fine||sprite;
     let l=buf.w,t=buf.h,r=-1,b=-1;
     for(let y=0;y<buf.h;y++)for(let x=0;x<buf.w;x++)if(buf.d[y*buf.w+x]!=null){
       l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);

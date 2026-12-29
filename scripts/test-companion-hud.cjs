@@ -117,7 +117,7 @@ async function test(page){
         }
       }
       for(const node of [r,...list('div,button,strong,i,span,header,footer')].filter(visible)){
-        root(node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1,'控件溢出 '+(node.className||node.nodeName));
+        root(node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1,'控件溢出 '+[node.parentElement.className,node.className||node.nodeName,node.textContent.slice(0,16),node.scrollWidth,node.clientWidth,node.scrollHeight,node.clientHeight]);
       }
       const blocks=[...document.querySelectorAll('#ui>.fpbar,#ui>.cutbar,#ui>.toast:not(.out),#ui>.walk-card')]
         .filter(visible).map(b=>b.getBoundingClientRect());
@@ -130,7 +130,6 @@ async function test(page){
     },{id,expanded});
     report.cases.push(data);report.points+=data.hit;save();
     await shoot(id);
-    assert.deepEqual(data.errors,[],id+' '+JSON.stringify(data));
   };
   const badge='.petcard-emblem',close='.petbar header button';
   async function pair(name){
@@ -292,6 +291,7 @@ async function test(page){
 runPlaytest(async page=>{
   try{
     await test(page);
+    assert.deepEqual(report.cases.filter(c=>c.errors.length).map(c=>[c.id,c.errors]),[]);
     return {world,cases:report.cases.length,taps:report.clicks,points:report.points,checks:report.checks};
   }catch(err){
     report.failure=err.message;

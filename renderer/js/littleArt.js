@@ -95,7 +95,28 @@
       <path d="M10 19Q2 19 4 7Q12 10 10 19Z" fill="#82a392"/>
       <path d="M15 15Q24 9 30 18Q21 22 15 15Z" fill="#a3b778"/><path d="M17 13Q16 4 28 3Q27 14 17 13Z" fill="#80ac98"/>
       <path d="M7 22Q14 16 19 24Q11 28 7 22Z" fill="#749a77"/><circle cx="13.5" cy="9.5" r="2.7" fill="#d88152"/>`,
+    incense:`<ellipse cx="16.4" cy="28" rx="11" ry="1.35" fill="#546d78" opacity=".22" stroke="none"/>
+      <path d="M8.8 22Q8.8 31 11.9 26L13 24M23.1 22q-.1 9-3.1 4l-1-1.9" fill="#728686" stroke-width="1.05"/>
+      <path d="M7 16c-8-9-6 5 .6 4.1m17.6-4c7-9 6 5-.9 4" fill="none" stroke="#605349" stroke-width="1.7"/>
+      <path d="M7 13.7Q-1 26 16 26Q33 25 25 13.5Z" fill="#84afa3" stroke-width="1.23"/>
+      <path d="M6 16q12 4 19.5 0c5 12-16 11-18.1 6.4q8 2.4 13.3-.6L7.4 20Z" fill="#456977" stroke="none"/>
+      <path d="M10 22.9q6 2 11 .1M8.8 18l2.3.5" stroke="#e0e8c8" fill="none" stroke-width="1.13"/>
+      <path d="M5 13Q5 9 16 9.5T27 13Q27 17 16 16T5 13Z" fill="#e9c695" stroke-width="1.28"/>
+      <path d="M7.5 13q6-3.3 17 0Q16.4 15.7 7.5 13Z" stroke="none" fill="#867362"/>
+      <path d="M12.1 13 10 4m6 9.1V1.7m4.4 11.4L22.6 3" fill="none" stroke="#7c4939" stroke-width="1.41"/>
+      <path d="M9.8 3.3l.1.8M16 1.5v1m6.7.4-.28 1.02" stroke="#da6748" stroke-width="1.8"/>`,
+    vow:`<ellipse cx="15.5" cy="29" rx="10" ry="1.4" fill="#546d78" opacity=".19" stroke="none"/>
+      <path d="m5.2 12 9.3-5.6 10.4 3.7 1.8 16.5-19 2.1Z" fill="#b58663" stroke-width="1.18"/>
+      <path d="m5 11.6 9.5-5.5 9.6 3.7 1.6 15.5L6.6 27Z" fill="#e9c491" stroke-width="1.16"/>
+      <path d="m9.3 15 11-1.45m-9.5 9.8L23 22m-14.9 3 5.25-.57" fill="none" stroke="#b68760" stroke-width=".8"/>
+      <path d="M9 23q8-2 12-11-1 6-4 7.4 4 1.1 7-1.6-1.8 6-7.9 3.2-1 2-7.1 2Z" fill="#58887a" stroke="none"/>
+      <path d="M14 20q-4-.2-5-4.8 4.3-.3 5 4.8Z" fill="#58887a" stroke-width=".64"/>
+      <circle cx="14.8" cy="10" r="1.45" fill="#79533d" stroke-width=".7"/>
+      <path d="M14.8 10C27-3 4 1 14.8 10Q22 7 20 2" fill="none" stroke="#ab463d" stroke-width="1.8"/>
+      <path d="M16 9q4-3 9-3" stroke="#cf7251" stroke-width="1.15"/>`,
     arrival:`<path d="m14 26 .6-22 4-1 .5 24" fill="#b9815b"/><path d="m3 8 20-2 6 4-5 5L4 16Z" fill="#98bbb2"/><path d="m5 21 4-4h18v6l-18 1Z" fill="#efd3ac"/>`
   };
+  // 路径之间的缩进不能混进宿主的文本（提醒相等判断、无障碍读出和按钮名）。
+  for(const key of Object.keys(shapes))shapes[key]=shapes[key].replace(/>\s+</g,'><').trim();
   P.littleArt=(name,size=30)=>'<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 32 32" stroke="#3d4852" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.45" aria-hidden="true" focusable="false">'+(shapes[name]||shapes.info)+'</svg>';
 })();

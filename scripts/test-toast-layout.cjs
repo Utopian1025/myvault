@@ -22,7 +22,7 @@ async function desktop(){
   async function check(){
     await document.fonts.ready;await new Promise(r=>setTimeout(r,30));
     const pop=document.querySelector('#ui>.panel,#ui>.pet-folio,#ui>.jr-welcome'),tip=document.querySelector('.toast.remind');
-    if(!pop||!tip||tip.textContent!==text||getComputedStyle(tip).visibility!=='visible')throw Error('极简模式打开面板后漏掉提醒');
+    if(!pop||!tip||tip.textContent!==text||getComputedStyle(tip).visibility!=='visible')throw Error('极简模式打开面板后漏掉提醒 '+JSON.stringify({book:pop?.className,text:tip?.textContent,visibility:tip&&getComputedStyle(tip).visibility}));
     const a=pop.getBoundingClientRect(),b=tip.getBoundingClientRect();
     if(a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top||b.bottom>P.safeB()+.8)throw Error('极简模式提醒挡住 '+pop.className);
   }
@@ -35,7 +35,7 @@ async function init(){
   P.econ.give('r_bellflower',2);P.LIFE.potSow(1,'bellflower');
   P.econ.E().econBees=false;Object.assign(P.econ.E().gh.pots[1],{g:.75,wet:Date.now()+360000});
   const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
-  const host=()=>$('[data-scroll],.walk-card');
+  const host=()=>$('#ui > :is([data-scroll],.walk-card,.panel,.orb-pop,.pet-folio,.jr-welcome)');
   const rect=el=>el.getBoundingClientRect();
   const visible=el=>el.offsetHeight&&getComputedStyle(el).visibility==='visible'&&+getComputedStyle(el).opacity>0;
   const overlap=(a,b)=>a.right>b.left+.6&&a.left<b.right-.6&&a.bottom>b.top+.6&&a.top<b.bottom-.6;
@@ -249,6 +249,8 @@ async function init(){
 runPlaytest(async page=>{
   const report={panels:[],map:0};
   const photo=async name=>{if(out)await page.screenshot({path:path.join(out,name+'.png')});};
+  const edges=process.argv.includes('--edges'),quick=process.argv.includes('--quick');
+  if(!edges){
   await page.evaluate(desktop);await photo('350-desktop');
   for(const key of ['adopt','petPanel','diaryPanel']){
     await page.evaluate(async k=>{
@@ -260,7 +262,6 @@ runPlaytest(async page=>{
   }
   await page.reload();await page.waitForFunction(()=>PP.started,null,{polling:35});
   await page.evaluate(init);
-  const quick=process.argv.includes('--quick');
   const sizes=quick?[[1366,768],[350,342]]:[[350,342],[472,390],[685,472],[940,688],[1366,768]];
   for(const [width,height]of sizes){
     await page.setViewportSize({width,height});
@@ -317,7 +318,7 @@ runPlaytest(async page=>{
   report.drags=[];
   for(const kind of ['herb','profile','adopt']){
     await page.evaluate(k=>testNotice.open(k,4),kind);await page.waitForTimeout(60);
-    const bar=page.locator('[data-scroll] .bar'),start=await bar.boundingBox();
+    const bar=page.locator('#ui > .panel > .bar'),start=await bar.boundingBox();
     const x=start.x+start.width*.3,y=start.y+start.height*.5;
     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+6,y+6,{steps:3});
     const held=await bar.boundingBox();
@@ -353,16 +354,30 @@ runPlaytest(async page=>{
     report.expiredWhilePressed=true;
   }
   await page.reload();await page.waitForFunction(()=>PP.started,null,{polling:35});
+  }
   await page.evaluate(init);report.views=[];report.cards=[];report.hover=[];
-  const windows=quick?[[350,342],[1024,410]]:[[350,342],[685,472],[1024,410],[288,230],[240,240],[240,284],[1366,768]];
+  const windows=edges?[[288,230],[240,240],[240,284],[302,244],[316,237]]:quick?[[350,342],[1024,410]]:[[350,342],[685,472],[1024,410],[288,230],[240,240],[240,284],[1366,768]];
   for(const [width,height]of windows){
     await page.setViewportSize({width,height});
     await page.waitForFunction(()=>PP.G.W===innerWidth&&PP.G.H===innerHeight,null,{polling:35});
     for(const key of ['full','world','planet','move','fold','work']){
-      report.views.push(await page.evaluate(k=>testNotice.view(k),key));
+      try{
+        report.views.push(await page.evaluate(k=>testNotice.view(k),key));
+      }catch(e){
+        await photo(width+'-blocked-'+key);
+        const shape=await page.evaluate(()=>[...document.querySelectorAll('#ui>.toast,.world-frame [data-pw],.petbar,.fpbar')].map(t=>{
+          const {x,y,width,height}=t.getBoundingClientRect(),s=getComputedStyle(t);
+          return [t.dataset.pw||t.className,x,y,width,height,s.opacity,s.visibility,t.style.getPropertyValue('--notice-w')];
+        }));
+        if(out)fs.writeFileSync(path.join(out,'blocked.json'),JSON.stringify(shape,null,2));
+        throw e;
+      }
       if(width===350||width===288)await photo(width+'-window-'+key);
       if(width<=288&&(key==='full'||key==='world')){
-        const check=async open=>report.cards.push(await page.evaluate(v=>testNotice.littleCard(v),open));
+        const check=async open=>{
+          try{report.cards.push(await page.evaluate(v=>testNotice.littleCard(v),open));}
+          catch(e){await photo(width+'x'+height+'-blocked-'+key+(open?'-open':''));throw e;}
+        };
         await check(false);
         await page.locator('.petcard-emblem').click();await check(true);
         await photo(width+'x'+height+'-brief-'+key);

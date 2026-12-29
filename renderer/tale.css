@@ -64,22 +64,8 @@
 #ui .routebook .rt-list .rt-stop b{
   font-family:var(--folio-hand);font-weight:500;letter-spacing:.018em;
 }
-#ui :is(.metro-book,.harbor-life)[data-scroll]{
-  --folio-paper:url(art/flax.svg) center/100% 100% no-repeat,
-    linear-gradient(92deg,#efd8bd32,#fff3df55 22%,#fff0cc33 52%,#edd6c15e),
-    var(--folio-skin,none) 84% 78%/128% 123% no-repeat var(--tale-paper);
-}
 #ui .metro-book h3{
   font-family:var(--folio-hand);font-weight:500;letter-spacing:.022em;color:var(--tale-night)
 }
 #ui .metro-book .mb-urgent h3{color:var(--wine)}
 #ui .metro-book .mb-letter h3 small{margin-left:5px;color:var(--tale-note)}
-#ui .coffee-book[data-scroll]{
-  --folio-paper:url(art/flax.svg) right bottom/96% 87% no-repeat,
-    linear-gradient(112deg,#eee3d226,#fff0da41 25%,#fcead458 74%,#d4cac337),
-    var(--folio-skin,none) 74% 88%/122% 143% no-repeat var(--tale-paper);
-}
-#ui :is(.ecopanel,.relic-book)[data-scroll]{
-  --folio-paper:linear-gradient(86deg,#edebe139,#f4f5f067 31%,#efd8ba45),
-    var(--folio-skin,none) 9% 28%/117% 123% no-repeat var(--tale-paper);
-}

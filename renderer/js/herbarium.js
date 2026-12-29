@@ -2,74 +2,17 @@
 (function botanical(){
   'use strict';
   const P=window.PP,L=P.LIFE,E=()=>P.econ.E();
-  const leaf=(x,y,a=0,h=1,tip='#8e9c61')=>
-    '<g transform="translate('+x+','+y+') rotate('+a+') scale('+h+')"><path d="M0 0Q-16-11 1-29 Q13-10 0 0" fill="'+tip+'"/><path d="M0 1Q1-6 1-23" fill="none" stroke-width=".76"/></g>';
-  function press(id){
-    const p=L.PL[id],c=p.c[2],ink='#594731',hedge='#8d9c6b',teal='#73997d',pale='#bac28c';
-    function path(d,fill='none',a=''){return '<path d="'+d+'" fill="'+fill+'" '+a+'/>';}
-    const oval=(x,y,rx,ry,color)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="'+color+'"/>';
-    const group=(transform,child)=>'<g transform="'+transform+'">'+child+'</g>';
-    let art='';
-    if(p.shape==='fern'){
-      for(let i=0;i<3;i++){
-        const n=i?9:11;
-        let h=path('M0 0 Q-3-76 4-87 Q15-98 17-87 Q17-81 12-82 Q9-84 12-87','none','stroke-width="2.2"');
-        for(let j=0;j<n;j++){
-          const ratio=(j+1)/n,d=.65*Math.sin(Math.PI*ratio*.87)+.076;
-          for(const side of [-1,1])h+=leaf(ratio*ratio*5-ratio*4,-11-64*ratio+side,-side*(62-ratio*26),d,side===1?teal:pale);
-        }
-        art+=group('translate(54 109) rotate('+[4,-32,35][i]+') scale('+[1,.734,.592][i]+')',h);
-      }
-    }else if(p.moss){
-      for(const [x,y,r] of [[68,66,18],[37,72,22],[56,50,24]]){
-        art+=oval(x,y,r,r,'#94ac73');
-        for(let i=0;i<10;i++)art+=leaf(x+(i%3-1)*.529*r,y+(Math.floor(i/3)-1.21)*.35*r,-25+30*Math.sin(i),.326,pale);
-      }
-    }else if(p.shape==='shroom'){
-      for(const [x,y,r] of [[71,64,.751],[41,46,1],[63,87,.375]])art+=group('translate('+x+' '+y+') scale('+r+')',
-        path('M-4 0 Q4 23 -9 44 Q-7 54 11 47 Q7 11 4-2 Z','#ebd1ab')+
-        oval(0,-2,29,7,'#99b1a3')+
-        path('M-29-2 C-25-25 16-44 29-4 Q5 5 -29-2','#86b09e')+
-        oval(-7,-16,3.2,2.7,'#e4e6b7')+oval(1,-20,2.06,1.42,'#efe8b6'));
-    }else if(p.shape==='cactus'){
-      art=path('M42 101 Q38 70 28 66 Q16 65 22 52 Q23 44 39 61 C31 3 74 3 65 62 Q71 46 75 38 Q89 28 87 49 Q85 68 66 72 L63 101 Z',teal);
-      art+=path('M49 99Q40 54 50 23 M57 96Q64 44 54 19 M72 60l8-17');
-      for(let i=-1;i<=1;i++)art+=leaf(52,25,i*42,.602,c);
-    }else if(p.shape==='tree'){
-      art=path('M33 104 Q52 71 44 43 L23 27 L46 38 L53 19 L56 43 L81 25 L62 50 Q55 76 79 104 L49 99 Z','#b78653');
-      for(let j=0;j<4;j++)for(let i=-1;i<=1;i++)art+=leaf([25,54,76,65][j],[38,36,33,55][j],i*58+.45,.747,j%2?hedge:pale);
-    }else if(p.bunch){
-      for(let j=-1;j<=1;j++){
-        const end=53+j*28;
-        art+=path('M53 103 Q'+end+' 84 '+end+' '+(24+17*Math.abs(j)));
-        for(let k=0;k<16;k++)art+=oval(end+4.43*Math.sin(k*2.52),73+.529*j-k*(j===0?3.52:2.67),4.6,5,k%2?teal:pale);
-      }
-    }else{
-      if(p.water){
-        art+=oval(50,88,39,10,teal)+path('M19 90L63 88L86 83 M12 98Q56 89 95 97 M30 102H63');
-      }else{
-        art=path('M51 106Q49 57 58 42','none','stroke-width="2.4"');
-        for(let j=0;j<5;j++)art+=leaf(51,103+Math.cos(j*1.63)*5,(j-2)*23.47,.987+.717*Math.sin((j+1)*.42),j%2?pale:hedge);
-      }
-      if(p.bell){
-        for(const [x,y,s] of [[29,35,1],[74,41,-1],[46,19,1]]){
-          art+=path('M51 80 Q56 '+(y-23)+' '+x+' '+y);
-          art+=group('translate('+x+' '+y+') rotate('+(s*22)+')',path('M-8 7Q0-8 8 7 Q8 18 14 23 Q8 19 4 25 Q0 18 -6 25 Q-7 21 -12 20 Z',c)+path('M0 4Q-5 16 -3 21 M1 5Q5 12 2 20'));
-        }
-      }else{
-        const n=p.star?6:p.orchid?5:8;
-        const petals=[];
-        for(let j=0;j<n;j++){
-          const t=p.water?(j-3.4)*21:360*j/n;
-          const a=p.water?79:43;
-          petals.push(p.puff?oval(53+Math.cos(t*.01745)*14,a+Math.sin(t*.01745)*13,12,12,c):leaf(53,a,t,p.star?1.16:p.orchid?1.24:p.water?1.3:1,c));
-        }
-        art+=petals.join('')+oval(53,p.water?78:43,7,6,'#d69c58');
-      }
-    }
-    return '<svg viewBox="0 0 108 123" stroke="'+ink+'" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.23" aria-hidden="true">'+
-      '<ellipse cx="54" cy="59" rx="47" ry="53" opacity=".23" stroke-dasharray="2 3" fill="none"/>'+
-      '<g opacity=".9">'+art+'</g>'+path('M18 105 L89 105 M31 109L67 109 M73 109L79 109')+'</svg>';
+  // 路线上看见的种苗和手册使用同一份画稿。已种植时按盆内实际阶段绘制。
+  function press(figure,id,g,i){
+    if(!id)return;
+    const cv=document.createElement('canvas');
+    const st=g?.stage??3,name=L.PL[id].name;
+    const time=id==='lotus'&&P.env?.get?.()?.time;
+    P.plantPlate(cv,id,st,{pot:!!g,scale:5,variant:i%3,dusk:!!time&&(time.hour<6||time.hour>=18)});
+    cv.dataset.part=id+':'+st;
+    cv.setAttribute('aria-label',name+' · '+(g?L.PL[id].stages[st]:'成熟时的样子'));
+    cv.setAttribute('role','img');
+    figure.appendChild(cv);
   }
   function nextSeed(){
     const F=P.FIELDWORK;
@@ -131,10 +74,10 @@
           line=(p.aquatic?(g.wet?'水位正好':'该补水了'):g.wet?'土还湿润':L.potView?.(i)?.mulch?'新泥待浇透':'土有些干')+' · '+(g.tempOk?'室温正好':'喜'+T[g.temp]+'，可调暖气');
         }
       }
-      const drawing=chosen?press(chosen):press('moonfern');
-      box.innerHTML='<article><figure>'+drawing+'</figure><div><h3>'+lead+'</h3><p>'+(p?.about||'')+'</p></div></article>'+
+      box.innerHTML='<article><figure></figure><div><h3>'+lead+'</h3><p>'+(p?.about||'')+'</p></div></article>'+
         '<section><p>'+note+'</p>'+(line?'<small>'+line+'</small>':'')+'</section>'+
         '<footer>'+acts+btn('花房手册','all')+'</footer>';
+      press(box.querySelector('figure'),chosen,g,i);
       P.SCROLLWORK?.place();
     }
     paint();
@@ -166,5 +109,5 @@
       if(e.key==='Escape'&&e.target.tagName!=='SELECT'){e.stopPropagation();e.preventDefault();P.ui.closePanel();}
     });
   }
-  P.HERBARIUM={page,action,press};
+  P.HERBARIUM={page,action};
 })();
