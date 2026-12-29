@@ -1,9 +1,9 @@
-// node scripts/test-bird-clip.cjs <out>
+// node scripts/test-bird-clip.cjs <out> [--talents]
 // 分轨查看同一套游戏像素。轨道只平移真实画布的原点，不插帧，不替换任何爪子、羽色、眼睛或背景特效。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{crc32}=require('node:zlib');
 const {runPlaytest}=require('./playtest-browser.cjs');
-const dir=path.resolve(process.argv[2]||'../Desktopia-evidence/B9/b112-valley/bird-show'),fps=30,duration=5,total=fps*duration;
+const dir=path.resolve(process.argv[2]||'../Desktopia-evidence/B9/b112-valley/bird-show'),fps=30,talents=process.argv.includes('--talents'),duration=talents?6.5:5,total=fps*duration;
 fs.mkdirSync(dir,{recursive:true});
 // 将 Chromium 同尺寸的无损帧装进 APNG，原生压缩数据直接复用。
 const bytes=n=>Buffer.alloc(n), parts=[];
@@ -34,9 +34,75 @@ function capture(frame,url){
   if(!frame)add('IDAT',Buffer.concat(chunks));
   else {const tick=bytes(4);tick.writeUInt32BE(seq++);add('fdAT',Buffer.concat([tick,...chunks]));}
 }
+// 只安排各轨动作的开始时刻。运动、惯性、绘制位置和真实落脚点由游戏逐帧计算。
+async function talentScene({total,fps}){
+  if(window.petAPI||PP.G.isle)throw Error('只在独立页面测试');
+  const {G,Pet,SPECIES,ACTIONS}=PP,s=G.save.settings;
+  PP.ui.closeAll();G.bar=null;G.hoverPet=null;G.user.typing=false;
+  Object.assign(s,{mode:'mini',size:2,peek:false,quiet:true,sound:false,names:'never',autoQuiet:false,reduceMotion:false});
+  Object.assign(G.mouse,{onScreen:false,down:false,lastMove:0});
+  const scale=devicePixelRatio;
+  if(scale!==2||G.S!==2)throw Error('需原生 2 倍画布与 2 倍大小');
+  const plan=[
+    ['rabbit',53,176,11],['monkey',150,176,41],['fox',232,176,4],['antelope',409,176,83],
+    ['gardeneel',537,176,106],['penguin',42,264,82],['pig',351,264,30],['cat',438,264,67],['bat',514,264,131]
+  ];
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const W=618,H=278;canvas.width=W*scale;canvas.height=H*scale;
+  ctx.imageSmoothingEnabled=false;
+  const random=Math.random;
+  const stats={ids:plan.map(a=>a[0]),shots:0,frames:0,clips:0,minGap:W,limits:{},still:[]};
+  try{
+    let seed=74118;
+    Math.random=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+    const actors=plan.map(([id,x,y,begin],n)=>{
+      const p=Pet.create(id,SPECIES[id].coats[0],id,{shiny:false}),start=Math.round(PP.miniZone()[0]+2);
+      p.interrupt(true);
+      Object.assign(p,{x:start,t:7.54+n*.37,anim:'idle',eyes:'open',mouth:'w',look:[0,0],
+        _shown:true,held:false,airborne:false,sleeping:false,blinkT:1.38+n*.31,facing:1,transit:false,hat:null,scaleMul:1,
+        inDoor:false,outing:null,inDen:false,isleHide:false,edgePeek:null,peek:false,carry:null,petting:0,thrown:false});
+      p.y=p.floor;p.d.trick=id==='gardeneel'?'flip':'';
+      const kind=id==='gardeneel'||id==='cat'?'trick':'special';
+      stats.limits[id]={low:W,high:0,top:H};
+      return {id,p,start,x,y,begin,kind};
+    });
+    for(let i=0;i<total;i++){
+      ctx.setTransform(scale,0,0,scale,0,0);
+      ctx.fillStyle='#e5eee9';ctx.fillRect(0,0,W,189);
+      ctx.fillStyle='#293f51';ctx.fillRect(0,189,W,H-189);
+      for(const y of [176,264]){
+        ctx.fillStyle=y===176?'#d2e2dd':'#385569';ctx.fillRect(0,y,W,13);
+        ctx.fillStyle=y===176?'#adc9c6':'#648291';ctx.fillRect(0,y,W,1);
+      }
+      let prev=0,line=0;
+      for(const {id,p,start,x,y,begin,kind} of actors){
+        Math.random=()=>id==='fox'?.2:id==='bat'?.68:.89;
+        // 分轨共享时钟，但只有当前角色参与它的桌面计算。
+        G.pets=G.all=[p];
+        if(i===begin)p.run(kind,ACTIONS[kind]);
+        else if(!p.gen&&!p.airborne)p.run('idle',function*(){this.anim='idle';yield 16;});
+        p.update(1/fps);
+        ctx.setTransform(scale,0,0,scale,(x-start)*scale,(y-p.floor)*scale);
+        p.render(ctx);
+        const e=p._stamp.extent,mid=x+p.x-start,l=mid-e.left*G.S,r=mid+e.right*G.S,t=y+p.y-p.floor-e.top*G.S;
+        if(l<0||r>W||t<(y===176?0:189)||p.bubble)stats.clips++;
+        if(line===y)stats.minGap=Math.min(stats.minGap,l-prev);
+        line=y;prev=r;
+        const box=stats.limits[id];box.low=Math.min(box.low,l);box.high=Math.max(box.high,r);box.top=Math.min(box.top,t);
+        stats.frames++;
+      }
+      await captureQA(i,canvas.toDataURL());stats.shots++;
+    }
+    for(const {id,p} of actors)if(p.anim!=='idle'||p.target!=null||p.flying||p.wingAt!=null||p.bubble||
+      p.talentJump||p.airborne||p.leanTurn!=null||p.eelRoll!=null||p.transform||p.pounceAt!=null)stats.still.push(id);
+    if(stats.still.length||stats.minGap<3)throw Error(JSON.stringify(stats));
+    return stats;
+  }finally{Math.random=random;}
+}
+
 async function play(page){
   await page.exposeFunction('captureQA',capture);
-  const r=await page.evaluate(async({total,fps})=>{
+  const r=talents?await page.evaluate(talentScene,{total,fps}):await page.evaluate(async({total,fps})=>{
     if(window.petAPI||PP.G.isle)throw Error('只在独立页面测试');
     const {G,SPR,SPECIES,Pet,ACTIONS}=PP,s=G.save.settings;
     PP.ui.closeAll();G.bar=null;G.hoverPet=null;G.user.typing=false;
@@ -113,9 +179,9 @@ async function play(page){
       return stats;
     }finally{Math.random=random;}
   },{total,fps});
-  if(total!==frames||r.clips||r.looks<3)throw Error(JSON.stringify(r));
+  if(total!==frames||r.clips||(!talents&&r.looks<3))throw Error(JSON.stringify(r));
   add('IEND',bytes(0));
-  const film=Buffer.concat(parts),file=path.join(dir,'bird-steps.png');
+  const film=Buffer.concat(parts),file=path.join(dir,talents?'talent-steps.png':'bird-steps.png');
   fs.writeFileSync(file,film);
   const check=await page.evaluate(async raw=>{
     const data=Uint8Array.from(atob(raw),s=>s.charCodeAt(0));

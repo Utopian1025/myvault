@@ -234,7 +234,7 @@
       // 拟声词另走名字牌和飘字两条路径，切换时单独清理，不动提醒和动作。
       if (resumed) for (const q of G.all||G.pets) if(q.cooldown)q.cooldown.purrText=0;
       if (!active) return;
-      for(let i=G.particles.length-1;i>=0;i--) if(G.particles[i].purrLabel)G.particles.splice(i,1);
+      for(let i=G.particles.length-1;i>=0;i--) if(G.particles[i].purrLabel||G.particles[i].talentLabel)G.particles.splice(i,1);
       for (const q of G.all || G.pets) {
         q._purrText=null;
         if (q.bubble?.kind!=='remind') q.bubble=null;
@@ -265,6 +265,9 @@
       if (p.action === 'knead' && p.anim === 'type') { tap(p,now,letter); return; }
       if (!G.isle && (s.mode === 'mini' || (s.mode === 'band' && letter))) {
         // 极简陪打或游戏内单键，只在空闲时响应。保留主动互动、行走和进出门。
+        // 真正按下的这一键可以接过表演。还在空中的动作等脚落下，绝不缓存或补播字母。
+        for(let i=G.particles.length-1;i>=0;i--)if(G.particles[i].talentLabel)G.particles.splice(i,1);
+        if((p.action==='special'||p.action==='trick'||p.action==='play'&&p._autoPlay)&&!p.hopY)p.interrupt(true);
         if (p.target != null || (p.action && !['idle','cornerWalk','trail'].includes(p.action))) return;
         p.run('knead', A.knead);
         if (p.anim === 'type') tap(p,now,letter);

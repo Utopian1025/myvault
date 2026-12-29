@@ -186,8 +186,51 @@
   const TRICKS=[['spin','转圈圈'],['flip','后空翻'],['bow','鞠躬']];
   const listless=p=>p.n.hunger<20 || p.n.thirst<20;
   // 新才艺
-  A.spinTrick = function* () { const p = this; p.eyes = 'happy'; for (let i = 0; i < 10; i++) { p.facing = -p.facing; p.jolt(0, -1); yield 0.09; } p.mouth = 'open'; yield 0.6; p.mouth = 'w'; };
-  A.flipTrick = function* () { const p = this; p.anim = 'crouch'; yield 0.35; p.anim = 'jump'; for (let i = 0; i < 10; i++) { p.jolt(0, -3); p.transform = i > 2 && i < 7 ? 'flipV' : null; yield 0.06; } p.transform = null; p.anim = 'land'; yield 0.3; p.anim = 'idle'; p.eyes = 'happy'; yield 0.8; };
+  A.spinTrick = function* () {
+    const p=this,face=p.facing;
+    p.eyes='happy';
+    if(G.isle){
+      for(let i=0;i<10;i++){p.facing=-p.facing;p.jolt(0,-1);yield .09;}
+    }else{
+      try{
+        p.anim='crouch';yield .12;
+        // 蹬腿、转身和站稳各一拍，停下时仍面向原来的一侧。
+        for(const wait of [.18,.25]){
+          p.anim='idle';p.jolt(-.58,-face*.72);yield .1;
+          p.facing=-face;p.jolt(-.41,-face*1.11);yield wait;
+          p.facing=face;p.jolt(.39,face*.96);yield wait;
+        }
+      }finally{p.facing=face;}
+    }
+    p.mouth='open';yield G.isle?.6:.46;p.mouth='w';
+  };
+  A.flipTrick = function* () {
+    const p=this;
+    p.anim='crouch';yield G.isle?.35:.29;
+    if(G.isle){
+      p.anim='jump';
+      for(let i=0;i<10;i++){p.jolt(0,-3);p.transform=i>2&&i<7?'flipV':null;yield .06;}
+      p.transform=null;
+    }else{
+      const motion=PP.motionOf?.(p.d.species);
+      if(motion==='heavy'){
+        p.eyes='happy';yield* A.backRoll(p,1.37);
+        p.anim='crouch';p.jolt(-.34,p.facing*.54);yield .17;
+        p.anim='idle';p.jolt(.27,-p.facing*.46);yield .48;return;
+      }
+      if(motion==='fixed'){
+        // 沙穴仍是身体的支点。仅升出沙面的长颈翻卷，松开以后再探头。
+        p.anim='idle';p.eelRoll=0;
+        const t=p.t;
+        try{yield ()=>{p.eelRoll=Math.min(1,(p.t-t)/1.37);return p.eelRoll===1;};}
+        finally{p.eelRoll=null;}
+        p.eyes='happy';yield .44;return;
+      }
+      if(motion==='swim')yield* A.talentJump(p,526,'flip',0,.33);
+      else yield* A.talentJump(p,566,'flip');
+    }
+    p.anim='land';yield G.isle?.3:.22;p.anim='idle';p.eyes='happy';yield G.isle?.8:.67;
+  };
   A.bowTrick = function* () { const p = this; p.anim = 'crouch'; p.eyes = 'closed'; yield 1; p.anim = 'idle'; p.eyes = 'happy'; p.think('heart', 1.2); yield 1; };
   const TRICK_ACT = { spin: A.spinTrick, flip: A.flipTrick, bow: A.bowTrick };
 
@@ -199,7 +242,7 @@
   A.trick=function* (){
     const p=this, preferred=p.d.trick;
     const k=own(TRICK_ACT,preferred)?preferred:Math.random()<.65?U.pick(TRICKS)[0]:null;
-    if(p.d.wild||!k){yield* baseTrick.call(p);return;}
+    if(p.d.wild||!k||(!G.isle&&G.save?.settings?.reduceMotion)){yield* baseTrick.call(p);return;}
     p.d.stats.tricks=(p.d.stats.tricks||0)+1;
     yield* TRICK_ACT[k].call(p);
     p.n.fun=Math.min(100,p.n.fun+10);
