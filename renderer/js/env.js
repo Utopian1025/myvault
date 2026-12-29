@@ -26,9 +26,15 @@
     for (const t of TERMS) { const tk = t[0] * 100 + t[1]; if (tk <= k) cur = t; if (tk === k) today = t; }
     return { name: cur[2], today: today ? { name: today[2], line: today[3] } : null };
   }
+  // 固定值要同时用于气象、场景与日历。值异常时跟随节气，保留原始设置供用户重选。
+  const SEASON_NAME = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
+  const fixedSeason=()=>{
+    const value=G.save?.settings?.seasonFix;
+    return typeof value==='string'&&Object.hasOwn(SEASON_NAME,value)?value:null;
+  };
   // 按节气分四季：立春 / 立夏 / 立秋 / 立冬
   PP.season = function (d = new Date()) {
-    const fix = G.save && G.save.settings.seasonFix;
+    const fix = fixedSeason();
     if (fix) return fix; // 固定季节
     const k = md(d);
     if (k >= 204 && k < 505) return 'spring';
@@ -36,7 +42,6 @@
     if (k >= 807 && k < 1107) return 'autumn';
     return 'winter';
   };
-  const SEASON_NAME = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
 
   // 日出日落（没设城市时用一张大致的表）
   const RISE = [7.6, 7.3, 6.7, 6.0, 5.4, 5.1, 5.3, 5.7, 6.1, 6.5, 7.0, 7.5];
@@ -185,7 +190,7 @@
     }[season];
     let x = r() * 100, kind = 'clear';
     for (const [k, w] of table) { if ((x -= w) <= 0) { kind = k; break; } }
-    const fixed = G.save?.settings.seasonFix;
+    const fixed = fixedSeason();
     const base = ({spring:17,summer:28,autumn:18,winter:3})[fixed]
       ?? [3, 6, 11, 17, 22, 26, 29, 28, 24, 18, 12, 6][d.getMonth()];
     const wet = /rain|snow|sleet|drizzle|storm/.test(kind);
@@ -197,7 +202,7 @@
   function weather(d = new Date()) {
     const s = G.save ? G.save.settings : {};
     const mode = s.weather || 'auto';
-    if (mode !== 'auto' && WNAME[mode]) {
+    if (typeof mode==='string' && mode !== 'auto' && Object.hasOwn(WNAME,mode)) {
       const sim = simWeather(d);
       const wind = mode === 'windy' || mode === 'storm' ? 3 : mode === 'heavyrain' || mode === 'heavysnow' ? 2 : 0;
       return { kind: mode, temp: /snow|sleet/.test(mode) ? Math.min(sim.temp, 0) : sim.temp, wind, source: 'manual' };
@@ -228,7 +233,7 @@
   // ---------- 汇总（每秒算一次） ----------
   let cur = null, curAt = 0;
   function get() {
-    const fixNow = G.save && G.save.settings.seasonFix;
+    const fixNow = fixedSeason();
     const age = performance.now() - curAt;
     if (cur && age >= 0 && age < 1000 && cur.fix === fixNow && Math.abs(Date.now() - cur.date) < 1000) return cur;
     const d = new Date();
@@ -241,7 +246,7 @@
   // 保留结构，窄窗可以把天气和日期分行，实时城市名不必再拆字或解析标点。
   function labelParts() {
     const e = get(), w = e.weather;
-    const sf = G.save?.settings.seasonFix;
+    const sf = fixedSeason();
     const day = sf ? SEASON_NAME[e.season] + '（固定）' : e.term.name + '·' + SEASON_NAME[e.season];
     const sky = WNAME[w.kind] + (w.temp != null ? ' ' + w.temp + '°' : '');
     const source = w.source === 'live' ? '（' + w.city + '）' : w.source === 'sim' ? '（模拟）' : '';
