@@ -88,8 +88,29 @@
     const a=u[0]-v[0],b=u[1]-v[1],c=(u[2]-v[2])/K,d=x[0]-y[0],e=x[1]-y[1],f=(x[2]-y[2])/K;
     return norm(b*f-c*e,c*d-a*f,a*e-b*d);
   };
+  // 走过谷底时才按当前位置读相邻的两条剖线。三角片顶点与 earth 保持一致。
+  const sectorCount=184,soilSections=[];
+  function stoneBed(x,y){
+    const a=Math.atan2(y-24,x-24),i=floor((a<0?a+TAU:a)*sectorCount/TAU)%sectorCount;
+    const row=j=>soilSections[j]??(soilSections[j]=profile(TAU*j/sectorCount,j).slice(0,26));
+    const s=row(i),t=row((i+1)%sectorCount);
+    let h=null;
+    const tri=(a,b,c)=>{
+      const u=b[0]-a[0],v=b[1]-a[1],r=c[0]-a[0],s=c[1]-a[1],d=u*s-r*v;
+      if(abs(d)<1e-9)return;
+      const m=x-a[0],n=y-a[1],f=(m*s-n*r)/d,g=(n*u-m*v)/d;
+      if(f<-.00001||g<-.00001||f+g>1.00001)return;
+      const z=a[2]+f*(b[2]-a[2])+g*(c[2]-a[2]);
+      if(z>=-35.4&&z<=-30.9&&(h==null||z>h))h=z;
+    };
+    for(let j=1;j<=25;j++){
+      if(max(s[j][2],t[j][2])<-35.4||min(s[j-1][2],t[j-1][2],s[j][2],t[j][2])>-30.9)continue;
+      tri(s[j-1],s[j],t[j]);tri(s[j-1],t[j],t[j-1]);
+    }
+    return h;
+  }
   function earth(m){
-    const n=184,rows=Array.from({length:n},(_,i)=>profile(i*TAU/n,i));
+    const n=sectorCount,rows=Array.from({length:n},(_,i)=>profile(i*TAU/n,i));
     for(let i=0;i<n;i++){
       const a=rows[i],b=rows[(i+n-1)%n],c=rows[(i+1)%n];
       for(let j=0;j<a.length;j++)a[j].n=normal(a[min(a.length-1,j+1)],a[max(j-1,0)],c[j],b[j]);
@@ -227,6 +248,8 @@
       const quad=(a,b,c,d,col,mat)=>west?m.quad(a,b,c,d,col,mat):m.quad(d,c,b,a,col,mat);
       const grid=h=>f.rows.map((_,i)=>Array.from({length:N+1},(_,j)=>at(i,j,h)));
       const top=grid(0),bottom=grid(1);
+      if(!west)P.RAVINE_SILL?.soffit?.(bottom);
+      const lip=(a,b,c)=>m.triN(a,b,c,a.n,b.n,c.n,a.c,b.c,c.c,M.rock);
       const draw=(a,b,c)=>{
         m.triN(a,b,c,a.n,b.n,c.n,a.col,b.col,c.col,M.moss);
         const k=m.w.length;
@@ -239,7 +262,10 @@
       for(let i=0;i<n;i++)for(let j=0;j<N;j++){
         const a=top[i][j],b=top[i+1][j],c=top[i+1][j+1],d=top[i][j+1];
         if(west){draw(a,b,c);draw(c,d,a);}else{draw(a,d,c);draw(c,b,a);}
-        quad(bottom[i][j],bottom[i][j+1],bottom[i+1][j+1],bottom[i+1][j],tone(dark,.837+.115*H(i,j)),M.rock);
+        if(bottom[i][j].n){
+          const p=bottom[i][j],q=bottom[i+1][j],s=bottom[i+1][j+1],t=bottom[i][j+1];
+          lip(q,s,t);lip(t,p,q);
+        }else quad(bottom[i][j],bottom[i][j+1],bottom[i+1][j+1],bottom[i+1][j],tone(dark,.837+.115*H(i,j)),M.rock);
         const roll=H(seed+13*i,j);
         if(i>0&&roll>.5){
           // 风口细砾顺着通行痕散落在顶面，不把树根或尖石摆在落脚线中央。
@@ -282,9 +308,14 @@
         for(let j=1;j<=6;j++){
           const t=j/6,p=pt(t),w=(j%2?1:-1)*(.151+.087*H(j,k))*(1-.481*t);
           m.stem(prev,p,.014,.013,'#5c6e43',M.plank,3);
-          const mid=pt(t,.682*w,-.087),tip=pt(t,w,-.311);
-          m.tri(prev,mid,tip,tint(grass,'#a1af6d',.39),M.leaf);
-          m.tri(prev,tip,pt(t,.212*w,-.174),tone(grass,.869),M.leaf);
+          if(P.BOTANY?.leaf){
+            // 叶柄根点落在茎的中段。临崖的向光叶平展，阴面挂在枝端。
+            const a=atan2(u[1],u[0])+(w>0?.918:-1.11)+.221*sin(j*3.78+k);
+            const q=pt(t-.113),d=abs(w),breadth=d*(.375+.159*H(k,j+55));
+            q[2]+=.139*breadth*K;
+            P.BOTANY.leaf(m,q,a,d*1.213,-d*(2.41+H(k+11,j)*.823),d*1.625,breadth,
+              west?'#46543a':'#304638',west?'#aab25f':'#759461',k*71+j,3,1,2);
+          }
           prev=p;
         }
       }
@@ -296,7 +327,7 @@
         [-4.72,-5.596,-18.16,2.067,1.66],[-4.863,-5.779,-21.197,2.182,1.991],
         [-4.587,-6.397,-25.147,1.717,1.616],[-4.9,-6.908,-31.792,1.989,1.709],[-5.19,-7.187,-34.041,2.611,1.965]
       ]:[
-        [4.618,.353,-19.727,1.58,2.02],[4.97,.427,-23.228,2.037,2.174],
+        [4.618,.353,-19.727,1.58,2.02],[5.274,.469,-22.761,1.733,2.159],
         [6.852,.679,-25.166,.914,1.955],[7.087,.731,-29.223,1.141,1.721],
         [7.283,.379,-33.997,1.119,2.157]
       ];
@@ -310,14 +341,30 @@
         });
         if(last)for(let j=0;j<ring.length;j++){
           const l=(j+1)%ring.length;
-          m.quad(last[j],ring[j],ring[l],last[l],tone(tint(rock,dark,H(seed+i,j)),.844+.238*H(seed+j,i+81)),M.rock);
+          if(west){
+            m.quad(last[j],ring[j],ring[l],last[l],tone(tint(rock,dark,H(seed+i,j)),.844+.238*H(seed+j,i+81)),M.rock);
+          }else{
+            // 在湿石背面让台根和泉眼的钙华归到同一层，不让土色上突然出现一块青蓝的梁。
+            const a=TAU*j/17,b=TAU*l/17;
+            const face=(p,t,k)=>{
+              const wave=sin(t*3.113+k*.872),dry=lim(.57+.213*wave+.105*sin(9*t-k));
+              p.n=norm(cos(t),sin(t),-.49-.37*by(0,2,k));
+              p.c=tone(tint('#474e45','#8a795f',dry),.93+.132*cos(t*5.18+k));
+              return p;
+            };
+            const q=face(last[j],a,i-1),w=face(last[l],b,i-1),s=face(ring[j],a,i),t=face(ring[l],b,i);
+            lip(q,s,t);lip(t,w,q);
+          }
         }
         last=ring;
       }
     }
     const [wind,dew]=R.outcrops,gateInset=.167;
     if(!cut||cut.lv>0)headland(wind);
+    // 东檐的起止位置只在同一张网格里使用，包括从楼层视图热切回来时。
+    const underStart=m.p.length;
     headland(dew);
+    const head=[underStart,m.p.length];
     for(const r of RAMPS){
       if(cut&&cut.lv<r.a)continue;
       const delta=(r.ang1-r.ang0)/r.steps,to=Z[r.b],z=Z[r.a],rise=(to-z)/r.steps;
@@ -453,6 +500,7 @@
         wallPost(a,v-.109,h,h+3.168,true);
       }
     }
+  return head;
   }
   function build(m,o,F){
     if(o.cut?.focus)return;
@@ -461,12 +509,12 @@
     const rimStart=m.p.length;
     const soilRows=earth(m);
     const rimEnd=m.p.length;
-    switchback(m,o,F);
+    const ceiling=switchback(m,o,F);
     P.DEW_HOUSE?.build(m,o);
-    P.RAVINE_SILL?.build(m,o,F,rimStart,rimEnd);
+    P.RAVINE_SILL?.build(m,o,F,rimStart,rimEnd,ceiling);
     P.RAVINE_GROVE?.build(m,o,soilRows);
     m.pk(0);m.sway=sw;
   }
-  P.RAVINE_ART={earth,switchback,build};
+  P.RAVINE_ART={earth,switchback,build,stoneBed};
   (P.geometryModules||={}).ravine=loadRavine;
 })();

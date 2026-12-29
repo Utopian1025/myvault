@@ -1,4 +1,4 @@
-// node scripts/test-ravine-sill.cjs 证据目录 [--live] [--winter] [--bench]
+// node scripts/test-ravine-sill.cjs 证据目录 [--live] [--winter] [--bench] [--cache]
 // B9-103、108。实面接合、贴岸、门楣和握灯位置。--live 为独立存档，从家中沿实路下行。
 'use strict';
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
@@ -10,11 +10,11 @@ const G=P.g3,M=G.MAT,R=P.RAVINE,F=P.FORT;
 const m=new G.Mesh(),o={season,snow:season==='winter',deco:[],furn:econ.layout};
 const orig=P.RAVINE_SILL.build;
 assert(orig&&P.geometryModules.ravineSill);
-let a,b,r,report,ms,bk;
-P.RAVINE_SILL.build=(g,oo,FF,start,end)=>{
-  a=start;b=end;r=g.p.length;bk=g._bk;
+let a,b,r,report,ms,bk,ceiling;
+P.RAVINE_SILL.build=(g,oo,FF,start,end,cap)=>{
+  a=start;b=end;r=g.p.length;bk=g._bk;ceiling=cap;
   const now=performance.now();
-  report=orig(g,oo,FF,start,end);ms=performance.now()-now;
+  report=orig(g,oo,FF,start,end,cap);ms=performance.now()-now;
   return report;
 };
 P.RAVINE_ART.build(m,o,F);
@@ -33,8 +33,9 @@ function bindings(){
     q.push(f);left.set(f.i,f.i);
   }
   const root=x=>{while(x&&left.get(x)!==x){left.set(x,left.get(left.get(x)));x=left.get(x);}return x;};
-  for(let i=a;i<b;i+=9){
+  for(let i=a;i<r;i+=9){
     if(type(i)===M.rock||type(i)===M.moss){
+      if(i>=b&&(m.p[i+2]<-26.318||m.p[i+2]>-16.018||m.p[i]<19||m.p[i]>31))continue;
       const f=face(m.p,i);f.i=0;q.push(f);
     }
   }
@@ -200,11 +201,11 @@ for(let j=a;j<b;j+=3){
   floorSamples++;
 }
 assert(floorSamples>1700&&!shoreFault&&!wrongTag,'岸线下有异色圈或材质漏标');
-// 用真正的 worker 闭包重装一次。上层屋顶或树冠不能替代用于接地的谷底表面。
+// 用确实包含滴露台的岩芯与衔接带复装 Worker。上层屋顶和林冠不参与泉眼底床接地。
 const vm=require('node:vm'),W={g3:G,RAVINE:R,BOTANY:P.BOTANY};
 vm.runInNewContext('('+P.geometryModules.ravineSill.toString()+')()', {window:{PP:W}});
 const cold=new G.Mesh();
-for(const k of ['p','n','w','c','m'])cold[k]=m[k].slice(0,k==='w'||k==='m'?b/3:b);
+for(const k of ['p','n','w','c','m'])cold[k]=m[k].slice(0,k==='w'||k==='m'?r/3:r);
 cold._bk=bk;
 cold.pk(8219);cold.sway=2;
 const clone=W.RAVINE_SILL.build(cold,o,F,a,b);
@@ -213,9 +214,48 @@ assert.equal(cold.pick,8219);assert.equal(cold.sway,2);
 for(const k of ['p','n','w','c','m']){
   const d=k==='w'||k==='m'?3:1;
   for(let i=r/d;i<end/d;i++){
-    const x=m[k][i],y=cold[k][(b-r)/d+i];
+    const x=m[k][i],y=cold[k][i];
     if(!Number.isFinite(x)||abs(y-x)>1e-7)assert.fail([k,i,x,y].join(' '));
   }
+}
+// 独立 Worker 中分别从带檐口范围的新消息和只含旧字段的消息重放。
+// 截层 0、1、2 不会保留同样的悬台或楼梯，不能把整层索引误用于截层。
+const ranges=[];
+if(process.argv.includes('--cache')){
+  vm.runInNewContext('('+P.geometryModules.ravine.toString()+')()', {window:{PP:W}});
+  const draw=W.RAVINE_SILL.build;
+  W.RAVINE_SILL.build=(g,opts,f,start,end,cap)=>{
+    const from=g.p.length;
+    assert(cap&&cap[0]>=end&&cap[1]>cap[0]&&cap[1]<=from,'本层东岩肩缺失');
+    const paint=g._bk;
+    const narrow=draw(g,opts,f,start,end,cap),until=g.p.length;
+    const arrays=['p','n','w','c','m'],vals=[];
+    for(const k of arrays){
+      const stride=k==='w'||k==='m'?3:1;
+      vals.push(g[k].slice(from/stride));g[k].length=from/stride;
+    }
+    g._bk=paint;
+    const full=draw(g,opts,f,start,end);
+    assert.equal(full.triangles,narrow.triangles);assert.equal(g.p.length,until);
+    let n=0,diff=0;const faults=[];
+    for(const [i,k] of arrays.entries()){
+      const stride=k==='w'||k==='m'?3:1;
+      for(const [j,x] of vals[i].entries()){
+        const y=g[k][from/stride+j];n++;
+        if(!Number.isFinite(x)||!Number.isFinite(y)||x!==y){
+          if(faults.length<5)faults.push({k,j,x,y});
+          diff++;
+        }
+      }
+    }
+    ranges.push({level:opts.cut?.lv??'open',before:(from-end)/9,after:(cap[1]-cap[0])/9,n,diff});
+    if(diff)console.error(JSON.stringify({ranges,faults,paint}));
+    assert.equal(diff,0,'在线和缓存画面不一致');
+    return full;
+  };
+  for(const cut of [null,{lv:0},{lv:1},{lv:2}])W.RAVINE_ART.build(new G.Mesh(),{...o,cut},F);
+  W.RAVINE_SILL.build=draw;
+  assert.equal(ranges.length,4);
 }
 function timed(){
   if(!process.argv.includes('--bench'))return;
@@ -224,10 +264,10 @@ function timed(){
     const mesh=new G.Mesh();
     for(const k of ['p','n','w','c','m']){
       const stride=k==='w'||k==='m'?3:1;
-      mesh[k]=m[k].slice(a/stride,b/stride);
+      mesh[k]=m[k].slice(a/stride,r/stride);
     }
     const t=performance.now();
-    const p=orig(mesh,o,F,0,b-a);
+    const p=orig(mesh,o,F,0,b-a,ceiling.map(v=>v-a));
     const elapsed=performance.now()-t;
     assert.equal(p.triangles,report.triangles);
     trials.push(+elapsed.toFixed(3));
@@ -237,11 +277,12 @@ function timed(){
 }
 const bodies=bindings(),door=doorway(),walk=clearance(),lights=lamps(),road=route();
 const out={season,ms:+ms.toFixed(3),faces:report.faces,triangles:report.triangles,water:report.waterError,
-  steps:report.steps,bodies,door,walk,lights,road,pool,shallow:{floorSamples,unique:shallow.size,shoreFault,wrongTag},bench:timed(),worker:'identical'};
+  rungs:report.rungs,steps:report.steps,bodies,door,walk,lights,road,pool,shallow:{floorSamples,unique:shallow.size,shoreFault,wrongTag},window:{before:(r-b)/9,after:(ceiling[1]-ceiling[0])/9,ranges},bench:timed(),worker:'identical'};
 fs.writeFileSync(path.join(dir,'sill-'+season+'.json'),JSON.stringify(out,null,2));
 console.log(JSON.stringify({...out,steps:out.steps.length}));
 assert(report.triangles<=7800 && report.triangles>=5500,'岩脚面数或构建范围异常');
 assert(report.waterError<.002,'贴岸湿线越出砂滩');
+assert(report.rungs.length>=5&&report.rungs.every(([x,y,z,q])=>q> -24.15&&q<z-.51),'石唇失根或侵入净空');
 for(const k of report.steps)assert(abs(k.z-k.bed)<.159&&k.z-k.bed>.031);
 assert(!bodies.degenerate.length&&!bodies.detached.length,'退化面或离开基岩');
 assert(door.minRim>1.495&&door.minHead>11&&!door.gap&&door.maxReach<.214,'岩肩漏缝或侵入转身空间');
