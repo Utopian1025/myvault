@@ -1,5 +1,6 @@
 // 逐帧穿过真实门槛，在通路、门前和室内驻足；不改变网格、遮挡、居民和交互站位。
-// node scripts/test-country-threshold.cjs 目录 farm,garden,orchard,pasture,coffee,brook 宽度 day|snow|rain|dusk|night [short|demo|drive|roster|fields|all|shots|film] [主角]
+// 森林的林窑仅支持 forest + stall。加 --burn 时，额外在相同站位取四种库存的外观，实账另跑 test-port-kiln.cjs。
+// node scripts/test-country-threshold.cjs 目录 farm,garden,orchard,pasture,coffee,brook 宽度 day|snow|rain|dusk|night [short|stall|demo|drive|roster|fields|all|shots|film] [主角]
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {runPlaytest}=require('./playtest-browser.cjs');
@@ -62,15 +63,15 @@ async function run(page){
   const report={info,trips:[],issues:[]};
   for(const id of worlds.split(',')){
     const gateIn=await gate(page,id,false);
-    const r=await page.evaluate(async({id,mode})=>{
+    const r=await page.evaluate(async({id,mode,burn})=>{
       const I=PP.isle,D=I.fpDebug,f=I.fpState(),Z=PP.DEST,g=PP.g3;
       D.nav();
       const gl=g.canvas().getContext('webgl2'),cv=document.createElement('canvas');
       cv.width=PP.G.W;cv.height=PP.G.H;
       const x=cv.getContext('2d'),out={id,count:D.cpu().p.length/9,stops:[],issues:[]};
       const check=(b,m)=>{if(!b)out.issues.push(m)};
-      const stroke=async(name,u,v,h=6.2,a)=>{
-        f.yaw=Math.atan2(v-f.q.v,u-f.q.u);
+      const stroke=async(name,u,v,h=6.2,a,yaw)=>{
+        f.yaw=yaw??Math.atan2(v-f.q.v,u-f.q.u);
         const target=Z.surfZ(id,u,v)+h;
         f.pitch=a??Math.atan2(target-f.q.z-(f.eyeH||PP.HOME_PETS.height(f.p)*.688),Math.hypot(u-f.q.u,v-f.q.v)*2.45);
         Object.assign(f,{_cam:null,_camT:null,aim:null,aimT:-Infinity,waitPick:null,eyeH:null,camZ:null});
@@ -107,10 +108,11 @@ async function run(page){
         const photo=t?await stroke(name,...t):{};
         out.stops.push({name,go,at:{...f.q},n,miss,hits,skip,...photo});
       };
-      const winding=Z.roads(id),k=id==='brook',wk=PP.COUNTRY3D.stalls[id],demo=mode==='demo'||mode==='all';
+      const kiln=id==='forest'&&mode==='stall'?PP.CRAFTYARDS.district(id):null;
+      const winding=kiln?[]:Z.roads(id),k=id==='brook',wk=kiln?[kiln.u,kiln.v]:PP.COUNTRY3D.stalls[id],demo=mode==='demo'||mode==='all';
       check(out.count<250000,id+' 场景超过预算');
-      await walk('door',null,null,[24,29,6]);
-      await walk('road',24,42.68,[k?26:24.86,29.7,5.91]);
+      await walk('door',null,null,kiln?[kiln.u,kiln.v,5]:[24,29,6]);
+      if(!kiln)await walk('road',24,42.68,[k?26:24.86,29.7,5.91]);
       if(wk){
         const [x,y]=wk,post=PP.CRAFTYARDS.district(id),h=Z.surfZ(id,x,y);
         let lo=h,hi=h,blocked=0;
@@ -120,11 +122,102 @@ async function run(page){
           if(!D.navFree(1,u,v)||D.bodyHits(u,v,z+.27,7.8))blocked++;
         }
         const approach=post.uv(0,2.094);
-        const positions=[post.uv(1.206,-.044),post.uv(-1.206,-.044),approach,post.stand];
-        const free=positions.map(([a,b])=>D.navFree(1,a,b)&&!D.bodyHits(a,b,Z.surfZ(id,a,b)+.17,7.8));
-        out.job={x,y,h,lo,hi,blocked,free};
-        check(hi-lo<.143&&free.every(Boolean),'摊位站位或高差异常 '+JSON.stringify(out.job));
+        const workers=Object.values(post.work).flatMap(q=>[-.257,0,.257].map(d=>post.uv(q.x,q.y+d)));
+        const positions=[post.uv(1.206,-.044),post.uv(-1.206,-.044),approach,post.stand,...workers];
+        const footprint=positions.map(([a,b])=>{
+          const ground=Z.surfZ(id,a,b),step=D.surf(a,b,ground+1.13).z;
+          return {u:a,v:b,ground,step,nav:D.navFree(1,a,b),raw:D.bodyHits(a,b,ground+.17,7.8),
+            clear:Number.isFinite(step)&&!D.bodyHits(a,b,step+.096,7.8)};
+        });
+        // 坡面取得实际踩到的体素顶。另记连续草地高度用于定位顶差，不把脚下的土当作身前的墙。
+        const free=footprint.map(s=>s.nav&&s.clear&&(kiln||!s.raw)?true:false);
+        out.job={x,y,h,lo,hi,blocked,free,footprint};
+        if(kiln)check(free.slice(2).every(Boolean),'林间坡道没有留出工作位 '+JSON.stringify(out.job));
+        else check(hi-lo<.143&&free.every(Boolean),'摊位站位或高差异常 '+JSON.stringify(out.job));
+        if(mode==='stall'){
+          // 走账册给出的站位，保持地图交还的镜头，不能把准星手动拉向新模型。
+          D.walkAddress(post);
+          let n=0,hits=0,air=0;
+          while((f.mapGoal||f.auto)&&n++<1180){
+            D.tick(1/30);
+            if(D.bodyHits(f.q.u,f.q.v,f.q.z+.096,7.658))hits++;
+            if(f.swim||f.air)air++;
+          }
+          const d=Math.hypot(post.stand[0]-f.q.u,post.stand[1]-f.q.v);
+          const still={...f.q},yaw=f.yaw,pitch=f.pitch;
+          const raw=await stroke('post',x,y,3.248,pitch,yaw),hot=D.hot(),eye=D.cam().eye;
+          const row=out.post={name:post.nm,pk:post.pk,n,hits,air,d,at:still,eye,yaw,pitch,
+            clear:!D.bodyHits(eye[0],eye[1],eye[2]-.088,.176),hit:raw.hit,why:hot&&D.fpRange(hot)};
+          check(d<.579&&!f.auto&&!f.mapGoal&&!hits&&!air&&row.clear,'商贩工作点不可达 '+JSON.stringify(row));
+          check(!row.why&&raw.hit===post.pk,'抵达时未指向工作点 '+JSON.stringify(row));
+          // 俯视、普通肩后与回眼位逐档渲染，再由真实键盘打开原页。不居中、不重走。
+          const conf=PP.G.save.settings,prior={fpDist:conf.fpDist,worldHigh:conf.worldHigh};
+          row.angles=[];
+          try{
+            for(const [tag,d,high] of [['shoulder',5.25,false],['above',5.25,true],['eyes',0,false]]){
+              Object.assign(conf,{fpDist:d,worldHigh:high});
+              for(let k=0;k<93;k++){
+                f._cam=f._camT=null;
+                const old=f.shoulder;D.cam();
+                const goal=high?(conf.worldZoom||22):kiln?Math.min(3.115,d):d;
+                if(Math.abs(f.boom-Number(high))<.006&&Math.abs(f.camD-goal)<.025&&
+                   (d===0||old!=null&&Math.abs(old-f.shoulder)<.0001))break;
+              }
+              const photo=await stroke('post-'+tag,x,y,post.targetHeight,pitch,yaw);
+              const cam=D.cam();
+              const pose={tag,pick:photo.hit,eye:cam.eye,third:cam.third,lock:f.bankAim?.desk||false,
+                clip:D.bodyHits(cam.eye[0],cam.eye[1],cam.eye[2]-.093,.186)};
+              row.angles.push(pose);
+              check(!pose.clip&&pose.lock&&pose.pick===post.pk&&!!pose.third===!!d&&
+                f.q.u===still.u&&f.q.v===still.v&&f.q.z===still.z,'摊前换视角失败 '+JSON.stringify(pose));
+            }
+          }finally{
+            Object.assign(conf,prior);
+            Object.assign(f,{_cam:null,_camT:null,camD:0,highTilt:0});
+          }
+          if(kiln&&burn){
+            // 验证渲染器正常请求工位物件。只把账目副本传给模型，不能修改或推进原存档。
+            const art=PP.CRAFTYARDS,field=art.field;
+            row.kiln=[];
+            try{
+              for(const [name,wood,ready,n]of [['cold',0,0,0],['sealed',11,5,18],['char',21,-1,18],['last',3,-1,3],['empty',0,0,0]]){
+                let calls=0,smoke=0;
+                art.field=function(mesh,p,o,account){
+                  if(p?.world!=='forest'||!account?.port)return field(mesh,p,o,account);
+                  const count=mesh.w.length;
+                  const kiln=ready?{ready:account.slot+ready,n}:null;
+                  const sample={...account,pool:{...account.pool,wood},port:{...account.port,kiln}};
+                  field(mesh,p,o,sample);
+                  calls++;
+                  for(let j=count;j<mesh.w.length;j++)if(mesh.w[j]<-997&&mesh.w[j]>=-998&&(mesh.m[j]&31)===5)smoke++;
+                };
+                const photo=await stroke('kiln-'+name,x,y,post.targetHeight,pitch,yaw);
+                row.kiln.push({name,calls,smoke,hit:photo.hit});
+                check(calls>0&&!!smoke===(ready>0)&&photo.hit===post.pk&&f.q.u===still.u&&f.q.v===still.v,'窑火阶段送绘或命中错误 '+name);
+              }
+            }finally{art.field=field;}
+          }
+          if(!row.why&&raw.hit===post.pk){
+            await window.ruralE();
+            await new Promise(r=>setTimeout(r,48));
+            const page=document.querySelector('.vl-leaf');
+            row.open=!!page;
+            if(page){
+              row.title=page.textContent.trim().slice(0,62);
+              await window.releaseMill();
+              await new Promise(r=>setTimeout(r,77));
+              row.closed=!document.querySelector('.vl-leaf');
+              if(!row.closed)PP.hud.close();
+            }
+            check(row.open&&row.closed,'键盘打开或关闭工场读物异常 '+JSON.stringify(row));
+          }
+        }
         await walk('work',...approach,mode==='short'?null:[x,y,3.577]);
+      }
+      if(kiln){
+        const gt=D.portalFrame(id);
+        await walk('return',gt.u-2.5*gt.nx,gt.v-2.5*gt.ny,[gt.u,gt.v,7]);
+        return out;
       }
       if(mode!=='short'){
         const [a,b]=winding[Math.floor(winding.length*.51)];
@@ -413,7 +506,7 @@ async function run(page){
       const gt=D.portalFrame(id);
       await walk('return',gt.u-2.5*gt.nx,gt.v-2.5*gt.ny,[gt.u,gt.v,7]);
       return out;
-    },{id,mode});
+    },{id,mode,burn:process.argv.includes('--burn')});
     report.trips.push({gateIn,...r});report.issues.push(...r.issues);
     fs.writeFileSync(path.join(out,'walk.json'),JSON.stringify(report,null,2));
     console.log(id,'tri',r.count,'stops',r.stops.length,'job',r.job,'issues',r.issues);

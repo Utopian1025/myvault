@@ -60,7 +60,8 @@ for(const snowy of [false,true]){
     if(id!=='brook'){
       const pt=P.CRAFTYARDS.district(id);
       assert(pt&&m.m.some(x=>Math.floor(x/32)===pt.pk));
-      for(const [u,v] of [pt.stand,pt.uv(1.206,0),pt.uv(-1.206,0)]){
+      const workers=pt.ids.map(key=>pt.uv(pt.work[key].x,pt.work[key].y));
+      for(const [u,v] of [pt.stand,pt.uv(1.206,0),pt.uv(-1.206,0),...workers]){
         assert(!P.COUNTRY3D.solid(id,u,v,.21),'实地碰撞占用 '+id+' '+[u,v]);
       }
     }
