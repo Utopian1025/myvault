@@ -110,6 +110,32 @@
   }
   // 只在看得见场景、地图或航线时按现实钟推算。离开后仍会结晶、发芽和换潮，
   // 不在存档里逐帧写倒计时，也不会因为离开太久就丢失操作进度。
+  const canals=new Set(['lake','sea','savanna','jungle']);
+  const bank=id=>canals.has(id)?PP.BIOME?.margin?.(id):undefined;
+  // 苗少时只加固原巢，沿用同一束苇根和双手的实物交接。接过以后一直带着，
+  // 换天、换岛、读档均不按新的鱼况把手里的苇根变成鱼。
+  const shelterOnly=s=>s.load===2?false:!!s.reedOnly||bank('lake')?.basket===0;
+  function waitForWater({id,i},s){
+    if(!i&&id==='savanna'&&(s.done||s.wake||!s.load)&&bank(id)?.storage===0)
+      return '窖水见底，去雨林接竹管，雨后再汲';
+  }
+  function observe(id,m){
+    if(!m)return;
+    const [_,left,right]=m.levels;
+    if(id==='savanna'){
+      const clue=!m.storage?'水窖见底了，等雨后再汲。':m.bird?'浅洼留着草雀能喝的水。':m.shade<.5?'荫下的幼苗缺水。':'深根还留着水。';
+      return clue+'留一份浅水招鸟，或把两份都留给树根。';
+    }
+    if(id==='jungle'){
+      const clue=m.flow[0]<=.033?'岩缝暂时断流。':m.flower&&Math.max(left,right)>.42?'兰花开了。':left>right?'溪岸比兰圃湿润。':'竹槽把雨水送进林下。';
+      return clue+'合斗后先转哪边的竹槽，哪边就多分些水。';
+    }
+    const lake=id==='lake',front=lake?'东湾':'西礁',lee=lake?'西湾':'东礁';
+    const choice=front+'水活，'+lee+'避浪。'+(lake?'把苇根':'把藻芽')+'移到对岸。';
+    if(!m.capacity||!m.activity)return '鱼群退回了深水。'+choice;
+    if(m.clear<.5)return '泥水还没沉下来。'+choice;
+    return (Math.abs(left-right)>.12?(left>right?front:lee)+'的草床更密。':'两岸都有幼鱼藏身处。')+choice;
+  }
   function ecology(id,now=Date.now(),e=data()){
     const pair=pairs[id];if(!pair)return null;
     const s=e?.[id],habitat=s?.habitat,partner=pair[0],fx=PP.env?.get?.()?.fx||{};
@@ -121,13 +147,14 @@
     const phase=habitat?Math.min(3,Math.floor(Math.sqrt(life)*1.7)):0;
     const tide=(1-Math.cos(now*2*Math.PI/44712000))*.5;
     const sun=Math.max(0,Math.cos((hour-12)*Math.PI/12));
-    return {round:rounds(s),partner,imported:!!s?.imported,habitat,phase,sun,tide,rain,wind,season,
+    const margin=canals.has(id)&&e===data()?bank(id):undefined;
+    return {round:rounds(s),partner,margin,imported:!!s?.imported,habitat,phase,sun,tide,rain,wind,season,
       ready:rounds(e?.[partner])>(s?.received||0),goods:pairs[partner][1]};
   }
   function revisit(id,s=state(id)){
     if(!s||!rounds(s)||!pairs[id])return;
     const [to,,title,i,,story]=pairs[id];
-    return {i,title,story,...address(to),site:pieces(id)[i],goods:pairs[to][1],ready:!!s.offer};
+    return {i,title,story:observe(id,bank(id))||story,...address(to),site:pieces(id)[i],goods:pairs[to][1],ready:!!s.offer};
   }
   function state(id,time=Date.now(),e=data()){
     if(!cards[id])return null;
@@ -163,7 +190,7 @@
       case 'meadow':return !c?first(a,v=>!v):first(a,(v,i)=>!v&&i+1!==c);
       case 'savanna':return !c?0:a[1]<1?1:2;
       case 'desert':case 'academy':return first(a,v=>v!==s.key);
-      case 'lake':return !c?0:first(a,(v,i)=>i&&v<c);
+      case 'lake':return !c?0:first(a,(v,i)=>i&&v<(s.reedOnly?2:c));
       case 'beach':return c;
       case 'sea':return !a[0]?0:!a[1]?1:!a[2]?2:0;
       case 'mountain':return !a[0]?0:a[1]!==s.key+1?1:2;
@@ -217,7 +244,8 @@
         '转向'+pipeLabel[stream(s,i)]+' · 当前'+pipeLabel[s.a[i]];
       case 'meadow':return !n?'再蘸一色花粉':i===nextCare(id,s)?'给这朵花传粉':'换一种配色';
       case 'savanna':return !i?'壶里还有 '+c+' 份':i===1?'给草雀留水':'让水渗入树根';
-      case 'lake':return !i?'提一篓鱼苗':!n?'铺开苇垫':n===1?'先去提鱼苗':'放入新鱼巢';
+      case 'lake':return !i?shelterOnly(s)?'留苗，取苇根加固':'提一篓鱼苗':
+        !n?'铺开苇垫':n===1?'去育苗篓':s.reedOnly?'加固新巢':'放入新鱼巢';
       case 'beach':return ['提空桶',s.form?'浸湿盐母':'汲清卤',s.form?'养一盘粗晶':'摊成薄卤'][i];
       case 'sea':return !i?'把藻芽缠进绳结':'固定藻绳';
       case 'undergrove':return !i?'接入新孢子':'接种另一段木头';
@@ -230,6 +258,7 @@
   }
   function action(site,s=state(site.id),step=1){
     const {id,i}=site,a=s.a,c=s.load;
+    const wait=waitForWater(site,s);if(wait)return wait;
     if(s.done||s.wake)return startCare(site,s);
     if(s.care)return careAction(site,s,step);
     switch(id){
@@ -238,7 +267,8 @@
       case 'meadow':return !c?'蘸取'+dye[i]+'花粉':c===i+1?'轻抖去花粉':'授粉 · '+dye[c-1]+'与'+dye[i];
       case 'savanna':return !i?'汲满陶壶':a[i]===reedCap[i]?'端详水洼':c?'往石洼里倒水':'先去水窖汲水';
       case 'desert':return '转向'+compass[next(s,i,step)]+' · '+compass[s.key]+'面来风';
-      case 'lake':return !i?(a[1]&&a[2]?'捧起鱼苗篓':'带一束苇根'):c===2?'放鱼入苇丛':c?'种下苇根':'看浅湾';
+      case 'lake':return !i?(a[1]&&a[2]?shelterOnly(s)?'留苗，取苇根加固':'捧起鱼苗篓':'带一束苇根'):
+        c===2?'放鱼入苇丛':s.reedOnly?'加固鱼巢':c?'种下苇根':'看浅湾';
       case 'beach':return !i?'取木桶':i===1?'舀一桶卤水':'换出晒好的盐';
       case 'sea':return i?(a[i]?'看看珊瑚':'解下缠住的渔线'):!a[0]?'循潮声找浅礁':c?'把旧线绕回木片':'听潮';
       case 'mountain':return !i?'扛一袋麦子':i===2?'转动石磨':'让风轮迎'+compass[s.key]+'风';
@@ -252,17 +282,32 @@
   // 纯推演。手碰到实物之前只读，离开或松开操作不会提前领到物品。
   function resolve(site,prev,now,step=1,conditions){
     const {id,i}=site,s={...prev,a:prev.a.slice()},a=s.a,c=s.load;
+    // 动作开始时会预演一遍，真正接触才落档。改道不能把预演所用的缺口数组写回当前存档。
+    if(prev.targets)s.targets=prev.targets.slice();
     const result={s,ok:true,changed:true},say=(text,ok=true)=>Object.assign(result,{text,ok});
     const keep=(text)=>{result.changed=false;result.s=prev;return say(text,false)};
+    const wait=waitForWater(site,s);
+    if(wait){result.blocked=true;return keep(wait);}
     const finish=(text=cards[id].outcome)=>{
       const follow=!!s.care;
       s.done=now;s.day=civilDay(now);s.round=rounds(prev)+1;
+      if(id==='lake'&&s.reserve){
+        text='留好新巢，等幼鱼自己来';delete s.reserve;delete s.reedOnly;
+      }
       s.habitat={since:now,a:a.slice(),form:s.form||0,imported:!!s.imported};
       if(follow){s.load=0;delete s.care;}
       result.finished=true;
       result.first=s.award<civilDay(now);
       if(result.first)s.award=civilDay(now);
       return say(text);
+    };
+    const lift=where=>{
+      if(shelterOnly(s)){
+        s.load=1;s.reedOnly=s.reserve=true;
+        return say('余苗留种，带苇根去'+where+'加固');
+      }
+      s.load=2;
+      return say('把小鱼送到'+where);
     };
     const turn=()=>a[i]=next(s,i,step);
     s.rev++;s.last=i;s.changed=now;
@@ -358,7 +403,7 @@
           if(!i){
             if(goal)return ahead();
             a[0]=1;
-            return finish((s.form===1?'溪岸垂下新兰':'林下兰叶展开')+(s.imported?'，草毡留住了水':''));
+            return finish((s.form===1?'竹槽引水去溪岸':'水路转向兰圃')+(s.imported?'，草毡留住了水':''));
           }
           if(!n){
             s.form=i;
@@ -381,7 +426,7 @@
           a[i]++;s.load--;
           if(s.load)return say(i===2?'余水可继续喂树，也可给草雀留一汪':'草雀有水了，把余水倒在树荫下');
           s.form=a[1]?1:2;
-          return finish(s.form===1?'草雀和幼苗都喝到了水':'深水渗进树根，根边长出新芽');
+          return finish(s.form===1?'留一洼给草雀，余水润树荫':'两份水都留给荫下的树根');
         case 'desert':case 'academy':{
           turn();
           if(id==='academy'&&i>0)a[i-1]=next(s,i-1,step);
@@ -391,8 +436,8 @@
         }
         case 'lake':
           if(i!==goal)return ahead();
-          if(!n){a[i]=1;s.load=0;s.count=1;return say('编好新巢了，到育苗篓接鱼苗');}
-          if(n===1){s.count=2;s.load=2;return say('把小鱼送到'+name(3-start));}
+          if(!n){a[i]=1;s.load=0;s.count=1;return say('编好新巢了，去育苗篓看看');}
+          if(n===1){s.count=2;return lift(name(3-start));}
           a[i]=2;return finish('鱼群游进'+name(i)+'的苇影里');
         case 'sea':case 'undergrove':{
           const kelp=id==='sea';
@@ -402,7 +447,7 @@
             return say(kelp?'把藻绳固定在对岸的礁脚':'孢子沾上菌丝，去另一段木头接种');
           }
           if(!kelp)a[i]=c;
-          return finish(kelp?'新藻带留下了小鱼':'两床菌丝长出不同颜色的菌伞');
+          return finish(kelp?'藻绳系在'+name(i)+'，等幼鱼靠近':'两床菌丝长出不同颜色的菌伞');
         }
         case 'beach':
           if(i!==goal)return ahead();
@@ -482,11 +527,16 @@
       }
       case 'lake':{
         const stage=a[1]&&a[2]?2:1;
-        if(!i){s.load=stage;return say(stage===2?'鱼苗篓里有了动静，放进长着苇根的浅滩':'抱起一束苇根，让幼鱼有处躲藏')}
-        if(a[i]>=stage)return keep(stage===1?'这里已经种下苇根':'鱼苗已经游开了');
-        if(c!==stage)return keep(stage===1?'回育苗鱼篓取一束苇根':'浅滩有了庇护，去提鱼苗篓');
-        a[i]=stage;s.load=0;
-        return a[1]===2&&a[2]===2?finish():say(stage===1?'苇根站稳了':'小鱼游向苇丛');
+        if(!i){
+          if(c){result.blocked=true;return keep('手里还拿着，先去'+name(guide(id,s)));}
+          if(stage===2)return lift(name(first(a,(v,j)=>j&&v<2)));
+          s.load=1;return say('抱起一束苇根，让幼鱼有处躲藏');
+        }
+        if(a[i]>=stage)return keep(stage===1?'这里已经种下苇根':'这一湾已经照看过了');
+        if(c!==(s.reedOnly?1:stage))return keep(stage===1?'回育苗鱼篓取一束苇根':'浅滩有了庇护，去育苗篓看看');
+        const fill=s.reedOnly?'加固了鱼巢，给幼鱼留个缺口':stage===1?'苇根站稳了':'小鱼游向苇丛';
+        a[i]=stage;s.load=0;delete s.reedOnly;
+        return a[1]===2&&a[2]===2?finish():say(fill);
       }
       case 'beach':
         if(i!==c)return keep('先到'+name(c));
@@ -495,7 +545,7 @@
         a[2]=1;s.load=0;return finish();
       case 'sea':
         if(!i){
-          if(a[1]&&a[2]){s.load=0;return finish('渔线改成了一枚拟饵，浅礁里又有鱼了')}
+          if(a[1]&&a[2]){s.load=0;return finish('旧线绕成拟饵，浅礁松开了')}
           a[0]=1;return say(c?'另一侧还有一段渔线':'海风里飘着断线，东西两处浅礁都要看看');
         }
         if(a[i])return keep('这里的珊瑚已经松开了');
@@ -575,8 +625,9 @@
       if(result.first&&gift&&!PP.econ.give(gift))return {text:'先给行囊腾个位置',ok:false};
       (e.fieldwork||={})[id]=result.s;
       if(result.cup&&Number.isFinite(pet?.n?.thirst))pet.n.thirst=Math.min(100,pet.n.thirst+16);
+      if(result.first||result.finished&&canals.has(id))
+        PP.BIOME?.habitat(site.craft?'home':id,canals.has(id)?result.s.habitat:null,!!result.first);
       if(result.first){
-        PP.BIOME?.habitat(site.craft?'home':id);
         if(site.craft){
           if(sample){
             // 花与菌的首作本身已经是一份种苗。潮木另有青苔球，取样仅一次。
@@ -605,13 +656,28 @@
     return result;
   }
   const fishing=id=>['lake','sea','antarctic'].includes(id)&&rounds(data()?.[id])>0;
-  function fishingRate(id,now=Date.now(),e=data()){
+  function fishingRate(id,now=Date.now(),e=data(),cast){
     if(!['lake','sea','antarctic'].includes(id)||!rounds(e?.[id]))return 1;
-    const {habitat:h,phase,rain,tide}=ecology(id,now,e);
+    const {habitat:h,phase,rain,tide,margin:m}=ecology(id,now,e);
     if(!h)return .78;
     // 鱼道的效用跟已经成活的那一窝走。换巢、重编藻绳和调旗中途不会清空它。
     const flow=id==='lake'?rain:id==='sea'?tide:(h.form===3?1-tide:tide);
-    return .78-.025*phase-.043*flow-(h.imported?.04:0);
+    const base=.78-.025*phase-.043*flow-(h.imported?.04:0);
+    if(!m)return base;
+    // 对整片水域取均值，桌面像素不是浮漂的世界坐标。实景则找两岸的衣食带，
+    // 鱼巢中心留给幼鱼，成鱼在外缘觅食。稀缺时不再缩短等候，仍走原渔获保护。
+    const [_,left,right]=m.levels;
+    let near=.29+.68*(left+right)*.5;
+    if(!cast?.desktop&&Number.isFinite(cast?.u)&&Number.isFinite(cast?.v)){
+      near=0;
+      for(const i of [1,2]){
+        const {wu,wv}=pieces(id)[i];
+        const d=Math.hypot(cast.u-wu,cast.v-wv);
+        const edge=Math.min(1,Math.max(0,(d-.79)/.86),Math.max(0,(7-d)/3.87));
+        near=Math.max(near,edge*(.35+.65*m.levels[i]));
+      }
+    }
+    return 1-(1-base)*near*m.activity;
   }
   const active=(site,s)=>s.last===site.i&&s.changed>0;
   function list(id){

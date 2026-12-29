@@ -134,6 +134,88 @@
       if(mud>.0025)tell(b,q,'current',mud,a.id);
     }
   }
+  // 湾口两片根／藻床，或一座水窖的两条分水路。left、right 表示原有生境里
+  // 靠近两个工位的成活/润湿程度，不另设鱼、水和淤泥仓。改道只换水路，旧根要慢慢退。
+  function connect(id,s,h){
+    if(!h||!s||!['lake','sea','jungle','savanna'].includes(id))return;
+    const old=s.margin,form=h.form===1||h.form===2?h.form:0;
+    const roots=id==='lake'||id==='sea';
+    const seed=roots?.32*clamp(s.weeds/(11*atlas[id].pond)):.26;
+    s.margin={form,bound:!!h.imported,left:old?.left??seed,right:old?.right??seed};
+  }
+  // 先分本小时真正流过的水。雨林由岩隙来水和溢雨供给，草原只引浅塘高过
+  // 饮水线的部分。未入根的水回到原水面。水窖绝不反复凭空装水。
+  // 分水片一转就换流向。生境里已经湿润的泥土则按小时慢慢干，不随开关瞬移。
+  function shareOf(form,orchids){
+    return form===1?(orchids?.8:.5):form===2?(orchids?.18:0):orchids?.5:1/3;
+  }
+  function irrigate(a,s,c,d,inlet){
+    const m=s.margin,k=a.pond,orchids=a.id==='jungle';
+    if(!m||!orchids&&a.id!=='savanna')return;
+    const share=shareOf(m.form,orchids);
+    const keep=m.bound?1.19:1;
+    const free=max(0,s.pool-19*k),channel=orchids?min(inlet,.88*keep*d):min(free,free*.11*d,1.27*keep*d);
+    const shade=channel*(1-share);
+    // 越湿，根带容纳的新水越少。把余量留在可继续流往下游的水面。
+    const roots=min(max(0,41-s.root),shade*clamp((41-s.root)/18));
+    s.pool-=roots;s.root+=roots;
+    const rain=clamp(c.rain/8),flow=clamp(channel/(d*(orchids?.79:.91)));
+    const sun=clamp((c.T-11)/24)*(.38+.62*c.sun);
+    const soak=(before,supply,dry)=>{
+      const fill=clamp(supply+rain*.66);
+      return clamp(before+d*(fill*2.38*(1-before)-dry*(1.06-fill)*before/keep));
+    };
+    m.left=soak(m.left,flow*share*1.58,.74+1.39*sun);
+    m.right=soak(m.right,flow*(1-share)*1.16,.46+.63*sun);
+    m.flow=flow;
+  }
+  // 迎水侧长得快也易受冲刷，背浪侧蓄藻与护卵。收拢水草需要时间，
+  // 反复挪绳不累加成活率。台风过后等水草重新着根，幼鱼才重新进入近岸。
+  function bindRoots(a,s,c,d,depth,clear){
+    const m=s.margin,k=a.pond;
+    if(!m||a.id!=='lake'&&a.id!=='sea')return;
+    const surge=clamp(max(0,s.flow/k-2.2)/10+(c.storm?.54:0));
+    const life=depth*clamp(s.weeds/(8.3*k))*(.44+.56*clear)*clamp(s.air/.68);
+    const wear=(m.bound?.63:1)*surge;
+    const grow=(before,i,rate,drag)=>{
+      const place=m.form===0?.72:m.form===i?1:.29;
+      const goal=life*place;
+      return clamp(before+d*((goal-before)*(before>goal?.7:rate)-wear*drag*before));
+    };
+    m.left=grow(m.left,1,1.72,1.51);
+    m.right=grow(m.right,2,.88,.38);
+  }
+  // 供器械、岸边、地图和两种钓鱼视图读取。查看不推进水钟，也不写存档。
+  function margin(id,s){
+    if(!s||!['lake','sea','jungle','savanna'].includes(id))return;
+    const k=atlas[id].pond,m=s.margin;
+    const levels=[0,m?.left??0,m?.right??0],form=m?.form||0;
+    const depth=clamp(s.pool/(21*k)),air=clamp((s.air-.12)/.58),clear=clarity(s);
+    if(id==='savanna'||id==='jungle'){
+      const storage=id==='jungle'?clamp((s.aquifer-3)/19):clamp((s.pool/k-19)/7);
+      const river=min(m?.flow??storage,storage*3),share=shareOf(form,id==='jungle');
+      const flow=[river,river*share,river*(1-share)];
+      const shade=clamp(s.root/27),bees=clamp(s.visits*3.5);
+      return {form,levels,flow,shade,storage,bees,windy:s.rain>18,
+        bird:levels[1]>.19&&s.grazer>.055&&s.rain<18&&s.heat>-5,
+        flower:levels[2]>.38&&shade>.53&&s.flowers>.06&&s.heat>8};
+    }
+    // 取两湾总量再分配，不在每处各复制一群。仅画易辨认的近岸个体；
+    // 苗篓里三尾与两湾共享上限。低水位与缺氧时它们退回深水休息。
+    const wet=clamp((depth-.19)/.71)*air;
+    const capacity=min(17,floor(s.fry/k*16*wet*(.57+.43*clear)));
+    const basket=id==='lake'&&capacity>=5?3:0;
+    let free=capacity-basket;
+    const count=[0,0,0],limit=[0,1,2].map(i=>min(7,Math.round(1.4+5.9*levels[i]*wet+clear)));
+    while(free>0){
+      const i=(count[1]+.5)/limit[1]<=(count[2]+.5)/limit[2]?1:2;
+      if(count[i]>=limit[i])break;
+      count[i]++;free--;
+    }
+    const stock=clamp((s.shoal/k-.54)/3.5);
+    const activity=capacity?wet*stock*clamp(s.fry/(.35*k))*clamp(s.weeds/(6.8*k))*(.48+.52*clear):0;
+    return {form,levels,count,basket,capacity,depth,air,clear,activity};
+  }
   function basin(b,a,s,c,d,light){
     const {pond,shore,shade,cave,polar}=a;
     const warm=clamp((c.T+4)/32),canopy=clamp(s.cover*.64+shade*.36+s.care*.20);
@@ -163,6 +245,7 @@
     s.pool-=capillary;s.root+=capillary;
     const over=incoming-infiltrate,sea=shore?max(0,33*pond-s.pool)*.85*d:0;
     s.pool+=stream+over+sea;
+    if(s.margin)irrigate(a,s,c,d,stream+over);
     b.water.springs+=spring+sea;
     // 深水池的蒸发取决于水面与总水量的比例。窄浅坡塘没有深槽的缓冲。
     const exposure=1-.58*refuges[a.id];
@@ -182,7 +265,8 @@
     s.bank-=erosion;
     const stir=min(s.bed,max(0,over/d-2)*.0058*d/(1+s.weeds/(pond*9)));
     s.bed-=stir;s.mud+=erosion+stir;
-    const settle=s.mud*(.29+.29*clamp(s.weeds/(14*pond))+.22*s.care)*d;
+    const mat=s.margin&&(a.id==='lake'||a.id==='sea')?.16*s.margin.left+.052*s.margin.right:0;
+    const settle=s.mud*(.29+.29*clamp(s.weeds/(14*pond))+.22*s.care+mat)*d;
     s.mud-=settle;s.bed+=settle;s.settled+=settle;
     const wash=min(s.earth,s.earth*(.00071*over*(1.12-canopy)+.00037*seep)+erosion*.17);
     s.earth-=wash;s.food+=wash;
@@ -275,7 +359,10 @@
     const solar=annual==='summer'?1.16:annual==='winter'?.67:.94;
     const glint=a.cave?.69:a.polar?(light?1.64*solar*(.74+.26*c.sun):.08):
       light?1.88*c.sun*(1-.52*refuge):.08;
-    const cover=clamp(s.weeds/(14*k)*s.shelter+s.care*.38),clear=clarity(s);
+    const clear=clarity(s);
+    const mat=s.margin&&(a.id==='lake'||a.id==='sea')?s.margin:null;
+    if(mat)bindRoots(a,s,c,d,depth,clear);
+    const cover=clamp(s.weeds/(14*k)*s.shelter+s.care*.38+(mat?.038*mat.left+.123*mat.right:0));
     const currents=clamp(s.flow/(4*k)+s.into/6);
     const stress=1-depth;
     const enriched=lim(s.food,2.25*k);
@@ -287,7 +374,8 @@
     // 山泉夹带溶解盐，水草则能从塘底取食。暴雨退去后养分过剩会引发藻类竞争。
     const minerals=k*d*s.stone*(.018+.012*currents);
     b.nutrients.dust+=minerals;s.food+=minerals;
-    const root=take(s,'food',s.weeds*.109*depth*glint*temp*enriched*clear*clamp(1-s.weeds/(17*k*s.shelter))*d);
+    const ground=mat?1+.17*mat.left+.056*mat.right:1;
+    const root=take(s,'food',s.weeds*.109*depth*glint*temp*enriched*clear*clamp(1-s.weeds/(17*k*s.shelter))*d*ground);
     s.weeds+=root;
     const shed=take(s,'weeds',s.weeds*(.014*temp+.093*stress+.012*(1-clear))*d,.61*k);
     s.siltFood+=shed;
@@ -313,7 +401,9 @@
     const eggs=take(s,'shoal',d*s.shoal*.033*temp*season*(.29+.71*cover)*healthy*nursery,.16*k);
     s.roe+=eggs;s.spawn+=eggs;
     const hatch=take(s,'roe',s.roe*(.092+temp*.55)*d);
-    const brood=hatch*(.38+.62*cover)*healthy;
+    // 水草饱和也要有亲鱼与受精卵。背浪处减少被水冲走的比例，失去的仍回到塘泥。
+    const safe=mat?clamp(.23*mat.right+.07*mat.left):0;
+    const brood=hatch*(.38+.62*(cover+(1-cover)*safe))*healthy;
     s.siltFood+=hatch-brood;s.fry+=brood;
     // 底栖碎屑食物链为藻类低谷和越冬留出第二个食源。
     const benthic=eat(s,'siltFood','shoal','food',s.shoal*.091*healthy*temp*lim(s.siltFood,2.9*k)*d,.39*growth);
@@ -422,5 +512,5 @@
       nutrients:m.start+m.dust+m.given-nutrients-m.beyond-m.landed-m.crop-m.angler,
       sediment:k.start+k.worn-solids-k.beyond-k.kiln};
   }
-  P.WATERSHED={ids,atlas,pools,create,advance,clamp,clarity,random,take,tell,balance};
+  P.WATERSHED={ids,atlas,pools,create,advance,clamp,clarity,random,take,tell,balance,connect,margin};
 })();
