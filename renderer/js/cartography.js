@@ -430,8 +430,15 @@
       dot(g,x,y,r,'#346446');dot(g,x-.19*r,y-.27*r,.816*r,'#83a948');dot(g,x+.271*r,y-.36*r,.475*r,'#a5c557');
       for(let j=0;j<8;j++)dot(g,x+Math.cos(j*.785)*r*.768,y+Math.sin(j*.785)*r*.768,r*.147,on?['#ee6247','#f4e08d','#f9997e'][s.i]:'#cbd790');
     }
-    const r=big?Math.min(11.5,Math.max(7.56,1.15*sc)):2.68;
+    const r=PP.ATLAS.mapRadius('station',big?Math.min(11.5,Math.max(7.56,1.15*sc)):2.68,sc);
     const accent=on?(s.kind==='plot'&&!p?'#a5673a':s.kind==='wheat'?'#955426':s.kind==='hive'?'#c07821':s.kind==='pump'?'#28757f':s.kind==='compost'?'#567040':s.kind.startsWith('coffee')?'#875135':'#994a34'):'#58695e';
+    if(r<4.18||s.kind==='plot'&&r<5.68){
+      // 小于数字可读尺寸时保留田垄和成熟标识。放大或展开目录可以辨认编号。
+      const leaf=s.kind==='plot',size=leaf?r*.56:r*.87;
+      dot(g,x,y,size+.58,'#fffbe6');dot(g,x,y,size,accent);
+      if(p?.stage===3&&on)dot(g,x,y,size*.64,'#fff2ad');
+      return;
+    }
     dot(g,x+.5,y+1.3,r+1.12,'#35413288');dot(g,x,y,r+.96,'#fffbe6');dot(g,x,y,r-.55,accent);
     if(!big)return;
     if(s.kind==='plot')label(g,x,y+.41,String(s.i+1),Math.round(r*1.37),'#fff8da');
@@ -442,23 +449,24 @@
   }
   function scene(g,id,X,Y,s,big,mask,baked=false,quietPins=false){
     const local=D.local(id);
-    if(big&&(id==='metro'||PP.TOWNLIFE?.district(id)))for(const p of [...(id==='metro'?local.traffic():[]),...(PP.TOWNLIFE?.visible(id)||[])]){
+    if(big&&!quietPins&&(id==='metro'||PP.TOWNLIFE?.district(id)))for(const p of [...(id==='metro'?local.traffic():[]),...(PP.TOWNLIFE?.visible(id)||[])]){
       const x=X(p.u),y=Y(p.v);
-      dot(g,x,y,4.6,'#fdf2da');dot(g,x,y,3.53,'#a96332');
+      const n=Math.min(4.6,Math.max(1.58,1.36*s));
+      dot(g,x,y,n,'#fdf2da');dot(g,x,y,n*.761,'#a96332');
     }
     if(!baked)for(const [x,y,sp]of D.trees(id))tree(g,X(x),Y(y),sp,s,id,big,x+.87*y);
-    for(const [i,[x,y]]of D.lamps(id).entries()){
+    if(!quietPins)for(const [i,[x,y]]of D.lamps(id).entries()){
       const px=X(x),py=Y(y),off=!!(mask&(1<<i));
-      if(big&&!quietPins)PP.ATLAS.medallion(g,'lamp',px,py,7.5,null,off,null,id==='metro'?s:0);
+      if(big)PP.ATLAS.medallion(g,'lamp',px,py,PP.ATLAS.mapRadius('lamp',7.5,s),null,off,null,id==='metro'?s:0);
       else{dot(g,px,py,2.1,'#6f5a38');dot(g,px,py,1.53,off?'#9e947d':'#ffef8a');}
     }
     if(D.B[id].country){
       if(!baked)landmark(g,id,X(D.landmark(id).u),Y(D.landmark(id).v),s,big);
       for(const site of PP.COUNTRY.sites(id))station(g,site,X(site.u),Y(site.v),s,big);
     }
-    for(const a of D.wildPositions(id)){
-      if(quietPins){dot(g,X(a.u),Y(a.v),3,'#fdf2da');dot(g,X(a.u),Y(a.v),2.21,'#236654');}
-      else PP.ATLAS.medallion(g,'animal',X(a.u),Y(a.v),big?11.4:5.33,big?portrait(a):null,false,null,big&&id==='metro'?s:0);
+    if(!quietPins)for(const a of D.wildPositions(id)){
+      const r=PP.ATLAS.mapRadius('animal',big?11.4:5.33,s);
+      PP.ATLAS.medallion(g,'animal',X(a.u),Y(a.v),r,big&&r>=6.42?portrait(a):null,false,null,big&&id==='metro'?s:0);
     }
   }
   const portraits=new Map();

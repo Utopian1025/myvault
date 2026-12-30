@@ -1,16 +1,69 @@
 // 各岛观察点。实点地图，逐步走到动物旁，按实景 WebGL 编号验收，不把目标编号当成瞄准结果。
-// node scripts/test-resident-atlas.cjs <证据目录> [all|metro,brook] [宽] [高] [--pins] [--follow|--high] [--linger=forest,orchard] [--hour=10]
+// node scripts/test-resident-atlas.cjs <证据目录> [all|metro,brook] [宽] [高] [--pins] [--follow|--high] [--linger=forest,orchard] [--hour=10] [--hud] [--turn]
 const path=require('node:path'),fs=require('node:fs');
 const {runPlaytest}=require('./playtest-browser.cjs');
 const out=process.argv[2],names=process.argv[3]==='all'?null:process.argv[3]?.split(',');
 const width=Number(process.argv[4])||1112,height=Number(process.argv[5])||720;
-const pins=process.argv.includes('--pins');
+const pins=process.argv.includes('--pins'),turn=process.argv.includes('--turn'),hud=turn||process.argv.includes('--hud');
 const hour=Number(process.argv.find(x=>x.startsWith('--hour='))?.slice(7)??-1);
 if(!Number.isInteger(hour)||hour< -1||hour>23)throw Error('无效的当地小时');
 const lens=process.argv.includes('--high')?'high':process.argv.includes('--follow')?'follow':'eyes';
 const linger=(process.argv.find(x=>x.startsWith('--linger='))||'').slice(9).split(',').filter(Boolean);
 if(linger.length&&lens!=='follow')throw Error('--linger 需要 --follow');
 if(out)fs.mkdirSync(out,{recursive:true});
+if(hud&&linger.length)throw Error('可见区域和持续跟随分别运行');
+// 通过正式合成器重画同一帧，量取实际提交的动物与提示位置。读取像素前
+// 已结束所有动作更新。用网格的投影外接框检查（比只看准星更严格）。
+function watchOverlay(P,pk){
+  const D=P.DEST,S=P.ROAM_SETTINGS,H=P.COMPANION_HUD;
+  const dyn=D.dyn,prompt=S.prompt,avoid=H.avoid;
+  let chip,field,body,record=false;
+  const stage=document.getElementById('stage').getContext('2d'),stroke=stage.stroke,marks=[];
+  stage.stroke=function(){
+    if(this.strokeStyle==='#fff5cf'){
+      const t=this.getTransform();marks.push([t.e,t.f]);
+    }
+    return stroke.apply(this,arguments);
+  };
+  H.avoid=function(x,y,w,h){
+    if(record)chip={x,y,w,h};
+    return avoid.apply(this,arguments);
+  };
+  S.prompt=function(ctx,x,y,w,h,options){
+    const t=ctx.getTransform();
+    field={x,y,w,h,scale:[t.a,t.b,t.c,t.d,t.e,t.f],label:options.label,key:options.key,observing:options.observing};
+    record=true;
+    try{return prompt.apply(this,arguments);}finally{record=false;}
+  };
+  D.dyn=function(id,o){
+    const pass=o.capturePet;
+    return dyn.call(this,id,{...o,capturePet(t,p,n,code){
+      if(code===pk*32)body=p.slice(0,t.P.length);
+      return pass?.apply(this,arguments);
+    }});
+  };
+  try{P.debug.render();}finally{D.dyn=dyn;S.prompt=prompt;H.avoid=avoid;stage.stroke=stroke;}
+  if(!chip||!field||!body?.length)return {error:'未取得真实投影或提示',chip,field,vertices:body?.length};
+  const C=P.isle.fpDebug.camera(),{x,y,w,h}=field;
+  const [u,v,z]=C.eye,c=Math.cos(C.yaw),s=Math.sin(C.yaw);
+  const a=Math.cos(C.pitch),b=Math.sin(C.pitch),scale=h*.5/Math.tan(C.fov*.5);
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(let j=0;j<body.length;j+=3){
+    const dx=body[j]-u,dy=body[j+1]-v,dz=(body[j+2]-z)*1.155/2.83;
+    const front=dx*c+dy*s,depth=front*a+dz*b;
+    if(depth<=.01)continue;
+    const r=scale/depth,i=x+w*.5+(dy*c-dx*s)*r,k=y+h*.5-(dz*a-front*b)*r;
+    x0=Math.min(x0,i);x1=Math.max(x1,i);y0=Math.min(y0,k);y1=Math.max(y1,k);
+  }
+  const gap=b=>Math.max(x0-b.x-b.w,b.x-x1,y0-b.y-b.h,b.y-y1);
+  const alerts=[...document.querySelectorAll('#ui>.toast[data-layer="3d"]:not(.out)')].map(e=>{
+    const r=e.getBoundingClientRect(),b={x:r.x,y:r.y,w:r.width,h:r.height};
+    return {...b,text:e.innerText,gap:gap(b)};
+  });
+  const reticle=marks.some(([u,v])=>Math.abs(u-(x+w*.5))<.01&&Math.abs(v-(y+h*.5))<.01);
+  return {field,chip,body:[x0,y0,x1,y1],reticle,vertices:body.length/3,fov:C.fov,gap:gap(chip),alerts};
+}
+
 const opts={viewport:{width,height},nativeGPU:process.env.DESKTOPIA_GPU==='1',async setup(page){
   await page.addInitScript(h=>{
     window.requestAnimationFrame=()=>0;
@@ -19,6 +72,7 @@ const opts={viewport:{width,height},nativeGPU:process.env.DESKTOPIA_GPU==='1',as
       Date.now=()=>now()+offset;
     }
   },hour);
+  if(hud)await page.addInitScript({content:'window.watchOverlay=('+watchOverlay.toString()+');'});
   await page.addInitScript({content:'window.residentSight=('+require('./animal-sight.cjs').toString()+');'});
 }};
 runPlaytest(async page=>{
@@ -110,9 +164,24 @@ runPlaytest(async page=>{
         let pin=null;
         if(pins){
           D.mapToggle();D.mapRender(ctx,width,height);
-          const r=D.mapState().r,x=r.X(a.u),y=r.Y(a.v);
+          // 港镇若从商街打开，先检查隐去的动物不会截获指针，再按真实页签去漫游页。
+          const m=D.mapState(),via=[];
+          const press=key=>{
+            const c=m.controls.find(b=>b[4]===key);
+            if(!c)throw Error(id+' '+pk+' 缺少控件 '+key);
+            via.push(key);D.mapClick(c[0]+c[2]/2,c[1]+c[3]/2);D.mapRender(ctx,width,height);
+          };
+          if(id==='metro'&&m.r.section&&m.r.section!=='walk'){
+            const spot=PP.ATLAS.nearest(m.r,m.stops,m.r.X(a.u),m.r.Y(a.v));
+            if(spot?.animal)throw Error('隐去的动物仍能误选 '+pk);
+            if(!m.controls.some(b=>b[4]==='shelf:walk'))press('list');
+            press('shelf:walk');
+            if(m.open)press('list');
+            if(m.r.section!=='walk'||m.overlay)throw Error('未回到漫游地图 '+pk);
+          }
+          const r=m.r,x=r.X(a.u),y=r.Y(a.v);
           D.mapClick(x,y);
-          pin={x,y,goal:f.mapGoal?.animal};
+          pin={x,y,via,goal:f.mapGoal?.animal};
           if(D.mapState())D.mapToggle();
         }
         const route=window.residentIndex(ctx,id,pk);
@@ -137,7 +206,8 @@ runPlaytest(async page=>{
         const camera=D.camera(),view=camera.third?(PP.G.save.settings.worldHigh?'high':'follow'):'eyes';
         // 主角不参与拾取。即使 GPU 命中动物，也要确认画面中的身体、背包和帽子没挡住准星。
         const sight=camera.third?window.residentSight(PP,f,camera):null;
-        if(good)I.click(hot);
+        const overlay=window.watchOverlay?.(PP,pk);
+        if(good&&!overlay)I.click(hot);
         let hold=null;
         if(linger&&good){
           // 打完招呼后观察实景、手动环看。核对的是整帧后主角和相机的状态。
@@ -164,11 +234,38 @@ runPlaytest(async page=>{
         const people=[...(PP.TOWNLIFE.visible(id)||[]),...(id==='metro'?PP.METRO3D.traffic():[])];
         const space=people.filter(p=>Math.abs(p.z-f.q.z)<3.9).map(p=>Math.hypot(f.q.u-p.u,f.q.v-p.v));
         const clearance=space.length?pos(Math.min(...space)):null;
-        return {id,pk,species:a.species,route,pin,steps,blocked,clearance,staff:people.map(p=>p.id||p.pk),where:[pos(f.q.u),pos(f.q.v),pos(f.q.z)],offset:pos(offset),view,
+        return {id,pk,species:a.species,route,pin,overlay,steps,blocked,clearance,staff:people.map(p=>p.id||p.pk),where:[pos(f.q.u),pos(f.q.v),pos(f.q.z)],offset:pos(offset),view,
           origin:Array.from(camera.eye,pos),back:pos(camera.third||0),pitch:pos(camera.pitch),yaw:pos(camera.yaw),sight,hold,
           distance:pos(Math.hypot(f.q.u-a.u,f.q.v-a.v)),aim:f.aim||'',hot:hot?.pk,error:f._herr,
           ok:!!good&&(clearance==null||clearance>=1.16)&&(!pin||pin.goal===pk)&&!blocked&&!f._herr&&!f.swim&&!f.mapGoal&&!f.auto&&offset<.18&&I.dest()===id,png};
       },{id,pk,shots:!!out,width,height,pins:pins||id==='metro'&&width>=640,linger:linger.includes(id)});
+      if(hud){
+        if(out)await page.screenshot({path:path.join(out,id+'-'+pk+'-screen.png'),omitBackground:true});
+        const o=row.overlay;
+        if(!Number.isFinite(o?.gap)||o.gap<3||o.alerts.some(b=>b.gap<0)||o.field.key!=='E'||!o.field.observing||o.reticle)row.ok=false;
+        if(turn){
+          // 微转不到一度，仍对着同一目标，但已不处在地图锁定视角。重新合成并检查准星。
+          row.turn=await page.evaluate(async pk=>{
+            const f=PP.isle.fpState();
+            f.yaw+=.0012;f._camT=null;
+            let next;
+            for(let i=0;i<5;i++){
+              f.last=performance.now();next=window.watchOverlay(PP,pk);
+              if(next.field?.label&&!next.error)break;
+              await new Promise(r=>setTimeout(r,15));
+            }
+            return {released:!f.bankAim,tracking:next.field?.observing,shown:next.reticle,
+              pk:PP.isle.fpDebug.hot()?.pk,why:next.error};
+          },pk);
+          if(!row.turn.released||row.turn.tracking||!row.turn.shown||row.turn.pk!==pk)row.ok=false;
+          if(out)await page.screenshot({path:path.join(out,id+'-'+pk+'-turn.png'),omitBackground:true});
+        }
+        if(!await page.evaluate(pk=>{
+          const I=PP.isle,hot=I.fpDebug.hot();
+          if(hot?.k!=='resident'||hot.pk!==pk)return false;
+          I.click(hot);return true;
+        },pk))row.ok=false;
+      }
       if(row.view!==lens)row.ok=false;
       if(row.sight&&(!row.sight.triangles||row.sight.covered||row.sight.gap<=.024))row.ok=false;
       if(row.hold&&(row.hold.shift>.1||row.hold.turn>.1||row.hold.wrong||row.hold.blocked||!row.hold.released))row.ok=false;

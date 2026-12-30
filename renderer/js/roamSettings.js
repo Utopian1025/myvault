@@ -85,7 +85,7 @@
     const pitch=size+10;
     return {rows,pitch,size,height:rows*pitch+14};
   }
-  function prompt(ctx,x,y,w,h,{label,key,mouse,cup,bite,expanded,settled=false,inHands=false,follow=false}){
+  function prompt(ctx,x,y,w,h,{label,key,mouse,cup,bite,expanded,settled=false,inHands=false,follow=false,observing=false}){
     if(!label||w<92||h<53)return;
     const size=Math.max(w<315?14:15,Math.min(19,Math.round(Math.min(w,h)/35)));
     ctx.save();ctx.font=capFont(size-1);ctx.textBaseline='middle';
@@ -119,10 +119,12 @@
       widest=Math.ceil(Math.max(...lines.map(t=>ctx.measureText(t).width)));
     }
     const width=Math.min(w-12,inset+14+widest);
-    const height=kh+12+(lines.length-1)*(size+4);
+    // 最小实窗的三维区域只有 137 像素高。看奶牛时让出蹄子，字和键帽保持原尺寸。
+    const closeWatch=observing&&!mouse&&h<176;
+    const height=kh+(closeWatch?8:12)+(lines.length-1)*(size+4);
     const toast=document.querySelector('#ui>.toast[data-layer="3d"]:not(.out)');
     const notice=toast?y+h-toast.getBoundingClientRect().top+7:0;
-    const pad=Math.round(Math.min(25,Math.max(7,h*.027)));
+    const pad=closeWatch?5:Math.round(Math.min(25,Math.max(7,h*.027)));
     const foot=Math.max(pad,notice,expanded?keyLayout(w,h,true).height+14:0);
     const bottom=h-height-foot;
     // 普通操作留在画幅下沿。只在指针挡住按钮时避开，移过实物不会追着鼠标到画面中央。

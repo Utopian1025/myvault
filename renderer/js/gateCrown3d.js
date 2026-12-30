@@ -117,9 +117,12 @@
           tri(pt(0,.038,.078),pt(2,.038,.073),pt(4,.038,.078),'#d09b58',M.flat);
         }
       };
-      const bank=s<0||!salt&&r(71)>.38;
+      const bank=s<0||!salt&&r(71)>.38,first=m.w.length;
       tuft(2.205,-.306,height-.078,(bank?.903:.598)*(crop?1.331:.94),5,bank);
       if(!snow&&id!=='jungle'||bank&&!cold)tuft(mid+.014,-.427,.468,.638,16,false);
+      // 石缝草、花梗和穗心同属软植被。叶尖若写进实心层，斜向走过会被抬高一整级。
+      // 仅写刚长出的草，不改石台和后续屋架的分色。共顶点随高度一起摆动。
+      for(let i=first;i<m.w.length;i++)m.w[i]=max(.009,min(.076,.017+.031*(m.p[3*i+2]-m.p[3*first+2])));
     }
   }
   function gateCrown(m,id,o,style){
