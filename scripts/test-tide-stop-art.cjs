@@ -1,12 +1,15 @@
-// DESKTOPIA_GPU=1 node scripts/test-tide-stop-art.cjs <目录> [home,brook,...] [--winter] [--evening] [--deck|--proof|--wait] [--approach]
+// DESKTOPIA_GPU=1 node scripts/test-tide-stop-art.cjs <目录> [home,brook,...] [--winter] [--evening] [--deck|--proof|--wait] [--approach] [--fine]
 // 用正式 WebGL 着色器检查各站的站房模型、柜台、等车处、楼外和轿厢。没有列车和群岛，不作为实乘验收。
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {runPlaytest}=require('./playtest-browser.cjs');
 const [folder,list='home,brook,metro,beach,sea,lake']=process.argv.slice(2);
+// PowerShell 通过参数转发时会把未加引号的逗号名单拼成空格串。先在编译前核对。
+const ids=list.trim().split(/[,\s]+/);
+if(!ids.every(id=>/^(home|brook|metro|beach|sea|lake)$/.test(id)))throw Error('不存在的潮汐线站名 '+list);
 const options={cold:process.argv.includes('--winter'),night:process.argv.includes('--evening'),waiting:process.argv.includes('--wait'),
   quick:process.argv.includes('--deck'),proof:process.argv.includes('--proof'),approach:process.argv.includes('--approach'),
-  tiny:process.argv.includes('--tiny'),native:process.env.DESKTOPIA_GPU==='1'};
+  fine:process.argv.includes('--fine'),tiny:process.argv.includes('--tiny'),native:process.env.DESKTOPIA_GPU==='1'};
 if(!folder||!options.native&&!process.argv.includes('--software'))throw Error('需要临时目录和硬件渲染');
 fs.mkdirSync(folder,{recursive:true});
 runPlaytest(async page=>{
@@ -17,6 +20,7 @@ runPlaytest(async page=>{
   const report=await page.evaluate(async({ids,o})=>{
     const P=window.PP,G=P.g3,T=P.TIDEWAY,S=P.TIDESTOP;
     if(!G.init()||!S)throw Error('车站模型未加载');
+    if(o.fine&&!await G.fullWorld())throw Error('桥面材质尚未就绪');
     const gl=G.canvas().getContext('webgl2'),info=gl.getExtension('WEBGL_debug_renderer_info');
     const driver=info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
     if(o.native&&(!driver||/swiftshader|llvmpipe/i.test(driver)))throw Error('非硬件渲染 '+driver);
@@ -67,6 +71,9 @@ runPlaytest(async page=>{
         };
         cameras.splice(0,cameras.length,
           ['step',at(.31),at(b+.78,0,5.079),1.287,'top'],
+          // 登桥后朝站房自然平视，再低头查看踩旧的板面与栏底。不改变灯光和海面时钟。
+          ['walk',at(a+.337,.068),at(ref.length-.3,.073,4.375),1.315,'top'],
+          ['deck',at(a+.337,.068),at(a+1.746,-.026,.017),1.247,'top'],
           ['crown',at(start),at(a,0,11.019),1.16,'top'],
           ['bronze',at(a-.835,-d*.218),at(b,-d*1.819,4.92),.931,'top'],
           ['wick',at(a-.914,d*.593),at(a,d*2.054,6.739),.963,'top'],
@@ -122,7 +129,7 @@ runPlaytest(async page=>{
     }
     G.release(sea);
     return {driver,shots};
-  },{ids:list.split(','),o:options});
+  },{ids,o:options});
   fs.writeFileSync(path.join(folder,'stations.json'),JSON.stringify(report,null,2));
   return {driver:report.driver,shots:report.shots.length};
 },{nativeGPU:options.native,viewport:{width:1196,height:724},setup:page=>page.addInitScript(()=>{

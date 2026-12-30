@@ -45,10 +45,39 @@ const body=C.body(),leaf=C.motion(),mirror=C.body({lod:2});
 material('body',body,49500);material('door',leaf,2380);
 material('bodyFar',C.body({lod:1}),4700);material('doorFar',C.motion({lod:1}),526);
 material('mirror',mirror,1250);
+// 弯栈桥不能套整面墙的板缝。读取真实顶点上与着色器共用的木纹坐标，
+// 找出每片单板及梁柱纵轴，检查其沿木料生长，而非在栏面横切出一排黑影。
+function wear(m,label){
+  const a=m.w,p=m.p,c=m.c;
+  let matched=0,shortest=1,shaded=0;
+  for(let j=0;j<a.length;j+=3){
+    if((m.m[j]&31)!==M.plank||a[j]>-64)continue;
+    const board=Math.floor((-a[j]-64)*.5),axis=board>=64?2:board>=32?1:0;
+    for(let i=0;i<3;i++){
+      const k=j+i,l=j+(i+1)%3;
+      if(abs(a[k]-a[l])>.00001)continue;
+      const span=[0,1,2].map(t=>p[3*k+t]-p[3*l+t]);span[2]/=K;
+      const length=hypot(...span);
+      if(length<.29)continue;
+      const d=abs(span[axis])/length;
+      shortest=min(shortest,d);
+      matched++;
+      if(abs(c[3*k]-c[3*l])>.032)shaded++;
+    }
+  }
+  if(!audit){
+    assert(matched>120&&shortest>.6,label+' 木料没有顺着真实纵轴 '+shortest);
+    assert(shaded>35,label+' 木板磨损层消失');
+  }
+  return {matched,shortest,shaded};
+}
+const timber={};
 for(const st of T.stops){
   const id=st.key,o={side:1,height:st.height,season:'summer'};
   material(id,S.mesh(id,o),27000);material(id+'Far',S.mesh(id,{...o,lod:1}),1800);
-  material(id+'Bridge',B.make(st),13000);
+  const bridge=B.make(st);
+  material(id+'Bridge',bridge,13000);
+  timber[id]=wear(bridge,id);
 }
 for(const id of ['entry','end','sound'])material(id,A.mesh(id,1),1400);
 // 检查两端门扇下沿的金属防踢条和窗台木板，倒影也须与实际相同。
@@ -105,4 +134,4 @@ function canopy(side){
   return joined;
 }
 const joined=[canopy(-1),canopy(1)];
-console.log(JSON.stringify({audit,rows,joints,footings,joined,onboard},(k,v)=>typeof v==='number'?+v.toFixed(5):v));
+console.log(JSON.stringify({audit,rows,joints,footings,joined,onboard,timber},(k,v)=>typeof v==='number'?+v.toFixed(5):v));
