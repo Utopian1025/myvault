@@ -1549,9 +1549,15 @@
   /* 把一个模板放进网格：位置 (u,v,z)、朝向 yaw（俯仰 pitch、横滚 roll）、大小 s；wag 是尾巴摆（鱼身从头到尾一条 S 形的波），
      tint 是整体染色（水下深处更蓝、夜里更暗由着色器管，这里只给「看不清的影子」用） */
   const ZK = 2.83 / 1.155; // 场景坐标里竖直 1 格 = 水平 0.41 格那么长
+  // 鱼缸的十个摆尾姿态按需烘成小图，直接走下方实景鳍尾形变。私有哨兵从不加入主画面。
+  const bowl={};
   let positions=new Float32Array(0), normals=new Float32Array(0);
+  // 走完接桥前分帧复用这个入口。蛙和蟹的落脚关节与悬游模板不同，不能只凭名字建模。
+  function bodyForm(id,o={}){
+    return tpl(id,o.lod??1,o.coat,!!(o.grounded&&o.rest),!!o.grounded);
+  }
   function put(m, id, u, v, z, yaw, s, o = {}) {
-    const T0=tpl(id,o.lod??1,o.coat,!!(o.grounded&&o.rest),!!o.grounded);
+    const T0=bodyForm(id,o);
     const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(o.pitch||0),sp=Math.sin(o.pitch||0);
     const cr=Math.cos(o.roll||0),sr=Math.sin(o.roll||0),ph=o.phase||0,sq=o.squash||0;
     const glider=o.grounded&&id==='shark';
@@ -1559,15 +1565,17 @@
     const tint = o.tint, pk = 32 * (m.pick || 0), sw = o.sway != null ? o.sway : -1, ox = m.ox || 0, oy = m.oy || 0, oz = m.oz || 0;
     const {P,N,C:colors,M,src,index}=T0, count=P.length;
     if(positions.length<count){positions=new Float32Array(count);normals=new Float32Array(count);}
-    const bend=id==='gardeneel' ? (o.rest?.029:.102)*Math.sin(ph*.68):0;
+    // 只有家养伙伴的轻触反馈使用这一脉冲。螯沿关节微收，龟只从颈部探头，穴口和四足仍留在原位。
+    const response=o.avatar&&!o.rest&&!o.walking&&o.grounded?o.reaction||0:0;
+    const bend=id==='gardeneel' ? (o.rest?.029:.102)*Math.sin(ph*.68)+response*.083:0;
     const flap=id==='turtle' ? .085*Math.sin(ph):0;
     const sx=1-sq*.3;
     const grounded=!!o.grounded,crab=grounded&&id==='crab',crabStep=crab&&o.walking;
     const pad=grounded&&!glider?T0.base:0;
     // 两侧的上螯各绕自己的关节开合，停下时偶尔收拢一下。
     const pincer=side=>{
-      const a=.235*sm(.12,.98,Math.cos(ph*(crabStep?.72:.58)+side*1.2));
-      return [Math.cos(a),Math.sin(a),.011*Math.sin(ph+side*.53)];
+      const a=.235*sm(.12,.98,Math.cos(ph*(crabStep?.72:.58)+side*1.2))+response*(side>0?.148:.074);
+      return [Math.cos(a),Math.sin(a),.011*Math.sin(ph+side*.53)+response*(side>0?.031:.017)];
     };
     const left=crab&&!o.rest&&pincer(1),right=crab&&!o.rest&&pincer(-1);
     const heightScale=o.rest&&id==='frog'?.817:1;
@@ -1577,8 +1585,8 @@
     const foot=Math.sin(ph),step=Math.cos(ph);
     const now=ph/(o.walking?7:o.rest?1:3),offset=grounded?(id.charCodeAt(0)*.19+(o.coat||'').length*.38)%1.18:0;
     const breath=grounded?Math.sin(now*(o.rest?1.76:2.91)+offset):0;
-    const throat=grounded&&id==='frog'&&!o.walking?(.011+.009*breath)*(o.rest?.56:1):0;
-    const nod=grounded&&id==='turtle'?breath*(o.rest?.005:.012):0;
+    const throat=grounded&&id==='frog'&&!o.walking?(.011+.009*breath)*(o.rest?.56:1)+response*.021:0;
+    const nod=grounded&&id==='turtle'?breath*(o.rest?.005:.012)+response*.038:0;
     const blink=T0.lids?1-sm(.018,.132,Math.abs((now+offset)%4.07-1.67)):0;
     const closing=blink?sm(.28,.95,blink):0;
     // 只有支持局部变色的角色批次才能接管眨眼。图鉴、指定染色和旧提交函数继续展开。
@@ -1660,6 +1668,11 @@
       const nn=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1),l=ny*cr-nz*sr,h0=ny*sr+nz*cr,x0=nx*cp-h0*sp;
       normals[dst]=(x0*cy-l*sy)*nn;normals[dst+1]=(x0*sy+l*cy)*nn;normals[dst+2]=(nx*sp+h0*cp)*nn;
     }
+    if(m===bowl){
+      // 预览使用模型本来的等比坐标。同步绘完即弃，不能缓存对逐帧临时数组的引用。
+      for(const b of src)positions[b+2]/=ZK;
+      return {...T0,P:positions.subarray(0,count),N:normals.subarray(0,count)};
+    }
     if(actor&&m.capturePet(actor,positions,normals,pk,closing))return;
     lidIndex=0;lid=blink?T0.lids[0]:null;
     for(let i=0;i<T0.n;i++){
@@ -1683,6 +1696,16 @@
   function paint(id,W=360,H=200,o={}) {
     const yaw=o.yaw??.42, pit=o.pitch??.2, coat=o.coat||'';
     const key=[id,W,H,yaw,pit,coat,+!!o.dark].join(':');
+    if(Number.isInteger(o.catchStep)&&W<=268&&H<=162&&id!=='boot'&&id!=='bottle'){
+      const step=(o.catchStep%8+8)%8,phase=step*Math.PI/4;
+      return previewModel(()=>put(bowl,id,0,0,0,0,1,{coat,phase,roll:.036*Math.sin(phase+.36),
+        wag:id==='goldfish'?.047:.063,k:5.8}),key+':creel'+step,W,H,yaw,pit,o);
+    }
+    if((id==='medaka'||id==='goldfish')&&Number.isInteger(o.bowlStep)&&W<=144&&H<=96){
+      const step=(o.bowlStep%10+10)%10,phase=step*Math.PI/5;
+      return previewModel(()=>put(bowl,id,0,0,0,0,1,{coat,phase,roll:.032*Math.sin(phase+.3),
+        wag:id==='goldfish'?.048:.069,k:id==='goldfish'?5.2:6.1}),key+':tank'+step,W,H,yaw,pit,o);
+    }
     if(pcache.has(key)){
       const hit=pcache.get(key);pcache.delete(key);pcache.set(key,hit);return hit;
     }
@@ -1868,11 +1891,122 @@
   function ambient(m,instanced,id,u,v,z,yaw,len,pose){
     if(!instanced||pose.grounded||pose.roll||pose.sway!=null||id==='gardeneel')
       return put(m,id,u,v,z,yaw,len,pose);
-    const template=tpl(id,pose.lod??1,pose.coat);
+    const template=bodyForm(id,pose);
     (m.school||=[]).push({id,u:u+(m.ox||0),v:v+(m.oy||0),z:z+(m.oz||0),yaw,len,pose,template,
       shape:{r:1.19*len,down:2.67*len,up:2.67*len},pick:m.pick||0});
   }
+  // 林间泉与各地共用同一支木漂。高度用 z，半径用格，第三列是这圈到下一圈的色带。
+  // 线端在 .3，漂肩以下是浅木腹。夜钓只有尖端和一圈上肩的朱色夜标发亮，没入水中时只看漂尖。
+  const cork=[
+    [-.35,0,'#45464b'],[-.324,.016,'#45464b'],[-.14,.019,'#987249'],
+    [-.091,.065,'#cda06a'],[-.03,.101,'#ddbb88'],[.048,.119,'#f7edce'],
+    [.113,.122,'#4e4440'],[.137,.121,'#bd4735'],[.196,.112,'#cf5137'],
+    [.258,.078,'#de6942'],[.286,.047,'#553d35'],[.30,.032,'#574841'],
+    [.33,.019,'#504543'],[.469,.016,'#f4edcf'],[.544,.017,'#d14127'],
+    [.57,.029,'#f25e2a'],[.70,.030,'#ff8245'],[.732,.021,'#ffa967'],[.742,0]
+  ];
+  const corkSides=12,corkSection=Array.from({length:corkSides},(_,j)=>[Math.cos(TAU*j/corkSides),Math.sin(TAU*j/corkSides)]);
+  const waterUp=[0,0,1],corkUnit=2.83/1.155;
+  function woodFloat(m,dip,bearing,tilt,night){
+    const e=Math.cos(bearing),s=Math.sin(bearing),cb=Math.cos(tilt),sb=Math.sin(tilt);
+    let prev;
+    for(let i=0;i<cork.length;i++){
+      const [h,r]=cork[i],lo=cork[i-1]||cork[i],hi=cork[i+1]||cork[i];
+      const [nr,nz]=nrm([(hi[0]-lo[0])/corkUnit,lo[1]-hi[1],0]);
+      const row=corkSection.map(([x,y])=>{
+        const f=r*x*cb+(h-.3)*sb/corkUnit,w=x*nr*cb+nz*sb;
+        return {p:[e*f-s*y*r,s*f+e*y*r,.3-dip+(h-.3)*cb-x*r*sb*corkUnit],
+          n:[e*w-s*y*nr,s*w+e*y*nr,nz*cb-x*nr*sb]};
+      });
+      if(prev){
+        // 倾斜后离水最低的一端决定漂肩还有多少夜标可见。水纹、冰孔和木头不共用发光色。
+        const dry=.3-dip+(lo[0]-.3)*cb-lo[1]*Math.abs(sb)*corkUnit;
+        const band=night&&lo[0]===.196?sm(.017,.116,dry):0;
+        const tip=night&&lo[0]>=.544;
+        const mat=tip||band>0?MAT().glow:MAT().flat;
+        const col=tip?mix(C(lo[2]),C('#ffad79'),.54):band?mix(C('#50282a'),C('#ef6f4c'),band):C(lo[2]);
+        for(let j=0;j<corkSides;j++){
+          const k=(j+1)%corkSides,a=prev[j],b=prev[k],c=row[k],d=row[j];
+          if(lo[1])m.triN(a.p,b.p,c.p,a.n,b.n,c.n,col,col,col,mat);
+          if(r)m.triN(a.p,c.p,d.p,a.n,c.n,d.n,col,col,col,mat);
+        }
+      }
+      prev=row;
+    }
+  }
+  // 仅在已经承重的冰盖上画孔心、内侧湿痕、凿碎的霜沿。冰屑随位置确定，不随风、时间或鱼讯挪动。
+  function iceLip(m,u,v){
+    const n=33,seed=hs(u,v)*TAU,core=[0,0,.019],deep=C('#1b4251');
+    const rim=[];
+    for(let j=0;j<n;j++){
+      const noise=k=>hs(seed*77+k,j),a=TAU*(j+.36*noise(1))/n;
+      const dx=Math.cos(a),dy=Math.sin(a),to=(r,h)=>[r*dx,r*dy,h];
+      const r=.35+.013*Math.sin(4*a+seed)+.009*Math.cos(7*a-seed)+.012*noise(2);
+      const drift=.5+.5*Math.cos(a-seed),lift=.13+.7*drift*drift+.16*noise(3);
+      const dr=.032+.026*noise(4)+.021*drift,moist=.5+.42*Math.sin(5*a+seed)+.08*noise(5);
+      const sheen=.5+.43*Math.cos(a+.9)+.07*noise(5);
+      rim.push({
+        lip:to(r,.019),water:mix(C('#1a485a'),C('#387182'),sheen),
+        wet:to(r+.014,.042+.016*noise(6)),shade:mix(C('#316782'),C('#74adbd'),.45*noise(7)+.55*moist),
+        peak:to(r+dr,.047+lift*.079),frost:mix(C('#6ba2bc'),C('#e4f2f0'),.18+.5*lift+.21*moist+.11*noise(8)),
+        base:to(r+dr+.046+.046*noise(9),-.014),baseCol:mix(C('#669aae'),C('#add3dc'),.3*noise(10)+.7*moist),
+        slope:nrm([dx*.41,dy*.41,1]),inner:nrm([-dx*.46,-dy*.46,1])
+      });
+    }
+    for(let j=0;j<n;j++){
+      const a=rim[j],b=rim[(j+1)%n];
+      m.triN(core,a.lip,b.lip,waterUp,waterUp,waterUp,deep,a.water,b.water);
+      // 凿刀划湿的竖壁和积霜的斜面分开受光，水面不跟随碎冰起伏。
+      m.tri(a.lip,a.wet,b.wet,a.shade);m.tri(a.lip,b.wet,b.lip,b.shade);
+      m.triN(a.wet,a.peak,b.peak,a.inner,waterUp,waterUp,a.shade,a.frost,b.frost);
+      m.triN(a.wet,b.peak,b.wet,a.inner,waterUp,b.inner,a.shade,b.frost,b.shade);
+      m.triN(a.peak,a.base,b.base,a.slope,waterUp,waterUp,a.frost,a.baseCol,b.baseCol);
+      m.triN(a.peak,b.base,b.peak,a.slope,waterUp,b.slope,a.frost,b.baseCol,b.frost);
+    }
+    for(let k=0;k<13;k++){
+      const a=seed+(hs(k,seed)-.5)*(k<8?2.1:TAU),c=Math.cos(a),s=Math.sin(a);
+      const r=.449+.09*hs(seed+1,k),w=.016+.033*hs(seed+2,k),h=w*(1.17+hs(seed+3,k));
+      const q=(x,y,z=-.005)=>[(r+w*x)*c-w*y*s,(r+w*x)*s+w*y*c,z];
+      const a0=q(-.85,-.48),a1=q(.34,-.82),a2=q(.66,.51),a3=q(-.43,1.14);
+      const b0=q(-.37,-.23,h),b1=q(.21,.49,h*.71);
+      m.tri(a0,a1,b0,'#8ab8ca');m.tri(a1,b1,b0,'#c1e2eb');m.tri(a1,a2,b1,'#9ac8d6');
+      m.tri(a2,a3,b1,'#bfdde1');m.tri(a3,b0,b1,'#e5f6f6');m.tri(a3,a0,b0,'#9bcbd9');
+    }
+  }
+  function bobber(m,b,t=0,o={}){
+    const {u,v,z,dip=0,ice}=b,ox=m.ox,oy=m.oy,oz=m.oz,pk=m.pick,sway=m.sway;
+    m.at(u,v,z).pk(0);m.sway=0;
+    try{
+      const env=PP.env?.get?.();
+      const speed=Math.max(0,Math.min(1,o.wind??env?.fx?.wind??0));
+      const yaw=o.windYaw??Math.atan2(-.33,-.45)+.24*Math.sin(t*.24);
+      const tug=sm(.04,.28,dip),tilt=(ice?.62:1)*(.08+speed*.19+(.051+.036*speed)*Math.sin(t*2.1))-.088*tug;
+      if(ice)iceLip(m,u,v);
+      woodFloat(m,dip,yaw,tilt,o.night??(env?.time?.phase==='night'));
+      // 短弧末端渐细，向背风面拖长，冰孔内实际水面限制了波纹的传播范围。
+      // 用连贯相位，试探和黑漂只加强波高，不让旧涟漪在咬钩瞬间变成新的一圈。
+      for(let k=0;k<2;k++){
+        const phase=t*(ice?.83:.64)+.5*k,p=phase-Math.floor(phase),fade=sm(0,.18,p)*(1-sm(.6,1,p));
+        if(fade<.01)continue;
+        const r=ice?.138+p*.163:.158+p*.86,z0=ice?.035:.064;
+        const col=C(ice?'#78aab4':'#a6cfcf');
+        for(let j=0;j<2;j++){
+          let last,edge;
+          for(let i=0;i<=10;i++){
+            const f=i*.1,a=yaw+j*3.17-.97+1.36*f+.22*Math.sin(p*3.6+k)+.16*k;
+            const wave=r*(1+.028*Math.sin(a*3+p*4.1)+speed*(ice?.031:.087)*Math.cos(a-yaw));
+            const w=fade*(.011+.012*tug+.004*speed)*(ice?.51:1)*Math.sin(Math.PI*f);
+            const point=d=>[d*Math.cos(a),d*Math.sin(a),z0+.08*w];
+            const left=point(wave-w),right=point(wave+w);
+            if(i>1)m.tri(last,edge,right,col);
+            if(i&&i<10)m.tri(last,right,left,col);
+            last=left;edge=right;
+          }
+        }
+      }
+    }finally{m.at(ox,oy,oz).pk(pk);m.sway=sway;}
+  }
   PP.previewModel=previewModel;
-  PP.AQUA = { tpl, put, paint, swim, bitePose, avatar, releaseAvatars, ambient, veer };
+  PP.AQUA = { tpl, bodyForm, put, paint, swim, bitePose, avatar, releaseAvatars, ambient, veer, bobber };
   (PP.geometryModules||={}).aqua3d=loadAqua3d;
 })();

@@ -299,7 +299,7 @@
       const pal=P.SPR?.PAL?.[a.species],move=a.vel>.037;
       const look=a.watch>t||distance(a,o.player)<a.r+3.461;
       const pet={d:{species:a.species,coat:a.coat},pal:pal?.[a.coat]||(pal&&Object.values(pal)[0]),
-        iw:{d:a.walk},groundAt:a.floor,wild:true,watch:look,
+        iw:{d:a.walk},groundAt:a.floor,wild:true,strideActor:a,strideTime:t,watch:look,
         t:move?a.walk/(max(.49,a.height*.18)*(a.dodge?1.125:.75)):t*.787+a.seed,
         anim:move?a.dodge?'run':'walk':'idle',blinking:!move&&(t+.37*a.seed)%4.619<.137};
       m.pk(a.pk);P.PET3DM.put(m,pet,a.u,a.v,a.z,a.yaw,a.height);

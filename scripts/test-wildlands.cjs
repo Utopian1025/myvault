@@ -3,7 +3,7 @@
 // --shoals [岛名列表] 检查鱼群在水下实绘硬质表面之间的净空。
 // --shoals all coral 附加检查静态姿态的软珊瑚和海扇。摇曳的柔软带草仍允许穿行。
 // --shoals sea long 加密时间采样，--shoals lake coral autumn 可指定水下季节。
-// --sites [岛名列表] 逐三角面裁切树干岩面，验证工坊室内与入口干燥、无侵入。
+// --sites [岛名列表] 逐三角面裁切树冠、树干和岩面，含二次栽种的泉谷林，验证工坊室内与入口干燥、无侵入。
 // --views [岛名列表] [季节] 从出生镜头对动物站位作静态遮挡筛查。
 // --seasons [岛名列表] 独立检查四季建模。省略目录只做通行与学习检查。
 // birds 在真实起点向上取景，只固定原航线上飞来的三个时刻。
@@ -17,6 +17,7 @@
 // close 额外定位至可以站立的近树位，分别检查树冠下方与树干底部。
 // spawn 保留未经延时的出生画面，settled 补异步地图准备后的同机位，residents 从原地转向各站位。
 // dive 使用鱼群水道附近单独的下潜起点。lamps 依次在地图选灯，走近后实测开关。
+// 加 emblems 保留开关前后的实际灯冠近照。必须先通过地图选灯、行走与 GPU 拾取。
 // learn 从室内瞄准工坊并实际使用，北极茶壶和南极记录仪在对应地点额外核查。
 // visit 站在工坊门外实际按 E，确认只引路，自动到位后准星落到工坊，再按 E 学习。
 // 配合 show 抓拍首学动作，以及野外任务纯推演后的室内结果。
@@ -650,9 +651,13 @@ async function test(page){
             await window.shootWild(f,yaw,pitch);
             hot=D.hot();gpu=!!(hot?.k==='trail'&&hot.lamp&&hot.i===i&&hot.id===id);
           }
+          if(gpu&&frames.includes('emblems'))shots['lamp-'+i+'-before']=await window.shootWild(f,yaw,pitch+.267);
           if(gpu)I.click(hot);
           const toggled=mask()===(number^(1<<i));
-          if(toggled)I.click(D.hotFromId(pk));
+          if(toggled){
+            if(frames.includes('emblems'))shots['lamp-'+i+'-after']=await window.shootWild(f,yaw,pitch+.267);
+            I.click(D.hotFromId(pk));
+          }
           const ok=!D.mapState()&&!blocked&&!f.swim&&!f.auto&&!f.mapGoal&&target?.lamp&&gpu&&toggled&&mask()===number;
           lamps.push({i,steps:t,blocked,at:[f.q.u,f.q.v],dist,gpu,toggled,ok});
           if(!ok){
@@ -818,20 +823,96 @@ function checkDives(env){
   console.log('水下地标与鱼群净空通过，'+totals.reduce((n,r)=>n+r.count,0)+' 尾样本。');
 }
 
+// 分片线性地面和三角面之间的最高点，要么在边与网格线的交点，要么在投影内部的格点。
+function terrainPoints(p,j,sample){
+  for(let i=0;i<3;i++){
+    const a=j+3*i,b=j+3*((i+1)%3),x=p[a],y=p[a+1],z=p[a+2];
+    const dx=p[b]-x,dy=p[b+1]-y,dz=p[b+2]-z;
+    sample(x,y,z);
+    for(const [q,d]of [[x,dx],[y,dy],[x-y,dx-dy]]){
+      const to=q+d;
+      for(let n=Math.floor(Math.min(q,to))+1;n<Math.max(q,to);n++){
+        const t=(n-q)/d;
+        sample(x+t*dx,y+t*dy,z+t*dz);
+      }
+    }
+  }
+  const ax=p[j],ay=p[j+1],az=p[j+2],dx=p[j+3]-ax,dy=p[j+4]-ay,bx=p[j+6]-ax,by=p[j+7]-ay;
+  const det=dx*by-dy*bx;
+  if(Math.abs(det)<1e-11)return;
+  for(let x=Math.ceil(ax+Math.min(0,dx,bx));x<=ax+Math.max(0,dx,bx);x++)
+    for(let y=Math.ceil(ay+Math.min(0,dy,by));y<=ay+Math.max(0,dy,by);y++){
+      const a=((x-ax)*by-(y-ay)*bx)/det,b=((y-ay)*dx-(x-ax)*dy)/det;
+      if(a>=0&&b>=0&&a+b<=1)sample(x,y,az+a*(p[j+5]-az)+b*(p[j+8]-az));
+    }
+}
+
+// 只承认本盏灯生成的砂脊或雪裙。逐面检查脚底相交、外沿落地、离地高度和半径。
+// 不能用灯心标高代替外缘地表，坡上半格内地表本身就可能超过灯柱的预留高度。
+function checkLampFeet(id,mesh,site,marks,D,M){
+  const {face,touches}=require('./surface-contact.cjs'),assert=require('node:assert/strict');
+  const sand=id==='desert',n=['snow','antarctic','desert'].includes(id)||
+    (size==='winter'&&['forest','mountain'].includes(id))?site.lamps.length:0;
+  assert.equal(marks.length,n,id+' 灯脚附属物漏测或重复');
+  if(!n)return [];
+  const {p}=mesh,bases=marks.map(()=>[]),result=[];
+  for(let j=0;j<p.length;j+=9){
+    const k=(mesh.m[j/3]>>5)-D.PK.lamp;
+    if(k<0||k>=n)continue;
+    const [u,v]=site.lamps[k];
+    if(Math.min(p[j+2],p[j+5],p[j+8])<site.floor(u,v)+1.153)bases[k].push(face(p,j));
+  }
+  for(const [i,[k,start,end,mat]]of marks.entries()){
+    assert.ok(k===i&&end>start&&mat===(sand?M.soil:M.snow),id+' 灯脚标错');
+    const [u,v]=site.lamps[k];
+    let radius=0,height=-Infinity,outer=-Infinity,ground=0,contact=0,minimum=Infinity;
+    const sample=(x,y,z)=>{
+      const r=Math.hypot(x-u,y-v),h=z-site.floor(x,y);
+      radius=Math.max(radius,r);height=Math.max(height,h);minimum=Math.min(minimum,r);
+      if(r>.53)outer=Math.max(outer,h);
+      if(r>.376&&h<=0)ground++;
+    };
+    for(let j=start;j<end;j+=9){
+      assert.equal(mesh.m[j/3],mat,id+' 灯座下的沙雪不该附带拾取号');
+      const a=face(p,j);
+      if(bases[k].some(b=>a.x<=b.X&&a.X>=b.x&&a.y<=b.Y&&a.Y>=b.y&&a.z<=b.Z&&a.Z>=b.z&&touches(a,b,0)))contact++;
+      terrainPoints(p,j,sample);
+    }
+    const ok=Number.isFinite(height)&&radius<=(sand?1.192:1.431)&&height<=(sand?.233:.429)&&
+      minimum<.253&&outer<.279&&ground>0&&contact>0;
+    console.log(id+' 灯脚 '+k,JSON.stringify({radius,height,minimum,outer,ground,contact,ok}));
+    assert.ok(ok,id+' 灯脚 '+k+' 积雪或砂脊脱离地面、灯座或越界');
+    result.push({u,v,start,end,mat});
+  }
+  return result;
+}
+
 // 检查的是实绘岩壁与工坊室内、门前落脚点，不把斜坡高差误当成一根圆柱。
 // 房间采用与室内灯相同的半宽和半深。冰屋、天文台以多条横条逼近圆形平面。
 function checkSites(env){
   const {window:{PP}}=env,D=PP.DEST,W=PP.WILDLANDS,M=PP.g3.MAT;
   const list=which==='all'?D.LIST.filter(id=>!D.local(id)&&!D.B[id].country):which.split(',');
-  const solids=[M.bark,M.rock,M.snow,M.pice],rows=[],faults=[];
-  let range,site;
+  const solids=[M.bark,M.rock,M.snow,M.pice],rows=[],faults=[],springs=PP.SPRINGS;
+  let range,site,marks,cuts,observed,layers;
   const capture=(name)=>(m,...args)=>{
     const begin=m.p.length;
+    if(m!==observed){
+      // 部分岛在最后剔除了完全埋入地下的面，后续所有树冠和地面范围都需换到最终下标。
+      observed=m;
+      const trim=m.firTrim;
+      m.firTrim=j=>{cuts.push(j*3);trim?.call(m,j);};
+    }
+    if(name==='ground')args[2]={...args[2],lampFoot:(...a)=>marks.push(a),pathLayer:(...a)=>layers.push(a)};
     W[name](m,...args);
     range.push([begin,m.p.length]);
     if(name==='ground')site=args[2];
   };
   PP.WILDLANDS={...W,ground:capture('ground'),tree:capture('tree'),dive:capture('dive')};
+  if(springs)PP.SPRINGS={...springs,grow(m,...args){
+    const start=m.p.length;
+    springs.grow(m,...args);
+    range.push([start,m.p.length,true]);
+  }};
   // 先用包围盒剔除绝大多数候选。最后将实际三角面按六个半空间一一裁切。
   function intersects(tri,box){
     let list=tri;
@@ -854,8 +935,19 @@ function checkSites(env){
   try{
     for(const id of list){
       if(!D.B[id]||D.local(id)||D.B[id].country)throw Error('须指定自然或奇境岛 '+id);
-      range=[];site=null;
+      range=[];site=null;marks=[];cuts=[];observed=null;layers=[];
       const mesh=D.build(id,{season:size||'summer',snow:size==='winter'}),room=D.workroom(id),at=D.landmark(id);
+      if(cuts.length){
+        const move=index=>{
+          let a=0,b=cuts.length;
+          while(a<b){const i=(a+b)>>1;if(cuts[i]<index)a=i+1;else b=i;}
+          return index-9*a;
+        };
+        range=range.map(([a,b,f])=>[move(a),move(b),f]);
+        marks=marks.map(([k,a,b,m])=>[k,move(a),move(b),m]);
+        layers=layers.map(([k,a,b])=>[k,move(a),move(b)]);
+      }
+      const aprons=checkLampFeet(id,mesh,site,marks,D,M);
       const [x,y]=room.a,[signed,half,z,roof]=room.b,w=Math.abs(signed),wl=D.B[id].wl;
       if(!site||site.landmark.u!==at.u||site.landmark.v!==at.v||x!==at.u||y!==at.v)
         throw Error(id+' 工坊、灯位与地表定位不一致');
@@ -866,16 +958,16 @@ function checkSites(env){
         volumes.push([x-span,x+span,y+a*half,y+b*half,z+.371,roof-.601]);
       }
       volumes.push([x-.88,x+.88,y+half-.23,y+half+1.359,z+.492,z+6.81]);
-      let near=0,shore=Infinity,edge=Infinity,wet=0,rock=0,example;
+      let near=0,shore=Infinity,edge=Infinity,wet=0,rock=0,crown=0,leaves=0,example;
       // 落脚线按 0.26 格取样，体柱从能迈过的小石块上方量到头顶。
       const footprints=new Map(),city=(u,v)=>u*137+v;
-      let route=0,den=0,lamp=0,arch=0;
+      let route=0,den=0,lamp=0,arch=0,local=0,highest=-Infinity;
       function reserve(k,u,v,r,low,high){
         const floor=site.floor(u,v),box=[u-r,u+r,v-r,v+r,floor+low,floor+high];
         for(let x=Math.floor(u-r);x<=Math.floor(u+r);x++)for(let y=Math.floor(v-r);y<=Math.floor(v+r);y++){
           const cell=city(x,y);
           if(!footprints.has(cell))footprints.set(cell,[]);
-          footprints.get(cell).push({k,u,v,box});
+          footprints.get(cell).push({k,u,v,box,low});
         }
       }
       const path=[...site.way,[x,y+1.8]];
@@ -893,20 +985,36 @@ function checkSites(env){
       }
       for(const [u,v] of site.lamps)reserve('lamp',u,v,.387,.342,6.615);
       const p=mesh.p;
-      for(const [first,last] of range){
+      for(const [first,last,planted] of range){
         for(let i=first;i<last;i+=9){
-          const mat=mesh.m[i/3]%32;
-          if(!solids.includes(mat))continue;
+          const mat=mesh.m[i/3]%32,pk=mesh.m[i/3]>>5;
+          const tree=pk>=D.PK.tree&&pk<D.PK.lamp;
+          if(planted&&!tree)continue;
+          const leaf=tree&&(mat===M.leaf||mat===M.pleaf);
+          if(!leaf&&!solids.includes(mat))continue;
+          if(leaf)leaves++;
           const X=[p[i],p[i+3],p[i+6]],Y=[p[i+1],p[i+4],p[i+7]],Z=[p[i+2],p[i+5],p[i+8]];
           const x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),z0=Math.min(...Z),z1=Math.max(...Z);
           let tri;
-          outer:for(let a=Math.floor(x0);a<=Math.floor(x1);a++)for(let b=Math.floor(y0);b<=Math.floor(y1);b++){
+          // 叶子可从动物和脚下掠过，但不准进入室内、门口和工作台。
+          if(!leaf)outer:for(let a=Math.floor(x0);a<=Math.floor(x1);a++)for(let b=Math.floor(y0);b<=Math.floor(y1);b++){
             const cell=footprints.get(city(a,b));
             if(!cell)continue;
-            for(const {k,u,v,box} of cell){
+            for(const {k,u,v,box,low} of cell){
               if(x0>=box[1]||x1<=box[0]||y0>=box[3]||y1<=box[2]||z0>=box[5]||z1<=box[4])continue;
+              if(k==='lamp'&&aprons.some(a=>a.u===u&&a.v===v&&i>=a.start&&i<a.end&&a.mat===mat))continue;
               tri ||= X.map((v,j)=>[v,Y[j],Z[j]]);
               if(!intersects(tri,box))continue;
+              // 兽穴保护区比单个地格还宽，地面的小雪纹或铺路石可能在斜坡的高端。
+              // 只对这两种做整片实高复核，沿用上面的原高度。树木、岩块和灯柱全按原判定。
+              if((k==='route'||k==='den')&&!pk&&(mat===M.snow||mat===M.rock)&&
+                 layers.some(([kind,from,to])=>from<=i&&i<to&&(kind==='stone'||(kind==='snow'&&mat===M.snow)))){
+                let height=-Infinity;
+                terrainPoints(p,i,(x,y,z)=>{height=Math.max(height,z-site.floor(x,y));});
+                if(Number.isFinite(height)&&height<low){
+                  highest=Math.max(highest,height);local++;continue;
+                }
+              }
               if(k==='route')route++;else if(k==='den')den++;else if(k==='arch')arch++;else lamp++;
               if(!example)example={mat,k,u,v,tri:tri.map(pt=>pt.map(v=>Math.round(v*100)/100))};
               break outer;
@@ -916,8 +1024,8 @@ function checkSites(env){
           tri ||= X.map((v,k)=>[v,Y[k],Z[k]]);
           near++;
           if(volumes.some(box=>intersects(tri,box))){
-            rock++;
-            if(!example)example={mat,tri:tri.map(pt=>pt.map(v=>Math.round(v*100)/100))};
+            if(leaf)crown++;else rock++;
+            if(!example)example={mat,pk,tri:tri.map(pt=>pt.map(v=>Math.round(v*100)/100))};
           }
         }
       }
@@ -933,11 +1041,12 @@ function checkSites(env){
           }
         }
       }
-      const row={id,x,y,near,rock,route,arch,den,lamp,edge:+edge.toFixed(3),freeboard:shore===Infinity?null:+shore.toFixed(3),wet};
+      if(local)console.log(id+' 路面和雪纹实高复核',local,'次，最高高出地面',+highest.toFixed(4));
+      const row={id,x,y,near,leaves,crown,rock,route,arch,den,lamp,edge:+edge.toFixed(3),freeboard:shore===Infinity?null:+shore.toFixed(3),wet};
       rows.push(row);
-      if(rock||route||arch||den||lamp||wet||edge<.387)faults.push({row,example});
+      if(crown||rock||route||arch||den||lamp||wet||edge<.387)faults.push({row,example});
     }
-  }finally{PP.WILDLANDS=W;}
+  }finally{PP.WILDLANDS=W;if(springs)PP.SPRINGS=springs;}
   console.table(rows);
   if(faults.length){
     console.log(JSON.stringify(faults));

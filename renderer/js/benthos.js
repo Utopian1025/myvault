@@ -54,39 +54,106 @@
     }
   }
   // w 取 [4,5) 为水草保留。根到梢、左右叶缘、流向和生长量可精确回读，摇动不拖动根部。
-  function code(t,j,az,rank){
-    const theta=Math.round((az/6.2831853+1)*32)%32;
-    return 4+(t+8*j+16*theta+512*rank)/8192;
+  // 共享主岛的水流、叶心和生长阶段。低四位留给摆幅，根部和叶尖用中心点。
+  function code(t,j,az,rank,flex=0,shape=0){
+    const theta=Math.round(az*32/6.2831853+96)%32;
+    return 4+(t+8*(j===1?1:0)+16*theta+512*rank+flex/32+shape/128+(j===2?.5:0))/8192;
   }
-  function reed(m,x,y,z,flow,k,size,top,floor,colors,still){
-    const direction=flow+(noise(k,17)-.5)*(still?2.317:.831);
-    const rank=fl(16*noise(k,24)),root=colors[0],leaf=mix(colors[1],colors[2],.096+.884*noise(k,52));
-    const length=size*(.473+.711*noise(k,21))*(still?.483:1.134);
-    const height=size*(.445+.512*noise(k,7))*(still?1.661:1.032);
-    const width=min(.07,.071*size)*(.463+.711*noise(k,29));
-    const wave=noise(k,18)*6.283;
-    let old;
-    for(let i=0;i<=4;i++){
-      const t=i*.25,d=length*t*(.476+.524*t);
-      const a=direction+.507*(1.-t)*sin(wave+t*3.37);
-      const bend=direction+.876*sin(3.2*t+wave);
-      const cx=x+d*cos(a),cy=y+d*sin(a);
-      const h=z-.031+height*(1.376*t-.483*t*t+.111*t*sin(wave+t*6.31));
-      const cz=i?max(floor(cx,cy)+.018,h):h;
-      if(!Number.isFinite(cz)||cz>top-.158)break;
-      const w=width*(.302+.813*sin(2.887*t))*(i===4?.092:1);
-      const p=[cx+w*sin(bend),cy-w*cos(bend),cz],q=[cx-w*sin(bend),cy+w*cos(bend),cz+.69*w*sin(wave+t*4)];
-      const norm=nrm(.247*sin(bend)-cos(a)*.431,-.247*cos(bend)-sin(a)*.431,.63+.318*t);
-      const sun=mix(root,leaf,.22+.78*sqrt(t)),shade=sun.map((v,j)=>v*(.69+.074*j));
-      const l=code(i,0,direction,rank),r=code(i,1,direction,rank);
-      if(old){
-        m.triN(old.p,p,q,old.norm,norm,norm,old.sun,sun,shade,M.leaf);
-        let n=m.w.length;
-        m.w[n-3]=old.l;m.w[n-2]=l;m.w[n-1]=r;
-        m.triN(old.p,q,old.q,old.norm,norm,old.norm,old.sun,shade,old.shade,M.leaf);
-        m.w[n]=old.l;m.w[n+1]=r;m.w[n+2]=old.r;
+  function reed(m,x,y,z,flow,k,size,top,floor,colors,id,index,blades){
+    const rest=id==='lake'||id==='desert',coast=id==='sea'||id==='beach';
+    const paddle=!coast&&noise(k,56)<(id==='jungle'?.68:rest?.456:.214);
+    const water=top-z;
+    if(!Number.isFinite(water)||water<.258)return;
+    // 同株相邻叶沿不同方向展开。急流中叶尖折向下游，静水中的外叶倒伏，
+    // 株心的新叶向上收，深槽不会站起整片又直又齐的绿刷。
+    const fan=(index+.18+.62*noise(k,25))/blades-.5;
+    const wave=noise(k,18)*6.283,old=min(1,Math.abs(fan)*2.27);
+    const opening=fan*(rest?5.96:coast?4.388:id==='jungle'?4.128:2.21);
+    const cross=(.5-noise(k,17))*.519;
+    const length=size*(.325+.661*noise(k,21))*(rest?.674:1.071)*(.617+.784*old);
+    const height=min(water-.169,size*(.671+.528*noise(k,7))*(rest?1.719:1.161)*(1.032-.356*old));
+    const width=min(.089,.088*size)*(.565+.524*noise(k,29))*(paddle?1.293:coast?.682:.801);
+    const root=colors[0],rank=fl(16*noise(k,24));
+    const leaf=mix(colors[1],colors[2],.123+.498*noise(k,52)+.248*old);
+    const tip=mix(leaf,old>.72?[.681,.589,.362]:[.678,.77,.501],.174+.234*old);
+    const fall=old*(rest?.229:.341);
+    const sides=paddle?[0,.389,.943,1,.777,0]:coast?[0,.71,.97,.859,.624,0]:[0,.552,.942,.839,.613,0];
+    // 先量完叶梢再落笔。上坡要缩短，决不能在水线上方把一半叶片切成平头。
+    const at=[0,.217,.526,.784,.947,1],rows=[];
+    let flex,angle;
+    // 两端都有水，横穿沟脊的叶腰仍会插回去。当地形沿整格三角面变化，
+    // 叶片宽边、长边与对角线上逐一记下交点，选全叶都能摆动的最小余量。
+    function crease(a,b,s,t){
+      const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
+      const cuts=(p,d)=>{
+        if(Math.abs(d)<1e-8)return;
+        const stop=p+max(0,d);
+        for(let k=fl(p+min(0,d))+1;k<stop;k++){
+          const e=(k-p)/d;
+          const gap=a[2]+e*dz-floor(a[0]+e*dx,a[1]+e*dy);
+          const along=(s+e*(t-s))*.25;
+          flex=min(flex,fl((gap-.015)*15/(.616*along)));
+        }
+      };
+      cuts(a[0],dx);cuts(a[1],dy);cuts(a[0]-a[1],dx-dy);
+    }
+
+    for(let tries=0;tries<5;tries++){
+      angle=flow+cross+opening*(rest?.755:coast?.557:.386)+[0,.698,-.848,1.875,-2.256][tries];
+      const scale=[1,.902,.741,.594,.287][tries];
+      flex=min(15,max(1,fl(height*14)));
+      rows.length=0;
+      for(let i=0;i<=5;i++){
+        const t=at[i],d=scale*length*t*(.529+.471*t);
+        const a=angle+(1-t)*(opening*.281+.278*sin(wave+t*4.193));
+        const cx=x+d*cos(a),cy=y+d*sin(a);
+        const arc=t*(1.241-.256*t)+fall*t*(1.516-1.926*t)+.064*t*sin(wave+t*4.84);
+        const cz=i?z+height*min(1,arc):z-.019;
+        const az=a+.314*sin(4.66*t+wave),w=width*sides[i];
+        const twist=w*(.568*sin(wave+4.6*t)+.266*fan);
+        const p=[cx+w*sin(az),cy-w*cos(az),cz-twist];
+        const q=[cx-w*sin(az),cy+w*cos(az),cz+twist];
+        const meridian=min(4,i);
+        if(i){
+          const margin=min(p[2]-floor(p[0],p[1]),q[2]-floor(q[0],q[1]));
+          if(!(margin>.048*meridian*.25+.009)||cz+Math.abs(twist)>top-.084)break;
+          // 小嫩芽、迎流的长叶使用各自的弯度。同一片叶整体弯曲，不扭开相邻顶点。
+          flex=min(flex,fl((margin-.005)*15/(.539*meridian*.25)));
+          crease(p,q,meridian,meridian);
+          if(i>=2){
+            const r=rows[i-1],prev=r.meridian;
+            crease(r.p,p,prev,meridian);crease(r.p,q,prev,meridian);
+            crease(r.q,q,prev,meridian);
+          }
+          if(flex<1)break;
+        }
+        rows.push({p,q,az,t,meridian});
       }
-      old={p,q,norm,sun,shade,l,r};
+      if(rows.length===6)break;
+    }
+    if(rows.length!==6)return;
+    // 一尖一根，中间四道不等距的横截面，仍是每叶八面。
+    const face=(a,b,c)=>{
+      m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,M.leaf);
+      const j=m.w.length;m.w[j-3]=a.code;m.w[j-2]=b.code;m.w[j-1]=c.code;
+    };
+    let left,right;
+    for(const {p,q,az,t,meridian} of rows){
+      const edge=t===0||t===1;
+      const canopy=mix(mix(root,leaf,.291+.709*sqrt(t)),tip,t*t*t);
+      const vertex=side=>{
+        const dir=edge?0:side===0?1:-1;
+        const shoulder=dir*(paddle?.403:.267);
+        const n=nrm(shoulder*sin(az)-cos(az)*.352,-shoulder*cos(az)-sin(az)*.352,.526+.415*t);
+        const c=canopy.map((v,j)=>v*(1.+dir*(.082-.012*j))*(side&&!edge?.934:1));
+        return {p:side?q:p,n,c,code:code(meridian,edge?2:side,angle,rank,flex,paddle?1:2)};
+      };
+      const l=vertex(0),r=edge?l:vertex(1);
+      if(left){
+        if(l!==r)face(left,l,r);
+        if(left!==right)face(left,r,right);
+      }
+      left=l;right=r;
     }
   }
   const caps={brook:5040,lake:5280,desert:2150,metro:4160,jungle:2510,beach:2940,sea:828};
@@ -99,7 +166,9 @@
     const colors=ice?[[.106,.172,.14],[.257,.387,.291],[.613,.559,.28]]:
       id==='sea'||id==='beach'?[[.083,.211,.246],[.142,.471,.423],[.636,.727,.37]]:
       id==='metro'?[[.091,.173,.102],[.247,.413,.216],[.579,.554,.27]]:
-      [[.071,.177,.13],[.192,.481,.227],[.637,.726,.296]];
+      id==='desert'?[[.109,.179,.141],[.326,.474,.31],[.729,.648,.319]]:
+      id==='jungle'?[[.083,.192,.173],[.196,.436,.361],[.673,.732,.398]]:
+      [[.102,.176,.15],[.217,.43,.292],[.652,.712,.368]];
     m.pk(0);m.sway=.0001;
     for(const [i,[cx,cy,flow]]of coords[id].entries()){
       const size=(.609+.628*noise(i,72))*(ice?.619:1)*(id==='jungle'?.788:id==='sea'?.573:1);
@@ -118,7 +187,7 @@
         for(let l=0;l<blades;l++){
           if(m.w.length+24>limit)break;
           const u=x+(.5-noise(k+l,6))*.189,v=y+(.5-noise(k+l,83))*.169,h=floor(u,v);
-          reed(m,u,v,h,flow+.14*sin(j),k+l,reach*(.55+.45*light),wl,floor,colors,rest);
+          reed(m,u,v,h,flow+.14*sin(j),k+l,reach*(.55+.45*light),wl,floor,colors,id,l,blades);
         }
         for(let l=0;l<(j===0?3:1);l++){
           if(m.w.length+54>limit)break;
