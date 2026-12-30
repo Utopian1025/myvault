@@ -14,9 +14,11 @@ async function runCastleWalk(page, seed0=775655){
     };
     const countHuts=I.props().filter(q=>q.id>=110&&q.id<130).length;
     const mesh=F.fixtureMesh(null,null,{}),present=ids(mesh);
-    const counts={street:4,wall:12,flowers:12,gallery:9,quay:2};
+    // 北侧泉池的两盏铜荷灯已随旧直桥撤除。转检沿纵谷步道生效的三盏行灯。
+    const counts={street:4,wall:12,flowers:12,gallery:9,trail:3};
+    check(!fix.some(f=>f.kind==='quay')&&fix.length===Object.values(counts).reduce((a,b)=>a+b),'残留旧泉池灯座');
     for(const [kind,n] of Object.entries(counts))check(fix.filter(f=>f.kind===kind).length===n,'灯饰数量变化 '+kind);
-    check(new Set(fix.map(f=>f.id)).size===fix.length&&fix.every(f=>present.has(f.id)),'门灯、花箱或铜荷灯缺失或重复');
+    check(new Set(fix.map(f=>f.id)).size===fix.length&&fix.every(f=>present.has(f.id)),'门灯、花箱或行灯缺失或重复');
     check(countHuts===12,'凸窗互动缺失');
     const use=id=>I.click({k:'fixture',id},0,0);
     for(const f of fix)use(f.id);
@@ -48,6 +50,18 @@ async function runCastleWalk(page, seed0=775655){
       }
       throw Error('找不到 ' + id);
     };
+    // 灯柜和门口调同一组灯，各自按玩家到物件的距离判断可达性。
+    const bedside=F.nightLamp,hot=D.hotFromId(bedside.id),room=F.ROOMS[hot.i];
+    check(!F.outdoorFixtures[bedside.id]&&idx.has(bedside.id)&&hot.bedside&&room.id==='bedroom','床头灯实体编号冲突');
+    const here={u:bedside.at[0]+1.576,v:bedside.at[1],z:F.Z[room.lv]};
+    place(here,Math.PI);
+    check(!D.fpRange(hot),'走到灯柜旁仍要求走到门口');
+    place({...here,z:here.z-12},Math.PI);
+    check(D.fpRange(hot),'隔层开启卧室灯');
+    place({...here,u:bedside.at[0]-1.58,v:bedside.at[1]+.861},Math.PI);
+    check(D.fpRange(hot),'卧室外隔墙开启床头灯');
+    place({...here,u:here.u+10.3},Math.PI);
+    check(D.fpRange(hot),'隔墙开启卧室灯');
     // 实际画一次小地图和大地图，捕捉旧地块接口遗留和画布裁切后没有复原的异常。
     const map=document.createElement('canvas');map.width=960;map.height=610;
     const ctx=map.getContext('2d');
@@ -92,16 +106,28 @@ async function runCastleWalk(page, seed0=775655){
     place(dock,-Math.PI/2);
     const far=fix.find(g=>Math.hypot(g.u-f.q.u,g.v-f.q.v)>14);
     use(far.id);check(!E.fixtures[far.id],'远距离误操作');
-    keys('KeyW',true);
-    for(let i=0;i<70&&f.q.v>43.8;i++)D.tick(1/30);
-    keys('KeyW',false);
+    // 使用普通步行，不切跑步。新版步速与转向惯性受落脚约束。
+    // 以实测路长和公开步速定时，同时检查连续停滞，禁止靠延长时间跨过障碍。
+    const walkTo=(v,dir)=>{
+      const start=f.q.v,dist=Math.abs(v-start),speed=PP.GROUND_STEP.walk;
+      check(speed>1.5&&speed<3.6,'普通步速失常 '+speed);
+      let idle=0,i=0;
+      keys('KeyW',true);
+      while((v-f.q.v)*dir>.0&&i<Math.ceil(30*(dist/speed+.62))){
+        const y=f.q.v;D.tick(1/30);i++;
+        idle=(f.q.v-y)*dir>.006?0:idle+1;
+        check(idle<12,'码头至门厅连续停滞 '+JSON.stringify({i,y,v,q:f.q}));
+      }
+      keys('KeyW',false);
+      return i;
+    };
+    const inward=walkTo(43.8,-1);
     const enter={...f.q};
     check(enter.v<=43.8&&F.inRoom(F.RM.hall,enter.u,enter.v),'码头未能走进门厅 '+JSON.stringify(enter));
     keys('ArrowRight',true);
     for(let i=0;i<80&&Math.cos(f.yaw+Math.PI/2)>-.998;i++)D.tick(1/30);
-    keys('ArrowRight',false);keys('KeyW',true);
-    for(let i=0;i<70&&f.q.v<49;i++)D.tick(1/30);
-    keys('KeyW',false);
+    keys('ArrowRight',false);
+    const outward=walkTo(49,1);
     const exit={...f.q};check(exit.v>=49,'转身后未能出门 '+JSON.stringify({exit,yaw:f.yaw}));
     // 9 个房间和 4 个室外互动点各从一个可站立处出发，键盘按键和转角由固定种子决定。
     // 每帧水平上限 15/30 + 0.51 格（跑步与滑开墙角），垂直按 70/30 格终端落速加一个体素计算。
@@ -140,7 +166,7 @@ async function runCastleWalk(page, seed0=775655){
       trials.push({room,start,distance:+distance.toFixed(3),steps,jumps,blocked,maxShift:+maxShift.toFixed(4),maxRise:+maxRise.toFixed(4),first,jumpShift,end,badEnd});
     }
     const issues=trials.filter(q=>q.distance<4||q.badEnd||q.blocked>0||q.jumpShift);
-    const result={seed:seed0,countHuts,switches:switches.length,toggled,restored,diff,far:far.id,dock,enter,exit,outdoors,support,seconds:20*trials.length,trials,landings,issues};
+    const result={seed:seed0,countHuts,switches:switches.length,toggled,restored,diff,far:far.id,dock,enter,exit,inward,outward,outdoors,support,seconds:20*trials.length,trials,landings,issues};
     check(!issues.length,'跑跳异常 '+JSON.stringify(issues));
     return result;
   },seed0);

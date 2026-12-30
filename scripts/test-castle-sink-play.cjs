@@ -1,10 +1,13 @@
-// node scripts/test-hearth-play.cjs <隔离输出目录> 820 820 --fine --sink [--species=dragon] [--last]
+// node scripts/test-hearth-play.cjs <隔离输出目录> 820 820 --fine --sink [--species=dragon] [--last] [--fov=50]
 // 从厨房门内侧看水槽，用真实准星和 E。验证走近、手动取消、盛水与喝下，保存双眼及左右肩画面。
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 module.exports=async function sink(page,out,snap,checks){
   const species=process.argv.find(x=>x.startsWith('--species='))?.split('=')[1]||'cat';
-  const initial=await page.evaluate(species=>{
+  const fov=+process.argv.find(x=>x.startsWith('--fov='))?.split('=')[1]||0;
+  if(fov)assert(fov>=50&&fov<=110,'视场应在 50° 至 110°');
+  const initial=await page.evaluate(({species,fov})=>{
+    if(fov)PP.G.save.settings.fpFov=fov;
     const {f,D,paint,check,V,begin,aimAt}=window.hk;
     const coat=PP.SPECIES[species].coats[0],adopted=PP.Pet.create(species,coat,'客人');
     f.p.d.species=species;f.p.d.coat=coat;f.p.pal=adopted.pal;
@@ -24,12 +27,13 @@ module.exports=async function sink(page,out,snap,checks){
       check(aimAt(pr)&&D.hot()?.pr?.id===142,'厨房水槽没有拾取');
     };
     window.hk.locate();
-    return {u,v,lv,thirst:f.p.n.thirst,water:V.water};
-  },species);
+    return {u,v,lv,thirst:f.p.n.thirst,water:V.water,fov:PP.G.save.settings.fpFov||78};
+  },{species,fov});
   const station=async()=>page.evaluate(()=>{
     const {f,D,V}=window.hk;
     return {q:{u:f.q.u,v:f.q.v,z:f.q.z,lv:f.q.lv},route:f.auto?.rest?.pr?.id??null,
       place:f.hearth?.pr?.id??null,card:f.hearth?.amount,water:V.water,thirst:f.p.n.thirst,
+      fov:D.camera().fov*180/Math.PI,chosen:PP.G.save.settings.fpFov||78,ratio:f._hero.cupRatio,
       third:D.camera().third,contact:f._hero.contact,drunk:V.drunk,origin:f._hero.frame.origin,eyes:f._hero.eyeWorld};
   });
   await snap('01-sink',[]);
@@ -103,9 +107,18 @@ module.exports=async function sink(page,out,snap,checks){
     assert(last.thirst>after.thirst,'吞咽与补水不一致');
   }
   await page.keyboard.press('Escape');
+  // D.tick 仅推进模拟，收镜依据真实 performance.now()。各跑半秒，避免一帧
+  // 快进了模拟时间却在取消后几毫秒就要求已归还视场。
+  if(after.fov>initial.fov+.00001)await page.waitForTimeout(464);
   await snap('10-back',[.51]);
   const back=await station();
   assert(!back.route&&!back.place);
+  for(const c of [first,after,last].filter(Boolean)){
+    assert.equal(c.chosen,initial.fov,'饮用改变了视场选项');
+    assert(c.fov>=initial.fov-.0001&&c.fov<=initial.fov+12.61,'补偿量不合理 '+c.fov);
+    assert(Math.abs(c.fov-first.fov)<.025,'同一杯内变焦 '+first.fov+' → '+c.fov);
+  }
+  assert(Math.abs(back.fov-initial.fov)<.001,'没有归还原有视场 '+back.fov);
   const report={species,initial,moving,stopped,there,first,sides,after,last,back,checks};
   fs.writeFileSync(path.join(out,'sink.json'),JSON.stringify(report,null,2));
   return {species,shots:checks.length,pick:there.place,water:after.water,drunk:(last||after).drunk};

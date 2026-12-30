@@ -215,8 +215,12 @@ for(const cut of cuts){
   const r=run('裁去灯组 '+JSON.stringify(cut),lamps(on,cut));
   assert(!r.records.length,'裁切时不应套用全楼灯组');
   const allowed=new Set(F.ROOMS.map((room,i)=>room.lv<=cut.lv&&(!cut.focus||room.id===cut.focus)?i+F.SW_PK:0));
+  if(allowed.has(F.nightLamp.room+F.SW_PK))allowed.add(F.nightLamp.id);
   for(const pk of picks(r.ref))if(pk)assert(allowed.has(pk),'裁切后出现楼层外开关');
-  if(cut.focus)(r.ref.m.length?visible:hidden).add(cut.focus);
+  if(cut.focus){
+    const index=F.ROOMS.findIndex(room=>room.id===cut.focus);
+    (picks(r.ref).has(index+F.SW_PK)?visible:hidden).add(cut.focus);
+  }
   stats.cuts++;
 }
 assert.equal(visible.size,F.ROOMS.length,'应至少有一个方向能看到每个房间的开关');

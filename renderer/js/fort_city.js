@@ -4165,6 +4165,38 @@
           [point(.606*r,topline*.414-.115*layer*sink),nrm(3.017),tint(cap,1.077*lush)]
         ];
       });
+      // 细水托在岸肩上方，水下曾把整块岸肩一路直拉到坡底。把水下冲刷面
+      // 拆成翻起的岩趾、斜切浅沟和两级窄唇。顶层水舌的承托点与落水口不动。
+      const fluted=!bare&&h>1.97&&z-h*1.08<WL-.403;
+      if(fluted)for(let i=0;i<n;i++){
+        const L=loop[i],a=L[0][0],b=L[1][0],dx=b[0]-x,dy=b[1]-y;
+        const t=i*TAU/n,k=.5+.5*Math.sin(t*3+seed*.804);
+        const face=Math.sin(t+seed*.629)+.35*Math.cos(t*2+seed*.21);
+        const drop=.038*face+.014*(H(seed,i+61)-.5);
+        const pulse=.34+.62*k+.17*H(seed+31,i);
+        const edge=(s,d,tilt,col,light)=>{
+          const f=s+drop,axis=L[1][1],tone=light*(.904+.09*k+.093*H(seed+81,i+51*s));
+          const p=[a[0]+(b[0]-a[0])*f+dx*d,a[1]+(b[1]-a[1])*f+dy*d,a[2]+(b[2]-a[2])*f];
+          return [p,unit(axis[0],axis[1],tilt),tint(col,tone)];
+        };
+        const hue=mix3(g3.hex(raw),g3.hex('#81867b'),.22+.253*k);
+        L.wet=[L[0],edge(.164,.142*pulse,.13,hue,.928),edge(.318,.06*pulse,.58,hue,.922),
+          edge(.393,-.039,-.141,raw,.542),edge(.448,.06*pulse,-.339,hue,.611),
+          edge(.601,.094*pulse,.254,hue,1.037),edge(.727,.013,.498,hue,.876),
+          edge(.777,-.038*pulse,-.188,raw,.616),edge(.866,.044*pulse,-.146,hue,.804),L[1]];
+      }
+      const mantle=(A,B,tri)=>{
+        if(fluted)for(let j=1;j<A.wet.length;j++){
+          tri(A.wet[j-1],B.wet[j-1],B.wet[j]);
+          tri(A.wet[j-1],B.wet[j],A.wet[j]);
+        }
+        for(let j=fluted?1:0;j<7;j++){
+          const next=!big&&j===1?5:j+1;
+          tri(A[j],B[j],B[next]);
+          tri(A[j],B[next],A[next]);
+          j=next-1;
+        }
+      };
       // 同一组石肩切面提供苔根的接触面。仅在石肩有苔时构造，避免逐点扫描全岸。
       let planes;
       const roof=(u,v)=>{
@@ -4180,12 +4212,7 @@
             const A=loop[i],B=loop[(i+1)%n];
             add(top,A[7][0],B[7][0]);
             add(B[0][0],A[0][0],[x,y,z-h*1.119]);
-            for(let j=0;j<=6;j++){
-              const next=!big&&j===1?5:j+1;
-              add(A[j][0],B[j][0],B[next][0]);
-              add(A[j][0],B[next][0],A[next][0]);
-              j=next-1;
-            }
+            mantle(A,B,(a,b,c)=>add(a[0],b[0],c[0]));
           }
         }
         let height=-Infinity,base=Infinity;
@@ -4213,11 +4240,7 @@
       };
       for(let i=0;i<n;i++){
         const L=loop[i],R=loop[(i+1)%n],sd=i+seed*811;
-        for(let j=0;j<7;j++){
-          if(!big&&j===1)j=4;
-          const [a,b,c,d]=[L[j===4&&!big?1:j],R[j===4&&!big?1:j],R[j+1],L[j+1]];
-          side(a,b,c);side(a,c,d);
-        }
+        mantle(L,R,side);
         side([top,up,tint(cap,1.091)],L[7],R[7]);
         m.tri(R[0][0],L[0][0],[x,y,z-h*1.119],tint(raw,.52),M.rock);
         if(bare||snow||wet||z<WL+.241||i%2===0)continue;

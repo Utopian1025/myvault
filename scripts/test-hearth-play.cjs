@@ -147,6 +147,9 @@ async function play(page){
   await page.evaluate(()=>Promise.all(['Desktopia Brush','Desktopia Ledger'].map(name=>document.fonts.load('17px "'+name+'"'))));
   if(process.argv.includes('--fine'))await page.evaluate(()=>PP.g3.fullWorld().then(()=>true));
   if(process.argv.includes('--handoff'))return require('./test-hero-handoff.cjs')(page,out);
+  const positions=process.argv.find(x=>x.startsWith('--switches='))?.slice(11);
+  if(positions)return require('./switch-play.cjs')(page,out,positions);
+  if(process.argv.includes('--bedside'))return require('./bedside-play.cjs')(page,out);
   if(process.argv.includes('--pier'))return require('./pier-play.cjs')(page,out);
   if(process.argv.includes('--desk'))return await writeDiary(page);
   const checks=[];

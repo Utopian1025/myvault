@@ -49,7 +49,22 @@ function joints(a,mug,h){
     check('elbow'+j,angle(arm,fore),4,156);
   }
   if(h.state!=='sip'||!(h.time>=.665&&h.time<=.67||faces&&h.time>=.371&&h.time<1.16))return;
-  const lip=point(mug,0,.424,-.483);
+  // 先找出卷边外侧向上翻折的那一段，用视觉上与嘴最近的顶边复核。
+  // 这是探针量纲的实际网格，原来 y=.424, r=.483 的定位点处于搪瓷内部。
+  const pts=mug.shape.P;
+  let crest,flank;
+  for(let i=0;i<pts.length;i+=3){
+    const x=pts[i],y=pts[i+1],z=pts[i+2];
+    if(Math.abs(x)>.0001||y<.411||z>-.495)continue;
+    if(!crest||y>crest[1])crest=[x,y,z];
+    if(!flank||z<flank[2])flank=[x,y,z];
+  }
+  assert(crest&&flank&&crest!==flank&&crest[1]>flank[1]&&crest[2]>flank[2],'没有实际卷口');
+  const aim=relative(mug,a.tastePoint);
+  const edge=minus(flank,crest),d=dot(edge,minus(aim,crest))/dot(edge,edge);
+  const q=crest.map((v,j)=>v+sat(d,0,1)*edge[j]);
+  check('glazeRim',size(minus(q,aim)),0,.004);
+  const lip=point(mug,...q);
   if(h.time>=.665&&h.time<=.697)check('mouth',size(minus(lip,f.mouth)),0,.036);
   const {head}=R.pair(a,false);
   let wall=Infinity;

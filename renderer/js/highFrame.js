@@ -373,35 +373,128 @@
       }
     }
   }
-  // 一条枝茎从土内长出，在槽沿转折后垂下。叶脉、萼、花都从同一个节点分生。
-  function hanging(m,g,a,seed,o,size,long){
+  // 叶柄共用弯茎的节点。面向天空的一条脊较浅，叶侧下卷，沿垂枝逐渐缩小。
+  function hanging(m,g,a,seed,o,size,long,tower=false){
     const c=cos(a),s=sin(a),point=(x,y,z)=>[g[0]+x*c-y*s,g[1]+x*s+y*c,g[2]+z];
     const pale=o.snow,fall=o.season==='autumn';
-    const greens=pale?['#678076','#a1afa5','#637672']:fall?['#785033','#b68848','#986446']:['#41664d','#728654','#869c68'];
-    const vine=greens[0],v=salt(seed),side=seed%2?-1:1;
-    let prev=g;
-    const len=long?(pale?4:9):4;
+    const greens=pale?['#556f69','#73877b','#a1afa5']:fall?['#61513c','#a16849','#c99855']:['#365f51','#577d53','#9aab68'];
+    const v=salt(seed),side=seed%2?-1:1;
+    let prev=g,neck=null;
+    const len=long?(pale?4:7+Math.floor(2.75*v)):(v>.53?4:3);
+    const n=(x,y,z)=>{const L=hypot(x,y,z);return [x/L,y/L,z/L];};
     for(let i=0;i<len;i++){
-      const q=seed+.713*i,deep=size*(.257+.263*v),y=side*(.14*sin(.921*q)+i*.013);
-      const p=i===0?point(.062,y*.3,.481*size):point(.44+.096*i+.054*sin(q),y,deep+1.31*size-(i-1)*(.437+.319*v));
-      m.stem(prev,p,.024,.021,vine,M.leaf,3);
-      const w=size*(1-i/len*.412);
-      for(const right of [-1,1]){
-        const t=a+right*(.754+.607*salt(i+seed))+.345*sin(q+right);
-        const dx=cos(t)*w,dy=sin(t)*w;
-        const at=(x,y,z)=>[p[0]+dx*x-dy*y,p[1]+dy*x+dx*y,p[2]+w*z];
-        const tip=at(.853,0,i<2?.38:-.778),mid=at(.432,0,i<2?.48:-.142);
-        for(const s of [-1,1])m.quad(p,at(.337,s*.319,i<2?.324:-.345),tip,mid,
-          tint(greens[(i+seed+(s+1)/2)%3],.928+.182*salt(i+seed+right+s)),M.leaf);
+      const q=seed+.713*i,deep=size*(.257+.263*v);
+      const y=side*(.121*sin(.921*q)+i*.018)*(tower&&i<2?.38:1);
+      const lead=(tower?.596:.672)+.05*i+.083*sin(q);
+      const p=i===0?point(.057,y*.3,.493*size):point(lead,y,deep+1.254*size-(i-1)*(.479+.217*v));
+      const w=size*(1-i/len*.465);
+      // 前后节共用同一个截面的三个点。转过槽唇时不让两截枝梗彼此断开。
+      const dx=p[0]-prev[0],dy=p[1]-prev[1],dz=p[2]-prev[2];
+      const right=n(-dy,dx,0),up=n(-dz*right[1],dz*right[0],dx*right[1]-dy*right[0]);
+      const ring=(at,r)=>[0,1,2].map(j=>at.map((x,k)=>x+r*(right[k]*cos(j*TAU/3)+up[k]*sin(j*TAU/3))));
+      if(!neck)neck=ring(prev,.025);
+      const end=ring(p,.023-.012*i/len);
+      // 沿圆周选择最近的接缝，避免向下转折时三角截面相互扭绞。
+      const span=(a,b)=>hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+      const cost=j=>neck.reduce((sum,a,k)=>sum+span(a,end[(j+k)%3]),0);
+      const start=[0,1,2].reduce((a,b)=>cost(a)<cost(b)?a:b);
+      for(let j=0;j<3;j++){
+        const l=(j+1)%3;
+        m.quad(neck[j],neck[l],end[(start+l)%3],end[(start+j)%3],tint(greens[0],j===1?1.149:.91),M.leaf);
       }
-      if(!pale&&i===1&&(long||v>.58)){
-        const color=fall?'#ce874b':seed%3?'#cc7964':'#ead3a4';
-        const [x,y,z]=p;
-        for(let j=0;j<5;j++){
-          const t=j*TAU/5,tip=[x+cos(t)*.17,y+sin(t)*.17,z+.303];
-          m.tri(p,[x+cos(t-.79)*.123,y+sin(t-.79)*.123,z+.158],tip,color,M.leaf);
-          m.tri(tip,[x+cos(t+.79)*.123,y+sin(t+.79)*.123,z+.158],p,tint(color,1.079),M.leaf);
+      neck=end;
+      const bloom=!pale&&i===1&&(long||v>.58);
+      const double=i===0||(!bloom&&i===1&&v<.69)||(size<.67&&i>2&&i%3===1)||
+        tower&&(i===2&&v>.224||long&&i>2&&i%2===1);
+      const order=i%2?-side:side;
+      for(const d of double?[order,-order]:[order]){
+        const u=salt(seed*19+i*7+d),theta=a+d*(.691+.822*u)+.391*sin(q+d);
+        const X=cos(theta),Y=sin(theta),lift=bloom?-.39-.1*v:i<2?.095+.424*u:-.663-.771*u;
+        const span=w*(.728+.277*u)*(d===order?1.04:.796)*(tower?(i<2?.821:i===len-1?.844:.936):1);
+        const spread=.376+.128*salt(seed+13*i+d);
+        const leaf=(x,y,z)=>[p[0]+span*(x*X-y*Y),p[1]+span*(x*Y+y*X),p[2]+span*(x*lift+z)];
+        const root=tint(greens[0],.783+.216*u),rim=tint(greens[1],.857+.246*u),light=tint(greens[2],.821+.103*u);
+        const node=leaf(.375,.024,.183),N=n(-.418*lift*X,-.418*lift*Y,1.);
+        // 一侧稍向下卷，迎光缘呈圆弧，叶基的缺口接到粗茎。中脉从叶基放射到各瓣。
+        const wing=(x,y,k)=>({
+          p:leaf(x,spread*y,.038+.132*sin(4.72*x)+.109*y*sin(q)-.191*y*y),
+          c:k||rim,n:n(.413*X*(x-lift)-.448*y*Y,.413*Y*(x-lift)+.448*y*X,1.)
+        });
+        const start={p:neck[d===1?1:0],c:root,n:N};
+        const points=[start,wing(.058,-.567,root),wing(.173,-.901),wing(.39,-1.043),wing(.619,-.932,rim),
+          wing(.836,-.664,light),wing(.904,-.184,light),wing(.883,.268,light),wing(.731,.761),
+          wing(.466,.973),wing(.211,.941),wing(.057,.553,root),start];
+        if(tower&&d===order){
+          // 扇状轮廓留出浅裂，侧瓣不排成等大的锯齿。最末一节还有一片没展开的小叶。
+          points.splice(3,1,wing(.272,-1.02),wing(.369,-.979,root),wing(.499,-1.014));
+          points.splice(8,1,wing(.865,-.379,light),wing(.842,-.284),wing(.919,-.071,light));
+          points.splice(-4,1,wing(.68,.84,light),wing(.537,.821),wing(.422,.989));
+          for(const [j,a] of [[3,.778],[6,.758],[10,.902],[13,.742]]){
+            const t=points[j].p,b=node.map((x,i)=>x+(t[i]-x)*a);
+            const l=p.map((x,i)=>i===2?node[i]+.006:node[i]+(i===0?X:Y)*span*.039);
+            const vein=tint(rim,1.266);
+            m.triN(node,b,l,N,points[j].n,N,vein,light,rim,M.leaf);
+          }
         }
+        if(!tower||d!==order){
+          // 长廊从内侧看多为垂叶背面，保留弧顶和叶柄，合并两侧相邻的边。
+          points.splice(2,1);points.splice(-3,1);
+          if(d!==order||i>3){points.splice(4,1);points.splice(5,1);}
+        }
+        for(let j=1;j<points.length;j++){
+          const A=points[j-1],B=points[j];
+          m.triN(node,A.p,B.p,N,A.n,B.n,j%4===0?light:rim,A.c,B.c,M.leaf);
+        }
+      }
+      if(bloom){
+        const petal=fall?'#be765a':seed%3?'#d1877e':'#ead3ae',light=tint(petal,1.174);
+        const heart=tint('#d39255',.946);
+        // 花葶比同节的两片叶高一段，花冠朝着墙外的天光。小窗有一两朵侧生的花。
+        const open=(branch,L)=>{
+          const forward=branch?.1:.072+.09*v,drift=branch?side*.144:-side*.052;
+          const q=salt(seed+19*branch),tilt=a+.624*(q-.5)+.963*branch*side;
+          const X=cos(tilt),Y=sin(tilt),N=n(X*.78,Y*.78,1.);
+          const center=[p[0]+c*forward-s*drift,p[1]+s*forward+c*drift,
+            p[2]+(branch?.339+.146*q:.541+.221*v)*(.618+.691*size)];
+          const f=(t,r,h)=>[center[0]+r*(Y*cos(t)+.775*X*sin(t))+X*h,center[1]+r*(-X*cos(t)+.775*Y*sin(t))+Y*h,
+            center[2]+1.86*(h-r*.814*sin(t))];
+          const tip=f(.0,0,-.016),crown=f(.0,0,.047);
+          // 三边截面沿花葶连到萼片，逆光时保留一条细茎，花心不悬在空中。
+          const stem=(h,r,push)=>neck.map(V=>V.map((v,k)=>v*(1-h)+tip[k]*h+(v-p[k])*r+
+            (k===0?c:k===1?s:0)*push));
+          const stalk=(A,B)=>{for(let j=0;j<3;j++){
+            const k=(j+1)%3;
+            m.quad(A[j],A[k],B[k],B[j],j===1?greens[1]:greens[0],M.leaf);
+          }};
+          const top=stem(1,.54,0);
+          if(tower){
+            const bend=stem(.47,.348,.033+.019*v);
+            stalk(neck,bend);stalk(bend,top);
+            for(let j=0;j<3;j++){
+              const t=q+TAU*j/3;
+              m.triN(top[j],top[(j+1)%3],f(t,.49*L,.001),N,N,N,greens[0],greens[1],greens[2],M.leaf);
+            }
+          }else stalk(neck,top);
+          for(let j=0;j<5;j++){
+            const t=j*TAU/5+q,R=L*(.846+.206*salt(seed+j));
+            const A=f(t-.754,.488*L,.014),B=f(t-.513,.898*R,.043),C=f(t-.153,1.044*R,.065);
+            const D=f(t+.273,R,.064),E=f(t+.532,.806*R,.045),F=f(t+.688,.425*L,.026);
+            m.triN(tip,A,B,N,N,N,heart,petal,light,M.leaf);
+            m.triN(tip,B,C,N,N,N,heart,light,light,M.leaf);
+            m.triN(tip,C,D,N,N,N,heart,light,petal,M.leaf);
+            m.triN(tip,D,E,N,N,N,heart,petal,light,M.leaf);
+            m.triN(tip,E,F,N,N,N,heart,light,petal,M.leaf);
+            if(tower){
+              const filament=f(t,L*.158,.058+.014*salt(seed+9*j)),R1=f(t+.46,L*.098,.077);
+              m.triN(tip,filament,crown,N,N,N,heart,heart,'#efe0a8',M.leaf);
+              m.triN(crown,filament,R1,N,N,N,'#f2d393','#f8dc8b',heart,M.leaf);
+            }
+            const base=f(t-PI/5,L*.315,-.002);
+            m.triN(crown,base,f(t+PI/5,L*.315,-.002),N,N,N,light,heart,heart,M.leaf);
+          }
+        };
+        open(0,.154+.045*v);
+        if(tower&&long)open(1,.123);
       }
       prev=p;
     }
@@ -479,13 +572,17 @@
       const [u,v,z]=p(x,.844,-1.128);
       m.cyl(u,v,z,z+.849,.055,.057,iron,M.metal,5);
     }
-    for(let i=0;i<6;i++)hanging(m,p(w*(i-2.5)*.313,.483,-.327),yaw,seed+i,o,.458+.142*salt(seed+2*i),i===4||i===0);
+    for(let i=0;i<6;i++)hanging(m,p(w*(i-2.5)*.313,.483,-.327),yaw,seed+i,o,.458+.142*salt(seed+2*i),i===4||i===0,true);
+  }
+  const nookKinds=['hood','shutter','pot','hood','','','shutter','','','','reed',''];
+  function hinged(r){
+    const kind=nookKinds[Number(r.id.substring(3))];
+    return kind==='hood'||kind==='shutter';
   }
   function nook(m,o,r,p,span,top){
-    const seed=Number(r.id.substring(3));
-    const kind=['hood','shutter','pot','hood','','','shutter','','','','reed',''][seed];
+    const seed=Number(r.id.substring(3)),kind=nookKinds[seed];
+    // 十二个凸窗各自已有花箱和可换的花。这里只装遮雨檐、竹帘和铰链扇。
     if(kind)sill(m,o,r.id,p,span,top,kind,seed);
-    if([0,1,2,6,10].includes(seed))boxGarden(m,o,p,0,span,seed+439);
   }
   function arch(m,o,r,a,i,base){
     if(r.lv<2)return;
@@ -517,6 +614,6 @@
       m.pk(pick);m.at(ox,oy,oz);m.sway=sway;
     }
   }
-  P.HIGHFRAME={build,posts,terrace,obstacles,gallery,nook,arch};
+  P.HIGHFRAME={build,posts,terrace,obstacles,gallery,nook,arch,hinged};
   (P.geometryModules||={}).highFrame=loadHighFrame;
 })();

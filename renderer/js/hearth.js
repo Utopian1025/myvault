@@ -18,6 +18,11 @@
     // 浇完水后，从高凳起身沿原轨迹回到地面。其他打断、
     // 再次取消、换房或退出窗口仍可立即停止，手动行走不会被重新带回。
     if(stand&&h.steam&&h.state==='steam'&&h.t>=.67){phase(h,'rise');return;}
+    // 坐稳后主动离席，把没吃完的餐点随原本的两只手带回走道。再按一次或主动行走随即接管。
+    if(stand&&h.kind==='dine'&&h.t>=.67&&['plate','bare','empty'].includes(h.state)){
+      h.carryMeal=h.state==='plate';
+      phase(h,'rise');return;
+    }
     f.hearth=null;f._cam=null;f.aim=null;f.aimT=-Infinity;
     f.mx=f.my=null; // 离开器物时，屏幕边缘原来那次鼠标移动不能再带偏人物镜头。
     f.yaw=h.yaw;f.pitch=h.pitch;f._hyaw=f.yaw;f._hpit=f.pitch;f._vmPose=null;
@@ -89,14 +94,25 @@
     }
     g.restore();
   }
+  // 点桌边哪个位置，就从自己这一侧最近的凳子入座。图上的公共交互点只用于指路。
+  // 走到凳后以前不要取出食物，取消、切换伙伴或退出地图都能原样收住。
+  function diningSeat(pr,q){
+    let seat=null,d=Infinity;
+    for(const s of pr.chairs||[]){
+      const n=Math.hypot(s.u-q.u,s.v-q.v);
+      if(n<d){seat=s;d=n;}
+    }
+    if(!seat)return null;
+    const {u,v,yaw}=seat;
+    return {seat,d,at:[u-1.08*Math.cos(yaw),v-1.08*Math.sin(yaw),pr.at?.[2]??pr.lv]};
+  }
   function placeMeal(f,h,opt){
     const {econ}=PP,pickle=h.kind==='taste';
     h.meal=true;h.pickled=pickle;h.walk=opt.walk;h.wheel=-Infinity;
     if(!pickle){
-      const {u,v}=f.q;
-      const closest=(h.pr.chairs||[]).filter(pt=>Math.hypot(pt.u-u,pt.v-v)<6.371)
-        .sort((a,b)=>Math.hypot(a.u-u,a.v-v)-Math.hypot(b.u-u,b.v-v))[0];
-      if(closest){
+      const selected=diningSeat(h.pr,f.q);
+      if(selected&&selected.d<6.371){
+        const {seat:closest}=selected;
         h.chair=[closest.u,closest.v,closest.z];h.face=closest.yaw;h.pillow=0;
       }
     }
@@ -308,10 +324,12 @@
     if(PP.CIV.st().reserve<.001){checkWater(h);return;}
     phase(h,'pump');
   }
+  const canPress=h=>h.t>=(h.dock?.48:h.basin&&h.state==='soap'?.67:.28)&&
+    !(h.dockFilled&&h.state==='drink'&&h.time<.45);
+  const canStopPour=h=>h.stopAt==null&&(h.amount>0||h.time>.39);
   function press(f){
     const h=f?.hearth;
-    if(!h||h.t<(h.dock?.48:h.basin&&h.state==='soap'?.67:.28))return;
-    if(h.dockFilled&&h.state==='drink'&&h.time<.45)return;
+    if(!h||!canPress(h))return;
     h.warnTime=0;
     if(h.kind==='cook')return PP.COOKERY.press(h);
     switch(h.state){
@@ -341,7 +359,7 @@
         else phase(h,'pour');
         break;
       case 'pour':
-        if(h.stopAt==null&&(h.amount||h.time>.39))h.stopAt=Math.max(.62,h.time);
+        if(canStopPour(h))h.stopAt=Math.max(.62,h.time);
         break;
       case 'drawDew':h.queued=true;break;
       case 'drink':if(h.dock)h.dockFilled=false;phase(h,'sip');break;
@@ -526,6 +544,28 @@
     h.state==='backToPump'?1-ease(0,.51,h.time):h.wet?1:0;
   const bathDip=h=>!h?.basin?0:h.state==='rub'?ease(.567,.762,h.time)*(1-ease(.864,1.03,h.time)):
     h.state==='backToPump'?1-ease(0,.159,h.time):0;
+  // 杯内径相同，短吻主角的眼睛却离唇近得多。按眼唇距离和窗宽留出
+  // 最小的侧边余量，同一杯水三次举杯都不变焦。这里不移动眼位、身体或转头输入。
+  function cupView(f,a,cam,aspect,still=false){
+    const h=f.hearth,v=f._cupView,now=f.last||0;
+    if(still||cam.third||f.orbit||f.air||f.auto||f.swim||f.pose||f.bankAim||f.work){
+      f._cupView=null;return cam;
+    }
+    if(h?.kind==='drink'&&a?.cupRatio>0){
+      // 举到见底时，眼睛离杯心比眼唇间距近。按实测最近一口留出约一成七的余量。
+      const need=Math.min(1.353+.271*(1-ease(.54,.96,aspect)),2*Math.atan(1.174*a.cupRatio/clamp(aspect,.54,1)));
+      const extra=clamp(need-cam.fov,0,.22)*entry(h);
+      if(extra>0){
+        f._cupView={at:now,who:f.p,extra};
+        cam.fov+=extra;
+      }else f._cupView=null;
+    }else if(v){
+      // Esc 取消或物品被切换。余量平缓收回，不影响走动和准星。
+      if(h||v.who!==f.p||now<v.at||now-v.at>=432)f._cupView=null;
+      else cam.fov+=v.extra*(1-ease(0,432,now-v.at));
+    }
+    return cam;
+  }
   function camera(f,fallback){
     const h=f.hearth;
     if(h.glass){
@@ -541,13 +581,19 @@
     if(h.warnTime>0)return ['',h.warn];
     const e='E',s=h.state;
     const gain=(k,o)=>Math.max(0,Math.round(h.pet.n[k]-o));
+    if(!canPress(h)&&(h.kind==='drink'||h.meal))return ['',''];
     if(s==='plate'){
-      const name=PP.econ.ITEMS[h.dish].name;
-      return [e,(h.half?'吃完剩下的':h.pickled?'尝一口':'尝尝')+name+
+      const name=PP.econ.ITEMS[h.dish].name,kind=PP.TABLEWARE?.kind?.(h.dish);
+      const sip=kind==='cup'||kind==='soup';
+      const verb=h.half?(sip?'喝完':'吃完'):h.pickled?'尝一口':sip?'喝一口':'尝尝';
+      return [e,verb+name+
         (!h.half&&h.choices.length>1?'   ·   ← → 换菜':'')];
     }
-    if(s==='bite')return ['',PP.econ.ITEMS[h.dish].name];
-    if(s==='empty')return [e,(h.pickled?'放回小碟':'离席')+(gain('hunger',h.baseHunger)?'   ·   饱腹 +'+gain('hunger',h.baseHunger):'')];
+    if((s==='rise'&&h.meal)||s==='bite')return ['',''];
+    if(s==='empty'){
+      const n=gain('hunger',h.baseHunger);
+      return [e,(h.pickled?'放回小碟':'离席')+(n?'   ·   饱腹值已恢复 '+n+' 点':'')];
+    }
     if(s==='bare')return [e,h.pickled?PP.CRAFT.jarHint():'还没有菜，去厨房'];
     if(s==='seal')return ['',h.contact&&!h.result?'再看看坛里的情况':h.jar==='pack'?
       h.contact?'已封坛，半小时后可开':'把卷心菜压紧':h.contact?'取出三碟酸菜':'掀开坛盖'];
@@ -561,23 +607,24 @@
     if(s==='prime')return PP.CIV.st().reserve>=.001?[e,'压泵取水   ·   西檐存水 '+PP.CIV.st().reserve.toFixed(1)+' 升']:['','水罐空了，等西檐积起雨露'];
     if(s==='pump')return ['',h.contact?'泵入 '+Math.round(h.moved*1000)+' 毫升':'压下木柄'];
     if(h.kind==='drink'){
-      if(h.dew&&s==='drawDew')return ['',h.time<1.24?'解下竹舀':h.time<2.172?'放绳，舀一杯水':h.queued?'提起来喝一口':'提起竹舀'];
-      if(h.dew&&s==='finish')return ['','挂回竹舀'];
-      if(h.dew&&s==='drink')return [e,PP.DEW_KEEPER.read().source==='spring'?'喝一口山泉':'喝一口清水'];
-      if(h.dew&&s==='sip')return ['',h.contact?h.waterLineText:'举杯'];
-      if(s==='leaves')return [e,'拈茶入盏   ·   嫩叶 '+h.sprigs];
-      if(s==='scatter')return ['',h.contact?'嫩叶落进杯底':'拈一撮嫩叶'];
-      if(h.dock){
-        if(s==='cup')return [e,'压下木柄接水'];
-        if(s==='pour')return h.stopAt==null&&h.time<1.32?[e,'松手，少接一点']:['','接好水了'];
-        if(s==='drink'&&h.dockFilled&&h.time<.45)return ['','端起杯子'];
+      // 只在动作能被接收的那一段提示。举杯、茶叶落水、转腕收壶由手和水面交代。
+      if(h.dew){
+        if(s==='drawDew'&&!h.queued)return [e,'舀起后喝一口'];
+        if(s==='drink')return [e,PP.DEW_KEEPER.read().source==='spring'?'喝一口山泉':'喝一口清水'];
+        return ['',''];
       }
-      if(s==='cup')return [e,h.leaf?E().fort?.fuel>8?'注入热水':'炉已冷，做杯冷泡茶':h.tea?'喝清水   ·   温室可种茶树':'拿水壶倒水'];
-      if(h.leaf&&s==='drink')return [e,(h.hot?'趁热喝':'喝口凉茶')+'   ·   '+h.amount*80+' 毫升'];
-      if(s==='pour')return h.stopAt==null?[e,'收壶，少倒一点']:['','收好水壶'];
-      if(s==='drink')return [e,'喝一口   ·   杯里还有'+['','一','两','三'][h.amount]+'口'];
-      if(s==='sip')return ['',h.contact?'还剩 '+h.amount*80+' 毫升':'举杯'];
-      return ['',gain('thirst',h.oldWater)?'水分恢复 '+gain('thirst',h.oldWater):'杯子空了'];
+      if(s==='leaves')return [e,'拈一撮茶叶'];
+      if(s==='cup'&&!h.queuedPour){
+        if(h.dock)return [e,'压杆接水'];
+        if(h.leaf)return [e,E().fort?.fuel>8?'冲入热水':'炉火已熄，泡凉茶'];
+        return [e,h.tea?'倒清水   ·   温室可种茶':'倒水'];
+      }
+      if(s==='pour'&&canStopPour(h)&&h.amount<3)return [e,h.dock?'松开压杆':'收壶'];
+      if(s==='drink'){
+        if(h.leaf)return [e,h.hot?'抿一口热茶':'喝口凉茶'];
+        return [e,h.amount===1?'喝完这一口':'喝一口'];
+      }
+      return ['',''];
     }
     if(s==='sit'&&h.pr?.id===454)return [e,'起身'];
     if(s==='sit')return [e,sleeping(h)?'躺下，盖好被子':'翻开手抄本'];
@@ -765,10 +812,10 @@
     const [key,action]=guide(h);
     g.restore();
     if(action){
-      const suffix=key?'   ·   Esc '+(h.glass||h.seat?'离开':'放下'):'';
+      const suffix=key&&h.state!=='empty'?'   ·   Esc '+(h.glass||h.seat?'离开':'放下'):'';
       PP.ROAM_SETTINGS.prompt(g,l,t,w,H,{key,label:action+suffix,settled:true,
         inHands:!!(h.meal||h.kind==='cook'||h.kind==='drink'||h.bath||h.kind==='wash'||h.fire||h.steam)});
     }
   }
-  PP.HEARTH={approachPier,pierStep,start,press,stop,step,camera,hud,entry,sipStart,teaLift,immersion,bathDip,recline,grate,aim,focus};
+  PP.HEARTH={approachPier,pierStep,diningSeat,start,press,stop,step,camera,cupView,hud,entry,sipStart,teaLift,immersion,bathDip,recline,grate,aim,focus};
 })();

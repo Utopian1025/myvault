@@ -71,6 +71,7 @@ for(const [index,r] of F.ROOMS.entries()){
   const record={id:r.id,min:Infinity,max:0,switch:0,invalid:0};
   const pks=new Set(F.FIX.filter(q=>q.room===r.id).map(q=>q.id));
   if(r.hut)pks.add(110+Number(r.id.slice(3)));
+  if(index===F.nightLamp.room)pks.add(F.nightLamp.id);
   const furnishings=econ.layout.map((item,i)=>item.room===r.id?256+i:0).filter(Boolean);
   for(const k of furnishings)pks.add(k);
   const z=F.Z[r.lv],start=performance.now();
@@ -82,6 +83,7 @@ for(const [index,r] of F.ROOMS.entries()){
     const outside=F.fixtureMesh(cut,r.id,{});
     assert.equal(outside.p.length,0,id+' 外墙灯、花冠留在室内');
     const dynamic=picks(dm);
+    assert.equal(dynamic.has(F.nightLamp.id),r.id==='bedroom',id+' 床头灯剖面或拾取丢失');
     if(dynamic.has(F.SW_PK+index)){
       assert(plateSupport(m,dm,F.SW_PK+index),id+' 开关悬空');
       record.switch++;
@@ -89,7 +91,7 @@ for(const [index,r] of F.ROOMS.entries()){
     // 柴架、炉门、挂画、铜壶和蒸汽间的木勺有独立状态。每件只能出现在所属房间，不能遮蔽其他室的开关错挂。
     for(const pk of dynamic.keys()){
       if(pk>=207&&pk<=212)assert.equal(r.id,'hut9',id+' 雨具串到别的房间 '+pk);
-      else if([114,116,120,152,155].includes(pk))assert(pks.has(pk),id+' 其它房间的活动器物 '+pk);
+      else if([114,116,120,152,155,F.nightLamp.id].includes(pk))assert(pks.has(pk),id+' 其它房间的活动器物 '+pk);
       else assert.equal(pk,F.SW_PK+index,id+' 其它房间开关');
     }
     if(pks.has(152)||pks.has(155)||pks.has(114)||pks.has(120)){
@@ -157,9 +159,11 @@ for(const q of lamps){
   assert(lampSkin(lit,q)&&!lampSkin(unlit,q),r.nm+' 灯罩发光与开关状态不一致');
   report.ceilingLamps++;
 }
-// 隔开古城和生态，测量城堡本体。全岛完整路径另用 test-navigation.cjs 实跑。
-// 池上的铜荷灯属于户外开关，孤立城堡时仍要保留灯罩。
-P.CITY.build=(m,o,opt)=>P.CITY.quayFixtures(m,o,opt.quayLamps);
+// 屋壳、纵谷行灯与回廊同时检查。自然泉没有旧码头灯，不生成整片野地。
+P.CITY.build=()=>{};
+const lamplights=Object.values(F.outdoorFixtures);
+assert.equal(lamplights.filter(f=>f.kind==='trail').length,3);
+assert.equal(lamplights.filter(f=>f.kind==='quay').length,0);
 const levels=[1,2,3].flatMap(lv=>[[1,1],[-1,1],[-1,-1],[1,-1]].map(([vu,vv])=>({lv,vu,vv,low:2.2})));
 for(const cut of [...levels,null]){
   const lv=cut?.lv??null;
