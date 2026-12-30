@@ -86,6 +86,7 @@ function arms({q,h,a,f,target:t,label}){
 }
 function meshes({a,f,h,target:t,label}){
  const {cloth,head,batches}=pair(a),mug=a.objects[0],cup=mug.at,r=mug.transform.r;
+ summary.gauge??=require('./inspect-cup-marks.cjs')(mug.shape,true);
  summary.pairs++;
  const trace=batches.find(b=>b.t.I===mug.shape.I);
  assert(trace,label+' 缺杯');
@@ -110,6 +111,8 @@ function meshes({a,f,h,target:t,label}){
  }
  const c=local(f,t.right),lip=local(f,t.lip),tap=local(f,[P.FORT.TAP.u,P.FORT.TAP.v,4.503]);
  const L=sub(lip,tap),D=L[0]**2+L[1]**2;
+ // 旋压木柄的九边截面按上面实际抽出的半径验，不能拿指根包覆半径当成木柄尺寸。
+ const wood=H.handleRadius*K;
  // 量掌、指、袖及头部实际顶点相对杯壁和泵的净空，唇边仅容许少量软组织接触。
  function inspect({p:v,t:mesh},face){
    let wall=Infinity,bar=Infinity,outlet=Infinity;
@@ -121,14 +124,14 @@ function meshes({a,f,h,target:t,label}){
      const h=r[3]*B+r[4]*C+r[5]*A,b=r[0]*B+r[1]*C+r[2]*A,d=r[6]*B+r[7]*C+r[8]*A;
      const radius=.66*(h<-.211?.454:.49+h*.14);
      wall=Math.min(wall,Math.max(Math.hypot(b,d)-radius,h-.294,-.31-h));
-     bar=Math.min(bar,Math.max(Math.hypot(x-c[0],z-c[2])-.045*K,c[1]-.60-y,y-c[1]-.403));
+     bar=Math.min(bar,Math.max(Math.hypot(x-c[0],z-c[2])-wood,c[1]-.60-y,y-c[1]-.403));
      const u=Math.max(0,Math.min(1,((x-tap[0])*L[0]+(y-tap[1])*L[1])/D));
      outlet=Math.min(outlet,Math.hypot(x-tap[0]-L[0]*u,y-tap[1]-L[1]*u,z-tap[2])-.159,
        Math.max(Math.hypot(x-lip[0],y-lip[1])-.161,z-lip[2]-.18,lip[2]-z));
      if(face||!/^finger|^thumb/.test(slot))continue;
      const i=+slot.includes('R');if(a.applied[i]!==1)continue;
      const g=f.rig.cook[i],dx=sub([x,y,z],g.hub),ax=dot(dx,g.axis);
-     const gap=Math.sqrt(Math.max(0,dot(dx,dx)-ax*ax))-(i?.045*K:.069*.66);
+     const gap=Math.sqrt(Math.max(0,dot(dx,dx)-ax*ax))-(i?wood:.069*.66);
      tips.set(slot,Math.min(gap,tips.get(slot)??Infinity));
    }
    if(!face)assert.equal(tips.size,4*a.applied.filter(w=>w===1).length);

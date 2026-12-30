@@ -63,7 +63,9 @@
       normal[i+1]=s*nx+c*ny;
       normal[i+2]=q*(r[1]*A+r[4]*B+r[7]*D);
     }
-    if(I.length>1131&&m.capturePet?.(template(shape),pos,normal,0))return;
+    // 蒸汽的透明浓度由原顶点插值。不可被不含 W 的角色不透明合批吞掉。
+    const weights=shape.W;
+    if(!weights&&I.length>1131&&m.capturePet?.(template(shape),pos,normal,0))return;
     const a=m.m.length,b=a+I.length;
     m.p.length=m.n.length=m.c.length=b*3;m.m.length=m.w.length=b;
     for(let i=0;i<I.length;i++){
@@ -71,7 +73,7 @@
       m.p[j]=pos[h];m.p[j+1]=pos[h+1];m.p[j+2]=pos[h+2];
       m.n[j]=normal[h];m.n[j+1]=normal[h+1];m.n[j+2]=normal[h+2];
       m.c[j]=C[h];m.c[j+1]=C[h+1];m.c[j+2]=C[h+2];
-      m.m[i+a]=M[index];m.w[i+a]=-1;
+      m.m[i+a]=M[index];m.w[i+a]=weights?weights[index]:-1;
     }
   }
   function stitch(m,f,a,b,r,col,mat=P.g3.MAT.cloth,n=6,R=r){
@@ -200,6 +202,38 @@
       for(const x of [F,B])stud(m,seat,[x,y,h-.022],.035,brass);
     }
   }
+  // 竿尖的最后一道线环和浮漂肩部为两个实际端点。当地高度比例和水平比例不同，
+  // 在渲染比例内逐段扫出连续的圆截面，接近水平时也不会被压成一条窄缝。
+  function fishingLine(m,f,actor){
+    const a=world(f,actor.tip),b=actor.bob,x=(b[0]-a[0])*K,y=(b[1]-a[1])*K,z=b[2]-a[2];
+    const h=hypot(x,y),length=hypot(h,z);
+    if(length<.003)return;
+    const upX=h?x/h:1,upY=h?y/h:0,slack=min(1.72,.047*length);
+    // 冰孔用偏柿色的道线，水边用浅麻线。颜色随线固定，不随视距增粗或自发光。
+    const line=P.g3.hex(actor.iceLine?'#bf633c':'#efcd88'),lit=P.g3.hex(actor.iceLine?'#df8650':'#ffdfaa');
+    const silk=P.g3.hex('#fff3d9');
+    const count=19;
+    let prev;
+    for(let i=0;i<=count;i++){
+      const t=i/count,slope=z-4*slack*(1-2*t),mag=hypot(h,slope);
+      const rise=h/mag,tilt=slope/mag,mid=mix(a,b,t);
+      mid[2]-=4*slack*t*(1-t);
+      // 先接导环内的原色丝，过了小段接头才进染线。近处轮廓较细，不盖住夜标。
+      const dye=min(1,5*t),ring=[],r=.00461+.00457*dye;
+      const dark=mix(silk,line,dye),light=mix(silk,lit,dye);
+      for(let j=0;j<6;j++){
+        const angle=TAU*j/6,c=cos(angle),s=sin(angle);
+        const n=[-upY*c-upX*tilt*s,upX*c-upY*tilt*s,rise*s];
+        ring.push({v:[mid[0]+r*n[0]/K,mid[1]+r*n[1]/K,mid[2]+r*n[2]],n,c:j===1||j===2?light:dark});
+      }
+      if(prev)for(let j=0;j<6;j++){
+        const k=(j+1)%6,l=prev[j],r=prev[k],p=ring[j],q=ring[k];
+        m.triN(l.v,r.v,p.v,l.n,r.n,p.n,l.c,r.c,p.c,P.g3.MAT.flat);
+        m.triN(r.v,q.v,p.v,r.n,q.n,p.n,r.c,q.c,p.c,P.g3.MAT.flat);
+      }
+      prev=ring;
+    }
+  }
   function draw(m,actor){
     const {frame:f,objects,seat,flight,canopy,cloak}=actor,pk=m.pick,sw=m.sway;
     m.pk(0);m.sway=0;
@@ -209,11 +243,7 @@
     if(canopy)umbrella(m,f,canopy);
     for(const p of objects)put(m,f,p.shape,p.transform,p.at,p.scale);
     for(const a of actor.lines)stitch(m,f,a.from,a.to,a.r,a.c,a.mat,a.n||5);
-    if(actor.tip&&actor.bob){
-      const end=local(f,actor.bob),slack=min(1.72,.047*size(minus(actor.tip,end)));
-      const curve=t=>{const a=mix(actor.tip,end,t);a[2]-=4*slack*t*(1-t);return a;};
-      arc(m,f,curve,19,.0123,'#ded6b4',P.g3.MAT.flat);
-    }
+    if(actor.tip&&actor.bob)fishingLine(m,f,actor);
     m.pk(pk);m.sway=sw;
   }
   P.EQUIPMENT={world,local,layout,draw,plus,minus,times,mix,size,unit};

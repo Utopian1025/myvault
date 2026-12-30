@@ -9,6 +9,20 @@
   // 取 142 的杯内壁截面，计算液面在重力下切出的面积。只在拿杯、倒水
   // 和抿杯时求解。三条刻线等量，每一口 80 毫升；水少时需把杯底抬得更高。
   const cupSize=y=>y<-.25?.4+.028*clamp((y+.36)/.11):y<.34?.428+.039*(y+.25)/.59:.467+.003*clamp((y-.34)/.093);
+  // 水平刻度按内腔截锥体积等分。杯壁微微外张，三道八十毫升的间距应逐渐变短。
+  const cupSides=44;
+  function capacityTo(y){
+    const bell=(l,h)=>{const a=cupSize(l),b=cupSize(h);return (h-l)*(a*a+a*b+b*b);};
+    return y<-.25?bell(-.36,y):bell(-.36,-.25)+bell(-.25,y);
+  }
+  const gauges=[1,2,3].map(n=>{
+    let lo=-.36,hi=.331;
+    for(let j=0;j<16;j++){
+      const y=(lo+hi)*.5;
+      if(3*capacityTo(y)<n*capacityTo(.331))lo=y;else hi=y;
+    }
+    return hi;
+  });
   const bands=Array.from({length:40},(_,i)=>{
     const y=-.36+(i+.5)*.786/40,r=cupSize(y);
     return [y,r,r*r];
@@ -47,7 +61,7 @@
     }
     return {level:high,tilt,twist};
   }
-  PP.HEARTH_HANDS=({Shape,loft,line,oval,tube,ring,rgb,rotation,frame,orient,pt,child,cross,unit,
+  PP.HEARTH_HANDS=({Shape,loft,line,oval,tube,ring,clay,rgb,rotation,frame,orient,pt,child,cross,unit,
       add,sub,mul,mix,clamp,lerp,ramp,steel,cloth,origin,X,Y,Z,ID})=>{
     const {sin,cos,PI,min,max}=Math, tau=2*PI;
     const [milk,cream,honey,gold,russet,moss,jade,lichen,blue,lake,ice,ink,straw,brick]=
@@ -66,52 +80,78 @@
       }
       bead(s,[x,y,z+(z>0?.014:-.014)],size*.26,straw);
     }
+    const cupEar=(i,j,a)=>clay.wash(clay.white,clay.sage,a,i,i<2||i>8?.74:.28);
     function mug(s,dock=false){
       loft(s,[[-.47,0],[-.47,.38],[-.425,.45],[-.32,.476],[.24,.508],[.37,.524],[.43,.515],[.433,.47],[.34,.467],[-.25,.428],[-.36,.4],[-.36,0]],
-        28,(p,a,i)=>i>6?mix(cream,milk,i<9?.65:.14):i<2?honey:i===2?moss:i===3?jade:i===4?mix(jade,lake,.33):milk);
+        cupSides,(p,a,i)=>i>6?clay.wash(clay.white,clay.ash,a,i,i<9?.27:.85):
+          i<2?clay.bisque:i===2?clay.ink:i<=4?clay.wash(clay.celadon,clay.sage,a,i,i===3?.38:.95):
+          clay.wash(clay.ash,clay.white,a,i));
       if(dock){
         // 三趾都落在直段。耳根止于两层珐琅之间，不能从白釉内壁露出一个尖角。
         const [x,y]=pierMug.handle,w=pierMug.wire;
         tube(s,[[-.491,.296,0],[-.762,.357,0],[-.865,.359,0],[x,y+.309,0],[x,y+.241,0],[x,y-.241,0],[x,y-.309,0],
-          [-.87,-.301,0],[-.743,-.321,0],[-.463,-.26,0]],[.06,.059,.054,.056,w,w,.056,.053,.059,.058],milk,0,12);
+          [-.87,-.301,0],[-.743,-.321,0],[-.463,-.26,0]],[.06,.059,.054,.056,w,w,.056,.053,.059,.058],cupEar,0,12);
       }else{
         // 杯耳中段给三指留直线，弯头在指外回折。上下接头埋进釉层。
         tube(s,[[-.489,.287,0],[-.642,.331,0],[-.758,.367,0],[-.84,.327,0],
           [-.871,.279,0],[-.871,.225,0],[-.871,-.218,0],[-.871,-.298,0],[-.826,-.35,0],
           [-.757,-.413,0],[-.618,-.378,0],[-.454,-.287,0]],
-          [.044,.045,.046,.053,.061,.064,.064,.047,.048,.052,.05,.054],milk,0,12);
+          [.044,.045,.046,.053,.061,.064,.064,.047,.048,.052,.05,.054],cupEar,0,12);
       }
-      for(const [y,r,w,c] of [[-.41,.445,.011,gold],[-.314,.468,.01,milk],[.292,.507,.011,cream],[.417,.5,.029,gold]])
-        ring(s,[0,y,0],r,w,c,steel,28);
+      // 口沿的白釉卷回内壁，杯把两侧可看见一笔青绛釉渐淡。
+      for(const [y,r,w,a,b] of [[-.41,.445,.011,clay.iron,clay.bisque],[-.314,.468,.01,clay.ink,clay.celadon],
+        [.292,.507,.011,clay.celadon,clay.sage],[.417,.5,.029,clay.white,clay.ash]])
+        ring(s,[0,y,0],r,w,clay.edge(a,b,y>.4?cupSides:28,y),0,y>.4?cupSides:28);
       for(const side of [-1,1]){
         // 正面的常春藤烧进釉层。靠手一侧保持平整，避免掌根横跨高浮雕。
-        tube(s,[[.012*side,-.144,.494],[.176*side,-.087,.464],[.294*side,.097,.408]],.014,lichen,0,7);
-        oval(s,[.19*side,.018,.463],[.037,.102,.021],lichen,0,8,5,.36*side);
-        oval(s,[.294*side,-.073,.399],[.082,.032,.026],milk,0,8,5,.29*side);
+        tube(s,[[.012*side,-.144,.494],[.176*side,-.087,.464],[.294*side,.097,.408]],.014,clay.ink,0,7);
+        oval(s,[.19*side,.018,.463],[.037,.102,.021],clay.sage,0,8,5,.36*side);
+        oval(s,[.294*side,-.073,.399],[.082,.032,.026],clay.ash,0,8,5,.29*side);
       }
-      daisy(s,0,.009,.503,.131);
+      daisy(s,0,.009,.503,.131,clay.white);
+      // 沿内壁逐段施一笔窄釉。两边收锋，近看不出现横穿杯壁的圆棍。
+      // 码头杯仍依泵的液位刻度，茶台和水槽按杯的真实容量。
+      const segment=tau/cupSides;
       for(let i=0;i<3;i++){
-        if(dock){
-          const y=-.081+i*.206,r=.428+.039*(y+.25)/.59;
-          line(s,[-.051,y,r-.006],[.051,y,r-.006],.0085,mix(cream,honey,.58),0,7);
-        }else line(s,[.01,i*.19-.151,.449],[.086,i*.19-.151,.442],.015,honey,0,6);
+        const level=dock?-.081+i*.206:gauges[i];
+        const stroke=mix(clay.ink,clay.iron,.46+.097*i);
+        const span=.077+.024*i;
+        let last;
+        for(let j=-4;j<=4;j++){
+          const k=j/4,a=k*span;
+          const w=(.0078+.00086*i)*(.24+.76*sqrt(1-k*k))*(1+.157*k);
+          const pair=[];
+          for(const edge of [-1,1]){
+            const y=level+w*edge+.0014*k;
+            const r=cupSize(y)*cos(segment*.5)/cos(abs(a)-segment*.5)-.00135;
+            const ink=mix(stroke,clay.white,.074*abs(k)+.114*(edge+1));
+            pair.push(s.vertex([r*sin(a),y,r*cos(a)],unit([-sin(a),.066,-cos(a)]),ink,0));
+          }
+          if(last)s.I.push(last[0],last[1],pair[1],pair[1],pair[0],last[0]);
+          last=pair;
+        }
       }
     }
     // 水面由重力和杯内壁相交得到。手腕倾斜后，近侧贴杯唇，远侧落到杯底时截短。
     // 注水时与码头水柱采用同一液位，不会隔着杯壁再叠一个椭球。
-    const glazed=rgb('669c9e'),rimLight=rgb('e3e4cd'),depth=rgb('386d77');
-    function cupWater(liquid,tilt,twist,sip=0,home=null,brew=null){
+    const glazed=rgb('76b0b3'),rimLight=rgb('fff3d7'),depth=rgb('4e7885');
+    const teaLight=rgb('ffebb5'),teaDepth=rgb('784122'),teaEarly=rgb('ceab59'),teaLate=rgb('aa622d');
+    function cupWater(liquid,tilt,twist,sip=0,home=null,brew=null,t=0){
       const s=new Shape(),tan=Math.tan(tilt),n=[sin(twist)*sin(tilt),cos(tilt),cos(twist)*sin(tilt)];
       const edge=.426-.47*tan;
       const level=home?home.level:min(edge,lerp(-.287+.206*liquid,edge,ramp(.91,.996,sip)));
-      const mid=brew==null?(home?glazed:lake):mix(rgb('cd9d48'),rgb('854222'),brew);
-      const shine=brew==null?(home?rimLight:ice):rgb('ffdf8d');
+      const mid=brew==null?(home?glazed:lake):mix(teaEarly,teaLate,brew);
+      const shine=brew==null?(home?rimLight:ice):teaLight,deep=brew==null?(home?depth:blue):teaDepth;
+      // 杯中是室内天光、杯壁暖色反射与弯月面。让亮弧顺着水线走，中心不发白。
+      const ripple=.104*sin(2.77*t)+.183*sin(tilt*3-.14),phase=.674+ripple;
+      const response=brew==null?1:.813;
       // 最后一口会露出杯底，湿面退到侧壁后，取仍浸在水中的一点作扇心。
       const shift=home&&level<-.31&&tan>1e-6?min(.396,(-.31-level)/tan):0;
       const ox=-sin(twist)*shift,oz=-cos(twist)*shift,center=level+tan*shift;
-      s.vertex([ox,center,oz],n,mix(mid,brew==null?(home?depth:blue):rgb('854821'),.32),steel);
-      for(let i=0;i<28;i++){
-        const a=tau*i/28,d=sin(a+twist)*tan;
+      s.vertex([ox,center,oz],n,mix(mid,deep,.241),0);
+      const arcBase=1+cupSides*2,mirror=arcBase+cupSides;
+      for(let i=0;i<cupSides;i++){
+        const a=tau*i/cupSides,d=sin(a+twist)*tan;
         let r=.46;
         if(shift){
           const dot=ox*cos(a)+oz*sin(a);
@@ -125,11 +165,25 @@
           for(let j=0;j<5;j++)r=cupSize(center-d*r);
           if(center-d*r<-.359)r=(center+.359)/d;
         }
-        const glow=max(0,cos(a-.77))**12+.67*max(0,cos(a+2.35))**24;
-        const x=r*cos(a),z=r*sin(a),j=1+2*i,k=1+2*((i+1)%28);
-        s.vertex([ox+x*.947,center-d*r*.947,oz+z*.947],n,mix(mid,shine,.092+.102*glow),steel);
-        s.vertex([ox+x,center-d*r,oz+z],n,mix(mid,shine,.263+.565*glow),steel);
-        s.I.push(0,k,j,j,k,k+1,j,k+1,j+1);
+        const glint=max(0,cos(a-phase))**16,lit=max(0,cos(a+2.291+ripple*.73))**28;
+        const x=r*cos(a),z=r*sin(a),next=(i+1)%cupSides,j=1+2*i,k=1+2*next,m=arcBase+i,o=arcBase+next;
+        s.vertex([ox+x*.953,center-d*r*.953,oz+z*.953],n,mix(mid,shine,.092+response*(.523*glint+.704*lit)),0);
+        s.vertex([ox+x,center-d*r,oz+z],n,mix(mid,shine,.389+response*(.586*glint+.481*lit)),0);
+        const b=mirror+i,c=mirror+next;
+        s.I.push(0,c,b,b,c,o,b,o,m,m,o,k,m,k,j,j,k,k+1,j,k+1,j+1);
+      }
+      // 先保留茶叶取样的中心及杯缘每一对边界点。内圈只在杯中扇面上分光，不上浮、不改容量。
+      for(let i=0;i<cupSides;i++){
+        const j=3*(2+2*i),a=tau*i/cupSides;
+        const z=.762+.049*sin(3*a+ripple)+.028*cos(5*a+2*ripple);
+        const sparkle=.643*max(0,cos(a-phase-.137))**14+.308*max(0,cos(a+2.176+ripple))**17;
+        const base=mix(mid,deep,.122+.106*sin(a+ripple));
+        s.vertex([ox+z*(s.P[j]-ox),center+z*(s.P[j+1]-center),oz+z*(s.P[j+2]-oz)],n,mix(base,shine,response*sparkle),0);
+      }
+      for(let i=0;i<cupSides;i++){
+        const j=3*(arcBase+i),a=tau*i/cupSides,v=.929+.047*sin(3*a-ripple);
+        const coat=mix(mid,deep,.225+.18*sin(a+2*ripple));
+        s.vertex([ox+v*(s.P[j]-ox),center+v*(s.P[j+1]-center),oz+v*(s.P[j+2]-oz)],n,coat,0);
       }
       return s.done();
     }
@@ -137,20 +191,22 @@
     const tip=[-1.157,.575,0];
     function jug(s){
       loft(s,[[-.71,0],[-.71,.44],[-.62,.53],[-.41,.643],[-.16,.686],[.066,.64],[.28,.48],[.392,.322],[.58,.302],[.629,.36],[.705,.36],[.715,.309],[.48,.278],[.45,0]],
-        28,(p,a,i)=>i===9?gold:i===10?honey:i>10?russet:i<3?jade:i<7?mix(cream,milk,.35+.2*cos(a*14)):moss);
+        28,(p,a,i)=>i===9?clay.ash:i===10?clay.celadon:i>10?clay.ink:i<2?clay.bisque:
+          i===2?clay.celadon:i<7?clay.wash(clay.white,clay.sage,a,i,.37):clay.wash(clay.ink,clay.celadon,a,i,.88));
       // 釉把沿右掌竖起，外拱两端绕过虎口和末指。留出倾水时的袖笼空间。
       tube(s,[[.283,.406,0],[.62,.456,0],[1.03,.445,0],[1.133,.382,0],[1.133,.27,0],
-        [1.133,-.255,0],[1.133,-.338,0],[1.028,-.449,0],[.761,-.44,0],[.608,-.295,0]],.083,jade,0,12);
-      tube(s,[[-.44,-.155,0],[-.72,-.068,0],[-.847,.062,0],[-.945,.385,0],tip],[.214,.178,.152,.108,.118],cream,0,12);
-      line(s,[-1.085,.505,0],tip,.135,jade,0,10);bead(s,[-1.186,.592,0],.088,moss);
-      for(const [y,r,w] of [[.388,.335,.02],[-.485,.609,.032],[.63,.371,.028]])ring(s,[0,y,0],r,w,gold,steel,28);
+        [1.133,-.255,0],[1.133,-.338,0],[1.028,-.449,0],[.761,-.44,0],[.608,-.295,0]],.083,(i,j,b)=>clay.wash(clay.celadon,clay.ash,b,i,.62),0,12);
+      tube(s,[[-.44,-.155,0],[-.72,-.068,0],[-.847,.062,0],[-.945,.385,0],tip],[.214,.178,.152,.108,.118],(i,j,b)=>clay.wash(clay.white,clay.sage,b,i,.14+.135*i),0,12);
+      line(s,[-1.085,.505,0],tip,.135,clay.celadon,0,10);bead(s,[-1.186,.592,0],.088,clay.ink);
+      for(const [y,r,w] of [[.388,.335,.02],[-.485,.609,.032],[.63,.371,.028]])
+        ring(s,[0,y,0],r,w,clay.edge(y<0?clay.celadon:clay.ink,clay.sage,28,y),0,28);
       // 壶盖压住壶口，倾斜时水只从壶嘴流出。盖钮和腹部卷叶沿用水槽的釉色。
-      const glaze=mix(jade,lichen,.18);
+      const glaze=clay.celadon;
       loft(s,[[.644,.282],[.704,.321],[.727,.344],[.759,.277],[.81,.113],[.814,0]],22,
-        (p,a,i)=>i<2?moss:i===2?gold:mix(glaze,milk,.294+.18*cos(9*a)));
+        (p,a,i)=>i<2?clay.ink:i===2?clay.ash:clay.wash(glaze,clay.ash,a,i,.8));
       ring(s,[0,.758,0],.264,.012,milk,0,22);
-      line(s,[0,.797,0],[0,.846,0],.061,honey,steel,9);
-      oval(s,[0,.863,0],[.096,.047,.096],moss,0,12,6);
+      line(s,[0,.797,0],[0,.846,0],.061,clay.celadon,0,9);
+      oval(s,[0,.863,0],[.096,.047,.096],clay.ink,0,12,6);
       const vine=[];
       for(let i=-8;i<=8;i++){
         const a=i*.114,h=-.129+.064*cos(a*5);
@@ -160,39 +216,42 @@
       tube(s,vine,.012,glaze,0,5);
       for(let i=-2;i<=2;i++){
         const a=i*.331,h=-.129+.064*cos(a*5),r=.683-.16*(h+.16);
-        oval(s,[r*sin(a),h,-r*cos(a)],[.069,.046,.031],jade,0,8,4,a*.6);
+        oval(s,[r*sin(a),h,-r*cos(a)],[.069,.046,.031],clay.celadon,0,8,4,a*.6);
         const sign=i%2?-1:1;
         for(const d of [-1,1]){
           const y=h+.103*d*sign,v=a+.075*d;
           const radius=y<-.16?.693+.176*(y+.16):.693-.206*(y+.16);
-          oval(s,[radius*sin(v),y,-radius*cos(v)],[.046,.113,.027],d<0?glaze:moss,0,8,4,.436*sign);
+          oval(s,[radius*sin(v),y,-radius*cos(v)],[.046,.113,.027],d<0?glaze:clay.ink,0,8,4,.436*sign);
         }
       }
     }
 
-    const copper=rgb('ac6040'),hazel=rgb('774632'),bark=rgb('503629'),leafLight=rgb('c2c078'),leafShade=rgb('637947');
+    const kiln=PP.COFFEE3D?.kettle||{};
+    const copper=rgb(kiln.body||'ac6040'),hazel=rgb(kiln.old||'774632'),bark=rgb(kiln.bark||'503629');
+    const lip=rgb(kiln.lip||'ad7147'),hem=rgb(kiln.hem||'91523c'),wear=rgb(kiln.wear||'b16f4b');
+    const leafLight=rgb('c2c078'),leafShade=rgb('637947');
     function brewpot(s){
       // 与茶水间的铜壶同样的扁腹、提梁和木旋钮。壶嘴末端接水柱。
       loft(s,[[-.534,0],[-.534,.423],[-.512,.496],[-.407,.617],[-.308,.679],[-.114,.705],
         [.122,.66],[.298,.568],[.365,.454],[.382,.328],[.392,.282],[.408,0]],28,
-        (p,a,i)=>i<3?hazel:i<6?copper:mix(copper,honey,.38+.26*cos(14*a)),steel);
-      for(const [y,r,w,col] of [[-.478,.546,.031,russet],[-.155,.702,.032,honey],[-.103,.705,.015,gold],[.36,.459,.022,honey],[.42,.407,.042,gold]])
-        ring(s,[0,y,0],r,w,col,steel,28);
-      loft(s,[[.408,.405],[.481,.363],[.55,.223],[.555,.065],[.557,0]],24,(p,a,i)=>i===0?honey:copper,steel);
+        (p,a,i)=>i<3?hazel:i<6?clay.wash(copper,hem,a,i,.51):clay.wash(copper,wear,a,i),steel);
+      for(const [y,r,w,col] of [[-.478,.546,.031,hazel],[-.155,.702,.032,hem],[-.103,.705,.015,wear],[.36,.459,.022,hem],[.42,.407,.042,lip]])
+        ring(s,[0,y,0],r,w,clay.edge(col,copper,28,y),steel,28);
+      loft(s,[[.408,.405],[.481,.363],[.55,.223],[.555,.065],[.557,0]],24,(p,a,i)=>i===0?hem:clay.wash(copper,wear,a,i,.56),steel);
       line(s,[0,.525,0],[0,.633,0],.069,bark,0,10);
       oval(s,[0,.666,0],[.136,.076,.136],bark,0,12,6);
       for(const d of [-1,1]){
         line(s,[0,.061,d*.615],[0,.061,d*.788],.087,bark,steel,10);
-        bead(s,[0,.064,d*.782],.094,honey);
+        bead(s,[0,.064,d*.782],.094,wear);
       }
       tube(s,[[-.491,-.117,0],[-.76,-.065,0],[-.881,.053,0],[-.948,.296,0],[-1.009,.478,0],tip],
         [.217,.177,.137,.119,.101,.117],copper,steel,13);
-      line(s,[-1.105,.542,0],tip,.127,gold,steel,12);
+      line(s,[-1.105,.542,0],tip,.127,lip,steel,12);
       line(s,tip,[-1.17,.58,0],.083,bark,0,11);
       // 腹部细钢印，随提壶倾斜。
       for(let j=-2;j<=2;j++){
         const a=j*.275;
-        oval(s,[.671*sin(a),.094,-.67*cos(a)],[.035,j===0?.101:.069,.037],gold,steel,7,4,-a);
+        oval(s,[.671*sin(a),.094,-.67*cos(a)],[.035,j===0?.101:.069,.037],hazel,steel,7,4,-a);
       }
     }
     // 木筒包住横梁。端部铜箍位于三指外，侧杆在指缝以外才开始向下弯。
@@ -206,7 +265,7 @@
       }
       tube(s,arc,.047,bark,steel,12);
       line(s,[0,h,-.492],[0,h,.492],bailRadius,bark,0,14);
-      for(const d of [-1,1])line(s,[0,h,.426*d],[0,h,.492*d],bailRadius+.009,honey,steel,12);
+      for(const d of [-1,1])line(s,[0,h,.426*d],[0,h,.492*d],bailRadius+.009,lip,steel,12);
     }
     // 茶台下面是一块抽出的铜包边木托。取壶先沿台板送到近侧，放回则走反程。
     // 用骨架解算完的壶对接桌面，身高或朝向不同也不再从脚边升起第二把壶。
@@ -287,8 +346,8 @@
       const normal=water?Array.from(water.N.slice(0,3)):[0,1,0];
       const locate=(x,z,rise)=>{
         if(!p)return [x*.395,-.357+rise,z*.395];
-        const theta=(Math.atan2(z,x)/tau+1)*28,j=Math.floor(theta),u=theta-j;
-        const r=Math.hypot(x,z),a=6*((j%28)+1),b=6*(((j+1)%28)+1);
+        const theta=(Math.atan2(z,x)/tau+1)*cupSides,j=Math.floor(theta),u=theta-j;
+        const r=Math.hypot(x,z),a=6*((j%cupSides)+1),b=6*(((j+1)%cupSides)+1);
         const at=[];
         for(let k=0;k<3;k++)at.push(p[k]+(lerp(p[a+k],p[b+k],u)-p[k])*r+normal[k]*rise);
         return at;
@@ -298,17 +357,18 @@
         const k=2.39*i+.21+wet*(t*.121+.147*sin(t*.671+i));
         const d=(.238+.084*i+.031*wet*sin(t*.758+i))*(.68+.32*wet);
         const a=k-1.27+.137*i+.173*wet*sin(t*.461-i),x=cos(k)*d,z=sin(k)*d;
-        const length=(.173+.014*(i%3))*(1+.17*brew);
+        const length=(.153+.039*Math.cos(5*i+.33))*(1+.075*brew+.077*wet);
         const axis=(j,v,y)=>locate(x+length*j*cos(a)-v*sin(a),z+length*j*sin(a)+v*cos(a),y);
-        const green=mix(i%2?leafShade:leafLight,rgb('675833'),.22+.42*brew);
+        const green=mix(i%2?leafShade:leafLight,rgb('675833'),.247+.319*brew+.136*sin(4.4*i));
         const young=mix(green,rgb('d3c574'),.38-.12*brew);
         let last;
         for(let j=0;j<=7;j++){
           const u=j/7,v=u*2-1,arch=sin(u*PI);
-          const w=(.004+.059*arch*(1-.28*v))*(.58+.42*wet),bias=.023*arch;
-          const rise=.001+.006*v*v;
+          const w=(.004+(.045+.014*cos(i*1.64))*arch*(1-.28*v))*(.58+.42*wet);
+          const bias=(i%2?-.037:.018)*arch+.009*v,wrinkle=.003*arch*cos(17*u+i);
+          const rise=.001+.006*v*v+Math.abs(wrinkle);
           const row=[s.vertex(axis(v,bias-w,rise),normal,green,0),
-            s.vertex(axis(v,bias,rise+.008*arch),normal,young,0),
+            s.vertex(axis(v,bias,rise+.008*arch+wrinkle),normal,young,0),
             s.vertex(axis(v,bias+w*.83,rise+.002),normal,mix(green,leafShade,.45),0)];
           if(last)for(let q=0;q<2;q++)s.I.push(last[q],row[q+1],row[q],last[q],last[q+1],row[q+1]);
           last=row;
@@ -359,16 +419,16 @@
         [.148,.312],[.084,.313],[-.064,.303],[-.151,.224],[-.225,.147],[-.244,0]],
         24,(p,a,i)=>i===5?cream:i<6?mix(honey,hazel,.55+.11*cos(a*12)):mix(bark,honey,.32+.32*cos(a*19)));
       ring(s,[0,.028,0],.346,.02,copper,steel,19);
-      ring(s,[0,.122,0],.351,.015,gold,steel,19);
+      ring(s,[0,.122,0],.351,.015,hem,steel,19);
       tube(s,[[.26,.027,0],[.395,.087,0],[1.428,.273,0],[1.663,.324,0],[1.748,.371,0]],[.113,.126,.091,.108,.087],honey,0,9);
       tube(s,[[1.09,.214,0],[1.475,.283,0],[1.671,.335,0]],[.12,.12,.095],bark,0,9);
       for(const d of [.452,.538,.993,1.607])line(s,[d,.085+.181*(d-.387),0],[d+.037,.09+.181*(d-.387),0],.126,copper,steel,8);
-      for(const d of [-1,1])bead(s,[.366,.079,d*.111],.044,gold);
+      for(const d of [-1,1])bead(s,[.366,.079,d*.111],.044,wear);
     }
     function pump(s){
       loft(s,[[-2.88,.52],[-.65,.57],[-.5,.477],[-.43,.485],[-.38,.336],[-.15,.24],[.08,.238],[.19,.175],[.19,0]],
         20,(p,a,i)=>i<3?mix(moss,jade,.16+.23*cos(a*7)):i<6?honey:moss,steel);
-      ring(s,[0,-.417,0],.461,.039,gold,steel,22);
+      ring(s,[0,-.417,0],.461,.039,hem,steel,22);
       line(s,[0,-.91,0],[0,-.91,-.879],.18,moss,steel);
       line(s,[0,-.91,-.874],[0,-1.27,-.874],.152,jade,steel);
       ring(s,[0,-1.27,-.874],.146,.029,honey,steel,16);
@@ -377,7 +437,7 @@
     function lever(s){
       tube(s,[[0,0,0],[.31,.195,0],[1.31,.22,0],[1.824,.212,0]],[.095,.114,.089,.048],jade,steel,10);
       line(s,[1.228,.223,0],[2.178,.223,0],.152,honey,cloth,12);
-      for(const i of [1.23,1.32,2.085,2.19])line(s,[i,.22,0],[i+.026,.22,0],.163,gold,steel,12);
+      for(const i of [1.23,1.32,2.085,2.19])line(s,[i,.22,0],[i+.026,.22,0],.163,lip,steel,12);
       for(let j=0;j<4;j++)line(s,[1.49,.23+.132*cos(j),.105*sin(j)],[2,.23+.132*cos(j),.105*sin(j)],.009,russet,0,5);
     }
     function liquid(s){
@@ -658,13 +718,13 @@
         if(h.liquid>.001){
           const full=Math.round(h.liquid);
           const water=!tilt&&Math.abs(h.liquid-full)<.0001?
-            (pierLevels[full]||=cupWater(full,0,0)):cupWater(h.liquid,tilt,twist,sip);
+            (pierLevels[full]||=cupWater(full,0,0)):cupWater(h.liquid,tilt,twist,sip,null,null,t);
           emit(water,cup,'water');
         }
         return;
       }
       if(h.meal){
-        supper ||= PP.TABLEWARE({Shape,loft,line,oval,tube,ring,rgb,rotation,frame,orient,pt,child,add,mix,ramp,steel,origin});
+        supper ||= PP.TABLEWARE({Shape,loft,line,oval,tube,ring,clay,rgb,rotation,frame,orient,pt,child,cross,unit,add,mix,ramp,steel,origin});
         return supper({h,position,emit,grip:held,touch:grasp?touch:null,tm,state,bob,out,body});
       }
       if(h.fire){
@@ -749,11 +809,11 @@
         const angle=levelCup?sinkAngle(h):.047+(beak?.09:.391)*tilt;
         const cup=orient(mugPos,.019-.026*pour+.011*sin(t)*sip,-angle,.028,1,1.043);
         const plane=levelCup&&h.liquid>.01?kitchenSurface(cup,h.liquid):null;
-        h.rim={f:cup,taste:sip,rim:pt(cup,beak&&!levelCup?[0,.347,-.068]:[0,.424,-.483])};
+        h.rim={f:cup,taste:sip,rim:pt(cup,beak&&!levelCup?[0,.347,-.068]:[0,.44,-.515])};
         show('enamel',mug,cup);
         clasp(-1,cup,[-.871,.013,0],[1,.21,.31],.918,'wrap',Y,.064);
         const brew=h.leaf?clamp((h.age||0)*(h.hot?.35:.123)):null;
-        const water=plane?cupWater(h.liquid,plane.tilt,plane.twist,sip,plane,brew):null;
+        const water=plane?cupWater(h.liquid,plane.tilt,plane.twist,sip,plane,brew,t):null;
         if(water)emit(water,cup,'water');
         else if(h.liquid>.01){
           const y=-.287+h.liquid*.206,level=child(cup,[0,y,0],rotation(-.02,.09+.09*tilt,0),.425+.012*h.liquid);

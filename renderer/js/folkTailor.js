@@ -62,7 +62,7 @@
   function atelier(){
     const x=[],n=[],c=[],i=[],m=[],slots=[],joints=[],binding=[],normals=[];
     let primary,secondary;
-    const crossBone=[];
+    const crossBone=[],handEdges=[];
     const slot=name=>{let id=slots.indexOf(name);if(id<0)id=slots.push(name)-1;return id;};
     function on(name,next,delta){
       primary=slot(name);
@@ -101,8 +101,9 @@
         else tri(a[0],a[j],a[j-1],mat);
       }
     }
-    function sculpt(rows,count,color,change,material=cloth,open=false){
+    function sculpt(rows,count,color,change,material=cloth,open=false,articulate=null){
       let last;
+      const keys=articulate&&[];
       for(let k=0;k<rows.length;k++){
         const [z,rad,ry=rad,warm=1,ox=0,oy=0,blend=0]=rows[k],v=k/(rows.length-1),ring=[];
         for(let j=0;j<count;j++){
@@ -112,9 +113,28 @@
           const tint=Array.isArray(q)?q:mul(color,warm*(q??1));
           ring.push(point(p,tint,null,blend));
         }
-        if(last)seam(last,ring,material);
+        if(keys)keys.push(ring);
+        if(last){if(!keys)seam(last,ring,material);}
         else if(!open||open==='top')close(ring,material,false);
         last=ring;
+      }
+      // 趾节在当前掌型转腕后才收成圆弧。原环保留，掌垫着力用的顶点和卷边共用同一个表面。
+      if(articulate){
+        for(let k=1;k<keys.length;k++){
+          const prev=keys[k-1],curr=keys[k],mid=[];
+          for(let j=0;j<count;j++){
+            const a=3*prev[j],b=3*curr[j],p=[0,0,0],color=[0,0,0];
+            for(let h=0;h<3;h++){
+              p[h]=(x[a+h]+x[b+h])*.5;
+              color[h]=(c[a+h]+c[b+h])*.5;
+            }
+            const w=articulate(color,T*j/count,k);
+            const id=point(p,color);
+            handEdges.push(3*id,a,b,w);
+            mid.push(id);
+          }
+          seam(prev,mid,material);seam(mid,curr,material);
+        }
       }
       if(!open||open==='base')close(last,material,true);
     }
@@ -185,7 +205,7 @@
         linen[k]=x[k+1]-.622*x[k];
         linen[k+1]=x[k+2]+.185*x[k]+.057*x[k+1];linen[k+2]=1;
       }
-      return {linen,I:Uint16Array.from(i),M:Uint8Array.from(m),C:Float32Array.from(c),
+      return {linen,handEdges:Float32Array.from(handEdges),I:Uint16Array.from(i),M:Uint8Array.from(m),C:Float32Array.from(c),
         P:d,N:Float32Array.from(n),muscle,slots,patch:Float32Array.from(patch)};
     }
     return {on,point,tri,seam,sleeveJoin,close,sculpt,soft,band,obj,finish,count:()=>x.length/3};
@@ -873,9 +893,22 @@
         // 防水裤、短水手衫和骑装不盖住臀部。后片多留出臀围和折进裆底的弧度。
         if(pond||sail||coach||indoor)p[0]-=.268*max(0,-cos(a))**2*sin(PI*sat(v*1.127))**2;
       });
-    const pawLight=mix(face.light,face.fur,face.kind==='feline'?.089:.317);
-    const pawBody=mix(face.fur,face.light,.091);
-    const digit=face.kind==='bird'?mix(pawLight,hex('eeb161'),.483):pawLight;
+    // 眼前能看清的掌背只取这只动物本身的毛、耳根和趾色。蹄面偏冷，
+    // 涉水的趾尖透亮，羽趾有层叠鳞片。旱獭、海獭和狐的短袜比前臂深。
+    const groundhog=sp==='marmot',bird=face.kind==='bird';
+    const boot=face.kind==='hoof'||face.kind==='equine'||face.kind==='boar';
+    const wet=['fish','amphibian','cephalopod','crustacean','marine'].includes(face.kind);
+    const masked=groundhog||sp==='otter'||sp==='fox'||sp==='meerkat';
+    const bloom=face.kind==='rodent'||face.kind==='primate'||face.kind==='bat';
+    const inner=mix(face.light,hex('ca897a'),.671);
+    const nail=mix(face.dark,hex('4b3330'),boot?.32:.18);
+    const handCoat=mix(face.fur,face.light,masked?.09:wet?.3:.164);
+    const pawBody=masked?mix(handCoat,nail,groundhog?.367:.295):handCoat;
+    const pawLight=mix(face.light,face.fur,face.kind==='feline'?.112:.362);
+    const digit=bird?mix(pawLight,hex('d58a45'),sp==='penguin'?.13:.49):
+      masked?mix(nail,pawBody,.483):boot?mix(pawLight,handCoat,.46):
+      bloom?mix(pawLight,inner,.278):pawLight;
+    const seamShade=boot?.204:wet?.108:bloom?.167:.143;
     const thickness=1+(w-1)*.59;
     // 掌垫沿毛色过渡。猫科以暖粉为底，犬、熊的掌面保留深色；羽趾和蹄不套用。
     const palms=[];
@@ -980,7 +1013,7 @@
       const lining=g.count(),shorten=min(1,(arm-.319)/.414);
       const twist=a=>.026*sin(a+side+.49)+.011*cos(4*a);
       const fSleeve=(p,a,v,j)=>{
-        const f=.057*cos(a*6+side*.421+v*3.17)+.031*sin(a*4-.813*v);
+        const f=.036*cos(a*5+side*.421+v*3.17)+.019*sin(a*3-1.31*v)+.012*cos(7*a+.64);
         p[0]*=thickness*(1+f);p[1]*=thickness*(1+f);
         const crumple=r*(.019*sin(3*a+side)+.016*sin(5*a+v*3.67));
         if(j<3){
@@ -1023,24 +1056,47 @@
           const amount=(1+taper*gathering+crease)*(fit?1-.177*smooth(v*1.992):1);
           p[0]*=amount;p[1]*=amount;
         }
-        p[2]-=side*.102*sin(a)*(1-v)+.025*cos(a*3+.141)*(1-v);
+        const lip=(1-v)*(.064*side*sin(a)+.015*cos(3*a+.14)-.013*sin(2*a-.32));
+        p[2]-=lip;
+        // 袖窿内侧垂下的一小段折返衬里，转臂时能看到弧线接回内衣。
+        if(v<.302){
+          const sag=.5+.5*cos(a+.34*side);
+          const under=(1-smooth(v/.302))*sag;
+          p[2]+=.033*under;
+          p[0]*=1-.054*under;p[1]*=1-.048*under;
+        }
       };
-      sculpt([[-.367-deep,.263,.277,.492],[-.385-deep,.341,.349,.821],[-.353-deep,.353,.36,1.052],
-        [-.292-deep,.341,.345,1.017],[-.117,.349,.356,1.021],[.044,.354,.371,1.007],
+      const edged=sail||garden||winter||dune||flour||bath;
+      const braid=bath?scarf:sail||winter?linen:flour?indigo:stitch;
+      // 包边织在袖山网格中。旧的两根独立布条与圆弧相交，侧看时亮成整圈。
+      const cap=[[-.294-deep,.206,.212,.76],[-.361-deep,.251,.256,.805],[-.377-deep,.305,.308,.872],
+        [-.354-deep,.327,.33,.997],[-.283-deep,.334,.337,1.024],[-.117,.349,.356,1.021],[.044,.354,.371,1.007],
         [.166,.318,.31,.987,0,-.029*side],[.253,.243,.24,.929,0,-.075*side],
-        [.31,.143,.147,.906,0,-.082*side],[.318,.064,.081,.886]],20,capTone,sleeveCap);
-      if(sail||garden||winter||dune||flour||bath){
-        const welt=bath?scarf:sail||winter?linen:flour?indigo:stitch;
-        sculpt([[-.341-deep,.361,.363],[-.312-deep,.358,.364]],20,welt,(p,a)=>sleeveCap(p,a,.214),cloth,true);
-        if(sail)sculpt([[-.283-deep,.353,.354],[-.257-deep,.353,.353]],20,welt,(p,a)=>sleeveCap(p,a,.347),cloth,true);
+        [.31,.143,.147,.906,0,-.082*side],[.318,.064,.081,.886]];
+      const shell=[],seams=[],eased=[];
+      for(let j=0;j<cap.length;j++){
+        shell.push(cap[j]);eased.push(j/10);seams.push(false);
+        if(j!==3||!edged)continue;
+        for(const r of [.21,.302,.567,.672]){
+          shell.push(cap[j].map((n,k)=>n+(cap[j+1][k]-n)*r));
+          eased.push((j+r)/10);
+          seams.push(r===.302||r===.567);
+        }
       }
+      sculpt(shell,20,capTone,(p,a,v,j)=>{
+        sleeveCap(p,a,eased[j]);
+        if(seams[j])return mul(braid,.91+.067*cos(13*a+.45));
+      });
       if(!bath){
         on('sleeve'+k);
         const cuff=-arm+.024;
         const lip=indoor?indigo:forest||coach?leather:winter?linen:pond?mix(indigo,pants,.321):sail?indigo:
           garden?scarf:dune?mix(pants,scarf,.329):flour?mix(indigo,linen,.297):mix(indigo,pants,.219);
         const rolled=(p,a,v)=>{
-          p[2]+=.026*sin(a+side+v*.49)+.011*cos(4*a);
+          p[2]+=.017*sin(a+side+v*.49)+.007*cos(3*a-.36);
+          // 掌侧松开，让上卷的布边顺腕部向手背回收。
+          const cuffRound=1+.022*sin(2*a+.47)*sin(PI*v)-.024*cos(a+.63*side)*(1-v);
+          p[0]*=cuffRound;p[1]*=cuffRound;
           p[0]*=thickness;p[1]*=thickness;
           if(rover)return;
           // 肘下的皮护腕、保暖绒口和烘焙师的翻卷袖都止于腕骨，握持空间不变。
@@ -1050,32 +1106,34 @@
           p[0]*=form;p[1]*=form;
           p[2]+=slack*(forest?.027:coach?.024:pond?.013:flour?.022:0);
         };
-        const rimRows=[[cuff-.014,.183,.191,.702],[cuff-.008,.222,.226,.887],
-          [cuff+.016,.256,.262,1.027],[cuff+.084,.27,.265,1.041],[cuff+.122,.273,.268,.998],
-          [cuff+.154,.267,.268,.925],[cuff+.168,.27,.274,.958],
-          [cuff+.182,.277,.279,1.014],[cuff+.193,.26,.254,.937],[cuff+.197,.223,.226,.797]];
+        const rimRows=[[cuff+.051,.162,.169,.83],[cuff+.012,.188,.19,.874],
+          [cuff+.005,.216,.22,.925],[cuff+.028,.242,.245,1.01],
+          [cuff+.089,.259,.261,1.041],[cuff+.126,.264,.265,1.013],
+          [cuff+.154,.263,.26,.977],[cuff+.168,.263,.262,.986],
+          [cuff+.182,.261,.264,1.014],[cuff+.203,.25,.249,.963],[cuff+.213,.218,.222,.886]];
         // 袖边和衣片共用表面。细窄贴边沿原来的经线弯折，近看仍能分辨皮毛、衬衣和缝线。
         const stripe=sail||indoor?linen:forest||coach?mix(leather,stitch,.59):
           mix(linen,stitch,.553);
+        const sailorPiping=mix(lip,linen,.34);
         const sewn=[],phase=[],accent=[];
         for(const [j,row] of rimRows.entries()){
-          sewn.push(row);phase.push(j/9);accent.push(0);
-          if(j!==2&&!(sail&&j===3))continue;
+          sewn.push(row);phase.push(j/10);accent.push(0);
+          if(j!==3&&!(sail&&j===4))continue;
           const next=rimRows[j+1],length=next[0]-row[0];
-          const hem=j===2?.022:.009;
+          const hem=j===3?.022:.01;
           for(const dz of [-.007,0,.011,.018]){
             const t=(hem+dz)/length;
             sewn.push(row.map((u,i)=>u+(next[i]-u)*t));
-            phase.push((j+t)/9);accent.push(dz===0||dz===.011?1:-1);
+            phase.push((j+t)/10);accent.push(dz===0||dz===.011?1:-1);
           }
         }
         sculpt(sewn,24,lip,(p,a,v,j)=>{
           const q=phase[j];
           rolled(p,a,q);
           p[2]=-arm+(p[2]+arm)*shorten;
-          if(accent[j]===1)return mul(stripe,.878+.121*cos(12*a+3.13*v));
+          if(accent[j]===1)return mul(sail&&q>.4?sailorPiping:stripe,.872+.085*cos(12*a+3.13*v));
           const faded=.906+.066*cos(a*3+q*1.67)+.028*sin(9*a+q);
-          return mul(lip,sewn[j][3]*faded*(accent[j]<0?.778:1));
+          return mul(lip,sewn[j][3]*faded*(accent[j]<0?.914:1));
         },coach||forest?flat:cloth,'top');
         // 外层卷边和下一段里袖共用一圈拓扑；24 针平摊到 18 针，转腕时没有两块穿过彼此的布。
         g.sleeveJoin(g.count()-24,lining,cloth,upper);
@@ -1089,7 +1147,11 @@
         const w=.042*cos(a*5+side*1.009);
         p[0]*=wide;p[1]*=wide;
         const q=smooth((v-.317+w+.156*smooth((cos(a)-.261)/.62))/.601);
-        const base=mul(mix(digit,pawBody,q),.944+.079*sin(PI*v));
+        const fold=.5+.5*cos(5*a-.63*v);
+        const hollow=smooth((.485-v)/.396);
+        const plait=(row===2||row===3)?.039*cos(4*a-.32):0;
+        const base=mul(mix(digit,pawBody,q),.954+.062*sin(PI*v)+plait-
+          hollow*(.065+.161*fold)+.026*cos(3*a-v));
         if(!cushion)return base;
         // 环握时掌端正对杆，原来朝内的侧面转到了轮廓外。把中央软垫压进指根间，
         // 仅给接触物体的端面留一层暖色。托杯或摊手时维持原来的掌心和趾垫。
@@ -1097,14 +1159,49 @@
         const pad=smooth((.287-abs(v-.42)+.026*cos(5*a))/.143)*smooth((-side*sin(a)-.548)/.378);
         return mix(base,cushion,pad*.808);
       };
-      // 指根与掌背同一段毛色，沿第二节逐渐过渡到趾尖，避免光照下出现断开的白指套。
-      const furTip=(tip,thumb=false)=>(p,a,v)=>{
-        const fuzz=.048*cos(a*3)+.016*cos(a*5);
-        const fur=thumb?.859*smooth((v-.192-fuzz)/.747):.732*smooth((v-.331-fuzz)/.636);
-        const coat=mul(mix(tip,pawBody,fur),.949+.064*sin(PI*v));
+      // 趾背由两节和一段斜入掌心的根部组成。亮处沿毛向分开，横纹只落在弯曲内侧。
+      const furTip=(tip,thumb=false,idx=0)=>(p,a,v,row)=>{
+        const flow=a+.17*idx;
+        const fuzz=.052*cos(flow*3-v*.7)+.022*cos(flow*5+v*1.7);
+        const fur=thumb?.873*smooth((v-.134-fuzz)/.655):.774*smooth((v-.311-fuzz)/.67);
+        const root=thumb?.116:.134;
+        const hollow=smooth((v-.628)/.39);
+        const padColor=masked?mix(digit,nail,.342):bloom?mix(tip,inner,.142):tip;
+        const base=mix(padColor,pawBody,fur);
+        const weight=.955+.051*sin(PI*v)-root*hollow+
+          .042*cos(3*flow-v*2.041)+.015*cos(6*flow+idx*.692);
+        let coat=mul(base,weight);
+        // 以角质或纤维收住趾尖，不给鸟、鱼或食草动物画猫掌。
+        const tipTone=boot?mix(nail,pawBody,.167):bird?mix(cream,nail,.192):
+          wet?mix(tip,face.light,.178):mix(digit,face.light,masked?.068:.211);
+        coat=mix(coat,tipTone,smooth((.354-v+fuzz*.42)/.284)*(boot?.87:wet?.31:.426));
+        // 指节折入虎口的暗面与趾背的浅毛分开，不在接合处描黑边。
+        const dorsal=(thumb?-1:1)*side*sin(a);
+        const crest=smooth((dorsal-.021)/.917)*smooth((.767-v)/.398);
+        if(thumb){
+          const sheen=.932+.115*cos(PI*(v-.45));
+          const blade=crest*smooth((.416-v+fuzz*.39)/.284);
+          if(masked||bloom||bird){
+            const keratin=masked?mix(nail,inner,.221):mix(tipTone,nail,bird?.178:.206);
+            coat=mix(coat,keratin,.644*blade);
+          }
+          coat=mul(coat,sheen*(1+.106*crest));
+          if(masked||bloom)coat=mix(coat,mix(inner,pawLight,.363),crest*(.096+.162*smooth((.46-v)/.41)));
+        }
         if(!cushion||thumb)return coat;
-        const pad=smooth((.304-abs(v-.293))/.186)*smooth((-side*sin(a)-.415)/.496);
-        return mix(coat,cushion,.887*pad);
+        const pad=smooth((.302-abs(v-.304)+.023*cos(2*a))/.174)*smooth((-side*sin(a)-.489)/.482);
+        return mix(coat,cushion,.849*pad);
+      };
+      const joint=(thumb,j)=>(c,a,row)=>{
+        const across=side*sin(a),ridge=.5+.5*cos(a*2-.26);
+        const half=.5+.5*sin(a*3+.873*side+.87*j);
+        const fold=thumb?row===3:row===2;
+        const dip=fold?seamShade*(.47+.53*half)*(.62+.38*ridge):0;
+        const raised=bird?(row===1||row===3?.019:-.027):
+          (row===1?.068:row===4?.028:.01)*(.647+.353*ridge);
+        const light=1+raised-dip+.024*(half-.5);
+        for(let i=0;i<3;i++)c[i]*=light;
+        return (row===1?.85:row===2||row===3?1:.76)*(.79+.21*abs(across));
       };
       sculpt([[-palm-.177,.131,.123,.737],[-palm-.144,.199,.15,.991],[-palm-.071,.221,.174,1.024],
         [-palm,.232,.191,1.016],[-palm+.115,.223,.187,1.017],[-palm+.206,.189,.168,.916],
@@ -1115,13 +1212,25 @@
         const ln=(j===-1?.92:j===0?1:.95)*sqrt(r),brush=mix(digit,face.fur,.028*(1-j));
         sculpt([[-.263*ln,.038,.041,.811],[-.231*ln,.081,.098,.957,0,-side*.026],
           [-.171*ln,.089,.112,.991,0,-side*.022],[-.092*ln,.09,.122,.998],
-          [-.023*ln,.087,.111,1.015],[.057,.079,.076,.912]],10,brush,furTip(brush),flat);
+          [-.023*ln,.087,.111,1.015],[.057,.079,.076,.912]],10,brush,furTip(brush,false,j),flat,false,joint(false,j));
       }
       on('thumb'+k);
       sculpt([[-.254,.036,.039,.817],[-.219,.098,.087,.992],[-.135,.118,.117,1.017],
-        [-.04,.11,.132,1.031],[.04,.101,.104,.984],[.106,.071,.066,.892]],12,digit,furTip(digit,true),flat);
+        [-.04,.11,.132,1.031],[.04,.101,.104,.984],[.106,.071,.066,.892]],12,digit,furTip(digit,true),flat,false,joint(true,2));
     }
     const result=g.finish();
+    // 触肤的趾尖、羽趾鳞片与掌背各有自己的生长方向。直接复用角色的三维衣料坐标，
+    // 静态记录原始横截面和趾尖到腕的弧长索引。整圈连续，不切 UV 缝；转腕时不随相机爬行。
+    // 同一只手的分段共享整数区间，每两格一个面料值，以免跨指节插值串色。
+    const code=bird?44:boot?48:wet?52:bloom&&!groundhog?40:36;
+    const {linen:skin,P:rest,muscle,slots}=result;
+    const surfaces=slots.map(name=>/^(finger|thumb|paw)[LR]/.test(name)?code+(name.startsWith('paw')?2:0):0);
+    for(let j=0;j<muscle.length;j++){
+      const id=surfaces[muscle[j]];
+      if(!id)continue;
+      const k=3*j;
+      skin[k]=rest[k];skin[k+1]=rest[k+1];skin[k+2]=rest[k+2]+id;
+    }
     result.outfit=key;
     if(indoor)result.soles=soles;
     if(cushion)result.palms=palms;
@@ -1294,52 +1403,43 @@
     if(retreat)gripNormals(pos,nrm,neck,21,6,retreat*.691);
     gripNormals(pos,nrm,fold,38,11,drape*.611);
   }
-  // 紧握木匙时肘部接近折叠。不要在两段朝向几乎相反的骨头上简单平均顶点，
-  // 否则弯肘一带会瘪成折纸。七道环线绕真实肘尖转，沿弯曲角的平分方向保持袖管的厚度。
-  const elbowSweep=[.983,.844,.674,.502,.332,.151,.022];
-  function cookSleeve(f,t,pos,nrm,s,key,start,ease){
-    const B=f.rig.bones,A=B['arm'+key],L=B['sleeve'+key],upper=H.upper*f.rig.style.sleeve;
-    // 袖口和里衬共边，前几环随腕骨同步走。弯肘只影响肘部。
-    const bend=smooth((.827-R.math.dot(A[3],L[3]))/.858);
-    if(!bend)return;
-    const w=ease*bend,angle=Math.acos(sat(R.math.dot(A[3],L[3]),-1,1));
-    for(let row=3;row<=9;row++){
-      const u=elbowSweep[row-3],Z=unit(add(mul(A[3],sin(angle*(1-u))),L[3],sin(angle*u)));
-      const x=unit(cross(mix(A[2],L[2],u),Z)),y=cross(Z,x);
-      const centre=4*u*(1-u),full=1-.042*centre;
-      for(let k=start+row*54;k<start+(row+1)*54;k+=3){
-        const d=t.P[k+2]+(row===3?0:upper);
-        const a=t.P[k]*full,b=t.P[k+1]*full,z=d*(1-.912*centre);
-        for(let j=0;j<3;j++){
-          const to=s*(L[0][j]+x[j]*a+y[j]*b+Z[j]*z);
-          const lit=x[j]*t.N[k]+y[j]*t.N[k+1]+Z[j]*t.N[k+2];
-          pos[k+j]+=w*(to-pos[k+j]);
-          nrm[k+j]+=w*(lit-nrm[k+j]);
-        }
+  // 肘弯的上下两头都以最后一次蒙皮得到的位置为准。沿同一条布纹从前臂接到上臂。
+  // 手臂收紧时，内弯实际可用的布长比外侧短；给每根经线各自算弧长，避免内圈互换次序。
+  const elbowSeams=[.148,.274,.391,.495,.606,.723,.853];
+  const elbowDarts=[.003,.013,-.011,.002,.017,-.009,.005];
+  function drapeSleeve(f,t,pos,nrm,s,key,start){
+    const B=f.rig.bones,A=B['arm'+key],L=B['sleeve'+key];
+    const q=sat(R.math.dot(A[3],L[3]),-1,1);
+    if(q>=.9995)return;
+    // D 是从手到肩的角平分线，V 指向肘窝，T 沿肘关节转轴。
+    const D=unit(add(A[3],L[3])),V=unit(sub(A[3],L[3])),T=cross(D,V);
+    const X=unit(cross(add(A[2],L[2]),D)),Y=cross(D,X);
+    const bend=sqrt(.5*(1-q)),gain=smooth((1-q)*22),bath=t.outfit==='bath';
+    const l=key==='L'?-1:1;
+    const vx=R.math.dot(X,V),vy=R.math.dot(Y,V),tx=R.math.dot(X,T),ty=R.math.dot(Y,T);
+    for(let k=start+2*54;k<start+3*54;k+=3){
+      const hi=k+8*54,mid=k+4*54;
+      const dx=pos[hi]-pos[k],dy=pos[hi+1]-pos[k+1],dz=pos[hi+2]-pos[k+2];
+      const h=dx*D[0]+dy*D[1]+dz*D[2];
+      const mx=pos[k]+dx*.5-s*L[0][0],my=pos[k+1]+dy*.5-s*L[0][1],mz=pos[k+2]+dz*.5-s*L[0][2];
+      // 弯肘时袖子由内衬托住，留少量平伏的褶。浴装短袖外的毛不生衣褶。
+      const r=bath?.987:.916;
+      const x=t.P[mid]*s*r,y=t.P[mid+1]*s*r,v=x*vx+y*vy,b=x*tx+y*ty;
+      const crease=smooth((v/s+.094)/.34);
+      const sideLift=b-(T[0]*mx+T[1]*my+T[2]*mz);
+      const depth=v-(V[0]*mx+V[1]*my+V[2]*mz);
+      const turn=depth+crease*max(0,-depth-(.029*s+max(0,h)*.255));
+      const allowance=bath?0:crease*min(1,max(0,h)*4/s)*min(1,bend*3.45);
+      for(let j=0;j<7;j++){
+        const u=elbowSeams[j],ramp=4*u*(1-u),sag=ramp*(.672+.328*ramp);
+        const a=sag*turn+s*allowance*(elbowDarts[j]+.006*l*b/s*(j%2===0?-1:1));
+        const e=sideLift*ramp,i=k+54*(1+j);
+        pos[i]+=gain*(pos[k]+dx*u+V[0]*a+T[0]*e-pos[i]);
+        pos[i+1]+=gain*(pos[k+1]+dy*u+V[1]*a+T[1]*e-pos[i+1]);
+        pos[i+2]+=gain*(pos[k+2]+dz*u+V[2]*a+T[2]*e-pos[i+2]);
       }
     }
-    // 衣料在弯肘外侧轻绷。沿同一条经线消掉骨轴切换带来的尖角，留住环向的小褶。
-    for(let pass=0;pass<2;pass++){
-      const tail=start+54*10;
-      for(let i=start+54*3;i<start+54*4;i++){
-        let prev=pos[i-54];
-        for(let j=i;j<tail;j+=54){
-          const q=pos[j];
-          pos[j]+=.239*w*(prev+pos[j+54]-2*q);
-          prev=q;
-        }
-      }
-    }
-    // 肘尖在衣袖里面承重，保留一层绒衬。外弯变薄的一边由相对的布边补一点余量。
-    for(let j=start+324;j<start+351;j+=3){
-      const x=pos[j]-pos[j+27],y=pos[j+1]-pos[j+28],z=pos[j+2]-pos[j+29];
-      const adjust=.184*w*(.619*s/sqrt(x*x+y*y+z*z+1e-9)-1);
-      for(let k=j-54;k<=j+54;k+=54){
-        const t=k===j?adjust:adjust*.444;
-        pos[k]+=x*t;pos[k+1]+=y*t;pos[k+2]+=z*t;
-        pos[k+27]-=x*t;pos[k+28]-=y*t;pos[k+29]-=z*t;
-      }
-    }
+    gripNormals(pos,nrm,start+2*54,18,9,.982*gain);
   }
   // 砂锅耳和木匙柄用同一套抓握。三枚前趾从柄顶压下，内趾从下面托住。
   const stirAngles=[1.708,1.19,.604,-.029,-.749,-1.347];
@@ -1347,6 +1447,13 @@
   const stirRim=[.081,.065,.0638,.0638,.082,.118];
   const stirRoot=[-.081,-.094,-.145,-.228,-.344];
   const stirTaper=[.743,.962,1.051,1.107,.966,.912];
+  // 拇趾包在杯耳背后时，近节宽而稳，末节在第一个指节前收尖。握柄的接触圆半径不变。
+  const thumbTaper=[.802,.831,.742,.817,.947,1];
+  // 圆柄上拇指背的弧顶在远节。向腕方向逐渐收平，让近端贴回掌骨，
+  // 而不是把两节一起鼓成圆球。只动不贴柄的背面，指腹的半径与间距不变。
+  const thumbSlope=[.062,.135,.194,.337,.18,.263];
+  const thumbHeel=[0,0,0,.009,.044,.023];
+  const thumbCrest=[.008,.023,.019,.012,-.004,-.017];
   const stirBend=[.927,.821,.699,.598,.404,0];
   const stirPlump=[.741,.943,1.008,1.057,1.111,1.036];
   function handMarks(t){
@@ -1528,18 +1635,64 @@
     };
     near(slots[4],slots[4]+48*7);near(slots[3]+36,slots[3]+36*6);
   }
+  // 伸拇压住杯耳时，掌根与拇指背共用侧向的转折。用同一片弧面的切线收住二者
+  // 在掌骨外沿的接缝。远离掌心的趾甲、指腹及掌下承重点保留原来的法线。
+  function wrapBase(pos,nrm,slots,s,h,hub){
+    const {radial:A,normal:B,up:C}=h;
+    for(let n=0;n<2;n++){
+      const start=n?slots[4]+48:slots[3]+72,end=n?slots[4]+288:slots[3]+216;
+      for(let k=start;k<end;k+=3){
+        const x=(pos[k]-hub[0])/s,y=(pos[k+1]-hub[1])/s,z=(pos[k+2]-hub[2])/s;
+        const u=A[0]*x+A[1]*y+A[2]*z;
+        if(u<.004)continue;
+        const w=C[0]*x+C[1]*y+C[2]*z;
+        if(w>-.027)continue;
+        const v=B[0]*x+B[1]*y+B[2]*z;
+        const weight=h.ease*smooth((u-.004)/.039)*smooth((-.021-v)/.062)*
+          smooth((v+.246)/.079)*smooth((-.027-w)/.061);
+        if(weight<.001)continue;
+        const a=.044+(u-.057)*1.213,b=.893*(v+.123),c=.785*(w+.021);
+        const scale=1/sqrt(a*a+b*b+c*c+1e-9);
+        let total=1e-9;
+        for(let j=0;j<3;j++){
+          nrm[k+j]+=weight*(scale*(A[j]*a+B[j]*b+C[j]*c)-nrm[k+j]);
+          total+=nrm[k+j]*nrm[k+j];
+        }
+        const gain=1/sqrt(total);
+        nrm[k]*=gain;nrm[k+1]*=gain;nrm[k+2]*=gain;
+      }
+    }
+  }
+  // 指背跨节的弧度由已经解过握柄、承托和收腕的两条边决定。
+  // 只圆化朝外凸的转折，朝内弯的指腹不掏凹也不鼓进器具。沿着两端法线，
+  // 用端点切线给出弦中点的位移上限，避免短指换握时额外抽长。
+  function fingerCurves(pos,nrm,edges,s){
+    for(let k=0;k<edges.length;k+=4){
+      const m=edges[k],a=edges[k+1],b=edges[k+2];
+      const x=nrm[a]+nrm[b],y=nrm[a+1]+nrm[b+1],z=nrm[a+2]+nrm[b+2];
+      const mag=x*x+y*y+z*z;
+      const u=pos[b]-pos[a],v=pos[b+1]-pos[a+1],w=pos[b+2]-pos[a+2];
+      const near=-u*nrm[a]-v*nrm[a+1]-w*nrm[a+2];
+      const far=u*nrm[b]+v*nrm[b+1]+w*nrm[b+2];
+      const f=mag>1e-5?1/sqrt(mag):0;
+      const dx=f?x*f:nrm[a],dy=f?y*f:nrm[a+1],dz=f?z*f:nrm[a+2];
+      const d=min(.013*s,max(0,min(near,far))*.341*edges[k+3]);
+      pos[m]=pos[a]+u*.5+dx*d;pos[m+1]=pos[a+1]+v*.5+dy*d;pos[m+2]=pos[a+2]+w*.5+dz*d;
+      nrm[m]=dx;nrm[m+1]=dy;nrm[m+2]=dz;
+    }
+  }
   function heldFingers(f,t,pos,nrm,s){
     const slots=handMarks(t);
     for(let i=0;i<2;i++){
       const h=f.rig.holds[i];
       if(!h)continue;
-      const {normal,radial,up,along,ease,close,radius:r}=h;
+      const {normal,radial,up,along,ease,close}=h;
+      const grip=f.holds?.[i],r=h.radius*(grip?.padScale??1);
       const side=i?1:-1,key=i?'R':'L',start=slots[i],hub=f.fore[i];
       const pinch=h.type==='pinch',flat=h.type==='flat';
       const span=s*(flat?.989:.947),palm=start[4],bendCup=cupBend(h,hub,s);
       // 掌根两圈固定在腕骨上。腕部转得多时，仍能看见从袖口到手背连续的轮廓。
-      cookSleeve(f,t,pos,nrm,s,key,start[5],ease);
-      if(h.field)rolledCuff(f,t,pos,nrm,s,key,start[5],palm,ease);
+      if(h.field||grip?.winch)rolledCuff(f,t,pos,nrm,s,key,start[5],palm,ease);
       for(let row=0;row<6;row++){
         // 圆杯托在掌根前方。第四圈也沿杯壁走，收腕时袖口才不会把掌根推入釉面。
         const w=ease*(row<3?1:row===3?(up?.93:.956):row===4?(bendCup?.94:up?.66:.781):.343);
@@ -1600,11 +1753,15 @@
             const web=round&&thumb?smooth((row-2)/3):0;
             const mid=thumb?.116-(pinch?.01:.062)*bend-.038*web:edge*(.138-.01*bend);
             for(let k=base;k<base+3*n;k+=3){
-              const a=span*(mid+t.P[k]*(thumb?.897+web*.128:.823*wide*stirTaper[row]));
-              const rr=size+side*sign*(t.P[k+1]+side*offset)*thick;
+              const dorsum=thumb?smooth((.055-side*t.P[k+1])/.075):0;
+              const ridge=thumb?smooth((.029-side*t.P[k+1])/.084)*(1-.74*web):0;
+              const a=span*(mid+(thumb?ridge*thumbCrest[row]:0)+t.P[k]*
+                (thumb?(.897+web*.128)*(1+dorsum*(thumbTaper[row]-1)):.823*wide*stirTaper[row]));
+              const rr=size+side*sign*(t.P[k+1]+side*offset)*thick-(thumb?ridge*pad*thumbSlope[row]:0);
+              const heel=thumb&&row>2?s*ridge*thumbHeel[row]:0;
               for(let j=0;j<3;j++){
                 const out=normal[j]*b+up[j]*c;
-                const to=hub[j]+a*radial[j]+rr*out;
+                const to=hub[j]+a*radial[j]+rr*out-heel*up[j];
                 pos[k+j]+=ease*(to-pos[k+j]);
                 const lit=radial[j]*t.N[k]+side*sign*out*t.N[k+1]+(up[j]*sign*b-normal[j]*c*sign)*t.N[k+2];
                 nrm[k+j]+=ease*(lit-nrm[k+j]);
@@ -1646,7 +1803,6 @@
       // 杯随掌走，手臂的抵达进度不能再次用来松开手指。
       const ease=f.rig.cook[i].heldMug?1:smooth((reach-.322)/.614);
       const key=i?'R':'L';
-      if(reach) cookSleeve(f,t,pos,nrm,s,key,start[5],smooth(reach/.671));
       if(!ease)continue;
       const palm=start[4],span=min(1,s);
       for(let row=0;row<5;row++){
@@ -1825,6 +1981,9 @@
       nrm[j]=x*len;nrm[j+1]=y*len;nrm[j+2]=z*len;
     }
     if(t.nape)settleScarf(f,t,pos,nrm,s);
+    const sleeves=handMarks(t);
+    drapeSleeve(f,t,pos,nrm,s,'L',sleeves[0][5]);
+    drapeSleeve(f,t,pos,nrm,s,'R',sleeves[1][5]);
     relaxedFingers(f,t,pos,nrm,s);
     if(f.rig.cook){
       cookFingers(f,t,pos,nrm,s);
@@ -1839,8 +1998,10 @@
         const h=holds?.[i];
         if(h?.ease||cook?.[i]?.reach||crank?.reach)knuckles(pos,nrm,marks[i],s,!!crank);
         if(h?.ease&&h.curve&&h.along)thenar(pos,nrm,marks[i],s,h,f.fore[i]);
+        if(h?.ease&&h.up&&h.type==='wrap')wrapBase(pos,nrm,marks[i],s,h,f.fore[i]);
       }
     }
+    fingerCurves(pos,nrm,t.handEdges,s);
     if(t.palms){
       // 颜色和腕部形变使用同一权重。只在当前姿态上存权重，不在公用模板上写颜色。
       const grip=mesh.grip||=[0,0],{cook,crank,holds}=f.rig;

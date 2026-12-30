@@ -6,8 +6,15 @@ const {runPlaytest}=require('./playtest-browser.cjs');
 const out=path.resolve(process.argv[2]||'../Desktopia-evidence/B7paws');
 const ids=(process.argv[3]||'dock,farm,palm,swim,night,dog,rabbit,duck,cow,crab,water-55,sow-65,nest-66,rod').split(',');
 const width=+process.argv[4]||1152,height=(+process.argv[5]||Math.round(width*.603))+44;
+// --cast 用同一时钟和相机复拍四种实际手势。两份原模参数只在隔离对照中替换。
+const cast=process.argv.includes('--cast');
 const opts={nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width,height},async setup(page){
-  page.setDefaultTimeout(90000);
+  page.setDefaultTimeout(100000);
+  for(const name of ['hands3d','folkTailor','protagonist']){
+    const flag='--'+name+'=',prior=process.argv.find(s=>s.startsWith(flag))?.slice(flag.length);
+    if(prior)await page.route('**/'+name+'.js*',r=>r.fulfill({
+      status:200,contentType:'application/javascript; charset=utf-8',body:fs.readFileSync(prior,'utf8')}));
+  }
   await page.addInitScript(()=>{
     window.requestAnimationFrame=()=>0;
     let s=97531;Math.random=()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
@@ -16,7 +23,7 @@ const opts={nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width,height},as
 async function capture(page){
   fs.mkdirSync(out,{recursive:true});
   await page.evaluate(require('./observe-traveler.cjs'));
-  const gpu=await page.evaluate(async()=>{
+  const gpu=await page.evaluate(async cast=>{
     if(!PP.g3.init()||!await PP.g3.fullWorld())throw Error('WebGL2 未初始化');
     const gl=PP.g3.canvas().getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
     const env=PP.env.get();window.sky='day';
@@ -40,16 +47,16 @@ async function capture(page){
       return thumb.toDataURL().split(',')[1];
     };
     const clock=performance.now.bind(performance);
-    let t=clock()+2800;
-    window.moveClock=()=>t+=2137;
+    let t=cast?303840:clock()+2800;
+    window.moveClock=(ms=2137)=>t+=ms;
     performance.now=()=>t;
     return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
-  });
+  },cast);
   console.log(gpu);
   const shots=[];
   for(const id of ids) {
     if(!/^[a-z0-9_-]+$/i.test(id))throw Error('机位名不合法');
-    const data=await page.evaluate(async id=>{
+    const data=await page.evaluate(async ([id,cast])=>{
       const [name,amount,extra,tint]=id.split('-'),u=Number.isFinite(Number(amount))?Number(amount)/100:.55;
       const stations={water:['garden','plot'],sow:['garden','plot'],pick:['garden','plot'],nest:['pasture','nest'],wheat:['farm','wheat'],
         milk:['pasture','trough'],feed:['pasture','trough'],grind:['farm','mill'],pump:['garden','pump'],compost:['garden','compost'],
@@ -89,7 +96,23 @@ async function capture(page){
       if(name==='rod'||name==='fish'){
         const F=PP.FORT;
         Object.assign(fp.q,{...F.FISH,z:II.fpDebug.surf(F.FISH.u,F.FISH.v,2).z,lv:1});
-        fp.fish={ph:name==='rod'?'wait':'reel',scene:'home',...F.BOB,z:F.LAKE.z,t0:now-820,come:now+25000};
+        const site={scene:'home',kind:PP.ANGLING.kindOf('home'),...F.BOB,z:F.LAKE.z,firstPerson:true};
+        if(cast){
+          fp.pitch=tint==='bank'?-.436:tint==='edge'?-.87:-1.242;
+          const line=PP.ANGLING.start(site,null,now-1000*(name==='fish'?1.5:u));
+          if(!line)throw Error('主岛实际钓点未开 '+id);
+          fp.fish=line;fp._floatView=null;
+          if(u>1||name==='fish'){
+            // 从同一条线的实际来鱼时刻逐次走到咬钩，再给观察相机预留 80ms。
+            PP.ANGLING.tick(line,line.t0+601);
+            PP.ANGLING.tick(line,line.come+1);
+            PP.ANGLING.tick(line,line.arrive+1);
+            while(line.ph==='nibble')PP.ANGLING.tick(line,line.probe+1);
+            if(line.ph!=='bite'||!line.sp)throw Error('鱼没有咬钩');
+            const shift=now-(line.biteEnd-line.win)-80;
+            for(const k of ['t0','come','arrive','probe','nibT','biteEnd'])if(line[k])line[k]+=shift;
+          }
+        }else fp.fish={...site,ph:name==='rod'?'wait':'reel',t0:now-820,come:now+25000};
         fp.yaw=Math.atan2(F.BOB.v-fp.q.v,F.BOB.u-fp.q.u);
       }else if(actions[name]&&name!=='wood'){
         fp.work={k:'visual',verb:name,tool:actions[name],label:name,t0:now-1450*u,dur:1450};
@@ -130,13 +153,19 @@ async function capture(page){
       if(name==='eat')fp.p.fpFood=PP.econ.edible?.(tint)?tint:'d_milkbread';
       const probe=window.travelerProbe,before=probe.frames,expected=fp.work?.verb;
       paint();paint();
+      if(cast&&name==='fish'){
+        fp.fish.closed=true;fp.fish=null;
+        window.moveClock(16);paint();
+        window.moveClock(Math.min(423,Math.max(0,(u-2)*1000)));paint();
+      }
       const q=probe.last;
       if(probe.frames===before||q.sp!==sp||!q.eyes)throw Error('第一视角未送显 '+id);
       if(expected&&q.action!==expected)throw Error('动作被覆盖 '+id+' '+q.action);
-      if(fp.fish&&(!q.tip||!q.bob))throw Error('缺少鱼线 '+id);
+      if(fp.fish&&(!q.tip||(!q.bob&&fp.fish.ph!=='fly')))throw Error('缺少鱼线 '+id);
+      if(cast&&name==='fish'&&q.gear!==2)throw Error('收线中途没有竿和轮 '+id);
       const cam=II.fpDebug.camera();
       return {...q,id,coat,pitch:cam?.pitch,gaze:fp._hero?.gaze,png:getShot()};
-    },id);
+    },[id,cast]);
     fs.writeFileSync(path.join(out,id+'.png'),Buffer.from(data.png,'base64'));
     delete data.png;console.log(data);shots.push(data);
   }

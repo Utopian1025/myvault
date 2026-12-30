@@ -554,11 +554,13 @@
     const hinge=(.303+.424*bench)*s*(1-lie);
     neck[0]+=hinge*sin(pitch);
     neck[2]+=hinge*(1-cos(pitch));
+    // 抱根蹲身，流苏外侧的长尾稍向后伸，给巾尾留出自然摆幅。硬尾翎保留原本的支撑角。
+    const balance=style.cut==='rover'&&style.sp!=='porcupine'?move.reedBalance||0:0;
     headFrame(f,{neck,turn,pitch,roll:(.019*drift-.012*gait*sway)*(1-lie),t,
       blink:max(move.wipe||0,p.blinking>0?1:blink<.184?sin(PI*blink/.184)**2:0),gaze:[sat(turn*4,-1,1),sat((move.pitch||0)*.812,-1,1)],
       // 双脚可以垂到凳前，盘在臀侧的尾巴仍由坐垫托住。
       tail,seat,lie,duvet:move.rest?.quilt==='loom',roomFold:move.roomFold,rimFold:move.rimFold,rocker:move.rest?.rocker,backed:move.rest?.collar,chairArms:move.rest?.chairArms,floor:move.rest?.tailOnPad?0:-(move.seatZ||0)*seat,tailSwing:.83+.449*gait,tailYaw:-.387+.098*breath,
-      crouch,tailPitch:stroke*.417+.375*crouch,sleep:lie>.731,swim});
+      crouch,tailPitch:stroke*.417+.375*crouch-.337*balance,sleep:lie>.731,swim});
     if(lie&&move.rest?.quilt){
       const q=move.rest;
       q.slide+=smooth((lie-.785)/.215)*(q.pillow*K+f.eye[0]-q.slide)-.092*sin(PI*lie);

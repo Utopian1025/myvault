@@ -120,7 +120,13 @@ function workingPair(action,u,joint){
 for(const action of ['rod','fish','retract','water','can','worm','compost','mixGrounds','spreadGrounds','fleece','milk','hive','pick','seed','sow','nest','fruit','wheat','feed','eat','wood','snack']){
   for(const u of grid){
     const fp={p:{fpFood:'apple'},fish:{ph:'reel',t0:810},wood:action==='wood'?5:0};
-    const s=run(action,u,fp,action==='retract'?{winding:true,lineOut:1-u}:{});
+    // 最后一枚可见样本取在收线结束前 0.1 ms。另在结束点验证退场，不能让隐去的器具挂在空手上。
+    const dt=u*.4239/.424;
+    const s=run(action,u,fp,action==='retract'?{winding:true,lineOut:1-dt*dt*(3-2*dt)}:{});
+    if(action==='retract'&&u===1){
+      const empty=run(action,u,fp,{winding:true,lineOut:0,lineGrip:1});
+      assert(!empty.tip&&!empty.items.length,'竿已经收好却还在显示');
+    }
     const joint=['rod','fish','retract','water','can','wheat','feed','eat','wood','snack'].includes(action);
     const pair=workingPair(action,u,joint);
     assert.equal(s.pair,pair,action+' 左右手共用位移错误');
@@ -131,7 +137,7 @@ for(const action of ['rod','fish','retract','water','can','worm','compost','mixG
     const item=(i,key,options)=>contact(s,i,key,options);
     if(['rod','fish','retract'].includes(action)){
       item(1,'rod',handle(Y,.099,[0,0,0]));
-      item(0,'handle',handle(Z,.058,[-.211,0,-.219]));
+      item(0,'handle',handle(Z,.058,[-.211,0,-.394]));
       const r=s.items[0].f;
       near(inverse(r,s.holds[0].normal),unit([1,.31,0]),1e-6,'卷线盘把左腕拧过整周');
       assert.equal(!!s.tip,action!=='retract');
@@ -331,10 +337,11 @@ assert.equal(tally.depthStations,9);assert.equal(tally.depthWalk,9);
 assert.equal(tally.depthImpact,9*(dense?Object.keys(deep.P.SPECIES).length:3));
 assert(tally.stations===42);
 for(const key of ['fieldNut','fieldBough','fieldCone','fieldBlend','fieldLine','fieldReeds','dryPail','dryJug','pouch'])assert(parts.has(key),key+' 未作步行验证');
-for(const sign of [-1,1]){
-  const twig={id:'forest',sp:'birch',center:[0,0,0],points:[[0,0,0],[.241*sign,.02,.01],[.883*sign,0,.056]],dur:1000,t0:0,hit:.399};
+for(let variant=0;variant<7;variant++)for(const sign of [-1,1]){
+  const twig={variant,id:'forest',sp:'birch',center:[0,0,0],points:[[0,0,0],[.241*sign,.02,.01],[.883*sign,0,.056]],dur:1000,t0:0,hit:.399};
   const s=run('hand',0,{twig},{lifting:true,t:.755},p=>p);
-  const {points}=P.WILDLANDS.twigModel;
+  const {points,kind}=P.WILDLANDS.twigForm(variant);
+  assert.equal(kind,variant);
   for(const i of [0,1]){
     const p=contact(s,i,'birchTwig',{type:'wrap',solid:true});
     const k=p[0]<points[1][0]?0:1;
@@ -502,7 +509,7 @@ T.kit=assemble;
 // 仅看腕部会漏掉指尖外翻。用送显前的实际指环检查长指和拇指是否从两侧合向真实木柄。
 const wraps=[
   ['rod','rod',1,[0,0,0],Y,[-.75,0,.71],.099],
-  ['rod','handle',0,[-.211,0,-.219],Z,[1,.31,0],.058],
+  ['rod','handle',0,[-.211,0,-.394],Z,[1,.31,0],.058],
   ['water','can',1,[0,0,0],Y,[-.795,0,.614],.102],
   ['fleece','fleece',1,[0,-.562,0],Y,[-.55,0,.84],.079],
   ['fleece','basket',0,trayEar.center,Y,[1,0,1.156],.059],
@@ -526,18 +533,34 @@ function fingerTest(a,item,phase){
   near(center,f.fore[side],.00001,label+' 掌心不在器具轴线');
   F.draw(a,false,false);
   const {P:points,t}=f.mesh;
+  // 六圈原骨架仍决定指根、指节和指尖。趾背圆角另有五圈插值面，
+  // 用正式的 handEdges 校验每条边的端点，离柄和交面一并检查。
+  const joints=t.handEdges;
+  assert(joints?.length&&joints.length%4===0,label+' 缺少趾背接边');
   const roots=[],arc=[],tips=[];
   for(const part of ['finger'+tag+'0','finger'+tag+'1','finger'+tag+'2','thumb'+tag]){
     const j=t.slots.indexOf(part),start=t.muscle.indexOf(j);
     const n=part.startsWith('thumb')?12:10;
-    assert(start>=0&&t.muscle[start+6*n-1]===j&&t.muscle[start+6*n]!==j,label+' 指环排布');
+    const count=t.muscle.lastIndexOf(j)-start+1;
+    assert(j>=0&&start>=0&&count===11*n,label+' '+part+' 指环排布 '+count);
+    const mids=new Set();
+    for(let a=0;a<joints.length;a+=4){
+      const k=joints[a]/3-start;
+      if(k<0||k>=count)continue;
+      assert(Number.isInteger(k)&&k>=6*n&&!mids.has(k),label+' '+part+' 补环序号');
+      assert(joints[a+1]===3*(start+k-6*n)&&joints[a+2]===3*(start+k-5*n),label+' '+part+' 接边错误');
+      mids.add(k);
+    }
+    assert.equal(mids.size,5*n,label+' '+part+' 补环不全');
+    tally.lastEdges=(tally.lastEdges||0)+mids.size;
     let root=[0,0,0],tip=[0,0,0],middle=[0,0,0],gap=Infinity;
-    for(let k=0;k<6*n;k++){
+    for(let k=0;k<count;k++){
+      assert.equal(t.muscle[start+k],j,label+' '+part+' 掌指串位');
       const offset=3*(start+k);
       const v=sub([points[offset],points[offset+1],points[offset+2]],center);
       if(k<n)tip=add(tip,mul(v,1/n));
       if(k>=2*n&&k<3*n)middle=add(middle,mul(v,1/n));
-      if(k>=5*n)root=add(root,mul(v,1/n));
+      if(k>=5*n&&k<6*n)root=add(root,mul(v,1/n));
       gap=Math.min(gap,len(sub(v,mul(along,dot(v,along))))-r);
     }
     roots.push(root);

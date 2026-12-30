@@ -109,7 +109,7 @@
         const amount=ctx.dur?clamp(ctx.el/ctx.dur):1;
         const load=transit(fp.work);
         const blend=ctx.dur?load?heldWeight(amount,load):ramp(0,.137,amount)*(1-ramp(.887,1,amount)):1;
-        raise=sit?.294:ctx.carrying||ctx.action==='sip'?.98:ctx.winding?.936*ctx.lineOut:
+        raise=sit?.294:ctx.carrying||ctx.action==='sip'?.98:ctx.winding?.971*ctx.lineOut:
           h?.983*P.HEARTH.entry(h):.971*blend;
       }
     }
@@ -193,14 +193,15 @@
     const pr=h.pr||{},type=pr.f||pr.id;
     const depth=max(0,h.chair[2]-floor);
     const quilt=h.quilt,loom=quilt==='loom',nest=quilt==='nest';
-    const front=fronts[type]||0;
+    // 固定餐凳仅 .89 格深。让双膝悬过桌边而非像坐在榻上那样平伸靴尖。
+    const front=h.meal&&h.seat?1.09:fronts[type]||0;
     // 摇椅的木条之间和长凳几块坐垫之间均留有缝隙，避开接缝坐实。
-    const offset=type==='rocker'?1.526:type==='bench'?-.652:front?front-.707*style.scale:0;
+    const offset=h.meal&&h.seat?clamp(1.811-1.599*style.scale,.059,.432):type==='rocker'?1.526:type==='bench'?-.652:front?front-.707*style.scale:0;
     const pillow=loom?h.pillow:nest?.861:quilt?2.614:0;
     const lift=loom?.274:nest?.319:quilt?.286:0;
     const side=quilt&&!loom&&!nest?
       (-(h.at[0]-h.chair[0])*sin(h.face)+(h.at[1]-h.chair[1])*cos(h.face)>0?1:-1)*.852:0;
-    return {quilt,pillow,lift,side,offset,front,drop:front?depth:0,
+    return {quilt,pillow,lift,side,offset,front,drop:h.meal&&h.seat?min(depth,.49*style.scale)*ease((P.HEARTH.entry(h)-.722)/.236):front?depth:0,
       toeRoom:h.window?1.812:0,chairArms:type===146||type===113,
       rocker:type==='rocker0'||type==='rocker',lap:!h.opened&&!h.meal&&!h.steam,
       collar:type===146||type===113||type===159||type===168||type===169,tailOnPad:type==='rocker0'||type===140||type===159||type===168||type===169,
@@ -226,9 +227,11 @@
       target[2]+=rest?.seatLift||0;
       const at=f.origin;
       f.origin=mix(at,target,t);
-      if(h.steam||h.basin||rest?.tailOnPad&&!rest.rocker||rest?.chairArms){
+      if(h.meal||h.steam||h.basin||rest?.tailOnPad&&!rest.rocker||rest?.chairArms){
         // 抬腿越过浴盆、脚踏或凳沿，起身时反向落脚。
-        const across=t*t*(2-t);
+        // 端盘时先在凳脚外抬脚，靴尖过座缘后再移重心。侧身按 E 也不会先碰到外侧凳脚。
+        const easeIn=h.meal?ramp(.146,.668,t):0;
+        const across=t*t*(2-t)*(h.meal?.423+.577*easeIn:1)+.44*t*(1-t)*(1-t)*easeIn;
         for(let i=0;i<2;i++)f.origin[i]=at[i]+(target[i]-at[i])*across;
       }else if(h.kind==='rock'){
         // 转身时先移到两根扶手中间，再靠向椅背，脚边有靠垫也不斜穿椅柱。
@@ -237,10 +240,11 @@
         f.origin[0]=at[0]+u*ahead-v*side;
         f.origin[1]=at[1]+v*ahead+u*side;
       }
-      f.origin[2]+=sin(t*PI)*(h.basin?h.pr.f==='tub'?3.321:2.984:min(1.32,.214*f.height+.248));
+      f.origin[2]+=sin(t*PI)*(h.basin?h.pr.f==='tub'?3.321:2.984:h.meal?1.59:min(1.32,.214*f.height+.248));
       // 进入时定下从哪边转身。半途微动鼠标不能把 +π 换成 −π，让主角在镜头前翻身。
       const arc=delta(yaw,h.yaw);
-      f.yaw+=(arc-delta(f.yaw,h.yaw))*t;
+      // 先把膝盖转正再落座，避免外脚在桌沿下方划出大弧。头部仍自由环看。
+      f.yaw+=(arc-delta(f.yaw,h.yaw))*(h.meal?ramp(0,.79,t):t);
       head=fp.yaw+(arc+turn-delta(fp.yaw,h.yaw))*t;
       let gaze=h.window?.053:h.opened?-.792:h.meal?-.594:h.steam?-.661:h.basin?-.916:h.quilt?-.467+.824*lie-.417*sin(PI*lie):-.11;
       pitch+=(gaze+look-pitch)*t;
@@ -505,7 +509,7 @@
     const shoulder=avg(f.shoulders),reach=(f.reach[0]+f.reach[1])*.5;
     const bill=f.gripKind==='mouth',preparing=!!fp.work?.cafeJob;
     const holdOnly=serving||eating||!!fp.wood||action==='wood';
-    const tau=intent.lineOut??1;
+    const angling=intent.fishing||intent.winding;
     const base=fp.work?.drinking ? .586 : max(.087,min(.586,serving?.328*reach:.374*reach));
     const home=fp.hearth,water=home?.kind==='drink',reading=!!home?.opened;
     const washing=home?.bath||home?.kind==='wash';
@@ -513,13 +517,14 @@
     const pantry=!!home?.meal&&!meal,steam=!!home?.steam;
     const bookOrMug=water||reading||washing||meal||pantry||steam;
     const armUnit=reach/1.85;
-    const scale=bookOrMug?(reading?.74:washing?.482:meal?.456:pantry?.436:steam?.492:.473)*armUnit:base*(serving?1.044:eating?.741:action==='wood'?1.04:intent.fishing?1.321:preparing?.828:.946);
+    const scale=bookOrMug?(reading?.74:washing?.482:meal?.456:pantry?.436:steam?.492:.473)*armUnit:base*(serving?1.044:eating?.741:action==='wood'?1.04:angling?1.321:preparing?.828:.946);
     // 收到胸前的器物和双肩等距。饮用时以杯沿接触鼻尖，咽下时才把杯子放回原位置。
     const step=.039*intent.walk*sin(1.01*intent.ph);
     const origin=plus(shoulder,[reach*(bookOrMug?.789:.774),0,
       reach*(reading?-.197:washing?-.017:water?-.262:meal?.333:pantry?.113:steam?-.137:serving?-.281:.257)+step]);
     const space=layout(f,origin,scale),trace=T.kit(intent,fp,space.inverse,
       {armUnit,handScale:f.rig.style.scale,scale,lips:meal?space.inverse(world(f,f.mouth)):null,
+        flatLip:meal&&size(minus(f.nose,f.mouth))<.001,
         compostShoulder:fp.work?.k==='country'&&fp.work.site?.kind==='compost'?space.inverse(world(f,shoulder)):null,
         front:origin[0]-f.eye[0],drop:f.eye[2]-origin[2],beak:f.rig.style.beaked});
     const {grips,items,tip}=trace;
@@ -546,21 +551,22 @@
     }else if(eating&&items.length){
       const bite=ramp(.192,.468,time)*(1-ramp(.68,.89,time));
       shift=times(minus(plus(f.mouth,[.161*reach,0,-.019*reach]),space.apply(items[0].f.p)),bite);
-    }else if(!holdOnly&&center&&intent.fishing){
-      shift=[0,-.137*reach,.117*reach];
+    }else if(!holdOnly&&center&&angling){
+      // 将摇轮留在两肩前方，收回时软木尾盖始终在腰包外。
+      shift=[.148*reach,-.137*reach,.117*reach];
     }
     const far=grips.map(p=>p?plus(space.apply(p),shift):null);
     const arm=grips[1]&&!(grips[0]&&trace.pair>0&&items.some(item=>item.hand===0))?1:0;
     const bound=far[arm];
     const mouth=bill;
     const entry=trace.fieldArc?.202:fp.work?.k==='field'&&!fp.work.drinking?.149:.136;
-    const weight=dur&&!holdOnly&&!trace.held?ramp(0,entry,time)*(1-ramp(trace.fieldArc?.798:.854,1,time)):intent.winding?tau:1;
+    const weight=dur&&!holdOnly&&!trace.held?ramp(0,entry,time)*(1-ramp(trace.fieldArc?.798:.854,1,time)):1;
     const load=dur?transit(fp.work):0;
     const leftWeight=load?heldWeight(time,load):weight;
     const diff=[[0,0,0],[0,0,0]];
     // 双手共握时整件器物只许平移一次。另一只手要去按阀、抚叶或刷羊时，
     // 以接触行程退出共同约束，让提壶或提篮的手保留自己的位置。
-    const coupled=serving||holdOnly||bookOrMug||fp.deskPage||intent.fishing||intent.winding;
+    const coupled=serving||holdOnly||bookOrMug||fp.deskPage||angling;
     const pair=coupled?1:trace.pair??+(!!(tea&&time>=.429||rigid.has(action)));
     const lever=fp.work?.k==='country'&&fp.work.site?.kind===action&&(action==='pump'||action==='press');
     const movingPair=pair>=1;
@@ -587,6 +593,9 @@
         const field=fp.work?.k==='field'||!!intent.item;
         f.holds=trace.holds.map(h=>h&&({...h,field:h.field||field,axis:dir(h.axis),normal:dir(h.normal),
           tangent:dir(h.tangent),curve:h.curve&&h.curve*scale,radius:(h.radius||0)*scale}));
+        // 托盘时的左肘朝外，腕抬起后袖缘仍在颊下。双耳杯由两腕共同旋入，
+        // 先绕过嘴角，低头等杯口最后一段靠近。不能让袖口和脸颊冲向同一位置。
+        if(meal&&items[0]?.key!=='beaker'&&f.holds[0])f.holds[0].pole=[-.436,-1.043,-1.561];
       }
       const handheld=!fp.work?.site&&fp.work?.k!=='dew'&&!fp.hearth&&!fp.deskPage&&!cup&&!eating;
       const separate=pair<1&&far.map((p,i)=>{
@@ -635,14 +644,23 @@
         shift=mix(initial,shift,pair);
         for(let i=0;i<2;i++)if(far[i])far[i]=plus(space.apply(grips[i]),shift);
       }
+      // 器具入袋后才松开双手。两臂独立回到身体两侧，避免左手跟着右手跳过半个身宽。
+      const release=intent.winding&&intent.lineGrip<1;
+      if(release)for(let i=0;i<2;i++)desired[i]=mix(f.fore[i],desired[i],intent.lineGrip);
       actor.targets=desired;
-      actor.applied=[leftWeight,weight];
+      actor.applied=release?[intent.lineGrip,intent.lineGrip]:[leftWeight,weight];
       if(handToMouth&&taste>.01){
         const expect=plus(handToMouth,minus(shift,initial));
         const gap=size(minus(f.mouth,expect));
-        if(gap>.006*f.height){
-          f.move.mouthTarget=plus(expect,[-(eating?.036:.003)*f.height,0,.002*f.height]);
-          f.move.mouthWeight=taste;
+        // 双耳饮盏转腕时会先贴近门牙，再回到下唇。全程用啜饮曲线接触，
+        // 不在身高门槛处突然把头向后拉一截。
+        const atTable=meal&&(items[0]?.key==='beaker'||items.some(o=>o.key==='spoon'||o.key==='fork'));
+        if(atTable||gap>.006*f.height){
+          // 蛙、蟹等的唇线浮在脸部基面上。若将卷边送到基面，口角会从杯口内缘穿出。
+          const flat=(atTable||water||cup&&!tea)&&size(minus(f.nose,f.mouth))<.001;
+          const lead=eating?.036*f.height:flat?min(.029,.00475*f.height):.003*f.height;
+          f.move.mouthTarget=plus(expect,[-lead,0,.002*f.height]);
+          f.move.mouthWeight=atTable?ramp(.5,1,taste):taste;
         }
       }
       f.contact=actor.applied;
@@ -790,15 +808,24 @@
       }
     }
     if(trace.fieldWater&&fp.work?.k==='field'){
-      const {inlet,head,end,first,last}=trace.fieldWater;
+      const {inlet,head,sink,end,first,last}=trace.fieldWater;
       const pot=actor.objects.find(o=>o.key==='dryJug'||o.key==='dryPail');
       if(pot){
-        const lip=plus(pot.at,minus(space.apply(T.pt(pot.transform,head)),space.apply(pot.transform.p)));
-        const source=inlet?local(f,P.FIELD_ART.intake(fp.work.site)):lip;
-        const target=inlet?lip:space.apply(end);
-        const rise=clamp((source[2]-target[2])*.726,.141,.928);
+        const point=p=>plus(pot.at,minus(space.apply(T.pt(pot.transform,p)),space.apply(pot.transform.p)));
+        const lip=point(head),source=inlet?local(f,P.FIELD_ART.intake(fp.work.site)):lip;
+        const target=inlet?point(sink):space.apply(end);
+        // 出水先沿竹槽方向飞行，再弯进桶口。末段跟液位升降，避免空桶的水束悬在半空。
+        if(inlet)lip[2]=min(lip[2],source[2]-.002);
+        const fall=source[2]-(inlet?lip:target)[2];
+        const rise=clamp(fall*.726,inlet?0:.141,.928);
         const along=t=>{
-          const a=mix(source,target,t);
+          const a=mix(source,inlet?lip:target,t);
+          if(inlet){
+            // 陶壶颈口窄，接水时水平速度较低，水束更早转成近乎竖直。
+            const advance=pot.key==='dryJug'?1-(1-t)**2.75:t+.43*t*(1-t);
+            for(let j=0;j<2;j++)a[j]=source[j]+(lip[j]-source[j])*advance+(target[j]-lip[j])*t*t;
+            a[2]+=(target[2]-lip[2])*t**5;
+          }
           a[2]+=rise*t*(1-t);
           return a;
         };
@@ -811,16 +838,18 @@
           const X=unit([v[1],v[2],v[0]]);
           const Y=abs(X[0])<.974?unit([0,-X[2],X[1]]):unit([-X[1],X[0],0]);
           const Z=[X[1]*Y[2]-X[2]*Y[1],X[2]*Y[0]-X[0]*Y[2],X[0]*Y[1]-X[1]*Y[0]];
-          const scale=(inlet?.977:1.297)*(1-.166*b);
+          const scale=(inlet?1.328:1.297)*(1-.166*b+.057*cos(7.4*(a+b)-time*52));
           const transform={...T.frame([0,0,0],[...X,...Y,...Z]),sx:(dist+.005)/scale};
           actor.objects.push({key:'fieldSpring',at:mix(A,B,.5),transform,shape,scale});
         }
         if(fp.work.id==='lake')for(let j=0;j<3;j++){
           const v=inlet?(time-.352-j*.085)/.092:(time-.382-j*.102)/.179;
           if(v<0||v>=1)continue;
-          const at=along(v);
-          at[1]+=.024*sin(v*6.4+j);
-          actor.objects.push({key:'fieldFry',at,transform:T.orient([0,0,0],-.814-v,.083,v*PI),shape:T.prop('fieldFry'),scale:.649});
+          const at=along(v),d=minus(along(v+.003),along(v-.003));
+          const X=unit([d[1],d[2],d[0]]),Z=unit([-X[2],0,X[0]]);
+          const Y=[-Z[2]*X[1],Z[2]*X[0]-Z[0]*X[2],Z[0]*X[1]];
+          at[1]+=.017*sin(v*6.4+j)*sin(v*PI);
+          actor.objects.push({key:'fieldFry',at,transform:T.frame([0,0,0],[...X,...Y,...Z]),shape:T.prop('fieldFry'),scale:.649});
         }
       }
     }
@@ -853,7 +882,15 @@
       const v=minus(mid,f.eye);
       const angle=atan2(v[2]+.491*armUnit,max(.17,v[0]));
       const drift=clamp(fp.pitch-home.pitch,-.602,.694);
-      const natural=clamp(angle,-1.282,-.381)*(1-cup.taste)-.239*cup.taste;
+      // 满杯的杯底低，接近见底时才仰起来。长吻、高眼的主角尤其不能把三口
+      // 都钉在同一俯角上。视线随双手实举的杯心留出一点提前量，抬眼仍加在其上。
+      const kettle=home.tea||home.pr?.id===142&&!home.leaf;
+      if(kettle)actor.cupRatio=.47*scale*cup.f.k/max(.108,size(minus(f.eye,f.mouth)));
+      const sipping=kettle?clamp(atan2(v[2],max(.137,hypot(v[0],v[1])))+.187,-1.272,-.237):-.239;
+      const following=clamp(angle,-1.282,-.381)*(1-cup.taste)+sipping*cup.taste;
+      // 颔首在杯沿到嘴前略收住，松手后再随手腕落下。收放端的一阶导数都为零。
+      const calm=kettle?.493*cup.taste*(2-cup.taste):0;
+      const natural=following+(-.848-following)*calm;
       actor.gaze.pitch+=(natural+drift-actor.gaze.pitch)*P.HEARTH.entry(home);
     }
     if(fp.hearth?.paper){
@@ -934,7 +971,8 @@
     mem.duck=(mem.duck??Number(!!fp.crouch))+(Number(!!fp.crouch)-(mem.duck??Number(!!fp.crouch)))*blend;
     const eating=ctx.action==='eat'||ctx.action==='snack',drinking=ctx.action==='sip';
     const phase=ctx.dur?clamp(ctx.el/ctx.dur):0;
-    const supper=hearth?.meal&&hearth.state==='bite'?ramp(.355,.871,hearth.time)*(1-ramp(.948,1.349,hearth.time)):0;
+    const beaker=hearth?.meal&&hearth.state==='bite'&&P.TABLEWARE?.beaker?.(hearth,ramp);
+    const supper=beaker?beaker.sip:hearth?.meal&&hearth.state==='bite'?ramp(.355,.871,hearth.time)*(1-ramp(.948,1.349,hearth.time)):0;
     const taste=supper|| (fp.work?.drinking?teaReach(phase):hearth?.state==='sip'?ramp(P.HEARTH?.sipStart?.(hearth)??.03,.695,hearth.time)*(1-ramp(.827,1.334,hearth.time)):eating?ramp(.192,.468,phase)*(1-ramp(.68,.89,phase)):
       drinking?ramp(.09,.431,phase)*(1-ramp(.718,.975,phase)):0);
     const workshop=bench?.up||(hearth?.opened||hearth?.meal||hearth?.steam||hearth?.kind==='drink'?
@@ -1075,11 +1113,36 @@
       move.cookRoll=lean-.146*setDown;
       move.bench=.683*w;
     }
-    if(taste&&hearth?.pr?.id===142&&hearth.state==='sip'&&!hearth.leaf){
+    if(supper&&!beaker){
+      // 鼻梁较长时先抬头。咽下后保持到勺沿离开鼻尖，避免回勺横穿吻部。
+      const style=P.FOLK_RIG.measure(p),face=P.FOLK_FACES.fit(p,style.width);
+      const nose=face.nose[0]-face.mouth[0],wide=style.beaked?1:ramp(.142,.33,nose);
+      if(wide){
+        const ease=ramp(.291,.578,hearth.time)*(1-ramp(1.231,1.35,hearth.time));
+        move.pitch+=((style.beaked?-.027:.113+.101*wide)-move.pitch)*ease*wide;
+      }
+    }
+    if(taste&&beaker){
+      const style=P.FOLK_RIG.measure(p),face=P.FOLK_FACES.fit(p,style.width),nose=minus(face.nose,face.mouth);
+      const broad=ramp(.152,.209,nose[0]);
+      const share=ramp(.079,.373,taste);
+      const lift=style.beaked?.047:broad*(.049+.41*beaker.pitch+.378*ramp(.275,.412,nose[0]));
+      move.pitch+=(lift-.016-move.pitch)*share;
+    }
+    if(taste&&!fp.work?.drinking&&drinking&&!hearth){
+      const style=P.FOLK_RIG.measure(p),face=P.FOLK_FACES.fit(p,style.width),nose=minus(face.nose,face.mouth);
+      const broad=ramp(.152,.21,nose[0]);
+      move.pitch+=(.259+.184*ramp(.25,.41,nose[0])-move.pitch)*broad*ramp(.063,.571,taste);
+    }
+    if(taste&&hearth?.state==='sip'&&(hearth.tea||hearth.pr?.id===142&&!hearth.leaf)){
       // 喝到杯底，吻部较长的伙伴先仰头再抬杯底。以杯口实际倾角和鼻尖位置计算。
       const style=P.FOLK_RIG.measure(p),face=P.FOLK_FACES.fit(p,style.width);
       const nose=minus(face.nose,face.mouth),angle=P.HEARTH_HANDS.sinkAngle(hearth);
-      const lift=style.beaked?0:ramp(.058,.132,nose[0])*clamp(1.51*(atan2(nose[0],nose[2])+angle-1.184),0,1.037);
+      // 眼睛在唇正上方的短吻伙伴也要先抬下颌。仰头量由眼到唇的实际夹角
+      // 与这杯的余水共同决定，杯沿仍贴下唇，玩家左右两侧看到的是同一具身体。
+      const fromLip=atan2(face.eye[0]-face.mouth[0],max(.013,face.eye[2]-face.mouth[2]));
+      const short=.546*ramp(-.631,.103,fromLip)*(.374+.626*ramp(.11,.73,angle));
+      const lift=style.beaked?0:max(short,ramp(.058,.132,nose[0])*clamp(1.51*(atan2(nose[0],nose[2])+angle-1.184),0,1.037));
       const ease=ramp(.058,.469,hearth.time)*(1-ramp(.967,1.32,hearth.time));
       move.pitch+=(lift-.029+.231*sin(PI*taste)-move.pitch)*ease;
     }
@@ -1190,7 +1253,13 @@
       move.duck+=(crouch-move.duck)*settle;
       move.lean+=((ringing?.267:filling?.105:.377-.129*uphill)-move.lean)*settle;
       move.bench+=((filling?.631:.912)-move.bench)*settle;
-      move.pitch+=(-.472-move.pitch)*settle;
+      // 移栽时目光跟着掌底的根团往下走，起身仍交还原先的自由视线。
+      const tending=lowJob.kind==='reed'||lowJob.kind==='basket'&&!filling;
+      // 长喙会扫到提起的叶尖，靠近时提前收颏。松手后仍能低头观察株脚。
+      const bill=tending&&P.FOLK_RIG.measure(p).beaked?ramp(.31,.488,phase)*(1-ramp(.761,.942,phase)):0;
+      const down=tending?(lowJob.kind==='reed'?.933:.839)-.074*uphill-.189*bill:.472;
+      move.pitch+=(-down-move.pitch)*settle;
+      if(tending)move.reedBalance=settle*(1-.23*uphill);
       move.strength*=1-settle;
     }
     const travel=P.GROUND_STEP?.frame(fp);
@@ -1203,10 +1272,16 @@
       move.treadDrop=travel.drop/travel.scale;
       if(!fp.air)move.tread=options.tread;
     }
+    if(id&&!bench&&!mill)P.GROUND_STEP?.support?.(fp,id,move,P.FOLK_RIG.measure(p).scale);
     if(fp.depth?.work)P.DEPTH_HANDS.bend(fp,move);
     if(fp.depth?.index>=0&&!fp.depth.run&&!fp.depth.pending&&!fp.air&&!fp.swim&&P.DEPTH_WALK?.support){
       const L=P.DEPTH_LAND.level(fp.depth.index);
       if(L)Object.assign(move,P.DEPTH_WALK.support(L,q,move.yaw,P.FOLK_RIG.measure(p).scale));
+    }else if(!id&&!fp.depth&&!fp.air&&!fp.swim&&!fp.work&&!fp.stair&&!bench&&!hearth&&
+        !move.seated&&!move.lie&&!move.vault&&!move.haul&&P.RAVINE_SILL?.support){
+      // 泉边窄踏石低于整格。以真实三角面约束同一具身体的左右靴底，眼位自然跟随。
+      const face=P.RAVINE_SILL.support(q,move.yaw,P.FOLK_RIG.measure(p).scale,move.treadDrop);
+      if(face)Object.assign(move,face);
     }
     const f=P.FOLK_BODY.heroPose(p,h,move);
     if(!f||!valid(f.eye)||!valid(f.mouth)||!f.fore?.every(valid)||!f.hind?.every(valid))return null;
@@ -1298,7 +1373,7 @@
     actor.aiming=!!use||!!mount;
     if(options.bob&&actor.tip){
       const b=options.bob;
-      actor.bob=[b.u,b.v,b.z+.3-(b.dip||0)];
+      actor.bob=[b.u,b.v,b.z+.3-(b.dip||0)];actor.iceLine=!!b.ice;
     }
     return actor;
   }

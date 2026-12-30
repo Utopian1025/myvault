@@ -44,20 +44,28 @@ function cutting(shape){
   if(shape.refit)poses.set(I,{points,root});else cutters.set(shape,root);
   return root;
 }
-function pattern(t){
-  if(patterns.has(t))return patterns.get(t);
-  const I=t.I,groups=regions(t).flat(),groupsAt=[],faces=[],verts=new Set();
-  for(const g of groups)for(let j=g.begin/3;j<g.end/3;j++)groupsAt[j]=g;
+const whole=new WeakMap();
+function pattern(t,full){
+  const cache=full?whole:patterns;
+  if(cache.has(t))return cache.get(t);
+  const I=t.I,groupsAt=[],faces=[],verts=new Set();
+  if(full){
+    // 收伞、收竿一类跨过胸腹的行程还要检查衣袋、背带与下肢。头部与尾部是独立刚性批次。
+    const parts=t.slots?.map(name=>({name})),plain={name:'外轮廓'};
+    for(let j=0;j<t.P.length/3;j++)groupsAt[j]=parts?.[t.muscle?.[j]]||plain;
+  }else{
+    for(const g of regions(t).flat())for(let j=g.begin/3;j<g.end/3;j++)groupsAt[j]=g;
+  }
   for(let j=0;j<I.length;j+=3){
     const a=I[j],b=I[j+1],c=I[j+2],part=groupsAt[a]||groupsAt[b]||groupsAt[c];
     if(!part)continue;
     faces.push({a,b,c,part,facet:j/3});verts.add(a);verts.add(b);verts.add(c);
   }
   const result={faces,verts:[...verts]};
-  patterns.set(t,result);return result;
+  cache.set(t,result);return result;
 }
-function crossing(mesh,object,home,primary){
-  const root=cutting(object.shape),{verts,faces}=pattern(mesh.t),tf=local(object);
+function crossing(mesh,object,home,primary,full=false){
+  const root=cutting(object.shape),{verts,faces}=pattern(mesh.t,full),tf=local(object);
   const loc=[],cuts={};
   // 铰臂、液柱和伸缩托板只沿一根轴伸长。与 actorEquipment.put 逐轴对应。
   const sx=object.transform.sx??1,sz=object.transform.sz??1;
@@ -69,7 +77,7 @@ function crossing(mesh,object,home,primary){
   const visit=q=>{
     const h=face.part;
     const ear=primary&&(home?q.X<-.548:q.x>.646);
-    const k=h.sleeve?'袖':!primary?'器柄':ear?'杯耳':'杯身';
+    const k=full?h.name:h.sleeve?'袖':!primary?'器柄':ear?'杯耳':'杯身';
     const hit=cuts[k]||={count:0,last:-1,where:h.name+'@'+face.facet+'×'+q.facet};
     if(hit.last!==face.facet){hit.count++;hit.last=face.facet;}
   };
