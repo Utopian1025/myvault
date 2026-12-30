@@ -36,7 +36,12 @@ async function kitchenSteps(page,{recipe,manual=false,cancelAt=null,onReady,onAc
       }).catch(()=>null);
       throw Error('灶台未进入 '+(at||'结束')+' '+JSON.stringify(state),{cause:error});
     }
-    if(manual)await page.evaluate(()=>PP.debug.render());
+    if(manual)await page.evaluate(()=>{
+      // 禁用 RAF 时，上面的 tick 已把灶台推进到取样点。截图和轮询消耗的墙钟时间
+      // 不应再由 fpFrame 补算一次，否则慢机在揭盖取样时会提前越过装盘边界。
+      const f=PP.isle.fpState();if(f)f.last=performance.now();
+      PP.debug.render();
+    });
   }
   for(const at of phases){
     await until(at);

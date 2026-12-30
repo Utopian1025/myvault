@@ -1,6 +1,8 @@
 // 隐藏的真实 Electron 窗口，合成存档，照常由渲染帧推进。键位走 Chromium 输入通道。
 // 禁用系统输入钩子。鼠标甩动只在本页派发，绝不移动桌面光标。
 // --circuit 从鸣风峡连续步行、转向、蹲行、起跳和切镜。全程只用窗口键盘，禁止锁鼠标。
+// --pine --exit=s|a|d|wa|wd 正面对树停步后脱身。--home --panels 跑着开图再接管。
+// --drag --sweep 鼠标持续转向时走和跑。--record 仅采旧版数据，不作验收。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {nativeWorld}=require('./playtest-world-native.cjs');
@@ -10,6 +12,10 @@ fs.mkdirSync(out,{recursive:true});
 const flag=k=>process.argv.includes('--'+k);
 const opt=(k,d)=>process.argv.find(s=>s.startsWith('--'+k+'='))?.split('=')[1]??d;
 const circuit=flag('circuit');
+const sweep=flag('sweep'),pine=flag('pine');
+if(flag('panels'))assert(flag('home')&&!flag('lock'),'--panels 使用 --home');
+if(pine)assert(!['circuit','lock','home','meal','drag'].some(flag),'--pine 是单独的碰撞路线');
+if(sweep)assert(flag('drag')&&!flag('lock'),'--sweep 需配合 --drag 在自由鼠标模式下操作');
 if(circuit)assert(!['lock','drag','meal','home'].some(flag),'--circuit 限定无菜单、无鼠标的纵谷操作');
 const species=opt('species','hedgehog'),spd=+opt('speed',circuit?1:2.5),fov=+opt('fov',circuit?76:110);
 const size=+opt('size',690),camera=+opt('dist',0),home=flag('home');
@@ -18,8 +24,13 @@ function configure({settings:s,pets}){
   s.fpSpeed=spd;s.fpFov=fov;s.fpDist=camera;s.fpKeysHide=false;
   s.fpSens=2;s.fpMouse=flag('lock');
   Object.assign(pets[0],{species,coat:null});
+  // 2.5 倍路线原来会随机撞上 (85.769,84.364) 处的旗形松，无法独立检验落地跑速。
+  // 仍走同一条坡道，向后移起点给跳跃留出净空。另从原来实测的着地位置正面对树。
+  const from=pine?{u:80.1492,v:83.8517,z:-485.4932,yaw:-6.19558}:
+    circuit&&spd>1.8?{u:35,v:78.8512584,z:-510.01453326,yaw:-6.2191}:
+    {u:42.8756,v:79.3553,z:-504.6758,yaw:-6.2191};
   if(!home)s.worldPoint={rev:1,actor:'rider',dest:null,...entry,swim:false,crouch:false,yaw:Math.PI,pitch:-.129,safe:entry,t:Date.now(),
-    depth:{rev:2,id:'wind',u:42.8756,v:79.3553,z:-504.6758,yaw:-6.2191,pitch:.0152}};
+    depth:{rev:2,id:'wind',...from,pitch:.0152}};
 }
 function observe({circuit,expand}){
   const P=window.PP,G=P.G,I=P.isle,M=P.GROUND_STEP;
@@ -351,6 +362,85 @@ function validateCircuit({stats:s,start,end,guards,rows,samples}){
   console.log('连续操控通过',JSON.stringify({ticks:active.length,frames:samples.length,
     distance:active.reduce((n,x)=>n+x.d,0),rise:s.jump.rise,apex:s.jump.apex,order:modes,rest:s.settle.distance}));
 }
+// 单独测一次正面撞树、原地握住前进键、松开并向外跑。先从真实地层读取树，
+// 若将来布景搬迁，应先重看同机位并调整路线，不能把碰撞缺失当成提速。
+async function pineRun(page,mark,guards){
+  const kb=page.keyboard,wait=t=>page.waitForTimeout(t);
+  const trunk=await page.evaluate(()=>{
+    const I=PP.isle,f=I.fpState(),L=I.fpDebug.vale.cache.cells.get(f.depth.index).L;
+    const a=L.solids.find(s=>Math.hypot(s.u-85.76947,s.v-84.36417)<.01);
+    return a&&{u:a.u,v:a.v,r:a.r,z:a.z,h:a.h};
+  });
+  assert(trunk&&trunk.h>7&&trunk.r>.6,'未找到预定松树');
+  const route=opt('exit','s');
+  assert(['s','a','d','wa','wd'].includes(route));
+  await kb.down('ShiftLeft');
+  await mark('approach','keydown:KeyW');await kb.down('w');
+  await wait(710+1280/spd);
+  await mark('press');await wait(365);
+  if(!route.includes('w')){await mark('release','keyup:KeyW');await kb.up('w');}
+  const k=route.at(-1);
+  await mark('away','keydown:Key'+k.toUpperCase());
+  await kb.down(k);await wait(301+233/spd);
+  // 斜行先松横键、再松 W。两件事之间仍在主动直行，刹车只从最后一枚方向键松开时算。
+  await mark(route.includes('w')?'straight':'settle','keyup:Key'+k.toUpperCase());
+  await kb.up(k);
+  if(route.includes('w')){await mark('settle','keyup:KeyW');await kb.up('w');}
+  await kb.up('ShiftLeft');await wait(550);await mark('end');
+  const v=await page.evaluate(()=>{
+    const I=PP.isle,f=I.fpState(),L=I.fpDebug.vale.cache.cells.get(f.depth.index).L;
+    const {rows,events,samples}=runProof;
+    const bad=rows.filter(x=>x.dx!=null&&(Math.abs(x.height)>.002||PP.DEPTH_WALK.hits(L,x.x+x.dx,x.y+x.dy,x.alt)));
+    return {end:runProof.snap(),rows,events,samples,bad};
+  });
+  const gap=(u,v)=>Math.hypot(u-trunk.u,v-trunk.v)-trunk.r-.363;
+  const stats=report(v),active=v.rows.filter(r=>r.dx!=null&&r.dt>0);
+  const still=active.filter(r=>r.section==='press'),s=still.at(-1);
+  const nearest=Math.min(...active.map(r=>gap(r.x+r.dx,r.y+r.dy)));
+  const free=gap(...v.end.q);
+  Object.assign(v,{route,trunk,stats,nearest,free,guards:guards()});
+  fs.writeFileSync(path.join(out,'pine.json'),JSON.stringify(v,null,1));
+  if(flag('clip'))await saveClip(page);
+  assert(!v.guards&&!v.bad.length&&nearest>=-1e-5&&nearest<.008,'穿入或未真正遇到树干');
+  assert(stats.approach.contacts>=1&&stats.approach.distance>4,'未跑到障碍');
+  assert(still.length>=3&&still.every(r=>r.keys.includes('f')&&r.keys.includes('run')));
+  assert(stats.press.distance<.005&&!stats.press.contacts&&s.anim==='idle'&&s.speed<.001,'顶着树仍在原地跑步');
+  assert(stats.away.distance>1&&stats.away.run>0&&stats.away.contacts>0&&free>.72,'未能离开障碍');
+  assert(active.every(r=>!r.locked&&!r.reset&&r.a==='fp'&&(r.d<.001||r.live)));
+  assert(!v.end.keys.length&&v.end.anim==='idle'&&stats.settle.distance<.158);
+  console.log('正面停步后脱离',route,nearest,free,stats.away.distance,stats.away.responseMs);
+}
+// 已经在跑，开关地图或设置。按住 Shift，读图时松开 W，关闭后重新按 S。
+// 观察实际位移、恢复延迟和按键，不用脚本清空游戏状态。
+async function panelRun(page,mark,guards){
+  const kb=page.keyboard,wait=ms=>page.waitForTimeout(ms);
+  const read=async expected=>pollPage(page,isOpen=>!!PP.isle.reading()===isOpen,expected,{polling:20,timeout:6000});
+  for(const [i,k] of ['m','p','m','p','m'].entries()){
+    const action='keydown:Key'+k.toUpperCase();
+    await kb.down(i%2?'ShiftLeft':'ShiftRight');
+    await mark('push'+i,'keydown:KeyW');await kb.down('w');await wait(390);
+    await mark('show'+i,action);await kb.press(k);await read(true);
+    await wait(185);await kb.up('w');await wait(370);
+    await mark('close'+i,action);await kb.press(k);await read(false);await wait(100);
+    await mark('again'+i,'keydown:KeyS');await kb.down('s');await wait(531);
+    await mark('halt'+i,'keyup:KeyS');await kb.up('s');await kb.up(i%2?'ShiftLeft':'ShiftRight');await wait(367);
+  }
+  await mark('end');
+  const v=await page.evaluate(()=>({rows:runProof.rows,events:runProof.events,end:runProof.snap()}));
+  const stats=v.stats=report(v);
+  v.guards=guards();
+  v.gaps=v.rows.slice(1).map((r,i)=>[r.section,+(r.t-v.rows[i].t).toFixed(1)]).filter(x=>x[1]>125);
+  fs.writeFileSync(path.join(out,'panels.json'),JSON.stringify(v,null,1));
+  for(let i=0;i<5;i++){
+    const push=stats['push'+i],again=stats['again'+i],halt=stats['halt'+i];
+    assert(stats['show'+i].distance<.002&&stats['close'+i].distance<.002,'阅读或关图时滑行 '+i);
+    assert(push.distance>.35&&push.run>0&&push.slides===0,'开图前没有实际跑动 '+i);
+    assert(again.distance>.35&&again.run>0&&again.contacts>0&&!again.slides&&!again.stale,'关图后未接回跑步 '+i);
+    assert(halt.distance<=.157,'松开后滑动过远 '+i);
+  }
+  assert(!v.guards&&!v.end.keys.length&&v.end.anim==='idle'&&v.end.action==='fp');
+  console.log('跑步开图恢复',Array.from({length:5},(_,i)=>stats['again'+i].responseMs),'慢帧',v.gaps);
+}
 async function play(page){
   let guards=0;
   page.on('console',msg=>{if(msg.text().startsWith('[guard]'))guards++;});
@@ -364,7 +454,7 @@ async function play(page){
   };
   const down=k=>page.keyboard.down(k),up=k=>page.keyboard.up(k);
   const begin=Date.now();
-  assert(await page.evaluate(observe,{circuit,expand:flag('expand')}));
+  assert(await page.evaluate(observe,{circuit:circuit||pine,expand:flag('expand')}));
   await pollPage(page,home=>{
     const f=PP.isle.fpState();
     return f&&f.stride&&!document.hidden&&(home||f.depth&&!f.depth.pending);
@@ -374,8 +464,10 @@ async function play(page){
   const start=await snap();console.log('落点',JSON.stringify(start));
   if(!flag('no-shot'))await shot('arrival');
   assert.equal(start.hero,species);assert.equal(start.view,camera);
+  if(flag('panels'))return panelRun(page,mark,()=>guards);
   if(home)return homeRun(page,mark);
   if(flag('clip'))await evaluate(recordFrames);
+  if(pine)return pineRun(page,mark,()=>guards);
   if(circuit)return circuitRun(page,mark,start,()=>guards);
   let meal;
   if(flag('meal')){
@@ -411,16 +503,33 @@ async function play(page){
     }
   }
   const short=flag('short'),long=flag('long');
-  let drag;
+  let drag,point;
+  const arcs=[];
+  // 鼠标必须在行进过程中来回转动，仅在按下方向前拖一次无法验证连续转向。
+  async function hold(ms,fast){
+    if(!sweep)return wait(ms);
+    const start=Date.now(),before=await snap();
+    let last=before;
+    for(const offset of [14,-14,0]){
+      await page.mouse.move(point[0]+13+offset,point[1]+1,{steps:4});
+      await wait(94);
+      const s=await snap();
+      const yaw=Math.atan2(Math.sin(s.yaw-last.yaw),Math.cos(s.yaw-last.yaw));
+      const distance=Math.hypot(s.q[0]-last.q[0],s.q[1]-last.q[1]);
+      arcs.push({fast,offset,yaw,distance,keys:s.keys,live:s.turn&&s.drag&&!s.lock&&s.action==='fp'});
+      last=s;
+    }
+    await wait(Math.max(0,ms-(Date.now()-start)));
+  }
   if(flag('drag')){
-    const point=await evaluate(()=>{const r=PP.isle.rect();return [r.vx0+r.vw/2,r.vy0+r.vh/2];});
+    point=await evaluate(()=>{const r=PP.isle.rect();return [r.vx0+r.vw/2,r.vy0+r.vh/2];});
     await page.mouse.move(...point);await page.mouse.down();
     await page.mouse.move(point[0]+13,point[1]+1,{steps:3});await wait(86);
     drag=await snap();console.log('拖动视角',JSON.stringify([drag.turn,drag.drag,drag.lock,drag.yaw]));
     assert(drag.turn&&drag.drag,'应按住场景拖动视角');
   }
-  await mark('walk','keydown:KeyW');await down('w');await wait(short?670:long?1440:1120);
-  await mark('sprint','keydown:ShiftLeft');await down('ShiftLeft');await wait(short?640:long?1690:1030);
+  await mark('walk','keydown:KeyW');await down('w');await hold(short?670:long?1440:1120,false);
+  await mark('sprint','keydown:ShiftLeft');await down('ShiftLeft');await hold(short?640:long?1690:1030,true);
   await mark('ease','keyup:ShiftLeft');await up('ShiftLeft');await wait(short?480:long?1030:640);
   await mark('rest','keyup:KeyW');await up('w');if(drag)await page.mouse.up();await wait(480);
   if(!flag('no-shot'))await shot('before-turn');
@@ -443,13 +552,25 @@ async function play(page){
   await mark('end');
   if(flag('clip'))await saveClip(page);
   const data=await evaluate(()=>({rows:runProof.rows,events:runProof.events,end:runProof.snap()}));
-  Object.assign(data,{start,meal,guards,drag});data.stats=report(data);
+  Object.assign(data,{start,meal,guards,drag,arcs});data.stats=report(data);
   fs.writeFileSync(path.join(out,'trace.json'),JSON.stringify(data,null,1));
   console.log('终点',JSON.stringify([data.end.q,data.end.keys,data.end.action,data.end.anim,guards]));
   if(!flag('record')){
     const {walk,sprint,ease,after,afterFast}=data.stats;
     assert.equal(start.action,'fp');assert(!start.lock);
     if(drag)assert((!drag.lock||drag.action==='fed')&&!data.end.drag&&!data.end.turn,'压住鼠标转头不能锁腿');
+    if(sweep){
+      assert.equal(arcs.length,6);
+      for(const a of arcs){
+        assert(a.live&&a.keys.includes('f')&&a.keys.includes('run')===a.fast,'转向时丢失前进或跑步 '+JSON.stringify(a));
+        assert(a.distance>.03&&Math.abs(a.yaw)>.037,'拖动时没有同时转头和迈步 '+JSON.stringify(a));
+      }
+      for(const i of [0,3]){
+        const [a,b,c]=arcs.slice(i,i+3).map(t=>t.yaw);
+        assert(a*b<0&&b*c<0&&Math.abs(a+b+c)<.02,'回正后朝向漂移 '+JSON.stringify({a,b,c}));
+      }
+      console.log('连续转向通过',arcs.map(a=>[+a.yaw.toFixed(3),+a.distance.toFixed(3)]));
+    }
     if(meal&&!flag('interrupt'))assert.equal(meal.action,'fp','用餐后应自动恢复');
     for(const phase of [walk,sprint,ease,after,afterFast].filter(Boolean)){
       assert(phase.ticks>=3);
@@ -458,6 +579,9 @@ async function play(page){
     }
     assert(data.stats.rest.distance<=.157,'松开方向键后还在长距离移动');
     assert(walk.speed>spd*1.87&&sprint.speed>walk.speed*1.48,'起跑提速不足');
+    // 位置、跑步混合值和脚落地都要成立。仅移动模型或仅切动画都不能通过。
+    assert(walk.contacts+ease.contacts>0&&sprint.contacts>0,'走跑期间没有实际落脚');
+    assert(ease.speed>spd*1.55&&ease.speed<sprint.speed*.88,'松开 Shift 后未恢复行走速度');
     assert(walk.run===0&&sprint.run>=sprint.ticks*.48&&ease.run<ease.ticks*.5,'走跑姿态不符');
     if(after)assert(after.speed>spd*1.65&&afterFast.speed>after.speed*1.43,'鼠标移动后无法走跑');
     assert.deepEqual(data.end.keys,[]);assert.equal(data.end.action,'fp');
