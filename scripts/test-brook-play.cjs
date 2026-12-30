@@ -56,7 +56,8 @@ const play=async page=>{
    }
    function picture(){return canvas.toDataURL('image/jpeg',.93).split(',')[1];}
    render();render();go(B.box);
-   window.bankTest={I,D,B,E,f,legs,go,arrive,render,picture,inventory};
+   const clicks=window.brookInputs;
+   window.bankTest={I,D,B,E,f,legs,go,arrive,render,picture,inventory,clicks};
    return inventory();
  });
  const key=async k=>page.keyboard.press(k),pic=async name=>{
@@ -86,8 +87,11 @@ const play=async page=>{
    }else await take(box+' [data-stock="'+name+'"]');
    paid+=prices[i];
    const state=await balance();
+   if(state.money!==info.money-paid)console.error('饵箱未按标价扣费',name,state,info.money-paid,await page.evaluate(()=>({clicks:bankTest.clicks,visible:document.querySelector('.creek-box')?.innerText,active:document.activeElement?.tagName,focus:document.querySelector('.creek-box .kfocus')?.outerHTML?.slice(0,230)})));
    assert.equal(state.money,info.money-paid);
    assert.equal(state.bait[name],info.bait[name]+1);
+   const paidNote=await page.locator(box+' .tide-note').innerText();
+   assert(paidNote.includes('已放进背包')&&paidNote.includes('花了 '+prices[i]+' 个小鱼干'),name+' 购买回执与金额 '+paidNote);
  }
  await card('packed');
  // 独立存档模拟同时从别处多收一个小鱼干，随后恢复。刷新不得换键号、焦点或重复买饵。
@@ -151,18 +155,31 @@ const play=async page=>{
  await key('l');await take('.baitpick [data-b=dough]');
  const summary=await page.evaluate(()=>{
    const {I,D,f,render,inventory,legs}=bankTest,cast=f.fish;
-   if(!cast||cast.bait!=='dough')throw Error('未用面团作饵');
+   if(!cast||cast.bait!=='dough')throw Error('未用面团作饵 '+JSON.stringify({clicks:bankTest.clicks,inventory:inventory(),selected:PP.G.save.settings.bait,open:PP.hud.isOpen()}));
    I.travel(null);render();
    if(I.dest()||!cast.closed||f.fish||f.p.tool?.k==='rod')throw Error('过门残留鱼竿');
    PP.save.write();
    return {legs,after:inventory(),ledger:PP.journal.read().rows.filter(r=>r.kind==='fish').length};
  });
  assert.deepEqual(summary.after,end);assert.equal(summary.ledger,3);
- const report={info,prices,paid,fish,...summary};
+ const clicks=await page.evaluate(()=>bankTest.clicks);
+  const activations=clicks.filter(([type])=>type==='click');
+  assert(activations.length>=9&&activations.every(([,key,n,shown])=>shown&&n>=.3),'选饵或买饵动作开始时尚不可见 '+JSON.stringify(clicks));
+  const report={info,prices,paid,fish,clicks,...summary};
  fs.writeFileSync(path.join(folder,'report.json'),JSON.stringify(report,null,2));
  return report;
 };
 runPlaytest(play,{nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width:990,height:654},async setup(p){
   p.setDefaultTimeout(120000);
-  await p.addInitScript(()=>{window.requestAnimationFrame=()=>0;let seed=26991;Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);});
+  await p.addInitScript(()=>{window.requestAnimationFrame=()=>0;
+    // 在桌面点击穿透判定的捕获监听器之前观测。刚开箱的数字键 1 和第一帧选饵也应当可用。
+    const clicks=window.brookInputs=[];
+    for(const kind of ['pointerdown','click','keydown'])window.addEventListener(kind,e=>{
+      const b=e.target.closest('.sp'),pop=document.querySelector('.tidepick');
+      if(!pop)return;
+      const opacity=+getComputedStyle(pop).opacity;
+      clicks.push([kind,e.key||b?.dataset?.stock||b?.dataset?.b,opacity,PP.seen(b||pop),e.detail,e.repeat]);
+      if(clicks.length>32)clicks.shift();
+    },true);
+    let seed=26991;Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);});
 }}).catch(e=>{console.error(e);process.exitCode=1;});

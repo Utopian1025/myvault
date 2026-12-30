@@ -1,4 +1,4 @@
-// node scripts/test-field-margins-live.cjs OUT lake [1|2] [--walk] [--reload] [--both] [--reserve] [--desk] [--hydro] [--sluice] [--reeds] [--turn] [--routes=0,1,2,1] [--pier] [--cross] [--rain=0.78] [--stage] [--species=cat] [--acts=0,1,4] [--size=936x692]
+// node scripts/test-field-margins-live.cjs OUT lake [1|2] [--walk] [--reload] [--both] [--reserve] [--desk] [--hydro] [--sluice] [--reeds] [--turn] [--leaf-turn] [--routes=0,1,2,1] [--pier] [--cross] [--rain=0.78] [--stage] [--species=cat] [--acts=0,1,4] [--size=936x692]
 // 一个短进程只带一处实景。--walk 使用图册的正式引路和 E 键，从空手开始。
 // 未带 --walk 的同机位审图批次通过真正的材料交接入口搭好两轮现场，不用于证明动线。
 'use strict';
@@ -174,7 +174,7 @@ async function run(page){
       await page.keyboard.press('e');
       if(poses.includes(n)){
         // 同一时刻换到肩背和左右侧再回到自己的眼，不允许因换镜头而换一双手或多扣一次材料。
-        const batch=await page.evaluate(async({n,rev,turn})=>{
+        const batch=await page.evaluate(async({n,rev,turn,leafTurn})=>{
           const {f,D,frame,state}=marginQA,w=f.work,S=PP.G.save.settings,stamps=[];
           const old=Object.getOwnPropertyDescriptor(performance,'now'),start=performance.now();
           if(!w)throw Error('芦苇动作没有开始');
@@ -202,6 +202,10 @@ async function run(page){
               };
               await shoot('eye',0);await shoot('back',4);
               if(t===w.hit||t===.698){await shoot('left',4,-1.376);await shoot('right',4,1.414);}
+              if(leafTurn&&t===w.hit){
+                // 保持手、天气和动画时刻不动，穿过贴镜头的树冠。中帧必须与右肩原图同一角度。
+                for(let k=-12;k<=12;k++)await shoot('sweep'+String(k+12).padStart(2,'0'),4,1.414+k*.026);
+              }
               view();
             }
             Object.defineProperty(performance,'now',{configurable:true,value:()=>start+w.dur*1.07});
@@ -240,7 +244,7 @@ async function run(page){
           }finally{
             if(old)Object.defineProperty(performance,'now',old);else delete performance.now;
           }
-        },{n,rev:info.rev,turn:flag('turn')});
+        },{n,rev:info.rev,turn:flag('turn'),leafTurn:flag('leaf-turn')});
         const {rev,text,stamps}=batch;
         return {...info,rev,text,stamps,mode:'E'};
       }

@@ -75,6 +75,14 @@ exercise('临港标牌',mixed,72);
 exercise('不同拾取号',mixed,null);
 exercise('会开合的门片',mixed,281,0);
 exercise('转动的百叶',mixed,285,1,(p,n,P,N)=>{p.set(P);n.set(N);});
+// 只有旋转、全部顶点权重都为零时，不会分配 windingDepth。检验逐面/实例两路，
+// 同时确保仅主体角色沿用 -1，带叠层的部件仍能应用 -1、-2 的深度顺序。
+const rigid=(p,n,P,N)=>{p.set(P);n.set(N);};
+exercise('不带叠层的风铃',q=>{q.tri(a,b,c,'#c8b186',M.stone);q.tri(a,c,d,'#c8b186',M.stone);},285,1,rigid);
+exercise('不带版本的活动件',q=>plate(q,0,M.plank),285,undefined,rigid);
+exercise('带叠层的铃口',q=>{plate(q,-1,M.stone);plate(q,-2,M.metal);},285,1,rigid);
+const moving={P:new Float32Array(9),C:new Float32Array(9),M:new Uint8Array([M.stone]),I:new Uint16Array([0,1,2]),fixed:false};
+check(P.qa.actorShape(moving).w.every(x=>x===-1),'活动角色的深度偏移被覆盖');
 exercise('潮线',q=>plate(q,-32.5,M.lake),57);
 exercise('檐下木骨',q=>plate(q,-62,M.plank),58);
 exercise('金属件',q=>plate(q,0,M.metal),61);
@@ -110,7 +118,7 @@ if(gpu){
       const engine=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
       const width=292,height=164,eye=[0,0,7],canopy=[5.1,0,7,.55];
       const back=413,leaf=514;
-      const scene=(target,detached,hide)=>{
+      const scene=(target,detached,hide,side=false)=>{
         const m=new G.Mesh();
         const board=(q,x,y,h,c,mat,w)=>{
           q.sway=w;
@@ -118,13 +126,13 @@ if(gpu){
           q.sway=0;
         };
         m.pk(back);board(m,5.9,11.661,16.242,'#d18345',G.MAT.stone,0);
-        const layer=q=>board(q,2,.981,2.221,'#428754',G.MAT.leaf,.371);
+        const layer=q=>board(q,side?.341:2,.981,2.221,'#428754',G.MAT.leaf,side?.09:.371);
         if(!hide){
           m.pk(leaf);
           if(!target)layer(m);
           else{
             if(detached)m.capturePet=G.actorBatch().begin();
-            G.detail(m,'带风权的近枝',layer,leaf);
+            G.detail(m,side?'贴到眼前的枝条':'带风权的近枝',layer,leaf);
           }
         }
         return G.upload(m);
@@ -158,16 +166,48 @@ if(gpu){
           pixels:[diff(ref.pixels,raw.pixels),diff(ref.pixels,batch.pixels)],
           pickDiff:[diff(ref.picks,raw.picks),diff(ref.picks,batch.picks)]});
       }
+      const margins=[];
+      for(const type of [0,1,2]){
+        const live=scene(type>0,type===2,false,true);
+        const open=draw(true,.337,meshes[3]),edge=draw(true,.337,live),free=draw(false,.337,live);
+        margins.push({type,hiddenPixels:diff(edge.pixels,open.pixels),blocked:diff(edge.picks,open.picks),
+          active:free.picks.filter(id=>id===leaf).length,bare:open.picks.filter(id=>id===back).length});
+        G.release(live);
+      }
+      // 两片贴近、略有夹角的釉面代表转轴外壳和内侧挂耳。微小的负偏移就会推走
+      // 交线，原路应能同时读到两面；经过旋转缓存的颜色和拾取也要逐点吻合。
+      const lip=detached=>{
+        const m=new G.Mesh(),x=5,y=6,h=10,z=7;
+        // quad() 自动分配叠层；这里采用与实物釉面相同的独立三角形。
+        const side=(q,a,b,c)=>{
+          const p=[[a,-y,z-h],[a,-y,z+h],[b,y,z+h],[b,y,z-h]];
+          q.tri(p[0],p[1],p[2],c,G.MAT.stone);q.tri(p[0],p[2],p[3],c,G.MAT.stone);
+        };
+        m.pk(back);side(m,x,x,'#ae6753');
+        if(detached)m.capturePet=G.actorBatch().begin();
+        G.detail(m,'转轴釉面',q=>{
+          const a=x-.0037,b=x+.0037;
+          side(q,a,b,'#496c76');
+        },leaf,1,(p,n,P,N)=>{p.set(P);n.set(N);});
+        const scene=G.upload(m),pixels=draw(false,1,scene);
+        G.release(scene);
+        return pixels;
+      };
+      const A=lip(false),B=lip(true);
+      const shell={pixels:diff(A.pixels,B.pixels),picks:diff(A.picks,B.picks),base:A.picks,cached:B.picks};
       meshes.forEach(s=>G.release(s));
-      return {width,height,engine,leaf,back,rows,blows};
+      return {width,height,engine,leaf,back,rows,blows,margins,shell};
     });
-    const {leaf,back,blows,rows}=report.hardware;
+    const {leaf,back,blows,rows,shell}=report.hardware;
+    check(shell.base.includes(leaf)&&shell.base.includes(back)&&!shell.pixels&&!shell.picks,'活动釉面与固定挂耳交线不一致',shell);
     for(const r of rows){
       check(r.picks[0]===(r.fade?back:leaf)&&r.picks.includes(leaf)&&r.picks.includes(back),'针叶和背板的实机拾取关系不符',r);
       const behind=r.rgb.every((c,i)=>c===r.behind[i]);
       check(behind===r.fade,'叶幕已隐去但仍挡住身后的物体',r);
       check(!r.pixels.some(Boolean)&&!r.pickDiff.some(Boolean),'缓存的枝梢没有跟随主冠的颜色、遮挡或拾取',r);
     }
+    for(const r of report.hardware.margins)
+      check(r.bare>7&&r.active>7&&!r.blocked&&!r.hiddenPixels,'近眼叶片遮住了屏幕角落或拦截了点击',r);
     check(blows>0,'刮风时近梢没有摆动',blows);
     save();
     if(!prior)assert.equal(report.errors.length,0);

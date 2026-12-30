@@ -3,7 +3,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {P,load}=require('./isolated-castle.cjs')(),out=process.argv[2];
-load('js/fort',s=>s.replace('  PP.FORT = {','  PP.FORT = { towerCrown,tideClock,clockwork,galleryTread,'));
+load('js/fort',s=>s.replace('  PP.FORT = {','  PP.FORT = { towerCrown,tideClock,clockwork,galleryTread,RINGS,'));
 const F=P.FORT,G=P.g3;
 const data={parts:[],clocks:0,points:0,issues:[]};
 function check(m){
@@ -59,7 +59,13 @@ for(const snow of [false,true]){
     else F.galleryTread(m,room,snow);
     const thin=check(m);
     const [x,y,R]=r?r.c:[24,24,room===1?11.5:11];
-    const item={room,snow,faces:m.p.length/9,thin,...cover(m,x,y,r?0:7.66,R-.08,z)};
+    // 天坑开口保留。按折线内接半径检查整个廊面，另一侧也不能向井心多铺板。
+    const inner=r?0:F.RAMPS[0].edge;
+    if(!r){
+      assert.equal(F.RINGS.find(q=>q.lv===room&&q.r1===R).r0,inner);
+      for(let i=0;i<m.p.length;i+=3)assert(Math.hypot(m.p[i]-x,m.p[i+1]-y)>=inner-.0001,'环廊踏面伸进井口 '+[room,m.p[i],m.p[i+1],m.p[i+2],Math.hypot(m.p[i]-x,m.p[i+1]-y)]);
+    }
+    const item={room,snow,faces:m.p.length/9,thin,...cover(m,x,y,inner,r?R-.08:R*Math.cos(Math.PI/96)-.00001,z)};
     data.parts.push(item);
     if(thin||item.missing)data.issues.push({room,snow,thin,gaps:item.missing,examples:item.gaps});
   }

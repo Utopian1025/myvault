@@ -45,7 +45,10 @@
         vec3 d=point(p)-center;
         float dist=dot(d,d);
         float horizon=(dot(d,N)-max(.002,px*.12))*inversesqrt(dist+.000001);
-        occ+=max(0.,horizon-.073)*(1.-smoothstep(radius*radius*.06,radius*radius*2.25,dist));
+        // 近乎共面的两段缓坡只有很小的遮挡立体角。将掠射分量按高度衰减，
+        // 保留屋脚、石檐和落脚点的近垂直遮挡，压住地形三角边上细如铅笔的假接缝。
+        float coverage=min(1.,1.926*max(0.,horizon)*max(0.,horizon));
+        occ+=max(0.,horizon-.073)*coverage*(1.-smoothstep(radius*radius*.06,radius*radius*2.25,dist));
       }
     }
     float shadow=clamp(occ*(1./16.)*1.16,0.,.325)*(1.-smoothstep(45.,105.,z));

@@ -7,6 +7,7 @@ assert(dir);fs.mkdirSync(dir,{recursive:true});
 const {P,load,context}=require('./isolated-castle.cjs')(),G=P.g3,M=G.MAT;
 const {min,max,sin,cos,hypot,abs}=Math;
 load('js/fort_city',s=>s.replace('  PP.CITY = {','  PP.CITY = {springBank,springStones,')
+  .replace('    const shell=[],add=(a,b,c,mat)=>{','    PP.topCount=2*cols*rows;const shell=[],add=(a,b,c,mat)=>{')
   .replace('    // 小石聚在','    PP.shelfEnd=m.p.length;\n    // 小石聚在')
   .replace('    const anchor=(u,v)=>','    PP.gravelEnd=m.p.length;PP.meshStart=[];\n    const anchor=(u,v)=>')
   .replace('      const [x,y,z]=anchor(u,v),n=',"      PP.meshStart.push({kind:'slate',at:m.p.length});const [x,y,z]=anchor(u,v),n=")
@@ -15,8 +16,14 @@ load('js/fort_city',s=>s.replace('  PP.CITY = {','  PP.CITY = {springBank,spring
 const C=P.CITY,m=new G.Mesh(),o={season:snow?'winter':'summer',snow};
 const foot=C.springBank(m,o),start=m.p.length;
 C.springStones(m,o,foot);
+// 只有土与雪读砂岸，裸石和苔皮读岩壁分支。材质分组细化后需逐顶点复验。
+const strata=new Map([[-995,[M.rock]],[-994,[M.soil,M.snow]],[-993,[M.moss]],[-992,[M.bark]]]);
+for(let j=0;j<m.w.length;j++){
+  const allowed=strata.get(m.w[j]);
+  if(allowed&&!allowed.includes(m.m[j]&31))throw Error('北泉地貌分组与表皮标志不匹配 '+j+' '+m.w[j]+'/'+m.m[j]);
+}
 const {shelfEnd:end,gravelEnd}=P,{p,n}=m;
-assert(end>start&&gravelEnd>end);
+assert(end>start&&gravelEnd>end&&P.topCount>648);
 const {K,face,touches}=require('./surface-contact.cjs');
 const out={season:o.season,triangles:(end-start)/9,problems:[]};
 const check=(ok,why,v)=>{if(!ok)out.problems.push([why,v]);};
@@ -37,7 +44,7 @@ for(let i=0;i<end;i+=9){
   const id=[];
   const len=hypot(...f.normal);
   minArea=min(minArea,len);minZ=min(minZ,f.z*K);
-  if(i<start+9*648&&f.normal[2]<=0)reverse++;
+  if(i<start+9*P.topCount&&f.normal[2]<=0)reverse++;
   if(m.m[i/3]===M.soil){
     check(m.w[i/3]===-994,'错用了泥砂纹路',i);
   }else check(m.m[i/3]===M.rock&&m.w[i/3]===-995,'石底材质或拾取编号不正确',i);

@@ -83,6 +83,8 @@ async function capture(page){
         lichen:[20.695,4.023,0.88,-2.103,-0.104,0.994],
         dryStone:[24.677,9.782,2.459,-1.229,-0.631,1.088],
         frond:[20.811,4.614,0.613,3.312,-0.042,0.919],
+        frondStep:[20.813,4.6149,0.614,3.3117,-0.042,0.919],
+        frondTurn:[20.811,4.6134,0.612,3.3126,-0.0424,0.919],
         rill:[28.858,5.857,1.541,-1.263,-0.204,1.045],
         sedges:[26.834,5.496,0.724,-1.212,-0.066,1.249],
         pathDown:[24.931,9.547,4.694,-1.992,-0.256,1.117],
@@ -165,9 +167,23 @@ async function capture(page){
           const l=px[i]*.236+px[i+1]*.614+px[i+2]*.15;
           sum+=l;n++;if(l<8)dark++;if(px[i+3]<102)empty++;
         }
+        // 北泉对面石灰墙的外表正落在半墙厚处。以亚像素移动后的同一段灰墙
+        // 观察墙皮与阴影，压缩前测相邻突变。排除破口、抹灰边和窗台。
+        let plaster;
+        if(id==='home'&&['frond','frondStep','frondTurn'].includes(part)&&vw>=800&&vh>=480&&
+            Math.abs(vw/vh-1.507)<.053&&phase==='day'&&season==='summer'){
+          const cx=vw*.5,scale=vh/651;
+          const at=(x,y)=>{const j=(x+vw*y)*4;return .25*(px[j]+2*px[j+1]+px[j+2]);};
+          let tiles=0,streaks=0,energy=0,avg=0;
+          for(let y=Math.ceil(88*scale);y<223*scale;y++)for(let x=Math.ceil(cx+126*scale);x<cx+302*scale;x++){
+            const l=at(x,y),v=Math.abs(l-(at(x-1,y)+at(x+1,y)+at(x,y-1)+at(x,y+1))*.25);
+            avg+=l;energy+=v;tiles++;if(v>8)streaks++;
+          }
+          plaster={pixels:tiles,mean:avg/tiles,contrast:energy/tiles,streaks,rate:streaks/tiles};
+        }
         const err=gl.getError();
         const jpeg=cv.toDataURL('image/jpeg',.94).split(',')[1];
-        rows.push({key,jpeg,fluid:P.WATER_LIGHT?.get(id,season),water,eye:A.toWorld(s,...fp.eye),solid,draw,err,empty:empty/n,dark:dark/n,L:sum/n,calls:batch.length});
+        rows.push({key,jpeg,plaster,fluid:P.WATER_LIGHT?.get(id,season),water,eye:A.toWorld(s,...fp.eye),solid,draw,err,empty:empty/n,dark:dark/n,L:sum/n,calls:batch.length});
       }
       return rows;
     };
@@ -178,6 +194,8 @@ async function capture(page){
     for(const {jpeg,...r} of result){
       fs.writeFileSync(path.join(folder,r.key+'.jpg'),Buffer.from(jpeg,'base64'));report.rows.push(r);
       if(r.err||r.empty>.025||r.dark>.95||!Number.isFinite(r.L))report.failed.push(r.key);
+      if(r.plaster&&(r.plaster.rate>.042||r.plaster.contrast>2.74||r.plaster.mean<34||r.plaster.mean>199))
+        report.failed.push({key:r.key,plaster:r.plaster});
     }
     write();console.log(id,result.length,report.failed.length);
   }

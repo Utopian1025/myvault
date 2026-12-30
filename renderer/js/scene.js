@@ -624,7 +624,9 @@
       const x=Math.round((h.x0+h.x1)*u*.5),y=Math.round(y0+(h.y0+h.y1)*u*.5);
       sign(x,y,true,true);
     }
-    if(hover?.tip&&!popEl&&!PP.ANGLING?.active?.()){
+    // 有竿时的提示只跟着浮漂。收竿后若鼠标没动，不要把前一帧的咬钩提示再画到鱼签旁边。
+    if(hover?.tip&&!hover.onLine&&!popEl&&!PP.ANGLING?.active?.()&&
+       (!hover.water||!PP.hud?.isOpen?.()&&!PP.FISHDEX?.readingDesk?.())){
       const x=(hover.x0+hover.x1)*.5*u,y=y0+hover.y0*u-(hover.water?31:16);
       plaque(x,y,hover.tip,hover.water&&!hover.empty?'#92e3e0':'#ffcf77');
       if(hover.water&&!hover.empty){
@@ -812,7 +814,7 @@
     return {...hit,x,y,shoreY:g.y0+hit.shoreY};
   }
   function dropFocus(){
-    stopVisit();if(L?.v)L.v.pulse=null;
+    endArrival();stopVisit();if(L?.v)L.v.pulse=null;
     PP.ANGLING?.leaveDesk?.();hover=null;tagRects=[];homeHov=null;
     if(popEl){popEl.remove();popEl=null;PP.refreshInteractive?.();}
     fxs.length=0;bats.length=0;flash=0;
@@ -838,7 +840,7 @@
     if(water){
       const f=PP.ANGLING?.active?.(),warn=!f&&PP.ANGLING?.deskAdvice?.(water);
       const tip=warn?warn:f?.ph==='walk'?'正在赶往岸边 · 再点取消':f?PP.ANGLING.phrase(f):water.ice?'凿冰垂钓':'点水面垂钓';
-      return hover={water,tip,empty:!!warn,x0:lx,x1:lx,y0:ly,y1:ly};
+      return hover={water,tip,onLine:!!f,empty:!!warn,x0:lx,x1:lx,y0:ly,y1:ly};
     }
     // 门牌优先；多个屋檐投影相交时，选择门口更近的那一家。
     /* 门口的小牌子也能点（牌子就是「谁在家」） */
@@ -1015,13 +1017,19 @@
     if(s.scene===to&&!inside){if(fadeTo){fadeTo=null;crossing=null;}return;}
     takeView();dropFocus();fadeTo=to;
   }
+  // 点到水面后，进景时的地区名已经过时。只收这封短笺，提醒、收获和其他系统通知照常显示。
+  let arrivalNote=null;
+  function endArrival(){
+    if(typeof arrivalNote==='function')arrivalNote();
+    arrivalNote=null;
+  }
   function arrive(to) {
     dropFocus();fadeTo=null;
     const s = settings();
     s.scene = to; key = ''; inside = null; fxs.length = 0; ripples = []; fish = null;
     PP.eco && PP.eco.onView(to);
     const here = PP.eco ? PP.eco.countAt(to) : 0;
-    PP.ui.toast(`${SCENES[to].name}${here ? `　·　${here} 只在这里` : ''}`,'arrival');
+    arrivalNote=PP.ui.toast(`${SCENES[to].name}${here ? `　·　${here} 只在这里` : ''}`,'arrival',true);
     PP.save.soon(); PP.syncTray && PP.syncTray(true);
   }
   function fav(p) { return (PP.HOME_SCENE && PP.HOME_SCENE[p.d.species]) || 'forest'; }
@@ -1159,6 +1167,6 @@
     thumbs[sc] = { k, cv };
     return cv;
   }
-  PP.scene = { invalidate() { key='';outside=null; }, waterAt, vzone, vground, vdepth, vrect: vrectPx, thumb, hidden, render, renderFront, update, hot, click, go, active, height, bandHeight, geo, fav, exitX, view, layout, edit, editDown, editMove, editUp, get hover() { return hover; }, defaultDecor, splash(x, y) { ripples.push({ x, y, t: 0, max: 0.7 }); }, fishAt(x) { jumpFish(x); }, enter, leave, inside: () => inside };
+  PP.scene = { endArrival, invalidate() { key='';outside=null; }, waterAt, vzone, vground, vdepth, vrect: vrectPx, thumb, hidden, render, renderFront, update, hot, click, go, active, height, bandHeight, geo, fav, exitX, view, layout, edit, editDown, editMove, editUp, get hover() { return hover; }, defaultDecor, splash(x, y) { ripples.push({ x, y, t: 0, max: 0.7 }); }, fishAt(x) { jumpFish(x); }, enter, leave, inside: () => inside };
 
 })();

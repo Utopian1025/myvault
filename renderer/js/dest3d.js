@@ -43,7 +43,7 @@
   const surveys={
     // 西行林径绕过桦树根台。右侧草洼留给鹿和狐狸，转过第二个弯才正对屋门。
     forest:survey(15.8,24.4,[[23.14,41.65],[21.27,40.6],[19.28,40.08],[17.52,38.43],[17.09,35.6],[15.53,32.87]],
-      [[20.19,42.44],[14.167,33.127],[21.64,29.05]],[[26.77,30.48],[29.92,34.64]],.045,[2.49,2.71]),
+      [[21.21,42.536],[13.216,35.842],[21.64,29.05]],[[26.77,30.48],[29.92,34.64]],.045,[2.49,2.71]),
     jungle:survey(33.05,34.56,[[25.3,41.69],[27.57,40.73],[30.32,41.01],[31.62,41.04]],
       [[19.51,40.93],[27.71,38.65],[35.45,39.57]],[[18.85,31.55],[23.28,35.03]],.075,[.24,1.01]),
     savanna:survey(32.7,25.65,[[25.28,41.62],[28.63,40.35],[31.89,38.51],[32.9,36.26]],
@@ -80,6 +80,12 @@
   }
   const roads = id => local(id)?.roads || surveys[id]?.roads || FIELD_ROADS[id] || TRAIL;
   const lamps = id => local(id)?.lamps || surveys[id]?.lamps || FIELD_LAMPS[id] || LAMPS;
+  const packedSnow=new Map();
+  function sledway(id){
+    if(id!=='snow'&&id!=='antarctic')return null;
+    if(!packedSnow.has(id))packedSnow.set(id,PP.WILDLANDS.sledway(id,roads(id),id==='antarctic'?(PP.FIELDWORK?.sites?.(id)||[]):[]));
+    return packedSnow.get(id);
+  }
   const FIELD_LIGHT_NAMES={
     forest:['林口灯','熏架径灯','木屋灯'],
     jungle:['藤下灯','竹径灯','林溪灯'],
@@ -348,7 +354,7 @@
           const gap=Math.hypot(dy*x-dx*y,Math.max(0,along-len));
           const score=gap+.031*(before+along);
           if(gap<a.size+.694&&score<least){
-            best={u,v,x,y,speed,before,advance:before+Math.min(len,along),gap};least=score;
+            best={u,v,x,y,speed,before,advance:before+Math.min(len,along),gap,watching:!!route.animal};least=score;
           }
         }
       }
@@ -361,6 +367,15 @@
   const yielding=new WeakMap();
   // 地图折返时眼睛还在向侧面转动。高肩、长颈的动物需额外让出约半个身位。
   const shoulderRoom=a=>Math.min(.497,Math.max(0,(a.front-1.919)*1.21));
+  // 赶往下一处工位时，给迎面的大脑袋留出斜向视线。长吻且宽肩的动物
+  // 才多走小半步；不改按键步长、观察动物的站距或栏里的照料动作。
+  function passingRoom(a,course){
+    if(!course.advance)return 0;
+    const base=shoulderRoom(a);
+    if(course.watching||a.round)return base;
+    const wide=Math.min(.804,(a.front-1.35)*1.36,(a.side-.51)*2.46);
+    return Math.max(base,wide);
+  }
   function walkPace(id,q,preferred,dt,route,x,y){
     const crowd=id&&herds.get(id);
     const quick=preferred>(route?12:15),pen=id==='pasture';
@@ -411,7 +426,7 @@
     if(along<.01||along+before>Math.min(19.1,speed*1.06+1.8))return;
     if(Math.abs(side)>a.size+.783)return;
     const left=Math.sin(a.yaw)*x-Math.cos(a.yaw)*y;
-    const need=a.side+.694+(course.advance?shoulderRoom(a):0),home=(a.y-start)*x-(a.x-from)*y;
+    const roomNeed=passingRoom(a,course),need=a.side+.694+roomNeed,home=(a.y-start)*x-(a.x-from)*y;
     const align=Math.cos(a.yaw)*x+Math.sin(a.yaw)*y>=0?1:-1;
     const yaw=Math.atan2(y*align,x*align);
     const first=side>.07?1:side<-.07?-1:left>=0?1:-1;
@@ -434,7 +449,7 @@
         const crossed=side*sign<-.043?Math.max(0,.62-lead*.4):0;
         const score=Math.min(room,need)-travel*.269+left*sign*.053-Math.abs(bend)*.043-crossed;
         if(score<=top||!roomAlong(a,id,u,v))continue;
-        best={x,y,u,v,yaw,pace:0,length:travel,until};
+        best={x,y,u,v,yaw,pace:0,length:travel,until,across:roomNeed>shoulderRoom(a)+.041};
         top=score;
       }
     }
@@ -502,7 +517,10 @@
     const time=pass.until-a.last-.49;
     // 退向侧后方的小空地时侧步挪开，不能先把头朝来人转过去，又立刻扭回来。
     const sidestep=pass.parallel||pass.bank&&du*pass.x+dv*pass.y<-.01;
-    const bend=!sidestep&&pass.length>.24?sm(Math.min(1,r/pass.length,Math.max(0,(time-.193)/.533))):0;
+    // 地图折返时人还在转头，按最高跑速估算的剩余时间往往过短。
+    // 宽肩动物在完整转身圈外先面向落脚处，待人接近再侧身，避免横滑过人眼前。
+    const turnRoom=pass.across?(d-a.size-.658)/(.79+.228*a.size):0;
+    const bend=!sidestep&&pass.length>.24?sm(Math.min(1,r/pass.length,Math.max(0,(time-.193)/.533,turnRoom))):0;
     const turn=pass.yaw+Math.atan2(Math.sin(stride),Math.cos(stride))*bend-a.yaw,limit=5.2*dt;
     a.yaw+=Math.max(-limit,Math.min(limit,Math.atan2(Math.sin(turn),Math.cos(turn))));
     if(r<.003||pass.parallel&&Math.cos(a.yaw-pass.yaw)<.51)return 0;
@@ -710,7 +728,7 @@
       a.last=t;
       const anim=a.walking?(a.flee?'run':'walk'):'idle';
       // 模板每步 16 帧。用走过的距离驱动腿部，停下时改为呼吸和眨眼。
-      const pet={d:{species,coat},pal,iw:{d:a.step*a.stride},groundAt:a.floor,wild:true,
+      const pet={d:{species,coat},pal,iw:{d:a.step*a.stride},groundAt:a.floor,wild:true,strideActor:a,strideTime:t,
         watch:!(a.called?.graze&&a.chewAt!=null)&&(!!a.called||!!player&&!a.flee&&Math.hypot(player.u-a.u,player.v-a.v)<a.panic+2.4),
         t:a.walking?a.step*16/(a.flee?18:12):a.chewAt!=null?2.552+(t-a.chewAt)*.893:t*.78+i,
         anim,blinking:!a.walking && (t+a.seed*.43)%(3.7+i*.6)<.12};
@@ -865,6 +883,28 @@
     if(id==='antarctic')relief*=sm(Math.max(0,Math.min(1,(y-15.8)*.331)));
     return relief;
   }
+  // 沙脊与风蚀雪脊共用主地形。迎风坡缓、背风侧短，脊线绕着较长的缓坡错开。
+  // 按干地、道路、工坊与岸线压低堆积，树、动物脚底以及晶球里的侧影均由这层高程生成。
+  function windBank(id,x,y){
+    const sand=id==='desert',long=id==='antarctic';
+    const u=sand?.968*x-.253*y:.883*x+.47*y;
+    const v=sand?.253*x+.968*y:.47*x-.883*y;
+    const swell=Math.sin(u*.337+v*.239);
+    const phase=v*(sand?.913:long?1.268:1.076)+.781*swell+.536*Math.sin(v*.462-u*.134);
+    const wave=.5+.5*Math.sin(phase-.289*Math.sin(phase));
+    const broken=.51+.309*Math.sin(.376*u-.178*v+.317*swell)+.181*Math.cos(v*.817+.312*u);
+    return (.067+.933*wave*wave)*(.238+.762*broken);
+  }
+  function windLift(id,x,y,z,road,bench,wl){
+    if(road<1.974||z<wl+1.044)return 0;
+    let fade=sm(unit((road-1.974)*.481))*sm(unit((z-wl-1.044)*.621));
+    fade*=sm(unit((Math.hypot(x-bench.u,y-bench.v)-6.387)*.527));
+    fade*=sm(unit((Math.hypot(x-GATE.u,y-GATE.v+1.5)-4.384)*.5));
+    if(id==='desert')fade*=sm(unit((Math.hypot(x-15,y-18)-8.967)*.38));
+    if(id==='snow')fade*=sm(unit((Math.hypot(x-32,y-18)-7.22)*.391));
+    if(id==='antarctic')fade*=sm(unit((y-16.582)*.531));
+    return fade>0?fade*windBank(id,x,y)*(id==='desert'?.392:.369):0;
+  }
   function reliefAt(id, u, v) {
     const bench=landmark(id);
     const b = B[id] || B.forest, floor = Math.max(b.wl != null ? b.wl + 0.65 : 0, 0.6);
@@ -919,6 +959,7 @@
       const road = Math.max(floor, base(p.u, p.v)), k = sm(Math.max(0, (p.d - 1.15) / 1.35));
       z = road + (z - road) * k;
     }
+    if(id==='desert'||id==='snow'||id==='antarctic')z+=windLift(id,u,v,z,p.d,bench,b.wl);
     // 鱼群在深水道洄游，浅岸保留可涉水上岸的连续坡面。
     if (['lake', 'beach', 'sea'].includes(id) && z < b.wl) {
       const depth = b.wl - z;
@@ -932,7 +973,6 @@
   };
   const shade = (c, k) => { const n = parseInt(c.slice(1), 16), f = (x) => Math.max(0, Math.min(255, Math.round(x * k))); return '#' + [f(n >> 16 & 255), f(n >> 8 & 255), f(n & 255)].map((x) => x.toString(16).padStart(2, '0')).join(''); };
   // 土地与站位在这里决定，植物自身的网格在 WILDLANDS 生成。
-  const under=PP.WILDLANDS.under;
   const {gateBase}=g3;
   // 山风驿的门道。门框与门扇使用同一把木匠尺；门洞净宽 2.6，净高 9.1。
   // 以 -v 一面为正面。城堡用 warp 转成吊桥轴线，远端直接按本地坐标落脚。
@@ -1159,21 +1199,41 @@
         const A=pt(a),B=pt(b);
         stem(A,B,.025-.013*a,.024-.013*b,'#5d4c34',M.bark,3);
         if(!polar)for(let k=0;k<(snow?1:3);k++){
-          const p=pt(a+.29*k/density),f=(i+k)%2?1:-1,l=(.115+.133*H(i*3+k,turn+34))*(snow?.59:1);
-          const mid=[p[0]+l*f*.59,p[1]-.093,p[2]-.082];
-          const L=[mid[0],mid[1]-.026,mid[2]-.174],R=[mid[0],mid[1]+.024,mid[2]+.169];
-          const tip=[p[0]+f*l,p[1]-.135,p[2]-.151-H(i,k)*.219];
-          m.tri(P(...p),P(...R),P(...tip),snow?'#cad7db':tone,M.leaf);
-          m.tri(P(...p),P(...tip),P(...L),i%3?sprig:'#4b613c',M.leaf);
-          if(k===1&&(i%3===0||i%5===0)&&!dry){
-            const tint=fall?'#a24c37':grove?'#d6adcf':spring?'#f4e4d0':'#d8ad81';
-            // 迎风的花冠从一处向外展开，中心藏在萼片里。
-            const eye=(t,r,d)=>P(mid[0]+Math.cos(t)*r,mid[1]-d,mid[2]+Math.sin(t)*r*2.45);
-            for(let q=0;q<5;q++){
-              const a=q*T/5+H(i,7),r=q%2?.096:.075;
-              m.tri(eye(0,0,.026),eye(a-.54,r,.047),eye(a+.536,r,.078),q===3&&!fall?'#efc290':tint,M.flat);
-            }
-            m.tri(eye(0,.023,.049),eye(2,.025,.05),eye(4,.027,.051),'#c88949',M.flat);
+          // 取木质藤条的实际弦上位置，背面的一枝向门外长，护板不能吞掉叶柄。
+          const branch=i*3+k+Math.floor(xs*38)+Math.floor(Z*101),front=ys>0?1:-1;
+          const p=A.map((v,j)=>v+(B[j]-v)*(.051+.319*k+.122*H(branch,13)));
+          const outward=(i+k)%2?1:-1,spread=H(branch,27);
+          const scale=(snow?.694:dry?.768:1)*(.107+.136*H(branch,9));
+          const slope=-.964+.931*spread+(k===2?.497:0);
+          const yaw=(.127+.718*H(branch,12))*front;
+          const co=Math.cos(yaw)*outward,si=Math.sin(yaw),rise=Math.sin(slope),away=Math.cos(slope);
+          const twist=(H(branch,25)-.5)*1.247;
+          const reach=scale*(dry?.37:.451+.142*H(branch,3));
+          const at=(t,w,bend)=>{
+            const l=t*scale*away-w*reach*rise,side=w*reach*twist;
+            return P(p[0]+co*l-si*side,p[1]+si*l+co*side+front*scale*bend,
+              p[2]+2.45*(scale*t*rise+w*reach*away));
+          };
+          const a0=at(0,-.834,0),a1=at(0,.834,0),a2=at(1,1.079,.238),a3=at(1,-1.079,.238);
+          const b0=[-1,0,0],b1=[1,0,0],b2=[1,1,.074],b3=[-1,1,.074];
+          const nx=si*.322,tx=-co*.137;
+          const N=[nx,front*.679,Math.sqrt(1-nx*nx-.679*.679)];
+          const T0=[tx,front*.518,Math.sqrt(1-tx*tx-.518*.518)];
+          const base=snow?'#889ea0':grove?'#574961':fall?'#866045':sea?'#45625d':'#485441';
+          const tip=snow?'#cad7db':spread<.297?sprig:tone;
+          const kind=dry?12:k===1&&spread>.306?15:grove?11:10;
+          m.triN(a0,a1,a2,N,N,T0,base,base,tip,M.leaf).crownUV(kind,b0,b1,b2);
+          m.triN(a0,a2,a3,N,T0,T0,base,tip,tip,M.leaf).crownUV(kind,b0,b2,b3);
+          if(k===1&&(i%3===0||i%5===0)&&!dry&&!snow){
+            const tint=fall?'#c1815c':grove?'#d6adcf':spring?'#f4e4d0':'#e1b888';
+            const r=.078+.042*spread,tw=.624*H(branch,16);
+            const center=[p[0]+.043*co,p[1]+.113*front,p[2]+.063];
+            stem(p,center,.012,.009,base,M.bark,3);
+            const petal=(x,h)=>P(center[0]+r*(x-h*tw),center[1]+front*r*(.319+.17*h+.034*x),
+              center[2]+r*(h+x*tw)*2.45);
+            const g=petal(-1,-1),h=petal(1,-1),j=petal(1,1),l=petal(-1,1);
+            m.triN(g,h,j,N,N,T0,tint,tint,tint,M.leaf).crownUV(23,[-1,0,0],[1,0,0],[1,1,0]);
+            m.triN(g,j,l,N,T0,T0,tint,tint,tint,M.leaf).crownUV(23,[-1,0,0],[1,1,0],[-1,1,0]);
           }
         }
       }
@@ -1364,17 +1424,19 @@
   // 岛上的工匠选用当地材料。透镜单独点亮，开关不重建整座塔。
   // 灯随当地建材换涂装。雪地里保留赭色标记，林道只让铜帽和透镜发亮。
   const weathering={
-    forest:{M307f77:'#476d61',M397067:'#476459',Mefc877:'#bc9566'},
+    forest:{Mefc877:'#bc9566'},
+    lake:{M307f77:'#446e68',M244c62:'#415661',Mefc877:'#bc965e',W975c3b:'#885c44','#327677':'#487469','#91bfa0':'#98ab84'},
     jungle:{'#3c9365':'#587950','#268a63':'#446e52','#d69b53':'#bc8954'},
     savanna:{'#e75c3b':'#a45a3c','#33a5a2':'#526d65','#d3954f':'#b28458'},
-    desert:{M1b8e91:'#446d69',M39a7a6:'#55786d',M52b5b6:'#779384','#329a91':'#54776f'},
+    desert:{M1b8e91:'#446d69',M39a7a6:'#55786d',M52b5b6:'#779384',Mefc877:'#be9864',Md99c54:'#a87653',M936043:'#84533d'},
     antarctic:{Me66324:'#9b543b',M244c62:'#4f3e37','#f8e5bb':'#d5b884',M879d9e:'#8b7869',M34414a:'#53483d'},
     academy:{Mefc877:'#bd955c',M72b4c1:'#6f9694'},
   };
   function lamp(m,id,x,y,z,i){
     if(id==='coffee')return PP.WILDLANDS.copperLight(m,[x,y,z]);
-    if(B[id].country)return PP.COTTAGES.marker(m,id,x,y,z);
     PP.ATELIER.draw(m,'trail_'+id,x,y,z,1,i*2.648,{palette:weathering[id]});
+    // 柳堤和栈桥各有自己的灯冠。船屋的翠鸟风向标与玻璃分开，关灯仍会随湖风转动。
+    if(id==='lake'&&i<2)PP.ATELIER.draw(m,i?'trail_lake_reed':'trail_lake_willow',x,y,z,1,i*2.648);
   }
   function rotor(m,x,y,z,angle){
     const p=(t,r,d=0)=>[x+Math.cos(t)*r,y+Math.sin(t)*r,z+4.89+d];
@@ -1467,14 +1529,29 @@
       }
       const cracks=abs(sin(6*t+.71*sin(13*t)));
       const spur=H(key,7),frost=H(key,121);
-      const scale=rim*(.518+.573*spur+.23*cracks);
-      const step=sm(min(1,cracks*1.56));
-      const cap=rim*(.082+.513*step*step+.262*frost);
+      // 外海压线沿岸分成洼口和隆起的冰角，避免一条同高白边截断远处海面。
+      const bank=sm(unit(.486+.573*sin(t*18+1.4*cos(t*7-.212))));
+      const beat=.53+.41*sin(31*t+.436*sin(t*24));
+      const step=sm(min(1,cracks*1.56)),crest=bank*(.42+.58*beat);
+      const scale=rim*(.368+.465*spur+.27*cracks+.593*crest);
+      const cap=rim*(.034+.096*step+.13*frost+crest*(.534+1.526*spur));
       // 晶瓣交错的压裂角。冰夹层在海压线内退，外壳重新膨出，再收回真实崖脚。
-      const row=[at(0,0),at(.213*scale,cap),at(.64*scale,cap*.63),
+      const row=[at(0,0),at((.197+.207*beat)*scale,cap),at(.64*scale,cap*(.28+.57*cracks)),
         at(.732*scale,-d*(.098+.119*frost)),at(.534*scale,-d*(.264+.083*step)),
         at(.768*scale,-d*(.462+.101*spur)),at(.581*scale,-d*.783),at(.26*scale,-d*.913),p];
-      return {d,row,at,scale,rim};
+      // 风积雪只在外缘受压抬高。最薄的一层和冻结海面共用同一水深染色，
+      // 再顺风爬上不等高的硬肩，避免岸线看起来像贴了一根白胶带。
+      const tint=driftIceTone(p[0],p[1],d),tilt=cap/(.78*scale+.001);
+      const normal=slope=>{
+        const v=slope*tilt,inverse=1/hypot(v,1);
+        return [-c*v*inverse,-s*v*inverse,inverse];
+      };
+      const rest=.424+.227*beat;
+      const shoulder=(.197+.207*beat)*scale;
+      const ledge=[row[0],at(shoulder*rest,cap*(.046+.11*spur)),
+        at(shoulder*(.73+.12*frost),cap*(.45+.16*beat)),row[1],row[2]];
+      const normals=[normal(0),normal(.46),normal(1.19),normal(.021),normal(-.28)];
+      return {d,row,at,scale,rim,tint,ledge,normals};
     };
     const freeze=['#e3edea','#cfdfdd','#b9d1d7','#94b7c7','#a3c8d3','#79a2b7','#688ba7','#46627e'];
     const basalt=['#394d52','#637468','#99a96f','#75864f','#636950','#485850','#38454a'];
@@ -1487,9 +1564,19 @@
       const A=station(a),B=station(r),len=hypot(a[0]-r[0],a[1]-r[1]);
       const tones=ice?freeze:basalt;
       if(len<1e-5)continue;
-      for(let j=0;j<tones.length;j++){
+      if(ice){
+        const w=m.sway;m.sway=-976;
+        for(let j=0;j+1<A.ledge.length;j++){
+          if(A.d>1e-5)m.triN(A.ledge[j],A.ledge[j+1],B.ledge[j],A.normals[j],A.normals[j+1],B.normals[j],
+            A.tint,A.tint,B.tint,M.pice);
+          if(B.d>1e-5)m.triN(A.ledge[j+1],B.ledge[j+1],B.ledge[j],A.normals[j+1],B.normals[j+1],B.normals[j],
+            A.tint,B.tint,B.tint,M.pice);
+        }
+        m.sway=w;
+      }
+      for(let j=ice?2:0;j<tones.length;j++){
         const c=shade(tones[j],.903+.127*H(i,37)+.059*H(i,j+9));
-        const mat=ice?(j<2?M.snow:M.pice):ROCK;
+        const mat=ice?M.pice:ROCK;
         if(A.d>1e-5)m.tri(A.row[j],B.row[j],A.row[j+1],c,mat);
         if(B.d>1e-5)m.tri(A.row[j+1],B.row[j],B.row[j+1],shade(c,.952+.083*H(i,j)),mat);
       }
@@ -1529,8 +1616,57 @@
       }
     }
   }
+  // 海冰与积雪接触处的霜舌。沿每片真实水线找法向，邻片共享端点，不能按整格另铺一层雪。
+  // 内外边埋回冰面与坡地。中段是浅浅的积雪，给足迹、凿冰与水下真实深度留出余量。
+  function frostShore(m,edges,b,floor){
+    const {cos,sin,hypot,ceil,max,min}=Math,nodes=new Map(),lines=[];
+    const vertex=(x,y)=>{
+      const key=Math.round(x*1e5)+','+Math.round(y*1e5);
+      if(!nodes.has(key))nodes.set(key,{x,y,dx:0,dy:0});
+      return nodes.get(key);
+    };
+    for(const [a,t,wet] of edges){
+      const x=t[0]-a[0],y=t[1]-a[1],len=hypot(x,y);
+      if(len<.003)continue;
+      const sign=x*(wet[1]-a[1])>y*(wet[0]-a[0])?1:-1;
+      const n=ceil(len/.103);
+      let prev;
+      for(let j=0;j<=n;j++){
+        const s=j/n,q=vertex(a[0]+s*x,a[1]+s*y);
+        q.dx-=y/len*sign;q.dy+=x/len*sign;
+        if(prev)lines.push(sign>0?[prev,q]:[q,prev]);
+        prev=q;
+      }
+    }
+    const z=(x,y)=>{const v=floor(x,y);return y<16?max(v,b.wl):v;};
+    for(const q of nodes.values()){
+      const {x,y}=q,d=max(.001,hypot(q.dx,q.dy)),nx=q.dx/d,ny=q.dy/d;
+      const grain=vn(x*3.73,y*3.73,133),hard=vn(x*.814,y*.77,498);
+      const tilt=.083+.242*hard+.139*grain,fan=.25+.27*sin(2*x-.73*y)+.38*grain;
+      const coat=.019+.051*grain+.062*hard;
+      q.ring=[[-.59,-.021],[-.32,.14],[-.051,.67],[.24,1],[.61,.55],[.81+.53*fan,-.024]].map(([broad,level],i)=>{
+        const shift=tilt*broad,X=x+shift*nx,Y=y+shift*ny,h=z(X,Y);
+        const dx=(z(X-.04,Y)-z(X+.04,Y))/(.08*2.45),dy=(z(X,Y-.04)-z(X,Y+.04))/(.08*2.45);
+        const slope=[.0,-.062,-.132,-.012,.121,0][i]*coat/tilt;
+        const A=dx+nx*slope,B=dy+ny*slope,l=hypot(A,B,1);
+        return {p:[X,Y,h+(level<0?level:level*coat)],n:[A/l,B/l,1/l],
+          c:mix(i<3?'#adc1cc':'#aac6d6','#e5e9e6',unit(.21+.33*grain+.57*level))};
+      });
+    }
+    const link=(a,b,c)=>m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,M.snow);
+    for(const [a,t] of lines)for(let j=1;j<a.ring.length;j++){
+      link(a.ring[j-1],t.ring[j-1],t.ring[j]);
+      link(a.ring[j-1],t.ring[j],a.ring[j]);
+    }
+  }
   /* 水面裁到地形三角形的水线，不让整块方格水片铺上岸。 */
-  function waterTri(m, points, level, color, mat, bay) {
+  // 南极蓝冰的底色来自封冻前的水深。薄雪坡脚和冰面必须从这里取同一种冰。
+  function driftIceTone(u,v,depth){
+    const band=vn(.435*u-.149*v,.572*v,349);
+    const ice=mix('#4d91ae','#7bb7bf',sm(unit((band-.41)*1.79)));
+    return mix('#cedce0',ice,Math.min(1,Math.pow(Math.max(0,depth)/(2.885-.623*band),.728)));
+  }
+  function waterTri(m, points, level, color, mat, bay, frozenEdges) {
     const clipped=[],depths=[],ice=mat===M.pice;
     // 冰面顶点共享同一水位。用湖床的实际深度决定蓝冰、浅滩和薄雪交界。
     for(let i=0;i<points.length;i++){
@@ -1554,7 +1690,14 @@
       for(let i=1;i+1<clipped.length;i++)m.tri(clipped[0],clipped[i],clipped[i+1],color,mat);
       return;
     }
-    const tone=depths.map(x=>mix('#e5f2fa','#4689ab',Math.min(1,Math.pow(x/2.57,.643))));
+    if(frozenEdges&&clipped.length>=3){
+      const line=clipped.filter((p,i)=>depths[i]===0);
+      if(line.length===2)frozenEdges.push([line[0],line[1],clipped[depths.findIndex(d=>d>0)]]);
+    }
+    const tone=depths.map((x,i)=>{
+      if(!frozenEdges)return mix('#e5f2fa','#4689ab',Math.min(1,Math.pow(x/2.57,.643)));
+      return driftIceTone(clipped[i][0],clipped[i][1],x);
+    });
     const up=[0,0,1];
     for(let i=1;i+1<clipped.length;i++)m.triN(clipped[0],clipped[i],clipped[i+1],up,up,up,tone[0],tone[i],tone[i+1],mat);
   }
@@ -1577,23 +1720,72 @@
   // 石板按地面三角形实际高度铺设；两侧的碎石、草尖和落叶不占据行走空间。
   function trailGarden(m,id,o,h) {
     const stones=['#ada18c','#c6b59b','#b7aea0'];
+    const tread=PP.CRAFTYARDS?.district(id)?.tread;
+    const ink=PP.CRAFTYARDS?.treadInk||(()=>0);
     const floor=(x,y)=>meshFloor(x,y,h);
+    // 弯道相邻两块踏石保留排水缝。两块分别投影到连心线上，窄处缩小后铺的一块，
+    // 在拐折太急的位置给碎石让路。按外圈和斜角校验，不把长石都当成等径圆盘。
+    const laid=[];
     const slab=(x,y,rx,ry,angle,seed,col)=>{
-      const p=[],q=[],cs=Math.cos(angle),sn=Math.sin(angle);
-      for(let i=0;i<7;i++){
-        const a=i*.8976+.16*H(seed,i),s=.84+.18*H(seed,i+8),u=rx*Math.cos(a)*s,v=ry*Math.sin(a)*s;
-        const xx=x+u*cs-v*sn,yy=y+v*cs+u*sn,z=floor(xx,yy);
-        p.push([xx,yy,z+.055]);q.push([xx+u*cs*.09-v*sn*.09,yy+v*cs*.09+u*sn*.09,z-.018]);
+      for(const [xx,yy,a,b,t] of laid){
+        const dx=xx-x,dy=yy-y;
+        if(dx*dx+dy*dy>3.2)continue;
+        const bearing=Math.atan2(dy,dx);
+        const half=(u,v,r)=>Math.hypot(u*Math.cos(bearing-r),v*Math.sin(bearing-r))*1.063;
+        const limit=(Math.hypot(dx,dy)-.041-half(a,b,t))/half(rx,ry,angle);
+        if(limit<.657)return;
+        if(limit<1){rx*=limit;ry*=limit;}
       }
-      const edge=shade(col,.78),c=[x,y,floor(x,y)+.069];
-      for(let i=0;i<7;i++){
-        const j=(i+1)%7;
-        m.tri(c,p[i],p[j],col,M.stone);m.quad(p[i],q[i],q[j],p[j],edge,M.stone);
+      laid.push([x,y,rx,ry,angle]);
+      const tiny=Math.max(rx,ry)<.137,n=tiny?6:9;
+      const top=[],rim=[],foot=[],cs=Math.cos(angle),sn=Math.sin(angle);
+      const press=tread?.(x,y,Math.max(rx,ry)*1.061)||0;
+      const high=(tiny?.019+.016*H(seed,42):.046+.028*H(seed,42))*(1-.852*press);
+      const stone=tiny?M.flat:M.rock,chipped=H(seed,29),stain=H(seed,48);
+      const tone=o.snowy?mix(col,'#bac0b9',.79):mix(col,'#666255',.233+.183*stain);
+      // 手推车从同一处碾过，踏面低而干，压入泥里的扁石在背阴唇边留一点水痕。
+      // 从石心到土下用连续弧面过渡，不把整块石头描一圈黑边。沿用岩隙湿度的两个七位通道。
+      const normal=(a,b)=>{const z=1/Math.hypot(1,a,b);return [z*a,z*b,z];};
+      const center={p:[x,y,floor(x,y)+high*1.023],n:[0,0,1],c:shade(tone,1.069-.078*press),w:ink(.938+.052*press,.046+.082*stain)};
+      const stamped=(a,b,c,snow)=>{
+        if(snow){
+          m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.ice,b.ice,c.ice,M.snow);
+          return;
+        }
+        m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,stone);
+        if(!tiny){const j=m.w.length-3;m.w[j]=a.w;m.w[j+1]=b.w;m.w[j+2]=c.w;}
+      };
+      for(let i=0;i<n;i++){
+        const a=(i+.364*H(seed,i))*6.2831853/n;
+        const along=Math.max(0,Math.cos(a-6.283*chipped));
+        const chip=i===Math.floor(chipped*n);
+        const r=.857+.171*H(seed,i+8)-(chip?.104:0)-.085*along**3;
+        const u=rx*Math.cos(a)*r,v=ry*Math.sin(a)*r;
+        const X=u*cs-v*sn,Y=v*cs+u*sn,len=Math.hypot(X,Y)||1;
+        const side=H(seed,93+i),water=.437+.23*stain-.126*press+.057*side;
+        const lee=.461+.246*stain+.352*(X*.731-Y*.68)/len-.218*press;
+        const point=(f,d,s,dry,damp,c,ice)=>{
+          const U=x+f*X,V=y+f*Y,bend=(1-.493*press)*s/len;
+          return {p:[U,V,floor(U,V)+d],n:normal(X*bend,Y*bend),c:shade(tone,c),
+            ice:mix('#9a9b94','#d8e1e5',ice),w:ink(dry,damp),lee};
+        };
+        const z=high*(.698+.236*H(seed,21+i)-.241*along);
+        top.push(point(.639+.138*side,z,.105+.052*stain,.783+.103*side,.127+.048*side,.938+.082*side,.202));
+        rim.push(point(.861+.083*H(seed,92+i),z*(.297+.273*side-.194*along),.362+.097*stain,.427+.134*side,water,.872+.056*side,.731));
+        foot.push(point(1.011,-.043-.025*side,.788+.163*side,.117+.107*side,.197+water,.719,.934));
+      }
+      for(let i=0;i<n;i++){
+        const j=(i+1)%n;
+        const edge=o.snowy&&!tiny&&.5*(rim[i].lee+rim[j].lee)>.514;
+        const lip=edge&&rim[i].lee>.814&&rim[j].lee>.689;
+        stamped(center,top[i],top[j],false);
+        stamped(top[i],rim[i],rim[j],lip);stamped(top[i],rim[j],top[j],lip);
+        stamped(rim[i],foot[i],foot[j],edge);stamped(rim[i],foot[j],rim[j],edge);
       }
     };
     const way=roads(id);
     for(let j=1;j<way.length;j++){
-      const a=way[j-1],b=way[j],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),n=Math.ceil(len/.76),angle=Math.atan2(dy,dx);
+      const a=way[j-1],b=way[j],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),n=Math.max(1,Math.round(len/(id==='garden'?.886:.808))),angle=Math.atan2(dy,dx);
       for(let i=0;i<n;i++){
         const seed=i+j*110+seedOf(id)*311,t=(i+.45)/n;
         for(let k=-1;k<=1;k++){
@@ -1602,17 +1794,32 @@
           const roll=H(seed,k+43);
           if(id==='farm'){
             if(!k)continue;
-            if(roll>.47)slab(x+k*.23,y,.044+roll*.052,.062,angle,seed+k,o.snowy?'#afbdc1':'#a99880');
+            if(roll>.59){
+              const d=(H(seed,49+k)-.43)*.673;
+              const u=x+k*.234+d*dy/len,v=y-d*dx/len;
+              slab(u,v,.046+roll*.06,.036+roll*.032,angle+1.174*d,seed+k,o.snowy?'#afbdc1':'#a99880');
+              if(roll>.813)slab(u+.189,v-.119,.042,.053,angle+roll,seed+29,o.snowy?'#a49f92':'#97866b');
+            }
           }else if(id==='garden'){
             if(k)continue;
-            slab(x+.13*Math.sin(i*1.56),y,.47+roll*.1,.7,angle,seed,roll>.47?'#dbc19c':'#b7bfa9');
+            slab(x+dy*.107*Math.sin(i*1.56)/len,y-dx*.107*Math.sin(i*1.56)/len,.342+roll*.093,.54+.133*roll,angle+.259*(H(seed,81)-.5),seed,roll>.47?'#c8b697':'#aab29a');
           }else if(id==='orchard'){
-            if(roll>.42)slab(x,y,.22+roll*.13,.19+.12*roll,angle,seed+k,roll>.65?'#ce9881':'#ebccaa');
-            for(let fl=0;fl<4;fl++){
-              const u=x+H(seed,fl+1)*.7-.35,v=y+H(seed,fl+10)*.53-.26,z=floor(u,v)+.046;
-              m.tri([u-.046,v,z],[u+.031,v-.037,z],[u+.043,v+.063,z+.012],fl%2?'#fff2ce':'#f3ad99',M.flat);
+            if(roll>.42)slab(x,y,.191+roll*.145,.144+.097*roll,angle+.268*H(seed,21),seed+k,roll>.65?'#b58e74':'#c6b192');
+            if(!o.snowy&&H(seed,77+k)>.427)for(let fl=0;fl<3;fl++){
+              const t=seed*5+k*29+fl*7,u=x+H(t,3)*.75-.42,v=y+H(t,18)*.596-.24;
+              const d=H(t,8)*6.283,r=.072+.074*H(t,9),cs=Math.cos(d)*r,sn=Math.sin(d)*r;
+              const pt=(a,b)=>{const U=u+cs*a-sn*b,V=v+cs*b+sn*a;return [U,V,floor(U,V)+.021+.031*b];};
+              const A=pt(-.38,0),B=pt(.38,0),C=pt(.38,1),D=pt(-.38,1),N=[0,0,1];
+              const dry=o.season==='autumn',c=dry?'#b1734d':fl?'#e6d6b4':'#e0b4a1',p=shade(c,.813);
+              const L=[-1,0,0],R=[1,0,0],T=[1,1,0],U=[-1,1,0];
+              m.triN(A,B,C,N,N,N,p,p,c,M.leaf).crownUV(15,L,R,T);
+              m.triN(A,C,D,N,N,N,p,c,c,M.leaf).crownUV(15,L,T,U);
             }
-          }else if(!k&&roll>.46)slab(x,y,.25+roll*.22,.33,angle,seed,'#beac86');
+          }else if(!k&&roll>.339){
+            const step=(H(seed,13)>.49?.132:-.104)+.096*(H(seed,7)-.5);
+            slab(x-dy*step/len,y+dx*step/len,.199+roll*.168,.21+.188*H(seed,15),
+              angle+.476*(H(seed,37)-.5),seed,roll>.727?'#bdab92':'#a7a38d');
+          }
         }
       }
     }
@@ -1647,50 +1854,67 @@
         }
         if(o.snowy)continue;
       }
-      const sw=m.sway;m.sway=.23;
-      for(let j=0;j<8;j++){
-        const a=j*2.4+i,cs=Math.cos(a),sn=Math.sin(a),u=x+cs*.31,v=y+sn*.31,z=floor(u,v)-.04;
-        const tip=[u+cs*.21,v+sn*.21,z+size*(.5+H(i,j+74)*.7)];
-        const p=[u-sn*.05,v+cs*.05,z],q=[u+sn*.05,v-cs*.05,z];
-        m.tri(p,q,tip,j%3?color:grass[(i+1)%3],M.grass);
-        m.tri(q,p,tip,color,M.grass);
-      }
-      m.sway=sw;
+      m.sprig(floor,x,y,i,.561,size,i%3,color,grass[2],.159);
+      m.sprig(floor,x+.123,y-.116,i+1.417,.628,size*.94,i%4,grass[0],shade(color,1.19),.171);
     }
   }
   // 林下苔石、落枝和草根的一部分会钻进土里。仅裁完全藏在实绘地表内的静止面。
-  // 三角地形在 x、y、x-y 为整数的地方换平面。检查顶点与所有边交点，遇网格角
-  // 或海岸、长面和风中会晃动的部分保守保留。只用于无水洞的森林内陆。
-  function coveredBySoil(m,start,h){
-    const z=new Float64Array(51*51);z.fill(NaN);
-    const grid=(u,v)=>{
-      const i=(v+1)*51+u+1;
-      return Number.isFinite(z[i])?z[i]:(z[i]=h(u,v));
+  // 用已经画出来的完整地格登记可作遮挡的土层。缺角、岸线和地形以外均保留原模型。
+  // 三角地形在 x、y、x-y 为整数处换平面，顶点与所有棱线交点都埋在土下才能省去。
+  function soilMask(){
+    const span=80,offset=21,heights=new Float64Array(span*span),solid=new Uint8Array(span*span);
+    const key=(x,y)=>(y+offset)*span+x+offset;
+    return {
+      put(u,v,points){
+        if(points.length!==4||points[0][0]!==u||points[0][1]!==v||
+          points[2][0]!==u+1||points[2][1]!==v+1||
+          points[1][0]!==u+1||points[1][1]!==v||points[3][0]!==u||points[3][1]!==v+1)return;
+        solid[key(u,v)]=1;
+        for(const [x,y,z] of points)heights[key(x,y)]=z;
+      },
+      full(x,y){return x>=-20&&x<=52&&y>=-18&&y<=52&&solid[key(x,y)];},
+      z(x,y){return heights[key(x,y)];}
     };
+  }
+  function coveredBySoil(m,start,mask){
+    const grid=mask.z;
     const {p,c,n,w,m:material}=m;
     const below=(x,y,z)=>z+.009<meshFloor(x,y,grid);
     const edge=(i,j)=>{
       const x=p[i],y=p[i+1],z=p[i+2],u=p[j],v=p[j+1],h=p[j+2];
       const through=(a,b)=>{
-        if(Math.floor(a)===Math.floor(b))return true;
-        const t=(Math.floor(Math.max(a,b))-a)/(b-a);
-        return below(x+(u-x)*t,y+(v-y)*t,z+(h-z)*t);
+        const end=Math.max(a,b);
+        for(let k=Math.floor(Math.min(a,b))+1;k<end;k++){
+          const t=(k-a)/(b-a);
+          if(!below(x+(u-x)*t,y+(v-y)*t,z+(h-z)*t))return false;
+        }
+        return true;
       };
       return through(x,u)&&through(y,v)&&through(x-y,u-v);
     };
     const hidden=i=>{
-      if(w[i]>.001||w[i+1]>.001||w[i+2]>.001||w[i]<-.99)return false;
+      if(w[i]>.001||w[i+1]>.001||w[i+2]>.001||w[i]<-13.01)return false;
+      // 触发物底脚和门框留给碰撞与存档恢复，不让遮挡裁面影响它们的最低点。
+      const pk=Math.floor(material[i]/32);
+      if(pk&&(pk<PK.tree||pk>=PK.lamp))return false;
       const a=i*3,b=a+3,d=a+6;
-      if(p[a+2]>9.7||(p[a]-24)**2+(p[a+1]-24)**2>19.13**2)return false;
-      if(!below(p[a],p[a+1],p[a+2])||!below(p[b],p[b+1],p[b+2])||!below(p[d],p[d+1],p[d+2]))return false;
+      if(p[a+2]>9.7||!mask.full(Math.floor(p[a]),Math.floor(p[a+1]))||!below(p[a],p[a+1],p[a+2]))return false;
       const l=Math.min(p[a],p[b],p[d]),r=Math.max(p[a],p[b],p[d]);
       const t=Math.min(p[a+1],p[b+1],p[d+1]),u=Math.max(p[a+1],p[b+1],p[d+1]);
-      if(r-l+u-t>=.94||Math.ceil(l)<=r&&Math.ceil(t)<=u)return false;
+      if(r-l+u-t>=1.87||Math.ceil(l)<=r&&Math.ceil(t)<=u)return false;
+      for(let x=Math.floor(l);x<=Math.floor(r);x++)for(let y=Math.floor(t);y<=Math.floor(u);y++){
+        if(!mask.full(x,y))return false;
+      }
+      if(!below(p[b],p[b+1],p[b+2])||!below(p[d],p[d+1],p[d+2]))return false;
       return edge(a,b)&&edge(b,d)&&edge(d,a);
     };
     let dst=start;
     for(let j=start;j<w.length;j+=3){
-      if(hidden(j))continue;
+      if(hidden(j)){
+        // 离线还需把树梢的采样范围换到剔除地下三角形之后的编号。
+        m.firTrim?.(j);
+        continue;
+      }
       if(dst!==j){
         for(let k=0;k<3;k++){w[dst+k]=w[j+k];material[dst+k]=material[j+k];}
         for(let k=0;k<9;k++){
@@ -1701,6 +1925,100 @@
       dst+=3;
     }
     p.length=n.length=c.length=dst*3;w.length=material.length=dst;
+  }
+  // 同一阵风下的草分布成片，林脚密、开阔处矮，成丛露出泥土和枯叶。
+  // 只在开放的自然地表生长。露水、秋草和树影交给统一光照，不直接画进贴片。
+  function lowMeadow(m,id,oo,land,support,inside,planted,bench) {
+    if(oo.snowy||id==='snow'||id==='antarctic'||['sea','beach','desert'].includes(id))return;
+    const wet=id==='lake',wood=id==='forest',broad=wood||id==='jungle'||id==='coffee';
+    const country=land.country,fallow=oo.dry||oo.season==='autumn';
+    const seed=67231+941*seedOf(id),floorId=wet?-16:-9;
+    const pad=wet?1.91:1.31;
+    const cache=new Map();
+    const h=(x,y)=>{
+      const k=x*128+y;
+      let z=cache.get(k);
+      if(z==null)cache.set(k,z=support(x,y));
+      return z;
+    };
+    const floor=(x,y)=>meshFloor(x,y,h);
+    const ok=(x,y,r)=>{
+      if(!inside(x,y,r+.876))return false;
+      if(x>bench.u-5.878-r&&x<bench.u+5.957+r&&y>bench.v-4.341-r&&y<bench.v+4.061+r)return false;
+      if(y>43.2&&Math.abs(x-24)<2.167+r)return false;
+      if(country&&PP.COUNTRY3D?.reserve(id,x,y,r))return false;
+      return true;
+    };
+    // 工位到站位的草会被踩矮。小铲停靠时在未伸手的一侧，不能只按玩家双脚避草。
+    const walking=(PP.FIELDWORK?.sites?.(id)||[]).map(s=>{
+      const x=s.x-s.u,y=s.y-s.v;
+      return {u:s.u,v:s.v,x,y,n:1/(x*x+y*y||1),base:s.kind==='reed'?1.132:1.003};
+    });
+    const apron=PP.CRAFTYARDS?.district(id)?.workGap;
+    const footprint=(u,v,width,height,bow)=>{
+      let clearance=wet?PP.WILDLANDS?.pierGap?.(u,v)??3:3;
+      if(apron)clearance=Math.min(clearance,apron(u,v)-.504);
+      for(const w of walking){
+        const x=u-w.u,y=v-w.v;
+        if(Math.abs(x)>4.91||Math.abs(y)>4.91)continue;
+        const k=Math.min(1,Math.max(0,(x*w.x+y*w.y)*w.n));
+        clearance=Math.min(clearance,Math.hypot(x-k*w.x,y-k*w.y)-w.base+(.428*w.base)*k);
+      }
+      // 按 Mesh.sprig 梢宽最大值、根颈外探和风动留边。毗邻常踩处只剩新芽。
+      if(clearance<=.116)return 0;
+      const breadth=width*1.048;
+      const edge=Math.hypot(.835*breadth,height*bow+Math.min(.133*breadth,.33*height));
+      const scale=(clearance-.067)/edge;
+      return scale<.201?0:Math.min(1,scale);
+    };
+    const plants=wet?2620:country?6304:wood?4480:3016;
+    const root=fallow?'#685037':wet?'#375440':broad?'#2d4935':'#394f32';
+    const bright=fallow?'#c2a373':broad?'#82a665':wet?'#8cae6b':'#a4bb71';
+    const bank=land.wl??-99;
+    const pick=m.pick;m.pk(g3.PICK_THROUGH);
+    // 距大片密集草带越远，可留出的低草越疏。在路边加一层收口，不盖住磨坊辙印。
+    for(let j=0;j<plants;j++){
+      let x,y;
+      const k=seed+j;
+      if(wet&&j%5===0&&PP.SPRINGS?.station){
+        const path=PP.SPRINGS.station;
+        const s=H(k,25)*(path.length-1),q=Math.floor(s);
+        x=path[q][0]+(path[q+1][0]-path[q][0])*(s-q)+4.3*(H(k,28)-.5);
+        y=path[q][1]+(path[q+1][1]-path[q][1])*(s-q)+4.3*(H(k,29)-.5);
+      }else if(j%6===0&&planted.length){
+        const a=H(k,11)*6.283,r=.377+1.445*H(k,12);
+        const p=planted[Math.floor(H(k,13)*planted.length)];
+        x=p[0]+r*Math.cos(a);y=p[1]+r*Math.sin(a);
+      }else{
+        x=floorId+(54-floorId)*H(k,4);y=floorId+(54-floorId)*H(k,5);
+      }
+      if(!ok(x,y,.126))continue;
+      const z=floor(x,y);
+      if(z<bank+.17||z>(land.snowAbove??100)-2.39)continue;
+      const grain=vn(x*.36-y*.13,y*.439+x*.096,41),tuft=vn(.957*x,y*.871,14);
+      const mood=.61*grain+.39*tuft,drift=H(k,19);
+      const gap=Math.min(trailAt(x,y,id).d,wet&&PP.SPRINGS?PP.SPRINGS.pathGap(x,y)+.338:Infinity,
+        country?(PP.COUNTRY3D?.trackGap?.(id,x,y)??Infinity)+.534:Infinity);
+      if(gap<1.018||mood<.142+drift*.262&&gap>pad)continue;
+      const sun=H(k,9)*.256+.665*mood+.082;
+      const scale=sm(Math.min(1,(gap-.811)*.98))*.742+.297;
+      const reach=(.274+.363*drift+.188*mood)*scale;
+      const size=(.272+.243*drift+.368*mood)*(wood?.84:1);
+      const n=1+(country||wet&&j%5===0||mood>.57?1:0)+(country&&mood>.698?1:0);
+      const tone=mix(root,bright,.155+.34*sun);
+      const leaf=shade(bright,.823+.259*sun+.111*H(k,7));
+      for(let i=0;i<n;i++){
+        const a=H(k,8)*6.283+i*1.956;
+        const u=x+.178*i*Math.cos(a),v=y+.143*i*Math.sin(a);
+        const wb=size*(.806+.289*H(k,i+11));
+        const height=reach*(.708+.379*H(k,i+17));
+        const style=wet&&z<bank+1.05?4:fallow&&drift>.684?5:broad&&i===0&&drift>.419?6:
+          (id==='farm'||id==='pasture')&&i===1&&drift>.76?3:(i+j)%3;
+        const bow=.078+.189*H(k,i+41),sizeAt=walking.length?footprint(u,v,wb,height,bow):1;
+        if(sizeAt)m.sprig(floor,u,v,a,wb*sizeAt,height*sizeAt,style,tone,leaf,bow,.087+.068*H(k,i+58));
+      }
+    }
+    m.pk(pick);
   }
   function build(id, o = {}) {
     const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
@@ -1718,6 +2036,7 @@
     const b = B[id], m = new Mesh(), STEP = 1.0, temperate = temperateZone(id);
     const snowy = !!b.snowy || !!(o.snow && temperate), leaf = (o.season === 'autumn' && temperate && !snowy) ? ['#b99364', '#bd8262', '#c7ad72', '#929775'] : ['#729266', '#89a576', '#a1b789', '#68895f'];
     const oo = { view:SPAWN, season: temperate ? o.season : 'summer', snow: snowy, leaf, snowy, dry: id === 'savanna' || id === 'desert' };
+    const workGap=PP.CRAFTYARDS?.district(id)?.workGap;
     const surfaces=new Map(),coast=[];
     const bay=id==='beach'||id==='sea'?lagoon(m,id,b.wl):null;
     const h = (u,v)=>hAt(id,u,v), col = (u, v, z) => {
@@ -1825,8 +2144,28 @@
       const road=b.country&&PP.COUNTRY3D?.pathPaint?PP.COUNTRY3D.pathPaint(id,vn(x*.57,y*.57,38),distance):
         shades?mix(shades[0],shades[1],.27+.48*vn(x*.57,y*.57,38)):mix(b.soil,'#e0c496',.38+.34*vn(x*.57,y*.57,38));
       const rock=sm(Math.min(1,Math.max(0,(Math.hypot(dx,dy)-.64)/1.35)));
+      let bare=rock;
       let tone=mix(col(x,y,z),
         snowy&&shoulders[id]?'#adbfca':id==='desert'?'#ae8067':id==='savanna'?'#9a755d':'#969487',rock);
+      if(id==='forest'&&!snowy&&rock>.001){
+        // 林下雨水顺切坡汇到树脚。真正的陡壁露出石芯，其余坡面保留湿润的腐殖层。
+        const plume=vn(.484*x-.238*y,.239*x+.412*y,43),rind=vn(x*.773,y*.69,137);
+        const shadow=sm(unit(.817*plume+.537*rind-.154*dy+.079*dx-.073));
+        const steep=sm(unit((Math.hypot(dx,dy)-2.046)*.681));
+        const humus=mix('#615441','#a48a64',.48*plume+.52*rind);
+        const shade=oo.season==='autumn'?mix('#675637','#968049',plume):mix('#354939','#809449',plume);
+        const sod=mix(humus,shade,.286+.571*shadow);
+        const stone=mix('#525047','#8c7763',sm(.639*plume+.361*rind));
+        tone=mix(col(x,y,z),mix(sod,stone,steep*.923),rock);
+        bare=rock*(.49+.48*steep-.289*shadow*(1-steep));
+      }
+      if(id==='desert'||snowy&&(id==='snow'||id==='antarctic'||id==='mountain')){
+        // 一个坡顶只有一套光照法线。背风的沙凹沉淀深砂，雪槽偏冷，峰缘反射天光。
+        const crest=windBank(id,x,y),sand=id==='desert';
+        const weight=sm(unit((distance-.961)*.733))*sm(unit((z-(b.wl??-12)-.42)*.512))*(1-rock*.76);
+        const dye=sand?mix('#b68468','#f6d496',sm(crest)):mix('#adbed4','#f3f5f4',sm(crest));
+        tone=mix(tone,dye,(sand?.081+.313*crest:.226+.169*crest)*weight);
+      }
       // 同一个岸线顶点按水深只着色一次，避免水边、雪地出现方格色块。
       if(id==='lake'){
         // 岸壁在退水后露出的部分比干土冷暗，背光侧仍带林下苔色。不能给悬崖
@@ -1843,10 +2182,13 @@
         const depth=sm(Math.max(0,Math.min(1,(b.wl-z)/3)));
         tone=mix(tone,mix(mix(b.soil,'#dcd5b9',.62),'#5c9694',depth),shore);
       }
+      const footpath=b.country?PP.COUNTRY3D?.trackGap?.(id,x,y):
+        id==='lake'&&y<25?PP.SPRINGS?.pathGap?.(x,y):Infinity;
       const path=snowy?(shoulders[id]?mix('#99afbb','#d5ddd9',vn(x*.49,y*.61,79)):
         mix('#97b8cd','#dae7ee',vn(x*.49,y*.61,79))):road;
       // 走道中间留下踩出的土，边沿仍能读到下面的岩色和草地。雪地收窄硬边，别变成均宽的蓝毯。
       let wear=id==='lake'?blend*(1-rock)*sm(Math.min(1,Math.max(0,z-b.wl))):blend;
+      if(id==='forest'&&!snowy)wear*=1-.809*rock;
       if(b.country){
         const dirt=vn(x*.474-y*.186,y*.561,73);
         wear*=snowy?.413+.223*dirt:.647+.244*dirt;
@@ -1854,27 +2196,90 @@
         const grains=vn(x*.334-.186*y,y*.24,.541);
         wear*=snowy?.52+.17*grains:id==='jungle'?.516+.19*grains:.72+.184*grains;
       }
-      const vertex={normal:n.map(v=>v/len),color:mix(tone,path,wear)};
+      if(workGap){
+        // 交班线和工作位共用同一张地表。常走处露出吸水的褐土，越偏离脚印，草叶越长。
+        const wearAt=workGap(x,y);
+        if(wearAt<1.664){
+          const width=.982+.361*vn(x*.796,y*.632,37);
+          wear=Math.max(wear,sm(Math.max(0,1-wearAt/width))*(snowy?.466:.789));
+        }
+      }
+      if(footpath<2.062){
+        const pebbles=vn(x*.784+y*.24,y*.69,21);
+        const span=id==='lake'?1.38:id==='pasture'?1.227:1.043;
+        const w=sm(Math.max(0,Math.min(1,(span+.163*pebbles-footpath)/span)));
+        const edge=id==='lake'?sm(Math.min(1,Math.max(0,z-b.wl)))*(1-rock):1;
+        wear=Math.max(wear,w*edge*(snowy?.574:.823+.146*pebbles));
+      }
+      // 草盖的厚度独立于草色。秋季黄叶不能被误认为踩实的地面。
+      const margin=b.wl!=null?sm(Math.min(1,Math.max(0,(b.wl+.539-z)*1.963))):0;
+      const thin=Math.max(bare,margin,wear,b.snowAbove&&z>b.snowAbove-2?Math.min(1,(z+2-b.snowAbove)*.5):0);
+      const vertex={normal:n.map(v=>v/len),color:mix(tone,path,wear),thin};
       if(integer)surfaces.set(key,vertex);
       return vertex;
     }
     // 车轮压过的两道痕迹直接染进原地形，按二分最长边细分，复用公用边上的颜色。
     // 不加漂在泥面上的薄片，不改变高度、行走法线与碰撞。两端在门洞前渐渐消失。
     const pressed=new Map();
+    const dryGrass=oo.season==='autumn'||id==='savanna'||oo.dry?255:0;
+    function groundCode(a,b,c){
+      const at=m.w.length-3,base=393216+dryGrass*256;
+      // 负区间才表示静止实体。正数是能穿行的软枝，误用会穿过整片地面。
+      m.w[at]=-base-Math.round(a*255);m.w[at+1]=-base-Math.round(b*255);m.w[at+2]=-base-Math.round(c*255);
+    }
+    const scuffs=PP.COUNTRY3D?.trampled?.[id];
+    // 松土、杂草和被压薄的畦边共用这片地，保留人手犁出的秩序，同时不能有一块悬在草原上的褐色底板。
+    const sheafBeds=id==='farm'?PP.COUNTRY3D.sites(id).filter(s=>s.kind==='wheat'):null;
+    const byBed=(x,y,pad)=>sheafBeds&&sheafBeds.some(s=>{
+      const a=Math.abs(x-s.u),b=Math.abs(y-s.v);
+      return a<3.092+pad&&b<3.34+pad&&(a>1.734-pad||b>2.08-pad);
+    });
+    const byScuff=(x,y,pad)=>scuffs&&scuffs.some(([u,v,a,r])=>Math.abs(x-u)<a*1.16+pad&&Math.abs(y-v)<r*1.16+pad);
     function wheelColor(p,normal,soil){
       const [x,y]=p,key=x*4096+y;
       if(pressed.has(key))return pressed.get(key);
-      const d=trailAt(x,y,id).d;
       const grit=vn(1.713*x,1.262*y,94),drift=vn(x*.71,y*.82,993);
-      const track=d-.514-.087*drift;
-      const faded=sm(Math.min(1,Math.max(0,(y-32.427)*.721)))*sm(Math.min(1,Math.max(0,(45.008-y)*1.15)));
-      const groove=Math.exp(-track*track*(61+32*grit));
-      const berm=Math.exp(-((track-.136)**2)*54);
-      const dye=snowy?'#748ba3':'#795d43',dust=snowy?'#cfd9d8':'#c6af88';
-      const rub=faded*(.208+.257*grit+.143*drift);
-      const color=mix(mix(soil,dye,rub*groove),dust,.358*berm*rub);
+      let color=soil,thin=surface(p).thin;
+      if(id==='farm'&&x>18.59){
+        const track=trailAt(x,y,id).d-.514-.087*drift;
+        const faded=sm(Math.min(1,Math.max(0,(y-32.427)*.721)))*sm(Math.min(1,Math.max(0,(45.008-y)*1.15)));
+        const groove=Math.exp(-track*track*(61+32*grit));
+        const berm=Math.exp(-((track-.136)**2)*54);
+        const dye=snowy?'#748ba3':'#795d43',dust=snowy?'#cfd9d8':'#c6af88';
+        const rub=faded*(.208+.257*grit+.143*drift);
+        color=mix(mix(soil,dye,rub*groove),dust,.358*berm*rub);
+        thin=Math.max(thin,groove*faded);
+      }
+      // 水槽附近的泥脚印、谷场落秆和车轴两道浅痕都写进草皮本身。
+      // 被踩薄的地面仍吃到同一片天空和草地的明暗，雪天透出压低的渐变。
+      if(scuffs)for(const [u,v,a,r,key,kind] of scuffs){
+        if(Math.abs(x-u)>a*1.16||Math.abs(y-v)>r*1.16)continue;
+        const rut=kind==='rut',wet=kind==='wet';
+        const du=(x-u)/a,dv=(y-v)/r;
+        const noise=vn(x*3.7,y*2.53,key),grain=vn(x*6.27,y*5.21,key+.374);
+        const reach=rut?Math.hypot(du,dv+.167*Math.sin(du*3.89)+.143*du):
+          Math.hypot(du+.19*(drift-.5),dv+.149*(grit-.5));
+        const t=sm(Math.min(1,Math.max(0,(1.016-reach+.279*(noise-.5)+.13*(grain-.5))/(rut?.697:.827))));
+        const dust=snowy?mix('#91a2ac','#cad1d0',drift):wet?mix('#61513f','#a19162',noise):
+          mix(rut?'#634632':'#876044','#baa471',grit*.56+grain*.44);
+        const density=t*(.682+.172*noise+.084*grain);
+        color=mix(color,dust,density*(snowy?.659:1));
+        thin=Math.max(thin,t*(.871+.124*noise));
+      }
+      if(sheafBeds)for(const plot of sheafBeds){
+        const u=x-plot.u,v=y-plot.v;
+        if(Math.abs(u)>3.17||Math.abs(v)>3.35)continue;
+        const r=((u/2.405)**8+(v/2.612)**8)**.125;
+        const chips=vn(5.12*u,7.3*v,plot.pk+1),wind=vn(x*1.83,y*2.67,54);
+        const edge=r+.086*(wind-.5)+.129*(grit-.5)+.049*(chips-.5);
+        const wear=sm(Math.min(1,Math.max(0,(1.236-edge)*3.31)));
+        const clay=snowy?mix('#a6acad','#d6d6cf',chips):mix('#78583e','#b18b5d',.39*grit+.37*wind+.24*chips);
+        const stubble=sm(Math.min(1,Math.max(0,(1.28-edge)*3.86)));
+        color=mix(mix(color,snowy?'#cfd4d5':'#beaa73',stubble*(.316+grit*.191)),clay,wear*.947);
+        thin=Math.max(thin,wear*.956);
+      }
       const len=Math.hypot(...normal);
-      const v={p,normal:normal.map(n=>n/len),color,soil};pressed.set(key,v);
+      const v={p,normal:normal.map(n=>n/len),color,soil,thin};pressed.set(key,v);
       return v;
     }
     function axle(a,b,c,mt){
@@ -1884,35 +2289,47 @@
       else if(j>f&&j>g)[a,b,c]=[c,a,b];
       if(len>.017){
         const x=(a.p[0]+b.p[0])*.5,y=(a.p[1]+b.p[1])*.5;
-        if(Math.abs(trailAt(x,y,id).d-.563)<.226+Math.sqrt(len)*1.205){
+        if((id==='farm'&&x>18.59&&Math.abs(trailAt(x,y,id).d-.563)<.226+Math.sqrt(len)*1.205)||
+           len>.052&&byScuff(x,y,Math.sqrt(len)*.673)||
+           len>.139&&byBed(x,y,Math.sqrt(len)*.673)){
           const mid=wheelColor([x,y,(a.p[2]+b.p[2])*.5],a.normal.map((v,i)=>(v+b.normal[i])*.5),mix(a.soil,b.soil,.5));
           axle(c,a,mid,mt);axle(b,c,mid,mt);
           return;
         }
       }
       m.triN(a.p,b.p,c.p,a.normal,b.normal,c.normal,a.color,b.color,c.color,mt);
+      if(mt===M.grass)groundCode(a.thin,b.thin,c.thin);
     }
+    const cover=id==='forest'||id==='lake'||id==='jungle'?soilMask():null;
+    const winterLane=sledway(id),pressSnow=winterLane?.mesh(m);
+    const frozenEdges=id==='antarctic'?[]:null;
     // 地面：一格一格（四个角的高度各不相同，起伏是连续的），边上一圈往下收成岩石的根
     for (let u = id==='lake'?-20:C0[0] - RAD - 4; u < C0[0] + RAD + 4; u += STEP) for (let v = id==='lake'?-18:C0[1] - RAD - 4; v < C0[1] + RAD + 4; v += STEP) { const cu = u + STEP / 2, cv = v + STEP / 2; if (!inside(cu, cv, -STEP)) continue;
       const z00 = h(u, v), z10 = h(u + STEP, v), z11 = h(u + STEP, v + STEP), z01 = h(u, v + STEP), zc = (z00 + z10 + z11 + z01) / 4;
       // 使用整个网格一致的基材，顶点涂色、沉积与节理由真实高度、坡度和水线控制。
       const mt=snowy?M.snow:['desert','beach','sea'].includes(id)?M.soil:M.grass;
       const points = edgeClip([[u, v, z00], [u + STEP, v, z10], [u + STEP, v + STEP, z11], [u, v + STEP, z01]], h, inside, coast);
+      cover?.put(u,v,points);
       if(bay)bay.add(points);
       for (let j = 1; j + 1 < points.length; j++) {
         const verts=[points[0],points[j],points[j+1]];
         const samples=verts.map(surface);
         const colors=samples.map(s=>s.color);
         const normals=samples.map(s=>s.normal);
-        if(id==='farm'&&cv>28.43&&cu>19.34&&cu<34.67&&trailAt(cu,cv,id).d<3.44)
+        if(pressSnow&&winterLane.near(cu,cv)&&points.length===4&&verts.every(q=>Number.isInteger(q[0])&&Number.isInteger(q[1])))
+          pressSnow(verts,samples);
+        else if((id==='farm'&&cv>28.43&&cu>19.34&&cu<34.67&&trailAt(cu,cv,id).d<3.44)||byScuff(cu,cv,STEP)||byBed(cu,cv,STEP))
           axle(...verts.map((p,k)=>wheelColor(p,normals[k],colors[k])),mt);
-        else m.triN(...verts,...normals,...colors,mt);
+        else {
+          m.triN(...verts,...normals,...colors,mt);
+          if(mt===M.grass)groundCode(samples[0].thin,samples[1].thin,samples[2].thin);
+        }
       }
       if (b.wl != null && (bay?points.some(p=>p[2]<b.wl):Math.min(z00,z10,z11,z01)<b.wl) && (!b.wet || b.wet(cu, cv))) {
         const depth=Math.min(1,Math.max(0,b.wl-zc)/2.8);
         const wc=bay?null:b.ice?'#c9dfe8':id==='lake'?mix('#8ba89a','#537f85',depth):mix('#8ab5ad','#578e9c',depth);
         const wm=b.ice?M.pice:M.lake;
-        for (let j = 1; j + 1 < points.length; j++) waterTri(m, [points[0], points[j], points[j + 1]], b.wl, wc, wm,bay);
+        for (let j = 1; j + 1 < points.length; j++) waterTri(m, [points[0], points[j], points[j + 1]], b.wl, wc, wm,bay,frozenEdges);
       } }
     // 水晶球下潜后只需要海床的顶面。留住真实的三角网、法线与颜色，另让内壁
     // 在边缘接住沙地，不将浮岛的岩根、防漏围板和外壁藤蔓折进水下。
@@ -1922,10 +2339,11 @@
       // 内陆的水底和岸崖可能比同方向上岩层收腰的位置低得多。
       floor:b.wl!=null&&!bay?(x,y)=>meshFloor(x,y,h):null});
     if(id==='jungle'||id==='antarctic')waterRim(m,id,coast,b);
+    if(frozenEdges)frostShore(m,frozenEdges,b,(x,y)=>meshFloor(x,y,h));
     PP.WILDLANDS.verge(m,id,oo,a=>coastRadius(a,id),(x,y)=>meshFloor(x,y,h),b.wl,surface);
     if(bedEnd)m.globeLayers={wet:[[0,bedEnd,5],[m.w.length,-1]]};
     const strandStart=m.p.length;
-    m.taperLeaves=id==='forest'||id==='lake'||id==='jungle';
+    m.taperLeaves=!!cover;
     // 门 + 一条小路
     const gz = h(GATE.u, GATE.v - 1.5); doorFrame(m, GATE.u, GATE.v, gateBase(gz), PK.gate,id,oo);
     if(b.country&&id!=='coffee')trailGarden(m,id,oo,h);
@@ -1938,6 +2356,7 @@
     const bench=landmark(id),dens=(residents[id]||[]).map((_,i)=>den(id,i));
     const open=!b.country&&!['beach','sea','lake'].includes(id)?clearing(id,dens):null;
     const lz=h(bench.u,bench.v),workOptions={z0:lz,...oo};
+    if(id==='antarctic')workOptions.swatch=(x,y)=>surface([x,y,h(x,y)]);
     if(b.country)PP.COTTAGES?.build(m,id,{...bench,z:lz},workOptions,PK.lmk);
     else PP.WILDLANDS.workshop(m,id,workOptions,bench,PK,(x,y)=>meshFloor(x,y,h));
     // 草木：按密度撒，不长在路上、门口、地标边上、水里
@@ -1953,7 +2372,9 @@
       // 两株栎树框住入口，转弯后露出桦树根台。西侧栎树贴近林径，留出根系净宽。
       const stand=id==='forest'?forestEdge[i]:b.country?PP.COUNTRY3D?.grove?.[id]?.[i]:null,birch=!b.country&&stand?.[2]==='birch';
       const u=stand?stand[0]:24+Math.cos(a)*radius+(H(i,51)-.5)*14;
-      const v=stand?stand[1]:24+Math.sin(a)*radius+(H(i,52)-.5)*14;
+      const rawV=stand?stand[1]:24+Math.sin(a)*radius+(H(i,52)-.5)*14;
+      // 湖的东岬栎木沿湿坡生长，给上岸和进站的行人留出山脊。仍按原序取种和拾枝。
+      const v=id==='lake'&&u>27&&u<29&&rawV<1.907?3.139:rawV;
       if(!b.country){
         // 门口至工坊、驻留动物分别留出视廊，截掉挡住主体的树干，树冠仍可垂入构图。
         const obscures=(x,y,r,far=1.02)=>{
@@ -1986,6 +2407,7 @@
       planted.push([u,v,sp,h(u,v)]);
       m.pk(0);
     }
+    const fieldFloor=(x,y)=>meshFloor(x,y,h);
     if(b.country)for (let i = 0; i < 240; i++) {
       const cluster = Math.floor(i / 8) + seedOf(id)*31, cx = 24 + (H(cluster, 61) - 0.5) * 45, cy = 24 + (H(cluster, 62) - 0.5) * 45;
       const u = cx + (H(i, 64) - 0.5) * 5, v = cy + (H(i, 65) - 0.5) * 5;
@@ -1993,14 +2415,14 @@
       let kk = b.under[Math.floor(H(cluster, 63) * b.under.length)];
       if (kk === 'reed') kk = 'grass'; // 芦苇交给真正的岸线分布。
       if (snowy && kk !== 'rock') continue;
-      under(m, oo, kk, u, v, h(u, v), i);
+      if(workGap?.(u,v)<(kk==='grass'?.534:1.588))continue;
+      PP.WILDLANDS.under(m, oo, kk, u, v, fieldFloor(u,v), i, {floor:fieldFloor,workGap});
     }
     if (b.country) {
       if(id==='coffee')PP.WILDLANDS.highland(m,{
         floor:(x,y)=>meshFloor(x,y,h),inside,landmark:bench,dens,trees:planted,way:roads(id),lamps:lamps(id),
         dist:(x,y)=>trailAt(x,y,id).d,seed:seedOf(id)+1
       });
-      const fieldFloor=(x,y)=>meshFloor(x,y,h);
       PP.COUNTRY3D?.understory?.(m,id,fieldFloor,oo,{
         inside,dist:(x,y)=>trailAt(x,y,id).d,lamps:lamps(id),trees:planted
       });
@@ -2008,17 +2430,20 @@
       m.pk(0);
     } else {
       PP.WILDLANDS.ground(m,id,oo,{
+        driftTint:frozenEdges?driftIceTone:null,
         floor:(x,y)=>meshFloor(x,y,h),inside,landmark:bench,dens,valid:okAt,dist:(x,y)=>trailAt(x,y,id).d,wl:b.wl,
         seed:seedOf(id)+1,trees:planted,treePK:PK.tree,way:roads(id),lamps:lamps(id),open,glade,
-        court:id==='academy'?court:null,instrument:id==='academy'?instrument:null,swatch:(x,y)=>surface([x,y,h(x,y)])
+        court:id==='academy'?court:null,instrument:id==='academy'?instrument:null,groundCode,swatch:(x,y)=>surface([x,y,h(x,y)])
       });
       if(id==='lake')PP.SPRINGS?.grow(m,id,oo,{height:(x,y)=>meshFloor(x,y,h),wl:b.wl,inside},planted,PK.tree);
       PP.FIELD_ART?.build(m,id,(x,y)=>meshFloor(x,y,h),oo);
       if(id==='sea')PP.BENTHOS?.room(m,id,b.wl,(x,y)=>meshFloor(x,y,h),o.season);
       if(habitat(id))PP.WILDLANDS.dive(m,id,{center:habitat(id),inside,radius:a=>coastRadius(a,id),floor:(x,y)=>meshFloor(x,y,h),wl:b.wl,season:oo.season,snowy:oo.snowy});
     }
+    lowMeadow(m,id,oo,b,h,inside,planted,bench);
     PP.CRAFTYARDS?.build(m,id,(x,y)=>meshFloor(x,y,h),oo);
-    if(m.taperLeaves){coveredBySoil(m,strandStart/3,h);delete m.taperLeaves;}
+    if(m.rockSpans)m.rockSpans=new Int16Array(m.rockSpans);
+    if(cover){coveredBySoil(m,strandStart/3,cover);delete m.taperLeaves;}
     if(b.fauna.includes('bird'))airways.set(id,flightTable(id,m.p));
     if(b.fauna.includes('crab'))shoreWalks(id,strandStones(m,strandStart,b.wl));
     if(b.wl!=null&&id!=='sea')PP.BENTHOS?.room(m,id,b.wl,(x,y)=>meshFloor(x,y,h),o.season);
@@ -2197,6 +2622,35 @@
     PP.AQUA?.veer?.(batch,id,player,t,water);
     return batch;
   }
+  // 仅在乘客已通过站台、正走回岛上时查询。取同一时刻和同一水况，
+  // 不传玩家给避让逻辑，不生成活体、不改物种数量，也不挤占其它场景的模型槽。
+  function warmShoal(job,id,o={}){
+    const b=B[id],A=PP.AQUA;
+    // 港站在城坡上，距最近的鱼道大于本地 10.73 格绘制半径。
+    if(!b||b.urban||b.wl==null||!A?.bodyForm)return true;
+    const {phase,snowy}=flightWeather(id,o),season=waterSeason(id,o);
+    if(job.id!==id||job.phase!==phase||job.season!==season||job.snowy!==snowy){
+      const t=o.t??performance.now()/1000,forms=new Set();
+      const add=kind=>forms.add(kind);
+      for(const p of shoals(id,t,phase,season))add(p.species);
+      if(habitat(id))PP.RIVER_LIFE.substrate(id,t,phase,season,add,true);
+      swimmingNeighbors(id,{},t,add);
+      if(!snowy&&b.fauna.includes('frog'))add('frog');
+      if(b.fauna.includes('crab'))add('crab');
+      Object.assign(job,{id,phase,season,snowy,forms:[...forms],index:0});
+      return forms.size===0;
+    }
+    if(job.index<job.forms.length){
+      const kind=job.forms[job.index++];
+      A.bodyForm(kind,{lod:1,grounded:kind==='frog'||kind==='crab'});
+    }
+    return job.index===job.forms.length;
+  }
+  // 采用本地水域的实际季节。传送、列车、窗外和球内没有显式传季节时，
+  // 港内也要让夏季河豚归还鱼道，溪湾仍可使用自己的气候。
+  function waterSeason(id,o){
+    return o.season??(id==='brook'?PP.env?.at?.(id)?.season:null)??PP.season?.()??'summer';
+  }
   // 门后远景和大地图不主动惊动生物。所有临时偏移跟随这一轮主角，
   // 不改野外居民的住处和传送落点，也不碰漂、鱼饵或已上钩的鱼。
   const passing=new WeakMap();
@@ -2343,6 +2797,174 @@
       place('jelly'+i,'jelly',u,v,z,i,.61,pose);
     }
   }
+  // 两侧浅湾的站脚是固定的。青蛙平时在岸边小跳；有人走近时另起一跳离开靴尖。
+  // 记忆只留在当前球或第一、第三人称共用的玩家位置内。预览、传送门另一侧和读档不写这一份。
+  const frogRuns=new WeakMap();
+  const frogBanks={lake:[[22,30.5],[29.75,30.5]],jungle:[[17,29],[22,26.5]]};
+  function bankFrog(id,i,t,player,h){
+    const [homeX,homeY]=frogBanks[id][i],co=Math.cos,si=Math.sin;
+    const period=5.373+i*.946,stage=t/period+i*.641,k=Math.floor(stage),f=stage-k;
+    const leap=Math.min(1,Math.max(0,(f-.76)/.123)),a=k*.97,r=.339;
+    let push=leap*Math.PI,x=r*(co(a)+leap*(co(a+.97)-co(a))),y=r*(si(a)+leap*(si(a+.97)-si(a)));
+    let yaw=a+.485+Math.PI/2-.97*(1-sm(Math.min(1,f/.51)));
+    let dip=.114*si(Math.PI*Math.min(1,Math.max(0,(f-.67)/.09)));
+    if(player&&Number.isFinite(player.u+player.v)){
+      let all=frogRuns.get(player);
+      if(!all)frogRuns.set(player,all={});
+      const key=id+i,u=player.u-homeX,v=player.v-homeY,z=player.z;
+      const q=all[key]??={t,u,v,stop:-1,rest:false};
+      const dt=t-q.t,base=meshFloor(homeX,homeY,h);
+      const near=!Number.isFinite(z)||z<base+2.93&&z>base-4.67;
+      const home=Math.hypot(u,v);
+      const lost=dt<0||dt>.57;
+      if(lost){q.rest=false;q.stop=-1;}
+      if(!q.rest&&q.stop>0&&t>=q.stop&&t<q.stop+.426){
+        // 落地后转回原先的观察方向。恰逢下一次自然起跳时也从刚才的落脚点续上。
+        const r=sm((t-q.stop)/.426),turn=yaw-q.heading;
+        x=q.x+(x-q.x)*r;y=q.y+(y-q.y)*r;
+        yaw=q.heading+r*Math.atan2(si(turn),co(turn));push*=r;
+      }
+      if(q.rest&&t>=q.stop){
+        x=q.x;y=q.y;yaw=q.heading;dip=push=0;
+      }
+      if(t>=q.stop){
+        // 选择与行进方向垂直的落脚点，给继续前行的人留出直路。人在旁边静止不反复弹跳。
+        const d=Math.hypot(u-x,v-y),leaving=q.rest&&(!near||home>3.16);
+        // 跑近后临时转向时，先为下一跳留出折腰距离。停在窝边不被相同的距离反复惊起。
+        const toward=dt>.001&&!lost?((x-u)*(u-q.u)+(y-v)*(v-q.v))/(Math.max(.001,d)*dt):0;
+        const closing=Math.max(0,toward);
+        const alert=q.rest?1.053+Math.min(.437,closing*.099):2.403+Math.min(.478,closing*.078);
+        if(leaving||near&&d<alert){
+          let X=x,Y=y;
+          if(leaving){X=r*co(a);Y=r*si(a);}
+          else{
+            const du=u-q.u,dv=v-q.v,speed=Math.hypot(du,dv);
+            // 慢走的预测距离也必须越过栖地中心，否则会把正前方误判成最安全的一侧。
+            const length=dt>.001&&!lost&&speed>.026*dt?Math.min(5.12,home+1.546):0;
+            const vx=length?du/speed:0,vy=length?dv/speed:0;
+            let best=-100;
+            for(let j=0;j<16;j++){
+              const b=.463+(2*Math.PI/16)*j,R=id==='lake'&&i===1?1.213:1.259,A=R*co(b),B=R*si(b);
+              const off=Math.min(length,Math.max(0,(A-u)*vx+(B-v)*vy));
+              const gap=Math.hypot(A-u-vx*off,B-v-vy*off);
+              const value=gap-.102*Math.hypot(A-x,B-y)+.027*co(b-a);
+              if(value>best){best=value;X=A;Y=B;}
+            }
+          }
+          const turn=Math.atan2(Y-y,X-x)-yaw;
+          const start=(lost||q.stop===-1)&&near&&d<.951?t-.336:t;
+          Object.assign(q,{rest:!leaving,start,stop:start+.336,x:X,y:Y,oldX:x,oldY:y,yaw,
+            heading:yaw+Math.atan2(si(turn),co(turn))});
+        }
+      }
+      if(q.start!=null&&t<=q.stop){
+        const p=(t-q.start)/.336,s=Math.max(0,Math.min(1,(p-.153)/.847));
+        x=q.oldX+s*(q.x-q.oldX);y=q.oldY+s*(q.y-q.oldY);
+        yaw=q.yaw+(q.heading-q.yaw)*sm(Math.min(1,p/.791));
+        push=s*Math.PI;dip=.094*si(Math.min(1,p/.154)*Math.PI);
+      }
+      q.t=t;q.u=u;q.v=v;
+    }
+    const u=homeX+x,v=homeY+y,lift=.613*si(push),z=meshFloor(u,v,h);
+    const slope=(c,s)=>Math.atan2(meshFloor(u+c,v+s,h)-meshFloor(u-c,v-s,h),.428*2.45);
+    const C=co(yaw)*.214,S=si(yaw)*.214;
+    const walking=push>0&&push<Math.PI;
+    const pose={lod:1,grounded:true,walking,phase:walking?push:t*2.411+i,
+      pitch:slope(C,S),roll:slope(-S,C),squash:-dip};
+    return {u,v,z:z+lift+.016,yaw,len:i?.552:.634,pose};
+  }
+  // 先按实地留一整圈净空。把绕行中心略移到架外，不在飞到围栏的那帧突然隐去。
+  const flutterSites=new WeakMap();
+  function butterflySite(id,i){
+    const trees=woods.get(id),key=trees||B[id];
+    let sites=flutterSites.get(key);
+    if(!sites)flutterSites.set(key,sites=[]);
+    if(sites[i]!==undefined)return sites[i];
+    const cx=C0[0]-10+i%5*5,cy=C0[1]-6+Math.floor(i/5)*12,p=landmark(id);
+    for(const r of [1,.66,.443])for(let j=0;j<34;j++){
+      const a=(j+1.71*i)*2.399963,dist=.946*Math.sqrt(j);
+      const x=cx+dist*Math.cos(a),y=cy+dist*Math.sin(a),margin=1.557*r+.33;
+      if(Math.hypot(Math.max(0,Math.abs(x-p.u)-5.3),Math.max(0,Math.abs(y-p.v)-4.9))<margin)continue;
+      if(B[id].country&&PP.COUNTRY3D?.solid(id,x,y,margin))continue;
+      if(trees?.some(([u,v])=>(x-u)**2+(y-v)**2<(margin+.559)**2))continue;
+      if(sites.some(q=>q&&Math.hypot(q.x-x,q.y-y)<1.487*(q.r+r)))continue;
+      return sites[i]={x,y,r};
+    }
+    return sites[i]=null;
+  }
+  // 花间的绕行以花地为中心，方向取轨迹切线。旅人和原住动物经过时提前抬高，
+  // 越过背线才缓缓落回。只读眼前的站位，不推进兽群时钟，也不依赖观察镜头。
+  function butterflyPath(id,i,t,h,o){
+    const a=t*(.463+.074*H(i,53))+i*2,loop=2*a+.66*i;
+    const site=butterflySite(id,i);
+    if(!site)return;
+    const u=site.x+site.r*(Math.cos(a)*1.367+.134*Math.sin(loop));
+    const v=site.y+site.r*(Math.sin(a)*1.211+.124*Math.cos(loop));
+    const angle=Math.atan2(1.211*Math.cos(a)-.248*Math.sin(loop),-1.367*Math.sin(a)+.268*Math.cos(loop));
+    const beat=t*(17.36+3.81*H(i,38))+i+Math.sin(loop)*.493;
+    const float=.327*Math.sin(t*1.72+i)+.148*Math.cos(loop)+.046*Math.cos(beat);
+    const z0=Math.max(meshFloor(u,v,h),B[id].wl??-10)+1.664+float;
+    let z=z0;
+    const rise=(d,top)=>{
+      if(d>=3.943)return;
+      const ease=sm(Math.max(0,Math.min(1,(3.943-d)/3.403)));
+      z=Math.max(z,z0+(top+1.286+float-z0)*ease);
+    };
+    const crowd=herds.get(id);
+    if(crowd)for(let j=0;j<crowd.length;j++){
+      const animal=crowd[j],x=u-animal.u,y=v-animal.v;
+      if(Math.abs(x)>animal.size+4||Math.abs(y)>animal.size+4)continue;
+      const c=Math.cos(animal.yaw),s=Math.sin(animal.yaw);
+      const along=x*c+y*s,across=Math.abs(y*c-x*s);
+      const d=Math.hypot(Math.max(0,along-animal.front,-along-animal.back),Math.max(0,across-animal.side));
+      if(d<3.943)rise(d,animal.floor(animal.u,animal.v)+residents[id][j][1]*1.066);
+    }
+    const q=o.player;
+    if(Number.isFinite(q?.z))rise(Math.hypot(u-q.u,v-q.v)-.416,q.z+4.31);
+    return {u,v,z,angle,beat,roll:.094*Math.sin(loop)+.061*Math.cos(beat*.283)};
+  }
+  const butterflyWings=[
+    ['#d8d5b6','#eee5c2','#929873','#666654'],
+    ['#dfac4f','#f3d378','#b76a37','#7c4e34'],
+    ['#cf7850','#f2ac69','#ae603b','#663e30'],
+    ['#6fa3b5','#aac8bf','#547b85','#364d58']
+  ];
+  const wingsFront=[[.032,.093],[.112,.157],[.176,.172],[.203,.158],[.207,.113],[.191,.064],[.151,.026],[.071,-.012],[.016,.001]];
+  const wingsHind=[[.018,.012],[.083,.022],[.144,.005],[.156,-.039],[.133,-.091],[.099,-.113],[.061,-.124],[.037,-.103],[.014,-.058]];
+  // 前后翅从胸侧同一根部折起。上击时外缘滞后，背侧略兜成弧，翅缘只留窄的色带。
+  function butterfly(m,i,{u,v,z,angle,beat,roll}){
+    const C=Math.cos(angle),S=Math.sin(angle),K=2.83/1.155;
+    const size=.835+.136*H(i,84),P=(x,y,h=0)=>[u+size*(C*y-S*x),v+size*(S*y+C*x),z+K*size*(h+y*.094)];
+    const [base,warm,dark,rim]=butterflyWings[i%4];
+    const body='#503e35';
+    m.stem(P(0,-.114),P(0,.062),.004,.013,body,M.flat,4);
+    for(const s of [-1,1]){
+      m.tri(P(0,.043),P(s*.008,.058),P(s*.042,.132,.039),body,M.flat);
+      for(const front of [false,true]){
+        const phase=beat-(front?0:.199),turn=.454+.812*Math.sin(phase)+s*roll;
+        const d=Math.cos(turn),h=Math.sin(turn),N=[S*h*s,-C*h*s,d];
+        const Q=(x,y)=>{
+          const fold=turn-x*(.946*Math.cos(phase)+.254);
+          return P(s*x*Math.cos(fold),y,x*Math.sin(fold)+(front?.071:-.043)*x);
+        };
+        const root=P(0,front?.028:-.008);
+        const outer=front?wingsFront:wingsHind;
+        let A,B;
+        for(let j=0;j<outer.length;j++){
+          const [x,y]=outer[j],a=Q(x,y);
+          const r=front&&j===3?.811:j>=2&&j<=4?.913:1;
+          const b=r===1?a:Q(x*r,y*r+(front?.028:-.008)*(1-r));
+          if(A){
+            const c=front&&j<5?warm:base,f=front&&j===3?rim:j===5?warm:dark;
+            m.triN(root,B,b,N,N,N,dark,c,j===4?base:c,M.flat);
+            if(a!==b)m.triN(A,a,b,N,N,N,rim,f,c,M.flat);
+            if(A!==B)m.triN(A,b,B,N,N,N,rim,c,base,M.flat);
+          }
+          A=a;B=b;
+        }
+      }
+    }
+  }
   function dyn(id, o = {}) {
     const inside = (u,v,pad=0) => { const du=u-C0[0],dv=v-C0[1]; return Math.hypot(du,dv)<coastRadius(Math.atan2(dv,du),id)-pad; };
     const b = B[id] || B.forest, m = new Mesh(), t = o.t ?? performance.now() / 1000, A = PP.AQUA, F = b.fauna || [], h = (u, v) => hAt(id, u, v);
@@ -2351,7 +2973,7 @@
     // 对岸也保留门扇落在地面的影子，透视窗口背面由裁切平面隐去。
     doorLeaves(m,GATE.u,GATE.v,gateBase(h(GATE.u,GATE.v-1.5)),o.open||0,PK.gate,undefined,id);
     if(local(id)){
-      local(id).dyn(m,{...o,...weather,t});
+      local(id).dyn(m,{...o,...weather,t,season:waterSeason(id,o)});
       m.at(0,0,0);m.pk(0);
     }
     for(const [i,[x,y]] of lamps(id).entries()){
@@ -2365,9 +2987,13 @@
           PP.WILDLANDS.weatherHand(m,p,h(p.u,p.v),PK,t,wind,PP.G?.save?.econ?.stationWind);
         }
         rotor(m,x,y,z,i*2.648+t*wind*5.3);
+      }else if(id==='lake'&&i===2){
+        const wind=Math.max(0,Math.min(1,o.wind??PP.env?.get?.()?.fx?.wind??0));
+        const drift=.556+wind*(.391*Math.sin(t*.317+x)+.172*Math.sin(t*.948+y));
+        PP.ATELIER.draw(m,'trail_lake_fisher',x,y,z,1,drift);
       }
       if(!(o.lampsOff & (1<<i))){
-        if(local(id)||b.country)m.cyl(x,y,z+3.36,z+4.05,.259,.319,'#ffdb91',M.glow,8);
+        if(id==='metro'||id==='coffee')m.cyl(x,y,z+3.36,z+4.05,.259,.319,'#ffdb91',M.glow,8);
         else PP.ATELIER.draw(m,'lens_'+id,x,y,z,1,i*2.648);
       }
       m.pk(0);
@@ -2395,25 +3021,8 @@
     const beforeInsects=m.pick;
     m.pk(PP.g3.PICK_THROUGH);
     if(weather.insects&&F.includes('fly'))for(let i=0;i<10;i++){
-      const a=t*.5+i*2,u=C0[0]-10+(i%5)*5+Math.cos(a)*1.4,v=C0[1]-6+Math.floor(i/5)*12+Math.sin(a*1.3)*1.4;
-      // 轨道中心在花圃边。绕过屋舍和农具，水面上不钻进岸坡。
-      if((Math.abs(u-landmark(id).u)<5.3&&Math.abs(v-landmark(id).v)<4.9)||(b.country&&PP.COUNTRY3D?.solid(id,u,v,.32)))continue;
-      const z=Math.max(h(u,v),b.wl??-10)+1.64+Math.sin(t*1.7+i)*.48,open=.63+.54*Math.sin(t*16+i);
-      const col=['#f6ecd6','#f2c957','#ef9461','#8ccae1'][i%4];
-      const P=(x,y)=>[u+x*Math.cos(open)*Math.cos(a)-y*Math.sin(a),v+x*Math.cos(open)*Math.sin(a)+y*Math.cos(a),z+Math.abs(x)*Math.sin(open)*2.45];
-      m.stem(P(0,-.096),P(0,.09),.011,.015,'#483844',M.flat,4);
-      for(const d of [-1,1]){
-        let prev;
-        for(const [x,y] of [[0,.062],[.11,.165],[.208,.162],[.176,.058],[.101,0],[.142,-.081],[.083,-.116],[0,-.06]]){
-          const q=P(x*d,y),r=P(x*d*.83,y*.83);
-          if(prev){
-            const [a,b]=prev;
-            m.quad(a,q,r,b,'#49394c',M.flat);
-            m.tri(P(0,0),b,r,col,M.flat);
-          }
-          prev=[q,r];
-        }
-      }
+      const at=butterflyPath(id,i,t,h,o);
+      if(at)butterfly(m,i,at);
     }
     // 温暖而无大风的雨林傍晚，萤群沿低矮溪岸出现，留出主路和工位前的视线。
     if(weather.fireflies&&F.includes('glowfly'))for(let i=0;i<18;i++){
@@ -2426,31 +3035,7 @@
       for(const d of [-1,1])m.tri([u,v+.016,z],[u+.071*d,v-.025,z+.08*Math.sin(t*23+i)],[u+.046*d,v+.048,z+.012],'#abcbd0',M.flat);
     }
     m.pk(beforeInsects);
-    if(o.bob){
-      const {u,v,z,ice,dip,ph}=o.bob, base=z+.12-dip;
-      m.at(0,0,0);m.pk(0);
-      if(ice){
-        // 浅色冰屑、湿漉漉的冰缘和深色孔心。留在原可站立的冰面上。
-        m.ball(u,v,z+.030,.51,.027,'#e2f1f1',M.flat,3,21);
-        m.ball(u,v,z+.053,.454,.03,'#4a8198',M.flat,3,21);
-        m.ball(u,v,z+.077,.371,.021,'#1d5163',M.flat,3,21);
-        for(let i=0;i<11;i++){const a=i*2.4,r=.47+.09*Math.sin(i*3.4);m.ball(u+r*Math.cos(a),v+r*Math.sin(a),z+.077,.062,.054,'#d9f7fc',M.flat,2,4);}
-      }
-      m.stem([u,v,base-.29],[u,v,base+.62],.021,.018,'#312336',M.flat,5);
-      m.ball(u,v,base-.015,.141,.142,'#fff2cd',M.flat,4,9);
-      m.ball(u,v,base+.145,.135,.149,'#d5432d',M.flat,4,9);
-      m.ball(u,v,base+.61,.05,.083,'#ffa148',M.glow,3,6);
-      const w=ph==='bite'||ph==='nibble'?1.8:.68;
-      for(let i=0;i<3;i++){
-        const a=t*w+i*.333,x=a-Math.floor(a);
-        if(x>.73)continue;
-        const r=.168+x*(ice?.247:1.04);
-        for(let k=0;k<8;k++){
-          const p=t*.4+k*Math.PI*.25,h=z+(ice?.104:.064);
-          m.stem([u+r*Math.cos(p),v+r*Math.sin(p),h],[u+r*Math.cos(p+.49),v+r*Math.sin(p+.49),h],.016*(1-x),.008*(1-x),'#b1e5de',M.flat,3);
-        }
-      }
-    }
+    if(o.bob)A?.bobber?.(m,o.bob,t,o);
     if (!A) return m;
     function shoal(kind,u,v,z,yaw,len,pose){
       if(A.ambient)A.ambient(m,o.schoolGPU,kind,u,v,z,yaw,len,pose);
@@ -2461,37 +3046,20 @@
       shoal(q.id,q.u,q.v,q.z,q.yaw,q.len,A.bitePose?A.bitePose(q,t):{lod:1,phase:t*10,wag:q.wag});
     }
     if ((F.includes('fish')||PP.RIVER_LIFE.coves[id])&&b.wl!=null){
-      const marine=id!=='lake',center=habitat(id);
-      for(const p of shoals(id,t,weather.phase,o.season??PP.season?.(),o.player)){
+      const center=habitat(id),season=waterSeason(id,o);
+      for(const p of shoals(id,t,weather.phase,season,o.player)){
         const {u,v,z,pitch,yaw,size,species:fish,index:i}=p;
         const pose={pitch,wag:.16,phase:t*8+i*.3,lod:1};
         if(A.swim)A.swim(fish,pose,size,t,i*.97);
         if(p.kick)pose.wag+=.019*p.kick;
         shoal(fish,u,v,z,yaw,size,pose);
       }
-      if(center)for(let i=0;i<5;i++){
-        const a=i*1.7,u=center[0]+Math.cos(a)*4.1,v=center[1]+Math.sin(a)*3.1,z=meshFloor(u,v,h);
-        if(!inside(u,v,1)||b.wl-z<.7)continue;
-        const species=i%2?(marine?'mussel':'snail'):marine?'shrimp':'crayfish';
-        const len=i%2?.362:.416,pose={lod:1,phase:t*3+i,wag:i%2?0:.042};
-        const bottom=z-(A.tpl?.(species,1)?.base??-.14)*len*2.45;
-        if(A.swim)A.swim(species,pose,len,t,i);
-        const lift=i%2?-.035:.021+.052*Math.sin(2*t+i)**2;
-        shoal(species,u,v,bottom+lift,a,len,pose);
-      }
+      if(center)PP.RIVER_LIFE.substrate(id,t,weather.phase,season,shoal);
     }
     swimmingNeighbors(id,o,t,shoal);
     if(F.includes('frog')&&!weather.snowy)for(let i=0;i<2;i++){
-      // 蹬地前身体先压低，起跳后再向前挪一步，落地时使用新位置的真实坡面。
-      const period=5.373+i*.946,stage=t/period+i*.641,k=Math.floor(stage);
-      const f=stage-k,leap=Math.min(1,Math.max(0,(f-.76)/.123)),push=leap*Math.PI;
-      const a=k*.97,r=.339,dx=r*(Math.cos(a)+leap*(Math.cos(a+.97)-Math.cos(a)));
-      const dy=r*(Math.sin(a)+leap*(Math.sin(a+.97)-Math.sin(a)));
-      const u=17+i*10+dx,v=29+dy,z=meshFloor(u,v,h),lift=.613*Math.sin(push);
-      const yaw=a+.485+Math.PI/2-.97*(1-sm(Math.min(1,f/.51)));
-      const dip=.114*Math.sin(Math.PI*Math.min(1,Math.max(0,(f-.67)/.09)));
-      shoal('frog',u,v,z+lift+.033,yaw,i?.552:.634,{lod:1,grounded:true,walking:leap>0&&leap<1,
-        phase:leap>0&&leap<1?push:t*2.411+i,squash:-dip});
+      const q=bankFrog(id,i,t,o.player,h);
+      shoal('frog',q.u,q.v,q.z,q.yaw,q.len,q.pose);
     }
     if(F.includes('crab'))for(const c of shoreWalks(id)){
       const phase=t*(.62+c.size*.18)+c.phase,twist=Math.cos(phase),d=Math.sin(phase)*c.span;
@@ -2506,7 +3074,8 @@
   // 浮漂、植被和游鱼查三角面。连续地形函数只负责网格顶点，在陡岸两者会相差数格。
   function bed(id,u,v){
     const site=local(id);
-    return site?.floor?site.floor(u,v):meshFloor(u,v,(x,y)=>hAt(id,x,y));
+    if(site?.floor)return site.floor(u,v);
+    return meshFloor(u,v,(x,y)=>hAt(id,x,y))+(sledway(id)?.raise(u,v)||0);
   }
   function depth(id,u,v){
     const b=B[id];
@@ -2515,7 +3084,7 @@
     return Math.max(0,b.wl-bed(id,u,v));
   }
   const sheetBox=id=>id==='metro'?PP.COVE.box:id==='lake'?[-20,-18,55,57]:[-7,-8,55,54];
-  PP.DEST = { bed, depth, sheetBox, LIST, B, N, seedOf, PK, GATE, gateBase, SPAWN, spawn, LMK, LAMPS, lamps, lampNames, local, landmark, walkZ, roads, rooms, workroom, coastRadius, lagoon, wildPositions, lensGap, tend, groomPost, observe, build, dyn, surfZ, inside, waterBounds, habitat, shoals, door, doorFrame, doorLeaves, walkPace };
+  PP.DEST = { bed, depth, sheetBox, LIST, B, N, seedOf, PK, GATE, gateBase, SPAWN, spawn, LMK, LAMPS, lamps, lampNames, local, landmark, walkZ, roads, rooms, workroom, coastRadius, lagoon, wildPositions, lensGap, tend, groomPost, observe, build, dyn, surfZ, inside, waterBounds, habitat, shoals, warmShoal, door, doorFrame, doorLeaves, walkPace };
   PP.DEST.shoreWalks = shoreWalks;
   PP.DEST.strand = id => strandCache.get(id)?.paths;
   PP.DEST.trees = id => woods.get(id) || [];

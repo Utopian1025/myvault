@@ -1,4 +1,4 @@
-"""Fourteen site-specific lanterns.  Blender 4.5 LTS, headless.
+"""Sixteen field lanterns, with three local finials on the marsh.  Blender 4.5 LTS, headless.
 The base, fittings and unlit lens are solid. A second shell sits just over
 the opaque glass when the player turns the lamp on. Only that small part
 changes at runtime. Keep the optics at the actual game light position.
@@ -158,15 +158,43 @@ def forest():
           shape=lambda t,j,r,z,i: (r*cos(t)+[0,-.066,.054,0][i],r*sin(t),z))
     for a in radial(3,.2):
         tube([polar(a,.108,1.55),polar(a,.233,2.54),polar(a,.27,3.22)], [.066,.048,.035],bark,5)
-        for j in range(2):
-            petal(a+j*.52,[(.19,2.58+j*.32,.006),(.326,2.68+j*.28,.09),(.432,2.94+j*.28,.003)],
-                  '#46814e','#7da24c',.06)
+        # A pressed copper spray rises from the actual fork. The secondary
+        # leaf turns away after the join instead of floating beside the stem.
+        for j,base in enumerate([2.517,2.797]):
+            r=.225+.016*j
+            petal(a,[(r,base,.006),(r+.042,base+.054,.048),
+                     (r+.084,base+.109,.095),(r+.135,base+.215,.088),
+                     (r+.179,base+.282,.059),(r+.195,base+.306,.009)],
+                  'M496356','M5e7256',.037,.095 if j else -.047)
     lathe([(3.12,.16),(3.25,.364),(3.36,.34)], [bronze,gold],8,False)
     ribs(6,'M513c31',.284,.32)
-    lathe([(4.02,.338),(4.14,.418),(4.22,.56),(4.31,.525),(4.51,.254),(4.85,.066)],
-          [bronze,gold,jade,'M397067',jade],12,False,shape=lambda a,j,r,z,i:polar(a,r,z+(.104 if i in (2,3) and j%2 else 0)))
-    for a in radial(6,pi/6):tube([polar(a,.538,4.39),polar(a,.256,4.55),polar(a,.053,4.84)],.019,brass,4)
-    top_button(4.83)
+    # Six leaves of planished copper. The rolled lip, beaten gutter and the
+    # raised folds all meet the same crests. The high lobe shades the oak pin.
+    # Small differences in the flares draw rain toward the low seams.
+    crown=[(4.019,.338),(4.107,.409),(4.174,.515),(4.246,.555),(4.305,.551),
+           (4.334,.504),(4.385,.396),(4.493,.272),(4.644,.176),(4.792,.103)]
+    def folded(t,j,r,z,i):
+        petal=.5+.5*cos(6*t)
+        rain=.564*sin(2*t-.481)+.327*cos(4*t)+.134*sin(3*t+.28)
+        u=min(1,i/3,(10-i)/4)
+        pat=u*(.087*petal+.031*rain)
+        lip=u*(.021*petal-.018*(1-petal)+.011*rain)
+        return polar(t,r+lip,z+pat)
+    tones=['M583d31','M7f523a','Ma57750','M926044','M4a685d',
+           'M4a685d','M4a685d','M4a685d','M4a685d']
+    lathe(crown,tones,24,True,shape=folded,name='fluted_bonnet')
+    for j,t in enumerate(radial(6)):
+        def edge(i):
+            z,r=crown[i]
+            return folded(t,j*4,r,z,i)
+        path=[edge(i) for i in (4,5,6,7,8,9)]
+        tube(path,[.008,.013,.011,.011,.009,.007],'M936646',4)
+        x,y,z=edge(5)
+        stud(x,y,z+.01,.025,.024,'Mb88753',5)
+    lathe([(4.721,.116),(4.788,.129),(4.833,.127),(4.873,.092),
+           (4.961,.077),(5.034,.047),(5.068,.014)],
+          ['M4d4334','Mb18751','M815638','Mbd8f58','Mbb8455','M996742'],10,
+          shape=lambda a,j,r,z,i:polar(a,r*(.932+.063*(j%2)),z+.014*sin(3*a)),name='acorn')
     return optic([(3.312,.27),(3.46,.275),(3.87,.298),(4.06,.302)],n=12)
 
 def jungle():
@@ -225,10 +253,12 @@ def savanna():
 def desert():
     # Glazed mihrab lantern, faceted shoulder and crescent
     tile='M1b8e91'
-    lathe([(-.54,.257),(.12,.257),(.27,.328),(.42,.287),(.48,.204),(.86,.221),(1.13,.185),
+    # The old pot foot and neck are terracotta. Only the rim is glazed.
+    lathe([(-.779,.328),(.045,.326),(.107,.356),(.202,.354),(.265,.298),(.306,.302),
+           (.368,.302),(.434,.272),(.482,.204),(.829,.219),(.893,.231),(.981,.221),(1.108,.179),
            (1.32,.119),(1.61,.118),(2.48,.109),(2.73,.185),(2.91,.173),(3.02,.244),(3.21,.359),(3.39,.31)],
-          ['#a56448','#cd7844',tile,gold,tile,('#fff1c8','#329a91'),tile,brass,'#a96b3d',tile,
-           '#eecc7e',tile,bronze,gold],12,False)
+          ['#975d45','#b77a54','#a56847','#c78c62','#714437',tile,brass,'#93533f',tile,'#b48059',
+           ('#decda7',tile),tile,tile,brass,'#a96b3d',tile,'#d2ac6d',tile,bronze,gold],12,False)
     for a in radial(6):
         points=[polar(a,.306,3.32),polar(a,.306,3.71),polar(a+.21,.317,3.929),
                 polar(a+.52,.326,4.073),polar(a+.82,.317,3.929),polar(a+pi/3,.306,3.71)]
@@ -252,15 +282,148 @@ def lake():
     ribs(3,navy,.323,.323,pi/6,w=.029)
     lathe([(4.028,.342),(4.101,.415),(4.167,.43),(4.323,.256),(4.404,.152)],
           [brass,navy,jade,'#3e7366'],12,True)
-    lathe([(4.31,.048),(4.704,.04)],gold,6)
-    tube([(-.398,0,4.628),(.415,0,4.628)],.023,brass,5)
-    tube([(-.242,0,4.974),(-.071,0,4.806),(.114,0,4.863),(.179,0,5.066)],
-         [.023,.137,.094,.067],navy,7)
-    bead(.182,0,5.085,.088,.202,'#32696d',8)
-    tube([(.241,0,5.046),(.394,0,4.991)],[.044,.003],brass,5)
-    for a in (pi/2,-pi/2):
-        petal(a,[(.035,4.82,.09),(.136,4.965,.136),(.311,5.023,.012)],'#488992','#85b0ac',.056,.46)
+    # A weathered collar, a shallow ridge and a seat for the local emblem.
+    hoop(4.139,.423,.013,'M976d49',12)
+    lathe([(4.378,.141),(4.443,.109),(4.48,.062),(4.589,.04)],['M6d7058','Mb5915a','M966443'],8)
+    lathe([(3.24,.389),(3.29,.389),(3.317,.351)],['M8d7350','Mcdc093'],9)
+    for a in radial(3,pi/6):
+        tube([polar(a,.323,3.64),polar(a+.215,.318,3.37),polar(a+.409,.33,3.284)],
+             [.015,.01,.019],'Mba9662',4)
+        tube([polar(a,.322,3.84),polar(a-.234,.318,4.013),polar(a-.39,.346,4.08)],
+             [.015,.01,.019],'Mba9662',4)
     return optic([(3.306,.277),(3.477,.295),(3.873,.298),(4.071,.281)],'Lfff1bd',10)
+
+def willow():
+    # Curled willow leaves, flowers and a single raindrop above the shore.
+    twig='M946038'
+    tube([(-.223,.008,4.567),(0,0,4.52),(.097,.003,4.79),(.218,0,5.117)],
+         [.016,.043,.026,.011],twig,6)
+    for a,rows,r in [
+        (.29,[(.045,4.638,.014),(.168,4.802,.068),(.372,4.734,.052),(.476,4.497,.003)],.125),
+        (2.94,[(-.051,4.682,.018),(.095,4.951,.072),(.221,4.948,.064),(.361,4.804,.002)],-.134),
+        (-1.22,[(.012,4.589,.019),(.167,4.682,.064),(.247,4.54,.054),(.282,4.311,.001)],-.12)
+    ]:
+        petal(a,rows,'M577b66','M89a786',.046,r)
+    bead(.191,0,5.062,.062,.143,'Mc89555')
+    bead(-.196,0,4.547,.056,.094,'M83aca7')
+    tube([(-.189,.005,4.574),(-.209,0,4.464),(-.201,0,4.372)],.01,'M9c673c',4)
+
+def reed():
+    # The two bronze seed heads lean apart above the reed-bed walkway.
+    for a,r in ((-.11,.18),(2.96,.238)):
+        tube([(0,0,4.532),polar(a,r*.601,4.823),polar(a,r,5.17)],
+             [.026,.019,.008],'M626354',5)
+        u=polar(a,r*.766,4.895)
+        tube([polar(a,.637*r,4.848),u,polar(a,.912*r,5.105),polar(a,.929*r,5.15)],
+             [.02,.065,.047,.023],'Ma2683f',7)
+    for i,a in enumerate((.54,1.63,3.29,4.82,5.79)):
+        petal(a,[(.009,4.529,.015),(.124,4.595,.051),(.24,4.734,.053),
+          (.254+.077*sin(a),4.965-.124*cos(a),.001)],'M577b65','M809a7d',.049,.085*sin(i))
+
+def fisher():
+    # Champlevé enamel on a copper weather vane. A continuous breast and nape
+    # keep the silhouette legible in profile. The eyes are flush garnets.
+    tube([(-.213,0,4.506),(.167,0,4.506)],.019,'M96683d',6)
+    for side in (-1,1):
+        tube([(-.011,side*.054,4.68),(-.047,side*.041,4.529),(-.007,side*.009,4.522)],
+             [.017,.012,.012],'M8c5534',4)
+    plumage='M304954';patina='#306572';azure='#398898'
+    russet='#b56b39';cream='#e5d3aa';rim='M795336'
+    sections=[(-.322,4.669,.036,.017),(-.227,4.705,.061,.057),
+              (-.139,4.747,.095,.146),(-.036,4.786,.119,.218),
+              (.023,4.841,.12,.274),(.073,4.878,.118,.289),
+              (.125,4.914,.109,.271),(.175,4.965,.091,.204),
+              (.218,4.993,.062,.125),(.245,4.991,.026,.071)]
+    rings=[[real((x,r*cos(t),z+h*sin(t))) for t in radial(12)] for x,z,r,h in sections]
+    cols=[]
+    for i in range(len(rings)-1):
+        # Two upper bands pick up blue sky. Burnt sienna and ivory follow the belly.
+        half=[patina if i in (3,4) else plumage,
+              patina if i<7 else plumage,azure if i<6 else patina]
+        belly=[rim,russet,russet,russet,russet,rim]
+        if i<2:belly=[plumage]*6
+        if i>=6:belly=[plumage,cream,cream,cream,cream,plumage]
+        cols.append(half+half[::-1]+belly)
+    body=join_rows(rings,cols,'champleve',True)
+    # Set enamel against the actual triangular surface. A smooth ellipse sits above
+    # the flats of a faceted model, and the rim can float away in three-quarter views.
+    body.data.calc_loop_triangles()
+    faces=[[body.data.vertices[i].co.copy() for i in face.vertices]
+           for face in body.data.loop_triangles]
+    for side in (-1,1):
+        def mount(x,z,depth):
+            ys=[]
+            for a,b,c in faces:
+                u=b-a; v=c-a
+                dx=x*xy-a.x; dz=z*.25-a.z
+                den=u.x*v.z-v.x*u.z
+                if abs(den)<1e-9: continue
+                s=(dx*v.z-dz*v.x)/den; t=(dz*u.x-dx*u.z)/den
+                if min(s,t,1-s-t)<-.00001: continue
+                ys.append((a.y+u.y*s+v.y*t)*side/xy)
+            assert ys and max(ys)>.012,(x,z,ys)
+            return real((x,side*(max(ys)+depth),z))
+        def relief(outline,focus,tonal,rim,bevel=.009):
+            band=[mount(x,z,-.014) for x,z in outline]
+            top=[mount(x,z,bevel) for x,z in outline]
+            middle=mount(*focus)
+            faces0=[]; colors=[]
+            n=len(top)
+            for i in range(n):
+                j=(i+1)%n
+                face=(i,j,n)
+                if side*(top[j]-top[i]).cross(middle-top[i]).y<0:
+                    face=face[::-1]
+                    wall=(j,i,n+1+i,n+1+j)
+                else: wall=(i,j,n+1+j,n+1+i)
+                faces0.extend([face,wall[::-1]])
+                colors.extend([tonal[i%len(tonal)],rim])
+            mesh('silverwire',top+[middle]+band,faces0,colors)
+            return top,middle
+        # Leaf-shaped lozenges are laid *within* individual facets of the wing.
+        wing=[(.066,4.929),(.014,5.001),(-.061,4.954),(-.149,4.835),
+              (-.255,4.691),(-.133,4.663),(-.044,4.665),(.026,4.707),(.064,4.809)]
+        top,hub=relief(wing,(.004,4.861,.032),
+            ['#468f93','#407987','#317281','#29546b','#28465c','#274455','#235465','#2f6a7e','#368597'],
+            'Maa8755',.012)
+        def inset(q,ink):
+            corners=tuple(range(len(q)))
+            if side*(q[1]-q[0]).cross(q[2]-q[0]).y<0:corners=corners[::-1]
+            mesh('inlay',q,[corners],ink)
+        for i,a in enumerate(top):
+            b=top[(i+1)%len(top)]
+            def point(u,v):
+                return hub*(1-u-v)+a*u+b*v+Vector((0,.000417*side,0))
+            # A swept flight feather catches the light along just one side.
+            if i in (2,3,4):
+                inset([point(.083,.067),point(.37,.21),point(.36,.452),
+                       point(.077,.823),point(.185,.417)],
+                      ['#68a6a2','#436f87','#41758a'][i-2])
+            elif i in (7,8,0,1):
+                inset([point(.212,.245),point(.312,.294),point(.304,.468),point(.182,.369)],'#bad4c8')
+            elif i==5:
+                inset([point(.072,.253),point(.476,.354),point(.232,.371)],'M94724e')
+        relief([(.108,4.979),(.05,5.014),(.018,5.042),(.042,4.981),(.09,4.921)],
+               (.072,4.978,.019),[cream,'#ffebbe'],'M92633b',.007)
+        # Dark convex eye in one continuous gold bezel with a pearl glint.
+        eye=[(.162+.027*cos(t),5.028+.064*sin(t)) for t in radial(9)]
+        bezel=[mount(x,z,-.011) for x,z in eye]
+        frame=[mount(x,z,.009) for x,z in eye]
+        iris=[mount(.162+.021*cos(t),5.028+.049*sin(t),.014) for t in radial(9)]
+        centre=mount(.162,5.028,.021)
+        for i in range(9):
+            j=(i+1)%9
+            inset([bezel[i],bezel[j],frame[j],frame[i]],'M865a38')
+            inset([frame[i],frame[j],iris[j],iris[i]],'Mc49961')
+            inset([iris[i],iris[j],centre],'#162939')
+        pad=Vector((0,side*.00044,0))
+        for j in (0,2):
+            # A pearl split across the real edge of the iris, never an unattached chip.
+            inset([centre.lerp(iris[1],.121)+pad,centre.lerp(iris[1],.826)+pad,
+                   centre.lerp(iris[j],.479)+pad],'#f8e9bd')
+    rings=[[real((x,r*cos(t),z+h*sin(t))) for t in radial(6)] for x,z,r,h in [
+        (.209,4.999,.046,.083),(.285,4.993,.036,.071),(.487,4.943,.002,.006)]]
+    join_rows(rings,[['M473c37']*3+['M995533']*3]*2,'bill',False)
 
 def beach():
     # A whitewashed piling with a cowrie and an open scallop fan
@@ -299,7 +462,7 @@ def sea():
 def mountain():
     # Hewn granite, carved finials and a small tier of late snow
     stone='#89877d'; shadow='#605d56'
-    lathe([(-.562,.329),(.28,.33),(.4,.27),(.549,.288),(.72,.218),(1.034,.169),(1.696,.184),
+    lathe([(-.913,.341),(.28,.33),(.4,.27),(.549,.288),(.72,.218),(1.034,.169),(1.696,.184),
            (2.515,.192),(2.612,.231),(2.84,.204),(3.139,.415),(3.232,.41),(3.37,.369)],
           [shadow,stone,shadow,'#a7a495',shadow,stone,stone,shadow,stone,shadow,stone,shadow],8,False,pi/8)
     for a in radial(4):
@@ -316,7 +479,7 @@ def mountain():
 
 def snow():
     # Carved spruce with an eight-pointed red star, copper flue under a woolly snow hat
-    lathe([(-.52,.244),(.364,.231),(.966,.206),(2.062,.17),(2.332,.238),(2.73,.165),
+    lathe([(-.951,.249),(.364,.231),(.966,.206),(2.062,.17),(2.332,.238),(2.73,.165),
            (2.841,.196),(3.011,.175),(3.187,.326),(3.313,.338)],
           [bark,cedar,'#963b28',cedar,'#9c4831',cream,scarlet,'#814c37',bronze],8,False)
     for a in radial(4,pi/8):
@@ -410,9 +573,185 @@ def undergrove():
         bead(*polar(a,.462,4.543+.108*cos(a*3)+.064*sin(a*5)),.059+(j%2)*.012,.107,cream,6)
     return optic([(3.313,.311),(3.474,.275),(3.679,.249),(4.074,.276)],'L7be2d2',12)
 
+# The island smith keeps a family of lens seats but not a single roof.
+# Ribs follow the outside radius of the lit glass. The crimp at each end
+# enters a solid shoulder instead of stopping outside the pane.
+forge='M483e3a'
+iron='M454748'
+rust='M875338'
+worn='Mab7848'
+wax='Mbd945d'
+chalk='S8b8376'
+timber='W74503b'
+vine='M4a655a'
+blue='M425868'
+sun='Lffe7af'
+
+def stud(x,y,z,r,h,color,n=6):
+    # A nail head or a grain: two rings, one vertex at each pole. No hidden flat rings.
+    verts=[real((x,y,z-h))]
+    for w,level in ((.83,-.51),(.91,.39)):
+        verts.extend(real((x+w*r*cos(t),y+w*r*sin(t),z+level*h)) for t in radial(n))
+    verts.append(real((x,y,z+h)))
+    faces=[]
+    for i in range(n):
+        a=i+1; b=1+(i+1)%n
+        faces.extend([(0,b,a),(a,b,b+n,a+n),(a+n,b+n,2*n+1)])
+    return mesh('rivet',verts,faces,color,True)
+
+def country_foot(wood, strap, n, shaft=.142):
+    lathe([(-.79,.269),(.136,.272),(.258,.235),(.276,.19),(.435,.181),(.481,shaft),
+           (2.669,shaft*.777),(2.733,.143),(2.801,.143),(3.041,.185),(3.157,.248)],
+          ['S756b62',chalk,'Saaa593',forge,strap,wood,strap,forge,wood,strap],n,False)
+    lathe([(.599,shaft*.97),(.637,shaft*1.126),(.71,shaft*1.126),(.743,shaft*.96)],
+          [forge,strap,worn],n,False)
+    for a in radial(n//2):
+        r=shaft*1.118
+        stud(r*cos(a),r*sin(a),.673,.019,.038,'Mb88a5e',4)
+
+def ring_seat(frame,strap,low,high,n,start=0):
+    lathe([(3.05,.142),(3.162,low*.77),(3.212,low+.057),(3.259,low+.064),
+           (3.299,low+.024),(3.347,low+.024),(3.361,low-.021)],
+          [frame,frame,strap,forge,frame,strap],n,False,start)
+    lathe([(4.018,high-.015),(4.052,high+.039),(4.117,high+.041),(4.192,high+.075)],
+          [strap,frame,strap],n,False,start)
+
+def fleuron(a,stem,rise,width,tones):
+    # A folded, rounded leaf with a rolled tip and a short taper into the branch.
+    r,z=stem
+    petal(a,[(r,z,width*.137),(r+.028,z+.18*rise,.687*width),
+             (r+.046,z+.54*rise,width),(r+.049,z+.86*rise,.671*width),
+             (r+.027,z+rise,.202*width)],tones[0],tones[1],.032,.127)
+
+def farm():
+    # Folded russet eaves with nail heads, a warm reeded lens, and a sheaf of beaten brass.
+    country_foot('W704834',worn,8)
+    ring_seat(forge,worn,.292,.331,12)
+    for a in radial(6):
+        tube([polar(a,.292,3.281),polar(a,.309,3.691),polar(a,.335,4.139)],
+             [.031,.016,.029],forge,5)
+        for s in (-1,1):
+            tube([polar(a,.307,3.641),polar(a+s*.174,.324,3.973),
+                  polar(a+s*.443,.35,4.067)], [.018,.012,.008],worn,4)
+    def flare(t,j,r,z,i):
+        return polar(t,r*(1+.041*(j%2)),z+(.033 if j%2 else 0))
+    lathe([(4.091,.321),(4.144,.448),(4.213,.464),(4.234,.421),
+           (4.285,.333),(4.474,.216),(4.58,.136),(4.594,.098)],
+          [forge,'Maa6845',worn,'M825141',['M935c44','M845140'],['M814937','M965e40'],rust],12,False,shape=flare)
+    for a in radial(6,pi/6):
+        r=.442
+        stud(r*cos(a),r*sin(a),4.232,.019,.044,wax,4)
+    lathe([(4.526,.126),(4.602,.126),(4.626,.077),(4.849,.047)],
+          [forge,wax,forge],8)
+    for i,a in enumerate(radial(3,.286)):
+        z=4.742-.031*i
+        tube([polar(a,.016,4.636),polar(a,.039,z),polar(a,.051,z+.273)],.012,worn,4)
+        for j in range(3):
+            b=a+.59*(1 if j%2 else -1);u=.049+.006*j
+            stud(u*cos(b),u*sin(b),z+j*.1,.041,.094,[wax,'Md3ac6e',worn][j],5)
+    return optic([(3.293,.263),(3.41,.262),(3.638,.281),(3.942,.305),(4.083,.296)],
+                 'Lffe8b8',12)
+
+def garden():
+    # Small nodding bellflower. The warm glass is visible between the climbing runners.
+    country_foot('W585b46',vine,7,.127)
+    ring_seat('M4e5a50',worn,.239,.321,10)
+    for i,a in enumerate(radial(5)):
+        tube([polar(a,.227,3.277),polar(a,.319,3.617),polar(a+.138,.344,3.91),
+              polar(a+.181,.316,4.138)],[.032,.019,.016,.036],vine,5)
+        fleuron(a,(.201,3.201),.253,.092,[vine,'M748253'])
+    def cap(t,j,r,z,i):
+        d=.058*cos(5*t)
+        return polar(t+.043*i,r+d*(.53 if i<4 else .16),z-d*(1 if i<3 else .47))
+    lathe([(4.08,.322),(4.128,.43),(4.186,.421),(4.246,.38),(4.434,.325),
+           (4.606,.236),(4.665,.129),(4.712,.08)],
+          ['M354940','M9a8152','M496257','M496a60',['M48655d','M567366'],
+           ['M5e7967','M63785d'],worn],20,True,shape=cap)
+    lathe([(4.624,.123),(4.712,.098),(4.754,.05),(4.831,.033)],[vine,wax,forge],8)
+    stud(0,0,4.847,.068,.131,'Mb9895a')
+    for i,a in enumerate(radial(5,.243)):
+        fleuron(a,(.051,4.685),.229,.043,[vine,'M6d805b'])
+    path=[polar(.533*i,.132+.029*cos(.632*i),1.52+.144*i) for i in range(12)]
+    tube(path,[.019]*8+[.016,.013,.011,.009],vine,4)
+    for j in (2,4,7):
+        fleuron(j*.533,(.132+.029*cos(.632*j),1.52+.144*j),.284,.083,[vine,'M819064'])
+    return optic([(3.305,.17),(3.419,.228),(3.637,.286),(3.836,.309),(4.053,.264)],
+                 'Lfff0c0',10)
+
+def orchard():
+    # Fruit-shaped pear glass, slipped plum tiles and a leaf on the short stalk.
+    country_foot('W634337','Ma07454',8,.157)
+    ring_seat('M553b39','Mb5845a',.257,.25,10)
+    for i,a in enumerate(radial(5)):
+        tube([polar(a,.241,3.27),polar(a+.053,.351,3.504),polar(a+.094,.373,3.718),
+              polar(a+.083,.332,3.949),polar(a,.231,4.103)],
+             [.033,.017,.014,.021,.028],forge,5)
+        tube([polar(a+.054,.353,3.504),polar(a+.441,.366,3.648),polar(a+.706,.377,3.701)],
+             [.013,.012,.007],rust,4)
+        tube([polar(a+.094,.371,3.717),polar(a-.277,.369,3.598),polar(a-.55,.374,3.699)],
+             [.013,.011,.007],rust,4)
+    lathe([(4.062,.233),(4.121,.34),(4.174,.426),(4.223,.412),(4.277,.274),
+           (4.354,.216),(4.379,.291),(4.438,.286),(4.574,.117),(4.617,.076)],
+          ['M513c36','M794c43','Mbf8c59',['M69434a','M865251'],
+           'M724b4b','M694442',worn,['M89504b','M9b6955'],'M8d6243'],12,True)
+    lathe([(4.55,.129),(4.642,.092),(4.686,.039)],[forge,wax],10)
+    tube([(0,0,4.628),(.041,-.024,4.742),(.039,.024,4.94)],
+         [.027,.022,.016],rust,5)
+    for i,a in enumerate([.73,3.618]):
+        x=.041+.062*cos(a);y=-.023+.062*sin(a)
+        tube([(.041,-.024,4.742),(x,y,4.736),(x+.057*cos(a),y+.057*sin(a),4.818)],
+             [.015,.011,.008],vine,4)
+        stud(x,y,4.686,.052,.097,'Ma75a45' if i else 'M925249',7)
+    petal(1.014,[(.031,4.826,.013),(.09,4.944,.078),(.16,4.933,.084),(.227,4.876,.051),
+                 (.268,4.841,.009)],vine,'M738357',.043,.065)
+    return optic([(3.285,.183),(3.497,.311),(3.704,.341),(3.908,.312),(4.065,.21)],
+                 'Lffe1b9',12)
+
+def pasture():
+    # Four folded shutters and a carrying bail attached to both hinge plates.
+    country_foot('W866047',blue,6,.169)
+    ring_seat(blue,worn,.283,.316,8,pi/8)
+    ribs(4,forge,.284,.339,pi/4,w=.028,belly=.338)
+    for a in radial(4,pi/4):
+        tube([polar(a,.308,4.061),polar(a-.285,.347,3.899),
+              polar(a-.764,.301,3.818),polar(a-1.254,.347,3.899),polar(a-pi/2,.308,4.061)],
+              [.023,.015,.011,.015,.023],'M987450',4)
+    lathe([(4.098,.351),(4.173,.48),(4.223,.482),(4.272,.396),(4.48,.285),
+           (4.542,.279),(4.581,.224),(4.607,.234),(4.692,.14),(4.734,.04)],
+          ['M393b40','M977150',iron,['M415b65','M516d74'],'M5d7371',forge,
+           worn,blue,'M6a7977'],8,False,pi/8)
+    tube([(.367*cos(t),0,4.244+.934*sin(t)) for t in [pi*i/12 for i in range(13)]],
+         .022,'M534844',5)
+    for s in (-1,1):
+        lathe([(4.157,.044),(4.196,.058),(4.318,.034)],[rust,wax],6,center=(s*.37,0))
+    lathe([(1.934,.168),(1.969,.184),(2.177,.184),(2.219,.148)],
+          [rust,'W694338',worn],8)
+    for a in radial(3):
+        stud(.183*cos(a),.183*sin(a),2.05,.03,.08,wax,5)
+    for a in radial(2,pi/2):
+        tube([polar(a,.174,2.059),polar(a,.152,1.866),polar(a+.24,.204,1.504)],
+             [.036,.021,.013],worn,5)
+        lathe([(1.387,.079),(1.429,.082),(1.507,.049),(1.531,.024)],
+              ['Mb78c52',worn,bronze],7,center=(.198*cos(a+.24),.198*sin(a+.24)))
+    return optic([(3.299,.227),(3.41,.268),(3.702,.292),(3.938,.294),(4.085,.261)],
+                 'Lfff1c9',8,pi/8)
+
+def brook():
+    # A short, broad rain hood over a warm fluted flame. The ridge ends curl up under the wire handle.
+    lathe([(-.751,.276),(.272,.3),(.414,.246),(.51,.163),(2.704,.102),(2.796,.153),
+           (2.881,.143),(3.138,.209),(3.206,.332),(3.298,.308),(3.341,.263)],
+          ['S696963',chalk,'M645442',timber,worn,'M424640',timber,iron,'M9b7551',forge],8)
+    ribs(4,'M4c4941',.286,.319,pi/4,w=.024,belly=.338)
+    lathe([(4.016,.294),(4.1,.351),(4.145,.447),(4.184,.457),(4.231,.363),(4.315,.306),
+           (4.517,.191),(4.554,.139),(4.627,.101),(4.661,.039)],
+          [forge,'M485755',worn,'M59645e',vine,'M54665c','M486258',wax,forge],12)
+    tube([(.229*cos(t),.107*cos(t),4.246+.679*sin(t)) for t in [pi*i/8 for i in range(9)]],
+         .021,'M534337',4)
+    return optic([(3.313,.23),(3.668,.304),(3.94,.291),(4.063,.247)],sun,8)
+
 def build():
     global place,group,serial
-    items=(forest,jungle,meadow,savanna,desert,lake,beach,sea,mountain,snow,antarctic,cave,academy,undergrove)
+    items=(forest,jungle,savanna,desert,lake,beach,sea,mountain,snow,antarctic,academy,farm,garden,orchard,pasture,brook)
     dest=ROOT/'renderer/art/meshes/trailLights.js'
     body=['// Rebuild with scripts/blender/trail_lights.py in Blender 4.5. Each model travels only to its own island.']
     from tempfile import TemporaryDirectory
@@ -428,6 +767,15 @@ def build():
                 payload=export_asset(prefix+place,parts,Path(tmp)/'export.js',scene=place,budget=limit)
                 body.append('window.PP.ATELIER.register('+json.dumps(payload,separators=(',',':'))+');')
             master.append(group)
+            if fn is lake:
+                for finial in (willow,reed,fisher):
+                    suffix=finial.__name__
+                    group=bpy.data.collections.new('Lake · '+suffix)
+                    scene.collection.children.link(group)
+                    finial()
+                    payload=export_asset('trail_lake_'+suffix,list(group.objects),Path(tmp)/'finial.js',scene=place,budget=550)
+                    body.append('window.PP.ATELIER.register('+json.dumps(payload,separators=(',',':'))+');')
+                    master.append(group)
     dest.write_text('\n'.join(body)+'\n',encoding='utf8',newline='\n')
     if '--' in sys.argv:
         for i,col in enumerate(master):

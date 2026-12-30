@@ -18,7 +18,9 @@ for(const id of (process.argv[2]||'brook,lake,sea').split(',')){
   assert.equal(chart.length,4096*4);
   const uploaded=i=>(chart[i*4]*256+chart[i*4+1])/1024-32;
   let samples=0,peak=0,before=0,large=0,sunk=0;
-  for(let [first,end,layer]of scene.globeLayers.wet){
+  // 可潜水的目的地单独组织水下批次。浅水、港湾随整岛提交，取同一近底窗口。
+  const ranges=scene.globeLayers?.wet??[[0,-1]];
+  for(let [first,end,layer]of ranges){
     if(layer===5)continue;
     if(end===-1)end=scene.w.length;
     for(let i=first;i<end;i++){

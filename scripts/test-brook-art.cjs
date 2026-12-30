@@ -72,6 +72,11 @@ async function run(page){
       const h=D.hot(),hit=D.castAt(null,null,false);
       await store(key);
       const record={key,at:{...f.q},yaw,pitch,aim:f.aim,k:h?.k,pk:h?.pk,hit:hit&&[hit.u,hit.v]};
+      if(key.startsWith('third-')){
+        const cam=f._cam;
+        record.camera={eye:cam?.eye,yaw:cam?.yaw,pitch:cam?.pitch,distance:cam?.third};
+        show(key,!cam?.third&&'第三人称退回眼内 '+JSON.stringify(record.camera));
+      }
       frames.push(record);return record;
     };
     function set(x,y,z=null){

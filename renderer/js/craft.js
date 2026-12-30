@@ -13,7 +13,7 @@
     bait_hopper: { kind: 'bait', name: '蚱蜢', icon: 'leaf', pic: 1, desc: '鱼饵：夏秋白天草地里扑的；虹鳟、草鱼会跳起来抢', bait: 'hopper' },
     bait_cricket: { kind: 'bait', name: '蟋蟀', icon: 'leaf', pic: 1, desc: '鱼饵：夏末秋天夜里循着叫声捉的；虹鳟爱吃', bait: 'cricket' },
     bait_duck: { kind: 'bait', name: '浮萍', icon: 'leaf', pic: 1, desc: '鱼饵：池面上漂的小圆叶；草鱼最爱', bait: 'duck' },
-    bait_minnow: { kind: 'bait', name: '活麦穗鱼', icon: 'fish', pic: 1, desc: '鱼饵：钓到的小麦穗鱼、青鳉养在桶里当活饵；鳜鱼、鲶鱼、月光鳗专吃活鱼', bait: 'minnow' },
+    bait_minnow: { kind: 'bait', name: '活麦穗鱼', icon: 'fish', pic: 1, desc: '麦穗鱼钓起后养在活饵桶里。鳜鱼、鲶鱼和月光鳗会追这类小鱼。', bait: 'minnow' },
     bait_dough: { kind: 'bait', name: '面团', icon: 'bread', pic: 1, desc: '鱼饵：自己种的玉米磨面揉的；鲫鱼、金鱼爱吃', bait: 'dough' },
     bait_corn: { kind: 'bait', name: '蜜玉米粒', icon: 'corn', pic: 1, desc: '鱼饵：玉米粒泡自己岛上的蜂蜜；鲤鱼、锦鲤闻着就来', bait: 'sweetcorn' },
     bait_leaf: { kind: 'bait', name: '菜叶团', icon: 'leaf', pic: 1, desc: '鱼饵：卷心菜叶揉团；草鱼吃', bait: 'leaf' },

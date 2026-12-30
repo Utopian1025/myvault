@@ -1,5 +1,5 @@
 // node scripts/test-pond-craft.cjs [输出目录] [winter|summer|spring|autumn|all]
-// 桥面只在第一步设置位置，必须沿实桥完整走过并走回。其余相机为取景，不算手动抵达。
+// 北泉改成天然泉后取消直桥和铜荷灯。每条路线只放置一次，随后用正式按键与菜单走下浅滩再攀回岸。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {runPlaytest}=require('./playtest-browser.cjs');
@@ -7,20 +7,25 @@ const root=process.argv[2],pick=process.argv[3]||'winter';
 async function examine(page){
   if(root)fs.mkdirSync(root,{recursive:true});
   const reports=[];
-  for(const id of (pick==='all'?['winter','summer','spring','autumn']:pick.split(','))){
+  const seasons=pick==='all'?['winter','summer','spring','autumn']:pick.split(/[\s,]+/);
+  for(const id of seasons)assert.ok(['spring','summer','autumn','winter'].includes(id),'季节无效 '+id);
+  for(const id of seasons){
     if(reports.length){
       await page.reload();
       await page.waitForFunction(()=>window.PP?.started);
     }
-    const info=await page.evaluate(id=>{
-      window.requestAnimationFrame=()=>0;
+    const info=await page.evaluate(async id=>{
       const P=window.PP,I=P.isle,D=I.fpDebug,g=P.G,B=P.CITY;
+      if(!P.g3.init()||!await P.g3.fullWorld())throw Error('正式世界渲染器未就绪');
+      await P.AIRWAYS.warm('home');
+      window.requestAnimationFrame=()=>0;
+      g.save.flags.journalWelcome=1;
       const e=P.env.get();
       P.season=()=>id;
       let night=false;
-      P.env.get=()=>({...e,time:{...e.time,phase:night?'night':'day',hour:night?21:13,light:night?.12:1},
+      P.env.get=()=>({...e,season:id,holiday:null,time:{...e.time,phase:night?'night':'day',hour:night?21:13,light:night?.12:1},
         fx:{...e.fx,snow:0,rain:0,storm:false,dark:0,cloud:.17}});
-      Object.assign(g.save.settings,{fpSpeed:1,fpFull:true,fpHands:true,fpKeysHide:true,fpMouse:false,islePix:false,fpDist:0,fpAdaptive:false});
+      Object.assign(g.save.settings,{fpSpeed:1,seasonFix:id,fpQ:'fine',fpFov:76,fpFull:true,fpHands:true,fpKeysHide:true,fpMouse:false,islePix:false,fpDist:0,fpAdaptive:false});
       P.setView('isle');I.sync();I.fpStart();D.rebuild();
       const f=I.fpState(),c=document.querySelector('#stage'),ctx=c.getContext('2d');
       const pos=()=>[f.q.u,f.q.v,f.q.z];
@@ -46,55 +51,74 @@ async function examine(page){
         return {q:pos(),hot:D.hot()?.k,frame:img.toDataURL('image/jpeg',.962).split(',')[1]};
       }
       window.pondFrame=shoot;
-      window.quayTarget=index=>{
-        const l=B.QUAY_LAMPS[index],x=index?26.63:23.37,y=4.24;
-        stand(x,y);
-        const dx=l.u-x,dy=l.v-y;
-        const {hot}=shoot(x,y,Math.atan2(dy,dx),Math.atan2((l.z-f.q.z-7.2)*1.155,Math.hypot(dx,dy)*2.83),true);
-        check(hot==='fixture'&&D.hot().id===l.pk&&!D.fpRange(D.hot()),'没有瞄准铜荷灯 '+JSON.stringify([D.hot()?.k,D.hot()?.id,l.pk]));
-        return {pk:l.pk,at:pos()};
-      };
-      const logs=[];
-      for(const y of [4,3.84,4.16,3.74,4.26]){
-        stand(19.9,y);
-        for(const sign of [1,-1]){
-          f.keys.add('f');f.yaw=sign===1?0:Math.PI;f.pitch=0;
-          let i=0,high=-9,min=10;
-          while((sign===1?f.q.u<30.1:f.q.u>19.94)&&i++<300){
-            D.tick(1/60);
-            check(!f.swim&&!D.blocked(...pos())&&f.q.z>=-.4,'过桥穿模或掉入水中');
-            high=Math.max(high,f.q.z);min=Math.min(min,f.q.z);
-          }
-          f.keys.clear();
-          check(i<300&&high>=1.75&&high<=2.5,'没能沿桥通过 '+JSON.stringify({sign,i,high,min}));
-          logs.push({y,sign,i,high,min,arrival:pos()});
+      window.pondRun=(stage)=>{
+        const state=()=>({q:pos(),swim:f.swim,air:f.air,auto:!!f.auto,stair:!!f.stair,under:f.under,at:f.atPond});
+        const wet=stage==='rise';
+        check(stage==='exit'?f.stair&&f.swim:wet?f.swim&&f.keys.has('up'):f.auto?.spring&&!f.swim,
+          '没有进入 '+stage+' '+JSON.stringify(state()));
+        let steps=0,far=0;
+        while((wet?!f.atPond||f.under:stage==='exit'?f.stair:f.auto)&&steps++<630){
+          const [x,y]=pos();
+          f.last+=1000/60;D.tick(1/60);
+          far=Math.max(far,Math.hypot(x-f.q.u,y-f.q.v));
+          check(!D.bodyHits(...pos(),f.swim?1.3:7.8),'游泳、靠岸或浅滩穿模 '+stage+' '+steps);
         }
-      }
-      return {id,logs,tri:D.cpu().p.length/9};
+        check(steps>3&&steps<630&&far<.14,'路线超时或瞬移 '+stage+' '+JSON.stringify([steps,far,state()]));
+        const q=state();
+        if(stage==='exit'){
+          check(!f.under&&!f.swim&&!B.inPond(f.q.u,f.q.v,-.4)&&Math.abs(f.q.v-9.631)<.1,'未落脚干岸');
+          for(let i=0;i<90;i++)D.tick(1/60);
+          check(!f.swim&&!f.air&&!D.blocked(...pos()),'攀岸后站立不稳');
+        }else check(f.swim&&B.inPond(f.q.u,f.q.v,-.4)&&(wet?f.atPond&&!f.under:f.under),'目标水域或深度错误 '+JSON.stringify(q));
+        return {...q,steps,far};
+      };
+      return {id,tri:D.cpu().p.length/9};
     },id);
-    const shots=[];
-    for(const [name,...params] of [
-      ['arrival',25,9.58,-Math.PI/2,-.478],['rim',25,9.58,-Math.PI/2,-.897],
-      ['approach',19.85,4,0,-.285],['arches',27.08,9.67,-2.157,-.34],
-      ['rail',25,4,-Math.PI/2,-.57],['night',25,9.58,-Math.PI/2,-.478,1]
-    ]){
-      const {frame,hot,q}=await page.evaluate(p=>window.pondFrame(...p),params);
+    const shots=[],logs=[];
+    async function frame(name,x=25,y=9.631,yaw=-Math.PI/2,pitch=-.66,dim=false){
+      const {frame,hot,q}=await page.evaluate(p=>window.pondFrame(...p),[x,y,yaw,pitch,dim]);
       if(root)fs.writeFileSync(path.join(root,id+'-'+name+'.jpg'),Buffer.from(frame,'base64'));
-      if(name==='rim')assert.equal(hot,'fish',id+' 池口准星');
       shots.push({name,hot,q});
+      return hot;
     }
-    const lightTests=[];
-    for(const off of [true,false]){
-      for(const index of [0,1]){
-        const hit=await page.evaluate(i=>window.quayTarget(i),index);
-        await page.keyboard.press('e');
-        assert.equal(await page.evaluate(k=>!!PP.econ.E().fixtures?.[k],hit.pk),off,JSON.stringify(hit));
-        lightTests.push({...hit,off});
-      }
-      const {frame}=await page.evaluate(()=>window.pondFrame(25,9.58,-Math.PI/2,-.478,true));
-      if(root)fs.writeFileSync(path.join(root,id+(off?'-out':'-relit')+'.jpg'),Buffer.from(frame,'base64'));
+    await frame('arrival',25,10.1,-Math.PI/2,-.478);
+    await frame('approach',19.85,4,0,-.285);
+    await frame('return',27.08,9.67,-2.157,-.34);
+    await frame('night',25,9.63,-Math.PI/2,-.478,true);
+    async function menu(item){
+      await page.keyboard.press('e');
+      const btn=page.locator('button.sp[data-a="'+item+'"]:visible');
+      assert.equal(await btn.count(),1,id+' 瞄准后 E 入口 '+item);
+      await btn.evaluate(b=>b.click());
     }
-    reports.push({...info,shots,lightTests});console.log(JSON.stringify({id,tri:info.tri,shots:shots.length,walks:info.logs.length}));
+    for(const x of [25,24.7,25.3,24.43,25.57]){
+      const hot=await frame(x===25?'rim':'side-'+x,x,9.631,Math.atan2(4.14-9.631,25-x),-.71);
+      assert.equal(hot,'fish',id+' 池口准星 '+x);
+      await menu('dive');
+      const dive=await page.evaluate(()=>window.pondRun('dive'));
+      await page.keyboard.down('Space');
+      const rise=await page.evaluate(()=>window.pondRun('rise'));
+      await page.keyboard.up('Space');
+      await page.keyboard.press('e');
+      const exit=await page.evaluate(()=>window.pondRun('exit'));
+      logs.push({x,dive,rise,exit});
+    }
+    assert.ok(logs.some(l=>l.dive.q[0]<25)&&logs.some(l=>l.dive.q[0]>25),'没有覆盖两侧入水路线');
+    assert.equal(await frame('cast',25,9.631,-Math.PI/2,-.71),'fish',id+' 抛竿准星');
+    await menu('fish');
+    const cast=page.locator('button[data-b=""]:visible');
+    assert.equal(await cast.count(),1,id+' 鱼饵菜单');
+    await cast.evaluate(b=>b.click());
+    const fishing=await page.evaluate(()=>{
+      const f=PP.isle.fpState(),c=f.fish;
+      if(c&&f.p.tool?.k==='rod')return {scene:c.scene,u:c.u,v:c.v,z:c.z,water:PP.CITY.inPond(c.u,c.v,-.25)};
+    });
+    assert.ok(fishing?.water&&fishing.scene==='home','鱼钩未落入真实泉面 '+JSON.stringify(fishing));
+    await page.keyboard.press('l');
+    assert.equal(await page.evaluate(()=>!!PP.isle.fpState().fish),false,'未能收竿');
+    reports.push({...info,shots,logs,fishing});
+    if(root)fs.writeFileSync(path.join(root,'report.json'),JSON.stringify(reports,null,2));
+    console.log(JSON.stringify({id,tri:info.tri,shots:shots.length,walks:logs.length*2,fishing}));
   }
   return reports;
 }

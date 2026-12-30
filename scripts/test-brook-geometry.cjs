@@ -60,12 +60,15 @@ function mesh(m,where){
 function crownClearance(m,r){
   let seen=0,needles=0,min=1000,windMin=1000,trees=0,below=0,low=0;
   const worst=r.map(()=>[Number.MAX_VALUE,0,0,0]),materials=m.m,p=m.p;
+  // 按正式着色器的两段笔触编号解码。数值本身不是风量。
+  const sway=w=>w>=1048576?.001+Math.floor((w-1048576)/65536)/24:
+    w>=524288?.001+Math.floor((w-524288)/32768)/24:w;
   for(let i=0;i<p.length;i+=9){
     const kind=(materials[i/3]>>5)-D.PK.tree,mat=materials[i/3]&31;
     if(kind<0||kind>=r.length||mat!==M.leaf&&mat!==M.snow)continue;
     const x=p[i],y=p[i+1],z=p[i+2],u=p[i+3],v=p[i+4],w=p[i+5],a=p[i+6],b=p[i+7],c=p[i+8];
     // 着色器最大风力为 1。分别取同一三角面最大风摆的四个坡向角和向下的峰值。
-    const j=i/3,amp=.23*Math.max(0,m.w[j],m.w[j+1],m.w[j+2]),dy=amp*.8;
+    const j=i/3,amp=.23*Math.max(0,sway(m.w[j]),sway(m.w[j+1]),sway(m.w[j+2])),dy=amp*.8;
     const check=(x,y,z)=>{
       const land=B.walkZ(x,y);
       if(land<0||!D.inside(x,y,.25,id))return;
@@ -177,6 +180,13 @@ for(const season of (process.argv[2]||'summer,spring,autumn,winter').split(','))
     assert(D.inside(u,v,1.27,id)&&z>0&&Math.abs(z-B.floor(u,v))<.0001,'树木悬空或出界 '+[u,v,sp]);
   }
   const t2=performance.now(),cells=play.build(m),t3=performance.now();
+  // 冬天低枝上的一点薄雪曾被算成一整级台阶，夏天一枝灌木也挡住溪口。
+  // 保持旧取景坐标，直接把肩膀到靴底的体积放回去，并在反向行走时检查地面。
+  for(const [u,v] of [[35.68,21.62],[11.74,19.24],[41.43,20.13],[15.3,3.93]]){
+    const ground=B.walkZ(u,v),foot=play.surf(u,v,ground+.99).z;
+    assert(Number.isFinite(foot)&&!play.bodyHits(u,v,foot+.105,7.68),
+      '溪岸、瀑边站位有遮挡 '+[season,u,v,foot]);
+  }
   const result={season,n,crown,waterArea:+area.toFixed(3),waterFaces:count,buildMs:Math.round(t1-t0),
     voxelMs:Math.round(t3-t2),cells,submergedLeaves,paths:route(),casts:casts(),banks:banks(),wildlife:wildlife()};
   console.log(JSON.stringify(result));cases.push(result);

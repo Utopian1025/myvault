@@ -303,6 +303,64 @@
       i+=w+(k%3===1?1:-1);k++;
     }
   }
+  // 萤石泉的崖脚。连续的层面沿涌泉两侧分成低矮的崩积岩和仍接在崖壁上的硬层。
+  // 泥苔先站在能存住水的石肩，再垂到暗处。几条较干的岩缝仍能认出石头的底色。
+  function coveGarden(m,rows,fall,cold){
+    const n=rows.length,row=i=>rows[(i+n)%n];
+    const moss=cold?'#758963':fall?'#9e9b52':'#83984b';
+    const green=cold?'#76a288':'#92b666';
+    const skirt=(p,a,k,l,n=6)=>{
+      for(let j=0;j<n;j++){
+        const d=(j+.19+.467*noise(j,k))/n-.5;
+        const x=a+d*2.892+.51*(noise(k+43,j)-.5);
+        const w=l*(.318+.528*noise(k+8,j)+.112*cos(d*5.92));
+        const hue=wash(green,moss,noise(k,j));
+        if(j%3===0)B.leaf(m,p,x,w,-1.17*w,2.619*w,w*.342,'#203f37',hue,37*k+j,1,3,3);
+        else B.leaf(m,p,x,w,-w*(1.447+.882*noise(j+73,k)),w*3.17,w*.182,
+          '#163936',dye(hue,.932+.25*noise(j+59,k)),53*k+j,0,w>.782?4:3,3);
+      }
+    };
+    // 只让岩缝中最湿、朝上的几处生出密蕨。根部直接和岩壁共点，悬垂长度顺阴面变化。
+    const falls=[[-28,9,24,1],[-25,9,14,.747],[-22,10,37,.619],[-20,10,49,1.11],[-14,12,18,.668],
+      [-10,12,9,1.029],[8,10,11,.646],[13,10,17,1.091],[14,10,41,.632],[19,12,23,.929],
+      [22,12,43,1.183],[28,9,35,.791],[33,10,27,1.07],[34,10,39,.82],[45,9,42,.861],[54,9,47,.648]];
+    for(const [i,j,k,scale] of falls){
+      const a=PI+i*TAU/n,p=row(i)[j];
+      skirt(p,a+.514*(noise(i,k)-.5),k,scale*(.813+.485*noise(k,43)),3+floor(2.9*scale));
+      if(k%3!==0)B.fern(m,row(i-1)[j],scale*(.527+.477*noise(k,71)),a-.873,85*k,true,false,4);
+    }
+    // 崖顶软草从泥唇倾泻，向阳面开一小丛铃花，叶丛之间露出有水蚀缺口的裸岩。
+    // 同一簇跨越脊线，两步之外才是可走的小路。这里不放会挡住肩膀的硬枝。
+    for(const [i,k,size] of [[35,76,.66],[38,53,.944],[39,56,.86],[45,59,.653],
+      [51,14,.974],[52,27,1.11],[54,43,.734],[61,58,.619]]){
+      const p=row(i)[15],a=PI+i*TAU/n;
+      skirt(p,a+.236,k,size,5);
+      skirt(row(i+1)[14],a-.196,k+139,size*.64,3);
+      B.sedge(m,row(i)[16],size*.739,k,fall,true,5);
+      if(k%2)B.fern(m,row(i-1)[15],size*.856,a+.548,k+163,true,false,4);
+      if(k%3!==1)bell(m,row(i-1)[16],k+3,size*.936);
+    }
+    // 从真实的三角面内插落点，避开十二块踏石，朝迎光面抬起。干燥的西隘仍露出走过的亮泥。
+    const ground=(i,j,k)=>{
+      const r=row(i),s=row(i+1),u=.151+.541*noise(k,81),v=.109+.21*noise(119,k);
+      return r[j].map((p,b)=>p*(1-u-v)+r[j+1][b]*u+s[j+1][b]*v);
+    };
+    // 一簇从同一道裂隙散播。中心是大而低的叶脉，细小的莎草常在团块外缘。
+    for(const [start,k,count,size] of [[-63,410,4,.619],[-50,43,6,.787],[-31,147,8,1.16],[-24,243,6,.874],
+      [-10,113,3,.674],[14,22,3,.823],[22,82,9,1.183],[40,128,7,1.201],[58,416,5,.702]]){
+      for(let j=0;j<count;j++){
+        const key=k+j*9,t=noise(key,97);
+        const dist=j?noise(key,41)*1.076+.239:0;
+        const i=start+Math.round((j%2?-1:1)*(1.978+4.84*noise(k,62))*dist);
+        const band=dist<.681?6:t<.301?6:t<.75?5:4;
+        const q=ground(i,band,key);
+        const l=size*(.943+.289*noise(k,j))*(1.-.533*dist);
+        if(j===0||t<.368)B.fern(m,q,l,PI+TAU*i/n,key,true,false,j?4:6);
+        else if(t<.691)B.sedge(m,q,l*.791,key,fall&&k%3===2,true,4);
+        else B.thicket(m,q,l*.781,key,'#203c34',moss,5,.446);
+      }
+    }
+  }
   function build(m,o,rows){
     if(!rows?.length||o.cut?.focus)return;
     const sw=m.sway; m.sway=0;m.pk(0);
@@ -322,6 +380,7 @@
       return z==null?null:[x,y,z-.072];
     };
     spurs(m,rows,tint);
+    coveGarden(m,rows,fall,cold);
     for(const {a,d,s,i} of R.cedars){
       const p=tree(m,at,a,d,s,i,leaves);
       for(let j=0;j<5;j++){

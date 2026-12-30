@@ -279,7 +279,17 @@
   function key() { return JSON.stringify(snap()); }
   function caught(id) {
     const n = fishPop(id);
-    if (n > 0) st().fish[id] = Math.max(.3, n - 1);
+    if (!(n>0))return 0;
+    const after=Math.max(.3,n-1);
+    st().fish[id]=after;
+    return n-after;
+  }
+  // 只在泉池归还那一尾确实扣去的数量，不能超过同种鱼的自然上限。
+  function fishRoom(id,amount,apply=false){
+    const cap=FISH_K[PP.FISHDEX?.BY[id]?.rare]||0,n=fishPop(id);
+    if(!Number.isFinite(amount)||amount<0||amount>1.00000001||n+amount>cap+.000001)return false;
+    if(apply)st().fish[id]=Math.min(cap,n+amount);
+    return true;
   }
   function fishK(id,site='home') {
     const f=PP.FISHDEX?.BY[id];if(!f)return 1;
@@ -316,7 +326,7 @@
       <div class="ecorow">蚯蚓 ${lvl(s.pop.worm)}　红虫 ${lvl(s.pop.blood)}　小河虾 ${lvl(s.pop.shrimp)}　浮萍 ${lvl(s.pop.duck)}　蚱蜢 ${lvl(s.pop.hopper)}　蟋蟀 ${lvl(s.pop.cricket)}</div>
       <div class="sec2">东西都是从哪来的</div>
       <ul class="ecosrc"><li><b>种子</b>：收菜时留的种（向日葵、瓜果里的籽；胡萝卜卷心菜要等抽薹才有）；春秋候鸟在岛上歇脚时带来的；探险带回来的；加工工坊里也能专门留种。</li>
-        <li><b>鱼饵</b>：蚯蚓在工坊的堆肥箱里（厨房的菜叶、收菜剩的茎叶堆出来的，下雨后最多）；红虫在池底淤泥里；小河虾进虾笼；浮萍漂在池面；蚱蜢、蟋蟀在草地里；钓到的小麦穗鱼、青鳉放进活饵桶；面团、蜜玉米粒、菜叶团用自己种的玉米、卷心菜和蜂蜜做；拟饵用柴刻、用草莓汁上色。</li>
+        <li><b>鱼饵</b>：蚯蚓在工坊的堆肥箱里（厨房的菜叶、收菜剩的茎叶堆出来的，下雨后最多）；红虫在池底淤泥里；小河虾进虾笼；浮萍漂在池面；蚱蜢、蟋蟀在草地里；麦穗鱼进活饵桶，青鳉和金鱼进图鉴里的鱼缸，满六尾就将新鱼放流；面团、蜜玉米粒、菜叶团用自己种的玉米、卷心菜和蜂蜜做；拟饵用柴刻、用草莓汁上色。</li>
         <li><b>柴</b>：暴风雨吹断的枯枝、修剪下来的树枝。<b>蜂蜜</b>：花蜜果园的两座蜂箱。<b>鸡蛋</b>：向阳牧场的鸡窝。<b>蘑菇</b>：秋雨后的树根和倒木边。</li></ul>
       <div class="sec2">这座岛独有的经历</div>
       <div class="ecorow"><small>世界本来就是随机的：每座浮岛出生时都有自己的「运」（这座是 #${(((s.rs >>> 0) % 99991) + '').padStart(5, '0')}），同样的季节和天气，在不同的岛上会走出不一样的结果——雷劈中哪棵树、候鸟带来什么种子、哪年林缘的果树开花、野鸭来不来……谁也说不准，过一阵回来看看总会有点不一样。</small></div>
@@ -335,5 +345,5 @@
     if (PP.econTabs && !PP.econTabs.some(t => t.k === 'eco')) PP.econTabs.push({k:'eco', n:'浮岛生长', html});
   }
   setTimeout(init, 800);
-  PP.ECO = { advance, nearPick, placeFeats, rng, WILD, spName, html, st, snap, key, catchUp, liveTick, yearsGrown, fishPop, fishK, caught, note, reasons, ADDS, YEAR_GD, seasonOf };
+  PP.ECO = { advance, nearPick, placeFeats, rng, WILD, spName, html, st, snap, key, catchUp, liveTick, yearsGrown, fishPop, fishK, caught, fishRoom, note, reasons, ADDS, YEAR_GD, seasonOf };
 })();

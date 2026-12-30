@@ -18,6 +18,8 @@
     const [u,v]=F.toW(f,it.u,it.v);
     return {u,v,z:F.Z[lv],angle:(f?.rot||0)+it.r*Math.PI/2,scale:F.FS,room,lv,id:pr.id};
   }
+  // 桌面和手持采用同样的铜胎、氧化暗边及磨亮壶嘴，提起放下不突变成亮黄箍。
+  const kettle=Object.freeze({lip:'#ad7147',body:'#ac6040',old:'#774632',bark:'#503629',hem:'#91523c',wear:'#b16f4b'});
   const teaRest=Object.freeze({x:1.571,y:.367,floor:3.787,size:.477,swivel:.719});
   const head=st=>point(st,-.628,.32,5.67);
   const tray=st=>point(st,-.628,.37,3.982);
@@ -152,7 +154,7 @@
       const pk=m.pick;if(opts.teaPK)m.pk(opts.teaPK);
       // 放回台面的铜壶与手中同一轮廓。横向用家具单位，竖向和手里一样按真实高度计算。
       const {x,y,size:k,swivel,floor}=teaRest,d=k/a,base=floor+.534*k;
-      const gold='#c79350',brick='#ac6040',old='#774632',bark='#503629';
+      const {lip,body:brick,old,bark,hem,wear}=kettle;
       if(!opts.kettleOnly){
         // 手缝布垫，壶底留下圆形热痕，边沿和靠窗处略褪色。
         casing(x,y,.531,.434,3.71,3.761,.09,'#503e36',M.cloth);
@@ -176,10 +178,10 @@
         const seg=(p,e,s,S,col,mat=M.metal,n=10)=>rod(q(p),q(e),s*d,col,mat,S*d,n);
         const bead=(p,s,h,col,mat=M.metal)=>ball(...q(p),s*d,h*k,col,mat);
         const bowl=[[-.534,.423],[-.512,.496,old],[-.407,.617,old],[-.308,.679,brick],
-          [-.171,.699,brick],[-.154,.725,honey],[-.135,.703,honey],[-.109,.705,brick],[-.092,.714,gold],
-          [-.082,.7,brick],[.122,.66,brick],[.298,.568,'#bb7046'],[.353,.473,'#bd7747'],
-          [.365,.474,honey],[.379,.433,old],[.408,.416,old],[.42,.446,gold],
-          [.441,.416,honey],[.481,.363,brick],[.55,.223,brick],[.555,.065,brick]];
+          [-.171,.699,brick],[-.154,.725,hem],[-.135,.703,hem],[-.109,.705,brick],[-.092,.714,wear],
+          [-.082,.7,brick],[.122,.66,brick],[.298,.568,brick],[.353,.473,wear],
+          [.365,.474,hem],[.379,.433,old],[.408,.416,old],[.42,.446,lip],
+          [.441,.416,hem],[.481,.363,brick],[.55,.223,brick],[.555,.065,brick]];
         for(let i=1;i<bowl.length;i++){
           const [z,R]=bowl[i-1],[Z,R1,col]=bowl[i];
           c(x,y,base+z*k,base+Z*k,R*d,R1*d,col,M.metal,24,i===bowl.length-1);
@@ -189,18 +191,18 @@
         const mouth=[[-.491,-.117,0],[-.76,-.065,0],[-.881,.053,0],[-.948,.296,0],[-1.009,.478,0],[-1.157,.575,0]];
         const width=[.217,.177,.137,.119,.101,.117];
         for(let i=1;i<mouth.length;i++)seg(mouth[i-1],mouth[i],width[i-1],width[i],brick);
-        seg([-1.105,.542,0],mouth.at(-1),.127,.127,gold);
+        seg([-1.105,.542,0],mouth.at(-1),.127,.127,lip);
         seg(mouth.at(-1),[-1.17,.58,0],.083,.003,bark);
         const h=(b,z)=>[b*Math.sin(.701),.061+b*Math.cos(.701),z];
         for(const j of [-1,1]){
           seg([0,.061,j*.615],[0,.061,j*.788],.087,.087,bark);
-          bead([0,.064,j*.782],.094,.094,honey);
+          bead([0,.064,j*.782],.094,.094,wear);
           const arc=[[0,.788],[.39,.816],[.74,.759],[1.563,.674],[1.655,.576],[1.689,.487]];
           path(arc.map(([b,v])=>q(h(b,v*j))),.047*d,bark,M.metal,8);
-          seg(h(1.689,.426*j),h(1.689,.492*j),.091,.091,honey);
+          seg(h(1.689,.426*j),h(1.689,.492*j),.091,.091,lip);
         }
         seg(h(1.689,-.492),h(1.689,.492),.082,.082,bark,M.plank,12);
-        for(let i=-2;i<=2;i++)bead([.671*Math.sin(.275*i),.094,-.67*Math.cos(.275*i)],.035,i?.069:.101,gold);
+        for(let i=-2;i<=2;i++)bead([.671*Math.sin(.275*i),.094,-.67*Math.cos(.275*i)],.035,i?.069:.101,old);
       }
       m.pk(pk);
       if(opts.kettleOnly)return;
@@ -219,6 +221,6 @@
     if(!opts.kettleOnly){cabinet();machine();}
     tea();
   }
-  PP.COFFEE3D={station,point,head,tray,wand,standing,approaches,build,teaRest};
+  PP.COFFEE3D={station,point,head,tray,wand,standing,approaches,build,teaRest,kettle};
   (window.PP.geometryModules ||= {}).coffee3d=loadCoffee3d;
 })();
