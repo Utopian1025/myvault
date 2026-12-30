@@ -7,6 +7,8 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const kit=require('./inspect-traveler.cjs')(),{ctx,P,pet,load,step,pair}=kit;
 const {crossing,gearCrossing}=require('./vessel-crossings.cjs');
 const {local,fingers,surface}=require('./contact-surface.cjs');
+// 城堡桌椅与过道从家具模块读取实物尺寸，须与正式载入顺序相同。
+if(!P.FURN)load('furn');
 load('fort_city');
 // 只在独立场景中公开两段已经被正式生成器调用的内层几何，避免为一盆空土重建整岛。
 const file=path.join(__dirname,'../renderer/js/fort.js');
