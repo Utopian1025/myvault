@@ -260,6 +260,27 @@
       }
       return min(z,upper);
     };
+    // 整片岩壁沿几道斜向节理一同凸出、回缩。上缘只在水平方向挪动，
+    // 留下可行走的地面、内湖剖面、落水口和水下基岩。向海的断崖与凹湾有不同的坡度。
+    const seaCliffs=id==='lake';
+    function seaBluff(col,t,z){
+      const {a,lead,tilt,flake,crack,wet}=col;
+      const notch=sin(3*a+phase*2.083)+.671*cos(7*a+wind)+.335*sin(13*a-wind);
+      const fissure=.613*cos(17*a+phase)+.263*sin(29*a-wind)+.38*crack;
+      const face=sat(.42+.551*notch-.18*lead-.249*tilt);
+      // 海蚀台上是崩积坡，缓坡在凹湾向上延伸，近水时接回原有礁床。
+      const h=z-waterline(id),skirt=sat((h-.95)/5.53);
+      const rise=sat((h-1.1)/(21.6-4.771*face+4.518*wet));
+      const ledge=sat((t-.032)*6.4)*skirt;
+      const beach=(1.-rise)*(1.-rise)*skirt;
+      const pillar=sat((h-1.2)/9.4)*sat((t-.007)*4.16);
+      const course=sat(.72+.849*sin(25.2*t+.63*lead-.87*tilt+.424*fissure));
+      const rib=.33*col.strata+.229*lead+.136*flake+.231*fissure;
+      const slip=pillar*(.053*notch+.024*crack+.016*flake)+ledge*(.024*course+.042*sat(rib+.214));
+      const saddle=beach*(.197+.039*notch+.032*fissure);
+      const oxide=sat(.628+.341*col.strata+.335*crack+.22*fissure-.28*course);
+      return {offset:slip+saddle,oxide,rain:sat(.425-.598*fissure+.29*wet),face,pillar,course,ledge,beach};
+    }
     function stone(col,i){
       const {j,a,p,r,tilt,side,lead,flake,crack,strata:seam,wet,gap,bleach}=col,t=levels[i];
       const force=min(1,7.3*t),base=t*t,arc=sin(t*PI),rough=rnd(j,i+17)-.5;
@@ -284,7 +305,8 @@
       const lakeRim=id==='lake'?sat((z-waterline(id)-7.4)/16.1):0;
       const wall=lerp(slab,max(slab,support),surf);
       const apron=1+min(1,10*t)*(.026+.019*seam+.016*lead+.017*crack+.013*rough)-.029*t;
-      const width=r*max(.036,lerp(min(t<.115?.998:1.047,wall),max(apron,wall),lakeRim));
+      const ledges=seaCliffs?seaBluff(col,t,z):null;
+      const width=r*max(.036,lerp(min(t<.115?.998:1.047,wall),max(apron,wall),lakeRim)+(ledges?.offset||0));
       if(!tidal){
         // 层面在山背较薄，向主脊逐步加厚。平滑变化留给土层，深部沿裂隙整块错开。
         const step=sin(phase+5*a+.6*sin(3*a-wind));
@@ -309,6 +331,17 @@
       if(i<4&&cfg.snow)colr=mix(colr,'#b8cbd3',sat(.85-i*.21));
       if(glaze>.01&&!mesa)colr=mix(colr,shadow,glaze*.704);
       colr=tone(colr,(gap?.719:.936)+.126*bleach+rough*.094+(i===5&&!mesa?-.105:0));
+      if(ledges){
+        // 暖红的氧化夹层只在断开的窄带中露头。沟底背湿，海侧的崩积坡由暗到浅。
+        const {oxide,rain,face,pillar,course,ledge,beach}=ledges;
+        const seamDark=sat(.806-.817*course+.131*tilt);
+        const under=sat(.37+.247*crack+.218*lead+.281*side);
+        const stained=mix('#654941','#a17e65',.4+.267*bleach+.281*face);
+        colr=mix(colr,stained,.547*oxide*seamDark*pillar);
+        colr=mix(colr,'#504f51',.327*pillar*sat(rain+.179*under));
+        colr=mix(colr,'#918c70',sat(beach*1.432));
+        colr=tone(colr,1.+pillar*(.14*course-.174*rain-.236*seamDark+.082*bleach)+ledge*.064*crack);
+      }
       if(!tidal){
         const lip=i>2&&i<8&&shoulder[type][i]>=shoulder[type][i-1],tail=i===8;
         const stain=sat(.54*wet+.27*sin(3*a+wind)+.172*crack+.16*rough);
@@ -549,7 +582,14 @@
       }
       const groove=!scarce&&(k%3===0||sand&&!side);
       // 依该段岩层实际厚度决定露头长度。片状砂岩有断续层理，冰壁形成侧向裂口。
-      const levels=groove?[
+      // 向海的台地上缘先从岩筋里露头，越往下越厚。碎块下半截贴着斜坡回到礁台。
+      const talus=seaCliffs?sat(.285+wet*.478+.315*sin(4.1*a+.137*k)):0;
+      const levels=seaCliffs?[
+        [0,.419,.64,-.104,crown,1.028],[.128,.741,.88,-.006,body,1.04],
+        [.311,.817,.911,.012,body,.953],[.429,.764,.886,.019,bottom,.807],
+        [.534,.884,.918,.043,body,.99],[.753,.995,1.,.096,bottom,.918],
+        [.959,.878,.89,-.029,cold,.913]
+      ]:groove?[
         [0,.749,.82,.11,crown,1.03],[.061,.984,1.02,.068,body,1.087],
         [.277,.946,.97,.074,body,.938],[.319,.742,.86,.043,bottom,.663],
         [.382,.913,.954,.081,body,1.014],[.783,1.,.94,-.086,bottom,.946],
@@ -564,18 +604,21 @@
       for(let i=0;i<n;i++){
         const arg=TAU*(i+.23+.36*(rnd(k,i)-.5))/n;
         const slip=cos(arg),y=sin(arg);
-        const bevel=1/(.29+.71*max(.44,abs(slip),abs(y)));
+        const corner=seaCliffs?.648:.29;
+        const bevel=1/(corner+(1.-corner)*max(.44,abs(slip),abs(y)));
         const r=(.738+.263*rnd(k,i+3))*bevel;
         poly.push([slip*r,y*r,rnd(i,k),rnd(k,i+72)]);
       }
       const courses=levels.map(([t,rad,wide,x,dye,value],level)=>{
         return poly.map(([u,v,q,s],i)=>{
           const tip=t*t,angle=a+baseTilt;
-          const run=dia*(x+rad*u*(1.03-.233*t)-.628*tip+.198*(rnd(k+i,level+50)-.44)-.63*abs(v)*t);
+          const shore=seaCliffs?(.36+.309*talus)*t:0;
+          const run=dia*(x+rad*u*(1.03-.233*t+shore)-.628*tip+.198*(rnd(k+i,level+50)-.44)-.63*abs(v)*t+shore);
           const across=w*sz*(wide*v*(1.05+.104*t)+driftY*t+.14*(rnd(k+i,level+67)-.53));
           const h=H*(t+.09*tip*(q-.4));
-          const z=-h+across*slope+t*.26*(s-.5)+.184*run+(q-.5)*min(H*.057,1.22);
-          const anchor=interp(axis,support(startZ+z),sat(.19+.683*t-.29*u));
+          const dip=seaCliffs?(.042+sat(u)*.119)*H*(1.-t)+max(0,run)*.404:0;
+          const z=-h+across*slope+t*.26*(s-.5)+.184*run+(q-.5)*min(H*.057,1.22)-dip;
+          const anchor=interp(axis,support(startZ+z),seaCliffs?sat(.377+.593*t-.12*u):sat(.19+.683*t-.29*u));
           const hit=rel(anchor,angle,run,startZ+z-anchor[2],across+drift*w*shift*t);
           // 不能越过岛顶步道。靠近生活区的一侧只露出岩皮与草。
           hit[2]=min(c.p[2]-.168-H*t*.64,basinRoof(hit,1.54));
@@ -610,6 +653,19 @@
       }
     }
     function plane(a){return 2*a+.52*sin(5*a-wind);}
+    if(seaCliffs){
+      // 主节理之间的崩落柱不绕岛均摊。靠水的断块比顶上的宽，留出栈桥和升降机一侧。
+      for(const [theta,rank,width,drop] of [
+        [-3.05,5,4.78,.65],[-2.924,6,2.274,.41],[-2.53,7,4.225,.571],
+        [-2.084,3,3.572,.622],[-1.645,8,4.854,.374],[-1.371,3,3.346,.713],
+        [-.738,3,6.08,.787],[-.602,5,4.02,.564],[-.447,6,3.297,.41],
+        [.062,5,5.482,.714],[.177,7,3.31,.416],[.651,3,3.14,.419],
+        [.759,6,4.965,.5],[1.057,5,3.971,.596],[2.554,4,4.919,.584],[2.863,6,3.714,.596]
+      ]){
+        const col=columns.reduce((p,q)=>abs(theta-p.a)<abs(theta-q.a)?p:q);
+        ledge(col,3371+col.j,width,rank,drop,0);
+      }
+    }
     if(!tidal){
       // 以几块宽的肩台打破草缘，其间偶尔露出一片断崖。风口一侧留白。
       const countA=scarce?8:ice?12:hard?13:mesa?12:13;
@@ -691,7 +747,7 @@
         const surge=city?1:1.126;
         const shoreBase=position(j,ocean+.859),norm=radius(shoreBase);
         const mouth=city?sat((min(abs(a+.305),abs(a-.337))-.041)*18):1;
-        const toe=surge*(1.32+5.541*swell+1.67*lee)*(.561+.439*mouth);
+        const toe=surge*(1.32+5.541*swell+1.67*lee)*(.561+.439*mouth)*(seaCliffs?.695+.385*swell+.085*crack:1.);
         const ridge=city?3.7+14.7*swell+2.54*lead+1.28*crack:2.23+9.74*swell+2.21*lee+1.04*crack;
         const low=1.824+2.69*lee+1.96*swell+.531*crack;
         const high=max(ridge,low+2.184);
@@ -960,7 +1016,77 @@
           m.tri(nose,b.p,end,tone(light,.938),M.leaf);
         }
       };
+      // 海崖松在岩隙里先斜向外长，再回弯见光。每个枝梢只托一束长短各异的针叶，
+      // 风口有透空的断枝，背风处的簇冠会相叠。即使冬天也能看见老针的冷绿色。
+      const cliffPine=(root,a,k,scale)=>{
+        const side=(rnd(k,142)>.5?-1:1)*(.49+.62*rnd(k,172));
+        const lean=.32+.467*rnd(k,118);
+        const bark=mix(wood,'#874d35',.32+.23*rnd(k,817));
+        const under=mix('#243f3a',shade,.61);
+        const light=mix('#739059','#91a666',.327+.41*rnd(k,85));
+        const mid=mix(under,light,.523);
+        const place=(p,h,d,x)=>rel(p,a,d*scale,h*scale,x*scale*side);
+        function plume(end,yaw,w,key){
+          const count=6;
+          const axis=rel(end,yaw,.08*w,.287*w);
+          const warm=mix(light,winter?'#c6d2d4':'#c9bf72',winter?.68:.126);
+          const peak={p:rel(axis,yaw,.135*w,(.597+.408*rnd(key,23))*w),c:mix(mid,warm,.742),n:[0,0,1]};
+          const base={p:rel(end,yaw,-.122*w,-.241*w),c:under};
+          const rim=[];
+          for(let i=0;i<count;i++){
+            const u=TAU*(i+.39*rnd(i,key))/count;
+            const l=w*(.546+.398*rnd(key,i));
+            const h=.527*rnd(key,i+17)-.21+.164*cos(u);
+            rim.push({p:rel(axis,yaw,l*cos(u),w*h,l*.762*sin(u)),n:tilt(cos(yaw+u),sin(yaw+u),.614),c:mix(under,light,.253+.561*rnd(key+21,i))});
+          }
+          for(let i=0;i<count;i++){
+            const p=rim[i],q=rim[(i+1)%count];
+            face(peak,p,q,M.leaf);face(base,q,p,M.leaf);
+            // 一根梢条分三五小簇。向外沿枝抬头，针束间露出岩面，底缘不切成整块。
+            const s=rnd(key+11,i),t=rnd(key+731,i),f=interp(p.p,q.p,.286+.424*s);
+            const u=atan2(f[1]-end[1],f[0]-end[0]);
+            const amp=w*(.253+.163*t),lift=w*(.074+.527*rnd(key+9,i));
+            const j=rel(f,u,amp*.65,lift-.18*w,amp*(s-.43));
+            const hue=mix(mid,warm,.244+.391*rnd(i,key+71));
+            const pa={p:rel(j,u,.812*amp,.343*amp,-.414*amp),n:tilt(cos(u),sin(u),.36),c:mix(mid,hue,.514)};
+            const pb={p:rel(j,u,.652*amp,.312*amp,.685*amp),n:tilt(cos(u),sin(u),.68),c:mix(under,hue,.707)};
+            const paTop={p:rel(j,u,.125*amp,(1.223+.742*s)*amp,.072*amp),c:hue,n:[0,0,1]};
+            const root={p:interp(f,base.p,.37),c:under};
+            face(p,pa,paTop,M.leaf);face(pa,pb,paTop,M.leaf);face(paTop,pb,q,M.leaf);
+            face(p,paTop,q,M.leaf);face(pb,pa,root,M.leaf);
+            if((i+key)%2===0){
+              const back={p:interp(paTop.p,peak.p,.621),c:hue};
+              const fur={p:rel(paTop.p,u,-.223*amp,.521*amp,-.7*amp),c:mix(hue,warm,.486)};
+              face(paTop,fur,back,M.leaf);face(fur,p,back,M.leaf);
+            }
+          }
+        }
+        const foot=place(root,-.39,-.28,-.041);
+        const knee=place(root,1.24,lean,.304),notch=place(root,2.715,lean*1.159,.56);
+        const apex=place(root,4.58+1.638*rnd(k,912),lean*.768,1.247);
+        m.stem(foot,knee,.167*scale,.131*scale,bark,M.bark,5);
+        m.stem(knee,notch,.137*scale,.098*scale,bark,M.bark,4);
+        m.stem(notch,apex,.104*scale,.046*scale,wood,M.bark,4);
+        const limb=(at,p,r,u)=>{
+          const elbow=interp(at,p,.437);
+          elbow[2]-=(.14+.336*rnd(k,u))*scale;
+          m.stem(at,elbow,.078*scale,.058*scale,bark,M.bark,3);
+          m.stem(elbow,p,.059*scale,.032*scale,wood,M.bark,3);
+          plume(p,a+side*.7+u*.613,r*scale,k+u);
+          const bud=place(elbow,.958+1.291*rnd(k,u+87),.32,-.78+.53*(u%3));
+          m.stem(elbow,bud,.044*scale,.022*scale,wood,M.bark,3);
+          plume(bud,a+side-.19*u,.664*r*scale,k+u+47);
+        };
+        limb(knee,place(knee,1.77+1.527*rnd(k,36),.74,-1.88),.72+.37*rnd(k,71),1);
+        limb(notch,place(notch,.884+1.586*rnd(k,87),.446,1.261),.737+.315*rnd(k,17),2);
+        if(rnd(k,122)>.374)limb(notch,place(notch,.47,-1.077,-.567),.804,3);
+        const fork=place(apex,-.124,.583,-.679);
+        m.stem(apex,fork,.041*scale,.026*scale,wood,M.bark,3);
+        plume(fork,a-side,.662*scale,k+81);
+        plume(apex,a+.361*side,scale*(.747+.326*rnd(k,487)),k+82);
+      };
       const tree=(root,a,k,scale)=>{
+        if(estuary)return cliffPine(root,a,k,scale);
         const lean=(rnd(k,19)>.5?1:-1)*(.46+rnd(k,18)*.396);
         const place=(p,h,d,x)=>rel(p,a,d*scale,h*scale,x*scale*lean);
         const base=place(root,-.34,-.097,0),fork=place(root,1.42,.563,.336);

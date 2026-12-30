@@ -23,6 +23,12 @@ function reference(B, budget) {
         if(undo)undo.push(g[n]===2?~n:n);
         g[n]=val;
       } } };
+    // 用每个格心的世界坐标逐点重算，独立于生产路径的内存偏移、步幅和分片边界。
+    if(m.rockSpans)for(let k=0;k<m.rockSpans.length;k+=4){
+      const [i,j,a,b]=m.rockSpans.subarray(k,k+4);
+      for(let h=a;h<b;h++)put((i+.5)*VX,(j+.5)*VX,(h+.5)*VZ);
+    }
+    if(m.counterHits)reference({m:m.counterHits,V,t:0},null);
     for (let t = B.t; t < P.length; t += 9) {
       if (budget != null && ((t / 9) & 255) === 0 && performance.now() - t0 > budget) { B.t = t; return; }
       const vi = t / 3; if (MT && MAT_SKIP.has(MT[vi] % 32)) continue; val = W && (W[vi] > 0 || W[vi + 1] > 0 || W[vi + 2] > 0) ? 2 : 1;
@@ -50,9 +56,10 @@ function check(id,season,m,undo=false){
   const compare=performance.now();
   let slices=0;
   while(dest.t<m.p.length){
-    const last=dest.t;
+    const progress=()=>dest.t+(dest.rockAt||0)+(dest.counters?.t||0)+Number(!!dest.rocksReady);
+    const last=progress();
     model.fillVox(dest,31);
-    assert(dest.t>last,id+' 没有向前推进');
+    assert(progress()>last,id+' 没有向前推进');
     slices++;
   }
   const end=performance.now();
@@ -90,7 +97,8 @@ edges();
 for(const season of seasons.split(','))for(const id of ids){
   const o={id,season,snow:season==='winter',t:1,cut:null,focus:null,eco:null,water:1,furn:econ.layout};
   const source=id==='castle'?P.FORT.build(o):P.DEST.build(id,o);
-  const m=o.snow?{p:new Float32Array(source.p),w:new Float32Array(source.w),m:new Float32Array(source.m)}:source;
+  const m=o.snow?{p:new Float32Array(source.p),w:new Float32Array(source.w),m:new Float32Array(source.m),
+    rockSpans:source.rockSpans,counterHits:source.counterHits}:source;
   check(id,season,m);
   if(global.gc)global.gc();
 }

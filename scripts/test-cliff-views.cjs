@@ -95,11 +95,21 @@ async function capture(page){
     write();console.log(id,result.length,report.failed.length);
   }
   console.log(report.driver,report.rows.length);
+  if(report.roots)assert(report.reads>0,'崖岸对照未进入场景');
   assert.deepEqual(report.failed,[]);
 }
 runPlaytest(capture,{nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width:vw,height:vh},
   setup:async page=>{
     await page.addInitScript(()=>{window.requestAnimationFrame=()=>0;});
+    // 旧海岸只用于同一机位的外观对照，不替换已安装游戏或其他地点。
+    const section=process.env.DESKTOPIA_CLIFF_PREVIEW;
+    if(section){
+      report.roots=path.basename(section);report.reads=0;
+      await page.route('**/js/isleRoots.js*',r=>{
+        report.reads++;
+        return r.fulfill({path:path.resolve(section),contentType:'text/javascript'});
+      });
+    }
     const staged=process.env.DESKTOPIA_SKY_PREVIEW;
     if(staged){
       report.meshes=[];

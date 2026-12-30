@@ -6,9 +6,10 @@
   const {hypot,cos,sin,abs,min,max,PI}=Math;
   const models=P.TIDE_MODELS?.make();
   const fixed=new Map(),streams=new Map(),pending=new Set();
-  const stats={hits:0,miss:0,faces:0,live:0,slow:0};
-  let gen=-1,tick=0,queue=0;
+  const stats={hits:0,miss:0,faces:0,live:0,slow:0,closeBridges:0,nearCost:0};
+  let gen=-1,tick=0,queue=0,reservation=null;
   function reset(){
+    reservation=null;
     for(const {gpu} of fixed.values())G.release(gpu);
     for(const mesh of streams.values())G.release(mesh);
     models?.reset();fixed.clear();streams.clear();pending.clear();gen=G.generation();queue++;
@@ -79,6 +80,7 @@
   }
   function prepare(st,season=P.season(),snow=frost(st,season),train=true){
     if(!st||!live())return;
+    reservation=null;
     const q=buildings(st,season,snow,0);
     const jobs=[[q.key+'/bridge','bridge'],[q.key+'/station','station']];
     if(!st.flat)jobs.push([q.key+'/summit','summit']);
@@ -90,6 +92,7 @@
   const prefetched=new WeakMap();
   function approach(base,q){
     if(!base||!q||!models||!window.Worker||!live())return;
+    reservation=null;
     const seen=prefetched.get(base),season=P.season();
     if(seen?.queue===queue&&seen.season===season&&tick-seen.tick<27&&hypot(seen.u-q.u,seen.v-q.v)<6)return;
     prefetched.set(base,{queue,season,tick,u:q.u,v:q.v});
@@ -118,6 +121,19 @@
       if(d<=150)offer({key:kind+side+'/'+lod,part:'mark',kind,side,lod});
     }
   }
+  // 还在启程签上时，只借用空闲且原本空白的站线。已有别的场景在用就不干预。
+  // 开启正式行走、飞行、传送或乘车会接管这些构件，迟到的取消不能释放下一批。
+  function reserve(base,q){
+    if(reservation||fixed.size||streams.size||pending.size)return;
+    approach(base,q);
+    if(!pending.size&&!fixed.size)return;
+    const claim=reservation={};
+    return keep=>{
+      if(reservation!==claim)return;
+      reservation=null;
+      if(!keep)reset();
+    };
+  }
   function ready(st,season=P.season(),snow=frost(st,season)){
     if(!st)return false;
     const {key}=buildings(st,season,snow,0);
@@ -130,7 +146,7 @@
   // 相机和场景的局部原点可以是任一座岛，岛间换原点不改变被观察物体的世界位置。
   function collect(scenes,base,o){
     if(!live()||!base)return;
-    tick++;
+    reservation=null;tick++;
     const {eye,season=P.season(),snow=false,host,actor,time=0,night=0}=o;
     const [x,y,z]=eye,distance=(p,h=p.z)=>hypot(x-p.x,y-p.y,(z-h)/T.K);
     // 站间空中改看相邻岛时，不会因为「最近一站」的变化让半屏里的列车凭空消失。
@@ -163,9 +179,19 @@
       const frozen=frost(st,season,snow);
       if(watch||host?.next===st||o.flight&&d<92)prepare(st,season,frozen,!!train);
       const detail=buildings(st,season,frozen,0);
-      const near=watch&&!['station','bridge','summit'].some(v=>pending.has(detail.key+'/'+v));
-      const kit=near?detail:buildings(st,season,frozen,1);
-      place(kit.bridge(),st,near,false,P.TIDE_BRIDGE.lamps(st));
+      // 岸上的木桥可独立显示。先做好的站口不会为了后到的机房和升降笼退回远景。
+      // 从岛上走过来时桥面已在后台准备。若存档本来就在桥头或从艇上直接着陆，
+      // 脚下十步内不能用一整块远板顶替。只补当前的一座桥，其他站房继续分帧。
+      const waiting=pending.has(detail.key+'/bridge');
+      const stepIn=waiting&&approach<9.24;
+      const foot=watch&&(!waiting||stepIn);
+      const near=watch&&!pending.has(detail.key+'/station')&&!pending.has(detail.key+'/summit');
+      const distant=(!foot||!near)&&buildings(st,season,frozen,1),kit=near?detail:distant;
+      const stamp=stepIn?performance.now():0;
+      place((foot?detail:distant).bridge(),st,foot,false,P.TIDE_BRIDGE.lamps(st));
+      if(stepIn){
+        stats.closeBridges++;stats.nearCost=max(stats.nearCost,performance.now()-stamp);
+      }
       place(kit.stop(),st,near,false,P.TIDESTOP.lights(st.key,st.side));
       if(st.key==='metro'&&near){
         const now=new Date(),hour=P.env?.get?.()?.time?.hour??(now.getHours()+now.getMinutes()/60);
@@ -238,5 +264,8 @@
     const q=fp.q,eye=A.toWorld(base,q.u,q.v,q.z+5.2);
     return collect(scenes,base,{eye,layover:true,season:P.season(),snow:!!lo.snow,time:lo.time,night:lo.lit||0,storm:lo.rain>.75});
   }
-  P.TIDE_TRACK={collect,shore,flight,prepare,approach,reset,stats,ready,worker:models?.stats};
+  function bridgeReady(st,season=P.season(),snow=frost(st,season)){
+    return !!st&&fixed.has(buildings(st,season,snow,0).key+'/bridge');
+  }
+  P.TIDE_TRACK={collect,shore,flight,prepare,approach,reserve,reset,stats,ready,bridgeReady,worker:models?.stats};
 })();

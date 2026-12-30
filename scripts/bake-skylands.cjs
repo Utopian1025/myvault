@@ -18,63 +18,14 @@ function geometry(id){
   const o={season:'spring',snow:false,deco:[],tripping:false,finishes:{},furn:[],pots:null,livePots:true,thermostat:0};
   return id==='home'?P.FORT.build(o):P.DEST.build(id,o);
 }
-// 针叶树从同一根主轴逐层朝外伸。直接对细松针做面折叠，会让树冠消失，
-// 分簇近似又可能留下断枝。因此以每棵树实测的梢高、叶缘和色调重建连通枝层。
-function pineSprays(tree,xyz,tag,c,extra){
-  const trunk=tree.root,all=xyz.length/3,tri=[];
-  const [x,y]=[trunk[0]-24,trunk[1]-24],[lo,hi]=tree.ids.reduce(([l,h],i)=>
-    [Math.min(l,xyz[i*3+2]),Math.max(h,xyz[i*3+2])],[Infinity,-Infinity]);
-  const span=hi-lo,ring=[],tint=[0,0,0];
-  if(span<.44)return tri;
-  let X=0,Y=0,head=0;
-  for(const i of tree.ids){
-    if(xyz[3*i+2]>hi-.212*span){X+=xyz[3*i];Y+=xyz[3*i+1];head++;}
-    for(let k=0;k<3;k++)tint[k]+=c[i*3+k]/tree.ids.length;
-  }
-  const dx=X/head-x,dy=Y/head-y;
-  for(const i of tree.ids){
-    const q=(xyz[3*i+2]-lo)/span;
-    ring.push(Math.hypot(xyz[3*i]-x-dx*q,xyz[3*i+1]-y-dy*q)/(1.15-.416*q));
-  }
-  ring.sort((a,b)=>a-b);
-  const spread=Math.min(5.7,ring[Math.floor(ring.length*.991)]);
-  if(spread<.174)return tri;
-  const at=(z,r,a,g,up)=>{
-    const X=Math.cos(a),Y=Math.sin(a);
-    const bend=.13+.87*Math.max(0,z);
-    const p=[x+dx*bend+X*r,y+dy*bend+Y*r,lo+z*span];
-    const q=tint.map((v,i)=>v*(g+(i===1?.041:0)));
-    return all+extra.push({p,tint:q,N:[X,Y,up]})-1;
-  };
-  const rand=i=>{const u=Math.sin(tag*221.625+17.25*i)*8291.91;return u-Math.floor(u);};
-  const steps=5;
-  for(let k=0;k<steps;k++){
-    const z=k/steps,r=spread*(1.005-.649*z)*(1.+.086*rand(k));
-    const count=k===4?11:15,start=tag*5.21+k*2.37;
-    const crown=at(Math.min(1,z+.387),0,start,.971+.258*z,1.72),bottom=at(z+.046,0,start,.772,-.518);
-    const tips=[];
-    for(let i=0;i<count;i++){
-      const a=start+(i+.31*rand(i*7+k))*Math.PI*2/count;
-      const light=.924+.187*rand(i+41*k)+.133*z;
-      const t=i%2?.545+.206*rand(i+399):.97+.139*rand(i+59);
-      const d=z+.027+.113*rand(3*i+71*k)-(i%2?0:.093)*(1.-z);
-      tips.push(at(d,r*t,a,light,1.073));
-    }
-    for(let i=0;i<count;i++){
-      const a=tips[i],b=tips[(i+1)%count];
-      tri.push(a,b,crown,b,a,bottom);
-    }
-  }
-  return tri;
-}
-// 不让整棵松树在简化时只剩树干。将同一棵树的实际叶片分成相邻的枝冠，
+const firs=require('./skyland-crowns.cjs')(P,K);
+// 阔叶树按现有叶面聚类。
 // 每一蓬以现有叶缘的支撑点围合。源自原树的三维位置、颜色和梢部朝向，
 // 随视角互相遮挡，也出现在海里的倒影中。只在离线构建时运行。
 function crowns(tree,xyz,tag,c,n,extra){
   const all=xyz.length/3,ids=tree.ids;
-  if(tree.kind==='pine')return pineSprays(tree,xyz,tag,c,extra);
-  const willow=tree.kind==='willow';
-  const count=Math.min(willow?17:15,4+Math.ceil(Math.sqrt(ids.length)*.077));
+  const willow=tree.kind==='willow',acacia=tree.kind==='acacia';
+  const count=Math.min(acacia?24:willow?17:15,4+Math.ceil(Math.sqrt(ids.length)*(acacia?.161:.077)));
   const axis=.882;
   const dist=(q,i)=>{
     const x=xyz[i*3]-q[0],y=xyz[i*3+1]-q[1],z=xyz[i*3+2]-q[2];
@@ -127,10 +78,21 @@ function crowns(tree,xyz,tag,c,n,extra){
         if(score>reach){chosen=i;reach=score;}
       }
       const d=add(chosen),mixPoint=middle.map((v,t)=>v+normal[t]*range[t]*1.66);
-      const hue=mix(mean,c.slice(chosen*3,chosen*3+3),.35);
-      const tint=hue.map((a,t)=>Math.min(1,a*(1.028+.14*z+(t===1?.036:0))));
-      const p=mix(d,mixPoint,.544);
-      if(z===-1){
+      const hue=mix(mean,c.slice(chosen*3,chosen*3+3),acacia?.519:.35);
+      // 合欢的透光来自一簇簇细叶间的间隙。大伞盖不能把低处的枯枝也染成荧黄色。
+      const tint=hue.map((a,t)=>Math.min(1,a*(acacia?.926+.116*z:1.028+.14*z+(t===1?.036:0))));
+      const p=mix(d,mixPoint,acacia?.621:.544);
+      // 伞形合欢高处遇光，枝间留天。簇顶向外展开，各簇下缘向自己的枝心收进，
+      // 不能把所有离散羽片之间的空处一起封起来。只改远行的离线网格。
+      if(acacia){
+        const phase=tag*12.41+k*5.73;
+        const spread=.823+.061*Math.sin(phase)+.062*Math.sin(x*6.32+y*7.813+phase);
+        const pull=z<-.9?.56:spread;
+        p[0]=middle[0]+pull*(p[0]-middle[0]);
+        p[1]=middle[1]+pull*(p[1]-middle[1]);
+        p[2]=middle[2]+(z<-.9?.677:.853)*(p[2]-middle[2]);
+      }
+      if(z===-1&&!acacia){
         p[0]+=(tree.root[0]-24-p[0])*.52;
         p[1]+=(tree.root[1]-24-p[1])*.52;
       }
@@ -146,13 +108,17 @@ function crowns(tree,xyz,tag,c,n,extra){
     }
     if(top<0||low<0||ring.some(q=>q<0))continue;
     for(let j=0;j<count;j++){
-      const a=ring[j],b=ring[(j+1)%count];faces.push(a,b,top,b,a,low);
+      const a=ring[j],b=ring[(j+1)%count];
+      if(!acacia){faces.push(a,b,top,b,a,low);continue;}
+      const t=(j+3*k+tag)%count;
+      if(t!==2)faces.push(a,b,top);
+      if(t!==2&&t!==5)faces.push(b,a,low);
     }
   }
   return faces;
 }
 
-function canopies(id,xyz,m,c,n,small,extra){
+function canopies(id,xyz,m,c,n,small,extra,placed){
   const forest=P.DEST.trees(id),first=P.DEST.PK.tree,groups=new Map();
   if(!forest?.length)return small;
   for(let i=0;i<m.length;i++){
@@ -164,9 +130,9 @@ function canopies(id,xyz,m,c,n,small,extra){
   for(const i of small){
     const q=groups.get((m[i]>>5)-first);if(q&&(m[i]&31)===8)q.tri+=1/3;
   }
-  const parts=[];
+  const parts=[...placed.values()].map(tree=>firs.build(tree,xyz,c,extra));
   for(const [index,q]of groups){
-    if(q.ids.length<160||q.tri>300&&q.kind!=='pine'&&q.kind!=='birch')continue;
+    if(placed.has(index)||q.ids.length<160||q.tri>300&&q.kind!=='birch'&&q.kind!=='acacia')continue;
     const leaves=crowns(q,xyz,index,c,n,extra);
     if(leaves.length)parts.push(leaves);
   }
@@ -176,8 +142,44 @@ function canopies(id,xyz,m,c,n,small,extra){
   return out;
 }
 
+// 位置焊接只服务于简化。回写转折时按岩面朝向重新选原模型同一位置的法线与层色，
+// 不能把第一个相逢的上表面法线涂到它下面的阴面。顶点位置、三角形和净空不动。
+function splitLedges(small,xyz,n,m,w){
+  const rock=P.g3.MAT.rock,touched=new Map();
+  const shore=i=>w[i]<-2000&&(m[i]&31)===rock;
+  for(const i of small)if(shore(i))touched.set(i,[]);
+  if(!touched.size)return;
+  const weld=opt.generatePositionRemap(xyz,3);
+  for(let i=0;i<m.length;i++)if(shore(i)){
+    const group=touched.get(weld[i]);
+    if(!group)continue;
+    const j=3*i;
+    if(group.some(q=>n[j]*n[3*q]+n[j+1]*n[3*q+1]+n[j+2]*n[3*q+2]>.978))continue;
+    group.push(i);
+  }
+  for(let t=0;t<small.length;t+=3){
+    if(!touched.has(small[t])&&!touched.has(small[t+1])&&!touched.has(small[t+2]))continue;
+    const a=3*small[t],b=3*small[t+1],d=3*small[t+2];
+    const X=xyz[b]-xyz[a],Y=xyz[b+1]-xyz[a+1],Z=xyz[b+2]-xyz[a+2];
+    const U=xyz[d]-xyz[a],V=xyz[d+1]-xyz[a+1],W=xyz[d+2]-xyz[a+2];
+    const x=Y*W-Z*V,y=Z*U-X*W,z=X*V-Y*U,s=1/(Math.hypot(x,y,z)||1);
+    const score=q=>Math.abs(x*n[3*q]+y*n[3*q+1]+z*n[3*q+2])*s;
+    for(let j=t;j<t+3;j++){
+      const group=touched.get(small[j]);
+      if(!group||group.length<2)continue;
+      let best=score(small[j])+.092;
+      if(best>=1)continue;
+      for(const q of group){
+        const dot=score(q);
+        if(dot>best){best=dot;small[j]=q;}
+      }
+    }
+  }
+}
+
 function bake(id){
-  const {p,c,m,n,w}=geometry(id),v=p.length/3;
+  const mesh=geometry(id),{p,c,m,n,w}=mesh,v=p.length/3;
+  const planted=!['home','metro','sea','antarctic'].includes(id),fir=firs.sample(mesh,planted?P.DEST.trees(id):null);
   const xyz=new Float32Array(p.length),zmap=new Uint8Array(dim*dim),low=new Uint8Array(dim*dim);
   const bounds=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
   for(let j=0;j<p.length;j++){
@@ -210,11 +212,12 @@ function bake(id){
   }
   const target=Number(process.env.SKY_SHELL_TRIS)||(id==='home'?31600:id==='metro'?17400:9510);
   // 斜檐下的窗可能在离线取景中被雨棚完全遮住。用玻璃材质保住夜间亮窗的完整轮廓。
-  const seen=envelope(xyz,opt,id==='home'?j=>(m[j]&31)===P.g3.MAT.glass:null);
+  const seen=envelope(xyz,opt,id==='home'?j=>(m[j]&31)===P.g3.MAT.glass:null,fir.mask);
   // 贴近海面经过的三个高岸，主城区、岩壁、下垂植物各有自己的误差预算。
   // 以高塔定出的相对误差会把低于树冠的海堤和细小的两条瀑布一起删掉。
   const reserve={metro:[16300,5510,8310],lake:[8850,4100,7730],brook:[9230,2410,2280],home:[28100,5010,1540],
-    farm:[7970,2040,1130],orchard:[8030,2140,1490],forest:[7330,2420,1590],jungle:[7390,2390,1420]}[id];
+    farm:[7970,2040,1130],orchard:[8030,2140,1490],coffee:[8610,2250,1630],savanna:[9640,2230,1450],
+    forest:[7330,2420,1590],jungle:[7390,2390,1420]}[id];
   const reduce=(index,limit,prune=true)=>opt.simplify(index,xyz,3,Math.min(index.length,limit*3),1,
     [...(prune?['Prune']:[]),'RegularizeLight','Permissive','Sparse']);
   let small,error;
@@ -240,7 +243,8 @@ function bake(id){
   const tiles=tintPages(xyz,c,Number(process.env.SKY_SHELL_PIXELS??degree));
   if(!small.length)throw Error(id+' 没有外壳');
   const extra=[];
-  if(!['home','metro','sea','antarctic'].includes(id))small=canopies(id,xyz,m,c,n,small,extra);
+  if(planted)small=canopies(id,xyz,m,c,n,small,extra,fir.placed);
+  splitLedges(small,xyz,n,m,w);
   const remap=new Map(),tri=Buffer.alloc(small.length*2);
   for(let j=0;j<small.length;j++){
     const i=small[j];
@@ -252,14 +256,14 @@ function bake(id){
   for(const [i,a] of remap){
     const j=3*i,k=12*a;
     if(i>=v){
-      const {p,tint,N}=extra[i-v];
+      const {p,tint,N,mat=P.g3.MAT.leaf}=extra[i-v];
       for(let q=0;q<3;q++){
         vertex.writeInt16LE(Math.round(p[q]*128),k+2*q);
         vertex[k+6+q]=asByte(tint[q]);
       }
       const h=Math.hypot(...N)||1;
       vertex[k+9]=asByte(.5+.5*N[0]/h);vertex[k+10]=asByte(.5+.5*N[1]/h);
-      vertex[k+11]=P.g3.MAT.leaf|(N[2]<0?32:0);
+      vertex[k+11]=mat|(N[2]<0?32:0);
       continue;
     }
     for(let q=0;q<3;q++){
@@ -277,7 +281,7 @@ function bake(id){
   const js='// Generated by scripts/bake-skylands.cjs\ndocument.currentScript.skyland="'+zip.toString('base64')+'";\n';
   fs.mkdirSync(folder,{recursive:true});
   fs.writeFileSync(path.join(folder,id+'.js'),js);
-  console.log([id,v/3,small.length/3,count,'err',+error.toFixed(4),bounds.map(x=>+x.toFixed(1)).join('/'),zip.length].join(' '));
+  console.log([id,v/3,small.length/3,count,'fir',fir.placed.size,'err',+error.toFixed(4),bounds.map(x=>+x.toFixed(1)).join('/'),zip.length].join(' '));
 }
 (async()=>{
   await opt.ready;require('node:os').setPriority(13);

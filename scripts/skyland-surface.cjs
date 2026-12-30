@@ -106,7 +106,7 @@ function tintPages(p,c,side){
 }
 // 只去掉被埋住的连通部件。共点的墙、檐、塔身必须整件保留，不能按单片可见性剪孔。
 // 合并同位置的角点后再按三维误差收边，原来按体素取近点会把相邻屋顶连成一张皮。
-function envelope(xyz,opt,retain){
+function envelope(xyz,opt,retain,rebuilt){
   const v=xyz.length/3,wr=opt.generatePositionRemap(xyz,3),indices=new Uint32Array(v);
   const group=wr.slice(),seen=new Uint32Array(v),side=416;
   let radius=0;
@@ -167,7 +167,7 @@ function envelope(xyz,opt,retain){
   }
   let keep=0;
   for(let j=0;j<v;j+=3){
-    if(seen[group[j]]<2&&!retain?.(j))continue;
+    if(rebuilt?.[j/3]||seen[group[j]]<2&&!retain?.(j))continue;
     for(let a=j;a<j+3;a++)indices[keep++]=wr[a];
   }
   return indices.subarray(0,keep);
