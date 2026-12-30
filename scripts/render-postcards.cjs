@@ -5,6 +5,10 @@ const path=require('node:path'),fs=require('node:fs');
 const out=path.resolve(process.argv[3]||'renderer/art/routes');
 const names=process.argv[2]&&process.argv[2]!=='all'?process.argv[2].split(','):null;
 const survey=process.argv.includes('--survey');
+// 可带 --views=文件.json，按场景分别试站位。每项为 [u,v,yaw,pitch,可选视场角]，坐标全是场景中的实地位置。
+const sourcePlan=process.argv.find(a=>a.startsWith('--views='))?.slice(8);
+const plan=sourcePlan?JSON.parse(fs.readFileSync(sourcePlan,'utf8')):{};
+if(sourcePlan&&!survey)throw Error('指定候选取景点需要 --survey');
 // 0 为取景点，1 为实际到达视点，2 为从到达处再走两步。均来自游戏主渲染器。
 const chosen={"metro":0,"forest":0,"farm":0,"jungle":1,"savanna":0,"desert":1,"mountain":0,"academy":2,"lake":0,"beach":1,"sea":1,"snow":1,"antarctic":0,"garden":0,"orchard":0,"pasture":0,"coffee":1,"brook":0};
 const opts={viewport:{width:800,height:547},nativeGPU:process.env.DESKTOPIA_GPU==='1',
@@ -30,27 +34,30 @@ runPlaytest(async page=>{
   let count=0;
   for(const id of ids){
     if(names&&!names.includes(id))continue;
-    const src=await page.evaluate(async ({id,survey,take})=>{
+    const src=await page.evaluate(async ({id,survey,take,extra})=>{
       const I=PP.isle;
       if(!(await PP.HORIZON.prepare(id).ready))throw Error('missing horizon '+id);
       if(id==='garden')PP.econ.E().farm=['tomato','carrot','cabbage','pumpkin','tulip','corn'].map(crop=>({crop,water:2,t0:Date.now()-86400000}));
       I.travel(id);
       const f=I.fpState(),D=I.fpDebug;
       D.nav();
-      const [u,v,yaw,pitch]=({
-        metro:[24,41,-1.564,-.135],brook:[24.75,36.5,-1.508,-.215],
-        farm:[25.55,43.84,-1.435,.184],garden:[22.63,38.11,-1.973,-0.14],
+      const [u,v,yaw,pitch,lens=75]=({
+        metro:[24.2,42,-1.74,-.11,73],brook:[24.75,36.5,-1.508,-.215],
+        farm:[25.55,43.84,-1.33,.213,70],garden:[21.23,36.71,-1.463,-.087,69],
         orchard:[24.94,36.57,-1.729,-0.113],pasture:[18.84,40.22,-1.81,-0.136],
         lake:[26.4,39.84,-1.974,-0.094],beach:[24,43.5,-1.720796,0],sea:[24,43.5,-1.615796,0],
         mountain:[23,41.6,-1.455,-0.062],desert:[20.1,36.2,-1.68,-.34],
-        forest:[24,43.28,-1.736,-0.114],jungle:[24,40,-1.56,-.23],
+        forest:[28.8,38.645,-1.976,-.008,78],jungle:[24,40,-1.56,-.23],
         antarctic:[24,41.64,-1.64,-0.105],
         academy:[23,40,-1.1,.12]
       })[id]||[22.7,39,-1.26,-.16];
       const sp=PP.DEST.spawn(id),shots=[];
-      const options=[[u,v,yaw,pitch],[sp.u,sp.v,sp.yaw,-.122],[24,41,sp.yaw,-.082]];
-      const views=survey?options:[options[take]||options[0]];
-      for(const [u,v,yaw,pitch] of views){
+      const options=[[u,v,yaw,pitch,lens],[sp.u,sp.v,sp.yaw,-.122],[24,41,sp.yaw,-.082]];
+      const views=survey&&extra?extra:survey?options:[options[take]||options[0]];
+      for(const [u,v,yaw,pitch,lens=75] of views){
+        if(![u,v,yaw,pitch,lens].every(Number.isFinite)||Math.abs(pitch)>1.3||lens<50||lens>110)
+          throw Error(id+' 取景参数错误');
+        PP.G.save.settings.fpFov=lens;
         // 取跑图时真正站立的体素平面，检查脚底和相机净空。
         const floor=PP.DEST.walkZ(id,u,v),z=D.surf(u,v,floor+1.54).z;
         if(!Number.isFinite(z)||D.bodyHits(u,v,z,7.8)){
@@ -69,7 +76,7 @@ runPlaytest(async page=>{
         shots.push(c.toDataURL('image/webp',.89).split(',')[1]);
       }
       return shots;
-    },{id,survey,take:chosen[id]||0});
+    },{id,survey,take:chosen[id]||0,extra:plan[id]});
     for(const [i,row] of src.entries()){
       const bytes=Buffer.from(row,'base64');
       if(bytes.toString('ascii',8,12)!=='WEBP'||bytes.length<3000)throw Error('empty '+id);
