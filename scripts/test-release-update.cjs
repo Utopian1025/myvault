@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), crypto = require('node:crypto');
 const path = require('node:path').posix, { EventEmitter } = require('node:events');
 const read = file => fs.readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
-const V = '0.44.0', url = 'https://github.com/Utopian1025/myvault/releases/';
+const V = '0.45.0', url = 'https://github.com/Utopian1025/myvault/releases/';
 const page = url + 'tag/v' + V, official = process.argv.includes('--official'), legacy = process.argv.includes('--legacy');
 function memory() {
   const files = new Map();
@@ -29,7 +29,7 @@ function run(file, context, code = read(file)) {
   vm.runInNewContext(code, { console: quietConsole, ...context }, {filename:file});
 }
 function release() {
-  const f = memory(), from = '0.43.0';
+  const f = memory(), from = '0.44.0';
   const pkg = JSON.parse(read('package.json')), history = JSON.parse(read('changelog.json'));
   if (official) {
     const lock = JSON.parse(read('package-lock.json'));
@@ -66,7 +66,7 @@ function release() {
 }
 const {f:artifacts,m} = release();
 const flush = () => new Promise(resolve => setImmediate(resolve));
-function device(platform, arch, installed = V + '-beta.7', source) {
+function device(platform, arch, installed = V + '-beta.1', source) {
   const record = {opened:[], urls:[], spawn:[], hide:0, quit:0, responses:[m], pages:[], timers:[], toasts:[]};
   const mem = memory(), mods = {}, renderer = new EventEmitter(), handlers = new Map();
   mem.writeFileSync('/userData/save.json','旧存档');
@@ -137,8 +137,10 @@ function device(platform, arch, installed = V + '-beta.7', source) {
 
 async function verifyMac(arch) {
   const {api,mem,record:r,updater,app,powerMonitor,panel} = device('darwin',arch);
-  assert.equal(updater.releasePage(),page);
+  // 未取到正式清单的内测版先打开已发布的上一版。获取后应直接指向本产品的新标签。
+  assert.equal(updater.releasePage(),url+'tag/v0.44.0');
   const {click,document} = await panel();
+  assert.equal(updater.releasePage(),page);
   assert.equal(updater.state.status,'available');
   assert.equal(updater.state.latest.mac.arch,arch);
   assert(r.panel.innerHTML.includes(m.title));
@@ -184,19 +186,19 @@ async function verifyMac(arch) {
   assert.equal((await other.api.updateCheck()).status,'latest');
 }
 async function verifyWindows() {
-  if (legacy) {
+  if (legacy) for (const [revision,version] of [['v0.43.0','0.43.0'],['v0.44.0','0.44.0'],['7620aba',V+'-beta.1']]) {
     // 从已签出历史读取上一正式版代码，在同一套隔离环境中验证它能读取新清单。
-    const source = require('node:child_process').execFileSync('git',['show','v0.43.0:updater.js'],{
+    const source = require('node:child_process').execFileSync('git',['show',revision+':updater.js'],{
       cwd:__dirname,encoding:'utf8',windowsHide:true
     });
-    const old = device('win32','x64','0.43.0',source);
+    const old = device('win32','x64',version,source);
     assert.equal((await old.api.updateCheck()).status,'available');
     const d = await old.api.updateDownload();
     assert.equal(d.status,'ready'); assert.equal(d.via,'jsDelivr');
     assert.deepEqual(old.mem.readFileSync(d.file),artifacts.readFileSync('/release/'+m.win.asset));
     assert.equal(old.record.spawn.length,0);
   }
-  for (const [old,badPart] of [['0.43.0',false],[V+'-beta.6',true]]) {
+  for (const [old,badPart] of [['0.43.0',false],['0.44.0',false],[V+'-beta.1',true]]) {
     const {api, record:r, mem, updater, panel}=device('win32','x64',old);
     r.badPart=badPart;
     const broken = {...m,version:'0.99.0',win:{...m.win,sha256:''}};
@@ -214,10 +216,10 @@ async function verifyWindows() {
     assert.equal(mem.readFileSync('/userData/save.json','utf8'),'旧存档');
   }
   const current=device('win32','x64',V);
-  await current.panel(V+'-beta.7');
+  await current.panel(V+'-beta.1');
   assert.equal(current.updater.state.status,'latest');
   // 更新后由一次性指南接手，保留随包说明，不再用延迟通知覆盖引导。
-  assert.deepEqual(current.record.guide,{to:V,from:V+'-beta.7',newer:true});
+  assert.deepEqual(current.record.guide,{to:V,from:V+'-beta.1',newer:true});
   assert(!current.record.timers.some(t=>t.ms===7000),'引导期间不应出现第二份更新提示');
   assert(current.record.panel.innerHTML.includes('这一版改了什么')&&current.record.panel.innerHTML.includes(m.title));
   const bad = device('win32','x64','0.43.0');
@@ -230,5 +232,5 @@ async function verifyWindows() {
 (async()=>{
   await verifyMac('arm64');await verifyMac('x64');await verifyWindows();
   console.log(JSON.stringify({passed:true,official,legacy,version:V,platforms:['darwin-arm64','darwin-x64','win32-x64'],
-    from:['0.43.0',V+'-beta.6',V+'-beta.7'],isolated:true,parts:m.win.parts.length}));
+    from:['0.43.0','0.44.0',V+'-beta.1'],isolated:true,parts:m.win.parts.length}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

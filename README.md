@@ -1,66 +1,50 @@
 # Desktopia 桌面乌托邦
 
-> 一群住在你电脑里的小动物，平时各过各的小日子，还有一座漂在桌面上的小城堡。
+工作时，桌边留一只会追着鼠标转眼睛的小动物。休息时，转动水晶球找找它正在看的风景，双击展开，就能从它身边出发。海上列车沿着群岛走，城堡下面还有七层纵谷。
 
-桌面底部的一整个像素动物园：按真实的生态分成七个主场景（极地、山地、森林、草原、荒漠、农场、水域），每个主场景下面有自己的次场景，住着 44 种动物。
-它们默认是**野生的**，各自在自己的家附近过日子：吃饭、喝水、睡觉、串门、躲雨。看中哪只，就**认养**它、给它取名字；它会跟着你的鼠标转眼珠、陪你打字、提醒你喝水伸懒腰。
+第一次安装或升级后会打开上手指南。可以随时收起，以后从设置里再看。
 
-## 下载 Desktopia 0.44.0
+## 下载 Desktopia 0.45.0
 
 | 设备 | GitHub | 国内备用线路 |
 |---|---|---|
-| Windows 64 位 | [安装包](https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-Setup-0.44.0.exe) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-Setup-0.44.0.exe) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-Setup-0.44.0.exe) |
-| Mac 体验版，Apple 芯片（M 系列） | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-arm64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-arm64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-arm64.dmg) |
-| Mac 体验版，Intel 芯片 | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-x64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-x64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.44.0/Desktopia-0.44.0-x64.dmg) |
+| Windows 64 位 | [安装包](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) |
+| Mac 体验版，Apple 芯片（M 系列） | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) |
+| Mac 体验版，Intel 芯片 | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) |
 
-查看 [0.44.0 更新说明](https://github.com/Utopian1025/myvault/releases/tag/v0.44.0)。打开菜单里的「关于 & 检查更新」可以检查新版，也可以开启自动下载。Windows 支持静默安装，Mac 需要手动替换应用。
+查看 [0.45.0 更新说明](https://github.com/Utopian1025/myvault/releases/tag/v0.45.0)。
+菜单中可以查看更新说明和检查新版。Windows 支持应用内下载与安装，Mac 需要手动替换应用。
 
-## 安装
+## 安装与更新
 
-Windows：双击安装包 → 选择安装位置 → 完成。桌面和开始菜单会有图标。
-第一次运行如果 Windows 弹出“已保护你的电脑”，点「更多信息 → 仍要运行」（程序没有付费签名）。
+- Windows x64 下载上面的安装包，双击安装。安装程序没有 Authenticode 签名，系统可能提示发行者未知。升级时可直接覆盖，避免先卸载。完整卸载会清理存档。
+- Mac 在“关于本机”查看芯片类型。选择相应的磁盘映像，退出 Desktopia，再将新版拖入“应用程序”。两种架构都采用临时签名，未经 Apple 公证，macOS 可能会阻止打开。Apple 芯片版在构建机检查启动、引导和存档，Intel 版只检查架构、签名和映像。
+- Windows 存档在 `%APPDATA%\PixelNest`，备份在 `%APPDATA%\PixelNest-keep`。更换电脑或卸载前，请另存这两个文件夹。
 
-卸载：「设置 → 应用 → Desktopia 桌面乌托邦 → 卸载」。会一并删除存档、缓存和开机自启项，不留残留。
+## 先从桌边开始
 
-macOS 体验版采用临时签名，未经 Apple 公证，系统可能会阻止打开。可在苹果菜单的「关于本机」查看芯片类型。选择对应的磁盘映像，打开后退出正在运行的 Desktopia，再把新版拖入「应用程序」。
-想让猫陪你打字、扒卷纸，需要在「系统设置 → 隐私与安全性 → 辅助功能」里允许它（只知道“按了键”，不会记录按了什么）。
+- **极简**只留下主角。试着慢慢移近它，停一下，再从另一侧移开。45 种伙伴有不同的姿态和反应。喜欢热闹时，切到桌面小景，看看整群动物怎么过一天。
+- **安静模式**保留动作和提醒。工作时想减少打扰，可以开启工作模式。喝水、站立、定时提醒和番茄钟可以分别安排。
+- **键帽**在其他应用中默认只显示爪印。需要短暂显示实际物理键位时，从托盘的「设置与帮助」选择「其他应用显示键帽」，只对本次生效。密码框也可能显示键位，输入敏感内容或共享屏幕前请关闭。隐藏、锁屏或退出后会关闭。打字互动在 Mac 上可能需要辅助功能权限。
 
-## 发布新版本（维护者）
+## 在浮岛度过一个下午
 
-1. 改 `package.json` 里的 `version`，在 `changelog.json` 最上面写这一版的更新内容
-2. 到 Actions →「打包安装包」→ Run workflow（勾着“发布”）
-3. 自动完成：打包 → GitHub Releases → 国内线路（jsDelivr 分块）→ 更新 `version.json`；用户那边会自动收到更新
+从伙伴身边选择「水晶球」或展开世界。球面和方窗都能拖动视角，方窗边缘可以调大小。首次展开时需要准备地形与光影，较慢的设备上可能要等一会儿，按 Esc 可以取消。
 
-## 它会做什么
+| 想做的事 | 从哪里开始 |
+|---|---|
+| 看海 | 按 Tab 打开地图，点「潮汐线车站」，抵达后选「上车看海」。六站之间可以按 M 选站。 |
+| 进山谷 | 从城堡的旋梯往下走，沿着西隘进入雾岬林谷。留意花丛、倒木和岩石边的互动提示。 |
+| 买物资、采食材 | 按 G 翻开旅行簿。在维洛拉港逛商街，或去风车农场、果园和牧场。 |
+| 做杯咖啡 | 拜访云雾咖啡园，采好果实，回到城堡的咖啡角。 |
+| 布置房间 | 在城堡打开「菜单」里的「布置房间」。从家具册里挑一件，拖动摆放，也能撤销。 |
+| 继续上次的事 | 按 N 翻生活手记，或按 Tab 查看地图。按 V 换视角，按 Q 收回桌面。 |
 
-- **野生 & 认养**：所有动物默认野生，自动住进各自的场景，不限数量。指着一只 →「认养」，给它取个名字；认养的会搬进**「我的」**（浮空岛 / 魔法学院 / 地底森林，各有一间自己的小屋），出现在「我认养的」里，可以设成主角
-- **主角**负责提醒你、陪你打字；极简模式下只有它陪着你
-- **指着动物**：它停下来，身边冒出一圈按钮：档案 / 喂食 / 喂水 / 摸摸 / 认养或设主角 / 更多。靠在屏幕两边时按钮改成竖排，不会被切掉
-- **喂食喂水**直接喂到嘴边，不用添碗
-- **睡眠时段**（勿扰 → 睡眠时间）：这段时间里大家都睡觉，不出声
-- **提醒**：喝水 / 站立提醒；每天或每周几的定时提醒；番茄钟
-- 还有一些隐藏玩法，等你自己发现
+天气、季节和昼夜会改变景色。可以选择城市跟随实时天气，也可以固定天气和季节。按 **Ctrl+Alt+Shift+P** 暂时隐藏或重新唤出伙伴。
 
-它们**住在电脑里**：打开时一个个从屏幕底边升起的小门里走出来，回去时也走进小门。
+## 桌面小景的居民
 
-所有菜单都是同一份：**托盘图标 / 右下角的小爪子 / 右键任意动物**。
-
-## 显示模式：工作的时候不打扰你
-
-- **极简**：只留主角，安安静静待在屏幕右下角那一小块
-- **小场景**：任务栏上方一条，大家在里面过日子
-- **全屏场景**：整块屏幕都是它们的世界；一开始打字就自动收起，Esc 也能退出
-- **工作时自动安静**（默认开）：你在打字时，它们不说话、不来找你、不追鼠标，环境声自动调小
-- 不在宠物、按钮、面板上的地方，点击一律穿透到你自己的窗口
-- **三个小按钮**：视图（点一下极简 ↔ 场景，悬停选小场景 / 全屏场景）· 场景（按主场景分组切换地方，季节、环境声、场景信息、布置）· 爪子菜单
-- 指着动物的家，直接弹出“进去看看 / 叫出来”
-- **极简模式**下两个小按钮平时藏起来，指到宠物时才出现；天气只下在它身边一小片
-
-## 一个活的小世界
-
-鼠标停在场景按钮上是一张地图，每个地方一张小全景，点一下就过去（洞穴也可以从高山的洞口走进去）；点一下场景按钮可以把场景画面藏起来，动物还在。每个地方有自己的天气：沙漠和雨林不会下雪；实时天气不适合这里时，换成这里会有的天气。
-
-每只动物都有自己的家，按自己的习性过日子——看不见的地方也在生活，会沿着路去别处觅食、串门，你切过去正好能撞见：
+伙伴有自己的家、休息时间和活动范围，也会去别处觅食或串门。下表按经常出没的地方列出。
 
 | 主场景 | 次场景 | 住着谁 |
 |---|---|---|
@@ -78,27 +62,13 @@ macOS 体验版采用临时签名，未经 Apple 公证，系统可能会阻止�
 | | 海岸 | 螃蟹、海鸥、海獭 |
 | | 珊瑚礁 | 海龟、章鱼、花园鳗、鲨鱼 |
 
-每种动物有自己的动作：花园鳗只在洞里摇摆，鲨鱼只会游，鸟和蝙蝠会飞，大块头不追球。
+游戏中的四季也会改变伙伴的日常。秋天仓鼠会存粮，冬天可以去看看泡温泉的卡皮巴拉。
 
-它们会串门，所以你常常能在别的地方撞见谁。
+## 开发与打包
 
-每种动物一年四季各有各的事（档案里的“一年四季”）：秋天仓鼠拼命囤粮、刺猬养膘，夏天小猪泡泥坑、海龟上岸下蛋，冬天卡皮巴拉顶着柚子泡温泉……
-
-- 有人在家的家门口挂着小牌子（谁在家、在睡觉还是躲雨）；圆点菜单里的 **大家在哪** 按地方列出现在谁在，点一下就过去
-- 点一下家：**进去看看**（每个家里面都画了：谷仓阁楼、兔子洞、仓鼠粮仓、狐狸洞、山洞、湖底、冰屋、沉船……它们在里面睡觉、吃存粮、理毛、玩，睡够了自己从门口出去）或者 **叫出来**
-- 画面跟着 **二十四节气 / 四季**、**节日**、**一天中的时刻**、**天气**（可以设城市跟随实时天气，也能固定天气和季节）
-- **环境声音**：雨声、风声、鸟叫、虫鸣、溪水、湖水、雷声（可关、可调音量）
-- **布置场景**：显示 → 布置这个场景…，加树、花、蘑菇、路灯、长椅、雪人、南瓜…
-
-召唤 / 送回：
-- 快捷键 **Ctrl+Alt+Shift+P**：大家回电脑 / 再按一次出来（窗口被隐藏时也能叫回来）
-- 存档在 `%APPDATA%\PixelNest`，每 10 分钟和每次更新前会备份到 `%APPDATA%\PixelNest-keep`
-
-## 开发 & 打包
-
-- 浏览器里直接打开 `renderer/index.html` 就能试玩。
-- 桌面版：`npm install && npm start`。
-- 安装包：推到 GitHub 后，在 Actions 里运行「打包安装包」，或者打一个 `v0.2.0` 这样的标签，会自动生成 Windows 安装包和 macOS dmg（在 Releases / Artifacts 里下载）。
+- 使用 `npm ci` 安装依赖，`npm start` 运行桌面版，`npm run test:geometry` 检查模型与场景。
+- 正式发布前按 [需求与验收](docs/需求与验收.md) 确认授权和本机结果。推送版本标签会启动 [.github/workflows/build.yml](.github/workflows/build.yml)。Windows 与 Mac 构建通过后才生成公开附件和应用内的更新清单。
+- 本仓库同时分发其他软件，下载 Desktopia 请使用本页的独立版本链接。项目结构与验收方法见 [开发说明](CLAUDE.md)。
 
 ## 结构
 
@@ -107,9 +77,9 @@ main.js / preload.js     Electron：透明置顶窗口、点击穿透、托盘�
 build/installer.nsh      真正卸载时才清理存档；更新前先备份存档
 .github/workflows/       云端自动打包
 renderer/js/
-  sprites.js             程序化像素渲染：15 种宠物、表情、姿势、果冻形变、自定义花色
+  sprites.js             程序化像素渲染：表情、姿势、果冻形变、自定义花色
   features.js            追鼠标、呼噜、打字、过热、卷纸、提醒、番茄钟、便签、偷看、工作时自动安静
-  art.js / biomes.js     精细像素画：树、石头、花草、珊瑚…；十个地方怎么构图
+  art.js / biomes.js     精细像素画：树、石头、花草、珊瑚…；区域构图
   places.js / interiors.js  每只动物的家（外面和里面）
   eco.js                 每种动物的习性、作息、觅食、躲雨、冬眠、一年四季
   pet.js / actions.js    需求驱动的生活 AI、弹簧物理（Q 弹）、眼球弹簧
