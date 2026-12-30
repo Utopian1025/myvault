@@ -8,8 +8,29 @@ const context = vm.createContext({window:{}, console, performance});
 require('./load-landscapes.cjs')(context);
 const D = context.window.PP.DEST;
 const report = [];
-const ground=new Map();
-let negativeCheck=false;
+const ground=new Map(),negativeCheck=new Set();
+const {PP}=context.window;
+const {grass,soil,rock,stone,snow}=PP.g3.MAT,terrain=new Set([grass,soil,rock,stone,snow]);
+// 所有目的地都先画地面和水，再接浮岛底壳。此处仅截取底壳之前已交给 Mesh
+// 的地面三角形，避开后来同材质的景石、家具、屋顶。溪湾泥路、耕地压痕、
+// 牧场脚印和积雪可能将整格切成多面。港城也会将相邻平地并成一片。
+const buildRoots=PP.ISLE_ROOTS.build;
+PP.ISLE_ROOTS.build=function(m,id,...args){
+  const cells=new Map(),p=m.p;
+  for(let i=0;i<p.length;i+=9){
+    if(!terrain.has(m.m[i/3]&31))continue;
+    const x0=Math.floor(Math.min(p[i],p[i+3],p[i+6])),x1=Math.ceil(Math.max(p[i],p[i+3],p[i+6]));
+    const y0=Math.floor(Math.min(p[i+1],p[i+4],p[i+7])),y1=Math.ceil(Math.max(p[i+1],p[i+4],p[i+7]));
+    for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
+      const key=x+':'+y;
+      if(!cells.has(key))cells.set(key,[]);
+      const cell=cells.get(key);
+      for(let j=i;j<i+9;j++)cell.push(p[j]);
+    }
+  }
+  ground.set(id,cells);
+  return buildRoots.call(this,m,id,...args);
+};
 function contactHeight(cell,x,y) {
   // 独立用实际三角面和重心坐标，不调用场景自身的高度函数。
   for(let i=0;i<cell.length;i+=9){
@@ -34,29 +55,7 @@ for (const id of D.LIST) {
   for (const key of ['p','n','c']) assert(m[key].length === m.p.length && m[key].every(Number.isFinite), id+'：'+key+' 有限且完整');
   for (const key of ['m','w']) assert(m[key].length * 3 === m.p.length && m[key].every(Number.isFinite), id+'：'+key+' 有限且完整');
   const water = D.B[id].wl;
-  // 直接记下实绘地面，避免拿生成代码自证高度正确。
-  const cells = new Map();
-  const {grass,soil,rock,snow}=context.window.PP.g3.MAT;
-  const terrain=new Set([grass,soil,rock,snow]);
-  for(let i=0;i<m.p.length;i+=9) {
-    // 溪湾沿泥路边界把一格再分成多片，直接记录原绘制顺序中的地表面。
-    // 每个切片都在原格内，只取实心地表，排除上层水、桥板及随风植物。
-    if(id==='brook'){
-      if(!terrain.has(m.m[i/3]&31))continue;
-      const p=m.p.slice(i,i+9);
-      const u=Math.floor((p[0]+p[3]+p[6])/3),v=Math.floor((p[1]+p[4]+p[7])/3);
-      if(p.some((n,j)=>j%3===0?(n<u||n>u+1):j%3===1&&(n<v||n>v+1)))continue;
-      const key=u+':'+v;
-      if(!cells.has(key))cells.set(key,[]);
-      cells.get(key).push(...p);continue;
-    }
-    const x=m.p[i],y=m.p[i+1];
-    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=48||y<0||y>=48)continue;
-    const p=m.p.slice(i,i+9);
-    if(p[3]===x+1 && p[4]===y && p[6]===x+1 && p[7]===y+1 && !cells.has(x+':'+y))
-      cells.set(x+':'+y,m.p.slice(i,i+18));
-  }
-  ground.set(id,cells);
+  assert(ground.get(id)?.size,id+'：应有独立的地面三角索引');
   for (let j=1;j<route.length;j++) {
     const a=route[j-1], b=route[j]; let last;
     // 一座桥同时有河床和桥面。陆路取实际步行面，下方水线另用水底高度。
@@ -84,7 +83,7 @@ for(const id of ['lake','beach','sea']) {
 }
 let fishCount=0;
 // 取样覆盖完整的散步和停步周期，检查门口视野内有本地动物且没有落水或瞬移。
-let wildlifeCount=0;
+let wildlifeCount=0,splitContacts=0;
 for (const id of D.LIST) {
   let last=[], visits=[],near=false;
   // 从菜单到达的默认相机。4:3 窄窗口、78° 垂直视角，同时取每幅造型的胸腹中心。
@@ -101,12 +100,13 @@ for (const id of D.LIST) {
       assert(d>0&&margin>=.03,id+'：入岛视野 '+JSON.stringify({species:p.d.species,rx,ry,x,y}));
     }
     const u=Math.floor(x),v=Math.floor(y),cell=ground.get(id).get(u+':'+v);
-    assert(cell,id+'：动物站在实绘网格上');
+    assert(cell,id+'：动物站在实绘网格上 '+p.d.species+' @ '+[x,y,z].join(','));
     onSurface(cell,x,y,z);
-    if(id==='brook'&&!negativeCheck){
+    if(cell.length>18)splitContacts++;
+    if((id==='brook'||id==='pasture'&&cell.length>18)&&!negativeCheck.has(id)){
       // 负例沿同一脚点抬高两万分之一高度单位，必须因偏离地面失败。
       assert.throws(()=>onSurface(cell,x,y,z+.00005),/脚点偏离实绘三角面/);
-      negativeCheck=true;
+      negativeCheck.add(id);
     }
     assert(D.inside(x,y,1,id) && (D.B[id].wl==null||z>D.B[id].wl),id+'：贴地且未入水');
     assert(Number.isFinite(yaw) && height>=2 && p.d.species,id+'：动物数据');
@@ -185,7 +185,9 @@ for(const id of ['lake','beach','sea']){
     }
   }
 }
-assert(negativeCheck,'未覆盖溪湾地面错位负例');
+assert(negativeCheck.has('brook'),'未覆盖溪湾地面错位负例');
+assert(negativeCheck.has('pasture'),'未覆盖牧场细分地面错位负例');
+console.log('多片地表落脚采样 '+splitContacts+'，错位负例 '+[...negativeCheck].join('、'));
 console.table(report);
 console.log('野生动物实绘地面、转向与避让采样通过：'+wildlifeCount);
 console.log('通过：'+D.LIST.length+' 个目的地网格、三角面预算、干燥主路、连续水岸，以及 '+fishCount+' 次鱼群水深与间距、'+strandCount+' 次岸边动物避让采样。');
