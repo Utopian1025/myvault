@@ -1274,13 +1274,14 @@
     }
     if(id&&!bench&&!mill)P.GROUND_STEP?.support?.(fp,id,move,P.FOLK_RIG.measure(p).scale);
     if(fp.depth?.work)P.DEPTH_HANDS.bend(fp,move);
+    const passage=fp.depth?.index===-1&&!fp.depth.run&&!fp.depth.pending;
     if(fp.depth?.index>=0&&!fp.depth.run&&!fp.depth.pending&&!fp.air&&!fp.swim&&P.DEPTH_WALK?.support){
       const L=P.DEPTH_LAND.level(fp.depth.index);
       if(L)Object.assign(move,P.DEPTH_WALK.support(L,q,move.yaw,P.FOLK_RIG.measure(p).scale));
-    }else if(!id&&!fp.depth&&!fp.air&&!fp.swim&&!fp.work&&!fp.stair&&!bench&&!hearth&&
+    }else if(!id&&(!fp.depth||passage)&&!fp.air&&!fp.swim&&!fp.work&&!fp.stair&&!bench&&!hearth&&
         !move.seated&&!move.lie&&!move.vault&&!move.haul&&P.RAVINE_SILL?.support){
       // 泉边窄踏石低于整格。以真实三角面约束同一具身体的左右靴底，眼位自然跟随。
-      const face=P.RAVINE_SILL.support(q,move.yaw,P.FOLK_RIG.measure(p).scale,move.treadDrop);
+      const face=P.RAVINE_SILL.support(q,move.yaw,P.FOLK_RIG.measure(p).scale,move.treadDrop,passage,move);
       if(face)Object.assign(move,face);
     }
     const f=P.FOLK_BODY.heroPose(p,h,move);

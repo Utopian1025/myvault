@@ -5,7 +5,7 @@
   const P=window.PP,cache=new WeakMap();
   const {sin,cos,PI,min,max,hypot}=Math;
   function paint(side=256){
-    const c=document.createElement('canvas');
+    const c=typeof document==='undefined'?new OffscreenCanvas(1,1):document.createElement('canvas');
     c.width=side*4;c.height=side*8;
     const x=c.getContext('2d',{willReadFrequently:true});
     let value=763089;
@@ -253,6 +253,38 @@
     }
     return x.getImageData(0,0,c.width,c.height);
   }
+  // 使用地形线程送回的同一笔墨。叶面没有季节、存档或光线依赖，只需要一张图。
+  // 感知到切换世界或图形代次变化后，未上传的中间像素立即丢弃。
+  let raster=null,installed=-1;
+  function ink(){
+    const art=paint(),pixels=art.data;
+    // 预乘后再生成 mip，远景稀疏的边梢不会落进一圈黑像素。
+    for(let i=0;i<pixels.length;i+=4){
+      const f=pixels[i+3]/255;
+      pixels[i]*=f;pixels[i+1]*=f;pixels[i+2]*=f;
+    }
+    return {width:art.width,height:art.height,pixels};
+  }
+  function ready(stamp){return installed===stamp||raster?.stamp===stamp;}
+  function feed(stamp,image){
+    if(ready(stamp)||stamp!==P.g3.generation()||image?.width!==1024||image?.height!==2048||
+      image.pixels?.byteLength!==8388608)return false;
+    raster={stamp,...image};
+    return true;
+  }
+  function clear(){raster=null;}
+  function leaflet(){
+    // 不支持离屏 2D 的设备沿用同步绘制，不能阻断地形装配。
+    try{
+      const start=performance.now(),sprig=ink();
+      self.postMessage({sprig,ms:performance.now()-start},[sprig.pixels.buffer]);
+    }catch{}
+  }
+  function source(stamp){
+    if(ready(stamp)||!window.OffscreenCanvas)return '';
+    return ['\n{const {sin,cos,PI,min,max,hypot}=Math;',paint.toString(),ink.toString(),
+      '(',leaflet.toString(),')();}\n'].join('\n');
+  }
   function bind(gl,u){
     if(u.uSprig==null)return;
     let t=cache.get(gl);
@@ -261,14 +293,11 @@
     if(!t||t.stamp!==stamp){
       const tex=gl.createTexture();
       t={tex,stamp};cache.set(gl,t);
-      const art=paint(),pixels=art.data;
-      // 预乘后再生成 mip，远景稀疏的边梢不会落进一圈黑像素。
-      for(let i=0;i<pixels.length;i+=4){
-        const f=pixels[i+3]/255;
-        pixels[i]*=f;pixels[i+1]*=f;pixels[i+2]*=f;
-      }
+      const art=raster?.stamp===stamp?raster:ink();
+      raster=null;
+      installed=stamp;
       gl.bindTexture(gl.TEXTURE_2D,tex);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,art.width,art.height,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,art.width,art.height,0,gl.RGBA,gl.UNSIGNED_BYTE,art.pixels);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
@@ -281,5 +310,5 @@
     gl.uniform1i(u.uSprig,11);
     gl.activeTexture(gl.TEXTURE0);
   }
-  P.DEPTH_LEAVES={paint,bind};
+  P.DEPTH_LEAVES={paint,bind,feed,source,clear};
 })();

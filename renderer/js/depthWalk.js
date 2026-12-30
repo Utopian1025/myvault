@@ -505,15 +505,19 @@
     function mark(){
       if(state())state().dirty=true;
     }
-    function clearMotion(p){
+    function clearMotion(p,walking=false){
       p._hero=p._cam=p._camT=p.aim=p.waitPick=p._shore=p._shoreOrb=p.bankAim=p.auto=p.mapGoal=p.stair=null;
-      p.mx=p.my=null;p.aimT=-1e6;p.spd=p.vz=0;
+      p.mx=p.my=null;p.aimT=-1e6;
+      // 同一段地面在西隘交给另一套检测时，速度、落脚相位、蹲姿和跳跃不重置。
+      // 放弃路线、读档、载具换乘仍由原有的安全落点接管。
+      if(walking){G.cancelHover?.();return;}
+      p.spd=p.vz=0;
       p.air=p.swim=p.under=p.atPond=p.glide=p.crouch=p.crouchT=false;
       p.waterPose=null;p.fade=0;p.bob=0;p._canopy=0;
       if(p.stride)P.GROUND_STEP.skip(p.stride,p);
       G.cancelHover?.();
     }
-    function setLevel(index,returning=false,restoring=false){
+    function setLevel(index,returning=false,restoring=false,walking=false){
       const p=f(),d=p.depth;
       d.index=index;d.eco=null;d.tEco=-Infinity;d.pending=!cache.ready(index);
       if(d.request&&!restoring)d.dirty=true;
@@ -529,13 +533,14 @@
           note(title+'   '+(returning?'循来路返回':' '+a.word),4260);
         }
       }
-      if(p.stride)P.GROUND_STEP.portal(p,null,p.q,p.yaw);
+      if(p.stride&&!walking)P.GROUND_STEP.portal(p,null,p.q,p.yaw);
       p._hero=p._cam=p._camT=null;mark();H.refresh?.();
     }
     function enter(saved){
       const p=f();
       if(!p||p.depth)return;
-      clearMotion(p);
+      const walking=!saved&&!!p.stride;
+      clearMotion(p,walking);
       const index=saved?defs.findIndex(v=>v.id===saved.id):-1;
       const d=p.depth={index,run:null,work:null,go:null,stuck:0,dirty:false,savedAt:0,clock:0};
       d.request=saved?destination(saved.target):destination(p.passGuide);
@@ -549,7 +554,7 @@
         }
       }
       p.q.lv=0;d.safe=uvt(p.q);
-      setLevel(index,false,!!saved);prepare();
+      setLevel(index,false,!!saved,walking);prepare();
       H.sync();
     }
     function restore(){
@@ -582,11 +587,17 @@
       releaseFrame();cache.dispose(keepWell);chart=null;activeUntil=0;
       if(!keepWell)pierUntil=0;
     }
-    function leave(){
+    function leave(foot){
       const p=f();if(!p?.depth)return;
-      releaseFrame();Object.assign(p.q,start);p.depth=null;
-      p.safe={...start};p.okUV=[start.u,start.v,start.z];p.camZ=start.z;
-      clearMotion(p);H.sync();H.remember();H.refresh();chart=null;
+      releaseFrame();
+      const safe=foot||start;
+      const lift=foot&&p.air?max(p.q.z,foot.z):safe.z;
+      Object.assign(p.q,safe);p.q.z=lift;p.depth=null;
+      p.safe={...safe};p.okUV=[safe.u,safe.v,safe.z];
+      if(!foot)p.camZ=safe.z;
+      clearMotion(p,!!foot);
+      if(foot&&p.stride)P.GROUND_STEP.finish(p,p.stride,null);
+      H.sync();H.remember();H.refresh();chart=null;
       activeUntil=stamp()+4300;
     }
     function prepare(){
@@ -595,6 +606,10 @@
         if(H.home()&&q.z< -6.918&&q.u<34.861&&abs(q.v-24)<12.74){
           pierUntil=stamp()+2102;
           cache.approach(q.z> -11.6);
+          // 手记选中西隘时，沿螺旋坡的后半圈已能确定目的地。此时只排着色器，
+          // 不提前建整层。自行散步仍到西岸才开始，免得去东面采露也装载纵谷。
+          const hero=f(),goal=hero.auto?.pts?.at(-1);
+          if(q.z< -11.6&&(hero.passGuide||goal&&goal.u<14.21&&abs(goal.v-24)<1.72))G.warmDepth?.(-1);
           if(q.z< -21&&q.u<21.77&&abs(q.v-24)<10.35){
             activeUntil=stamp()+2102;cache.prepare([4]);
           }else if(activeUntil&&stamp()>activeUntil)dispose(true);
@@ -665,14 +680,17 @@
       if(p.air||p.swim||p.auto||p.stair||p.rail||p.voyage||p.lift||p.work||p.hearth||p.fish||p.cup||p.wood||p.pose)return;
       if(abs(q.z+33.5)>1.23||abs(q.v-24)>1.275||q.u>(p.passGuide?13.405:13.021)||q.u<9.55)return;
       const guided=!!p.passGuide;
-      q.z=-33.5;enter();persist();
+      if(hits(null,q.u,q.v,-33.5,p.crouch?4.27:7.8))return;
+      q.z=-33.5;
+      // 调用方在切换成功后不再执行本帧的 finish。
+      if(p.stride)P.GROUND_STEP.finish(p,p.stride,null);
+      enter();persist();
       if(guided&&state())guide(false);
     }
     function move(dx,dy,dt){
       const p=f(),d=p.depth,q=p.q;
       let L=land();
       function go(x,y){
-        if(!L&&x>13.061&&x>q.u&&abs(y-24)<1.441){leave();return true;}
         let next=L,at=null;
         const j=L&&joint(L,x,y,q.z);
         if(j&&D.away(j,x,y)<0){
@@ -690,6 +708,12 @@
         if(hits(next,x,y,max(z,p.air?q.z:z),height))return false;
         // 双脚离地时仍要有能站回去的位置，松开方向不能坠进低岩芯。越过有可落脚地面的台阶不受影响。
         if(p.air&&q.z>z+.001&&hits(next,x,y,z,height+q.z-z))return false;
+        if(!L&&x>13.061&&x>q.u){
+          // 两边都能站才过界。以当前子步落点接上泉床，不能借出洞穿石或横移到道中。
+          const foot=H.sill?H.sill(x,y,z,height):{u:x,v:y,z,lv:0};
+          if(!foot)return false;
+          leave(foot);return true;
+        }
         q.u=x;q.v=y;
         if(!p.air||z>q.z)q.z=z;
         if(at){L=next;setLevel(at.link,at.side>0);}

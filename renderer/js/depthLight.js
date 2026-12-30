@@ -3,7 +3,10 @@
 (function depthLight(){
   'use strict';
   const P=window.PP;
-  const shader=(clip,sprig)=>`#version 300 es
+  // 西隘首次现身只需要地形、灯、水、雾、角色和枝叶。其余层位的岩缝、木纹
+  // 和窑街的受热痕通过同一份着色代码逐级接回，不额外绘制或重采样画布。
+  const shader=(clip,sprig,band=2)=>`#version 300 es
+  #define VALE_PASS ${band}
   precision highp float;
   precision highp int;
   #define SPRIG
@@ -16,6 +19,7 @@
   uniform float uDay,uTime,uGP,uShadow;
   uniform vec3 uGroveSeason;
   uniform float uCloudCleft;
+  uniform vec2 uValeInk;
   uniform vec3 uVd,uSun;
   uniform highp sampler2DShadow uSh;
   uniform highp sampler2D uGrain,uSprig,uEcho;
@@ -23,8 +27,7 @@
   out vec4 o;
   ${sprig}
   float noiseAt(vec2 p){
-    vec2 f=fract(p);
-    return textureLod(uGrain,(p-f+f*f*(3.-2.*f)+.5)/1024.,0.).r;
+    return textureLod(uGrain,(p+.125)/512.,0.).r;
   }
   float narrow(float t,float r,float blur){
     return 1.-smoothstep(r*.317,r+blur,abs(t));
@@ -199,7 +202,15 @@
     fog*=mix(vec3(.287,.386,.525),vec3(1.),daylight+pool*(1.-daylight));
     vec3 base=vC;
     float tide=0.,grain=0.,aura=0.,sheen=0.;
-    if(mat==4){
+    // 先绘制可见的砂层、浅沟、磨开的石纹和梁木。上层与完整层仍共用这些公式。
+    float furnace=ember;
+    // 火窑专有的作坊、砖缝和柱影只在下半程编译，远处热气与水面始终用实景气候。
+    #if VALE_PASS != 2
+    ember=.0;
+    #endif
+    vec3 oldBase=vC;
+    float oldSheen=.0;
+    if(mat==4&&VALE_PASS>0){
       // 路心到岸边的坡积土。地表留出暗与亮的相连草垫，近处再分辨湿土、苔芯和贴土叶。
       // 低层色按坡位和天井变，草尖的细线交给实际草茎。避免沿整张山坡刷同一方向的亮纹。
       vec2 q=p.xy;
@@ -263,7 +274,7 @@
       bool bank=faceBank||(mat==7&&abs(vLinen.z+216.)<.01);
       float bankSlope=faceBank?smoothstep(.139,.677,steep):.0;
       float weather=.5,tiltLift=.5,breccia=.5;
-      if(bankSlope>.0){
+      if(bankSlope>.0&&VALE_PASS>0){
         // 顺岩壁而下的一面裂隙。用世界空间的低频断面把层理分成数块，只有贴面薄脉读高频。
         // 不跟着相机转，也不按每根立壁的归一高度重复。
         vec2 strike=vec2(.631*p.x-.776*p.y,.776*p.x+.631*p.y);
@@ -277,7 +288,7 @@
       }
       if(!bank)scarp=.0;
       float runnel=.0,spall=.5,flute=.0,seepage=.0,lip=.0;
-      if(scarp>.001&&bank){
+      if(scarp>.001&&bank&&VALE_PASS>0){
         vec2 rock=vec2(.728*p.x-.686*p.y,.686*p.x+.728*p.y);
         vec2 wall=vec2(.851*p.x+.528*p.y,p.z+.116*p.x-.064*p.y);
         float cleft=noiseAt(.159*rock+.036*p.z+.123*field);
@@ -311,6 +322,8 @@
         base=mix(base,base*vec3(.834,.923,1.114),1.-smoothstep(.283,.774,field));
         tide=(1.-smoothstep(.226,.587,erosion))*(.217+.672*uSpringFog.x);
         sheen=tide*.156;
+        oldBase=base*(1.+grain-.226*tide);oldSheen=sheen;
+        #if VALE_PASS > 0
         if(mat==28&&abs(vLinen.z+197.)<.01&&copper>.999&&pool<.001){
           // 泉口的暗色渗流沿石唇侵蚀。浅色钙花在干湿交接的小台阶上结成，不绕整块岩石涂色。
           float seep=noiseAt(p.xy*3.047+.167*p.z+.361*field);
@@ -454,9 +467,12 @@
             sheen+=.219*humid+.146*pearl;
           }
         }
+        #endif
       }else if(mat==31){
         grain=wear+.136*grain2-.331*smoothstep(.71,.943,fleck);
         base*=vec3(.991,1.026,.924);
+        oldBase=base*(1.+grain);
+        #if VALE_PASS > 0
         if(ember>.001&&abs(vLinen.z+196.)<.01){
           float veinlet=.604*field+.254*grain2+.142*grain1;
           float tuft=smoothstep(.454,.624,veinlet+.279*(fleck-.46));
@@ -481,6 +497,7 @@
           sheen+=.125*(1.-mossMat)*wet;
           grain=wear*.577+.136*grain2-.087;
         }
+        #endif
       }else{
         // 弯流沉积的泥粉与较浅的细砂。近处有极小暗窝和贝屑，远处只剩下流向。
         vec2 run=vec2(.841*uv.x+.541*uv.y,.841*uv.y-.541*uv.x);
@@ -497,6 +514,8 @@
         base*=1.-nearFade*(.176*narrow(grain1-.35,.014,.039)*smoothstep(.41,.82,sand)+.292*pore);
         tide=smoothstep(.47,.734,field*.681+.319*grain1)*uSpringFog.x;
         sheen=trap*.133;
+        oldBase=base*(1.+grain-.226*tide);oldSheen=sheen;
+        #if VALE_PASS > 0
         if(abyss>.001&&abs(vLinen.z+195.)<.01){
           // 静旋渊的斜岸失去细泥，水从旧水线拖出成片砂舌。远处只读到两三条随坡势转折的暗流。
           float bend=.497*field+.381*drift+.122*eddy;
@@ -609,7 +628,9 @@
           base=mix(base,slate,outcrop);
           grain*=1.-.747*outcrop;
         }
+        #endif
       }
+      #if VALE_PASS > 0
       if(scarp>.001&&bank){
         // 水从缺口下渗，暗线一路散开。潮壁留苔，热泉的干挂壁留浅色矿皮。
         float dark=smoothstep(.174,.856,.763*runnel+.321*seepage+.129*flute);
@@ -771,7 +792,9 @@
       float chipped=narrow(blister-.703,.037,.039);
       base=mix(chalk,brick,lacuna)+vec3(.077,.039,.012)*chipped;
       sheen=.029*lacuna;
+      #endif
     }else if(mat==30||mat==2||mat==17){
+      #if VALE_PASS > 0
       if(abs(vLinen.z+196.)<.01&&ember>.001){
         // 案面是顺着长边刨平的木板，盛坯箱竖拼。先还原实际朝向，再以板面交界收窄纹理。
         vec4 post=vec4(.0,.0,1.,.0);
@@ -840,14 +863,17 @@
         base=mix(base,coat,.591+.198*lift)*(.871+.362*hair);
         base+=vec3(.084,.076,.059)*scale+.027*fine*elbow;
         base*=1.+fine*(.218*(seam-.43)+.154*(chips-.5)-.173*divide);
-      }else{
+      }else
+      #endif
+      {
         vec2 uv=mat==30?vec2(.91*p.x+.617*p.y,.366*p.z):p.xy+.312*p.z;
         float age=noiseAt(uv*2.26),grainV=noiseAt(uv*vec2(11.2,2.88)+age*2.284);
         float fold=noiseAt(uv*vec2(36.12,4.48)+vec2(2.454*grainV,age));
         base*=.648+.363*age+.207*grainV+.11*fold;
         base*=1.-.381*narrow(grainV-.338,.031,.026)*(1.-smoothstep(.013,.116,length(fwidth(uv))));
+        oldBase=base;
       }
-    }else if(mat==11&&ember>.001&&abs(vLinen.z+196.)<.01){
+    }else if(mat==11&&VALE_PASS>0&&ember>.001&&abs(vLinen.z+196.)<.01){
       float knot=noiseAt(p.xy*11.321+p.z*.719);
       float hemp=noiseAt(p.xy*24.7+p.z*11.4+.411*knot);
       // 棚口有经纬交错的短线，越过可辨距离便整片隐去，避免细白丝在运动时闪动。
@@ -857,7 +883,11 @@
       float thread=sin(weave.x*189.+3.94*knot)+cos(weave.y*161.-4.21*hemp);
       base*=.789+.136*knot+.211*hemp+.033*thread*close;
       base+=vec3(.061,.041,.03)*pow(1.-facing,2.);
-    }else if(mat==8||mat==20){
+    }
+    ember=furnace;
+    base=mix(oldBase,base,uValeInk.x);
+    sheen=mix(oldSheen,sheen,uValeInk.x);
+    if(mat==8||mat==20){
       if(vLinen.z< -255.5&&vLinen.z> -259.5){
         vec4 leaf=cutSprig(dist);
         vec3 pigment=leaf.rgb/max(leaf.a,.04);
@@ -1138,7 +1168,9 @@
     float body=dot((vW-uPlayer.xyz)*vec3(1.,1.,.32),(vW-uPlayer.xyz)*vec3(1.,1.,.32));
     if(mat==4||mat==7||mat==28)lit*=.719+.281*smoothstep(.05,1.49,body);
     if(mat==4||mat==7)lit*=1.-.351*plinth;
+    #if VALE_PASS == 2
     if(ember>.001&&mat==7&&abs(vLinen.z+216.)<.01){
+      vec3 prior=lit;
       // 与实柱及石脚同源的檐下漫反射。落影贴真实坡面，屋前留通亮的走道。
       float wear=0.,ash=0.,damp=0.,chips=0.,washout=0.,gravel=0.;
       float shelter=.0,corner=.0,warmth=.0,apron=.0;
@@ -1364,7 +1396,9 @@
         lit+=ember*vec3(.091,.106,.129)*stain*(1.-facing)*dampness;
         lit+=ember*mix(vec3(.119,.106,.091),vec3(.367,.198,.076),warmth)*shard*close;
       }
+      lit=mix(prior,lit,uValeInk.y);
     }
+    #endif
     // 路灯的局部坐标和灯具一起移动。顶盖边缘的旧铜在靠手处留亮，背面留斑驳。
     if(abs(vLinen.z+259.)<.01&&(mat==6||mat==12||mat==2||mat==28||mat==30)){
       vec2 uv=vLinen.xy;
@@ -1814,6 +1848,7 @@
     gl.uniform1f(u.uCloudCleft,a.cloudCleft||0);
     gl.uniform1i(u.uEcho,11);
     gl.uniform4f(u.uMirror,0,0,0,0);
+    if(u.uValeInk)gl.uniform2f(u.uValeInk,a.veins??1,a.burn??1);
     gl.uniform4fv(u.uSpringFog,a.fog);gl.uniform4fv(u.uPlayer,a.player);
     gl.uniform4fv(u['uShed[0]'],a.sheds||uninhabited);
     gl.uniform4fv(u['uWell[0]'],a.wells);gl.uniform4fv(u['uWick[0]'],a.wicks);

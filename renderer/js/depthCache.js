@@ -251,6 +251,7 @@
       finally{if(url)URL.revokeObjectURL(url);}
     }
     function dispose(keepWell=false){
+      P.DEPTH_LEAVES?.clear?.();
       dropPier();
       for(const x of cells.values())cancel(x);
       for(const [k,gpu] of links)if(k!==0||!keepWell||gen!==G.generation?.()){
@@ -292,12 +293,18 @@
       try{
         const wanted=[];
         if(P.DEPTH_LINKS?.build)D.runs.forEach(({a,b},k)=>{if((index===a||index===b)&&!links.has(k))wanted.push(k);});
-        url=URL.createObjectURL(new Blob([source(index,wanted)],{type:'text/javascript'}));
+        // 只让首次真正下行的地层线程准备叶图，地面、旋梯与井筒预览均不触发。
+        const stamp=gen,foliage=P.DEPTH_LEAVES?.source?.(stamp)||'';
+        url=URL.createObjectURL(new Blob([source(index,wanted),foliage],{type:'text/javascript'}));
         const worker=item.worker=new Worker(url,{name:'Desktopia '+D.defs[index].id});
         worker.onerror=e=>{e.preventDefault();fallback(e.message||'地形线程中断')};
         worker.onmessage=e=>{
           if(cells.get(index)!==item||running!==item||item.worker!==worker)return;
           try{
+          if(e.data.sprig){
+            if(P.DEPTH_LEAVES?.feed(stamp,e.data.sprig))debug.leafMs=e.data.ms;
+            return;
+          }
           const {error,ms,mesh,data,aprons,info}=e.data;
           if(error)return fallback(error);
           worker.terminate();item.worker=null;
@@ -316,7 +323,7 @@
     function prepare(list){
       if(gen!==G.generation?.()){dispose();gen=G.generation?.();}
       if(G.lost?.())return;
-      if(list.length)G.warmDepth?.();
+      if(list.length)G.warmDepth?.(list[0]);
       const keep=new Set(list);
       for(const [i,item] of cells)if(!keep.has(i)){cancel(item);cells.delete(i);}
       for(const index of list){
