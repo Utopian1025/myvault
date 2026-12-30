@@ -3,8 +3,20 @@
 (function crownInk(){
   'use strict';
   const P=(window.PP||={}),{sin,cos,PI,hypot,min,max,round}=Math;
-  const cache=new WeakMap();
-  function paint(size=256,stacked=false,meadow=false){
+  const cache=new WeakMap(),filters=new WeakMap();
+  // 只在请求进入场景时查询一次。首次取得扩展可能同步等候此前所有绘制命令，
+  // 不要在已提交树冠、再给地面选取各向异性级别时重复查询。
+  function leafFilter(gl,target){
+    const generation=P.g3.generation();
+    let q=filters.get(gl);
+    if(!q||q.generation!==generation){
+      const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+      q={generation,ext,level:ext?min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):0};
+      filters.set(gl,q);
+    }
+    if(target&&q.ext)gl.texParameterf(target,q.ext.TEXTURE_MAX_ANISOTROPY_EXT,q.level);
+  }
+  function paint(size=256,stacked=false,meadow=false,strokes=null){
     const board=document.createElement('canvas');
     const columns=stacked?1:4;
     const layers=meadow?24:16;
@@ -138,13 +150,15 @@
       for(const args of leaves)leaf(...args);
       leaf(point(root,mid,end,.647),end,narrow||fern?21:33,kind,178,.29);
     }
-    for(let i=0;i<layers;i++){
+    function drawLayer(i){
       x.save();x.translate(i%columns*256,Math.floor(i/columns)*256);
       x.beginPath();x.rect(0,0,256,256);x.clip();
       seed=92471+i*36193;
       if(i>=16)P.SWARD_INK.tuft(x,i-16);else if(i<4)conifer(i);else broad(i);
       x.restore();
     }
+    if(strokes){strokes.layer=drawLayer;strokes.count=layers;}
+    else for(let i=0;i<layers;i++)drawLayer(i);
     return board;
   }
   // 只有 3D 场景真正用到图集才解码纸球与羊毛毯，桌面像素宠物不占这块显存。
@@ -154,26 +168,136 @@
     if(!P.ROOM_INK||!P.ORB_TINT||inkFailure||typeof Image==='undefined')return false;
     if(!paper){
       paper=new Image();
+      paper.decoding='async';
       paper.onerror=()=>{inkFailure=true;paper=null;};
       paper.src=P.ROOM_INK;
+      // 三维场景还在准备时让浏览器自行排队解码。失败仍由 onerror 和原底色兜底。
+      paper.decode?.().catch(()=>{});
     }
     return true;
   }
-  function bind(gl,u,station=false){
+  // 一次性像素原样移交。保留 HTML 画布的抗锯齿和色域，慢的读回与预乘交给工作线程。
+  function readInk(canvas){
+    const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=0;i<rgba.length;i+=4){
+      const a=rgba[i+3]/255;
+      rgba[i]*=a;rgba[i+1]*=a;rgba[i+2]*=a;
+    }
+    canvas.width=canvas.height=1;
+    return rgba;
+  }
+  function render(){
+    self.onmessage=({data:b})=>{
+      const board=new OffscreenCanvas(b.width,b.height);
+      board.getContext('2d').drawImage(b,0,0);
+      b.close();
+      const crown=readInk(board),soil=PP.SWARD_INK.soil(),gravel=PP.SWARD_INK.gravel();
+      self.postMessage({crown,soil,gravel},[crown.buffer,soil.pixels.buffer,gravel.pixels.buffer]);
+    };
+  }
+  let pending=null;
+  function detach(job){
+    if(!job.worker)return;
+    const w=job.worker;
+    w.onmessage=w.onerror=w.onmessageerror=null;
+    w.terminate();
+    job.worker=null;
+  }
+  function cancel(job=pending){
+    if(!job||job!==pending)return;
+    pending=null;
+    clearTimeout(job.lifetime);
+    job.stopDrawing?.();
+    detach(job);
+    job.maps=null;
+    job.finish(false);
+  }
+  // 只由真正要绘制的 3D 世界请求。不改变首屏就绪条件，也不等待后台线程。
+  function prepare(gl){
+    const generation=P.g3.generation();
+    if(!gl||gl.isContextLost()||cache.get(gl)?.generation===generation)return false;
+    if(pending&&pending.gl===gl&&pending.generation===generation)return pending.task;
+    cancel();
+    leafFilter(gl);
+    if(P.STATION_CHART&&P.SWARD_INK)prepareHome();
+    if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap||!window.URL?.createObjectURL||!P.SWARD_INK?.install)return false;
+    const job=pending={gl,generation};
+    job.task=new Promise(done=>{job.finish=done;});
+    try{
+      const url=URL.createObjectURL(new Blob(['self.window=self;(',P.SWARD_INK.install.toString(),')();\n',readInk.toString(),'\n(',render.toString(),')();'],{type:'text/javascript'}));
+      try{job.worker=new Worker(url,{name:'Desktopia grove'});}finally{URL.revokeObjectURL(url);}
+      const fail=()=>cancel(job);
+      job.lifetime=setTimeout(fail,90000);
+      job.worker.onerror=job.worker.onmessageerror=fail;
+      job.worker.onmessage=({data})=>{
+        if(job!==pending)return;
+        if(P.g3.generation()!==generation||gl.isContextLost())return fail();
+        if(data?.crown?.length!==24*256*256*4||data.soil?.pixels?.length!==768*768*4||data.gravel?.pixels?.length!==384*384*4)return fail();
+        job.maps=data;
+        detach(job);
+        job.finish(true);
+      };
+      // 每层有独立的画笔种子、剪裁区和画布状态。层与层之间给桌宠动画和
+      // 取消按键让出主线程。仍然使用同一张 HTML 画布和一次原样传递。
+      const strokes={},board=paint(256,true,true,strokes);
+      let layer=0,timer;
+      const release=()=>{board.width=board.height=1;};
+      job.stopDrawing=()=>{clearTimeout(timer);release();};
+      function draw(){
+        try{
+          const until=performance.now()+5;
+          do{strokes.layer(layer++);}while(layer<strokes.count&&performance.now()<until);
+          if(layer<strokes.count){timer=setTimeout(draw,0);return;}
+          const image=createImageBitmap(board);
+          job.stopDrawing=null;
+          image.then(bitmap=>{
+            release();
+            if(job!==pending||!job.worker){bitmap.close();return;}
+            try{job.worker.postMessage(bitmap,[bitmap]);}catch{bitmap.close();fail();}
+          },()=>{release();fail();});
+        }catch{fail();}
+      }
+      draw();
+    }catch{cancel(job);}
+    return job.task;
+  }
+  // 每种贴图仍在第一次需要时才提交到对应的 GL 单元。换代、被取消或未完成时走原生成器。
+  function take(gl,name){
+    const job=pending;
+    if(!job)return;
+    if(job.gl!==gl||job.generation!==P.g3.generation()||!job.maps)return cancel(job);
+    const data=job.maps[name];
+    delete job.maps[name];
+    if(!Object.keys(job.maps).length)cancel(job);
+    return data;
+  }
+  const plain=new WeakMap();
+  function bind(gl,u,station=false,solid=false){
     if(u.uCrownInk==null)return;
     let t=cache.get(gl);
     const generation=P.g3.generation();
     gl.activeTexture(gl.TEXTURE4);
+    // 小景仍投下实际枝叶阴影。没有贴片的全部实面只需完整的纹理绑定，
+    // 既不分配大图，也不标记世界图集就绪。设备换代不重用上一代纹理。
+    if(solid&&(!t||t.generation!==generation)){
+      let seed=plain.get(gl);
+      const target=gl.TEXTURE_2D_ARRAY;
+      if(seed?.generation!==generation){
+        seed={tex:gl.createTexture(),generation};plain.set(gl,seed);
+        gl.bindTexture(target,seed.tex);
+        gl.texStorage3D(target,1,gl.RGBA8,1,1,1);
+        gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+        gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      }else gl.bindTexture(target,seed.tex);
+      gl.uniform1i(u.uCrownInk,4);gl.activeTexture(gl.TEXTURE0);
+      return;
+    }
     if(!t||t.generation!==generation){
       // 树冠和草簇独立缩小。整张图集缩到最后几级时，相邻枝叶的颜色会跨格。
       // 逐层组织也让一片很斜的叶子可以沿着自己的长轴取样，不会混入隔壁树种。
-      const tex=gl.createTexture(),image=paint(256,true,!!P.SWARD_INK),target=gl.TEXTURE_2D_ARRAY;
-      const layers=image.height/256,chart=!!P.STATION_CHART&&layers===24;
-      const pixels=image.getContext('2d').getImageData(0,0,image.width,image.height).data;
-      for(let i=0;i<pixels.length;i+=4){
-        const a=pixels[i+3]/255;
-        pixels[i]*=a;pixels[i+1]*=a;pixels[i+2]*=a;
-      }
+      const tex=gl.createTexture(),target=gl.TEXTURE_2D_ARRAY;
+      const pixels=take(gl,'crown')||readInk(paint(256,true,!!P.SWARD_INK));
+      const layers=pixels.length/(256*256*4),chart=!!P.STATION_CHART&&layers===24;
       gl.bindTexture(target,tex);
       const home=chart&&prepareHome();
       gl.texStorage3D(target,6,gl.RGBA8,256,256,layers+(home?5:chart?1:0));
@@ -184,10 +308,7 @@
       gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texParameteri(target,gl.TEXTURE_MAX_LEVEL,5);
       gl.generateMipmap(target);
-      const extension=gl.getExtension('EXT_texture_filter_anisotropic');
-      if(extension)gl.texParameterf(target,extension.TEXTURE_MAX_ANISOTROPY_EXT,
-        min(4,gl.getParameter(extension.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-      image.width=image.height=1;
+      leafFilter(gl,target);
       t={tex,generation,chart,home};cache.set(gl,t);
     }else gl.bindTexture(gl.TEXTURE_2D_ARRAY,t.tex);
     if(t.home&&paper?.complete&&paper.naturalWidth===256&&paper.naturalHeight===1024){
@@ -207,5 +328,5 @@
     gl.uniform1i(u.uCrownInk,4);
     gl.activeTexture(gl.TEXTURE0);
   }
-  P.CROWN_INK={paint,bind,prepareHome};
+  P.CROWN_INK={paint,bind,prepareHome,prepare,preparing:()=>pending?.task,take,cancel,leafFilter};
 })();

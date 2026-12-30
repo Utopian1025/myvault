@@ -30,7 +30,8 @@
     c.fillStyle=t;c.beginPath();c.ellipse(x,y,w,h,a,0,tau);c.fill();
   }
   function paper(){
-    const size=768,p=document.createElement('canvas');p.width=p.height=size;
+    const size=768,p=typeof document==='undefined'?new OffscreenCanvas(size,size):document.createElement('canvas');
+    p.width=p.height=size;
     const c=p.getContext('2d',{alpha:false,willReadFrequently:true}),rnd=dice(64770071);
     c.fillStyle=shade(147);c.fillRect(0,0,size,size);
     // 只在边界复画越界的笔触，复用本簇的种子。四个角同样要连续。
@@ -273,15 +274,27 @@
     }
     return {n,pixels,count};
   }
+  // 后台和直接绘制都执行这一份画法。只移交完成的像素，不保留画布或第二份泥粒。
+  function soil(){
+    const tile=paper(),n=tile.width,pixels=loam(tile);
+    tile.width=tile.height=1;
+    return {n,pixels};
+  }
   const banks=new WeakMap();
   function bindGravel(gl,u){
-    if(u.uGravel==null)return;
-    const generation=P.g3.generation(),prev=banks.get(gl);
-    const target=gl.TEXTURE_2D;
-    gl.activeTexture(gl.TEXTURE15);
-    if(!prev||prev.generation!==generation){
-      const tex=gl.createTexture(),{n,pixels}=gravel();
-      gl.bindTexture(target,tex);
+    // 首屏精简版可能只读土壤。已备好的砾石一并入显存，防止中途收起时丢掉
+  // 此半套像素、下次首次转入细节材质再同步生成。慢机未备好时不在这里等。
+  const warm=u.uGravel==null;
+  if(warm&&u.uSward==null)return;
+  const generation=P.g3.generation(),prev=banks.get(gl),fresh=prev?.generation===generation;
+  const incoming=!fresh&&P.CROWN_INK?.take?.(gl,'gravel');
+  if(warm&&!incoming)return;
+  const target=gl.TEXTURE_2D;
+  // 借土壤单元，紧接着的 bind 总会重新绑定它。精简版没有 15 号单元的声明。
+  gl.activeTexture(warm?gl.TEXTURE5:gl.TEXTURE15);
+  if(!fresh){
+    const tex=gl.createTexture(),{n,pixels}=incoming||gravel();
+    gl.bindTexture(target,tex);
       gl.texImage2D(target,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -290,7 +303,8 @@
       gl.generateMipmap(target);
       banks.set(gl,{tex,generation});
     }else gl.bindTexture(target,prev.tex);
-    gl.uniform1i(u.uGravel,15);gl.activeTexture(gl.TEXTURE0);
+    if(!warm)gl.uniform1i(u.uGravel,15);
+  gl.activeTexture(gl.TEXTURE0);
   }
   function bind(gl,u){
     bindGravel(gl,u);
@@ -301,19 +315,22 @@
     // 天空的气象图在主场景不透明物完成后才用同一单元。两个程序各自重绑。
     gl.activeTexture(gl.TEXTURE5);
     if(!data||data.generation!==generation){
-      const tex=gl.createTexture(),tile=paper();
+      const tex=gl.createTexture(),{n,pixels}=P.CROWN_INK?.take?.(gl,'soil')||soil();
       gl.bindTexture(target,tex);
-      gl.texImage2D(target,0,gl.RGBA,tile.width,tile.height,0,gl.RGBA,gl.UNSIGNED_BYTE,loam(tile));
+      gl.texImage2D(target,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.REPEAT);
       gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.REPEAT);
       gl.generateMipmap(target);
-      const ext=gl.getExtension('EXT_texture_filter_anisotropic');
-      if(ext)gl.texParameterf(target,ext.TEXTURE_MAX_ANISOTROPY_EXT,min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-      states.set(gl,{tex,generation});tile.width=tile.height=1;
+      if(P.CROWN_INK?.leafFilter)P.CROWN_INK.leafFilter(gl,target);
+      else{
+        const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+        if(ext)gl.texParameterf(target,ext.TEXTURE_MAX_ANISOTROPY_EXT,min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      }
+      states.set(gl,{tex,generation});
     }else gl.bindTexture(target,data.tex);
     gl.uniform1i(u.uSward,5);gl.activeTexture(gl.TEXTURE0);
   }
-  P.SWARD_INK={bind,paper,tuft,gravel};
+  P.SWARD_INK={bind,paper,tuft,gravel,soil,install:swardInk};
 })();

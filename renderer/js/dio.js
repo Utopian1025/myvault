@@ -302,7 +302,10 @@
     const meshes=[];
     try{
       meshes.push(g3.upload(W.mesh));
-      const base = { diorama: true, w: cw, h: ch, ox: cam.ox, oy: cam.oy, k: cam.k, sun: o.sun, sunCol: o.sunCol, sky: o.sky, gnd: o.gnd, time: 0, center: [D / 2, D / 2, 4], radius: 120, yaw: 0, pitch: [1, 1], camC: [D / 2, D / 2], skyTop: o.skyTop, skyBot: o.skyBot, cel: true, vox: false, shadow: true };
+      // 仅在 build 新造小景网格时检查一次。下方昼、夜、深度三张底图共用结果，
+      // scene.ensure 在装饰、住宅或季节变化时重建。含贴片就照常读取完整图集。
+      const solid=!W.mesh.w.some(w=>w>=524288);
+      const base = { diorama: true, solid, w: cw, h: ch, ox: cam.ox, oy: cam.oy, k: cam.k, sun: o.sun, sunCol: o.sunCol, sky: o.sky, gnd: o.gnd, time: 0, center: [D / 2, D / 2, 4], radius: 120, yaw: 0, pitch: [1, 1], camC: [D / 2, D / 2], skyTop: o.skyTop, skyBot: o.skyBot, cel: true, vox: false, shadow: true };
       const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
       const x=cv.getContext('2d',{willReadFrequently:true});
       const grab=opt=>{

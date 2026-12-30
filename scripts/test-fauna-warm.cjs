@@ -1,4 +1,5 @@
-// 离线复核。node scripts/test-fauna-warm.cjs [证据目录] [原版动物脚本目录] [smoke|pasture|water|transitions|all]
+// 离线复核。node scripts/test-fauna-warm.cjs [证据目录] [原版动物脚本目录] [smoke|pasture|water|transitions|admissions|all]
+// 节点候车专项。node scripts/test-fauna-warm.cjs OUT renderer/js admissions [--trial=临时副本目录]
 // 只在两个独立 VM 中创建测试伙伴，用 worker_threads 执行页面实际构造的 Blob。
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
@@ -6,6 +7,7 @@ const vm=require('node:vm'),{Worker}=require('node:worker_threads'),{createHash}
 const [out,original,mode='all']=process.argv.slice(2);
 if(out)fs.mkdirSync(out,{recursive:true});
 const scripts=path.join(__dirname,'../renderer/js');
+const trial=mode==='admissions'&&process.argv.find(x=>x.startsWith('--trial='))?.slice(8);
 const write=(name,data)=>{if(out)fs.writeFileSync(path.join(out,name+'.json'),JSON.stringify(data,null,2));};
 const bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const marker='qa-private-never-in-worker';
@@ -68,10 +70,14 @@ function isolated(previous=false){
     'fishdex','aqua3d','pets3dm','pet','homePets','coffeeGarden3d','country3d','cottages','wildlands3d','isleRoots','vellora','metroTerrain','coveHouses','tideGardens','craftyards','metro3d','brook3d','gateCrown3d','dest3d'];
   for(const name of files){
     if(name==='pet')ctx.PP.G={isle:true,W:1000,ground:700,pets:[],save:{settings:{mode:'mini',isle:true,pet3d:true}}};
-    const dir=previous&&original&&['pets3dm','aqua3d'].includes(name)?original:scripts;
+    const dir=!previous&&trial&&name==='pets3dm'?trial:previous&&original&&['pets3dm','aqua3d'].includes(name)?original:scripts;
     let source=fs.readFileSync(path.join(dir,name+'.js'),'utf8');
     if(!previous)source=source.replace('PP.PET3DM = { put,','PP.PET3DM = { cache, prepared, heights, put,');
-    if(name==='dest3d')source=source.replace('PP.DEST = { LIST,','PP.DEST = { wildlife, LIST,');
+    if(name==='dest3d'){
+      // 地形导出的键顺序会变，读取同一私有绘制入口，不依赖 LIST 排第一。
+      assert.match(source,/PP\.DEST\s*=\s*\{/);
+      source=source.replace(/PP\.DEST\s*=\s*\{/,'PP.DEST = { wildlife,');
+    }
     vm.runInContext(source,ctx,{filename:name+'.js'});
   }
   return {ctx,P:ctx.PP,trace,async idle(){
@@ -265,6 +271,67 @@ async function poses(current,baseline){
   write('poses',rows);
   return {cases:rows.length,frames:rows.reduce((n,x)=>n+x.sha256.length,0)};
 }
+// 从桌面地标明确展开，到真正能走动前的场景。先让实际 Worker 接单，再测试取消、重开和反向门。
+async function admissions(current,baseline){
+  const {ctx,P,trace}=current,F=P.PET3DM,s=P.G.save.settings;
+  const hero=actor(P,{species:'cat'}),other=actor(P,{species:'hedgehog'});
+  const ready=async()=>{
+    const deadline=clock()+18000;
+    while(trace.live&&clock()<deadline)await new Promise(r=>setTimeout(r,12));
+    await current.idle();
+  };
+  const desk=()=>{
+    F.releaseWarm();P.G.isle=false;s.isle=false;s.mode='mini';s.taskbar=false;
+  };
+  desk();
+  assert.equal(await F.warm(hero,'brook'),false,'桌宠静置不得备外岛');
+  assert(!F.reserve(hero,null)&&!F.reserve(hero,'miss'));
+  assert.equal(trace.batches.length,0);
+  const first=F.reserve(hero,'brook');
+  assert.equal(typeof first,'function');
+  assert(!F.reserve(hero,'forest'),'同一时刻不能占两套');
+  first(false);await ready();
+  assert.equal(F.prepared.size,0);assert.equal(trace.live,0);
+  const done=F.reserve(hero,'brook');
+  await ready();
+  assert(F.prepared.size>0);done(false);
+  assert.equal(F.prepared.size,0,'已经送达的候选在取消时仍然保留');
+  const stale=F.reserve(hero,'forest');
+  P.G.isle=true;s.isle=true;
+  const moved=F.warm(other,'pasture');
+  stale(false);
+  assert(await moved,'失效的签撤掉了换岛、换主角后的模型');
+  assert([...F.prepared.keys()].every(k=>/^(hedgehog|sheep|cow|chick)\|/.test(k)));
+  await ready();
+  const rows=[];
+  for(const id of ['brook','pasture','forest']){
+    desk();if(id==='forest')s.mode='band';
+    const finish=F.reserve(hero,id);
+    await ready();
+    const bundle=trace.batches.at(-1),count=trace.batches.length;
+    const templates=new Set([...F.prepared.values()].map(r=>r.t));
+    assert.equal(bundle.received,bundle.sent);assert(templates.size>0);
+    assert(!F.reserve(other,'forest'),'不得挤走前一批');
+    P.G.isle=true;s.isle=true;
+    assert(await F.warm(hero,id));finish(true);
+    P.isle={dest:()=>id};assert(await F.warm(hero,null));delete P.isle;
+    assert.equal(trace.batches.length,count,'反向门或正常抵达时重复造型');
+    const snap=residents(P,id,templates),normal=residents(baseline.P,id);
+    assert.equal(snap.actors,P.DEST.wildPositions(id).length);
+    assert.equal(snap.sha256,normal.sha256,'居民姿态或脚底来源发生变化');
+    rows.push({id,...snap,...bundle});
+  }
+  desk();
+  const Worker=ctx.Worker;
+  ctx.Worker=undefined;
+  const absent=F.reserve(hero,'brook');absent?.(false);
+  ctx.Worker=Worker;
+  assert.equal(F.prepared.size,0);await ready();
+  const cancelled=F.reserve(hero,'brook');
+  F.releaseWarm();cancelled(false);await ready();
+  assert.equal(F.prepared.size,0);
+  return {rows,early:true,afterDelivery:true,replaced:true,disabled:true,released:true};
+}
 async function transitions(current){
   const {ctx,P,trace}=current,F=P.PET3DM,s=P.G.save.settings;
   const p=actor(P,{species:'rabbit',lop:true}),q=actor(P,{species:'hedgehog'});
@@ -435,6 +502,11 @@ async function water(current,baseline){
 async function main(){
   if(mode==='pasture')return console.log(JSON.stringify({passed:true,pasture:await pasture()},null,2));
   const baseline=isolated(true),current=isolated(),results={node:process.version,arch:process.arch,original:!!original};
+  if(mode==='admissions'){
+    results.admissions=await admissions(current,baseline);
+    write('report',results);
+    return console.log(JSON.stringify({passed:true,...results},null,2));
+  }
   if(mode==='transitions'){
     results.transitions=await transitions(current);
     write('report',results);

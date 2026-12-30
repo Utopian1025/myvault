@@ -1,5 +1,7 @@
-// node scripts/test-tide-live.cjs <目录> [home] [brook] [882x618] [balanced] [--pics] [--eyes] [--sound | --mute] [--cpu] [--glass]
+// node scripts/test-tide-live.cjs <目录> [home] [brook] [882x618] [balanced] [--pics] [--eyes] [--sound | --mute] [--cpu | --coast-cpu] [--trace-start | --start-only] [--ink-direct] [--glass] [--shore] [--shell=目标站.js]
 // 不冻结 RAF，不改动画时间。不为逐帧读像素强制 GPU 同步。用桌面主循环实走至车站，候车、随车、下车。
+// --start-only 只诊断始发站首次走动的实际提交，不生成路线通过记录。
+// --ink-direct 只在短测中对照原来的即时绘制。默认完全由游戏决定贴图区间。
 // 若指定 --pics，截图及定位耗时也保留，避免误作性能基准。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -19,7 +21,9 @@ function overview(samples,prop){
 async function run(page){
   page.on('pageerror',e=>console.log('browser error',e.message));
   page.on('console',m=>{if(m.type()==='warning'&&/exception|cannot|failed|webgl|timeout|Worker/i.test(m.text()))console.error(m.text().slice(0,274));});
-  const profile=has('cpu')&&await page.context().newCDPSession(page);
+  if(has('ink-direct'))assert(has('start-only'),'贴图对照必须在单独的短测里执行');
+  if(has('start-only'))assert(!['cpu','coast-cpu','glass','sound'].some(has),'起步短测不能代替旅程实测');
+  let profile=has('cpu')&&await page.context().newCDPSession(page);
   if(profile){await profile.send('Profiler.enable');await profile.send('Profiler.start');}
   if(has('sound')){
     // 仅将游戏已有总线旁接测量节点。输出仍经过原有的静音、衰减和音量控制。
@@ -47,6 +51,8 @@ async function run(page){
     await page.keyboard.press('Shift');
     report.audio=[];
   }
+  const shell=process.argv.find(s=>s.startsWith('--shell='))?.slice(8);
+  if(shell)report.shell=await require('./tide-shell-preview.cjs')(page,to,shell);
   report.start=await page.evaluate(async cfg=>{
     const P=PP,G=P.g3,I=P.isle,D=I.fpDebug,T=P.TIDEWAY,R=P.TIDE_RIDE,M=P.TIDE_TRACK,A=P.AIRWAYS;
     const now=()=>performance.now(),start=now();
@@ -55,6 +61,25 @@ async function run(page){
       quiet:false,fpSpeed:1,fpHands:true,islePix:false,weather:'sun',seasonFix:'summer'});
     if(cfg.mute)P.G.save.settings.ambient=false;
     if(cfg.sound)Object.assign(P.G.save.settings,{ambient:true,ambientVol:.68,autoQuiet:false,ambOff:{}});
+    const ink={mode:cfg.ink,tasks:[],handovers:[]},undo=[];
+    if(cfg.trace&&P.CROWN_INK.prepare){
+      const source=P.CROWN_INK,prepare=source.prepare,take=source.take,jobs=new WeakSet();
+      source.prepare=function (...args){
+        const t=now(),task=cfg.ink==='direct'?false:prepare(...args);
+        if(task&&!jobs.has(task)){
+          jobs.add(task);
+          const call={at:t-start,submit:now()-t};ink.tasks.push(call);
+          task.then(ready=>{call.total=now()-t;call.ready=ready;});
+        }
+        return task;
+      };
+      source.take=function(gl,key){
+        const data=take(gl,key);
+        ink.handovers.push({at:now()-start,key,bytes:data?.pixels?.byteLength||0});
+        return data;
+      };
+      undo.push(()=>Object.assign(source,{prepare,take}));
+    }
     if(!G.init()||!await G.fullWorld())throw Error('3D 未启用');
     const gl=G.canvas().getContext('webgl2');
     const driver=gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL||gl.RENDERER);
@@ -66,7 +91,71 @@ async function run(page){
     D.rebuild();D.nav();
     const built=now()-born;
     const frame=G.draw,pass=P.TIDE_VIEW.image;
-    const frames=[],stalls=[],crosses=[];
+    // 仅在明确要求时追踪最初六次主画面。只测已有调用的耗时，不加同步读回或等待 GPU。
+    const cold=[];
+    let scope='outside',ordinal=0;
+    if(cfg.trace){
+      const wrap=(obj,name,tag,method=false)=>{
+        if(!obj||typeof obj[name]!=='function')return;
+        const original=obj[name],own=Object.hasOwn(obj,name);
+        obj[name]=function(...args){
+          const parent=scope,at=now();
+          if(!method)scope=tag;
+          try{return original.apply(this,args);}
+          finally{
+            const ms=now()-at;
+            if(ms>.93||!method)cold.push({ordinal,scope:parent,op:tag,at,ms,
+              origin:ms>5?new Error().stack.split('\n').slice(2,6):undefined});
+            scope=parent;
+          }
+        };
+        undo.push(()=>{if(own)obj[name]=original;else delete obj[name];});
+      };
+      for(const name of ['checkFramebufferStatus','getExtension','getParameter','getError','getShaderParameter','getProgramParameter',
+        'createProgram','linkProgram','compileShader','getActiveUniform','getUniformLocation','useProgram',
+        'bufferData','bufferSubData','texImage2D','texImage3D','texSubImage2D','texSubImage3D','texStorage2D','texStorage3D','generateMipmap',
+        'renderbufferStorageMultisample','blitFramebuffer','drawArrays','drawElements','readPixels','flush'])wrap(gl,name,name,true);
+      wrap(CanvasRenderingContext2D.prototype,'getImageData','2D.getImageData',true);
+      wrap(CanvasRenderingContext2D.prototype,'drawImage','2D.drawImage',true);
+      for(const [k,methods] of [['CROWN_INK',['bind']],['SWARD_INK',['bind','tuft']],['TRACKS',['bind']],
+        ['WATER_LIGHT',['apply']],['ContactShadows',['apply']],['HORIZON',['draw']],['SKYLANDS',['draw']],['TIDEWATER',['draw']],
+        ['WEATHER3D',['draw','prepare']],['TIDE_TRACK',['collect','shore','prepare']],['TIDESTOP',['mesh','cage']],['FORT',['dyn']],['DEST',['dyn']],['PROTAGONIST',['make']],
+        ['g3',cfg.shore?['upload']:['prepareVox','setVox','upload']],['TIDE_CAR',['body']]]){
+        for(const name of methods)wrap(P[k],name,k+'.'+name);
+      }
+    }
+    const frames=[],stalls=[],crosses=[],requests=[],light=[],indoor=[];
+    // 只记录同一真实 Worker 的生命周期。主岛记作 home，手动走来前的门口预热另列。
+    if(cfg.shore){
+      const ids=new WeakMap();
+      for(const name of ['prepareVox','setVox']){
+        const original=G[name];
+        G[name]=function(V,...args){
+          if(!V)return original.call(this,V,...args);
+          if(!ids.has(V))ids.set(V,light.length+1);
+          const start=now(),value=original.call(this,V,...args);
+          light.push({name,v:ids.get(V),at:start,ms:now()-start,ready:name==='setVox'||!!value,
+            dest:V.dest||'home',riding:!!I.fpState()?.rail,budget:args[2]});
+          return value;
+        };
+      }
+      const prepare=P.FORT.warmLanding;
+      if(prepare)P.FORT.warmLanding=function(i,o){
+        const start=now(),r=I.fpState()?.rail,done=prepare(i,o);
+        indoor.push({stage:i,at:start,ms:now()-start,detail:G.detailStats(),done,station:r?.st?.key,exit:r?.leaving});
+        return done;
+      };
+      const builder=P.GATE_BUILDER,launch=builder.start;
+      builder.start=(o,m,done,fail)=>{
+        const note={id:o.id||'home',at:now(),riding:!!I.fpState()?.rail};
+        requests.push(note);
+        const stop=launch(o,m,data=>{
+          note.built=now();note.ms=data.modelMs;note.vox=data.collisionMs;done(data);
+        },err=>{note.error=String(err);fail(err);});
+        if(!stop){note.fallback=true;return stop;}
+        return ()=>{note.canceled=now();stop();};
+      };
+    }
     let previous=0,dt=0,first=false,arrived=0,current='',stride=0,measure=0,inside=null,seenGl=0;
     const cap=()=>Math.floor((performance.memory?.usedJSHeapSize||0)/1048576);
     if(window.PerformanceObserver)try{
@@ -75,6 +164,12 @@ async function run(page){
     P.TIDE_VIEW.image=function(...args){
       const t=now(),cv=pass(...args);
       if(inside)inside.cost=now()-t;
+      if(inside&&cfg.shore){
+        const a=args[0],load=D.portalStatus();
+        inside.isle=a.layer;inside.weight=+a.coverage.toFixed(5);
+        inside.slots=load.cached;inside.shore=load.id||'home';
+        inside.ready=load.ready;
+      }
       return cv;
     };
     G.draw=function(list,o){
@@ -84,7 +179,12 @@ async function run(page){
       const station=r?(R.station(r)==='lift'&&r.st.flat?'hall':R.station(r)):null;
       const label=r?(r.phase==='run'?r.view==='eyes'?'route':'outside':station==='car'?r.phase:station):first?'land':'walk';
       const stage=(r?.st.key||I.dest()||'home')+'-'+label;
+      if(undo.length){ordinal++;scope='world';}
       const out=frame(list,o),elapsed=now()-t;
+      if(undo.length){
+        scope='outside';
+        if(ordinal>=6)while(undo.length)undo.pop()();
+      }
       dt=previous?t-previous:null;
       previous=t;
       if(r)first=true;
@@ -114,10 +214,12 @@ async function run(page){
       return {done:arrived>16,active:!!r,label:current,elapsed:now()-begin,travel:r?.timer,move:r?.moving,q:p&&{...p.q},
         audio:window.tideVolume?.(),stats:M.stats,worker:M.worker,seenGl,errors:final?gl.getError():null,lost:gl.isContextLost(),id:I.dest()||'home',
         berth:dest.berth,scene:A.shells.size,walk:!!p?.auto,ready:!!P.JOURNEY.inTransit(),end:r?.goal,
+        ink:cfg.trace?ink:undefined,cold:cfg.trace&&(final||ordinal>=6&&now()-begin<8500)?cold:undefined,
+        requests:cfg.shore&&final?requests:undefined,light:cfg.shore&&final?light:undefined,indoor:cfg.shore&&final?indoor:undefined,
         frames:frames.splice(0),stalls:stalls.splice(0),crosses:crosses.splice(0)};
     };
     return {driver,shaders,built,init:now()-start,clock:begin,heap:cap(),actor:hero.p.d.species,target:dest.key};
-  },{from,to,quality,eyes:has('eyes'),adapt:has('adapt'),sound:has('sound'),mute:has('mute')});
+  },{from,to,quality,trace:has('trace-start')||has('start-only'),ink:has('ink-direct')?'direct':'actual',shore:has('shore'),eyes:has('eyes'),adapt:has('adapt'),sound:has('sound'),mute:has('mute')});
   save();
   assert(!/software|basic render|swiftshader|llvmpipe|warp/i.test(report.start.driver),'需要硬件显卡');
   let a,view=0,shots=0,glass=0;
@@ -125,6 +227,27 @@ async function run(page){
   while(true){
     await page.waitForTimeout(460);
     a=await page.evaluate(()=>measureRail());
+    if(a.cold&&!report.entry){
+      report.entry={ink:a.ink,calls:a.cold,frames:report.frames.concat(a.frames).slice(0,6)};
+      fs.writeFileSync(path.join(out,'entry.json'),JSON.stringify(report.entry,null,2));
+      if(has('start-only')){
+        report.mode='仅始发站走动';report.finish=await page.evaluate(()=>measureRail(true));
+        save();
+        assert(!report.finish.lost&&!report.finish.errors&&!report.finish.seenGl);
+        assert.equal(report.entry.frames.length,6);
+        assert(report.entry.frames.some(f=>f.label==='walk'&&f.stage.startsWith(from)),'未见始发站实景');
+        assert(report.entry.calls.some(c=>c.op==='SKYLANDS.draw'),'缺少首帧的远景观测');
+        return {mode:report.mode,elapsed:report.entry.frames[0].elapsed};
+      }
+    }
+    if(has('start-only'))assert(a.elapsed<8500,'启动六帧超时');
+    if(has('coast-cpu')&&!profile&&(a.label===to+'-lift'||a.label===to+'-hall'||a.label===to+'-bridge')){
+      // 只采近岸和落地，不把冷编译、整条海路采样记进来。
+      profile=await page.context().newCDPSession(page);
+      await profile.send('Profiler.enable');
+      report.profileStart=await page.evaluate(()=>performance.now());
+      await profile.send('Profiler.start');
+    }
     report.frames.push(...a.frames);report.stalls.push(...a.stalls);report.milestones.push(...a.crosses);
     if(a.audio)report.audio.push({ms:a.elapsed,stage:a.label,...a.audio});
     if(a.lost||a.seenGl||a.done||a.elapsed>360000||a.elapsed>44000&&!a.active&&!a.walk&&a.id===from)break;
@@ -161,6 +284,32 @@ async function run(page){
     report.inGlass={switches:glass,flat:overview(flat,'dt'),orb:overview(still,'dt'),change:overview(change,'dt'),
       forward:still.every((v,i)=>v.distance>=cruise[i].distance)};
     console.log('玻璃行车',JSON.stringify(report.inGlass));
+  }
+  if(has('shore')){
+    const requests=report.finish.requests.filter(x=>x.riding);
+    const lead=frames.find(x=>x.isle===to&&x.weight>.999);
+    const stops=frames.filter(x=>x.station===to&&x.label!=='route'&&x.label!=='outside');
+    const ready=frames.find(x=>x.shore===to&&x.ready);
+    const at=ms=>Number.isFinite(ms)?Math.round(ms-report.start.clock):null;
+    const bins=report.coast={loaded:at(ready?.t),near:at(lead?.t),arrival:at(stops[0]?.t),
+      local:stops.filter(x=>x.weight>.999).length,dock:stops.length,
+      slots:Math.max(...frames.map(x=>x.slots||0)),starts:requests.length,
+      canceled:requests.filter(x=>x.canceled).length};
+    const set=report.finish.light.filter(x=>x.name==='setVox'&&x.dest===to).at(-1);
+    if(set){
+      const slices=report.finish.light.filter(x=>x.name==='prepareVox'&&x.riding&&x.v===set.v);
+      bins.lighting={transferMs:+set.ms.toFixed(3),slices:slices.length,ready:at(slices.find(x=>x.ready)?.at),
+        longestMs:+Math.max(0,...slices.map(x=>x.ms)).toFixed(3)};
+    }
+    const indoor=report.finish.indoor;
+    bins.indoor={slices:indoor.length,total:+indoor.reduce((n,x)=>n+x.ms,0).toFixed(2),
+      longestMs:+Math.max(0,...indoor.map(x=>x.ms)).toFixed(2),bytes:Math.max(0,...indoor.map(x=>x.detail.bytes))};
+    bins.dockGap=overview(stops.concat(frames.filter(x=>x.label==='land')),'dt');
+    console.log('岸景交接',JSON.stringify(bins));
+    assert(indoor.every(x=>x.exit&&x.station==='home'),'尚未确认回家就准备了陈设');
+    save();
+    assert(bins.slots<=2&&bins.canceled===0,'相邻岛重建或另开缓存');
+    assert(bins.dock>0&&bins.local===bins.dock,'到站或下车时仍有简模遮挡');
   }
   save();
   const b=a.berth,q=a.q;
