@@ -1086,15 +1086,49 @@
   // 地表的深度通道不声明图集，避免在非纵谷场景占用阴影的第 0 纹理单元。
   const coverSource=coverShader(false);
   let coverProgram,coverPass,valeProgram,valePass,underCover,underPass;
-  function warmDepth(){
-    if(!init()||!PP.DEPTH_LIGHT||valeProgram||valePass)return;
-    valePass=enqueue(VS,PP.DEPTH_LIGHT.shader(clipSource,sprigSource));
-    if(!underCover&&!underPass)underPass=enqueue(VS,coverShader(true));
+  function warmDepth(index){
+    if(!init()||!PP.DEPTH_LIGHT)return;
+    // 不指定地层的单幅请求保留一次成图。实际行走按脚下的路启动，极简和日常居家不启动。
+    if(!valePass){
+      parallel||=gl.getExtension('KHR_parallel_shader_compile');
+      const staged=index!=null&&!!parallel;
+      const k=staged?0:2;
+      valePass={staged,band:-1,next:k,job:enqueue(VS,PP.DEPTH_LIGHT.shader(clipSource,sprigSource,k)),heat:false};
+      if(!underCover&&!underPass)underPass=enqueue(VS,coverShader(true));
+    }
+    const c=valePass;
+    if(!c.staged||c.band===2)return;
+    // 从星潮窟开始会看见窑场。只在真正靠近下行一侧时生成后续材质。
+    if(index===2||index===6||index===7)c.heat=true;
+    if(!c.job&&!c.heat&&c.band===1)return;
+    const now=performance.now();
+    if(c.poll>now)return;
+    c.poll=now+43;
+    if(c.job){
+      if(!gl.getProgramParameter(c.job.program,parallel.COMPLETION_STATUS_KHR))return;
+      const finished=collect(c.job);
+      retire(valeProgram);valeProgram=finished;
+      c.job=null;c.band=c.next;
+    }
+    if(c.band<(c.heat?2:1)){
+      c.next=c.heat?2:1;
+      c.job=enqueue(VS,PP.DEPTH_LIGHT.shader(clipSource,sprigSource,c.next));
+    }
   }
-  function vale(){
-    if(valeProgram)return valeProgram;
-    warmDepth();const job=valePass;valePass=null;
-    return valeProgram=collect(job);
+  function vale(a){
+    warmDepth();
+    const c=valePass;
+    if(!valeProgram){
+      valeProgram=collect(c.job);c.job=null;c.band=c.next;
+    }
+    // 只在玩家实际看见前一层时才渐显材质，离开再回到已经准备好的井道不重复渐显。
+    const now=performance.now(),dt=c.last==null||now-c.last>1500?1:Math.min(.1,(now-c.last)*.00114);
+    c.last=now;
+    c.fade=c.band>0?Math.min(1,(c.fade||0)+dt):0;
+    c.hot=c.band>1?Math.min(1,(c.hot||0)+dt):0;
+    a.veins=c.fade*c.fade*(3.-2.*c.fade);
+    a.burn=c.hot*c.hot*(3.-2.*c.hot);
+    return valeProgram;
   }
   function coverage(underground){
     if(underground){
@@ -5152,7 +5186,7 @@
       if(cv.height!==bh)cv.height=bh;
     }
     const beyond=o.beyond&&PP.DOORWAY?.render(gl,draw,o,W,H);
-    prog=o.pickAt&&!o.mode&&!o.occ&&!o.diorama?coverage(o.vale):o.vale?vale():selectProgram(o.diorama);
+    prog=o.pickAt&&!o.mode&&!o.occ&&!o.diorama?coverage(o.vale):o.vale?vale(o.vale):selectProgram(o.diorama);
     const lb = lightBasis(o.sun || [-0.55, 0.42, 0.72]), c = o.center || [30, 30, 10], cm = [c[0] * MU, c[1] * MU, c[2] * MZ], R = o.radius || 150;
     const off = [0, 1, 2].map((i) => lb.m[i] * cm[0] + lb.m[i + 3] * cm[1] + lb.m[i + 6] * cm[2]);
     const stationInk=o.arch?.station?.key==='antarctic'||o.horizon?.id==='antarctic';

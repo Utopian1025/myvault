@@ -1,5 +1,5 @@
 // 实测玩家主循环和 GPU 提交。帧率窗口内不主动读像素，不以提交耗时代替显示节拍。
-// node scripts/test-frame-cost.cjs out [castle,forest,lake,...] [900x600] [ms] [play,still,third,map,orbit,crystal,spinning,bench,air]
+// node scripts/test-frame-cost.cjs out [castle,workshop,forest,lake,...] [900x600] [ms] [play,still,third,map,orbit,crystal,spinning,bench,air]
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {runPlaytest}=require('./playtest-browser.cjs');
@@ -84,7 +84,7 @@ runPlaytest(async page=>{
   for(const id of ids.split(',')){
     const data=await page.evaluate(async ({name,ms,runs})=>{
       const P=window.PP,I=P.isle,G=P.g3,D=I.fpDebug,S=P.G.save.settings,run=window.cost;
-      const id=name==='castle'?null:name;
+      const id=(name==='castle'||name==='workshop')?null:name;
       const gl=G.canvas().getContext('webgl2');
       const now=()=>performance.now(),round=x=>Math.round(x*100)/100;
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
@@ -97,7 +97,16 @@ runPlaytest(async page=>{
       I.travel(id);D.rebuild();
       const prep=now()-t0;
       const f=I.fpState();f.freeMouse=false;f.mx=f.my=null;f.keys.clear();f.auto=null;
+      if(name==='workshop'){
+        // 实际站在操作台前，包含悬灯、晾架、器皿与透过外廊的远景。
+        const u=35.32,v=2.39,{z}=D.surf(u,v,P.FORT.Z[1]+.7);
+        if(!Number.isFinite(z)||D.blocked(u,v,z))throw Error('workshop bench blocked');
+        Object.assign(f.q,{u,v,z,lv:1});
+        Object.assign(f,{safe:{...f.q},okUV:[u,v,z],yaw:Math.atan2(1.87-v,37.47-u),pitch:-.092,
+          swim:false,air:false,under:false,glide:false,pose:null,stuckT:0,lastP:null,vz:0,camD:0});
+      }
       const current=f.yaw,summary={name,setupMs:round(prep),runs:[]},raw={};
+      if(name==='workshop')summary.eye={...f.q,yaw:current,pitch:f.pitch};
       const percentile=(xs,q)=>round([...xs].sort((a,b)=>a-b)[Math.min(xs.length-1,Math.floor(q*xs.length))]||0);
       const avg=xs=>round(xs.reduce((a,b)=>a+b,0)/Math.max(xs.length,1));
       const settled=async()=>{

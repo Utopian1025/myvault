@@ -290,7 +290,7 @@ assert(!walk.bad&&walk.high<.179,'西隘标高异常');
 for(const l of lights)assert(l.faces>100&&l.reach<=.65&&l.free>.397&&Number.isFinite(l.free),'提灯背板挡住实际点灯');
 
 for(const l of lights)assert(l.braceHits.every(n=>n>0),'灯臂或斜撑没有钉进背板 '+l.id);
-assert(road.breach===0&&road.head===0&&road.closest>.026,'硬面侵入过路或转身空间');
+assert(road.breach===0&&road.head===0&&road.closest>.207,'硬面侵入过路或转身空间');
 
 async function live(){
   const {runPlaytest}=require('./playtest-browser.cjs');

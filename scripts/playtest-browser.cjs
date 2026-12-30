@@ -10,7 +10,7 @@ async function runPlaytest(run, options = {}) {
   if (options.scrollbars) ignoreDefaultArgs.push('--hide-scrollbars');
   const browser = await chromium.launch({headless:true, ignoreDefaultArgs, executablePath:process.env.BROWSER_PATH || undefined, args:[...driver, '--disable-background-networking']});
   try {
-    const page = await browser.newPage({viewport:options.viewport||{width:1000, height:720}}), errors = [];
+    const page = await browser.newPage({viewport:options.viewport||{width:1000, height:720},deviceScaleFactor:options.deviceScaleFactor??1}), errors = [];
     if(options.setup) await options.setup(page);
     const problem = message => { if(!errors.includes(message) && errors.length < 32) errors.push(message); };
     page.on('pageerror', e => problem(e.stack || e.message));

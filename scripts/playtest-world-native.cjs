@@ -5,11 +5,22 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {_electron}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const version=require('../package.json').version,root=path.resolve(__dirname,'..');
 
-async function nativeWorld(run,out,{width,height}){
-  const folder=fs.mkdtempSync(path.join(out,'test-')),data=path.join(folder,'PixelNest');
+// 同一轮的两次进程启动只能复用本函数刚建的测试目录。保留浏览器缓存，存档仍从相同的极简入口开始。
+async function nativeWorld(run,out,{width,height,relaunch}){
+  const folder=fs.mkdtempSync(path.join(out,'test-'));
+  await launch(run,out,folder,false,width,height);
+  if(relaunch){
+    const next=path.join(out,'relaunch');
+    fs.mkdirSync(next);
+    await launch(page=>relaunch(page,next),next,folder,true,width,height);
+  }
+}
+async function launch(run,out,folder,again,width,height){
+  const data=path.join(folder,'PixelNest');
   const dev=process.env.DESKTOPIA_DEV_EXE;
   const executablePath=dev||process.env.DESKTOPIA_TEST_EXE||path.join(root,'dist/win-unpacked/PixelNest.exe');
-  fs.mkdirSync(data);
+  if(!again)fs.mkdirSync(data);
+  else assert(fs.existsSync(path.join(data,'save.json')));
   fs.writeFileSync(path.join(data,'save.json'),JSON.stringify({v:1,savedAt:Date.now(),settings:{
     mode:'mini',guideVersion:version,isle:false,mainId:'rider',sound:false,quiet:true,ambient:false,
     autoQuiet:false,weather:'clear',fpMouse:false,fpFull:false,fpQ:'balanced',fpAdaptive:true,fpDist:7,
@@ -21,7 +32,7 @@ async function nativeWorld(run,out,{width,height}){
     '--disable-renderer-backgrounding','--disable-features=CalculateNativeWinOcclusion'];
   if(dev)args.push(root);
   const begin=Date.now(),app=await _electron.launch({executablePath,env:{...process.env,DESKTOPIA_QA_DIR:folder},args,timeout:100000});
-  const report={version,errors:[]};
+  const report={version,again,errors:[]};
   try{
     const page=await app.firstWindow();
     page.on('pageerror',e=>report.errors.push(e.message));page.on('crash',()=>report.errors.push('渲染进程退出'));

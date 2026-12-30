@@ -165,32 +165,66 @@
         start,end,i+k,broad?(drape?1:3):0,2,2);
     }
   }
+  function passStones(m,from,to){
+    const M=P.g3.MAT;
+    const under=section(m,from,to,0,0,null,7.2,10.6,22.47,25.32,-32.6,-34.25);
+    const pavers=[
+      [7.456,-.589,.208,.425,-.039],[7.508,.214,.231,.385,.038],
+      [7.94,-.265,.216,.581,.054],[8.047,.756,.253,.251,.103],
+      [8.497,.08,.296,.421,-.167],[8.69,-.705,.221,.317,.137],
+      [9.18,.112,.308,.367,-.29]
+    ];
+    // 刚出井道还能辨认人工劈出的平边，最后两块只剩下雨蚀的圆角。
+    // 两侧的泥和地衣压住坡脚，磨亮处偏向脚下踩实的路中。
+    const level=(x,v,z)=>{
+      const foot=under(x,v);
+      if(foot==null)throw Error('西隘毛石缺少坡面 '+[x,v]);
+      return [x,v,foot+z];
+    };
+    const triangle=(a,b,c)=>m.triN(a,b,c,a.n,b.n,c.n,a.c,b.c,c.c,M.rock);
+    const top=norm(-.541/(2.947*K),0,1);
+    for(const [i,[u,y,a,b,slant]] of pavers.entries()){
+      const color=tint('#776b56','#998568',.18+.682*random(i+43,81));
+      const n=i<3?8:i===4?9:i===5?7:8;
+      const pow=i<4?.673:.97,shape=t=>Math.sign(t)*Math.pow(abs(t),pow);
+      const ridge=.072+.039*random(i,123),axis=.216+.153*sin(4*i+.631);
+      const center=level(u+.065*a,24+y*.952,ridge),edge=[];
+      center.n=top;center.c=dye(color,1.031);
+      for(let j=0;j<n;j++){
+        const t=TAU*j/n+axis+.145*(random(i,j)-.5),sx=shape(cos(t)),sy=shape(sin(t));
+        const dx=(a*sx+slant*sy*b)*(.853+.147*random(i,j+25)),dy=b*sy*(.889+.111*random(j,i));
+        const bevel=.703+.161*random(i+241,j),damp=clip(.485*abs(y+dy)+.63*random(j+37,i));
+        const A=level(u+dx,24+y+dy,-.053);
+        const B=level(u+dx*bevel,24+y+dy*bevel,ridge*(.478+.345*random(i+151,j)));
+        A.n=norm(sx,sy,.328);
+        B.n=norm(.401*sx+top[0],.401*sy,1);
+        A.c=tint('#423b32','#4f5436',damp);
+        B.c=dye(tint(color,'#6c704d',.481*damp),.847+.119*random(j,i+65));
+        edge.push([A,B]);
+      }
+      for(let j=0;j<n;j++){
+        const [A,B]=edge[j],[C,D]=edge[(j+1)%n];
+        triangle(A,C,D);triangle(A,D,B);triangle(B,D,center);
+      }
+    }
+  }
   function mouth(m,from,to){
     const M=P.g3.MAT,x0=7.213,b=1.703,H=-34.041+13.42;
     // 与篾篮井相交处，旧拱顶第一剖面两角分别比谷壁低 5.7%。补实两端的斜肩。
     const crown=[x0,24,H],heel=H-.057*13.42;
     for(const side of [-1,1])
-      m.tri(crown,[x0,24+side*b,H],[x0,24+side*b,heel],'#4c4c48',M.rock);
-    const roof=section(m,from,to,0,0,null,7.2,11.7,21,27,-26,-8);
+      m.triN(crown,[x0,24+side*b,H],[x0,24+side*b,heel],
+        norm(-.087,0,-1),norm(-.066,-.499*side,-1),norm(-.066,-.499*side,-1),
+        '#3c3736','#554435','#574637',M.rock);
     const face=section(m,from,to,18,24,PI,-4,4,-33.36,-7.2,3.91,11.145);
     const front=(w,z)=>{
       const d=face(-w,z);
       if(d==null)throw Error('西隘侧面没有相接的石床 '+[w,z]);
       return 18-d;
     };
-    const under=['#514b47','#726c5e','#707460','#515451'];
-    // 内侧仍取第一道舱口的实际拱高。外层的自然挑檐收进两侧，不从井里看到一张悬空石片。
-    skin(m,14,3,false,(f,t,i,j)=>{
-      const s=2*f-1,flute=.48*sin(17*f)+.26*cos(32*f+.7)+.32*cos(5*f);
-      const d=(2.51-.473*s+.18*flute)*t;
-      const x=x0+d,y=24+s*(b+(s>0?.212:.058)*d),ceiling=H+d*(2.631+.58*s);
-      const top=abs(y-24)<1.69?roof(x,y)??ceiling:ceiling;
-      const lip=(1.53+1.138*s*s+.69*flute)*sin(PI*t);
-      const z=j===0?H-.057*13.42*abs(s):top-(.813*(1-t)*s*s+lip)+(j===3?.351:0);
-      return tintAt([x,y,z],dye(under[j],.987+.154*flute));
-    },[.51,0,-.86],M.rock);
+    // 侧棱、湿沟和挑檐已与两侧母岩连成单层曲面，这里只做上方的天然覆岩。
     const ink=m.w.length;
-    const vault=skin(m,22,7,false,(f,t,i,j)=>{
+    const vault=skin(m,20,7,false,(f,t,i,j)=>{
       const s=2*f-1,w=s*2.332;
       const flute=.416*sin(s*9.65)+.153*sin(s*24+.173)+.314*random(i,112);
       const z0=-15.837-4.948*s*s+1.02*s+.739*flute;
@@ -206,51 +240,32 @@
       const join=ease(.789,1,abs(s));
       return tintAt([mix(nose,actual-.332,join),24+w,z],dye('#6c6855',.875+.196*flute));
     },[.843,0,-.559],M.rock);
-    // 门口锐角向原层理里卷去。膝、手、耳的高度严格让路，肩以上才向内探。
-    for(const s of [-1,1]){
-      const up=s>0;
-      const levels=[-33.216,-32.671,-31.044,-30.571,-28.817,-27.626,-26.57,-24.21,
-        -23.314,-21.583,-19.922,-18.19,-15.883,-13.114,-10.419];
-      skin(m,7,14,false,(f,t,i,j)=>{
-        const pulse=.29+.43*sin(18*t+s*.938)+.283*sin(9*t+f*.639)+.243*random(i,j);
-        const z=levels[j]+(.087+.462*t)*pulse+.148*sin(f*4.225)*sin(PI*t);
-        const inside=(up?2.054:1.755)-(up?.071:.018)*t;
-        const close=ease(-23.35,-16.381,z);
-        const curl=(up?.322:.165)+close*(.518+.127*pulse);
-        const turn=[.124,-curl*.7,-curl,-curl*.366,.046,.178,.391,.672];
-        const w=s*(inside+turn[i]+(i>3?.073*pulse:0));
-        const raw=front(s*(inside+.076),z);
-        const near=i>=4?front(w,z):raw;
-        const ridge=sin(PI*t)*(.101+.271*pulse);
-        const offset=[-.617,-.456,-.107,.057,.151,.112,.061,-.229][i];
-        const x=near+offset+ridge*sin(PI*f)-.127*(1-ease(0,.137,t)*ease(1,.866,t));
-        return tintAt([x,24+w,z],dye('#747262',.881+.196*pulse));
-      },f=>norm(f-.287,-s*(1-f),.115),M.rock);
-    }
     // 挑檐风化色随原岩方位，对折边外仍能看清同一道水蚀纹。
     for(let k=ink;k<m.w.length;k++){
       const j=k*3,x=m.p[j],y=m.p[j+1],z=m.p[j+2],a=Math.atan2(y-24,x-24);
       const damp=.561+.316*sin(7*a+.844)+.158*sin(17*a)+.233*cos(29*a+3.77+.23*sin(z));
       m.w[k]=-981-(Math.round(127*clip((z+33.5)/12))+128*Math.round(127*clip(damp)))/16384;
     }
-    for(const [i,h] of [[4,.57],[6,.371],[19,.89]]){
+    for(const [i,h] of [[4,.57],[6,.371],[17,.89]]){
       const p=vault[4][i].slice();p[0]-=.031;
       rosette(m,p,.476*sin(i),h,i*3,true,7);
     }
-    // 钙质薄唇与西隘内壁的旧水线平齐，平路上仅露出零星伏苔。
-    for(const s of [-1,1]){
-      const side=section(m,from,to,0,24,s*PI/2,-12,12,-33.7,-29.3,1.31,2.52);
-      const hue=['#454f4c','#52674e','#777965','#79816b','#596254'];
-      skin(m,s>0?7:10,4,false,(f,t,i,j)=>{
-        const x=mix(x0+.006,s>0?8.831:10.813,f);
-        const grain=.26*sin(15*f+2*s)+.33*cos(9*f)+.317*random(i,s);
-        const u=sin(PI*f),v=sin(PI*t);
-        const z=[-33.419,-33.019,-32.548,-32.316,-31.91][j]+.657*grain*u;
-        const rough=.167*grain+.039*random(j,i);
-        const relief=v*(.101+rough*.421)*(.52+.48*u)-.053*(1-u*v);
-        const d=side(-s*x,z)??b;
-        return tintAt([x,24+s*(d-relief),z],dye(hue[j],.906+rough));
-      },[0,-s,0],M.rock);
+    passStones(m,from,to);
+    // 叶丛从沟底的砂砾里拱起。侧壁生出的阔叶从井里看只剩黑直的叶背，
+    // 这里让新芽向上，老叶向铺石倾倒，落脚处只留潮湿的细砂。
+    const toe=section(m,from,to,0,0,null,7.6,10.1,22.29,25.71,-33.432,-34.36);
+    const spots=[[-1,9.572,1.521,5],[1,8.835,1.579,6],[1,8.481,1.509,3],[-1,8.527,1.207,4]];
+    for(const [i,[s,x,d,n]] of spots.entries()){
+      const y=24+s*d,z=toe(x,y);
+      if(z==null||!P.BOTANY?.leaf)continue;
+      for(let j=0;j<n;j++){
+        const k=674+i*11+j,r=random(k,5),fan=(j+.5)/n;
+        const a=-s*PI*.5+2.472*(fan-.5)+.534*(r-.5);
+        const L=(i===3?.161:.278)*(.427+.661*random(i,k)),rise=.041+.186*(1-abs(fan-.521)*2);
+        const old=r<.218;
+        P.BOTANY.leaf(m,[x,y,z-.037],a,L,old?.054:rise,.279+.287*r,L*(.175+.061*r),
+          old?'#514b31':'#36422e',old?'#ada161':r>.531?'#94b667':'#739f68',k,3,2,1);
+      }
     }
     // 沟口左右岸一高一低。低位条带沿原岩起伏，到门边退回实壁。
     const edge=section(m,from,to,18,24,PI,-5.7,5.7,-33.317,-29,5.6,11.19);
@@ -258,7 +273,7 @@
     const mounds=[];
     for(const s of [-1,1]){
       const height=[-33.26,-32.992,-32.718,-32.477,-32.35,-31.891,-31.596];
-      const row=skin(m,19,6,false,(f,t,i,j)=>{
+      const row=skin(m,17,6,false,(f,t,i,j)=>{
         const w=s*mix(s>0?2.124:1.969,5.4,f);
         const k=.298*cos(13*f+s)+.397*sin(24*f+.6)+.314*random(i,s);
         const edgeWear=.6+.413*cos(15*f+s*3.2)+.164*sin(31*f+s);
@@ -269,7 +284,7 @@
         return tintAt([18-(d??7)+offset,24+w,z],dye(hue[j],.814+.276*k+.069*random(j,i)));
       },[1,0,0],M.rock);
       // 石皮风化落在脚边，只在踏道以外叠出低而钝的折口。
-      for(let j=0;j<9;j++){
+      for(let j=0;j<8;j++){
         const i=1+j*2,q=row[1][i],r=.147+.216*random(j+s,175);
         const color=tint('#625e4c','#78906b',random(j,s*7));
         chip(m,q[0]+.018,q[1],-33.46,r*.839,r*1.144,.119+r*(.814+.784*random(50+j,s)),
@@ -397,7 +412,7 @@
     // 行走使用的是岩脊内缘扣掉半格。石笋根和宽石唇沿本地半径收回，避免直弦切到回身处。
     const embed=q=>{
       const x=q[0]-24,y=q[1]-24,r=hypot(x,y);
-      const limit=P.RAVINE.yonder(Math.atan2(y,x))-.49+.069+.048*ease(-32.83,-30.7,q[2]);
+      const limit=P.RAVINE.yonder(Math.atan2(y,x))-.49+.26+.025*ease(-32.83,-30.7,q[2]);
       if(r>=limit)return q;
       const t=limit/r;
       return [24+x*t,24+y*t,q[2]];
@@ -548,12 +563,16 @@
       const shore=ease(-.49,.2,water);
       p.bed=pack(980,mix(.594,pressed,shore),mix(.767,wet,shore));
       if(j>=7){
+        // 西隘几乎齐平，越往东越陡。不能按某个三角的最高点把整个扇区换成岩壁。
+        // 头尾两圈与相邻路面共用足迹和湿度，各截面单独估算露岩比例。
         const t=(p[2]+33.5)/11.01;
-        p.inner=pack(981,.21+.766*t,moss+.196+.203*sin(21*a+j*.149));
+        const wall=ease(.53,3.52,row[15][2]+33.5)*ease(7,9.43,j)*ease(15,13.42,j);
+        const level=Math.round(7*wall),u=level/7;
+        const mark=j===15?p.track:p.bed,code=Math.round((-mark-980)*16384);
+        p.inner=pack(983+level,mix((code%128)/127,.21+.766*t,u),
+          mix((code>>7)/127,moss+.196+.203*sin(21*a+j*.149),u));
       }
     }
-    // 同一平面跨过第十五环时不能出现一圈整齐的异色细带。
-    if(row[15][2]<-33.34)row[15].bed=row[15].track;
   }
   // 物理层以体素承重。画面里一只靴子踏在石上，另一只可以落到淤泥上。
   // 索引只含泉沿、十二块踏石和细砾，用与实景相同的构建器，不遍历主岛或查询镜头。
@@ -579,20 +598,59 @@
     const rock=shelves[sector](u,v);
     return rock!=null&&rock>z?rock:z;
   }
-  function support(q,yaw,size=1,priorDrop=0){
-    if(!q||q.z< -34.517||q.z> -32.471||q.u<11.81||q.u>30.36||abs(q.v-24)>6.81)return null;
-    const h=P.RAVINE_ART?.stoneBed?.(q.u,q.v);
+  // 过门时体素脚位换成连续坡面。脚掌前后会跨两块踏面，弯道内外侧的投影
+  // 还会落在相邻组中。沿脚下的弧长按需收集，不因看进洞口就构造整条路。
+  let pass;
+  const stepsIn=[];
+  function landing(i,u,v,withStones){
+    const t=P.DEPTH_LINKS.walkTiles(i);
+    if(!t)return null;
+    if(!stepsIn[i]){
+      const at=(a,b)=>section(t,a,b,0,0,null,-6.68,7.24,20.651,36.41,-33.39,-43.461);
+      stepsIn[i]=[at(0,t.offset),at(t.offset,t.p.length)];
+    }
+    const [base,slab]=stepsIn[i];
+    return (withStones?slab(u,v):null)??base(u,v);
+  }
+  function slope(u,v,withStones){
+    if(u<7.213){
+      const A=P.DEPTH_LINKS,a=A?.neckPoint?.(u,v);
+      if(!A?.walkTiles||!a||a.run>8.42)return a?.z??null;
+      const index=max(0,floor(a.strip)),next=index+(a.strip-index<.5?-1:1);
+      return landing(index,u,v,withStones)??landing(next,u,v,withStones)??a.z;
+    }
+    const base=withStones?contact:P.RAVINE_ART?.stoneBed;
+    if(u>12.46||!P.RAVINE_ART?.passFloor)return base?.(u,v)??null;
+    if(!pass){
+      const m=new P.g3.Mesh();
+      P.RAVINE_ART.passFloor(m);
+      const end=m.p.length;
+      passStones(m,0,end);
+      const at=(a,b)=>section(m,a,b,0,0,null,7.2,12.48,22.25,25.75,-32.6,-34.26);
+      pass=[at(0,end),at(end,m.p.length)];
+    }
+    const rock=withStones?pass[1](u,v):null;
+    return rock??pass[0](u,v)??base?.(u,v)??null;
+  }
+  function support(q,yaw,size=1,priorDrop=0,passage=false,move){
+    if(!q||q.z> -32.471)return null;
+    if(passage){
+      if(q.u>13.67||q.u< -6.842||q.v<21.11||q.v>36.17||q.z< -43.158)return null;
+    }else if(q.z< -34.517||q.u<11.81||q.u>30.36||abs(q.v-24)>6.81)return null;
+    const h=passage?slope(q.u,q.v,false):P.RAVINE_ART?.stoneBed?.(q.u,q.v);
     if(h==null||abs(q.z-h)>.872)return null;
+    const face=passage?(u,v)=>slope(u,v,true):contact;
     const x=cos(yaw)/K,y=sin(yaw)/K,Z=q.z;
     const a=.623*size,b=.336*size,c=.306*size;
-    const weight=ease(11.81,13.08,q.u)*ease(30.36,28.71,q.u)*ease(6.81,5.179,abs(q.v-24))*
+    const weight=passage?ease(8.614,8.037,P.DEPTH_LINKS?.neckPoint(q.u,q.v).run??0):
+      ease(11.81,13.08,q.u)*ease(30.36,28.71,q.u)*ease(6.81,5.179,abs(q.v-24))*
       ease(-32.63,-33.381,h)*ease(-34.245,-33.748,h)*ease(.872,.643,abs(h-Z));
     if(weight<.0001)return null;
     const tread=(u,v)=>{
-      const X=q.u+x*u-y*v,Y=q.v+y*u+x*v,mid=contact(X,Y);
+      const X=q.u+x*u-y*v,Y=q.v+y*u+x*v,mid=face(X,Y);
       const H=mid==null||abs(mid-h)>.712?h:mid;
       const z=(s,t)=>{
-        const f=contact(X+x*s-y*t,Y+y*s+x*t);
+        const f=face(X+x*s-y*t,Y+y*s+x*t);
         return f==null||abs(f-H)>.429?0:f-H;
       };
       const toe=z(a,0),heel=z(-b,0),left=z(0,-c),right=z(0,c);
@@ -615,7 +673,18 @@
     };
     // 身体随连续泥床下沉，抬腿和脚掌分别接触局部碎石，不在换脚时追着石尖弹跳。
     const treadDrop=(1-weight)*priorDrop+weight*min(.469,max(-.29,Z-h+.017))/size;
-    return {tread,treadDrop};
+    const result={tread,treadDrop};
+    if(passage&&q.u<8.47&&P.GROUND_STEP?.fitSlope){
+      // 下坡时先给低侧的支撑腿留行程，再让脚掌跟着各自的小块踏石转动。
+      // 髋部只看鞋底下方更大范围的连续岩床，不追逐单块碎石或每一步的抬腿。
+      const d=.428,a=(slope(q.u+d,q.v,false)??h)-(slope(q.u-d,q.v,false)??h);
+      const b=(slope(q.u,q.v+d,false)??h)-(slope(q.u,q.v-d,false)??h);
+      const angle={travel:move?.travel,crouch:move?.crouch};
+      P.GROUND_STEP.fitSlope(angle,(a*x+b*y)/(2*d),(b*x-a*y)/(2*d),weight*ease(8.47,7.339,q.u));
+      if(angle.loadSlide)result.loadSlide=angle.loadSlide;
+      result.treadDrop+=angle.treadDrop||0;
+    }
+    return result;
   }
   P.RAVINE_SILL={bed,build,soffit,contact,support};
   (P.geometryModules||={}).ravineSill=loadRavineSill;

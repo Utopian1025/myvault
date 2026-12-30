@@ -10,7 +10,9 @@ castle.context.performance={now};
 require('./load-landscapes.cjs')(castle.context);
 castle.load('js/wildlands3d',s=>s.replace('  PP.WILDLANDS=Object.freeze({','  PP.exam={workstations,workPhase,workSamples};PP.WILDLANDS=Object.freeze({'));
 const {DEST,WILDLANDS:W,COTTAGES,exam:{workstations,workPhase,workSamples}}=castle.P;
-Object.assign(P,{DEST,WILDLANDS:W,COTTAGES});
+// 脚底随坡和动作共用正式的步行模块。主角和相机由两个隔离环境装配，
+// 漏接时，即使游戏已经顺坡，测试里的人也仍会逐格上下跳。
+Object.assign(P,{DEST,WILDLANDS:W,COTTAGES,GROUND_STEP:castle.P.GROUND_STEP});
 Object.assign(castle.P,{EQUIPMENT:P.EQUIPMENT,PROTAGONIST:P.PROTAGONIST,SPECIES:P.SPECIES,HOME_PETS:P.HOME_PETS,CIV:{has:()=>false},ui:{toast(){}}});
 castle.load('js/island',s=>s.replace('  function voxels() {','  function voxels() {if(vox)return vox;')
  .replace('  PP.isle = {',`  PP.qaCam={

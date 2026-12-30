@@ -1,9 +1,10 @@
-// node scripts/test-world-open.cjs out [expand|planet] [1132x725] [--profile] [--walk] [--twice] [--cancel] [--native] [--controls] [--links] [--hold=15600]
+// node scripts/test-world-open.cjs out [expand|planet] [1132x725] [--profile] [--walk] [--twice] [--cancel] [--native] [--controls] [--links] [--relaunch] [--hold=15600]
 // 从极简的真实入口计时。不等着色器、不重建碰撞、不暂停主循环。分开统计冷展开和第二次展开。
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {runPlaytest}=require('./playtest-browser.cjs');
-const [out,call='expand',size='1132x725']=process.argv.slice(2);
+const [root,call='expand',size='1132x725']=process.argv.slice(2);
+let out=root;
 const [width,height]=size.split('x').map(Number);
 const hold=Number(process.argv.find(a=>a.startsWith('--hold='))?.split('=')[1])||0;
 const has=k=>process.argv.includes('--'+k),write=(file,data)=>fs.writeFileSync(path.join(out,file),JSON.stringify(data));
@@ -255,7 +256,9 @@ async function run(page){
   }
   return {driver:info.driver,meta};
 }
-const task=has('native')?require('./playtest-world-native.cjs').nativeWorld(run,out,{width,height}):
+if(has('relaunch')&&!has('native'))throw Error('--relaunch 需配合 --native');
+const relaunch=has('relaunch')&&((page,next)=>{out=next;return run(page);});
+const task=has('native')?require('./playtest-world-native.cjs').nativeWorld(run,out,{width,height,relaunch}):
   runPlaytest(run,{viewport:{width,height},initialSettings:{mode:'mini',fpFull:false,fpDist:7,fpAdaptive:true,fpQ:'balanced'}});
 task
   .catch(e=>{console.error(e);process.exitCode=1});
