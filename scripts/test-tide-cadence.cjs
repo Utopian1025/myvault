@@ -7,7 +7,7 @@ const ctx={save(){},restore(){},drawImage(){}},canvas={width:320,height:320,getC
 const S={reduceMotion:false},P={G:{save:{settings:S}},TIDE_RIDE:{station:f=>f.place},
   WORLD_WINDOW:{angles:()=>({yaw:angle,pitch:0})},TIDE_VIEW:{image:()=>{frames++;return canvas;}}};
 const env={window:{PP:P},document:{hidden:false,createElement:()=>({...canvas})},console,performance:{now:()=>t}};
-for(const script of ['crystal','tideTrip'])vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../renderer/js/'+script+'.js'),'utf8'),env);
+for(const script of ['isle3d','crystal','tideTrip'])vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../renderer/js/'+script+'.js'),'utf8'),env);
 const fp={},trip=P.TIDE_TRIP.create({fp:()=>fp}),L={vw:244,vh:244,vx0:0,vy0:0},report={};
 for(const [test,rider] of Object.entries({cruise:{moving:true,phase:'run'},seat:{seating:-1},lift:{place:'lift',hoist:{to:-1}},
   step:{speed:4},open:{phase:'open'},close:{phase:'close'},wait:{},rest:{phase:'dwell'},rotate:{},hidden:{moving:true},reduced:{moving:true}})){

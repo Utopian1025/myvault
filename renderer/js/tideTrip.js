@@ -8,7 +8,14 @@
   function create(h){
     const keys=new Set(),S=()=>P.G.save.settings;
     const riding=()=>h.fp()?.rail,active=()=>!!riding();
-    let saving=0,drag=null;
+    let saving=0,drag=null,checking='',stage='';
+    // 正式过门前可能经过换季或布置变更。这里只记上次核对的站和时机，
+    // 不保管模型、碰撞或线程。模型仍仅由共用的门后槽持有。
+    function coast(s,next){
+      const verify=checking!==s.key||stage!==next;
+      checking=s.key;stage=next;
+      return h.local(s,verify);
+    }
     function clear(){
       keys.clear();h.fp()?.keys.clear();
       if(drag){drag();drag=null;}
@@ -24,6 +31,7 @@
       h.leaveTools();clear();
       const fp=h.fp();
       fp._shore=fp._shoreOrb=null;
+      checking='';stage='';
       fp.rail=f;f.view||='eyes';
       f.lookYaw=C.glance(f.lookYaw);f.lookPitch??=0;f.areas=[];f.selecting=false;
       A.warm(f.st.key);
@@ -67,7 +75,10 @@
       return true;
     }
     function finish(f){
-      if(f.st.id!==h.id()&&!h.local(f.st.island)?.ready)return false;
+      if(f.st.id!==h.id()&&!h.local(f.st.island,true)?.ready){
+        // 最后一步恰好换季时，仍把桥和按键留给玩家，不能卡在只轮询版本的状态。
+        f.returned=false;return false;
+      }
       const fp=h.fp(),st=f.st;
       delete S().tideJourney;fp.rail=null;
       clear();
@@ -99,10 +110,18 @@
       if(f.returned){finish(f);return true;}
       const st=f.st;
       if(A.shells.size<A.all.length)A.warm(st.key);
-      // 先确保下车侧已就绪。前一站还在镜头中时不回收它，离开后才腾出另一个实景槽。
-      const d=hypot(f.train.x-st.island.x,f.train.y-st.island.y);
-      if(st.id!==h.id()&&d<st.island.change)h.local(st.island);
-      else if(f.next.id!==h.id()&&(st.id===h.id()||d>st.island.change+3))h.local(f.next.island);
+      // 只保留本岛与一座靠港岛。驶离上一站实景边界的这一拍就把空槽交给下一站。
+      // 站台候车时不抢建邻岛，选站、读档与折返都取实际的下一段。
+      const here=h.id(),s=st.island;
+      const visiting=st.id!==here&&(!f.moving||hypot(f.train.x-s.x,f.train.y-s.y)<R.shoreRadius(s));
+      let shore;
+      if(visiting)shore=coast(s,f.leaving?'leave':'stop');
+      else if(f.next.id!==here&&(f.moving||f.phase==='close'||f.phase==='dwell'||f.intention==='aboard')){
+        const a=f.next.island;
+        // 转过近岸弯道前再核对一次。距近景淡入还有 16 格，留给换季后的异步重建。
+        const near=f.moving&&hypot(f.train.x-a.x,f.train.y-a.y)<R.shoreRadius(a)+16;
+        coast(a,near?'near':'ahead');
+      }
       const prev=f.phase,from=f.train.s;
       const held=(...codes)=>codes.some(v=>keys.has(v))?1:0;
       const forward=held('KeyW')-held('KeyS'),right=held('KeyD')-held('KeyA');
@@ -114,7 +133,18 @@
       }
       const dx=held('ArrowRight')-held('ArrowLeft'),dy=held('ArrowUp')-held('ArrowDown');
       if(dx||dy)look(dx*dt*1.533,dy*dt*1.177);
-      R.step(f,dt,{forward,right,run:held('ShiftLeft','ShiftRight')});
+      // 近岛还没有交到 GPU 时，简化树冠可能罩住桥尽头。只约束自动上岸，
+      // 玩家仍能接管走动、回头或改签。准备状态不落盘，读档后以实机为准。
+      const oldY=f.y;
+      R.step(f,dt,{forward,right,run:held('ShiftLeft','ShiftRight'),waitShore:visiting&&!shore?.ready});
+      // 只在已选回家时分片预备。手动走桥取真实向岸位移，轻点、松键、折返、换站均不做。
+      // 这一小段不延后落地，也不占用定时器。保留序号，不把岛、灯光或陈设写入存档。
+      const homeward=(forward||right)&&R.station(f)==='bridge'&&f.y>oldY+.00001;
+      if(!f.returned&&st===f.st&&shore?.hallKey!=null&&(homeward||f.leaving&&f.intention==='leave')){
+        if(f._hall?.key!==shore.hallKey)f._hall={key:shore.hallKey,i:0,at:f.time+(homeward?.14:0)};
+        const job=f._hall;
+        if(f.time>=job.at)job.at=h.warmHall(job.i++)?Infinity:f.time+.092;
+      }else if(f._hall)f._hall=null;
       if(prev!==f.phase||from!==f.train.s)P.ambient?.rail?.(f,from,prev);
       if(st!==f.st){f.entry=null;f.edge=0;}
       if(f.y<T.BRINK)f.entry=null;

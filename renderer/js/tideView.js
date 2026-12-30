@@ -328,6 +328,24 @@
     const result=blend(first,cam,ease(t));
     return {...cam,...result,tight:result.third>.015&&result.third<1.36||cam.tight&&result.third<1.36};
   }
+  // 取车窗外真正显示的站岛。物理预取、实机取景与逐帧复核共用此查询。
+  function shore(f,h,foot,dt){
+    const {s,d}=nearest(f,foot);
+    const source=f.st.island,target=f.next.island;
+    const allowed=s===source||s===target;
+    const radius=R.shoreRadius(s);
+    // local 会申请唯一的相邻岛建模槽。岸已经退到简模时再读它，会反复撤销下一站。
+    const entry=allowed&&d<radius?h.local(s):null;
+    if(!entry?.gpu||f.layer!==s.key){
+      // 第一次上车时仍在本地，直接沿用已有近景。
+      // 慢机器若在开门后才完成准备，仍须从上一帧的简模自然过渡。
+      f.blend=!f.layer&&!f.moving&&entry?.gpu?1:0;
+      f.layer=s.key;
+    }
+    if(entry?.gpu)f.blend=min(1,f.blend+clamp(dt||1/60,0,.135)*1.92);
+    const weight=entry?.gpu?min(ease(f.blend),ease((radius-d)/min(24,radius-56))):0;
+    return {s,d,entry,weight};
+  }
   function image(f,h,L,dt,opts={}){
     const foot=R.frame(f),p=h.fp().p;
     const pose=C.pose(p,{t:f.time,x:foot.x,y:foot.y,z:foot.z,yaw:f.yaw,pitch:f.pitch+(f.lookPitch||0),
@@ -335,16 +353,9 @@
     const orbit=opts.glass;
     const view=lens(f,pose,foot,h.fov?.()||1.32,{land:h.dist(),...opts});
     const a=orbit?crystal(f,foot,view,orbit.orb,orbit):view;
-    const {s,d}=nearest(f,foot);
+    const {s,d,entry,weight}=shore(f,h,foot,dt);
     const [u,v,z]=A.toLocal(s,...a.eye);
     const camera={eye:[u,v,z],yaw:turn(a.yaw),pitch:a.pitch,fov:a.fov,third:a.third};
-    const source=f.st.island,target=f.next.island;
-    const allowed=s===source||s===target;
-    const radius=min(s.change,102);
-    const entry=allowed&&d<radius+8?h.local(s):null;
-    if(!entry?.gpu||f.layer!==s.key){f.layer=s.key;f.blend=f.moving?0:1;}
-    if(entry?.gpu)f.blend=min(1,f.blend+clamp(dt||1/60,0,.135)*1.92);
-    const weight=entry?.gpu?min(ease(f.blend),ease((radius-d)/min(24,radius-56))):0;
     const lo=h.light(s.id,ease((s.change-d)/39)),full=weight>.001;
     const mesh=new G.Mesh();
     const clipping=R.inside(f)&&a.near!=null||!!(orbit&&orbit.orb>0&&orbit.orb<1);
@@ -352,7 +363,11 @@
     const list=full?[entry.gpu,entry.finish,P.MOORING?.get(s),P.MOORING?.get(s,true)].filter(Boolean):[];
     const tide=P.TIDE_TRACK.collect(list,s,{host:f,eye:a.eye,train:f.train,actor:fade>=1?null:{mesh,frame:foot.base,fade},
       time:lo.time,night:lo.lit,snow:!!lo.snow,storm:lo.rain>.75});
-    const k=opts.scale||h.scale(),w=opts.width||Math.ceil(L.vw/k),height=opts.height||Math.ceil(L.vh/k);
+    // 小窗的岸景、车窗与走路共用同一张抗锯齿和接触阴影缓冲。
+    // 保留大屏的行车开销上限，水晶球和自定取景仍使用各自的精度。
+    const k0=!orbit&&!opts.scale&&h.landScale?.();
+    const k=opts.scale||(k0&&L.vw*L.vh<=1450000*k0*k0?k0:h.scale());
+    const w=opts.width||Math.ceil(L.vw/k),height=opts.height||Math.ceil(L.vh/k);
     const glass=orbit?{travel:orbit.travel,yaw:orbit.yaw,pitch:orbit.pitch,reduced:!!P.G.save.settings.reduceMotion}:null;
     const centre=R.inside(f)?A.toLocal(s,f.train.x,f.train.y,f.train.z+5):A.toLocal(s,f.st.x,f.st.y,T.TOP+f.st.height*.54);
     const bulbs=full?[...(lo.bulbs||[])]:[];
@@ -369,5 +384,5 @@
     f.pupil=where(foot.base,pose.eyes);f.coverage=weight;f.batches=list.length;
     return image;
   }
-  P.TIDE_VIEW={lens,image,where,crystal,blend,passenger,disembark};
+  P.TIDE_VIEW={lens,image,shore,where,crystal,blend,passenger,disembark};
 })();

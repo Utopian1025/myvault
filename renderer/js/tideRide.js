@@ -71,6 +71,8 @@
       goal:null,returned:false,boarded:false,exited:false,clock:0};
     return f;
   }
+  // 车窗和车票预取共享此距离。距岛心更远时，该岛实景的绘制权重恰为零。
+  const shoreRadius=s=>min(s.change,102);
   const near=(st,q)=>{
     if(!st||q?.lv!==1||abs(q.z-st.berth.z)>1.4)return null;
     const b=st.berth,c=cos(b.out),s=sin(b.out),a=q.u-b.u,d=q.v-b.v;
@@ -259,7 +261,7 @@
     f.distance+=d;f.x=x;f.y=y;
     return true;
   }
-  function guide(f,dt){
+  function guide(f,dt,waitShore){
     const departing=f.intention==='aboard',st=f.st;
     // 过道和站台都只在门前横穿。座位间斜穿会撞靠背，先走到面前再转身。
     let x=0,y;
@@ -315,13 +317,18 @@
       else if(abs(f.y)>.011){x=f.x;y=0;}
       else {x=p.x;y=0;}
     }
+    // 实景尚未可走时从桥中眺望站口。读档若已比停步点更靠岸，就地等，
+    // 不往回拉。沿途仍按正常规则过门和乘梯，场景一就绪便迈完余程。
+    const restOnBridge=waitShore&&f.intention==='leave'&&y===upper(st);
+    if(restOnBridge)y=max(f.y,y-min(5.8,st.length*.59));
     const dx=x-f.x,dy=y-f.y,d=hypot(dx,dy);
     if(d<.00001)return;
     const desired=atan2(dy,dx);
     f.yaw=face(f.yaw,desired,dt*3.11);
     const align=clamp((cos(desired-f.yaw)+.23)*1.4,.26,1);
     const velocity=f.y>=T.BRINK?3.44:f.y>3.3?3.03:2.625;
-    const k=min(boardingStride(f,align*dt*velocity,dt)/d,1);
+    const pace=restOnBridge?min(velocity,.275+Math.sqrt(10.1*d)):velocity;
+    const k=min(boardingStride(f,align*dt*pace,dt)/d,1);
     if(!stride(f,f.x+dx*k,f.y+dy*k)){
       f.blocked=(f.blocked||0)+dt;
       if(f.blocked>.56){f.intention='';f.leaving=false;f.request=f.restAt=-1;}
@@ -428,7 +435,7 @@
         if(f.seating===1&&f.sit===1)f.seating=0;
         if(f.seating===-1&&f.sit===0){f.seating=0;f.bench=f.seat=-1;}
       }else if(!seated(f)&&!hoistStep(f,dt)){
-        if(f.intention)guide(f,dt);else walk(f,dt,input);
+        if(f.intention)guide(f,dt,input.waitShore);else walk(f,dt,input);
       }
       cameraStep(f,was,dt);
       if(f.phase==='dwell'&&!aboardSafe(f)){f.phase='wait';f.timer=0;}
@@ -436,7 +443,7 @@
       f.speed=approach(f.speed,min(1,v/3.05),dt*5.25);
       // 刚从岸上接管的一帧还没迈步，不能被误判为下车。
       if(f.y<upper(f.st)-.089)f.exited=true;
-      if(f.y>upper(f.st)-.01&&(f.exited||f.intention==='leave')&&f.hoist.topOpen===1)f.returned=true;
+      if(!input.waitShore&&f.y>upper(f.st)-.01&&(f.exited||f.intention==='leave')&&f.hoist.topOpen===1)f.returned=true;
     }
     return f;
   }
@@ -505,5 +512,5 @@
     if(!stand(f,f.x,f.y)||f.moving&&(f.door>0||!aboard(f)))return null;
     return f;
   }
-  P.TIDE_RIDE={start,tripTime,near,upper,inside,aboard,station,frame,stand,chosen,panorama,seated,sitting,use,step,save,restore,retreat,carriageAngle,quayArm,quayYaw};
+  P.TIDE_RIDE={start,tripTime,shoreRadius,near,upper,inside,aboard,station,frame,stand,chosen,panorama,seated,sitting,use,step,save,restore,retreat,carriageAngle,quayArm,quayYaw};
 })();

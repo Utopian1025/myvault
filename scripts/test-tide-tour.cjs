@@ -1,4 +1,4 @@
-// node scripts/test-tide-tour.cjs out [home] [lake] [1280x720] [30] [--stride=12] [--movie] [--hour=17.8] [--clock=31957.8]
+// node scripts/test-tide-tour.cjs out [home] [lake] [1280x720] [30] [--stride=12] [--movie] [--hour=17.8] [--clock=31957.8] [--shell=目标站.js]
 // 隔离存档。从真地图站点走至站桥、同一节车窗出发、经停、换边、按选站上岸。
 // 物理一步一帧。抽帧用于巡检，影片按完整帧序列写入，不能替代 test-tide-live 的实时性能测试。
 'use strict';
@@ -9,6 +9,9 @@ const [out,from='home',to='lake',size='1280x720',hz='30']=process.argv.slice(2);
 const flag=k=>process.argv.includes('--'+k),opt=(k,a)=>process.argv.find(v=>v.startsWith('--'+k+'='))?.split('=')[1]??a;
 const [width,height]=size.split('x').map(Number),fps=+hz,stride=+opt('stride',1),movie=flag('movie'),hour=+opt('hour',17.78);
 const clock=opt('clock');
+assert(Number.isFinite(fps)&&fps>0,'帧率字段应是正数，例如 30。加 --stride 前仍要填帧率');
+assert(Number.isInteger(stride)&&stride>=1,'抽帧间隔应是正整数');
+assert(Number.isInteger(width)&&Number.isInteger(height)&&width>0&&height>0,'取景尺寸应为正整数宽x高');
 assert(clock==null||Number.isFinite(+clock)&&+clock>=0,'时钟起点应是毫秒');
 assert(!movie||stride===1,'影片必须逐帧绘制');
 fs.mkdirSync(out,{recursive:true});
@@ -146,6 +149,7 @@ async function setup({width:w,height:h,fps,stride,from,to,hour,hud,clock}){
 async function tour(page){
   const mark=Date.now();
   page.on('console',m=>{if(['warning','error'].includes(m.type()))log.warnings.push(m.text().slice(0,216))});
+  if(opt('shell'))log.shell=await require('./tide-shell-preview.cjs')(page,to,opt('shell'));
   log.scene=await page.evaluate(setup,{width,height,fps,stride,from,to,hour,clock,hud:flag('hud')});
   console.log(log.scene.dev,'start',Date.now()-mark);
   const enc=movie&&spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','image2pipe','-vcodec','mjpeg',
