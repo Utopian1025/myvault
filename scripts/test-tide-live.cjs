@@ -208,7 +208,27 @@ async function run(page){
       frames.push(inside);return out;
     };
     const begin=now();
+    if(cfg.trace){
+      // 将始发站进入首帧、真实走路和站台接管分开。没有强制刷新，只在前六帧采浏览器公开时序。
+      const trace=ink.walk={from:{...hero.q},at:begin,frames:[],turns:[]};
+      const type=PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')?'long-animation-frame':'longtask';
+      if(PerformanceObserver.supportedEntryTypes?.includes(type)){
+        const observer=new PerformanceObserver(list=>{
+          for(const e of list.getEntries())if(e.startTime>=begin-50&&e.startTime<begin+5000){
+            trace.turns.push({at:e.startTime,ms:e.duration,render:e.renderStart,
+              scripts:e.scripts?.map(k=>[k.invoker,k.sourceURL.split('/').at(-1),k.duration])});
+          }
+        });
+        observer.observe({type});
+        setTimeout(()=>observer.disconnect(),5000);
+      }
+      requestAnimationFrame(function sample(stamp){
+        trace.frames.push({at:now(),stamp,q:{...hero.q},auto:!!hero.auto,rail:!!hero.rail,station:M.worker?.received});
+        if(ordinal<6&&now()<begin+5500)requestAnimationFrame(sample);
+      });
+    }
     if(!D.walkAddress({...st.berth,tide:true,board:true,goal:dest.key,name:'潮汐线车站'})&&!hero.auto&&!hero.mapGoal&&!hero.rail)throw Error('无法走向车站');
+    if(ink.walk)ink.walk.after=now();
     window.measureRail=(final=false)=>{
       const p=I.fpState(),r=p?.rail;
       return {done:arrived>16,active:!!r,label:current,elapsed:now()-begin,travel:r?.timer,move:r?.moving,q:p&&{...p.q},
@@ -252,7 +272,10 @@ async function run(page){
     if(a.audio)report.audio.push({ms:a.elapsed,stage:a.label,...a.audio});
     if(a.lost||a.seenGl||a.done||a.elapsed>360000||a.elapsed>44000&&!a.active&&!a.walk&&a.id===from)break;
     if(has('pics')&&!report.captures.includes(a.label)&&a.label){
-      report.captures.push(a.label);await page.screenshot({path:path.join(out,(++shots)+'-'+a.label+'.png')});
+      report.captures.push(a.label);
+      const mark=has('trace-start')?await page.evaluate(()=>performance.now()):null;
+      await page.screenshot({path:path.join(out,(++shots)+'-'+a.label+'.png')});
+      if(mark!==null)(report.shotTiming??=[]).push([a.label,mark,await page.evaluate(()=>performance.now())]);
     }
     if(has('glass')&&a.move&&((glass===0&&a.travel>3)||(glass===1&&a.travel>15))){
       const key=glass===0?'planet':'expand';

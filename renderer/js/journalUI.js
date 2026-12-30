@@ -27,7 +27,7 @@
   let book=null;
   function cleanup(b){
     if(!b || b.dead)return;
-    b.dead=true;
+    b.dead=true;b.cancelView?.();
     b.observer?.disconnect();clearInterval(b.timer);clearTimeout(b.fade);
     B.stop(b.session);
     window.removeEventListener('resize',b.resize);
@@ -428,7 +428,35 @@
     b.page='album';paint(b);
     b.el.querySelector('[data-photo="'+key+'"]')?.scrollIntoView({block:'nearest'});
   }
-  function handle(b,a) {
+  // 真正选择小景时才准备三张底图共用的显卡程序。保留手记，等就绪后一次切换，
+  // 避免先退出漫游又等小景。正在点击其它内容的用户不会被迟到的选择带走。
+  function waitForView(b,a){
+    if(a.value!=='band'||!P.g3?.dioramaReady||P.g3.dioramaReady())return false;
+    const button=b.el.querySelector('[data-ja="'+b.actions.indexOf(a)+'"]');
+    if(!button)return false;
+    b.cancelView?.();
+    const controller=new AbortController(),view=P.curView(),label=[...button.childNodes];
+    const pet=J.main(),base=P.scene.view();
+    let frame;
+    const cancel=b.cancelView=()=>{
+      controller.abort();cancelAnimationFrame(frame);b.cancelView=null;
+      button.removeAttribute('aria-busy');button.replaceChildren(...label);
+    };
+    button.setAttribute('aria-busy','true');button.textContent='打开小景…';
+    for(const event of ['pointerdown','keydown','click','change','wheel','focusin','blur','visibilitychange']){
+      const host=event==='blur'?window:document;
+      host.addEventListener(event,cancel,{capture:host===document,passive:true,signal:controller.signal});
+    }
+    const tick=()=>{
+      if(b.dead||book!==b||b.owner!==G.save||!button.isConnected||
+        view!==P.curView()||pet!==J.main()||base!==P.scene.view())return cancel();
+      if(!P.g3.dioramaReady()){frame=requestAnimationFrame(tick);return;}
+      cancel();handle(b,a,true);
+    };
+    frame=requestAnimationFrame(tick);
+    return true;
+  }
+  function handle(b,a,ready=false) {
     const {kind,value,goal}=a||{};
     switch(kind){
       case 'memories':
@@ -459,6 +487,7 @@
         if(value==='quiet'){P.menuRun(value);paint(b,true);return;}
         dismiss();P.menuRun(value);return;
       case 'view':{
+        if(!ready&&waitForView(b,a))return;
         const picnic=value==='band'&&goal==='picnic';
         dismiss();
         // 和 Q 共用完整的收回动作，关闭三维控件，保留地点和桌宠的停靠偏好。
@@ -597,7 +626,7 @@
       if(b.dead)return;
       if(!el.isConnected){cleanup(b);return;}
       if(G.save!==b.owner || b.session&&!B.current(b.session)){dismiss();return;}
-      if(b.session || b.page!=='today' || el.querySelector('select:focus') || el.matches(':active'))return;
+      if(b.cancelView || b.session || b.page!=='today' || el.querySelector('select:focus') || el.matches(':active'))return;
       // 只在可见时复核伙伴是否到场、作物、奶牛、日晒与配送。没有变化时不重建控件。
       if(['field','desk','meal','city','picnic','travel'].includes(b.topic)){
         const p=J.plan(b.topic),key=planKey(p);
