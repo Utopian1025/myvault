@@ -1115,6 +1115,12 @@
       c.job=enqueue(VS,PP.DEPTH_LIGHT.shader(clipSource,sprigSource,c.next));
     }
   }
+  function depthReady(index){
+    warmDepth(index);
+    if(!valePass||lost())return null;
+    if(!valePass.staged)return true;
+    return !!valeProgram&&linked(underPass);
+  }
   function vale(a){
     warmDepth();
     const c=valePass;
@@ -4239,6 +4245,9 @@
   let firstRequested=0;
   function primeWorld(requested=false){
     if(!init())return;
+    const s=PP.G?.save?.settings;
+    const level=!s?.dest&&PP.DEPTH_WALK?.savedLevel?.(s?.worldPoint);
+    if(typeof level==='number'&&level>=0)warmDepth(level);
     // 第一层树纹在真实展开时才移交后台读取，未进入三维的桌宠不用分配图层。
     if(requested||PP.G?.save?.settings?.isle||PP.G?.isle)PP.CROWN_INK?.prepare?.(gl);
     if(firstPass||firstProgram||worldProgram)return;
@@ -5817,7 +5826,7 @@
   // 砖脚有一段埋在地里。将踏面（门框局部高 .194）抬到碰撞格顶下 .002，
   // 踏石至少露 .084。两端共用同一余量，门洞投影、脚底和灯位一起走。
   const gateBase=z=>Math.ceil((z+.086)*4)*.25-.196;
-  PP.g3 = { VOXEL:.25, gatherGrass, bentGrass, warmDepth, rigid, grainLookup, gateBase, lost, generation:()=>generation, detail,nearGate,detailStats,primeWorld,primeCrystal,dioramaReady,entryReady,worldStage,fullWorld,staticIndex,stageUpload,releaseWindow,actorBatch, cancelHover, readHover, prepareVox, updateVox, setVox, Mesh, MAT, PICK_THROUGH, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
+  PP.g3 = { VOXEL:.25, gatherGrass, bentGrass, warmDepth, depthReady, rigid, grainLookup, gateBase, lost, generation:()=>generation, detail,nearGate,detailStats,primeWorld,primeCrystal,dioramaReady,entryReady,worldStage,fullWorld,staticIndex,stageUpload,releaseWindow,actorBatch, cancelHover, readHover, prepareVox, updateVox, setVox, Mesh, MAT, PICK_THROUGH, hex, init, upload, release, draw, alpha, canvas: () => cv, ok: () => init() };
   PP.g3.waterSource=waterSource;
   PP.g3.lagoonSource=lagoonSource;
   (PP.geometryModules ||= {}).isle3d = loadIsle3d;

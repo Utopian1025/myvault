@@ -24,6 +24,21 @@
       if(tick(h,now-(n-i)*h*1000)===false)break;
     }
   }
+  // 只补尚未采样过的短按，最长 96 毫秒。沿用每一小步的加速、承重和碰撞，
+  // 松手后仍按原本的收步距离停稳。不重放地形生成期间积攒的连续按键。
+  function tap(keys,stroke,now,tick){
+    const push=clamp((stroke.up-stroke.down)*.001,0,.096);
+    const rest=clamp((now-stroke.up)*.001,0,.15);
+    const added=stroke.keys.filter(k=>!keys.has(k));
+    let more=true;
+    for(const k of added)keys.add(k);
+    try{
+      advance(push,now-rest*1000,(dt,t)=>more=tick(dt,t));
+    }finally{
+      for(const k of added)keys.delete(k);
+    }
+    if(more&&rest>0)advance(rest,now,tick);
+  }
   function shape(f){
     const p=f.p,s=P.FOLK_RIG?.measure?.(p);
     return s?.scale||1;
@@ -386,5 +401,5 @@
   function swimPace(mult,fast){
     return 2.16*clamp(sqrt(mult),.8,1.2)*(fast?1.56:1);
   }
-  P.GROUND_STEP={advance,plant,start,direct,pace,guided,finish,skip,portal,frame,support,fitSlope,walk,run,swimPace};
+  P.GROUND_STEP={advance,tap,plant,start,direct,pace,guided,finish,skip,portal,frame,support,fitSlope,walk,run,swimPace};
 })();

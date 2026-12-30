@@ -120,20 +120,27 @@
   const A = PP.ACTIONS;
   A.fed = function* (what) {
     const p = this;
+    // 主角做完用餐动作就应交回走跑。桌面伙伴仍跟随原来的动画节拍。
+    // 某一帧卡住时只推进到下一姿势，至少让咀嚼和收手各出现一帧。
+    let due=PP.fpOwns?.(p)?performance.now():null;
+    const wait=seconds=>{
+      if(due!=null){due+=seconds*1000;p.mealUntil=due;}
+      return seconds;
+    };
     try {
-      if (p.sleeping) { p.sleeping = false; p.eyes = 'open'; yield 0.4; }
+      if (p.sleeping) { p.sleeping = false; p.eyes = 'open'; yield wait(.4); }
       const icon = what === 'water' ? 'drop' : p.sp.favIcon || 'heart';
       const hx = p.x + p.facing * 6 * G.S, hy = p.y - 30 * G.S;
       PP.fx({ kind: 'icon', icon, x: hx, y: hy - 40, vx: 0, vy: 60, life: 0.7, s: Math.max(1, G.S) });
-      yield 0.6;
+      yield wait(.6);
       p.anim = what === 'water' ? 'drink' : 'eat'; p.mouth = 'chew'; p.eyes = 'closed';
-      yield what === 'both' ? 2.6 : 1.8;
+      yield wait(what==='both'?2.6:1.8);
       p.anim = 'idle'; p.mouth = 'w'; p.eyes = 'happy';
       PP.hearts(p.x, p.y - 30 * G.S, what === 'water' ? 1 : 2);
       if (Math.random() < 0.6) { p._forceSay = true; p.say(what === 'water' ? U.pick(['咕嘟咕嘟', '好解渴！', '（舔舔嘴）']) : U.pick(PP.LINES.fav || ['好吃！']), 2); p._forceSay = false; }
-      yield 1.2; p.eyes = 'open';
+      yield wait(1.2); p.eyes = 'open';
     } finally {
-      p.fpFood=null;p.mouth='w';p.eyes='open';
+      p.mealUntil=null;p.fpFood=null;p.mouth='w';p.eyes='open';
     }
   };
 

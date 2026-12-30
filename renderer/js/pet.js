@@ -515,7 +515,11 @@
     }
 
     tickAction(dt) {
-      if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0) this.step(); }
+      if(this.waitT>0){
+        this.waitT-=dt;
+        if(this.action==='fed'&&this.mealUntil!=null&&performance.now()>=this.mealUntil)this.waitT=0;
+        if(this.waitT<=0)this.step();
+      }
       else if (this.waitFn) { if (this.waitFn()) { this.waitFn = null; this.step(); } }
       else this.step();
     }

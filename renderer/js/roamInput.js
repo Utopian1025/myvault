@@ -50,9 +50,38 @@
     keys.add(k);
     return k;
   }
+  const direction=k=>k==='f'||k==='b'||k==='l'||k==='r';
+  const stepping=f=>f.p.action==='fp'&&!f.air&&!f.swim&&!f.glide&&!f.lift&&!f.rail&&!f.voyage&&
+    !f.work&&!f.hearth&&!f.wheel&&!f.stair&&!f.depth?.pending&&!f.auto&&!f.mapGoal&&!f.through&&
+    !f.cookApproach&&!f.pierApproach&&!f.dewApproach&&!f.fish&&!f.orbit;
+  // 只关注静止时主动迈出的第一步。记录附在这次按键的 Map 上，clear、换人、
+  // 换场或下一次物理更新都会将它作废，不在失焦或关掉菜单后回放旧按键。
+  function watchTap(f,site,k,now){
+    const h=held.get(f.keys);
+    if(!h||!direction(k)||!stepping(f)||Math.hypot(f.stride?.vx||0,f.stride?.vy||0)>.08)return;
+    h.tap={actor:f.p,sp:f.p.d.species,site,depth:f.depth,layer:f.depth?.index,down:now};
+  }
+  function takeTap(f,site,now){
+    const h=held.get(f.keys),tap=h?.tap;
+    if(!tap)return;
+    h.tap=null;
+    if(!tap.keys||tap.actor!==f.p||tap.sp!==f.p.d.species||tap.site!==site||tap.depth!==f.depth||
+       tap.layer!==f.depth?.index||!stepping(f)||now-tap.down>450||now<tap.up)return;
+    for(const key of f.keys)if(direction(key)||key==='tl'||key==='tr')return;
+    return tap;
+  }
   function up(keys,e){
     const k=actions.get(e.code),h=held.get(keys);
     if(!k||!h)return;
+    // 两次绘制间完成的轻点。第一枚方向键松开时保留同时按着的斜向和修饰键。
+    const tap=h.tap;
+    if(tap&&!tap.keys&&direction(k)&&h.has(e.code)){
+      if(keys.has('f')===keys.has('b')&&keys.has('l')===keys.has('r'))h.tap=null;
+      else{
+        tap.keys=[...keys].filter(a=>direction(a)||a==='run'||a==='crouch');
+        tap.up=performance.now();
+      }
+    }
     // 松键时鼠标或焦点可能已到别处，不再按当前目标过滤。
     const inferred=k==='run'&&h.delete('shiftHeld');
     if(!h.delete(e.code)&&!inferred)return;
@@ -102,5 +131,5 @@
       ![...pressed].some(code=>actions.get(code)!=='run'))return;
     for(const code of pressed)down(f.keys,{code});
   }
-  P.ROAM_INPUT={create,editing,down,up,prepareEntry,finishEntry,cancelEntry};
+  P.ROAM_INPUT={create,editing,down,up,watchTap,takeTap,prepareEntry,finishEntry,cancelEntry};
 })(window.PP);

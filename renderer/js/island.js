@@ -3642,13 +3642,19 @@
     if(fp&&e.code==='F11'&&!uiOpen()){
       e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){fpMenu=false;fpFullToggle();}return;
     }
+    // 方向或跳跃哪一个先按都一样，不让迟到的首个动作占满上一整帧。
+    const atRest=fp&&!fp.air&&!e.repeat&&!fp.keys.has('f')&&!fp.keys.has('b')&&!fp.keys.has('l')&&
+      !fp.keys.has('r')&&!fp.keys.has('tl')&&!fp.keys.has('tr');
     if(fp?.depth&&!e.altKey&&!e.metaKey&&!uiOpen()){
       if(e.code==='Escape'&&!fpMenu&&!bigMap&&vale.abandon()){
         e.stopImmediatePropagation();e.preventDefault();return;
       }
       if(!fpMenu&&!bigMap&&['Space','KeyU','KeyC','KeyX','KeyN','KeyL','KeyJ','KeyK','KeyG','KeyI','KeyZ'].includes(e.code)){
         if(!e.repeat){
-          if(e.code==='Space')vale.jump();
+          if(e.code==='Space'){
+            if(atRest)fp.walkPressedAt=performance.now();
+            vale.jump();
+          }
           if(e.code==='KeyU')fpAct('ascend');
           if(e.code==='KeyC'||e.code==='KeyX')fp.crouchT=!fp.crouchT;
         }
@@ -3754,19 +3760,26 @@
     }
     if (e.key === 'Alt') { lookFree(); e.preventDefault(); return; } // Alt：先把鼠标放出来点按钮
     {
-      const moving=fp.keys.has('f')||fp.keys.has('b')||fp.keys.has('l')||fp.keys.has('r');
       const k=!uiOpen()&&PP.ROAM_INPUT.down(fp.keys,e);
       if(k){
-        if(!moving&&!e.repeat&&!fp.air&&(k==='f'||k==='b'||k==='l'||k==='r'))fp.walkPressedAt=performance.now();
         // 等路径计算、穿门教学和已经出发，都在收到手动方向时立即交还。
-        if(k!=='run'&&k!=='crouch')fp.auto=fp.mapGoal=fp.through=null;
+        if(k!=='run'&&k!=='crouch'){
+          if(atRest){
+            fp.walkPressedAt=performance.now();
+            PP.ROAM_INPUT.watchTap(fp,destId(),k,fp.walkPressedAt);
+          }
+          fp.auto=fp.mapGoal=fp.through=null;
+        }
         e.preventDefault();return;
       }
     }
     if(e.code==='Space'&&!e.altKey&&!e.metaKey){
       if(uiOpen()||e.defaultPrevented)return;
       // 按住仅在水中持续上浮。再次起跳或打开滑翔翼都要松开后重新按下。
-      if(!e.repeat){fpGlideKey();fp.keys.add('up');fpJump();}
+      if(!e.repeat){
+        if(atRest)fp.walkPressedAt=performance.now();
+        fpGlideKey();fp.keys.add('up');fpJump();
+      }
       e.preventDefault();return;
     }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -11278,11 +11291,15 @@
     const resume=fp.resumeSteps>0;
     if(resume)fp.resumeSteps--;
     const samePlace=()=>fp===owner&&fp.depth===depth&&fp.depth?.index===layer&&destId()===site;
-    if(elapsed<=.05||paused||resume)fpTick(dt,now);
-    else PP.GROUND_STEP.advance(elapsed,now,(h,at)=>{
+    const stroke=PP.ROAM_INPUT.takeTap(fp,site,now);
+    const segment=(h,at)=>{
       fpTick(h,at);
       return samePlace()&&!fp.depth?.pending&&!fp.rail&&!fp.voyage&&!fpMenu&&!bigMap&&!uiOpen();
-    },started);
+    };
+    if(paused||resume)fpTick(dt,now);
+    else if(stroke)PP.GROUND_STEP.tap(fp.keys,stroke,now,segment);
+    else if(elapsed<=.05)fpTick(dt,now);
+    else PP.GROUND_STEP.advance(elapsed,now,segment,started);
     if(!fp)return;
     if(paused||!samePlace())fp.resumeSteps=Math.max(fp.resumeSteps||0,1);
     fp.tideButton=null;
@@ -12991,6 +13008,7 @@
         ()=>box.isConnected&&!!G.isle&&meshes.main?.cpu===m&&!destId()&&S().pet3d!==false);
     },
     viewMove,arrivalPrep,
+    resumeLand:()=>!destId()&&!fp&&!G.isle&&glOK?vale?.resumeLand?.():null,
     skyChart:key=>flightDeck?.chartOpen(key),
     windowLights:()=>performance.now()-lightT<25&&lightK.length?lightK:lightState(),
     deviceLost,holdLastFrame,cookAtRange,frameChange,crystalView,orbit,walkControl,checkpoint:()=>fpRemember(false),reading:()=>!!(fpMenu||bigMap||fp?.work||fp?.hearth||fedit),

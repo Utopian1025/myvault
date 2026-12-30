@@ -12,6 +12,12 @@
   const wrap=a=>atan2(sin(a),cos(a));
   const near=(q,p,r)=>abs(p.z-q.z)<8.4&&xy(p,q)<=r;
   const levels=['','一','二','三','四','五','六','七'];
+  function savedLevel(w){
+    if(w?.rev!==1||w.dest||w.depth?.rev!==2)return null;
+    if(w.depth.id==='neck')return -1;
+    const i=defs.findIndex(a=>a.id===w.depth.id);
+    return i<0?null:i;
+  }
   const floatDepth=4.298,upSlope=2.864,downSlope=3.132,bankSlope=7;
   const coldPool=L=>L?.index===2||L?.index===7;
   function waterDepth(L,u,v,z){
@@ -575,9 +581,30 @@
     }
     function restore(){
       const w=S().worldPoint;
-      if(!H.home()||!w||w.rev!==1||w.dest||w.depth?.rev!==2)return;
-      if(w.depth.id!=='neck'&&!defs.some(x=>x.id===w.depth.id))return;
+      if(!H.home()||savedLevel(w)==null)return;
       enter(w.depth);
+    }
+    // 桌宠展开时，先在原缓存中准备实际存档地层。绳篮中途要等两端就绪。
+    // 这里只做网格和材质，不让尚未交回的主角移动、发现地标或改写存档。
+    function resumeLand(){
+      const w=S().worldPoint,level=savedLevel(w);
+      if(level==null||level<0||!G.depthReady||f())return;
+      const route=w.depth.ride,leg=route&&runs[route.k];
+      const list=leg&&(leg.a===level||leg.b===level)?[level,level===leg.a?leg.b:leg.a]:[level];
+      let fallback=false;
+      return {
+        step(){
+          if(fallback||f()||S().worldPoint!==w||savedLevel(w)!==level||G.lost?.())return null;
+          try{
+            cache.prepare(list);
+            if(list.some(i=>cache.failed(i))){fallback=true;return null;}
+            return G.depthReady(level)&&list.every(i=>cache.ready(i));
+          }catch(e){
+            fallback=true;console.warn('落地后再准备山路',e);return null;
+          }
+        },
+        stop(){if(!state())dispose();}
+      };
     }
     function persist(schedule=true){
       const p=f(),d=state();if(!d)return false;
@@ -1645,8 +1672,8 @@
       }
       return true;
     }
-    return {consider,restore,persist,dispose,prepare,step,use,guide,destination,direct,leave,jump,abandon,restoreStep,nearby,where,paint,click,mapReady,mapKey,mapWheel,
+    return {consider,restore,resumeLand,persist,dispose,prepare,step,use,guide,destination,direct,leave,jump,abandon,restoreStep,nearby,where,paint,click,mapReady,mapKey,mapWheel,
       camera,homeLink,onHome,scenes,land,read,cache,chart:()=>chart};
   }
-  P.DEPTH_WALK={create,base,support,hits,canStep,workPath,workApproach,lamp,landscape,seamVisible};
+  P.DEPTH_WALK={create,savedLevel,base,support,hits,canStep,workPath,workApproach,lamp,landscape,seamVisible};
 })();

@@ -66,7 +66,7 @@
   let pending=null;
   function cancelPending(arrived=false){
     if(!pending)return false;
-    pending.shore?.(arrived);pending.arrival?.stop();pending.remove();pending=null;
+    pending.shore?.(arrived);pending.arrival?.stop();pending.land?.stop();pending.remove();pending=null;
     if(!arrived){P.ROAM_INPUT?.cancelEntry();P.GUIDE?.stopTrial?.();P.CROWN_INK?.cancel?.();}
     P.refreshInteractive();
     return true;
@@ -200,7 +200,9 @@
         const elapsed=performance.now()-at;
         // 32 秒时强行进入曾让链接中的图形程序阻塞整个桌宠。等待显卡的完成通知，
         // 让 Esc、托盘与提醒保持可用；地形看门计时只接管地形，不改变着色器状态。
-        const compiled=P.g3?.entryReady?.()??true;
+        // 地层和城堡的光影各自编译。人在山谷时只等脚下的地形与光影，
+        // 城堡的首屏仍在后台准备，回程照常经过西隘和真实的城堡地表。
+        const compiled=(elapsed<60000?sign.land?.step():null)??P.g3?.entryReady?.()??true;
         const ready=compiled&&((sign.arrival?.step()??true)||elapsed>=60000);
         if(!ready){
           // 等待首次并行链接时分两拍复用角色的尺码、毛色和外套模板。
@@ -228,6 +230,7 @@
     requestAnimationFrame(()=>{
       if(pending!==sign)return;
       P.g3?.primeWorld?.(true);P.g3?.primeCrystal?.();
+      sign.land=P.isle?.resumeLand?.();
       // 贴图线程收尾后再借用站线现有的后台线程。既不延迟可操作时刻，也不跨到另一张启程签。
       const available=P.CROWN_INK?.preparing?.();
       const shore=()=>{if(pending===sign)sign.shore=sign.arrival?.warmShore?.();};

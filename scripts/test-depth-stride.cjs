@@ -1,4 +1,4 @@
-// node --expose-gc scripts/test-depth-stride.cjs OUT wind|grotto|vortex [--release] [--compare] [--door]
+// node --expose-gc scripts/test-depth-stride.cjs OUT wind|grotto|vortex [--release] [--compare] [--door] [--clock]
 // 用真实地形、实体、路线和移动模块。仅替换 GPU 资源加载，全部设置均为内存中的虚构样本。
 // --release 读取 v0.45.0 的运动模块、时钟上限和鸣风峡布景。其余模块为当前工作树。
 // --compare 要求同目录已有 --release 结果，逐处核查新石脚是否仍在旧占地内。
@@ -218,6 +218,63 @@ if(id==='wind'){
             frame(r,1/30);
             failures(!started&&!d.go&&!moved&&abs(angle-target)<1e-7&&abs(f.yaw-at.yaw-angle)<1e-7,'转向未接管引路或松手继续转动',row);
           }else failures(moved>.2&&!d.go&&!started,'前行未接管引路',row);
+        }
+      }
+    }
+  }
+  if(!tag&&args.includes('--clock')){
+    // 在连续慢帧上保留真实碰撞和起伏。检查的是实际过墙和转身，不把空中无脚印判作滑行。
+    // 两处楼层均已就绪时的交接另由 --door 验证。
+    const {u,v}=wind,tree=L.solids.find(a=>hypot(a.u-85.769,a.v-84.364)<.01);
+    const trunk={u:84.75,v:84.16,yaw:atan2(tree.v-84.16,tree.u-84.75)},wall={u:90.55,v:83.334,yaw:0};
+    const records=data.clock=[];
+    for(const hz of [120,5,4,1000/251,3,2])for(const speed of [1,2.5]){
+      for(const mode of ['run','jump','turnJump','tree','treeJump','wallJump']){
+        const at=mode.startsWith('tree')?trunk:mode==='wallJump'?wall:wind;
+        const r=actor(at,speed),{f,w}=r,jump=/jump/i.test(mode),turn=mode==='turnJump';
+        f.keys=new Set(turn?['f','r','run','tr']:['f','run']);
+        if(jump)w.jump();
+        let span=0,steps=0,bad=0,high=0,low=1,air=0,peak=0,total=0,sim=0,slip=0,rise=0;
+        let prev={...f.q};
+        f.q=new Proxy(f.q,{set(q,k,b){
+          q[k]=b;
+          if(k==='v'){
+            const m=distance(prev,q),z=W.base(L,q.u,q.v);
+            if(z==null||W.hits(L,q.u,q.v,max(z,f.air?q.z:z)))bad++;
+            span=max(span,m);steps++;prev={...q};
+          }
+          return true;
+        }});
+        const frames=Math.ceil(2*hz-1e-8);
+        for(let n=0;n<frames;n++)frame(r,1/hz,({dt,g,d,visible})=>{
+          const z=W.base(L,f.q.u,f.q.v);
+          total+=d;sim+=dt;
+          rise=max(rise,z-wind.z);
+          if(f.air){air++;peak=max(peak,f.q.z-z);}
+          else{
+            if(abs(f.q.z-z)>1e-5||W.hits(L,f.q.u,f.q.v,f.q.z))bad++;
+            if(!g.hop&&d>.0001&&(!visible||f.p.anim==='idle'))slip+=d;
+          }
+          high=max(high,dt);low=min(low,dt);
+        });
+        const end={...f.q},yaw=f.yaw-at.yaw,landed=!f.air;
+        f.keys.clear();
+        for(let i=0;i<12;i++)frame(r,1/30);
+        const brake=distance(f.q,end),still={...f.q};
+        f.keys=new Set(['b','run']);
+        for(let i=0;i<15;i++)frame(r,1/30);
+        const back=distance(still,f.q);
+        const row={mode,hz:fmt(hz),speed,frames,sim:fmt(sim),total:fmt(total),steps,span:fmt(span),bad,
+          high:fmt(high),peak:fmt(peak),landed,brake:fmt(brake),back:fmt(back),yaw:fmt(yaw),slip:fmt(slip)};
+        records.push(row);
+        failures(abs(sim-frames*min(1/hz,1/3))<1e-6&&high<=.050001&&low>=0,'连续慢帧时钟',row);
+        failures(!bad&&span<.109&&back>.62&&brake<.16&&slip<.01,'跨越实面、平移、松开或后退异常',row);
+        failures(landed&&(jump?air&&peak>1:!air)&&abs(yaw-(turn?sim*2.4:0))<1e-6,'起跳和转向',row);
+        if(at===trunk||at===wall)failures(total<(at===trunk?.01:.49),'冲刺或跳跃穿墙',row);
+        if(mode==='run'){
+          const expected=G.run*f.stride.pace*speed*(sim-.079*(1-Math.exp(-sim/.079)));
+          row.rise=fmt(rise);
+          failures(rise>1&&abs(total-expected)<1e-5&&distance(end,{u,v})>=total-.00001,'上坡受慢帧拖累',row);
         }
       }
     }

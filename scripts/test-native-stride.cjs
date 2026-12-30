@@ -21,7 +21,7 @@ function configure({settings:s,pets}){
   if(!home)s.worldPoint={rev:1,actor:'rider',dest:null,...entry,swim:false,crouch:false,yaw:Math.PI,pitch:-.129,safe:entry,t:Date.now(),
     depth:{rev:2,id:'wind',u:42.8756,v:79.3553,z:-504.6758,yaw:-6.2191,pitch:.0152}};
 }
-function observe(circuit){
+function observe({circuit,expand}){
   const P=window.PP,G=P.G,I=P.isle,M=P.GROUND_STEP;
   const rows=[],events=[],get=()=>I.fpState();
   const now=()=>performance.now();
@@ -79,6 +79,7 @@ function observe(circuit){
       return r;
     };
   }
+  if(expand){P.menuRun('expand');return true;}
   return P.JOURNEY.enter();
 }
 function report({events,rows}){
@@ -225,6 +226,9 @@ async function circuitRun(page,mark,start,guards){
         height:rank[Math.floor(rank.length/2)],standing:recent[1],apex:Math.max(0,...rows.map(x=>x.height||0)),
         yaw:rows.at(-1)?.yaw,arm:samples.at(-1)?.arm,mode:samples.at(-1)?.mode});
     }
+    // 跑上坡时，脚下的地面在升高。另测相对起跳地面的真实升幅，不能用脚下余隙代替。
+    const air=data.rows.filter(x=>x.section==='jump'&&x.air);
+    if(air.length&&data.stats.jump)data.stats.jump.rise=Math.max(...air.map(x=>x.alt))-(air[0].alt-air[0].height);
     fs.writeFileSync(path.join(out,'trace.json'),JSON.stringify(data,null,1));
     fs.writeFileSync(path.join(out,'circuit.json'),JSON.stringify(data.stats,null,1));
     fs.writeFileSync(path.join(out,'long-frames.json'),JSON.stringify({maxMs:data.maxMs,longFrames:data.longFrames},null,1));
@@ -317,7 +321,8 @@ function validateCircuit({stats:s,start,end,guards,rows,samples}){
   stride('run',1,0,true);
   assert(s.run.speed>s.forward.speed*1.48);
   const jump=ticks('jump'),air=jump.filter(r=>r.air);
-  assert(air.length>=5&&s.jump.apex>1.6&&s.jump.distance>spd*1.9,'未真实向前起跳');
+  assert(air.length>=5&&s.jump.distance>spd*1.9&&s.jump.forward>s.jump.distance*.89,'未真实向前起跳');
+  assert(air.every(r=>r.height>0)&&s.jump.rise>3.30&&s.jump.rise<3.54,'跳跃升幅与原运动轨迹不符');
   assert(air.some(r=>r.vz>0&&r.anim==='jump')&&air.some(r=>r.vz<0&&r.anim==='fall'),'缺少上升或下落');
   assert(air.every(r=>!r.step)&&pictures('jump').some(x=>x.air&&x.anim==='jump'),'空中误触地或缺少起跳画面');
   const landing=jump.concat(ticks('landed')).find(r=>r.hop&&!r.air);
@@ -344,7 +349,7 @@ function validateCircuit({stats:s,start,end,guards,rows,samples}){
   assert.equal(end.action,'fp');assert(!end.reading&&!end.swim&&!end.air);assert.deepEqual(end.keys,[]);
   assert.equal(start.view,end.view);
   console.log('连续操控通过',JSON.stringify({ticks:active.length,frames:samples.length,
-    distance:active.reduce((n,x)=>n+x.d,0),apex:s.jump.apex,order:modes,rest:s.settle.distance}));
+    distance:active.reduce((n,x)=>n+x.d,0),rise:s.jump.rise,apex:s.jump.apex,order:modes,rest:s.settle.distance}));
 }
 async function play(page){
   let guards=0;
@@ -358,11 +363,13 @@ async function play(page){
     if(rect.width&&rect.height)await page.screenshot({path:path.join(out,name+'.png'),clip:rect});
   };
   const down=k=>page.keyboard.down(k),up=k=>page.keyboard.up(k);
-  assert(await page.evaluate(observe,circuit));
+  const begin=Date.now();
+  assert(await page.evaluate(observe,{circuit,expand:flag('expand')}));
   await pollPage(page,home=>{
     const f=PP.isle.fpState();
     return f&&f.stride&&!document.hidden&&(home||f.depth&&!f.depth.pending);
   },home,{polling:25,timeout:75000}).catch(async e=>{console.log('未就绪',await snap());throw e;});
+  console.log('准备入场到首个可用步态',Date.now()-begin,'ms');
   await wait(660);
   const start=await snap();console.log('落点',JSON.stringify(start));
   if(!flag('no-shot'))await shot('arrival');
@@ -383,9 +390,25 @@ async function play(page){
     });
     await page.keyboard.press('b');
     await page.locator('.seedpick .sp[data-a="feed"]').first().click({timeout:5800});
-    await wait(flag('interrupt')?310:4350);
+    if(flag('interrupt'))await wait(310);
+    else{
+      await wait(4350);
+      if(!flag('record'))await pollPage(page,()=>{
+        const f=PP.isle.fpState();
+        return f.p.action==='fp'&&!f.stride?.lock&&f.p.mealUntil==null&&f.p.fpFood==null;
+      },null,{polling:25,timeout:3200});
+    }
     meal=await snap();
-    console.log('餐后',JSON.stringify([meal.action,meal.anim,meal.lock,guards]));
+    const bite=await evaluate(()=>{
+      const proof=window.runProof,first=proof.rows.find(r=>r.section==='eat'&&r.a==='fed');
+      const done=first&&proof.rows.find(r=>r.t>first.t&&r.section==='eat'&&r.a==='fp');
+      return {ate:!!first,returned:!!done,ms:done?Math.round(done.t-first.t):null};
+    });
+    console.log('餐后',JSON.stringify([meal.action,meal.anim,meal.lock,guards,bite]));
+    if(!flag('record')){
+      assert(bite.ate,'必须实际进入进食动作');
+      if(!flag('interrupt'))assert(bite.returned&&bite.ms<7700,'停止用餐后应自动交还控制');
+    }
   }
   const short=flag('short'),long=flag('long');
   let drag;

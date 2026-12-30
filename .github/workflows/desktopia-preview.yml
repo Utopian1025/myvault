@@ -28,6 +28,8 @@ jobs:
           set -euo pipefail
           node scripts/test-roam-input.cjs
           node scripts/test-roam-pace.cjs
+          node scripts/test-roam-clock.cjs "$RUNNER_TEMP/clock"
+          node scripts/test-roam-meal.cjs "$RUNNER_TEMP/meal"
           node scripts/test-shore-pace.cjs "$RUNNER_TEMP/shore" hedgehog,cat
       - name: 构建两种架构的本地测试包
         run: |
@@ -50,7 +52,7 @@ jobs:
               node scripts/test-native.cjs
               node scripts/test-native-keyboard.cjs "$RUNNER_TEMP/keyboard" --proof
               node scripts/test-native-guide.cjs "$RUNNER_TEMP/guide"
-              node scripts/test-native-stride.cjs "$RUNNER_TEMP/stride" --no-shot --no-mouse --meal --drag --speed=1 --dist=0 --fov=76 --size=540
+              node scripts/test-native-stride.cjs "$RUNNER_TEMP/stride" --expand --no-shot --no-mouse --meal --drag --speed=1 --dist=0 --fov=76 --size=540
             fi
             ln -s /Applications "$folder/Applications"
             dmg="dist/Desktopia-$(node -p 'require("./package.json").version')-$arch.dmg"
