@@ -1,10 +1,15 @@
 // 隔离存档中的树木实拍。相机高度取实心树干，旧版与新版使用同一组落脚点。
 // node scripts/test-canopies-play.cjs out [forest,jungle,lake,snow] [summer] [1152x750] [旧 wildlands3d.js 或 -] [day]
+// 末尾加 --palm 可专看椰树、椰枣与芭蕉。末尾加 --palm=树序号 可复拍同一株。
+// --frame=目录/shots.json 按旧图里每株树的取景仰角复拍，脚位仍在当前场景重新计算并校验。
 // 只有 walk 记录算自动导航到树下。其余机位在落脚校验后定位，风幅对照固定同帧的场景、时间、相机。
 'use strict';
 const {runPlaytest}=require('./playtest-browser.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const [out,which='forest,jungle,lake,snow',season='summer',view='1152x750',baseline='-',phase='day']=process.argv.slice(2);
+const args=process.argv.slice(2),palm=args.find(x=>/^--palm(?:=\d+)?$/.test(x));
+const [out,which='forest,jungle,lake,snow',season='summer',view='1152x750',baseline='-',phase='day']=args.filter(x=>x!==palm&&!x.startsWith('--frame='));
+const frame=args.find(x=>x.startsWith('--frame='))?.slice(8);
+const matching=frame?JSON.parse(fs.readFileSync(path.resolve(frame),'utf8')).rows:[];
 const [width,height]=view.split('x').map(Number);
 if(!out||!(width>=540&&height>=360)||process.env.DESKTOPIA_GPU!=='1')throw Error('请指定证据目录、可用视口和原生显卡');
 const source=baseline!=='-'?path.resolve(baseline):path.join(__dirname,'../renderer/js/wildlands3d.js');
@@ -17,7 +22,7 @@ runPlaytest(async page=>{
     await page.evaluate(code);
     await page.evaluate(()=>PP.geometryModules.dest3d());
   }
-  const driver=await page.evaluate(({season,phase,ids,expect})=>{
+  const driver=await page.evaluate(({season,phase,ids,expect,palm,matching})=>{
     const P=window.PP,G=P.g3,I=P.isle,D=I.fpDebug,W=P.DEST;
     if(!G.init())throw Error('WebGL2 初始化失败');
     if(!ids.every(id=>Object.hasOwn(W.B,id)&&!W.local(id)))throw Error('请提供自然或田园岛名');
@@ -71,13 +76,17 @@ runPlaytest(async page=>{
       render();
       if(first||f.waitPick)gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
       const firstDrawMs=first?Math.round(10*(performance.now()-begin))/10:undefined;
+      if(first&&G.fullWorld){
+        const ready=await Promise.race([G.fullWorld(),new Promise(r=>setTimeout(()=>r(false),120000))]);
+        if(!ready||G.worldStage()!=='full')throw Error('树木实拍必须在完整材质加载后开始');
+      }
       if(f.waitPick)await new Promise(r=>setTimeout(r,0));
       render();
       const r=I.rect(),frame=document.createElement('canvas'),cam=D.camera();
       frame.width=r.vw;frame.height=r.vh;
       frame.getContext('2d').drawImage(img,-r.vx0,-r.vy0);
       const shot={jpeg:frame.toDataURL('image/jpeg',.96).split(',')[1],size:[r.vw,r.vh],at:{...f.q},eye:[...cam.eye],
-        yaw:cam.yaw,pitch:cam.pitch,fov:cam.fov,third:cam.third,firstDrawMs};
+        yaw:cam.yaw,pitch:cam.pitch,fov:cam.fov,third:cam.third,firstDrawMs,material:G.worldStage?.()};
       if(gust)shot.wind=wind();
       return shot;
     }
@@ -129,12 +138,48 @@ runPlaytest(async page=>{
         render();
         const pick=D.hot();
         if(pick?.k!=='trail'||pick.lamp||pick.i!==t.i)continue;
-        const before=I.fort().fuel;
-        D.use();const first=I.fort().fuel;
-        D.use();const second=I.fort().fuel;
-        return {...row,label:pick.label,i:pick.i,before,first,second,picked:first>before&&second===first};
+        // 拾柴会先结算世界耗柴。两次操作置于同一模拟毫秒，明确检查一笔 +4 和重复零增长。
+        const real=Date.now,instant=real();
+        try{
+          Date.now=()=>instant;P.worldTime?.flush();
+          const before=I.fort().fuel;
+          D.use();const first=I.fort().fuel;
+          D.use();const second=I.fort().fuel;
+          return {...row,label:pick.label,i:pick.i,before,first,second,picked:first===before+4&&second===first};
+        }finally{Date.now=real;}
       }
       return row;
+    }
+    // 顶点相接并不意味着透明裁切后仍相接。从实际 UV 还原每种羽片基部，
+    // 取正式生成器绘制的对应像素行，检查叶肉与中肋共用的线段仍有可见宽度。
+    function necks(cpu,roots){
+      const rows=new Map();
+      for(let j=0;j<cpu.m.length;j+=3){
+        const w=cpu.w[j];
+        if(w<1048576||w>=2097152||((w>>12)&15)!==12)continue;
+        const t=roots[Math.floor(cpu.m[j]/32)-W.PK.tree];
+        if(t?.sp!=='palm')continue;
+        const a=w&63,b=cpu.w[j+1]&63,v=(w>>6)&63;
+        if(v>=23||v!==((cpu.w[j+1]>>6)&63)||a===b)continue;
+        const key=[Math.min(a,b),Math.max(a,b),v].join('/');
+        rows.set(key,(rows.get(key)||0)+1);
+      }
+      if(!rows.size)return [];
+      const pen={},c=P.CROWN_INK.paint(256,false,false,pen);
+      pen.layer(12);
+      const ink=c.getContext('2d').getImageData(0,3*256,256,256).data;
+      c.width=c.height=1;
+      return [...rows.entries()].map(([key,count])=>{
+        const [a,b,v]=key.split('/').map(Number);
+        const y=Math.floor(v*256/63),lo=Math.ceil((a-1)*128/31),hi=Math.floor((b-1)*128/31);
+        let run=0,span=0;
+        for(let x=lo;x<=hi;x++){
+          run=ink[(y*256+x)*4+3]>=108?run+1:0;
+          span=Math.max(span,run);
+        }
+        if(span<.112*(hi-lo))throw Error('羽片基部裁切太多 '+key);
+        return {key,count,y,span,width:hi-lo+1};
+      });
     }
     window.inspectGrove=async id=>{
       if(P.HORIZON&&!(await P.HORIZON.prepare(id).ready))throw Error(id+' 远景加载失败');
@@ -152,9 +197,10 @@ runPlaytest(async page=>{
         const t=roots[Math.floor(cpu.m[j]/32)-W.PK.tree];
         if(t&&!(cpu.w[j]>0))t.top=Math.max(t.top,cpu.p[j*3+2]);
       }
-      for(const form of forms[id]||[roots[0]?.sp]){
+      const number=palm?.split('=')[1];
+      for(const form of palm?['palm']:forms[id]||[roots[0]?.sp]){
         const [species,side]=form.split('-');
-        const sorted=roots.filter(t=>t.sp===species&&t.top>t.z+1&&(!side||(side==='west'?t.x<8:t.x>32&&t.y>31)))
+        const sorted=roots.filter(t=>(number==null||t.i===+number)&&t.sp===species&&t.top>t.z+1&&(!side||(side==='west'?t.x<8:t.x>32&&t.y>31)))
           .sort((a,b)=>Math.abs(a.dist-6.7)-Math.abs(b.dist-6.7));
         target:for(const t of sorted){
           const dir=Math.atan2(spawn.v-t.y,spawn.u-t.x);
@@ -167,8 +213,11 @@ runPlaytest(async page=>{
       }
       if(!trees.length)throw Error(id+' 未找到可站立的近树点');
       const route=walk(trees[0]);
+      if(palm&&f.twig)await new Promise(r=>setTimeout(r,Math.max(0,f.twig.t0+f.twig.dur+24-performance.now())));
       for(const t of trees){
-        const h=t.top-t.z;
+        const prior=matching.find(s=>s.id===id)?.trees.find(k=>k.i===t.i);
+        if(matching.length&&(!prior||prior.sp!==t.sp||Math.hypot(prior.x-t.x,prior.y-t.y)>.0001))throw Error(id+' 树位发生变化');
+        const h=prior?prior.top-prior.z:t.top-t.z;
         const take=(z,gust)=>shoot(...angle(f.q,t.x,t.y,z),gust);
         if(place(spawn))shots[t.form+'-far']=await take(t.z+h*.59);
         if(!place(t.base))throw Error(id+' 不能在 '+t.i+' 号树旁站稳');
@@ -176,12 +225,35 @@ runPlaytest(async page=>{
         shots[t.form+'-bark']=await take(t.z+6.26);
         shots[t.form+'-foot']=await take(t.z+1.12);
         shots[t.form+'-shoulder']=await shoulder(t);
+        if(palm){
+          const a=Math.atan2(t.base.v-t.y,t.base.u-t.x);
+          for(const r of [1.34,1.63,1.92,2.25]){
+            if(!place(stand(id,t.x+r*Math.cos(a),t.y+r*Math.sin(a))))continue;
+            shots[t.form+'-stem']=await take(t.z+5.2);break;
+          }
+          if(!shots[t.form+'-stem'])throw Error(id+' 找不到能站稳的近树干机位');
+        }
       }
       if(id==='snow'&&place(stand(id,33.12,15.15)))shots.bank=await shoot(...angle(f.q,32,18,W.B[id].wl+.12));
-      return {id,triangles:cpu.p.length/9,route,trees,shots};
+      // 曾出现叶片与山坡间隙小于眼高的坐标。分别从坡内和正下方观察，
+      // 不用固定相机穿过遮挡，也不将用例定位计入上面的实走距离。
+      const spot=palm&&({jungle:[9.88,33.976,5.746,34.707],coffee:[13.571,9.802,16.91,10.286],
+        beach:[42.005,24.299,44.171,23.531]})[id];
+      let slope;
+      if(spot){
+        const [x,y,bx,by]=spot;
+        const a=Math.atan2(y-by,x-bx),base=stand(id,x,y);
+        slope={x,y,bx,by,base};
+        for(const behind of [1.69,1.093,2.683,.697,3.64]){
+          if(!place(stand(id,x+behind*Math.cos(a),y+behind*Math.sin(a))))continue;
+          shots['slope-near']=await shoot(a+Math.PI,.204);break;
+        }
+        if(place(base))shots['slope-under']=await shoot(a+Math.PI,.538);
+      }
+      return {id,triangles:cpu.p.length/9,route,trees,shots,slope,necks:palm?necks(cpu,roots):undefined};
     };
     return gpu;
-  },{season,phase,ids,expect:code.slice(code.indexOf('function loadWildlands3d()'),code.lastIndexOf('})()')+1).replace(/\r\n/g,'\n')});
+  },{season,phase,ids,palm,matching,expect:code.slice(code.indexOf('function loadWildlands3d()'),code.lastIndexOf('})()')+1).replace(/\r\n/g,'\n')});
   const rows=[];
   for(const id of ids){
     const row=await page.evaluate(id=>window.inspectGrove(id),id);

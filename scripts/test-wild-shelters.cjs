@@ -414,10 +414,15 @@ function palms(){
   const vm=require('node:vm'),env=vm.createContext({window:{},console,performance});
   const P=require('./load-landscapes.cjs')(env),trunks=[];
   const src=fs.readFileSync(path.join(__dirname,'../renderer/js/wildlands3d.js'),'utf8');
-  const mark='const skin=coast?[]:null;';
+  const mark='const collar=rows.at(-1);';
   assert.ok(src.includes(mark));
-  P.recordPalm=path=>trunks.push(path.map(([x,y,z,r])=>[x,y,z*1.155/2.83,r]));
-  vm.runInContext(src.replace(mark,'if(date)PP.recordPalm(path);'+mark),env);
+  P.recordPalm=rows=>trunks.push(rows.map(r=>{
+    const c=[0,1,2].map(k=>r.reduce((s,t)=>s+t.p[k],0)/r.length);
+    const radius=Math.max(...r.map(t=>Math.hypot(t.p[0]-c[0],t.p[1]-c[1],(t.p[2]-c[2])*1.155/2.83)));
+    // 旧叶基的中脊在两圈插值点外凸至多 .040 格并上偏 .054 高度。
+    return [c[0],c[1],c[2]*1.155/2.83,radius+Math.hypot(.040,.054*1.155/2.83)];
+  }));
+  vm.runInContext(src.replace(mark,'if(date)PP.recordPalm(rows);'+mark),env);
   P.DEST.build('desert',{season:'summer',snow:false});
   assert.ok(trunks.length>=2);
   const box=(a,b)=>[0,1,2].map(k=>[Math.min(a[k]-a[3],b[k]-b[3]),Math.max(a[k]+a[3],b[k]+b[3])]);
