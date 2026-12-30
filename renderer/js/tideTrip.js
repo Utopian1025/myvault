@@ -81,6 +81,7 @@
       }
       const fp=h.fp(),st=f.st;
       delete S().tideJourney;fp.rail=null;
+      P.TIDE_TICKET?.release?.();
       clear();
       const b=st.berth;
       // 先保留本次可见的站口机位。挂起许久的旧画面不能把人拉回车辆或前一座岛。
@@ -95,6 +96,7 @@
     }
     function dispose(){
       if(active())persist(false);
+      P.TIDE_TICKET?.release?.();
       clear();
     }
     function step(dt){
@@ -145,6 +147,13 @@
         const job=f._hall;
         if(f.time>=job.at)job.at=h.warmHall(job.i++)?Infinity:f.time+.092;
       }else if(f._hall)f._hall=null;
+    // 海边接桥只借走向实岛且场景已就位的步数。走回或中止后即收起清单，
+    // 并不等待预备完成。季节、昼夜和降雪变化会在下一次核查重新取样。
+    if(!f.returned&&shore?.ready&&st.id&&st===f.st&&R.station(f)==='bridge'&&
+        (homeward||f.leaving&&f.intention==='leave')&&P.DEST?.warmShoal){
+      const job=f._waters??={at:f.time+.126};
+      if(f.time>=job.at)job.at=f.time+(P.DEST.warmShoal(job,st.id)?.639:.112);
+    }else if(f._waters)f._waters=null;
       if(prev!==f.phase||from!==f.train.s)P.ambient?.rail?.(f,from,prev);
       if(st!==f.st){f.entry=null;f.edge=0;}
       if(f.y<T.BRINK)f.entry=null;
@@ -155,15 +164,17 @@
     function act(key){
       const f=riding();
       if(!f)return;
-      f.touched=f.time;
+      f.touched=f.time;f.hot=null;
       if(key==='map'){
-        f.selecting=!f.selecting;
-        f.option=T.stop(f.goal||f.next.key);
+        // 取消与新一帧之间不能沿用上张票的按钮，否则在车窗拖动会变更目的地。
+        f.areas=[];f.selecting=!f.selecting;f.ticketKeys=false;
+        f.option=T.stop(f.goal||f.next.key);f.ticketAt=f.time;
         clear();h.tools();
         return;
       }
       if(key==='exit'||key==='planet'){
-        clear();f.selecting=false;h.tools();persist();
+        clear();f.areas=[];f.selecting=false;h.tools();persist();
+        P.TIDE_TICKET?.release?.();
         if(key==='planet')P.JOURNEY.planet();else P.JOURNEY.fold();
         return;
       }
@@ -179,7 +190,7 @@
         return;
       }
       if(key.startsWith('to:')){
-        f.selecting=false;h.tools();R.use(f,'travel',key.slice(3));
+        f.areas=[];f.selecting=false;h.tools();R.use(f,'travel',key.slice(3));
       }else if(key.startsWith('sit:'))R.use(f,'window',Number(key.slice(4)));
       else R.use(f,key);
       if((f.lookYaw||f.lookPitch)&&(key==='bench'||key==='window'||key==='swap'||key==='stand'||key.startsWith('sit:')))f.restGaze=true;
@@ -200,7 +211,9 @@
           else if(['KeyE','Enter','Space'].includes(code))act('to:'+f.option.key);
           else if(code.startsWith('Arrow')){
             const i=['ArrowLeft','ArrowUp'].includes(code)?-1:1;
-            f.option=T.stops[clamp(f.option.index+i,0,T.stops.length-1)];
+            f.hot=null;f.ticketKeys=true;
+            const to=T.stops[clamp(f.option.index+i,0,T.stops.length-1)];
+            if(f.option!==to){f.option=to;f.ticketAt=f.time;}
           }else if(code.startsWith('Digit')&&T.stops[Number(code[5])-1])act('to:'+T.stops[Number(code[5])-1].key);
         }
         return true;
@@ -235,14 +248,21 @@
       const from=f.global||{yaw:f.yaw,pitch:f.pitch};
       look(turn(a.yaw-from.yaw),a.pitch-from.pitch);
     }
+    // 票纸、图钉与键盘只选中同一站。光标掠过站名时可以预览，不改变车程和下一站。
+    const hit=(f,x,y)=>f.areas?.find(([a,b,w,h])=>x>=a&&y>=b&&x<a+w&&y<b+h)?.[4];
     function hover(x,y,w,h){
-      const f=riding();
-      if(!f||f.selecting)return;
-      if(y<73||y>h-71)f.touched=f.time;
+      const f=riding();if(!f)return;
+      f.hot=hit(f,x,y);
+      if(f.selecting&&f.hot?.startsWith('to:')){
+        f.ticketKeys=false;
+        const st=T.stop(f.hot.slice(3));
+        if(st&&f.option!==st){f.option=st;f.ticketAt=f.time;}
+      }
+      if(!f.selecting&&(f.hot||y<73||y>h-71))f.touched=f.time;
     }
     function pointer(x,y){
-      const f=riding();if(!f)return;
-      const action=f.areas?.find(([a,b,w,h])=>x>=a&&y>=b&&x<a+w&&y<b+h)?.[4];
+      const f=riding();if(!f?.areas?.length)return;
+      const action=hit(f,x,y);
       if(action){act(action);return;}
       if(f.selecting){act('map');return;}
       f.touched=f.time;

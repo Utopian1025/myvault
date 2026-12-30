@@ -1,4 +1,4 @@
-// node scripts/test-tide-live.cjs <目录> [home] [brook] [882x618] [balanced] [--pics] [--eyes] [--sound | --mute] [--cpu | --coast-cpu] [--trace-start | --start-only] [--ink-direct] [--glass] [--shore] [--shell=目标站.js]
+// node scripts/test-tide-live.cjs <目录> [home] [brook] [882x618] [balanced] [--pics] [--eyes] [--ticket [--ticket-resize]] [--reenter] [--sound | --mute] [--cpu | --coast-cpu] [--trace-start | --start-only] [--ink-direct] [--glass] [--shore] [--shell=目标站.js]
 // 不冻结 RAF，不改动画时间。不为逐帧读像素强制 GPU 同步。用桌面主循环实走至车站，候车、随车、下车。
 // --start-only 只诊断始发站首次走动的实际提交，不生成路线通过记录。
 // --ink-direct 只在短测中对照原来的即时绘制。默认完全由游戏决定贴图区间。
@@ -18,7 +18,79 @@ function overview(samples,prop){
   const avg=ns.reduce((a,b)=>a+b,0)/(ns.length||1);
   return {n:ns.length,p50:at(.5),p90:at(.9),p95:at(.95),p99:at(.99),max:at(1),mean:+avg.toFixed(2)};
 }
+// 从正在行驶的车上预览别处，点票上的「回桌面」再用正式展开入口恢复。
+// 只在隔离浏览器运行，原地复核保存的那份行程，而不重建车辆或指定新座。
+async function desktopResume(page,out,goal,pics){
+  const read=()=>page.evaluate(()=>{
+    const p=PP.isle.fpState(),r=p?.rail,s=PP.G.save.settings;
+    const pack=r&&PP.TIDE_RIDE.save(r);
+    const ride=v=>v&&Object.fromEntries(['st','phase','goal','timer','seat','x','y','view','dir'].map(k=>[k,v[k]]));
+    return {at:performance.now(),isle:!!PP.G.isle,live:ride(pack),saved:ride(s.tideJourney?.ride),map:r?.selecting,
+      preview:r?.option?.key,exit:r?.areas?.find(a=>a[4]==='exit'),full:s.fpFull,mode:PP.curView()};
+  });
+  const snap=label=>pics?page.screenshot({path:path.join(out,'resume-'+label+'.png')}):null;
+  const riding=await read();assert(riding.live?.phase==='run'&&riding.full&&riding.live.goal===goal,'尚未坐到车厢');
+  await page.keyboard.press('m');
+  await page.waitForFunction(()=>PP.isle.fpState()?.rail?.areas?.some(a=>a[4]==='exit'),null,{timeout:5400});
+  await page.keyboard.press(goal==='lake'?'ArrowUp':'ArrowDown');
+  const before=await read();assert(before.preview!==goal&&before.live.goal===goal,'预览不能提前改道');
+  await page.waitForTimeout(147);await snap('map');
+  const [x,y,w,h]=before.exit;await page.mouse.click(x+w*.5,y+h*.5);
+  await page.waitForFunction(()=>!PP.G.isle&&!PP.isle.fpState(),null,{timeout:6400});
+  const folded=await read();assert(!folded.isle&&folded.saved?.goal===goal&&folded.saved.timer>=before.live.timer,'收起时丢失行程');
+  await page.waitForTimeout(720);await snap('desk');
+  const paused=await read();assert.deepEqual(paused.saved,folded.saved,'桌面继续推进车程');
+  await page.evaluate(()=>PP.JOURNEY.expand());
+  await page.waitForFunction(()=>PP.G.isle&&PP.isle.fpState()?.rail?.moving,null,{timeout:62000});
+  const back=await read();
+  for(const key of ['st','phase','goal','seat','view','dir','x','y'])assert.equal(back.live[key],folded.saved[key],'重开后变化 '+key);
+  assert(!back.map&&back.live.timer>=folded.saved.timer&&back.live.timer-folded.saved.timer<1,'恢复车程失去节奏或旧票未收');
+  await page.waitForTimeout(530);await snap('ride');
+  const resumed=await read();assert(resumed.live.timer>back.live.timer,'重开未继续行驶');
+  // 默认再次展开是可调方窗。需要把票上的局部坐标换回实际桌面坐标。
+  await page.keyboard.press('m');
+  await page.waitForFunction(()=>PP.isle.fpState()?.rail?.areas?.some(a=>a[4]==='exit'),null,{timeout:5400});
+  const rect=await page.evaluate(k=>{
+    const {vx0,vy0,vw,vh}=PP.isle.rect(),r=PP.isle.fpState().rail;
+    const [x,y,w,h]=r.areas.filter(a=>a[4]==='to:'+k).at(-1);
+    return {vx0,vy0,vw,vh,x:vx0+x+w*.5,y:vy0+y+h*.5};
+  },goal);
+  await page.mouse.move(rect.x,rect.y);await page.waitForTimeout(134);
+  await snap('square');
+  await page.mouse.click(rect.x,rect.y);
+  const square=await read();
+  assert(!square.map&&square.live.goal===goal,'方窗按键偏移');
+  return {riding,before,folded,paused,back,resumed,rect,square};
+}
+// 仅在 --coast-cpu 诊断中归类桥尾第一帧。CDP 与页面时钟有误差，保留边界和偏移量供复核。
+// 抽样权重包含子调用，不能把同一栈的各级相加。省略本机路径。
+function landingSamples(cpu,data){
+  const frame=data.frames.find(f=>f.label==='land'&&f.dt>0);
+  if(!frame||!Number.isFinite(data.profileStart)||!cpu.samples?.length)return null;
+  const nodes=new Map(),parent=new Map();
+  for(const n of cpu.nodes){
+    const f=n.callFrame,file=f.url?.split('/js/')[1];
+    nodes.set(n.id,(f.functionName||'匿名')+(file?'@'+file+':'+(f.lineNumber+1):''));
+    for(const c of n.children||[])parent.set(c,n.id);
+  }
+  const a=frame.t-frame.dt,b=frame.t,inclusive=new Map(),stacks=new Map();
+  const add=(m,k,v)=>m.set(k,(m.get(k)||0)+v);
+  const top=m=>Array.from(m).sort((x,y)=>y[1]-x[1]).slice(0,12).map(([k,t])=>[k,+t.toFixed(2)]);
+  let end=data.profileStart,count=0;
+  for(const [i,id] of cpu.samples.entries()){
+    const start=end;end+=cpu.timeDeltas[i]*.001;
+    if(start>=b)break;
+    if(end<=a)continue;
+    const dt=Math.min(b,end)-Math.max(a,start),trace=[];count++;
+    for(let k=id;nodes.has(k);k=parent.get(k))trace.push(nodes.get(k));
+    for(const t of new Set(trace))if(t.includes('@')&&!/^(?:renderBack|fpFrame|loop|render|tickFrame|tick|safe)@/.test(t))add(inclusive,t,dt);
+    add(stacks,trace.slice(0,9).join(' ← '),dt);
+  }
+  return {a,b,count,setupWindowMs:data.profileReady-data.profileStart,branches:top(inclusive),stacks:top(stacks)};
+}
 async function run(page){
+  if(has('ticket-resize'))assert(has('ticket'),'--ticket-resize 需要 --ticket');
+  if(has('reenter'))assert(has('eyes')&&!has('glass')&&!has('start-only'),'--reenter 用 --eyes 全程实走');
   page.on('pageerror',e=>console.log('browser error',e.message));
   page.on('console',m=>{if(m.type()==='warning'&&/exception|cannot|failed|webgl|timeout|Worker/i.test(m.text()))console.error(m.text().slice(0,274));});
   if(has('ink-direct'))assert(has('start-only'),'贴图对照必须在单独的短测里执行');
@@ -124,7 +196,7 @@ async function run(page){
         for(const name of methods)wrap(P[k],name,k+'.'+name);
       }
     }
-    const frames=[],stalls=[],crosses=[],requests=[],light=[],indoor=[];
+    const frames=[],stalls=[],crosses=[],requests=[],light=[],indoor=[],school=[];
     // 只记录同一真实 Worker 的生命周期。主岛记作 home，手动走来前的门口预热另列。
     if(cfg.shore){
       const ids=new WeakMap();
@@ -139,6 +211,14 @@ async function run(page){
           return value;
         };
       }
+      const survey=P.DEST.warmShoal;
+      if(survey)P.DEST.warmShoal=function(job,id){
+        const start=now(),before=job.index,done=survey(job,id),ms=now()-start;
+        const r=I.fpState()?.rail;
+        school.push({at:start,ms,id,done,kind:job.index>before?job.forms[job.index-1]:null,
+          season:job.season,phase:job.phase,models:job.forms?.length,side:r&&R.station(r),exit:r?.leaving});
+        return done;
+      };
       const prepare=P.FORT.warmLanding;
       if(prepare)P.FORT.warmLanding=function(i,o){
         const start=now(),r=I.fpState()?.rail,done=prepare(i,o);
@@ -216,7 +296,7 @@ async function run(page){
         const observer=new PerformanceObserver(list=>{
           for(const e of list.getEntries())if(e.startTime>=begin-50&&e.startTime<begin+5000){
             trace.turns.push({at:e.startTime,ms:e.duration,render:e.renderStart,
-              scripts:e.scripts?.map(k=>[k.invoker,k.sourceURL.split('/').at(-1),k.duration])});
+              scripts:e.scripts?.map(k=>[k.invoker,(k.sourceURL||'').split('/').at(-1),k.duration])});
           }
         });
         observer.observe({type});
@@ -235,7 +315,7 @@ async function run(page){
         audio:window.tideVolume?.(),stats:M.stats,worker:M.worker,seenGl,errors:final?gl.getError():null,lost:gl.isContextLost(),id:I.dest()||'home',
         berth:dest.berth,scene:A.shells.size,walk:!!p?.auto,ready:!!P.JOURNEY.inTransit(),end:r?.goal,
         ink:cfg.trace?ink:undefined,cold:cfg.trace&&(final||ordinal>=6&&now()-begin<8500)?cold:undefined,
-        requests:cfg.shore&&final?requests:undefined,light:cfg.shore&&final?light:undefined,indoor:cfg.shore&&final?indoor:undefined,
+        requests:cfg.shore&&final?requests:undefined,light:cfg.shore&&final?light:undefined,indoor:cfg.shore&&final?indoor:undefined,school:cfg.shore&&final?school:undefined,
         frames:frames.splice(0),stalls:stalls.splice(0),crosses:crosses.splice(0)};
     };
     return {driver,shaders,built,init:now()-start,clock:begin,heap:cap(),actor:hero.p.d.species,target:dest.key};
@@ -267,6 +347,7 @@ async function run(page){
       await profile.send('Profiler.enable');
       report.profileStart=await page.evaluate(()=>performance.now());
       await profile.send('Profiler.start');
+      report.profileReady=await page.evaluate(()=>performance.now());
     }
     report.frames.push(...a.frames);report.stalls.push(...a.stalls);report.milestones.push(...a.crosses);
     if(a.audio)report.audio.push({ms:a.elapsed,stage:a.label,...a.audio});
@@ -277,9 +358,63 @@ async function run(page){
       await page.screenshot({path:path.join(out,(++shots)+'-'+a.label+'.png')});
       if(mark!==null)(report.shotTiming??=[]).push([a.label,mark,await page.evaluate(()=>performance.now())]);
     }
+    // 在真实桌面主循环以键鼠操作选站，窗口原尺寸留图，不调用路径内部 act 代替点击。
+    if(has('ticket')&&!report.ticket&&a.label===from+'-dwell'){
+      const state=()=>page.evaluate(()=>{const f=PP.isle.fpState()?.rail;
+        return {open:f?.selecting,goal:f?.goal,key:f?.option?.key,areas:f?.areas};});
+      const shot=id=>page.screenshot({path:path.join(out,'ticket-'+id+'.png')});
+      await page.keyboard.press('m');
+      await page.waitForFunction(()=>{
+        const f=PP.isle.fpState()?.rail;
+        return f?.selecting&&f.areas?.some(a=>a[4]==='to:lake');
+      },null,{timeout:6000});
+      await page.waitForTimeout(240);await shot('open');
+      if(has('ticket-resize')){
+        report.ticketWindows=[];
+        try{
+          for(const [w,h] of [[553,381],[360,404],[240,284]]){
+            await page.setViewportSize({width:w,height:h});
+            await page.waitForFunction(([x,y])=>PP.G.W===x&&PP.G.H===y,[w,h],{timeout:5500});
+            await page.waitForTimeout(327);
+            const phase=await state();
+            const rows=phase.areas.filter(p=>p[4].startsWith('to:')).slice(-6);
+            assert.equal(rows.length,6,'短窗隐藏目的地');
+            const [x,y,W,H]=rows.find(p=>p[4]==='to:'+to);
+            assert(H>=24&&W>=82,'票根选区过小');
+            await page.mouse.move(x+W*.5,y+H*.5);
+            await page.waitForTimeout(254);await shot('size-'+w);
+            const preview=await state();
+            report.ticketWindows.push({w,h,rows,preview:preview.key});
+            assert(preview.open&&preview.key===to&&preview.goal===phase.goal,'缩放后预览错位');
+          }
+        }finally{
+          await page.setViewportSize({width,height});await page.waitForTimeout(300);
+        }
+      }
+      const before=await state();
+      await page.keyboard.press(before.key==='home'?'ArrowDown':'ArrowUp');
+      await page.waitForTimeout(230);await shot('keyboard');
+      const keys=await state();
+      assert(keys.open&&keys.key!==before.key&&keys.goal===before.goal,'预览目的地时提前改道');
+      // 测试固定在 fpFull，票区原点和内容区同为 (0,0)。
+      const [x,y,w,h]=keys.areas.filter(t=>t[4]==='to:'+to).at(-1);
+      const point=[x+w*.5,y+h*.5];
+      await page.mouse.move(...point);await page.waitForTimeout(260);
+      await shot('hover');
+      const hover=await state();
+      assert(hover.open&&hover.key===to&&hover.goal===before.goal,'鼠标站名未接手键盘选项');
+      await page.mouse.click(...point);await page.waitForTimeout(130);
+      await shot('chosen');
+      const chosen=await state();
+      assert(!chosen.open&&chosen.goal===to,'未按真实点击下车');
+      report.ticket={before,keys,point,hover,chosen};save();
+    }
     if(has('glass')&&a.move&&((glass===0&&a.travel>3)||(glass===1&&a.travel>15))){
       const key=glass===0?'planet':'expand';
       await page.evaluate(k=>PP.JOURNEY[k](),key);glass++;
+    }
+    if(has('reenter')&&!report.reentry&&a.move&&a.travel>6){
+      report.reentry=await desktopResume(page,out,to,has('pics'));save();
     }
     if(!has('glass')&&!has('eyes')&&a.move&&((view===0&&a.travel>5)||(view===1&&a.travel>10))){
       await page.keyboard.press('v');view++;
@@ -288,6 +423,7 @@ async function run(page){
   if(profile){
     const {profile:raw}=await profile.send('Profiler.stop');
     fs.writeFileSync(path.join(out,'tide.cpuprofile'),JSON.stringify(raw));
+    if(has('coast-cpu'))report.landingSamples=landingSamples(raw,report);
   }
   report.finish=await page.evaluate(()=>measureRail(true));
   const frames=report.frames,groups=report.groups={};
@@ -324,6 +460,10 @@ async function run(page){
       bins.lighting={transferMs:+set.ms.toFixed(3),slices:slices.length,ready:at(slices.find(x=>x.ready)?.at),
         longestMs:+Math.max(0,...slices.map(x=>x.ms)).toFixed(3)};
     }
+    const school=report.finish.school;
+    bins.school={forms:school.filter(r=>r.kind).map(r=>r.kind),calls:school.length,
+      total:+school.reduce((n,x)=>n+x.ms,0).toFixed(2),longestMs:+Math.max(0,...school.map(x=>x.ms)).toFixed(2)};
+    assert(school.every(x=>x.side==='bridge'&&x.exit),'非上岸阶段不提前生成鱼群');
     const indoor=report.finish.indoor;
     bins.indoor={slices:indoor.length,total:+indoor.reduce((n,x)=>n+x.ms,0).toFixed(2),
       longestMs:+Math.max(0,...indoor.map(x=>x.ms)).toFixed(2),bytes:Math.max(0,...indoor.map(x=>x.detail.bytes))};
@@ -335,6 +475,8 @@ async function run(page){
     assert(bins.dock>0&&bins.local===bins.dock,'到站或下车时仍有简模遮挡');
   }
   save();
+  if(has('ticket'))assert.equal(report.ticket?.chosen?.goal,to,'未在发车前操作车票');
+  if(has('reenter'))assert.equal(report.reentry?.resumed?.live?.goal,to,'缺少桌面恢复');
   const b=a.berth,q=a.q;
   assert(a.done&&a.id===to&&Math.hypot(q.u-b.u,q.v-b.v,q.z-b.z)<.23,'未到达 '+JSON.stringify([a.id,a.label,q,b]));
   assert(!a.lost&&!a.seenGl&&!report.finish.errors&&!a.worker?.errors,'绘制丢失或报错');

@@ -141,7 +141,7 @@
     const species=id==='lake'?(i%2?'snail':'crayfish'):(i%2?'mussel':'shrimp');
     return {u,v,z,cm,species,yaw,pitch,gain:ZK/cos(pitch),slope:dir*slope,depth:P.DEST.depth(id,u,v)};
   }
-  function substrate(id,t,phase,season,emit){
+  function substrate(id,t,phase,season,emit,namesOnly=false){
     if(!gravel[id])return;
     const F=P.FISHERY,A=P.AQUA,r=F.reserve(id);
     if(r.air<.094||r.depth<.093)return;
@@ -160,6 +160,8 @@
         if(!quota||cm>F.room(F.place(id,site),cray,r))continue;
         quota--;
       }
+      // 接桥上只查询真实沙床将使用的种类，保留同一套水位和存量筛选，不提前生成全部外壳。
+      if(namesOnly){emit(species);continue;}
       const phase0=t*3+i,pose={lod:1,pitch,phase:phase0,wag:i%2?0:.042},len=cm/45;
       A.swim?.(species,pose,len,t,i);
       const crawl=species==='mussel'?0:(species==='snail'?.012:.029)*sin((i%2?.142:.68)*t+1.114*i);
