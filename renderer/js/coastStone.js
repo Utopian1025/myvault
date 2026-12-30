@@ -104,6 +104,9 @@
       return c;
     }
     vec3 rockDye(vec3 c,vec3 grainPos,float faceUp,float rock,int m,bool inWater,bool mounted,float lineZ,float frostCover,bool cliffs){
+        // 岛屿植被与季节首先决定岩面能不能长出附着物，再在有渗水的地方留痕。
+        // 近岸的冷矿脉、湿痕与盐线继续存在，不必依靠刷绿来表明它们的区别。
+        float growth=smoothstep(.0,.438,uStratum.x)*(1.-.949*clamp(frostCover,0.,1.));
         vec2 q=vec2(grainPos.x*.771+grainPos.y*.53+.159*grainPos.z,grainPos.y*.54-grainPos.z*.508-grainPos.x*.264);
         float body=ns(q*.453),wash=ns(q*1.503+body*1.314);
         vec2 skew=q+vec2(wash*.139+body*.614,body*.28-wash*.087);
@@ -126,7 +129,7 @@
             float wet=(1.-smoothstep(.58,3.66,bank))*smoothstep(-2.91,-.92,bank);
             float mark=smoothstep(.55,.92,bank)*(1.-smoothstep(1.1,1.84,bank));
             c*=mix(vec3(1.),vec3(.637,.764,.775),wet);
-            c=mix(c,vec3(.308,.396,.299),.56*wet*smoothstep(.38,.736,sand*.64+.36*body));
+            c=mix(c,vec3(.308,.396,.299),growth*.56*wet*smoothstep(.38,.736,sand*.64+.36*body));
             c=mix(c,vec3(.794,.779,.672),mark*.328*smoothstep(.23,.734,wash+salt*.254));
           }
         }else if(m==28){
@@ -148,7 +151,7 @@
           float slope=1.-smoothstep(.29,.96,-faceUp);
           float track=smoothstep(.591,.806,split*.53+lode*.32+slow*.15+.059*slope);
           vec3 herb=mix(vec3(.68,.851,.786),vec3(.887,1.018,.754),unit);
-          c*=mix(vec3(1.),herb,track*(.336+.294*slope)*wide);
+          c*=mix(vec3(1.),herb,growth*track*(.336+.294*slope)*wide);
           // 落海的四座岛沿同一条真实海平面长藻，临水石缝先变暗，再积一带不连贯的盐痕。
           float foam=grainPos.z-lineZ;
           if(!mounted&&abs(foam)<5.9){
@@ -156,7 +159,7 @@
             float wet=(1.-smoothstep(.58,3.66,bank))*smoothstep(-2.91,-.92,bank);
             float mark=smoothstep(.55,.92,bank)*(1.-smoothstep(1.1,1.84,bank));
             c*=mix(vec3(1.),vec3(.637,.764,.775),wet);
-            c=mix(c,vec3(.308,.396,.299),.56*wet*smoothstep(.38,.736,sand*.64+.36*body));
+            c=mix(c,vec3(.308,.396,.299),growth*.56*wet*smoothstep(.38,.736,sand*.64+.36*body));
             c=mix(c,vec3(.794,.779,.672),mark*.328*smoothstep(.23,.734,wash+salt*.254));
           }
           // 沿岩芯向外蚀刻。最后半格才看见石英的断口与细小蚀坑，远处保留大的明暗面。
@@ -189,7 +192,7 @@
           c=mix(c,stone*mineral*ridges,rock*.871);
         }
         float lichen=smoothstep(.61,.77,body*.24+wash*.46+sand*.18+.12*max(0.,faceUp));
-        if(frostCover<.5||inWater)c=mix(c,c*vec3(.86,.971,.865),lichen*rock);
+        if(frostCover<.5||inWater)c=mix(c,c*vec3(.86,.971,.865),growth*lichen*rock);
       return c;
     }`;
 })();

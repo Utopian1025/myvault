@@ -598,7 +598,12 @@
   }
   function bellCurb(m,street,winter){
     const {section,flats}=bellBank();
-    for(const q of flats)tri(m,...q.map(p=>street(p,.79)),null,M.stone);
+    // 主街内沿用同一顶点颜色和法线，只有外侧修补过的路肩才压暖。
+    const shared=new Set(section.map(a=>a.lane));
+    for(const q of flats){
+      const points=q.map(p=>street(p,shared.has(p)?0:.657));
+      streetFace(m,points[0],points[1],points[2],M.stone);
+    }
     const old=m.sway;
     // 挡土墙靠街面仅露出矮石坎，外侧深埋在陡坡中。石块在弯道交错，不加等宽暗缝。
     m.sway=-64;
@@ -678,6 +683,14 @@
   const chain=(m,points,r,c,mat=M.plank,n=5)=>{for(let i=1;i<points.length;i++)m.stem(points[i-1],points[i],r,r,c,mat,n)};
   const seq=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n,i));
   const tri=(m,a,b,c,col,mat)=>m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,mat);
+  // 用每个顶点原有的路心权重来分配缝隙的土和砂。相邻三角形共用同一数值，不移动或加高路面。
+  function streetFace(m,a,b,c,mat){
+    tri(m,a,b,c,null,mat);
+    if((mat!==M.stone&&mat!==M.grass&&mat!==M.snow)||!m.w||
+       Math.max(a.way,b.way,c.way)<.35||Math.min(a.way,b.way,c.way)>.934)return;
+    const offset=m.w.length-3;
+    for(const [i,t] of [a,b,c].entries())m.w[offset+i]=-973-.5*t.way;
+  }
   const clampH=(h,lo,hi)=>max(lo,min(h,hi));
   // 南门到车站是常踩的短径。上坡后沿栈桥转向。实测的脚步轨迹是从 24,43.5 到 33,48.5。
   // 它不参加主街铺平或拓宽，只改变既有三角面上的颜色与路肩生境。
@@ -793,7 +806,7 @@
     function groundFace(a,b,c,mat){
       const old=m.sway;
       if(mat===M.snow)m.sway=-977;
-      tri(m,a,b,c,null,mat);
+      streetFace(m,a,b,c,mat);
       m.sway=old;
     }
     function face(a,b,c){
@@ -830,7 +843,7 @@
           (road?stone:earth).push(t);
           if(road===(q.way>=.642))continue;
           const x=road?t:q,y=road?q:t,f=(.642-x.way)/(y.way-x.way);
-          const rim={p:point(x.p,y.p,f),c:point(x.c,y.c,f),n:unit(...point(x.n,y.n,f))};
+          const rim={p:point(x.p,y.p,f),c:point(x.c,y.c,f),n:unit(...point(x.n,y.n,f)),way:.642};
           stone.push(rim);earth.push(rim);
         }
         for(const q of [stone,earth])for(let j=1;j<q.length-1;j++)
@@ -840,7 +853,7 @@
       if(!deep&&a.valid&&b.valid&&c.valid&&!wall&&tidePath(x,y)<1.676){
         // 分割只在单面内部。与山坡保持共边，重心仍是同一块实走地面。
         const avg=k=>a[k].map((p,i)=>(p+b[k][i]+c[k][i])/3);
-        const mid={p:avg('p'),n:unit(...avg('n')),c:pathTint(avg('c'),x,y,winter)};
+        const mid={p:avg('p'),n:unit(...avg('n')),c:pathTint(avg('c'),x,y,winter),way:(a.way+b.way+c.way)/3};
         for(const [p,q]of [[a,b],[b,c],[c,a]])groundFace(p,q,mid,mat);
       }else for(let i=1;i<path.length-1;i++)groundFace(path[0],path[i],path[i+1],mat);
       if(deep)surface(path);
@@ -883,7 +896,8 @@
       const A=sample(x,y),B=sample(x+1,y+1),C=u>v?sample(x+1,y):sample(x,y+1);
       const lerp=k=>A[k].map((a,j)=>(1-max(u,v))*a+min(u,v)*B[k][j]+abs(u-v)*C[k][j]);
       const n=lerp('n'),t=w*.674;
-      return {p,n:unit(n[0]*(1-t),n[1]*(1-t),blend(n[2],1,t)),c:mix(lerp('c'),'#94785b',w*.276)};
+      const way=(1-max(u,v))*A.way+min(u,v)*B.way+abs(u-v)*C.way;
+      return {p,n:unit(n[0]*(1-t),n[1]*(1-t),blend(n[2],1,t)),c:mix(lerp('c'),'#94785b',w*.276),way:blend(way,1,w)};
     };
   }
   // 随弧线与坡度变化的路牙。路心保留磨得浅亮的本色，边线断续，草能长进缝里。

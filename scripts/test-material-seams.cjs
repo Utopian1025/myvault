@@ -4,13 +4,18 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {runPlaytest}=require('./playtest-browser.cjs');
 const src=fs.readFileSync(path.join(__dirname,'../renderer/js/isle3d.js'),'utf8').replace(/\r\n/g,'\n');
-const codes=Array.from(src.matchAll(/^  float ns\(vec2 p\)\{[^]*?^  \}/gm),m=>m[0]);
-assert.equal(codes.length,2);
+// 小景已拆到独立文件。四个真实入口各取一次，文件挪动要报出具体缺项。
+const codes=['isle3d','dioramaShader','skylands','depthLight'].map(file=>{
+  const program=fs.readFileSync(path.join(__dirname,'../renderer/js',file+'.js'),'utf8').replace(/\r\n/g,'\n');
+  const expr=Array.from(program.matchAll(/^  float (?:ns|noiseAt)\(vec2 p\)\{[^]*?^  \}/gm),m=>m[0]);
+  assert.equal(expr.length,1,file+' 的格点采样需要单独校验');
+  return {file,code:expr[0].replace('float noiseAt(', 'float ns(')};
+});
 const loadGrain=src.match(/^  function grainLookup\(u\)\{[^]*?^  \}/m)?.[0];
 assert(loadGrain);
 runPlaytest(async page=>{
   const results=[];
-  for(const code of codes){
+  for(const {file,code} of codes){
     const report=await page.evaluate(body=>{
       const size=512,c=document.createElement('canvas');c.width=size;c.height=size;
       const gl=c.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});
@@ -47,11 +52,11 @@ runPlaytest(async page=>{
       if(gl.getError())throw Error('采样失败');
       return {driver,lookup,edges:2*size*size,bad,max,minBucket:Math.min(...bins),maxBucket:Math.max(...bins)};
     },code);
-    assert.equal(report.bad,0);
+    assert.equal(report.bad,0,file+' 格线异常 '+JSON.stringify(report));
     assert(report.minBucket>14600&&report.maxBucket<18320,'分布失衡');
-    results.push(report);
+    results.push({file,...report});
   }
-  assert.equal(results.filter(e=>e.lookup).length,1);
+  assert.equal(results.filter(e=>e.lookup).length,3);
   return results;
 },{nativeGPU:true,async setup(page){
    await page.addInitScript('window.requestAnimationFrame=()=>0;window.seamTexture=function(gl,u){let grainTex;'+loadGrain+';grainLookup(u);};');

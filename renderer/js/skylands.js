@@ -116,8 +116,7 @@
   uniform float uShore;
   uniform highp sampler2D uGrain;
   float ns(vec2 p){
-    vec2 f=fract(p);
-    return textureLod(uGrain,(p-f+f*f*(3.-2.*f)+.5)/1024.,0.).r;
+    return textureLod(uGrain,(p+.125)/512.,0.).r;
   }
   ${P.COAST_STONE||''}
   uniform vec3 uShift,uInkBase,uInkSpan;
