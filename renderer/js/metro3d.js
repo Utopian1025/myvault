@@ -959,7 +959,7 @@
       }
     }
   }
-  function lattice(m,f,x,y,z,r,h,wood,stone,lead=false){
+  function lattice(m,f,x,y,z,r,h,wood,stone,lead,index,inset){
     const low=z-h,mid=z-.244;
     for(const side of [-1,1]){
       const w=x+side*r;
@@ -981,13 +981,35 @@
         m.quad(f(x1-.011,y+.021,h1),f(x2-.011,y+.021,h2),f(x2+.013,y+.021,h2),f(x1+.013,y+.021,h1),DARK,M.metal);
       }
     }
-    arch(m,f,x,y+.112,z,r,1.049,.113,.21,stone,M.stone);
+    // 上亮下沿收进木档，外弧肩与灰墙相接。分砌的楔石只占原来一圈拱线的面数。
+    const old=m.sway,ash=mix(lime[index],stone,.682),tone=mix(lime[index],stone,.187);
+    const at=(j,outside,back)=>{
+      const t=j*PI/10,peak=max(0,1-abs(j-5)*.667);
+      const width=outside?r+.112+.027*peak:r-.012;
+      const height=outside?1.327+.107*peak:1.034;
+      const relief=.122+.037*peak+.012*cos(t*6)+.009*sin(t*3);
+      return f(x+width*cos(t),back?y-.111:y+relief,z+height*sin(t));
+    };
+    m.sway=-64;
+    for(let j=0;j<10;j++){
+      const a=at(j,false,false),b=at(j+1,false,false),A=at(j,true,false),B=at(j+1,true,false);
+      const c=mix(ash,tone,.126+.209*random(j,z)+.211*(j===4||j===5));
+      m.quad(a,b,B,A,c,M.stone);
+      m.quad(a,at(j,false,true),at(j+1,false,true),b,mix(c,DARK,.214),M.stone);
+      m.quad(A,B,at(j+1,true,true),at(j,true,true),mix(c,IVORY,.094),M.stone);
+    }
+    m.sway=old;
     for(const g of [-1,1])tube(m,f,[x,y+.008,z],[x+g*r*.715,y+.008,z+.739],.015,.012,wood,M.plank,4);
     for(let j=0;j<10;j++){
       const a=j*PI/10,b=(j+1)*PI/10;
-      m.tri(f(x,y+.013,z),f(x+r*cos(a),y+.013,z+1.034*sin(a)),f(x+r*cos(b),y+.013,z+1.034*sin(b)),mix(stone,'#688674',.29+.44*random(j,x)),M.glass);
+      m.tri(f(x,y+.013,z),f(x+r*cos(a),y+.013,z+1.068*sin(a)),f(x+r*cos(b),y+.013,z+1.068*sin(b)),mix(stone,'#688674',.29+.44*random(j,x)),M.glass);
       const x0=x+(r+.109)*cos(a),x1=x+(r+.109)*cos(b);
-      m.quad(f(x0,y-.071,z+1.234*sin(a)),f(x0,y-.071,z+1.48),f(x1,y-.071,z+1.48),f(x1,y-.071,z+1.234*sin(b)),wood,M.plank);
+      // 窗拱与墙皮同向，开口外缘只内让薄薄一线。侧面仰头不会看到一块凹陷的窗肩。
+      const depth=y+inset,lip=inset>.04?1.287:1.218;
+      // 侧窗和后窗上方墙体在 1.205 和 1.215 起砌，最高两块灰皮整片埋在墙中。
+      if(lip>1.25&&(j===4||j===5))continue;
+      m.quad(f(x0,depth,z+lip*sin(a)),f(x1,depth,z+lip*sin(b)),
+        f(x1,depth,z+1.458),f(x0,depth,z+1.458),lime[index],M.plaster);
     }
   }
   // 叶柄在枝干上，中脉向光面隆起，左右叶缘向背光处微卷，梢尖向上。
@@ -1154,7 +1176,8 @@
     }
   }
   function jamb(m,f,x,y,h,c,w=.119,o=0){
-    box(m,f,x-w,y-w,o,x+w,y+w,h,c,M.plank);
+    // 木柱下榫入础石压边，用肩口遮住端面。避免同一底面既画木纹又画石纹。
+    box(m,f,x-w,y-w,o+1.183,x+w,y+w,h-.126,c,M.plank);
     for(const [z,d,b,k] of [[o,1.149,1.123,SLATE],[o+1.142,.189,1.29,SAND],[h-.733,.321,1.232,c],[h-.378,.425,1.55,c]])
       box(m,f,x-w*b,y-w*b,z,x+w*b,y+w*b,z+d,k,k===c?M.plank:M.stone);
   }
@@ -1198,7 +1221,7 @@
   function casement(m,{f,x,y,z,w,h,i,lead}){
     const wood0=wood[i],stone=mix(lime[i],WALNUT,.49);
     quad(m,f,x-w,y,z,x+w,y,z+h,mix('#59696a','#8c9986',random(i,x)*.589),M.glass);
-    lattice(m,f,x,y+.029,z+h,w,h,wood0,stone,lead);
+    lattice(m,f,x,y+.029,z+h,w,h,wood0,stone,lead,i,y===0?.063:y<0?.049:.023);
   }
   function windows(m,hour,dusk){
     // 非营业时仍能在柜前留下货款。窗边留低灯，深夜不把整张玻璃涂成一片橙黄。
@@ -1431,7 +1454,9 @@
       }
       for(const k of [-1,1]){
         const x=width*k;
-        const shoe=(v,t,h)=>f(x-k*v,y+t*.209,h);
+        // 内部拱脚与末道墙面原来只差 .002 格，巷外能看到一整枚实心三角。
+        // 外侧退到墙体内保持榫接，朝厅心的一侧保留完整托臂。
+        const shoe=(v,t,h)=>f(x-k*v,y+t*(abs(band)===2&&t*band>0?.129:.209),h);
         for(const t of [-1,1]){
           m.tri(shoe(0,t,10.993),shoe(.653,t,13.259),shoe(0,t,12.681),trim,M.plank);
         }
@@ -3407,6 +3432,54 @@
     m.pk(0);
   }
   // 悬廊议事所。长厅和钟楼只在一侧共墙，另一侧用窄尖顶的档案阁平衡轮廓。
+  // 档案室下坡一侧能看见柱脚，山巷一侧却能摸到原本高过横梁的扶壁封顶。
+  // 按各根扶壁真实露出地表的高度分石，转角斜切，檐水顺压顶流向外侧的滴水唇。
+  function archivePier(m,b,x,seed,winter){
+    const q=t=>b(x+t,.405,0),surface=t=>{
+      const [u,v,z]=q(t);return C.floor(u,v)-z;
+    };
+    const grade=max(0,min(9.63,surface(-.19),surface(.19),surface(0)));
+    const start=grade-.217;
+    const random0=k=>random(seed+.421,k+38.267),c=mix('#8c7a69','#b69f86',.371+.417*random0(35));
+    const near=mix(c,'#696d5d',.457),slab=mix(c,'#ddccae',.321),under=mix(c,'#63594c',.283);
+    const old=m.sway;
+    // 单块料石不再被方砖着色器从中切开。
+    m.sway=-64;
+    let previous=null;
+    function section(w,y,z,chamfer,tilt,shade,top=0){
+      const off=(random0(z+7)-.5)*.013,l=x-w+off,r=x+w+off;
+      const lip=chamfer*1.137;
+      const row=[b(l,.029,z+top),b(l,y-lip,z+tilt),b(l+chamfer,y,z+tilt),
+        b(r-chamfer*.818,y+.003,z-tilt),b(r,y-lip*.858,z-tilt),b(r,.029,z+top)];
+      if(previous){
+        for(let i=0;i<5;i++){
+          const a=previous[i],d=previous[i+1],A=row[i],D=row[i+1];
+          const tone=i===2?shade:mix(shade,i===0||i===4?near:slab,i%2?.354:.427);
+          m.quad(a,A,D,d,tone,M.stone);
+        }
+      }
+      previous=row;
+    }
+    section(.237,.479,start,.029,0,c);
+    section(.242,.485,grade+.519,.027,.015,near);
+    section(.213,.442,grade+.768,.045,.009,slab);
+    const head=13.116,foot=grade+.768,steps=4;
+    for(let j=1;j<=steps;j++){
+      // 柱头下最后一块是较短的横卧石。转过巷角仍能读到压顶的凹槽与下方的竖砌料。
+      const level=j===1?.289:j===2?.622:j===3?.867:1;
+      const y=.452-.034*j/steps,z=foot+(head-foot)*level+(j<steps?(random0(j+5)-.5)*.317:0);
+      const u=.212-.027*j/steps,h=.043+.022*random0(j+43),r=.067*(random0(j)-.5);
+      const tone=mix(c,j%2?'#948974':'#c0ab8d',.205+.325*random0(j+67));
+      section(u,y,z-.078,h,r,tone);
+      if(j<steps)section(u-.007,y-.033,z+.015,h-.012,r,under);
+    }
+    section(.206,.456,13.146,.031,.011,under);
+    section(.221,.461,13.381,.036,-.006,slab);
+    section(.196,.192,13.864,.024,0,winter?'#d7d9ce':mix(slab,c,.32),.017);
+    for(let j=1;j<5;j++)m.tri(previous[0],previous[j+1],previous[j],winter?'#d7d9ce':slab,M.stone);
+    m.sway=old;
+  }
+
   function assembly(m,s,o){
     const {pt:f,w,d}=s,i=5,oak=wood[i],stone=lime[i],g=towerFace(s);
     // 见账簿「今日维洛拉」，从上至下对应薪炭、蓄水、周转箱。
@@ -3453,10 +3526,11 @@
     for(const k of [-1,1]){
       const b=frame(f,k*w,.191,0,-k*PI/2);
       for(const h of [-d+.441,d-.437]){
-        box(m,b,h-.198,-.178,0,h+.198,.467,13.881,main,M.stone);
-        box(m,b,h-.251,-.172,.61,h+.251,.513,1.322,stone,M.stone);
+        archivePier(m,b,h,k*11+h,o.snow||o.season==='winter');
       }
-      arch(m,b,0,.164,9.188,.77,2.176,.156,.181,main,M.stone,10);
+      // 两扇侧窗之间承檐的是中柱。原先悬在两侧的石券没有拱脚，改成榫进中柱、托住过梁的一对斜撑。
+      const a=frame(f,k*w,0,0,-k*PI/2);
+      for(const side of [-1,1])timber(m,a,side*.068,.084,10.429,side*1.467,.087,13.615,.177,.058,oak);
     }
     // 方向与入城轴错开；钟盘位于西侧独立塔楼，机芯指针与实时时钟同步。
     const R=1.993;
@@ -9377,7 +9451,7 @@
       }
     }
   }
-  function treeWell(m,x,y,z,s,i,winter){
+  function treeWell(m,x,y,z,s,i,winter,spring,autumn){
     const R=k=>random(i*31,k),sw=m.sway;
     const at=(a,k,h)=>{
       const u=x+s*k*cos(a),v=y+s*k*sin(a);
@@ -9402,18 +9476,30 @@
       m.tri(rows[2][0],end,rows[2][1],'#78614b',M.bark);
       m.tri(rows[2][1],end,rows[2][2],'#68503e',M.bark);
     }
+    // 树坑里的老鹳草自较暗的根盘向亮处铺开。留出石铺和台座，把花集中到有光的一两簇。
+    const buds=[];
     for(let j=0;j<24;j++){
       const a=j*2.399+R(331),r=.281+R(j+131)*.431;
       if(cos(a-(i*.67))>.738)continue;
       const p=at(a,r,-.068),len=.216+R(j+307)*.299;
       if(C.tidePath(p[0],p[1])<.931||!C.inside(p[0],p[1],.217))continue;
+      const angle=a+.31,reach=len*(winter?.74:1),h=.506+R(j+48)*.916;
+      const dz=floor(p[0]+reach*cos(angle),p[1]+reach*sin(angle))-p[2];
+      const high=max(dz+.118,h*(winter?.447:autumn?.767:.836));
+      const tone=mix(winter?'#76857a':autumn?'#6c7047':'#456040',winter?'#a8b0a4':autumn?'#b19557':spring?'#a3b959':'#92a756',.116+.735*R(j+61));
       m.sway=.042;
-      leaflet(m,p,a+.31,len,.118,.506+R(j+48)*.916,winter?'#97b0a6':j%2?'#547550':'#849348',.81,.283);
-      if(j%7===1&&!winter){
-        const top=[p[0],p[1],p[2]+.899];
-        m.stem(p,top,.009,.008,'#658953',M.leaf,3);
-        florets(m,top,a,.121,j%2?'#ebd3a5':'#d9af9c',5);
-      }
+      if(PP.SEAWALL?.sprig)PP.SEAWALL.sprig(m,p,angle,reach,high,tone,.348*sin(i+j*3.584),false,false,.178);
+      else leaflet(m,p,angle,reach,.118,high,tone,.81,.283);
+      if(j%7===1&&!winter&&!autumn)buds.push({p,a,j,shade:C.roadDistance(p[0],p[1])});
+    }
+    buds.sort((a,b)=>a.shade-b.shade);
+    for(const {p,a,j}of buds.slice(0,2)){
+      const r=.089+.041*R(j+33),top=[p[0]+.039*cos(a),p[1]+.027*sin(a),p[2]+.723+.396*R(j+361)];
+      const c=spring?j%2?'#eee1c7':'#c4b3c4':'#e4dbca';
+      m.sway=.017;
+      m.stem(p,top,.009,.008,'#68804d',M.leaf,3);
+      if(PP.SEAWALL?.blossom)PP.SEAWALL.blossom(m,top,r,a,c);
+      else florets(m,top,a,r,c,5);
     }
     m.sway=sw;
   }
@@ -9929,7 +10015,7 @@
       const {key,R,z,birch,flower,leaves,bark,pattern,lean,profile,forkH,fork,end}=treePlan(i,winter,spring,autumn);
       m.pk(PP.DEST.PK.tree+i);
       trees.push([x,y,birch?'birch':'oak',z]);
-      treeWell(m,x,y,z,s,i,winter);
+      treeWell(m,x,y,z,s,i,winter,spring,autumn);
       if(i===1)quayBirch(m,i,{profile,z,bark,forkH,R,lean,end},false,winter);
       else streetBark(m,i,x,y,z,profile,bark,pattern,lean,birch,R);
       const count=6;

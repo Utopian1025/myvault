@@ -14,7 +14,11 @@
     const u=cos(a),v=sin(a);
     const tail=slope(u,-.16,-.825)*(4.898+2.21*slope(v,-.129,-.674))*slope(v,-.975,-.48);
     const cape=15.41*slope(u,.21,.673)*slope(v,.123,-.425)*slope(v,-.972,-.731);
-    return (sqrt(B*B+A*(1-dx*dx-dy*dy))-B)/A+tail+cape+4.254*slope(u,-.27,-.628)*slope(v,.37,.802)+
+    // 石榴院和陶工坊背后是同一道高位岩台。西肩宽缓，近陶窑处沿灰岩走脉收窄。
+    // 两屋最靠山的墙角也有可站立厚度，边缘与实际露头共用一条等高轮廓。
+    const shelf=v<-.491?3.184*slope(u,-.839,-.766)*slope(u,-.572,-.646)+
+      2.758*slope(u,-.661,-.571)*slope(u,-.349,-.487):0;
+    return shelf+(sqrt(B*B+A*(1-dx*dx-dy*dy))-B)/A+tail+cape+4.254*slope(u,-.27,-.628)*slope(v,.37,.802)+
       (.93*sin(a*4-.6)+.72*sin(a*7+.12)+.469*cos(a*11))*slope(v,.9,.38);
   }
   const inside=(u,v,pad=0)=>hypot(u-24,v-24)+pad<radius(atan2(v-24,u-24));
@@ -470,7 +474,187 @@
       return;
     }
   }
+  // 听风廊到街角的路面比档案室地面高近七个高度单位。保留房间和沟底，补齐被陡坡削去的路肩。
+  // 这里的两排点同时供支承和绘制使用，路心一排复用原来的整数网格。
+  let crest;
+  function bellBank(){
+    if(crest)return crest;
+    const section=[
+      [8,0,9.001,-.04],[8,-1,9.153,-1],[8,-2,9.28,-2],[8,-3,9.313,-3],
+      // 裙摆、袖肘和右手甩到弯外时也要过得去。沿正对截弯处的墙脚让开，
+      // 连同墙冠、木柱和脚下几片三角面一起挪，保留内侧路心与下方窗洞。
+      [8,-4,9.179,-4],[8,-5,9.134,-4.883],[8,-6,9.372,-5.682],
+      [9,-7,9.866,-6.121],[10,-7,10.403,-6.244],[11,-7,11.187,-6.421],[12,-7,12,-7]
+    ].map(([x,y,u,v],i)=>{
+      const z=floor(x,y),h=i===0?floor(u,v)+.041:i===10?z:z-.052+.023*sin(2*i);
+      const k=max(0,min(PI*.5,(i-4.579)*.571)),w=.269+.032*rand(i+47);
+      const inside=[u,v,h],outside=[u+w*cos(k),v+w*sin(k),h-.023];
+      return {lane:[x,y,z],inside,outside};
+    });
+    const flats=[];
+    for(let i=1;i<section.length;i++){
+      const a=section[i-1],b=section[i];
+      flats.push([a.lane,b.lane,a.inside]);
+      if(i<section.length-1)flats.push([a.inside,b.lane,b.inside]);
+    }
+    const spine=i=>point(section[i].inside,section[i].outside,.5);
+    const posts=[0,3,5,7,10].map(i=>{
+      const p=i===0?point(spine(0),spine(1),.133):i===10?point(spine(10),spine(9),.183):spine(i);
+      return [i,p,2.138+.091*rand(i+4)];
+    });
+    return crest={section,flats,posts};
+  }
+  const railClearance=.915;
+  function railDistance(x,y,z=0,height=Infinity,normal){
+    let least=Infinity;
+    const {posts}=bellBank();
+    for(let i=1;i<posts.length;i++){
+      const [,a,h]=posts[i-1],[,b,k]=posts[i];
+      const u=x-a[0],v=y-a[1],du=b[0]-a[0],dv=b[1]-a[1];
+      const s=clip((u*du+v*dv)/(du*du+dv*dv));
+      const d=(u-s*du)**2+(v-s*dv)**2;
+      if(height!==Infinity){
+        const base=blend(a[2],b[2],s),mid=base+blend(h,k,s);
+        const timber=z<mid+.143&&z+height>mid-.143;
+        if(!timber){
+          // 横木上面的斜削柱头比手握处略高，跃到栏上时只挡真正的立柱。
+          if(z<a[2]+h+.408&&z+height>a[2]+.291&&u*u+v*v<least){
+            least=u*u+v*v;
+            if(normal){normal[0]=u;normal[1]=v;}
+          }
+          if(z<b[2]+k+.408&&z+height>b[2]+.291&&(x-b[0])**2+(y-b[1])**2<least){
+            least=(x-b[0])**2+(y-b[1])**2;
+            if(normal){normal[0]=x-b[0];normal[1]=y-b[1];}
+          }
+          continue;
+        }
+      }
+      if(d<least){
+        least=d;
+        if(normal){normal[0]=u-s*du;normal[1]=v-s*dv;}
+      }
+    }
+    return sqrt(least);
+  }
+  // 横木本身宽 .148，柱顶不到 .162。体素扩张再叠上半格容差，会让地图误认这里是能站的台面。
+  // 将落脚点往下探两层体素，只在这个高度确有横木或柱头时排除自动跳。
+  function railCap(u,v,z){
+    return u>8&&u<13&&v> -8&&v<1&&z>21.48&&z<23.67&&railDistance(u,v,z-.584,.738)<.491;
+  }
+  // 躯干半径没有包含向外摆动的袖口和手提包。只在有横木或立柱的这一截街上取外廓，
+  // 已靠在栏上的旧站位允许沿外法线走出来，栏下的门窗和栏上留空。
+  function railCrowd(u,v,z,height,previous){
+    if(u<8||u>13||v< -8||v>1||z>23.3||z+height<19.5)return false;
+    const d=railDistance(u,v,z,height);
+    return d<railClearance&&(!previous||d<railDistance(previous.u,previous.v,z,height)-1e-8);
+  }
+  // 沿栏走时，前进与横移分拆后可能都朝向木栏。保留手动输入的切向分量，
+  // 依次投影到接触的实物外缘。转角同时挨着相邻两段时也不能贴进另一段。
+  function railSlide(q,du,dv,height){
+    const {u,v,z}=q;
+    let x=u+du,y=v+dv;
+    if(!railCrowd(x,y,z,height,q))return null;
+    const limit=min(railClearance,railDistance(u,v,z,height)),len=hypot(du,dv);
+    if(limit<.001||len<1e-6)return null;
+    const normal=[];
+    for(let i=0;i<4;i++){
+      normal.length=0;
+      const d=railDistance(x,y,z,height,normal);
+      if(d>=limit)break;
+      if(!normal.length||d<.001)return null;
+      const push=(limit-d+.00001)/d;
+      x+=normal[0]*push;y+=normal[1]*push;
+    }
+    const a=x-u,b=y-v,span=hypot(a,b);
+    // 正对立柱推到底时不自动偏移。斜向滑步一定不能快过原步速。
+    if(span<.17*len||a*du+b*dv<.16*span*len)return false;
+    const k=min(1,len/span);
+    return [u+a*k,v+b*k];
+  }
+  // 长距离指引按横木和立柱的真实位置给摆臂留宽。只是路线代价与拉直时的参考，
+  // 这段较宽的余量不参与碰撞。靠近小窗、移到栏前以及折返时，仍能直接走到原点。
+  function streetMargins(map,si,ti,n,gi,gu){
+    if(hypot(si%n-ti%n,fl(si/n)-fl(ti/n))<5)return null;
+    if(!map.railWay){
+      const mark=new Uint8Array(n*n);
+      for(let y=max(0,gi(-8.6));y<=min(n-1,gi(1.6));y++)
+        for(let x=max(0,gi(7.4));x<=min(n-1,gi(13.6));x++){
+          const d=railDistance(gu(x),gu(y));
+          if(d<1.092)mark[n*y+x]=d<.936?1:2;
+        }
+      map.railWay={mark,avoid:3,soft:true};
+    }
+    return map.railWay;
+  }
+  function bellWalk(u,v){
+    let top=floor(u,v);
+    for(const [p,a,b]of bellBank().flats){
+      const x=a[0]-p[0],y=a[1]-p[1],X=b[0]-p[0],Y=b[1]-p[1],d=x*Y-y*X;
+      const l=(u-p[0])*Y-(v-p[1])*X,r=x*(v-p[1])-y*(u-p[0]);
+      if(l>=-1e-8&&r>=-1e-8&&l+r<=d+1e-8)
+        return max(top,p[2]+((a[2]-p[2])*l+(b[2]-p[2])*r)/d);
+    }
+    return top;
+  }
+  function bellCurb(m,street,winter){
+    const {section,flats}=bellBank();
+    for(const q of flats)tri(m,...q.map(p=>street(p,.79)),null,M.stone);
+    const old=m.sway;
+    // 挡土墙靠街面仅露出矮石坎，外侧深埋在陡坡中。石块在弯道交错，不加等宽暗缝。
+    m.sway=-64;
+    const knee=(t,i)=>lift(t,.476+.047*cos(i*2.166));
+    // 朝议事所的外坡下宽上窄，墙脚铺到屋基，不能在两墙中间留出掉得下、走不出的窄缝。
+    const civic=lots.find(h=>h.id==='civic');
+    const deep=(t,i)=>{
+      const u=civic.cx+((t[1]-civic.cy)*civic.dx-civic.w)/civic.dy-.156;
+      return [i<=5?max(t[0],u):t[0],t[1],min(12.95,t[2]-1.627)];
+    };
+    for(let i=1;i<section.length;i++){
+      const a=section[i-1],b=section[i],p=knee(a.inside,i-1),q=knee(b.inside,i);
+      const u=knee(a.outside,i-1),v=knee(b.outside,i);
+      const stone=mix('#756154','#ab9374',.187+.566*rand(i,52));
+      m.quad(a.inside,b.inside,q,p,stone,M.stone);
+      // 路肩跨过陡坡，内侧相同位置必须有下承墙。否则低处会出现站不起来的空腔。
+      m.quad(a.inside,b.inside,deep(b.inside),deep(a.inside),stone,M.rock);
+      m.quad(p,q,v,u,winter?'#d5d8cb':mix(stone,'#cfbd9e',.469),M.stone);
+      m.quad(u,v,deep(b.outside,i),deep(a.outside,i-1),stone,M.rock);
+    }
+    for(const i of [0,section.length-1]){
+      const {lane,inside:a,outside:b}=section[i],l=knee(a,i),r=knee(b,i);
+      const wall=(p,q,t,u)=>i?m.quad(q,p,u,t,slate,M.rock):m.quad(p,q,t,u,slate,M.rock);
+      wall(l,r,deep(b,i),deep(a));
+      if(!i)wall(a,deep(a),deep(lane),lane);
+    }
+    m.sway=old;
+    // 卷边保留手握的余量，横木嵌到柱心，下方通透，不挡公所侧面采光。
+    let last;
+    for(const [i,p,h] of bellBank().posts){
+      const t=lift(p,h),r=.081;
+      const pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>[p[0]+r*x,p[1]+r*y,p[2]+.291]);
+      const lid=pts.map((q,k)=>lift(q,h-.034+.052*(k>1?1:0)));
+      const timber=mix(cedar,ink,.333+.431*rand(i+21));
+      for(let j=0;j<4;j++)m.quad(pts[j],pts[(j+1)%4],lid[(j+1)%4],lid[j],timber,M.plank);
+      // 立柱顶顺纹向外削水，端面略浅。常借力的一侧磨圆后露出木本色。
+      const cut=lid.map((q,k)=>[q[0]*.741+p[0]*.259,q[1]*.741+p[1]*.259,q[2]+.073+.026*(k===0||k===3?1:0)]);
+      for(let j=0;j<4;j++)
+        m.quad(lid[j],lid[(j+1)%4],cut[(j+1)%4],cut[j],mix(timber,'#c69468',.45),M.plank);
+      m.quad(...cut,winter?'#c7c6bf':'#a4815e',M.plank);
+      if(last){
+        const dx=t[0]-last[0],dy=t[1]-last[1],k=.074/hypot(dx,dy);
+        const rim=(p,j)=>{
+          const a=TAU*(j+.5)/6;
+          return [p[0]+k*dy*sin(a),p[1]-k*dx*sin(a),p[2]+.164*cos(a)];
+        };
+        for(let j=0;j<6;j++){
+          const c=j===5?(winter?'#b2b4ad':'#ad8258'):j===2?ink:timber;
+          m.quad(rim(last,j),rim(last,j+1),rim(t,j+1),rim(t,j),c,M.plank);
+        }
+      }
+      last=t;
+    }
+  }
   function walkZ(u,v){
+    if(u>=8&&u<=12&&v>=-7&&v<=0)return bellWalk(u,v);
     const step=inletStep(u,v);if(step!==undefined)return max(step,floor(u,v));
     const top=berm(u,v);
     if(top!==undefined)return max(floor(u,v),top);
@@ -510,6 +694,32 @@
     const traffic=slope(d,band+.653,band-.353);
     const tread=mix(winter?'#9b9288':'#897460',winter?'#c7bca8':'#b39776',.471+.177*sin(1.147*x+.91*y)+.147*cos(1.561*x-.313*y));
     return mix(c,tread,traffic*(winter?.72:.926));
+  }
+  // 两户共用一个晾晒的崖台。依山折向的窄栏把身子挡在岩唇里侧，
+  // 横档入柱，靠进院子的一段略低些，晾草和小窗外仍能看出去。
+  function terraceRail(m,winter){
+    const old=m.sway,arc=[-141.4,-139.19,-137.1,-134.72,-132.34,-130.09,-127.76,-125.39,-122.92,-120.77,-118.412];
+    m.sway=-64;
+    let previous;
+    for(const [i,b]of arc.entries()){
+      const a=b*PI/180,c=cos(a),s=sin(a),k=rand(i,126),r=radius(a)-.406;
+      const u=24+r*c,v=24+r*s,z=floor(u,v);
+      const p=(x,y,h)=>[u+x*c-y*s,v+x*s+y*c,z+h];
+      const h=2.56+k*.148,w=.083+.017*k,grain=mix('#6d4938','#795741',k);
+      const base=[],cap=[];
+      for(const [x,y]of [[1,1],[-1,1],[-1,-1],[1,-1]]){
+        base.push(p(x*w,y*w,-.419));cap.push(p(x*w*.846,y*w*.902,h+.219-.047*x));
+      }
+      for(let j=0;j<4;j++)m.quad(base[j],base[(j+1)%4],cap[(j+1)%4],cap[j],grain,M.plank);
+      m.quad(...cap,winter?'#cdd0c8':'#ae8667',M.plank);
+      const end=[p(-.062,0,h+.093),p(.061,0,h+.057),p(.062,0,h-.12),p(-.062,0,h-.121)];
+      if(previous)for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        m.quad(previous[j],previous[k],end[k],end[j],j===0?(winter?'#ccccbd':'#9f805b'):j===2?ink:grain,M.plank);
+      }
+      previous=end;
+    }
+    m.sway=old;
   }
   function ground(m,o){
     const winter=o.snow||o.season==='winter',autumn=o.season==='autumn',samples=new Map();
@@ -578,6 +788,14 @@
       const pts=rim.map(({p,h})=>bay.sample([p[0],p[1],h]));
       for(let i=1;i<pts.length-1;i++)bay.face(pts[0],pts[i],pts[i+1]);
     }
+    // 山巷后背一片雪坡常有两三种坡度。让碎石按插值后的坡度显露，
+    // 取消单个三角形独占雪或岩壁的界线。只标高处地皮，堤栏、屋面和水下保持原值。
+    function groundFace(a,b,c,mat){
+      const old=m.sway;
+      if(mat===M.snow)m.sway=-977;
+      tri(m,a,b,c,null,mat);
+      m.sway=old;
+    }
     function face(a,b,c){
       if(!(a.valid||b.valid||c.valid))return;
       let path=[a,b,c];
@@ -596,11 +814,15 @@
       const diagonal=a.p[0]!==b.p[0]&&a.p[1]!==b.p[1];
       const pitch=hypot(a.p[2]-(diagonal?c.p[2]:b.p[2]),b.p[2]-c.p[2]);
       const wall=a.n[2]+b.n[2]+c.n[2]<2.167||pitch>2.731;
-      const mat=deep?M.soil:way?M.stone:wall?M.rock:winter?M.snow:M.grass;
+      const mat=deep?M.soil:way?M.stone:winter?M.snow:wall?M.rock:M.grass;
       const x=(a.p[0]+b.p[0]+c.p[0])/3,y=(a.p[1]+b.p[1]+c.p[1])/3;
       // 水渠两旁的草土盖到石铺边，分界交于同一条网格边上的同一插值点。
       // 只切换颜色与材质，任意位置的高度与行走时读取的三角坡面严格重合。
-      if(!deep&&!wall&&a.valid&&b.valid&&c.valid&&x>-11.5&&x<14.765&&abs(y-creekY(x))<5.841&&
+      // 过陶屋前的老街拐弯抬升，草土与铺石也沿真实路缘收口，避免一整片斜角草色截断砖缝。
+      // 进城一分为二的老树脚下，转坡处只剩半段青石埋在雪地。
+      const footway=x>18&&x<22&&y>37&&y<40;
+      const bank=(x>3&&x<9&&y>-9&&y<7&&(x<8||y<-7)||footway)&&pitch<2.241;
+      if(!deep&&(!wall||bank)&&a.valid&&b.valid&&c.valid&&(bank||x>-11.5&&x<14.765&&abs(y-creekY(x))<5.841)&&
         min(a.way,b.way,c.way)<.642&&max(a.way,b.way,c.way)>=.642){
         const stone=[],earth=[];
         for(let j=0;j<3;j++){
@@ -612,19 +834,44 @@
           stone.push(rim);earth.push(rim);
         }
         for(const q of [stone,earth])for(let j=1;j<q.length-1;j++)
-          tri(m,q[0],q[j],q[j+1],null,q===stone?M.stone:winter?M.snow:M.grass);
+          groundFace(q[0],q[j],q[j+1],q===stone?M.stone:winter?M.snow:M.grass);
         return;
       }
       if(!deep&&a.valid&&b.valid&&c.valid&&!wall&&tidePath(x,y)<1.676){
         // 分割只在单面内部。与山坡保持共边，重心仍是同一块实走地面。
         const avg=k=>a[k].map((p,i)=>(p+b[k][i]+c[k][i])/3);
         const mid={p:avg('p'),n:unit(...avg('n')),c:pathTint(avg('c'),x,y,winter)};
-        for(const [p,q]of [[a,b],[b,c],[c,a]])tri(m,p,q,mid,null,mat);
-      }else for(let i=1;i<path.length-1;i++)tri(m,path[0],path[i],path[i+1],null,mat);
+        for(const [p,q]of [[a,b],[b,c],[c,a]])groundFace(p,q,mid,mat);
+      }else for(let i=1;i<path.length-1;i++)groundFace(path[0],path[i],path[i+1],mat);
       if(deep)surface(path);
     }
+    // 十户岩基内的地皮本就完全等高。把真正藏在砌台里的整格按行并面，
+    // 仍有连续的底土，保留原来的高度与可走面。紧邻门槛、墙角和岸唇的面不合并。
+    const covered=new Map(),index=(x,y)=>x+100*y;
+    if(PP.QUARTER?.build)for(const s of houses){
+      const r=hypot(s.w,s.d),end=fl(s.cx+r);
+      const buried=(x,y)=>{
+        const a=x-s.cx,b=y-s.cy;
+        return abs(a*s.dy-b*s.dx)<s.w-.198&&abs(a*s.dx+b*s.dy)<s.d-.198&&
+          abs(vertex(x,y)-s.z)<1e-6&&inside(x,y,.43);
+      };
+      for(let y=fl(s.cy-r);y<s.cy+r;y++){
+        let start;
+        for(let x=fl(s.cx-r);x<=end+1;x++){
+          if(buried(x,y)&&buried(x,y+1)){start??=x;continue;}
+          if(start!=null&&x>start+2){
+            covered.set(index(start,y),x-1);
+            for(let j=start+1;j<x-1;j++)covered.set(index(j,y),null);
+          }
+          start=undefined;
+        }
+      }
+    }
     for(let x=-21;x<=66;x++)for(let y=-20;y<=57;y++){
-      const a=sample(x,y),b=sample(x+1,y),c=sample(x+1,y+1),d=sample(x,y+1);
+      const end=covered.get(index(x,y));
+      if(end===null)continue;
+      const X=end??x+1;
+      const a=sample(x,y),b=sample(X,y),c=sample(X,y+1),d=sample(x,y+1);
       face(a,b,c);face(a,c,d);
     }
     bay.seal();
@@ -640,7 +887,7 @@
     };
   }
   // 随弧线与坡度变化的路牙。路心保留磨得浅亮的本色，边线断续，草能长进缝里。
-  function edges(m,snowStreet=null){
+  function edges(m,snowStreet=null,street=snowStreet){
     // 石肩跟在铺装外侧，在转角、岔路、门槛和靠岸木板处留出一整块收口。
     const laid=[],working=Object.values(PP.CRAFTYARDS?.cityWork||{});
     for(const [k,g] of segments.entries()){
@@ -659,6 +906,10 @@
       for(let i=0;i<n;i++)for(const s of [-1,1]){
         const rnd=rand(i+k*3,s),t=(i+.502)*L/n,r=g.w+.209+(rnd-.5)*.104;
         const [u,v,z]=edge(t,s*r);
+        // 陶屋前最后一弯经常横向卸货，路石齐铺到檐下，不留一列抬头牙石。
+        if(g.k===12&&s<0&&g.b<1)continue;
+        // 桥与上街共用的树池旁两股人流横穿，石边收在台阶外，不露三块半截高台。
+        if(g.k===0&&u>19.36&&u<20.93&&v>37.8&&v<39.41)continue;
         if(z<1||rnd<.065||junction(u,v)||onPier(u,v,.318)||homes.some(l=>lotGap(l,u,v)<.381)||bridges.some(b=>{
           const [a,c]=b.local(u,v),outside=max(-a,a-b.len,0);
           // 露在桥头中线的孤立牙石像从地上翻出的薄片。让卸货转身、搁担的外沿
@@ -695,7 +946,9 @@
         for(const p of top)p[2]+=raise;
         laid.push({u,v,g,radius,top,dx,dy,s,crossing});
         if(s>0)top.reverse();
-        const hue=mix('#746954','#947e67',rnd);
+        const slab=mix('#746954','#947e67',rnd);
+        // 露出的一面和主街同料，沿街磨浅，压在泥中的短端仍显深。
+        const hue=!snowStreet&&street?mix(slab,street([u,v],0).c,.482+chip*.218):slab;
         if(snowStreet&&!worn){
           // 雪先积在路边凸起的外唇，内侧由过路人带走。取脚下真实坡面色，石缝和磨亮的路心仍留原色。
           const cap=top.map((p,j)=>{
@@ -1464,8 +1717,10 @@
     m.at(0,0,0);m.pk(0);
     const street=ground(m,o);
     const bed=m.w.length;
-    const roadbed=edges(m,o.snow||o.season==='winter'?street:null);streetWear(m,roadbed,o);landingLane(m,o);millrace(m);
+    const roadbed=edges(m,o.snow||o.season==='winter'?street:null,street);streetWear(m,roadbed,o);landingLane(m,o);millrace(m);
+    bellCurb(m,street,!!o.snow||o.season==='winter');
     stopWall(m,!!o.snow||o.season==='winter');
+    terraceRail(m,!!o.snow||o.season==='winter');
     for(const b of bridges)span(m,b,street);
     PP.QUARTER?.build(m,o);
     m.globeLayers={wet:[[0,bed,5]]};
@@ -1484,7 +1739,7 @@
     }
     PP.WINDOWSILLS?.show(m,o);PP.SEAWALL?.close(m,o);
   }
-  PP.COVE={landing,tidePath,stopLocal,stopPoint,box:[-23,-28,69,64],lots,houses,homes,windArch,roads,lanes,lamps,lampNames,landmark,dens,spots,habitat,water,shore,inside,radius,height:floor,floor,walkZ,onPier,build,dyn,
+  PP.COVE={streetMargins,railCrowd,railSlide,railCap,landing,tidePath,stopLocal,stopPoint,box:[-23,-28,69,64],lots,houses,homes,windArch,roads,lanes,lamps,lampNames,landmark,dens,spots,habitat,water,shore,inside,radius,height:floor,floor,walkZ,onPier,build,dyn,
     lookout,roadDistance,bridges,support,lotGap,creekY,creekZ,backwater,errands,onErrand};
   (PP.geometryModules||={}).metroTerrain=metroTerrain;
 })();

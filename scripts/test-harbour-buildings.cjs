@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {P,load,context}=require('./isolated-castle.cjs')();
 require('./load-landscapes.cjs')(context);
+load('js/metroTerrain',s=>s.replace('  PP.COVE={','  PP.COVE={bellBank,railDistance,'));
 for(const n of ['coffee3d','fishdex','aqua3d','angling'])load('js/'+n);
 load('js/metro3d',src=>src.replace('  PP.METRO3D={','  PP.harbourPlate=orderTray;PP.harbourObjects=counterObjects;PP.METRO3D={'));
 load('art/walkableRooms');load('js/homeGrid');
@@ -11,14 +12,197 @@ load('js/island',s=>s.replace('  function voxels() {','  function voxels() { if(
   .replace('  PP.isle = {',`  PP.harbourQA={start(m){
     S().dest='metro';const b=voxStart(m,'metro');fillVox(b,null);vox=b.V;navC=navB=null;
     fp={q:{lv:1},keys:new Set(),p:{}};return nav();
-  },navFree,navPath,navLos,navH,surf,blocked,bodyHits,BODYH,BODY}; PP.isle = {`));
+  },walk(u,v,z,h,fn){
+    const was=fp,body=bodyNow;
+    fp={q:{u,v,z,lv:1},keys:new Set(),p:{}};bodyNow=h;
+    try{fn(fp.q,fpMove,()=>fp.air);}finally{fp=was;bodyNow=body;}
+  },navFree,navPath,navLos,navH,surf,blocked,bodyHits,BODYH,BODY,CROUCH,STEP,wideTop,headroom,landingStreets,GN,gi}; PP.isle = {`));
 const out=process.argv.slice(2).find(a=>!a.startsWith('--')),snow=process.argv.includes('--winter');
 const season=snow?'winter':'summer',T=P.harbourQA,C=P.COVE,U=P.METRO3D,M=P.g3.MAT;
 const mesh=P.DEST.build('metro',{season,snow,furn:[],finishes:{},deco:[]});
-T.start(mesh);
+const navigation=T.start(mesh);
 const issues=[],report={season,faces:mesh.p.length/9,issues,radius:T.BODY,height:T.BODYH,shops:[],homes:[]};
 const round=v=>Number(v.toFixed(4)),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function check(ok,id,title,data){if(!ok)issues.push({id,title,data});}
+// 与地图、任务指引共用正式寻路。站在木栏旁也须能自由离开，短距离不绕屋。
+function traceStreets(){
+  const ix=([x,y])=>T.gi(x)+T.GN*T.gi(y),entries=[];
+  const bell=P.QUARTER.arch.stand,gate=[24,43.5],side=[[8,.51],[8,-3],[8,-5],[8.87,-7.535],[10,-7.56],[8.38,-3]];
+  const mask=T.landingStreets(navigation,1,ix(gate),ix(bell));
+  check(mask?.soft&&mask.mark[ix([9,-3])]&&!mask.mark[ix([8,-3])],'civic','木栏与实际路面未分开');
+  check(!T.landingStreets(navigation,1,ix([8,-3]),ix([8.38,-3])),'civic','短距离接近木栏也绕远');
+  for(const [start,target] of [[gate,bell],[bell,gate],...side.flatMap(q=>[[q,bell],[bell,q],[q,gate],[gate,q]])]){
+    const t=performance.now(),points=T.navPath(1,start,target)||[];
+    let length=0,clear=Infinity,previous=start;
+    for(const p of points){
+      const span=dist(previous,p),n=Math.max(1,Math.ceil(span*25));
+      length+=span;
+      for(let j=0;j<=n;j++)clear=Math.min(clear,C.railDistance(previous[0]+(p[0]-previous[0])*j/n,previous[1]+(p[1]-previous[1])*j/n));
+      previous=p;
+    }
+    const result={start,target,time:round(performance.now()-t),length:round(length),clear:round(clear),gap:round(dist(previous,target))};
+    if(entries.length<2)check(clear>.96&&length<69,'civic','长途路线斜切护栏或过远绕行',result);
+    check(points.length&&result.gap<.094,'civic','来回或起终点在边缘的路线未能抵达',result);
+    entries.push(result);
+  }
+  check(mask===T.landingStreets(navigation,1,ix(bell),ix(gate)),'civic','同一次进镇未复用木栏间距');
+  // 旧站位可能落在新加的摆臂余量之内。从栏杆边沿街走回去，不能被自己的余量锁住。
+  // 靠墙跳上栏顶、进入栏下的低层也只应受当地实体约束。
+  report.leaveRail=[];
+  for(const height of [T.BODYH,T.CROUCH]){
+    const z=C.walkZ(8.6,-3),side={u:8.6,v:-3};
+    check(C.railCrowd(side.u,side.v,z,height)&&!C.railCrowd(9.2,-3,23.76,height)&&
+      !C.railCrowd(9.2,-3,11.3,height),'civic','摆臂防护应沿真实木栏有效高度生效',{z,height});
+    let reject=0,exit=0;
+    if(T.blocked(side.u+.014,side.v,z,height,side))reject++;
+    for(let j=1;j<=30;j++){
+      const u=8.6-j*.02,h=C.walkZ(u,side.v);
+      if(T.blocked(u,side.v,h,height,side))break;
+      side.u=u;exit++;
+    }
+    const result={height,reject,exit};
+    check(reject===1&&exit===30,'civic','旧站位向内推进或沿原路离开时拦截不当',result);
+    report.leaveRail.push(result);
+  }
+  return entries;
+}
+report.streetRoutes=traceStreets();
+// 用实测侧移时向前 0.45 格的试跳点，复现旧体素膨胀。再查街区四向的可踏宽台是否保留。
+function checkPerch(){
+  const u=8.945,v=-3,h=T.surf(u,v,23.2).z;
+  const result={perch:[u,v,h],old:false,blocked:false,hops:0,changes:[],examples:[]};
+  const cap=C.railCap;
+  const old=(x,y,z,dx,dy)=>{
+    C.railCap=null;
+    try{return T.wideTop(x,y,z,dx,dy);}finally{C.railCap=cap;}
+  };
+  result.old=old(u,v,h,1,0);
+  result.blocked=!T.wideTop(u,v,h,1,0);
+  // 调整路肩之后，原试跳点可能已经退回到路面。继续沿五根现有柱顶从街边各方向实测。
+  check(h<=21||result.blocked,'civic','侧移时仍能把窄柱顶当成跳台',result);
+  result.posts=C.bellBank().posts.map(([,p])=>{
+    let candidates=0,guarded=0;
+    for(let i=0;i<16;i++)for(let j=1;j<=10;j++){
+      const dx=Math.cos(i*Math.PI/8),dy=Math.sin(i*Math.PI/8);
+      const x=p[0]+dx*j*.039,y=p[1]+dy*j*.039,z=T.surf(x,y,p[2]+3.2).z;
+      if(z<=p[2]+1.91||!old(x,y,z,-dx,-dy))continue;
+      candidates++;
+      if(!T.wideTop(x,y,z,-dx,-dy))guarded++;
+    }
+    return {candidates,guarded};
+  });
+  check(result.posts.every(r=>r.candidates===r.guarded)&&result.posts.some(r=>r.candidates>0),
+    'civic','新柱顶未按实物排除或没有模拟原错误判定',result.posts);
+  for(let y=-18;y<61;y+=.5)for(let x=-15;x<66;x+=.5){
+    if(!T.navFree(1,x,y))continue;
+    const z=T.navH(1,x,y);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,-1],[0,1]]){
+      const a=x+.45*dx,b=y+.45*dy,k=T.surf(a,b,z+3.2).z;
+      if(!Number.isFinite(k)||k<=z+T.STEP||T.blocked(a,b,k)||T.headroom(a,b,k)<=T.BODYH+.3||
+         !old(a,b,k,dx,dy))continue;
+      const attempt={x,y,z,a:round(a),b:round(b),k};
+      if(!T.wideTop(a,b,k,dx,dy)){result.changes.push(attempt);continue;}
+      result.hops++;
+      if(result.examples.length<3)result.examples.push(attempt);
+    }
+  }
+  check(result.hops>0&&result.changes.every(q=>C.railDistance(q.a,q.b)<.5&&q.k>21&&q.k<24),
+    'civic','正常宽台也被排除自动跳',result);
+  return result;
+}
+report.wide=checkPerch();
+// 四段的倾角各异。沿每一段来回压着横木走、退离，再沿末端独立下坡。
+function checkSliding(){
+  const report=[],posts=C.bellBank().posts;
+  for(const high of [T.BODYH,T.CROUCH])for(let i=1;i<posts.length;i++){
+    const a=posts[i-1][1],b=posts[i][1],L=dist(a,b),x=(b[0]-a[0])/L,y=(b[1]-a[1])/L;
+    for(const dir of [1,-1]){
+      const toEnd=dir===1&&i===posts.length-1||dir===-1&&i===1;
+      const frac=dir===1?.22:.78,steps=Math.ceil(L*(toEnd?.935:.547)/.041);
+      const u=a[0]+x*L*frac+y*.918,v=a[1]+y*L*frac-x*.918,z=T.surf(u,v,C.walkZ(u,v)+T.STEP).z;
+      const row={i,dir,high,steps,toEnd,start:[u,v,z],pure:0,hits:0,maxDelta:0,air:0,advance:0};
+      T.walk(u,v,z,high,(q,move,inAir)=>{
+        for(let j=0;j<20;j++)move(-y*.022,x*.022);
+        row.pure=dist([q.u,q.v],[u,v]);
+        const checkStep=(du,dv)=>{
+          const a=q.u,b=q.v;
+          move(du,dv);
+          if(inAir())row.air++;
+          if(T.blocked(q.u,q.v,q.z,high)||T.bodyHits(q.u,q.v,q.z+.09,high-.09))row.hits++;
+          row.maxDelta=Math.max(row.maxDelta,Math.hypot(q.u-a,q.v-b)-Math.hypot(du,dv));
+        };
+        for(let j=0;j<steps;j++)checkStep(x*dir*.041-y*.019,y*dir*.041+x*.019);
+        row.advance=((q.u-u)*x+(q.v-v)*y)*dir;
+        row.turn=[q.u,q.v,q.z];
+        for(let j=0;j<21;j++)checkStep(y*.041,-x*.041);
+        row.away=(q.u-row.turn[0])*y-(q.v-row.turn[1])*x;
+      });
+      check(row.pure<.005&&row.advance>=.93*.041*steps&&row.away>.74&&!row.hits&&!row.air&&row.maxDelta<1e-6,
+        'civic','斜栏转角受阻、纯正推漂移或滑步加速',row);
+      report.push(row);
+    }
+  }
+  return report;
+}
+report.sliding=checkSliding();
+// 路牙在公所背后折向海边，下面有比路面低七层的屋基。把碰撞网格中能容纳人的每个
+// 低点沿实际可跨的一步扩散到扫描框外，防止留出一个看得见底、跳进后却出不来的缝。
+function laneShoulder(height,step=.0461){
+  const row={height,road:0,rail:0,margin:10,dz:0,low:0,traps:[]};
+  const can=(x,y,z)=>Number.isFinite(z)&&!T.blocked(x,y,z,height)&&!T.bodyHits(x,y,z+.09,height-.09);
+  for(let i=0;i<=100;i++){
+    const x=8,y=-.03-.052*i,p=C.walkZ(x,y),g=T.surf(x,y,p+T.STEP+.001).z;
+    if(can(x,y,g))row.road++;
+    row.dz=Math.max(row.dz,Math.abs(g-p));
+    for(let j=1;j<=48;j++){
+      const u=x+.025*j;
+      if(T.blocked(u,y,g,height)){
+        row.rail++;row.margin=Math.min(row.margin,u-x);break;
+      }
+    }
+  }
+  const w=Math.round(5.35/step),n=Math.round(9.45/step),grid=new Map();
+  for(let j=0;j<=n;j++)for(let i=0;i<=w;i++){
+    const x=8.301+i*step,y=-7.811+j*step,h=C.walkZ(x,y),z=T.surf(x,y,h+T.STEP+.001).z;
+    if(z<17.5&&can(x,y,z)){grid.set(j*(w+1)+i,{i,j,x,y,z});row.low++;}
+  }
+  for(const [key,p]of grid){
+    const group=[p];grid.delete(key);let open=false;
+    for(let k=0;k<group.length;k++){
+      const a=group[k],idx=a.j*(w+1)+a.i;
+      if(!a.i||!a.j||a.i===w||a.j===n)open=true;
+      for(const d of [-1,1,-w-1,w+1]){
+        const b=grid.get(idx+d);
+        if(!b||Math.abs(b.i-a.i)>1||Math.abs(b.z-a.z)>T.STEP+.001)continue;
+        if(a.z!==b.z&&(T.blocked(b.x,b.y,a.z,height)||T.blocked(a.x,a.y,b.z,height)))continue;
+        group.push(b);grid.delete(idx+d);
+      }
+    }
+    if(!open)row.traps.push({size:group.length,center:group[(group.length/2)|0]});
+  }
+  return row;
+}
+report.shoulder=[T.BODYH,T.CROUCH].map(h=>laneShoulder(h));
+for(const row of report.shoulder){
+  check(row.road===101&&row.rail===101&&row.margin>.206&&row.dz<T.STEP+.061,'civic','听风廊的石坎挤入来路或留口',row);
+  check(row.low>0&&!row.traps.length,'civic','议事所外墙和石坎之间的低处有封闭盆地',row.traps.slice(0,6));
+}
+console.log('听风廊外坡',report.shoulder.map(q=>[q.height,q.road,q.rail,q.low,q.traps.length]));
+// 从两户背面的岩唇往回扫。只接受脚以上、蹲姿头顶以下的真障碍，崖边本身不算木栏。
+report.terraceGuard={samples:0,gaps:[],closest:Infinity};
+for(let j=0;j<=180;j++){
+  const a=(-141.19+22.63*j/180)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),r=C.radius(a);
+  let caught=false;
+  for(let t=.79;t>=.13;t-=.039){
+    const u=24+c*(r-t),v=24+s*(r-t),h=C.floor(u,v);
+    if(T.bodyHits(u,v,h+1.232,T.CROUCH-1.28)){
+      caught=true;report.terraceGuard.closest=Math.min(report.terraceGuard.closest,t);break;
+    }
+  }
+  report.terraceGuard.samples++;
+  if(!caught)report.terraceGuard.gaps.push(round(a));
+}
+check(!report.terraceGuard.gaps.length,'terrace','晾晒崖台木栏在蹲行高度有缺口',report.terraceGuard);
 // 三角面化为地块局部坐标。投射轴可以是向上或朝后，穿窗须有玻璃，同时不得有挡住玻璃的实墙。
 function localFaces(s,mesh){
   const p=mesh.p,faces=[],r=Math.hypot(s.w,s.d)+.4;
@@ -268,6 +452,30 @@ for(const [i,s] of U.sites.entries()){
 for(const s of P.QUARTER.homes){
   const {id,w,d,flip,room,desk}=s,row={id,paths:[]};
   report.homes.push(row);
+  if(id==='courtyard'||id==='potter'){
+    // 院后不能只在航拍里有石台。按真实步行图从门前走到晾架，再按反向重新规划。
+    const target=s.uv(0,-d-1.64),legs=[];
+    for(const [from,to] of [[s.outside,target],[target,s.outside]]){
+      const pts=T.navPath(1,from,to)||[],end=pts.at(-1),q={n:0,blocked:0,edge:1e4,points:pts};
+      q.gap=end?round(dist(end,to)):null;
+      let p=from;
+      for(const b of pts){
+        const n=Math.max(1,Math.ceil(dist(p,b)/.045));
+        for(let j=1;j<=n;j++){
+          const u=p[0]+(b[0]-p[0])*j/n,v=p[1]+(b[1]-p[1])*j/n,z=T.surf(u,v,C.walkZ(u,v)+1.001).z;
+          q.n++;
+          q.edge=Math.min(q.edge,C.radius(Math.atan2(v-24,u-24))-Math.hypot(u-24,v-24));
+          if(!Number.isFinite(z)||z<.25||T.blocked(u,v,z,T.BODYH)||T.bodyHits(u,v,z+.11,T.BODYH-.11)){
+            if(!q.blocked++)q.first=[u,v,z].map(round);
+          }
+        }
+        p=b;
+      }
+      check(q.n&&q.gap<.018&&!q.blocked&&q.edge>T.BODY,id,'晾架前缺路或贴崖',q);
+      legs.push(q);
+    }
+    row.rearWalk=legs;
+  }
   const {scan,lamp,eyes,boom}=roomMesh(s);row.eyes=eyes;row.boom=boom;
   for(const [a,b] of [[s.outside,s.stand],[s.stand,s.outside]])paths(s,row,a,b,false);
   if(s.work){

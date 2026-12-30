@@ -666,17 +666,25 @@
     // 纸幡上端有穿孔纸扣。起笔挂在线尾，沿折痕稍卷，最长一款也不会扫过下面的桌板。
     const l=hand&&form===1?1.151:1.238;
     const q=(r,j)=>swing(r+.039*j*j+flutter*j*j,.11*j*sin(j*3.634)-.122*r*j+flutter*j*sin(2*j)*.426,-(.696+l*j+.152*r*j));
-    const paper=mix(accent,cream,.253);
-    for(let j=0;j<6;j++){
-      const k=j/6,h=k+1/6;
-      const shade=j===4?mix(paper,cream,.465):j===5?accent:mix(paper,ink,.061*sin(1.73+j*2.137)+.062);
-      if(hand&&j>0&&j<4){
-        const r=.047*cos(k*5.382),w=.047*cos(h*5.382);
-        const u=j===1?.003:.025,v=j===3?.003:.025;
-        m.quad(q(-.144,k),q(r-u,k),q(w-v,h),q(-.144,h),shade,M.cloth);
-        m.quad(q(r-u,k),q(r+u,k),q(w+v,h),q(w-v,h),mix(cream,paper,.216),M.cloth);
-        m.quad(q(r+u,k),q(.144,k),q(.144,h),q(w+v,h),shade,M.cloth);
-      }else m.quad(q(-.144,k),q(.144,k),q(.144,h),q(-.144,h),shade,M.cloth);
+    // 纸签两面沿同一条弧面着色。横向的水纹顺纸身起伏，边线与底色共边，
+    // 没有额外浮在面前的图层，近看不出现两块交叉的三角薄片。
+    const paper=mix(accent,cream,.231),pale=mix(paper,cream,.78);
+    const stroke=(k,d)=>{
+      const r=d*.144*(k===7?.942:k===0?.923:1),wave=.051*sin(d*3.748-.608)+.031*d;
+      const t=[0,.099,.303,.49+wave,.55+wave+.022*cos(d*3.7),.718+wave*.746,.827+wave*.517,1][k];
+      return q(r,t);
+    };
+    const dye=[mix(ink,accent,.674),mix(paper,cream,.098),paper,pale,
+      mix(paper,ink,.114),mix(paper,accent,.738),mix(paper,cream,.241)];
+    const slices=hand==='street'?2:5;
+    for(let i=0;i<slices;i++){
+      const left=i*2/slices-1,right=(i+1)*2/slices-1;
+      let A=stroke(0,left),B=stroke(0,right);
+      for(let k=0;k<dye.length;k++){
+        const L=stroke(k+1,left),R=stroke(k+1,right);
+        m.quad(A,B,R,L,dye[k],M.cloth);
+        A=L;B=R;
+      }
     }
     const eye=q(0,.061);
     m.ball(...eye,.044*s,.079*s,bronze,M.plaster,3,6);
@@ -806,19 +814,32 @@
     }
   }
   function leaf(m,g,x,y,z,a,b,h,R,tint){
-    const s=.081*cos(h*2.46+x*1.12),turn=.173*sin(4*a+h*.93),hue=mix(tint,cream,.275);
-    const dim=hypot(a,h/K)||1,style=h<0?11:15;
-    const at=(u,w)=>g(x+a*u-h*w*R*.617/(K*dim),y+b*u+sin(PI*u)*(.081+.156*(1-abs(w))*R)+w*turn*R,
-      z+h*u+a*w*R*K*.714/dim+(.152+s)*sin(PI*u));
-    const base=at(0,0),tip=at(1.087,0),tag=(u,w)=>[w,u,u*u*.016];
-    for(const d of [-1,1]){
-      const band=(u,w)=>({p:at(u,w*d),t:tag(min(1,u),w*d*.722)});
-      const A=band(.216,.539),b=band(.514,.972),e=band(.824,.827),p=band(.427,0),q=band(.767,0);
-      const tri=(u,v,w,c)=>m.tri(u.p,v.p,w.p,c,M.leaf).crownUV(style,u.t,v.t,w.t);
-      const c=d<0?mix(oil,tint,.646):mix(tint,hue,.427);
-      tri({p:base,t:tag(0,0)},A,p,mix(c,oil,.43));tri(A,b,p,c);
-      tri(p,b,q,c);tri(b,e,q,mix(c,hue,.163));
-      tri(q,e,{p:tip,t:tag(1,0)},mix(c,hue,.315));
+    // 常春藤沿木柱与窗边生长，主脉从节眼伸出。实际剪影交给完整叶形，
+    // 让相邻两翼分享中脉和法线，逆光时也不露出扇形三角拼缝。
+    const d=max(.001,hypot(a,h/K)),u=-h/(K*d),v=a/d;
+    const lean=.184*sin(4*a+h*.93),S=R*1.087,bow=.074*sin(h*2.3+x);
+    const shape=h<.033?11:15;
+    const p=(t,r)=>{
+      const q=r*S,l=sin(t*PI),cradle=.388*l+.084*t;
+      return g(x+a*t+u*q,y+b*t+S*cradle+.126*q*lean-.151*r*q,
+        z+h*t+v*K*q+S*(.226+bow)*l*K);
+    };
+    const diff=(p,q)=>[(q[0]-p[0])*K,(q[1]-p[1])*K,q[2]-p[2]];
+    const row=t=>[-1,0,1].map(w=>{
+      const [l,n,o]=diff(p(t,w-.021),p(t,w+.021)),[r,s,tz]=diff(p(t-.021,w),p(t+.021,w));
+      const nx=n*tz-o*s,ny=o*r-l*tz,nz=l*s-n*r,len=hypot(nx,ny,nz)||1;
+      const value=.691*t+.068*w+.092*sin(PI*t)+.154;
+      const color=mix(mix(oil,tint,.493),mix(tint,'#d4cd8b',.257),value);
+      return {p:p(t,w),n:[nx/len,ny/len,nz/len],c:color,uv:[w,t,.043*t*t]};
+    });
+    const face=(a,b,c)=>m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,M.leaf).crownUV(shape,a.uv,b.uv,c.uv);
+    let A=row(0);
+    for(const t of [.532,1]){
+      const B=row(t);
+      for(let i=0;i<2;i++){
+        face(A[i],A[i+1],B[i]);face(B[i],A[i+1],B[i+1]);
+      }
+      A=B;
     }
   }
   function coil(m,g,x,y,z,r,n=3,c=oat){

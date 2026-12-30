@@ -337,7 +337,8 @@
     const sw=m.sway;
     for(const [x,y,z,s,j] of bedPoints(i)){
       m.sway=.046;
-      const p=[x,y,z-.173],shade=R(j+286),leaves=mix(bottom,crown,.391+.211*shade);
+      const p=[x,y,z-.082],shade=R(j+286),leaves=mix(bottom,crown,.391+.211*shade);
+      const main=!winter&&shade>.4?add(p,.056+.109*R(j+32),.124*sin(j+1.166),s*(1.102+.294*R(j+318))):null;
       const limit=near?9:2;
       for(let k=0;k<limit;k++){
         const a=2.387*k+j*5.629,dx=cos(a),dy=sin(a),r=(.176+.254*R(j+413+k))*s;
@@ -345,32 +346,73 @@
         const rx=x+.41*dx*r,ry=y+.41*dy*r,root=pos(rx,ry,-.074);
         if(root[2]<.264||!C.inside(rx,ry,.247))continue;
         if(near){
-          sprig(m,root,a,r+.08,h,mix(leaves,crown,R(j+184+k)*.654),.061,k===2||k===5);
-          if(k%4===1&&shade>.3){
-            const flare=add(root,.031*dx+.133,.082*dy,h+.748*s);
-            m.stem(root,flare,.015,.008,moss,M.leaf,3);
-            if(!winter)blossom(m,flare,.152*s,i+j*.872,colors[i%6]);
+          const flowering=k%4===1&&shade>.3&&!winter;
+          const opening=.609+.301*R(22+j*4+k);
+          sprig(m,root,a,r+.098,h*opening,mix(leaves,crown,R(j+184+k)*.654),.267*dx,k===2||k===5&&!flowering);
+          if(flowering){
+            // 花梗略微探出基生叶，花心朝向巷口的天光。入秋花小，冬季只留根叶。
+            const lift=h+(.521+.268*R(j+k+12))*s;
+            const shared=k===1&&main,flare=shared||add(root,.119*dx+.115,.145*dy,lift);
+            const theta=(i===9?1.12:a)+.914*sin(j*.831+k*2.434);
+            const tint=mix(colors[i%6],oat,.116+.417*R(j+101*k));
+            if(!shared)m.stem(root,flare,.015,.008,mix(leaves,moss,.519),M.leaf,3);
+            if(k===5)sprig(m,mixP(root,flare,.636),a+1.841,.129*s,.137*s,leaves,.254,false,true);
+            blossom(m,flare,(.126+.053*R(19+k))*s*(fall?.773:1),i+j*.872+k,tint,theta);
           }
         }else{
-          // 远景留两组圆肩的基生叶。以前每丛竖七个三角，近景叠上本体后也能看见尖板。
-          const w=.165*s,c=mix(leaves,crown,R(k+547+j)*.714);
-          const row=(t,b,d)=>add(root,t*r*dx-b*w*dy,t*r*dy+b*w*dx,h*d);
-          const a0=row(.344,-.832,.562),b0=row(.444,.72,.513);
-          const a1=row(.86,-.344,.873),b1=row(.923,.274,.84);
-          m.tri(root,a0,b0,bottom,M.leaf);
-          m.tri(a0,a1,b0,leaves,M.leaf);m.tri(a1,b1,b0,c,M.leaf);
+          // 街角远近两档共存。压低常驻基生叶，避开近景的根茎方向，两片都保留不规则叶肩。
+          const c=mix(leaves,crown,R(k+547+j)*.714),theta=a+(k?.879:-.556);
+          sprig(m,root,theta,r+.075*s,h*(k?.388:.542),c,k?-.153:.139,false,k===1);
         }
       }
-      if(!near&&!winter&&shade>.4){
-        const h=1.293*s,q=add(p,.117,.028,h);
-        // 冠花的远景只有暗萼和迎光一侧。近景花瓣舒展在它上方，花里不再夹着一片方纸。
-        const c=colors[i%6],w=.082*s;
-        m.tri(p,add(p,.048,-.012,.08),q,leaves,M.leaf);
-        const a=add(q,-w,.027,.048),b=add(q,.031,w,.069),d=add(q,w,-.011,.063),e=add(q,-.021,-w,.059);
-        m.quad(q,a,b,d,mix(c,leaves,.239),M.leaf);m.tri(q,d,e,c,M.leaf);
+      if(!near&&main){
+        // 远近共用主花茎，近处花瓣准确接入花托。近前留下细梗，不再拿宽三角代替一整根。
+        const q=main,t=i===9?1.117+.194*sin(j):j*2.398+i;
+        const dx=sin(t),dy=-cos(t),u=.011*s,w=.067*s,c=colors[i%6];
+        m.quad(add(p,u*dx,u*dy,0),add(p,-u*dx,-u*dy,0),add(q,-u*.68*dx,-u*.68*dy,0),
+          add(q,u*.68*dx,u*.68*dy,0),mix(leaves,moss,.321),M.leaf);
+        const A=add(q,w*dx,w*dy,0),B=add(q,-w*dx,-w*dy,0);
+        const L=add(q,w*dy*.49,-w*dx*.49,w*.914),H=add(q,-w*dy*.49,w*dx*.49,-w*.914);
+        m.tri(A,L,B,mix(c,oat,.237),M.leaf);m.tri(A,B,H,mix(c,leaves,.429),M.leaf);
       }
     }
+    if(near&&i===9)potterVerge(m,season);
     m.sway=sw;
+  }
+  // 窑屋墙边是高些的堇花，向石缝过渡成铺地小叶与薄陶屑。只补近景，不加遮脚的草牌。
+  function potterVerge(m,season){
+    const winter=season==='winter',autumn=season==='autumn',R=k=>coin(53.828+k,6.88);
+    const centers=[[6.192,-5.247,.846],[6.348,-5.881,1.06],[6.634,-6.253,.796],
+      [6.821,-6.691,.54],[7.361,-7.524,1.177],[7.753,-7.76,.706],
+      [5.99,.407,1.13],[6.196,.676,.821],[6.254,1.609,.57],
+      [6.055,2.587,1.391],[6.374,2.854,1.119],[6.91,3.634,.827]];
+    let k=0;
+    for(const [x,y,size]of centers){
+      for(let a=0;a<7;a++,k++){
+        const d=R(8+k)*T,t=.309*R(316+k)*size;
+        const u=x+t*cos(d),v=y+t*sin(d);
+        if(C.roadDistance(u,v)<1.083||C.homes.some(s=>C.lotGap(s,u,v)<.176))continue;
+        const r=(.063+.101*R(587+k))*size,b=pos(u,v,-.023);
+        if((R(75+k)>.41||!a)&&(!winter||!a)){
+          m.sway=.025;
+          const c=mix(autumn?'#756540':'#48654a',winter?'#babdac':autumn?'#c6a358':'#8fae57',.231+.482*R(717+k));
+          for(let i=0;i<4;i++){
+            const theta=d+i*2.397,dr=r*(.57+.382*R(i+181+k*5));
+            const slope=C.floor(u+cos(theta)*dr,v+sin(theta)*dr)-b[2];
+            sprig(m,b,theta,dr,max(0,slope)+(.718+.368*R(i+k*4))*r,c,.184*sin(d+i),false);
+          }
+        }else{
+          // 脚边是带点红陶和灰泥色的砾粒，沿坡就地伏下，外缘点压入三角地面。
+          m.sway=-64;
+          const hue=mix(winter?'#b5bab2':'#947961',autumn?'#ad8960':'#a1806e',R(k+362));
+          const p=pos(u,v,.024+.053*r),point=j=>{
+            const t0=d+(j%5)*T/5,rr=(.287+.352*R(147+k*6+j%5))*r;
+            return pos(u+cos(t0)*rr,v+.71*sin(t0)*rr,-.009);
+          };
+          for(let i=0;i<5;i++)m.tri(p,point(i),point(i+1),mix(hue,'#53524a',.204*R(45+k*7+i)),M.rock);
+        }
+      }
+    }
   }
   function tracery(m,season){
     const snow=season==='winter',fall=season==='autumn';
@@ -752,7 +794,7 @@
       }
       if(k!==4&&k!==6){
         const a=.699;
-        board(m,g,-a,k===8?-.016:-.184,-.951,a,.446,-.31,side>0?umber:oak,M.plank,1);
+        board(m,g,-a,k===8?-.016:-.184,-.951,a,.446,-.31,side>0?umber:oak,M.plank,11);
         board(m,g,-a-.04,.116,-.42,a+.04,.499,-.23,cedar,M.plank,1);
         m.quad(g(-a,.036,-.248),g(a,.036,-.248),g(a,.49,-.248),g(-a,.49,-.248),snow?'#d1d6cd':'#514338',snow?M.snow:M.soil);
       }else{
@@ -775,35 +817,39 @@
     }
   }
   // 叶片有弯曲的中肋和翻过来的亮边。局部坐标随外墙转向，不平贴在窗玻璃上。
-  function sprig(m,p,a,w,dz,green,tilt=0,round=false){
+  function sprig(m,p,a,w,dz,green,tilt=0,round=false,flat=false,cap=Infinity){
     const dx=cos(a)*w,dy=sin(a)*w;
-    if(round){
-      // 近看的天竺葵有圆肩、反卷的叶面与向光的中脉。上半叶回落，避免一盆全是直立的尖三角。
-      const point=(t,c,z)=>add(p,dx*t-dy*c,dy*t+dx*c,dz*t+w*z+w*c*tilt);
-      const mid=point(.526,0,.219),tip=point(1,.016,-.057);
-      const shade=mix('#334e38',green,.573),bright=mix(green,'#e0da91',.112);
-      for(const d of [-1,1]){
-        const left=point(.203,d*.333,.018),right=point(.613,d*.406,.063);
-        const end=point(.889,d*.257,.025);
-        m.tri(p,left,mid,shade,M.leaf);
-        m.tri(mid,left,right,d<0?green:shade,M.leaf);
-        m.tri(mid,right,end,d<0?bright:green,M.leaf);
-        m.tri(mid,end,tip,d<0?bright:green,M.leaf);
+    // 叶柄从茎节长出。向阳面先抬起再向外翻，落枝上的叶面先展开再垂下。
+    // 用有圆肩的宽叶轮廓和细脉，薄片透明的侧面不参与遮光。中央脉和两翼共用同一条折线。
+    const span=hypot(w,dz/K),widen=min(cap,span*((round?.554:.414)+.047*cos(a+3*tilt)));
+    const cx=cos(a),cy=sin(a),low=mix('#3b5840',green,.574),high=mix(green,'#decc87',.179);
+    const style=cos(a+3*dz)>.29?11:15;
+    const row=t=>(round?[-1,0,1]:[-1,1]).map(side=>{
+      const soften=sin(PI*t),rad=side*widen,phi=tilt*.527+.044*sin(a-.8);
+      const height=t*dz+soften*(.178*abs(dz)+.289*span)+K*(rad*phi-abs(rad)*.146);
+      const pos=add(p,dx*t-rad*cy,dy*t+rad*cx,height);
+      const along=(dz+PI*cos(PI*t)*(.178*abs(dz)+.289*span))/K,lateral=phi-.246*side;
+      const A=-cx*along+cy*lateral*w,B=-cy*along-cx*lateral*w,n=hypot(A,B,w);
+      const rgb=mix(low,high,max(.024,min(1,.092+.639*t+.052*side+.156*soften)));
+      return {pos,n:[A/n,B/n,w/n],rgb,key:[side,t,.046*t*t]};
+    });
+    const leaf=(a,b,c)=>m.triN(a.pos,b.pos,c.pos,a.n,b.n,c.n,a.rgb,b.rgb,c.rgb,M.leaf)
+      .crownUV(style,a.key,b.key,c.key);
+    let left=row(0);
+    for(const t of (flat?[1]:[.528,1])){
+      const right=row(t);
+      for(let i=0;i+1<left.length;i++){
+        leaf(left[i],right[i],left[i+1]);leaf(right[i],right[i+1],left[i+1]);
       }
-      return;
+      left=right;
     }
-    // 和坡边春草同样的面数，半卷的前缘与两侧叶肩代替尖到一点的菱形。
-    const at=(t,s,u)=>add(p,dx*t-dy*s,dy*t+dx*s,dz*t+w*(u+tilt*s));
-    const l=at(.313,-.294,.274),r=at(.369,.337,.193),q=at(.746,-.324,.237);
-    const b=at(.803,.251,.116),tip=at(.978,-.036,.051);
-    m.tri(p,l,r,mix('#2c4d39',green,.783),M.leaf);m.tri(l,q,r,green,M.leaf);
-    m.tri(r,q,b,mix(green,'#cfcd8c',.128),M.leaf);m.tri(q,tip,b,mix(green,'#cfcd8c',.185),M.leaf);
   }
-  function blossom(m,p,r,a,hue){
-    const core=add(p,0,0,r*.127);
+  function blossom(m,p,r,a,hue,toward=null){
+    const core=p;
     const v=(j,off,ring=1)=>{
       const q=a+T*j/5;
-      return add(p,r*cos(q)*ring,r*sin(q)*ring,r*(.627*sin(q+a)*ring+off));
+      const lift=toward==null?.627*sin(q+a):-1.896*cos(q-toward);
+      return add(p,r*cos(q)*ring,r*sin(q)*ring,r*(lift*ring+off));
     };
     // 花瓣由心部往外舒展，顶缘轻卷，萼片和花心不再像尖钉。风中看得见前后两面颜色的差别。
     const light=mix(hue,'#ffebc9',.287),warm=mix(hue,'#da9c62',.169),red=mix(hue,'#864937',.161);
@@ -827,7 +873,7 @@
       const c=mix(pine,winter?'#8c9472':pale,.119+.673*R(j+345));
       const w=(.173+.265*R(44+j))*(1-.44*t)*s;
       for(const side of [-1,1])sprig(m,q,a+side*(.881+.407*R(j)),w,s*(.041-.517*R(j+2)),c,.258*side,round);
-      if(!winter&&petal&&j%4===1)blossom(m,add(q,cos(a)*.11,sin(a)*.11,.051),s*.134,j*1.69,petal);
+      if(!winter&&petal&&j%4===1)blossom(m,q,s*.134,j*1.69,petal,a+.29*sin(j));
       root=q;
     }
   }
@@ -909,23 +955,36 @@
     for(const side of [-1,1]){
       const c=(s.w+1.181)*.505*side;
       if(i!==4&&i!==6){
+        // 靠进墙边的短托板咬住窗槽底面，托板下端与灰泥相交。压在墙内和槽内的面省略。
+        for(const k of [-1,1]){
+          const t=c+k*.448,b=i===8?.427:.621;
+          const q=d=>[f(t+d,.067,2.354),f(t+d,.067,2.854),f(t+d,b,2.854)];
+          const l=q(-.057),r=q(.057),rust=mix(ash,oak,.376+.384*R(k+114));
+          m.tri(...l,rust,M.plank);m.tri(r[2],r[1],r[0],rust,M.plank);
+          m.quad(l[2],r[2],r[0],l[0],umber,M.plank);
+        }
         for(let j=0;j<7;j++){
           const x=c-.559+j*.188,root=f(x,(i===8?.347:.537)+.134*R(99+j),3.514),sz=(.834+.339*R(j))* (winter?.77:1);
           if(j===0||j===6||j===4&&i%2===0){
             spill(m,root,a+.143*side,sz*.863,i+j,3+floor(4*R(j)),winter,color,true);
             continue;
           }
-          const seed=R(j*3+1)*6;
+          // 叶丛沿粗茎错位交替，花梗向窗外探出。花片朝向街巷，檐下也看得见向光的一面。
+          const seed=R(j*3+1)*6+side*.537,shoot=.961+.539*R(j*3+17);
+          const reach=(.073+.081*sin(seed))*sz,swing=.073*cos(seed)*sz;
+          const stem=t=>add(root,t*(reach*cos(a)-swing*sin(a)),t*(reach*sin(a)+swing*cos(a)),t*shoot*sz);
           const green=mix(pine,autumn?'#c18045':winter?'#94a59b':pale,.13+R(j+9)*.72);
-          for(let k=0;k<6;k++){
-            const b=a+1.1*sin(k+seed),w=(k%2?.317:.211)*sz;
-            sprig(m,root,b,w,(k%3*.361+.141)*sz,green,sin(k+seed)*.44,true);
+          const p=stem(winter?.659:1);
+          m.stem(root,p,.019,.009,pine,M.bark,4);
+          for(let k=0;k<5;k++){
+            const t=.062+.143*k,b=a+(k%2?1:-1)*(.833+.718*sin(k+seed));
+            const w=(.311-.019*k+.063*sin(seed*2-k))*sz;
+            sprig(m,stem(t),b,w,(-.072+.081*k+.125*sin(seed+k))*sz,
+              mix(green,k>2?pale:moss,.181+.121*cos(seed+k)),sin(k+seed)*.44,true);
           }
           if(!winter){
-            const p=add(root,.041,.024,.728*sz);
-            m.stem(root,p,.019,.009,pine,M.bark,4);
-            blossom(m,p,(.131+.074*R(j))*sz,seed,color);
-            if(season==='spring')blossom(m,add(p,-.038,.066,-.109),.097,seed+2,oat);
+            blossom(m,p,(.125+.056*R(j))*sz,seed,color,a+.591*sin(seed));
+            if(season==='spring')blossom(m,stem(.801),.112,seed+2,oat,a+.926);
           }
         }
       }else{
@@ -1121,6 +1180,6 @@
       }
     }
   }
-  P.SEAWALL={landmark,branches,pines,gable,entry,close};
+  P.SEAWALL={landmark,branches,pines,gable,entry,close,sprig,blossom};
   (P.geometryModules||={}).tideGardens=tideGardens;
 })();
