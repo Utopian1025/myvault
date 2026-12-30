@@ -6,6 +6,9 @@ const out=path.resolve(process.argv[2]||'../Desktopia-evidence/B9/main/hearth');
 const opts={persistOnReload:true,nativeGPU:process.env.DESKTOPIA_GPU==='1',viewport:{width:Number(process.argv[3])||1024,height:Number(process.argv[4])||662},
   async setup(page){
     page.setDefaultTimeout(120000);
+    const fort=process.argv.find(x=>x.startsWith('--fort='))?.slice(7);
+    if(fort)await page.route('**/fort.js*',r=>r.fulfill({status:200,
+      contentType:'application/javascript; charset=utf-8',body:fs.readFileSync(fort,'utf8')}));
     await page.addInitScript(()=>{
       window.requestAnimationFrame=()=>0;
       let s=42017;Math.random=()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
@@ -146,6 +149,8 @@ async function play(page){
   },process.argv.includes('--winter')));
   await page.evaluate(()=>Promise.all(['Desktopia Brush','Desktopia Ledger'].map(name=>document.fonts.load('17px "'+name+'"'))));
   if(process.argv.includes('--fine'))await page.evaluate(()=>PP.g3.fullWorld().then(()=>true));
+  const linen=process.argv.find(x=>x.startsWith('--linen='))?.slice(8);
+  if(linen)return require('./linen-play.cjs')(page,out,linen);
   if(process.argv.includes('--handoff'))return require('./test-hero-handoff.cjs')(page,out);
   const positions=process.argv.find(x=>x.startsWith('--switches='))?.slice(11);
   if(positions)return require('./switch-play.cjs')(page,out,positions);

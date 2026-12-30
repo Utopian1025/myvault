@@ -1251,29 +1251,75 @@
     }
   }
   function linenTie(m,p,from,to,col) {
-    // 下摆略长于窗台，两片包着窗框收束。褶子的明暗由折面承担。
-    const rows=[[from-.31,.663,.995],[from+.481,.727,.998],[from+1.389,.818,.998],[to-.091,.626,.998],[to,.64,.988]];
-    const pleat=(i,t)=>{
-      const [h,a,b]=rows[i],k=Math.sin(t*5*Math.PI);
-      return p(a+t*(b-a),h+(i===0?.096*k:0),-.345-.044*k-(i===2?0:.037));
-    };
-    for(let j=0;j<8;j++){
-      const a=j/8,b=(j+1)/8;
-      for(let i=0;i<4;i++){
-        m.quad(pleat(i,a),pleat(i,b),pleat(i+1,b),pleat(i+1,a),shade(col,j%3===0?1.12:.957),M.cloth);
+    // 窗沿上方束起，帘脚越过窗台后自然松落。布纹、法线和下摆沿同一组曲线。
+    const origin=p(0,0,0),seed=origin[0]*14.387+origin[1]*8.617+origin[2]*.427;
+    const tone=g3.hex(col),cream=g3.hex('#efe0ba'),shade=dye(tone,g3.hex('#242936'),.206);
+    const tie=from+1.192+.229*H(seed,4),phase=H(seed,9)*.706-.381;
+    const center=.886+.008*H(seed,6),left=center-.083,right=center+.083;
+    const waist=t=>.420+.018*Math.sin(2*Math.PI*t+phase);
+    const caul=(t)=>tie+.112*t-.139*Math.sin(Math.PI*t);
+    // 每行依次为上缘高度、内外边、深度、折幅与悬挑量。
+    const rows=[
+      [from-.266,.664,.987,.478,.053,.117],[from-.175,.667,.986,.478,.053,.114],
+      [from+.474,.736,.975,.456,.061,.059],[tie-.198,left-.014,right+.003,.425,.027,0],
+      [tie+.053,left,right,.417,.017,0],[tie+.336,left-.046,right+.005,.423,.029,0],
+      [tie+(to-tie)*.54,.659,.987,.435,.063,.082],[to-.051,.597,.985,.414,.048,0]
+    ];
+    const wave=t=>Math.PI*(t*4.43+.114*Math.sin(4.18*t+.975*phase))+phase;
+    const N=11;
+    const strip=rows.map(([y,a,b,depth,amp,slack],i)=>Array.from({length:N+1},(_,j)=>{
+      const t=j/N,theta=wave(t)+(t-.716)*.237*Math.sin(i*.882);
+      const crease=Math.sin(theta),edge=1-t;
+      const h=y+slack*(.546*Math.cos(theta)-.477*Math.sin(Math.PI*t)+.197*t)+(i===4?caul(t)-tie:0);
+      const d=i===4?waist(t):depth+amp*crease;
+      const base=i===0?dye(tone,cream,.366):i===1?dye(tone,cream,.163):dye(shade,tone,.839+.16*edge);
+      const c=base.map(v=>v*((i===3?.828:i===7?.847:.979)+.131*crease+.034*Math.sin(theta*2.19)));
+      return {p:p(a+(b-a)*t,h,-d),c};
+    }));
+    const axis=(a,b)=>[b[0]-a[0],b[1]-a[1],(b[2]-a[2])*.408];
+    const inward=axis(p(.8,0,0),p(.8,0,-1));
+    for(let i=0;i<rows.length;i++)for(let j=0;j<=N;j++){
+      const [x,y,z]=axis(strip[i][Math.max(0,j-1)].p,strip[i][Math.min(N,j+1)].p);
+      const [a,b,c]=axis(strip[Math.max(0,i-1)][j].p,strip[Math.min(rows.length-1,i+1)][j].p);
+      const u=y*c-z*b,v=z*a-x*c,h=x*b-y*a,k=u*inward[0]+v*inward[1]<0?-1:1;
+      strip[i][j].n=point3(k*u,k*v,k*h);
+    }
+    const cloth=(a,b,c)=>m.triN(a.p,b.p,c.p,a.n,b.n,c.n,a.c,b.c,c.c,M.cloth);
+    for(let i=0;i+1<strip.length;i++)for(let j=0;j<N;j++){
+      const a=strip[i][j],b=strip[i][j+1],c=strip[i+1][j+1],d=strip[i+1][j];
+      cloth(a,b,c);cloth(a,c,d);
+    }
+    // 束带沿帘腰向窗钩上提。系带的压边和长短尾从同一结点落下。
+    const sash=dye(tone,cream,.706),rim=dye(tone,cream,.292);
+    const band=(t,y,d=0)=>p(left-.016+.198*t,caul(t)+y,-.469-.021*Math.sin(Math.PI*t)-d);
+    for(let i=0;i<6;i++){
+      const a=i/6,b=(i+1)/6;
+      m.quad(band(a,-.068),band(b,-.068),band(b,.148),band(a,.148),sash,M.cloth);
+      m.quad(band(a,-.048,.003),band(b,-.048,.003),band(b,-.025,.003),band(a,-.025,.003),rim,M.cloth);
+    }
+    for(const j of [0,1]){
+      const a=left-.016+.198*j,k=j?1:-1,y=caul(j);
+      const side=h=>p(a+k*.009,y+h,-.389);
+      const back=h=>p(a-k*.054,y+h,-.361);
+      m.quad(band(j,-.068),side(-.068),side(.148),band(j,.148),dye(sash,tone,.27),M.cloth);
+      m.quad(side(-.068),back(-.068),back(.148),side(.148),dye(sash,tone,.48),M.cloth);
+    }
+    const t=.347+.164*H(seed,3),knot=band(t,.023,.015);
+    for(const j of [-1,1]){
+      const len=.326+.279*H(seed+3,j);
+      const tail=(s,w)=>p(left-.016+.198*t+s*j*(j>0?.055:.085)+.012*Math.sin(5.4*s)+w*(1+.197*s),
+        caul(t)+.038-len*s+w*j*.967,-.505-.056*s-.029*Math.sin(s*3.44+j*.392)-w*1.43);
+      for(let i=0;i<3;i++){
+        const a=i/3,b=(i+1)/3;
+        m.quad(tail(a,-.012),tail(b,-.012),tail(b,.012),tail(a,.012),i===2?dye(sash,tone,.136):sash,M.cloth);
       }
     }
-    const band=(a,b,y,h,d,c,mat=M.cloth)=>m.quad(p(a,y,d),p(b,y,d),p(b,y+h,d),p(a,y+h,d),c,mat);
-    const sash=dye(g3.hex(col),g3.hex('#f1dfba'),.57);
-    band(.799,1,from+1.236,.207,-.421,sash);
-    for(const k of [.025,.166])band(.799,1,from+1.236+k,.016,-.429,shade(col,.893));
-    // 布带的两个短尾贴着褶子落下。上边实木帘杆压住布头。
-    for(const j of [-1,1]){
-      const u=.849+j*.022,y=from+1.331;
-      m.quad(p(u-.017,y,-.443),p(u+.012,y,-.443),p(u+.042+j*.028,y-.43+j*.093,-.443),p(u+.01+j*.028,y-.397+j*.093,-.446),sash,M.cloth);
-    }
-    band(.581,1,to-.105,.178,-.441,HOME.wood,M.plank);
-    band(.581,.641,to-.126,.218,-.451,HOME.dark,M.plank);
+    m.ball(...knot,.033,.086,dye(sash,cream,.17),M.cloth,3,5);
+    // 帘头包在木杆下，杆端与窗框的托木彼此咬合。
+    const cap=p(.569,to-.044,-.419),seat=p(.967,to-.042,-.419);
+    m.stem(cap,seat,.064,.064,HOME.wood,M.plank,7);
+    m.ball(...cap,.079,.153,HOME.dark,M.plank,3,6);
+    m.stem(p(.967,to-.042,-.232),seat,.044,.059,HOME.dark,M.plank,5);
   }
   // 每扇窗仍用原来的拾取编号。上方的遮阳帘、窗纱和铅条都依局部坐标收边，不压住中央视野。
   function nookWindow(m,r,p,from,to,pal,panel,sideWindow,face){
