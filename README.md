@@ -6,13 +6,16 @@
 
 ## 下载 Desktopia 0.45.0
 
-| 设备 | GitHub | 国内备用线路 |
-|---|---|---|
-| Windows 64 位 | [安装包](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) |
-| Mac 体验版，Apple 芯片（M 系列） | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) |
-| Mac 体验版，Intel 芯片 | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) | [线路一](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) · [线路二](https://ghfast.top/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) |
+| 设备 | GitHub 直接下载 | 大小 | 备用下载 |
+|---|---|---:|---|
+| Windows 64 位 | [安装包](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) | 115.9 MiB | [镜像](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-Setup-0.45.0.exe) |
+| Mac 体验版，Apple 芯片（M 系列） | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) | 145.2 MiB | [镜像](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-arm64.dmg) |
+| Mac 体验版，Intel 芯片 | [磁盘映像](https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) | 152.1 MiB | [镜像](https://gh-proxy.com/https://github.com/Utopian1025/myvault/releases/download/v0.45.0/Desktopia-0.45.0-x64.dmg) |
 
-查看 [0.45.0 更新说明](https://github.com/Utopian1025/myvault/releases/tag/v0.45.0)。
+[0.45.0 更新说明](https://github.com/Utopian1025/myvault/releases/tag/v0.45.0) · [安装包 SHA-256 校验值](docs/0.45.0-SHA256SUMS.txt)
+
+建议优先从 GitHub 下载。使用备用镜像时，请核对文件名和 SHA-256，校验值不一致时请勿安装。
+
 菜单中可以查看更新说明和检查新版。Windows 支持应用内下载与安装，Mac 需要手动替换应用。
 
 ## 安装与更新
