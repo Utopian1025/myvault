@@ -71,10 +71,45 @@ function wear(m,label){
   }
   return {matched,shortest,shaded};
 }
-const timber={};
+const timber={},hoists={};
+// 只取井壁石料和吊笼，不含后方楼墙或前面站台的铺石。确认一件一纹、灯罩未穿进导轮。
 for(const st of T.stops){
   const id=st.key,o={side:1,height:st.height,season:'summer'};
-  material(id,S.mesh(id,o),27000);material(id+'Far',S.mesh(id,{...o,lod:1}),1800);
+  const station=S.mesh(id,o);
+  material(id,station,27000);material(id+'Far',S.mesh(id,{...o,lod:1}),1800);
+  if(!st.flat){
+    const z=st.height*.5,cab=S.cage(id,{...o,z});
+    material(id+'Cabin',cab,2600);
+    const stones=[],floor=new Set(),lantern=[Infinity,-Infinity];
+    let cut=0,rail=Infinity,roller=-Infinity;
+    for(let j=0;j<station.m.length;j++){
+      const mat=station.m[j],p=3*j;
+      if((mat>>5)!==8132||(mat&31)!==M.stone||station.p[p+2]<4||station.p[p+2]>12.6)continue;
+      if(abs(station.p[p])>2.6||station.p[p+1]<9.4||station.p[p+1]>14)continue;
+      stones.push(j);
+      if(station.w[j]>=0)cut++;
+    }
+    for(let j=0;j<cab.m.length;j++){
+      const mat=cab.m[j]&31,x=abs(cab.p[j*3]),y=abs(cab.p[j*3+1]-T.LIFT),h=cab.p[j*3+2]-z;
+      if(mat===M.plank&&abs(h-.007)<.0001&&cab.w[j]<-64)floor.add(Math.floor((-cab.w[j]-64)/2));
+      if(mat===M.glow){
+        lantern[0]=min(lantern[0],h);lantern[1]=max(lantern[1],h);
+        rail=min(rail,1.835-x);
+      }
+      // 由轮轴外端的断面反查整片轮缘，包括较宽的内圈。不能把灯罩自己的铜沿归给滚轮。
+      if(mat===M.metal&&abs(x-1.806)<.00001&&y<.258&&h>6){
+        const a=3*(j-j%3);
+        roller=max(roller,cab.p[a+2]-z,cab.p[a+5]-z,cab.p[a+8]-z);
+      }
+    }
+    if(!audit){
+      assert(stones.length>900&&cut===0,id+' 柱础被二次切缝 '+stones.length+'/'+cut);
+      assert(floor.size===9&&[...floor].every(n=>n>=32&&n<64),id+' 厢内木纹与板面不符');
+      assert(roller>7&&roller<lantern[0]-.1&&rail>.003,id+' 灯罩与导轨或滑轮相交');
+      assert(lantern[0]<8.738&&lantern[1]>8.738,id+' 灯芯离开罩内');
+    }
+    hoists[id]={stones:stones.length,cut,floor:floor.size,lantern,roller,rail};
+  }
   const bridge=B.make(st);
   material(id+'Bridge',bridge,13000);
   timber[id]=wear(bridge,id);
@@ -134,4 +169,4 @@ function canopy(side){
   return joined;
 }
 const joined=[canopy(-1),canopy(1)];
-console.log(JSON.stringify({audit,rows,joints,footings,joined,onboard,timber},(k,v)=>typeof v==='number'?+v.toFixed(5):v));
+console.log(JSON.stringify({audit,rows,joints,footings,joined,onboard,timber,hoists},(k,v)=>typeof v==='number'?+v.toFixed(5):v));

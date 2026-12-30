@@ -1513,12 +1513,37 @@
     const marsh=id==='brook',hollow=id==='lake',port=id==='metro';
     const wall=marsh?'#939888':hollow?'#a79a7e':port?'#788886':'#b0a894';
     const shoulder=port?'#47616b':marsh?'#59726e':hollow?'#706c55':'#727566';
-    const high=H+15.772,U=H+10.171;
-    const block=(x,y,r,h,z,c,ma=M.stone)=>{
+    const high=H+15.772,U=H+10.171,first=k.m.w.length;
+    // 井柱是完整石块叠砌，纹理不可再从中切出圆角砖缝。保留实际分层和柱心，
+    // 面向轿厢的棱更磨，滴水从压肩向下变浅，出入口和滑轮的限界不变。
+    const block=(x,y,r,h,z,c,ma=M.stone,chisel=0,inset=0)=>{
       const inward=x>0?-1:1;
-      const width=min(.173,r*.856);
+      const width=min(.173,r*.856)-inset;
       const u=x+inward*width,v=x-inward*r;
-      box(min(u,v),y-r*.92,h,max(u,v),y+r*.92,z,c,ma);
+      const a=min(u,v),b=max(u,v),p=y-r*.92,q=y+r*.92;
+      if(!chisel)box(a,p,h,b,q,z,c,ma);
+      else{
+        const seed=x*19.73+y*55.203+h;
+        const worn=j=>chisel*(.671+.373*rnd(seed,j));
+        const ring=[[a+worn(0),p],[b-worn(1),p],[b,p+worn(2)],[b,q-worn(3)],
+                    [b-worn(4),q],[a+worn(5),q],[a,q-worn(6)],[a,p+worn(7)]];
+        const lo=ring.map(pt=>[...pt,h]),hi=ring.map(pt=>[...pt,z]);
+        for(let j=0;j<8;j++){
+          const n=(j+1)%8;
+          // 灰岩宽面仍是毛凿面，窄棱磨平见亮。让海风面的下缘略吃潮，弯角不铺横向亮斜纹。
+          const cut=ma===M.stone,wide=cut&&j%2===0;
+          const start=k.m.c.length;
+          quad(lo[j],lo[n],hi[n],hi[j],hue(c,(j%2?1.023:.981)+.042*rnd(seed,j+11)),wide?M.rock:ma);
+          if(cut){
+            const heel=.813+.091*rnd(seed,j);
+            for(let a=start;a<k.m.c.length;a++)if(k.m.p[a-a%3+2]===h)k.m.c[a]*=heel;
+          }
+          if(j>0&&j<7){
+            tri(lo[0],lo[n],lo[j],hue(c,.791),ma);
+            tri(hi[0],hi[j],hi[n],hue(c,1.025),ma);
+          }
+        }
+      }
     };
     for(const i of edges){
       const x=i*2.056;
@@ -1533,20 +1558,23 @@
         for(let j=0;j<layers.length-1;j++){
           const a=layers[j],b=layers[j+1],coil=j===1||j===7,w=coil?.456:.395-j*.0158;
           const c=hue(wall,.826+.168*rnd(i*j,v));
-          block(x,y,w,a,b-.031,coil?shoulder:c);
-          block(x,y,w*.887,b-.063,b+.025,j===7?brass:stone);
-          if(coil||j===8)continue;
-          for(let b=0;b<3;b++){
-            const dz=rnd(j+i,b+1),u=x+(b-1)*.132+.039*i,q=y+v*(w*.92+.003),z=a+.341+dz*.5;
-            tri([u-.039,q,z-.095],[u+.091,q,z],[u+.067,q,z+.19*dz],dz>.535?s.trim:stone,M.stone);
-          }
+          block(x,y,w,a,b-.031,coil?shoulder:c,M.stone,coil||j===8?0:.052+.024*rnd(a+v,i));
+          block(x,y,w*.754,b-.034,b+.003,j===7?brass:stone,M.stone,0,.0206);
         }
         const half=13.855+(H-14.733)*(i===1?.55:.56);
-        block(x,y,.261,12.628,half,shoulder,M.plaster);
-        block(x,y,.253,half,high,wall,M.plaster);
+        block(x,y,.261,12.628,half,shoulder,M.plaster,.061,.014);
+        block(x,y,.253,half,high,wall,M.plaster,.071,.014);
         for(const t of [12.625,half-.331,half,H-.513,H+9.686,high-.413]){
           block(x,y,t<13?.405:.344,t,t+.42,shoulder,M.stone);
-          block(x,y,.335,t+.418,t+.533,t===half?s.trim:stone,M.stone);
+          block(x,y,.335,t+.417,t+.533,t===half?s.trim:stone,M.stone,0,.006);
+          if(t>13&&t!==half){
+            const a=t<half?shoulder:wall,seed=i*9+v*2+t;
+            const q=y-v*.016,p=x-i*.1602;
+            const drip=(l,d,w,b)=>tri([p,q+l,t],[p,q+l+w,t],[p,q+l+d,t-b],hue(a,.832+.056*rnd(seed,w)),M.plaster);
+            drip(-.126,.026,.049,.548+rnd(seed)*.7);
+            drip(-.061,.002,.037,.224+rnd(seed,2)*.3);
+            drip(.063,.018,.066,.233+rnd(seed,3)*1.04);
+          }
         }
         if(v<0){
           const ht=12.881;
@@ -1601,6 +1629,8 @@
         for(let m=0;m<6;m++)leaf(k,c,m*2.404+j,.116+.164*rnd(j,m),.176+.449*rnd(m,j),.067,fall?'#ac7347':'#718453');
       }
     }
+    // 拱券和牛腿也各自是一整件，不能在雕好的接缝中再造第二次砖缝。
+    for(let j=first;j<k.m.w.length;j++)if(k.m.m[j]%32===M.stone)k.m.w[j]=-64;
   }
   function tower(k){
     const {m,s,H,box,beam,rod,lathe,quad,tri,dot,cold}=k;
@@ -1701,7 +1731,8 @@
     for(const u of edges){
       const x=u*start;
       box(x-.047,y-.041,base-.381,x+.047,y+.041,rail+.192,level?iron:s.paint,M.metal,brass);
-      box(x-.064,y-.055,rail-.336,x+.064,y+.055,rail+.056,rim,M.metal);
+      box(x-.064,y-.055,rail-.336,x+.064,y+.055,rail+.056,level?tin:brass,M.metal);
+      if(!level)rod([x,y,rail-.147],[x,y+(y<11.74?.074:-.074),rail-.147],.032,iron,M.metal,5,.035,'tip');
       // 折叠后的连杆收入门柱的铜罩，滑动扶手仍有外侧的支承点。
       const stop=u*(level?1.789:1.775);
       box(stop-.087,y-.075,base-.309,stop+.087,y+.075,base+2.621,level?iron:s.tie,M.metal,rim);
@@ -1713,7 +1744,9 @@
           rod([v>0?a:b,q,base],[v>0?b:a,q,base+h],r,level?tin:iron,M.metal,4);
         }
         const pin=(a+b)*.5,middle=base+.5*h;
-        box(pin-.035,y-.061,middle-.086,pin+.035,y+.061,middle+.086,brass,M.metal,rim);
+        // 两片剪力臂夹住真实转销。面向旅客的一面是磨圆的铆头，不再用方铜粒。
+        const face=y<11.74?1:-1;
+        rod([pin,y-.061*face,middle],[pin,y+.062*face,middle],.033,level?tin:'#876954',M.metal,5,.04,true);
       }
     }
   }
@@ -1727,10 +1760,22 @@
     box(-1.801,9.943,z-.342,1.801,13.537,z-.107,iron,M.metal);
     box(-1.79,9.943,z-.107,1.79,13.537,z,s.tie,M.plank,grain);
     box(-1.809,9.955,z+9.676,1.809,13.525,z+9.986,s.tie,M.plank,iron,M.metal);
+    // 一块实板只有一副纵纹。脚下留狭缝排水，外侧的销孔随厢体一起升降。
+    const plank=(start,board,x,width)=>{
+      for(let j=start;j<m.w.length;j++){
+        const cross=max(.034,min(.966,(m.p[j*3]-x)/width+.5));
+        m.w[j]=-64.2-2*board-cross;
+      }
+    };
     for(let i=-4;i<=4;i++){
-      const x=.374*i;
-      quad([x-.161,10.006,z+.007],[x+.163,10.006,z+.007],[x+.163,13.474,z+.007],[x-.161,13.474,z+.007],
-        i%2?'#a97849':'#986a46',M.plank);
+      const x=.374*i,a=x-.182,b=x+.182;
+      quad([a,10.006,z+.007],[b,10.006,z+.007],[b,13.474,z+.007],[a,13.474,z+.007],
+        boards[(i+9)%boards.length],M.plank);
+      plank(m.w.length-6,42+i,x,b-a);
+      if(abs(i)===3)for(const y of [10.378,13.099]){
+        const A=j=>[x+.021*cos(T*j/6),y+.021*sin(T*j/6),z+.006];
+        for(let j=0;j<6;j++)k.tri([x,y,z+.014],A(j),A(j+1),iron,M.metal);
+      }
     }
     for(const u of edges){
       const x=1.738*u;
@@ -1740,13 +1785,20 @@
       }
       // 腰板压得低，小体型主角也能从栏边看见海面和上升中的站台。
       box(x-.039,10.079,z+.167,x+.039,13.404,z+1.552,s.paint,M.plank);
-      for(const a of [1.57,3.372,9.194])beam([x,10.113,z+a],[x,13.366,z+a],.046,a>3?rim:s.tie,M.metal);
+      for(const h of [1.57,9.194])beam([x,10.113,z+h],[x,13.366,z+h],.046,h>3?tin:s.tie,M.metal);
+      // 常握处换圆角油木，端头嵌入两侧立柱内，不改变视线上下的留空。
+      const start=m.w.length;
+      rod([x,10.081,z+3.372],[x,13.401,z+3.372],.063,'#a67858',M.plank,7);
+      plank(start,54+u,x,.126);
       for(let i=-3;i<=3;i++){
         const y=11.74+.441*i;
         rod([x,y,z+1.521],[x,y,z+3.382],.025,tin,M.metal,4);
-        if(i%2)rod([x,y,z+7.816],[x-.007*u,11.74+.303*i,z+9.299],.034,brass,M.metal,4);
+        // 托角落在立柱上，灯架落在灯座上。不能让斜杆伸到窗洞中间就停住。
+        if(abs(i)===3)rod([x,11.74+.559*i,z+7.815],[x,11.74+.312*i,z+9.211],.043,s.tie,M.metal,5);
+        if(abs(i)===1)rod([x,11.74+.058*i,z+8.527],[x,11.74+.358*i,z+9.212],.023,iron,M.metal,5);
       }
-      for(const h of [.47,8.67]){
+      // 上轮下移至灯座下沿之外。轮心仍抓实原导轨，灯芯与动态光点共址。
+      for(const h of [.47,7.718]){
         box(u*1.801-.044,11.483,z+h,u*1.801+.044,11.994,z+h+.328,iron,M.metal);
         rod([x,11.74,z+h+.15],[u*1.806,11.74,z+h+.15],.145,tin,M.metal,6,.113,true);
       }
@@ -1758,7 +1810,8 @@
       box(f-.128,11.417,counter+2.419,f+.128,12.065,counter+6.238,iron,M.metal,brass);
       for(const v of [2.29,3.587,4.892,6.041])box(f-.177,11.214,counter+v,f+.177,12.27,counter+v+.239,tin,M.metal);
       // 同一盏舱灯从底层跟到岛口。两侧用短支架托住，不在视野中央吊一枚假灯泡。
-      box(x-.072,11.492,z+8.512,x+.072,11.988,z+8.963,light,M.glow);
+      k.lathe(x,11.74,z,[[8.418,0,tin],[8.51,.064,iron],[8.552,.071,'#ffdfad',M.glow],
+        [8.925,.069,'#725b49'],[9.202,.061]],7);
     }
     grille(k,9.776,D,bottom,true);grille(k,13.702,H,top,true);
     grille(k,10.066,z,bottom);grille(k,13.414,z,top);

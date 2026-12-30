@@ -1,4 +1,4 @@
-// DESKTOPIA_GPU=1 node scripts/test-tide-stop-art.cjs <目录> [home,brook,...] [--winter] [--evening] [--deck|--proof|--wait] [--approach] [--fine]
+// DESKTOPIA_GPU=1 node scripts/test-tide-stop-art.cjs <目录> [home,brook,...] [--winter] [--evening] [--deck|--proof|--wait] [--approach | --shaft] [--fine]
 // 用正式 WebGL 着色器检查各站的站房模型、柜台、等车处、楼外和轿厢。没有列车和群岛，不作为实乘验收。
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -8,7 +8,7 @@ const [folder,list='home,brook,metro,beach,sea,lake']=process.argv.slice(2);
 const ids=list.trim().split(/[,\s]+/);
 if(!ids.every(id=>/^(home|brook|metro|beach|sea|lake)$/.test(id)))throw Error('不存在的潮汐线站名 '+list);
 const options={cold:process.argv.includes('--winter'),night:process.argv.includes('--evening'),waiting:process.argv.includes('--wait'),
-  quick:process.argv.includes('--deck'),proof:process.argv.includes('--proof'),approach:process.argv.includes('--approach'),
+  quick:process.argv.includes('--deck'),proof:process.argv.includes('--proof'),approach:process.argv.includes('--approach'),shaft:process.argv.includes('--shaft'),
   fine:process.argv.includes('--fine'),tiny:process.argv.includes('--tiny'),native:process.env.DESKTOPIA_GPU==='1'};
 if(!folder||!options.native&&!process.argv.includes('--software'))throw Error('需要临时目录和硬件渲染');
 fs.mkdirSync(folder,{recursive:true});
@@ -61,6 +61,20 @@ runPlaytest(async page=>{
         ['roof',[-6.561,2.378,24.442],[-4.872,8.874,13.473],1.158],
         ['far',[-27.315,-31.449,46.98],[0,8.7,18.544],1.041,'far']
       ];
+      if(o.shaft){
+        // 用实际轿笼地板、桥板和行人眼高。镜头正对海平面时，侧柱原本会形成不自然的黑色十字。
+        if(ref.flat)throw Error('平层站无升降井 '+id);
+        const z=T.FLOOR+5.08,h=(H+T.FLOOR)/2+5.08;
+        cameras.splice(0,cameras.length,
+          ['sill',[0,T.LIFT,z],[0,14.24,z-.249],1.325],
+          ['corner',[.22,T.LIFT-.216,z],[2.058,13.495,z+.179],1.168],
+          ['up',[-.38,T.LIFT+.081,z],[1.9,9.997,z+6.232],1.287],
+          ['shaft',[0,T.LIFT,h],[0,14.24,h-.249],1.325,'mid'],
+          ['height',[.09,T.LIFT,h],[2.063,13.484,h+.284],1.168,'mid'],
+          ['arrive',[.04,T.LIFT,H+5.08],[1.92,13.484,H+5.46],1.197,'top'],
+          ['front',[1.968,6.491,7.934],[2.056,9.996,8.797],1.161],
+          ...cameras.filter(c=>['entry','ticket','tower','outlet','far'].includes(c[0])));
+      }
       if(o.approach){
         // 入口迎面、两种高度的车牌、风旗、背光和反向近看。按弯桥实际正切取镜。
         const start=id==='home'?.48:0,space=(ref.length-start)/Math.max(3,Math.ceil((ref.length-start)/2.315));
@@ -112,7 +126,7 @@ runPlaytest(async page=>{
       for(const x of [station,dial,far,bottom,top,mid,bridge,span])if(x)G.release(x);
     }
     // 进站、湾口与终端从列车方向和斜向各检查一次。先看轮廓，再看颜色和灯口。
-    if(!o.proof&&(!o.waiting||o.approach)&&P.TIDEMARKS)for(const kind of ['entry','sound','end'])for(const side of [1,-1]){
+    if(!o.shaft&&!o.proof&&(!o.waiting||o.approach)&&P.TIDEMARKS)for(const kind of ['entry','sound','end'])for(const side of [1,-1]){
       const marker=G.upload(P.TIDEMARKS.mesh(kind,side,o.waiting?1:0));
       const eye=side>0?[-5.58,-.91,6.617]:[-3.379,4.529,5.873];
       const yaw=Math.atan2(-eye[1],-eye[0]);
