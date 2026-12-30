@@ -3206,7 +3206,7 @@
     const arrival=locatePlayer(p);
     if(!arrival){S().journeyOpen=false;cBar();PP.ui.toast('这里暂时没有安全的落脚点，请检查房间里的摆设。',2.4);return false;}
     p.interrupt(true);p.iw=null;p.fishing=null;p.tool=null;p.isleSpot=null;
-    fp={p,...arrival,keys:PP.ROAM_INPUT.create(),last:performance.now(),t0:performance.now(),vz:0,air:false,
+    fp={p,...arrival,keys:PP.ROAM_INPUT.create(),resumeSteps:2,last:performance.now(),t0:performance.now(),vz:0,air:false,
       bob:0,aim:null,aimT:0,saveT:0,auto:null,camD:fpDist(),fallZ:0};
     const q=fp.q;
     const savedOrbit=S().worldOrbit;
@@ -3628,7 +3628,7 @@
   // 菜单和输入框可以截住冒泡，但不能截住先前在世界里按下的键的松开。
   window.addEventListener('keyup',e=>{if(fp)PP.ROAM_INPUT.up(fp.keys,e);},true);
   window.addEventListener('keydown', (e) => {
-    if(PP.ROAM_INPUT.editing(e))return;
+    if(document.hidden||PP.ROAM_INPUT.editing(e))return;
     if(e.target?.closest?.('.routebook,.coffee-book,.actor-book,.metro-book,.vl-leaf,.desk-leaf,.souvenir-book,.journal-book')||document.querySelector('.coffee-book,.actor-book,.metro-book,.vl-leaf,.desk-leaf,.souvenir-book,.journal-book'))return;
     if(e.target?.closest?.('.herb-page'))return;
     if(fp&&(travelling()||sphere()||e.target?.closest?.('[data-pw]')&&/^(Arrow|Space|Enter)/.test(e.code)))return;
@@ -3754,14 +3754,21 @@
     }
     if (e.key === 'Alt') { lookFree(); e.preventDefault(); return; } // Alt：先把鼠标放出来点按钮
     {
+      const moving=fp.keys.has('f')||fp.keys.has('b')||fp.keys.has('l')||fp.keys.has('r');
       const k=!uiOpen()&&PP.ROAM_INPUT.down(fp.keys,e);
       if(k){
+        if(!moving&&!e.repeat&&!fp.air&&(k==='f'||k==='b'||k==='l'||k==='r'))fp.walkPressedAt=performance.now();
         // 等路径计算、穿门教学和已经出发，都在收到手动方向时立即交还。
         if(k!=='run'&&k!=='crouch')fp.auto=fp.mapGoal=fp.through=null;
         e.preventDefault();return;
       }
     }
-    if (e.code === 'Space' && !e.altKey && !e.metaKey) { if (!e.repeat) fpGlideKey(); fp.keys.add('up'); fpJump(); e.preventDefault(); return; }
+    if(e.code==='Space'&&!e.altKey&&!e.metaKey){
+      if(uiOpen()||e.defaultPrevented)return;
+      // 按住仅在水中持续上浮。再次起跳或打开滑翔翼都要松开后重新按下。
+      if(!e.repeat){fpGlideKey();fp.keys.add('up');fpJump();}
+      e.preventDefault();return;
+    }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     /* 按键照成熟游戏来：E / F 互动（GTA / 原神）、M 或 Tab 地图、按住 Alt 放出鼠标（原神）、Ctrl / C 蹲（GTA）、V 视角、滚轮镜头远近（原神）；没有快捷栏，看着东西点一下就做对的事、H 或 F1 按键说明 */
     if (e.code === 'Tab' || e.code === 'KeyM') { if(!e.repeat)toggleMap(); e.preventDefault(); return; }
@@ -3786,13 +3793,13 @@
     PP.HEARTH?.stop(fp);fp.keys.clear();
     if(guided())walkControl.stop();
     if(fp.stride)PP.GROUND_STEP.skip(fp.stride,fp);
-    fp.last=performance.now();
+    fp.resumeSteps=1;fp.walkPressedAt=null;fp.last=performance.now();
   }
   window.addEventListener('blur',releaseMotion);
   window.addEventListener('pagehide',releaseMotion);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)releaseMotion();
-    else if(fp)fp.last=performance.now();
+    else if(fp){fp.resumeSteps=1;fp.last=performance.now();}
   });
   // 滚轮：拉远（第三人称）/ 拉近（第一人称）
   window.addEventListener('wheel', (e) => {
@@ -9580,6 +9587,8 @@
       }
       fp._channel=fp.beacon=fp.bank=fp.bankAim=null;fp.ripplesAt=0;
       fp._gateLens=crossing?now:null;
+      // 过门在这一帧的行走之后结算。保留步相，但不拿门背后第一次提交的耗时来补跑。
+      fp.resumeSteps=1;fp.walkPressedAt=null;
       fp._hero=null;fp.waterPose=fp.eyeH=null;
       fp.walkDeer=null;
       // 引导按下「穿过门」后继续走到门前的平地。停在门缝里会挡住镜头，重开时还会被门扇推出。
@@ -11260,18 +11269,22 @@
       }
     }
     fp.cafePage=PP.COFFEE_UI?.preview?.();
-    // 只给步行物理补小步。窗体、列车、飞行器和处于阻塞状态的世界仍按一次画面更新。
-    if(elapsed<=.05||flight||sphere()||fp.rail||fp.voyage||fpMenu||bigMap||document.hidden||draggingUI()||
-       fp.depth?.pending||fp.p.action!=='fp'||uiOpen())fpTick(dt,now);
-    else{
-      const owner=fp,depth=fp.depth,site=destId();
-      PP.GROUND_STEP.advance(elapsed,now,(h,at)=>{
-        fpTick(h,at);
-        return fp===owner&&fp.depth===depth&&destId()===site&&!fp.depth?.pending&&
-          !fp.rail&&!fp.voyage&&!fpMenu&&!bigMap&&!uiOpen();
-      });
-    }
+    // 初次出图和首帧提交都可能在驱动中等很久。窗口切换、载入或暂停时，
+    // 不在恢复后用旧方向补走。在真实慢帧中仍逐小步检测，穿门后不沿旧方向多走。
+    const owner=fp,depth=fp.depth,site=destId(),layer=depth?.index,started=fp.walkPressedAt;
+    fp.walkPressedAt=null;
+    const paused=flight||sphere()||fp.rail||fp.voyage||fpMenu||bigMap||document.hidden||draggingUI()||
+      fp.depth?.pending||fp.p.action!=='fp'||uiOpen();
+    const resume=fp.resumeSteps>0;
+    if(resume)fp.resumeSteps--;
+    const samePlace=()=>fp===owner&&fp.depth===depth&&fp.depth?.index===layer&&destId()===site;
+    if(elapsed<=.05||paused||resume)fpTick(dt,now);
+    else PP.GROUND_STEP.advance(elapsed,now,(h,at)=>{
+      fpTick(h,at);
+      return samePlace()&&!fp.depth?.pending&&!fp.rail&&!fp.voyage&&!fpMenu&&!bigMap&&!uiOpen();
+    },started);
     if(!fp)return;
+    if(paused||!samePlace())fp.resumeSteps=Math.max(fp.resumeSteps||0,1);
     fp.tideButton=null;
     // 车窗和驾驶舱在地面视口之前返回，也要采集完整一帧的负载。
     // 只在方窗清晰度自适应时启用。票页、球面和转场不作为降档依据。

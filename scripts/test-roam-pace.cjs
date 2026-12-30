@@ -67,7 +67,7 @@ for(const sp of species){
     }
   }
 }
-for(const hz of [5,10,12,15,20,24,30,60,90,120,144]){
+for(const hz of [3,4,5,10,12,15,20,24,30,60,90,120,144]){
   for(const fast of [false,true])for(const m of [.5,.75,1,1.25,1.5,2,2.5]){
     const [v,d,f]=trial('hedgehog',hz,m,fast,[1,0]);
     const h=1/hz;
@@ -93,7 +93,7 @@ const source=island.slice(island.indexOf('function approachWalk('),island.indexO
 const approach=Function('fp','fpSpd','fpStepTo',source+';return approachWalk;');
 let furniture=0;
 for(const [key,pace,limit] of [['rest',4.375,.151],['flower',3.67,.117]]){
-  for(const hz of [5,10,15,30,60,120])for(const speed of [.5,1,2.5]){
+  for(const hz of [3,4,5,10,15,30,60,120])for(const speed of [.5,1,2.5]){
     const f=setup('hedgehog'),q=f.q;
     const route=f.auto={[key]:{},i:0,pts:[{u:4.13,v:6},{u:4.13,v:6.3},{u:13.1,v:6.3}]};
     const enter=approach(f,()=>speed,(x,y)=>{
@@ -128,7 +128,7 @@ for(const name of ['pierApproach','cookApproach','dewApproach','wheel']){
   assert(g.lock&&!S.frame(f),'开始操作后不原地踱步');
 }
 // 对着不可移动的墙持续奔跑。碰撞判定拒绝位置修改时，不能积蓄速度、播放跑步或留下鞋印。
-for(const hz of [5,15,30,60,120]){
+for(const hz of [3,4,5,15,30,60,120]){
   const f=setup('hedgehog');
   for(let i=0;i<hz;i++)S.advance(1/hz,i*1000/hz,dt=>{
     const g=S.start(f,null,dt,false,false);
@@ -139,6 +139,28 @@ for(const hz of [5,15,30,60,120]){
   const g=S.start(f,null,1/hz,false,false);
   assert.equal(S.direct(g,1/hz,0,0,0,false,true),null);
 }
+// 逐毫秒扫描停顿时长，确认单步时间限定、暂停衰减和新按键的起点。
+let previous=0;
+for(let ms=0;ms<=1120;ms++){
+  let total=0,count=0,t=0;
+  S.advance(ms*.001,3000,(h,at)=>{
+    assert(h>=0&&h<=.0500001&&at>t);
+    total+=h;t=at;count++;
+  });
+  assert(count<=7&&t===3000);
+  if(ms<=333)assert(Math.abs(total-ms*.001)<1e-9);
+  if(ms>333&&ms<=500)assert(Math.abs(total-1/3)<1e-9);
+  if(ms>500)assert(total<=previous+1e-9&&total>=.05-1e-9);
+  if(ms>=1000)assert.equal(total,.05);
+  assert(Math.abs(total-previous)<.0011);
+  previous=total;
+}
+for(const [gap,held,expected] of [[322,8,50],[199,83,83],[311,500,311],[1500,303,50]]){
+  let got=0;
+  S.advance(gap*.001,6000,h=>{got+=h;},6000-held);
+  assert(Math.abs(got*1000-expected)<1e-5);
+}
+summary.clock=1121;
 const samples=[];
 S.advance(1,2200,(dt,t)=>{samples.push([dt,t]);});
 assert.deepEqual(samples,[[.05,2200]]);

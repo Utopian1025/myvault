@@ -3,6 +3,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {_electron}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const pollPage=require('./native-poll.cjs');
 const version=require('../package.json').version,root=path.resolve(__dirname,'..');
 
 // 同一轮的两次进程启动只能复用本函数刚建的测试目录。保留浏览器缓存，存档仍从相同的极简入口开始。
@@ -39,7 +40,7 @@ async function launch(run,out,folder,again,width,height,configure){
     const page=await app.firstWindow();
     page.on('pageerror',e=>report.errors.push(e.message));page.on('crash',()=>report.errors.push('渲染进程退出'));
     page.on('console',e=>{if(e.type()==='error')report.errors.push(e.text().slice(0,260));});
-    await page.waitForFunction(()=>!!window.PP?.started,null,{polling:90,timeout:80000});
+    await pollPage(page,()=>!!window.PP?.started,null,{polling:90,timeout:80000});
     const host=report.host=await app.evaluate(({app,BrowserWindow})=>{
       const win=BrowserWindow.getAllWindows()[0];
       return {packaged:app.isPackaged,version:app.getVersion(),data:app.getPath('userData'),visible:win.isVisible(),bounds:win.getContentBounds()};

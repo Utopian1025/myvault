@@ -1,5 +1,6 @@
 // 已打包程序的独立存档、IPC 与重启迁移验收。--live 另在本机默认驱动实绘，检查漫游与心跳。
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const pollPage=require('./native-poll.cjs');
 const {_electron}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.DESKTOPIA_QA_DIR||path.join(root,'../Desktopia-evidence/native-profile'));
 fs.mkdirSync(path.join(out,'PixelNest'),{recursive:true});
@@ -51,19 +52,30 @@ const track=(phase,n)=>{if(trace)console.error(phase,Date.now()-n);};
  if(live){
    assert(!/swiftshader|llvmpipe/i.test(driver));
    const frame=()=>page.evaluate(()=>({q:PP.isle.fpState()?.q,yaw:PP.isle.fpState()?.yaw,stage:PP.g3.worldStage(),errors:PP.G.save.flags.errs?.length||0}));
-   await page.waitForFunction(()=>PP.isle.fpOn()&&['first','full'].includes(PP.g3.worldStage()),null,{timeout:75000});
-   // 隐藏验收窗口没有系统输入焦点，向其派发与实体键相同的 DOM 事件。按键由原生监听器和渲染循环消费。
+   await pollPage(page,()=>PP.isle.fpOn()&&['first','full'].includes(PP.g3.worldStage()),null,{polling:30,timeout:75000});
+   // 首次升级的指南会拿走方向键。经实装入口关闭它后再测，不替用户关掉正式会话中的指南。
+   const opening=await page.evaluate(()=>({guide:!!PP.GUIDE?.active(),book:!!document.querySelector('.dg-book'),
+     modal:!!PP.ui?.modalOpen?.(),hidden:document.hidden,transition:!!PP.WORLD_WINDOW?.transition?.(),planet:!!PP.WORLD_WINDOW?.spherical?.()}));
+   if(trace)console.error('before input',opening);
+   if(opening.guide){
+     assert(!pass,'同版重新启动不应重复指南');
+     const skip=page.locator('.dg-book [data-guide=skip]');
+     await skip.waitFor({state:'visible',timeout:9000});
+     await skip.click({timeout:6000});
+     await pollPage(page,()=>!PP.GUIDE.active()&&!PP.ui.modalOpen(),null,{polling:30,timeout:6000});
+   }
+   // 隐藏验收窗口仅向该页发送 Chromium 键盘事件，交给应用的输入监听和渲染循环处理。
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
    frames.push(await frame());
-   const key=down=>page.evaluate(down=>{
-     document.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code:'ArrowRight',key:'ArrowRight',bubbles:true,cancelable:true}));
-     return [...PP.isle.fpState().keys];
-   },down);
+   const key=async down=>{
+     if(down)await page.keyboard.down('ArrowRight');else await page.keyboard.up('ArrowRight');
+     return page.evaluate(()=>[...PP.isle.fpState().keys]);
+   };
    assert.ok((await key(true)).includes('tr'));
-   try{await page.waitForFunction(yaw=>Math.abs(PP.isle.fpState().yaw-yaw)>.04,frames[0].yaw,{timeout:8000});}
+   try{await pollPage(page,yaw=>Math.abs(PP.isle.fpState().yaw-yaw)>.04,frames[0].yaw,{polling:30,timeout:8000});}
    finally{await key(false);}
    await page.waitForTimeout(370);frames.push(await frame());assert.notEqual(frames[0].yaw,frames[1].yaw);
-   if(!pass)await page.waitForFunction(()=>PP.g3.worldStage()==='full',null,{timeout:160000,polling:250});
+   if(!pass)await pollPage(page,()=>PP.g3.worldStage()==='full',null,{timeout:160000,polling:250});
    frames.push(await frame());assert(!frames.some(f=>f.errors||!f.q));
    track('rendered',t0);
  }

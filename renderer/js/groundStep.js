@@ -12,9 +12,13 @@
   // 地面格/秒。步行、跑步和寻路分别定速，改变镜头或视野不改变脚下的路。
   const walk=3.25,run=6.8,route=5.189;
   // 渲染慢时仍按实际经过的时间行走，每段都做碰撞、上下台阶和落脚。
-  // 超过四分之一秒是挂起或场景装载，恢复时不拿旧方向补走一大段。
-  function advance(seconds,now,tick){
-    const elapsed=seconds>.25?.05:max(0,seconds);
+  // 3 Hz 仍按实钟走。每次最多推进七小步。更长的停顿逐渐减去旧时间，
+  // 一秒及以上只走一小步，避免 250 与 251 毫秒之间突然损失八成速度。
+  // 新按下方向键时，不把卡顿发生在按键之前的部分当成玩家一直按着。
+  function advance(seconds,now,tick,started){
+    const limit=seconds<=.5?1/3:1/3-(1/3-.05)*ease((seconds-.5)*2);
+    const held=started==null?Infinity:max(.05,(now-started)*.001);
+    const elapsed=seconds>=1?.05:max(0,min(seconds,limit,held));
     const n=max(1,Math.ceil(elapsed/.05-1e-9)),h=elapsed/n;
     for(let i=1;i<=n;i++){
       if(tick(h,now-(n-i)*h*1000)===false)break;
