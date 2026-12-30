@@ -66,8 +66,8 @@
   let pending=null;
   function cancelPending(arrived=false){
     if(!pending)return false;
-    pending.arrival?.stop();pending.remove();pending=null;
-    if(!arrived)P.GUIDE?.stopTrial?.();
+    pending.shore?.(arrived);pending.arrival?.stop();pending.remove();pending=null;
+    if(!arrived){P.GUIDE?.stopTrial?.();P.CROWN_INK?.cancel?.();}
     P.refreshInteractive();
     return true;
   }
@@ -82,7 +82,8 @@
   }
   function fold(target){
     P.GUIDE?.stopTrial?.();
-    cancelPending();clear();
+    if(!cancelPending())P.CROWN_INK?.cancel?.();
+    clear();
     if(G.isle){
       P.isle.checkpoint?.();
       P.isle.fpStop?.(true);
@@ -117,7 +118,7 @@
     if(s.fpMouse==null)s.fpMouse=false;
     // 第一次展开世界时一并提交玻璃和地层着色器。等到按下「收进球里」
     // 才启动，冷驱动会在画幅缩到一半时同步链接。极简待机不启动这些程序。
-    if(!started){P.g3?.primeWorld?.();P.g3?.primeCrystal?.();}
+    if(!started){P.g3?.primeWorld?.(true);P.g3?.primeCrystal?.();}
     if(s.fpDist==null)s.fpDist=7;
     if(s.fpKeysHide==null)s.fpKeysHide=true;
     if(!G.isle){
@@ -191,10 +192,11 @@
         // 后台建模有自己的 30 秒看门计时。慢机上先到的着色器不能把仍在生成或
         // 分批上传的城堡扔掉，再在 UI 线程重做一遍。等候时仍可按 Esc 撤销。
         const elapsed=performance.now()-at;
-        const timeout=elapsed>=32000;
-        const compiled=timeout||(P.g3?.entryReady?.()??true);
-        const ready=compiled&&(sign.arrival?.step()??true);
-        if(!ready&&elapsed<60000){
+        // 32 秒时强行进入曾让链接中的图形程序阻塞整个桌宠。等待显卡的完成通知，
+        // 让 Esc、托盘与提醒保持可用；地形看门计时只接管地形，不改变着色器状态。
+        const compiled=P.g3?.entryReady?.()??true;
+        const ready=compiled&&((sign.arrival?.step()??true)||elapsed>=60000);
+        if(!ready){
           if(elapsed>700){
             const phase=sign.arrival?.landReady===false?'land':'sky';
             if(sign.dataset.phase!==phase){
@@ -210,7 +212,12 @@
     // 不让冷启动图形驱动的同步初始化挡住第一次点击反馈。
     requestAnimationFrame(()=>{
       if(pending!==sign)return;
-      P.g3?.primeWorld?.();P.g3?.primeCrystal?.();
+      P.g3?.primeWorld?.(true);P.g3?.primeCrystal?.();
+      // 贴图线程收尾后再借用站线现有的后台线程。既不延迟可操作时刻，也不跨到另一张启程签。
+      const available=P.CROWN_INK?.preparing?.();
+      const shore=()=>{if(pending===sign)sign.shore=sign.arrival?.warmShore?.();};
+      if(available)available.then(done=>{if(done)shore();});
+      else if(sign.arrival&&!sign.arrival.landReady)shore();
       requestAnimationFrame(enterReady);
     });
   }

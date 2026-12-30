@@ -56,6 +56,21 @@
 }
 #ui .world-frame [data-pw]:focus-visible{outline:2px solid #fff9db}
 #ui .world-frame [data-pw=orbit]:active{cursor:grabbing}
+/* 保留完整拖动热区。漫游时只留带墨边的线标，让窗灯、植物和门柱从按钮间透出来。
+   初次展开、键盘聚焦、手指触控和水晶球仍有完整底托。 */
+@media (hover:hover) and (forced-colors:none){
+  #ui .world-frame:not([data-view=planet],.intro,.pull) [data-pw=orbit]:not(:hover,:focus-visible,:active){
+    opacity:.79;
+    border-color:transparent;
+    background:none;
+    box-shadow:none;
+    color:#fff4dc;
+  }
+  #ui .world-frame:not([data-view=planet],.intro,.pull) [data-pw=orbit]:not(:hover,:focus-visible,:active) svg{
+    filter:drop-shadow(0 1px .6px #1f2631) drop-shadow(0 0 1px #19212eda);
+  }
+  #ui .world-frame:not([data-view=planet]).turning [data-pw=orbit]{opacity:.47}
+}
 body.crystal-view #ui :is(.journey-tools,.fphot,.petbar,.cutbar,.rtags,.walk-card,.walk-pin,.furnbar){display:none!important}
 body.reading-map #ui .world-frame,body:has(.fpmenu) #ui .world-frame [data-pw=orbit],
 body:has(.panel:not([hidden]),.journal-book,.routebook,.village-menu,.orb-pop:not([hidden]),.actor-book) #ui .world-frame{visibility:hidden}

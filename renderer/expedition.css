@@ -409,3 +409,60 @@
   .ecopanel .ecobody .pot .row{margin:1px 0}
   #ui .ecopanel .pot .herb-plate{width:73px}
 }
+
+/* 行囊像一本随身用的收货簿。窄窗先露出画和数目，不让伙伴资料挤走第一样物品。 */
+#ui .panel.ecopanel {
+  --story-ink:#382f2d;--story-sky:#36556a;--story-dim:#625445;--story-coral:#903e34;
+  --story-rule:#71563836;--ex-white:#fffaf337;--desk-lift:#fffbef73;
+  --ex-paper:#f3e5cb;--ex-tint:#56708412;--desk-wash:#9c674415;
+  height:min(654px,calc(100dvh - 54px));top:calc(50dvh - 22px);
+  border:1px solid #bea67e;border-radius:6px 10px 7px 5px;
+  background:linear-gradient(100deg,#f9efda59,#fff7e698 63%,#e4cfaf21),var(--folio-skin,none) center/100% 100% no-repeat #f4e4c8;
+  box-shadow:inset 3px 0 0 #986b5059,inset 6px 0 0 #fff8dd69,0 9px 25px #291a192e;
+}
+.ecopanel .bar {background:linear-gradient(93deg,#79432b10,#78443104);border-bottom:1px dashed #80442b59}
+.ecopanel .bar .ex-tabs button{font-family:var(--story-title);font-weight:400}
+.ecopanel .ex-nav button[aria-pressed=true]{border-radius:3px 6px 2px 5px;color:#fff7de;background:#865044;box-shadow:none}
+.ecopanel .ex-nav button:not([aria-pressed=true]){color:var(--story-ink)}
+#ui .ecopanel .bar .x{border-radius:3px;color:#fff9e1;background:#94483f;border-color:transparent}
+.ecopanel :is(button,input,select):not(.primary){border-radius:5px}
+.ecopanel .ecobody .ex-grid .ex-item {border-color:transparent;border-bottom:1px dashed #82644240}
+.ecopanel .ecobody .ex-grid .ex-item[aria-pressed=true]{
+  background:linear-gradient(102deg,#b7613514,#ae593322 70%,#b761350a);
+  border-color:#98523952;box-shadow:inset 0 -2px #ae594362;color:var(--story-ink)
+}
+.ecopanel .ecobody .ex-grid .ex-item:enabled:hover{background-color:#fff3d185;border-color:#9a7044aa;color:var(--story-ink)}
+@media(max-height:411px){
+  #ui .panel.ecopanel{height:calc(100dvh - 52px)}
+  .ecopanel .bar{padding:0 7px;min-height:31px}
+  .ecopanel .bar .ex-tabs button,.ecopanel .bar .ex-journal{min-height:29px;padding-block:1px;font-size:16px}
+  .ecopanel .bar button svg{width:21px;height:21px}
+  #ui .ecopanel .bar .x{width:26px;height:26px}
+  .ecopanel .body .ex-nav{padding-block:1px;margin-bottom:0}
+  .ecopanel .ex-nav button{padding-block:1px;min-height:24px;font-size:14px}
+  .ecopanel .ecobody[data-area=bag]{padding:3px 8px 7px}
+  .ecopanel .ecobody[data-area=bag] .ex-partner{padding:1px 0 3px;margin-bottom:4px;gap:4px}
+  .ecopanel .ecobody[data-area=bag] .ex-partner canvas{width:30px;height:30px}
+  .ecopanel .ecobody[data-area=bag] .ex-partner>div{gap:4px}
+  .ecopanel .ecobody[data-area=bag] .ex-partner :is(select,button){padding:1px 4px;min-height:26px;font-size:14px}
+  .ecopanel .ecobody[data-area=bag] .ex-filter{margin-bottom:4px;gap:5px}
+  .ecopanel .ecobody[data-area=bag] .ex-filter :is(select,input){min-height:26px;height:26px;font-size:14px;padding-block:1px}
+  .ecopanel .ecobody[data-area=bag] .ex-filter svg{top:5px}
+  .ecopanel .ecobody[data-area=bag] .ex-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,158px),1fr));gap:4px}
+  .ecopanel .ecobody[data-area=bag] .ex-grid .ex-item{min-height:39px;height:auto;display:grid;
+    grid-template-columns:33px minmax(0,1fr) auto;gap:4px;padding:1px 7px 2px 3px;text-align:left}
+  .ecopanel .ecobody[data-area=bag] .ex-item .ex-image{width:32px;height:32px}
+  .ecopanel .ecobody[data-area=bag] .ex-item b{font-size:14px}
+  .ecopanel .ecobody[data-area=bag] .ex-item small{font-size:13px}
+}
+@media(max-height:320px){
+  .ecopanel .ecobody[data-area=bag] .ex-partner small{display:none}
+}
+@media(max-height:266px){
+  .ecopanel .ecobody[data-area=bag]:has(.ex-split:not(.reading)){display:flex;flex-direction:column;gap:1px}
+  .ecopanel .ecobody[data-area=bag] .ex-filter{margin-bottom:1px}
+  .ecopanel .ecobody[data-area=bag]:has(.ex-split:not(.reading))>*{flex:none}
+  .ecopanel .ecobody[data-area=bag]:has(.ex-split:not(.reading))>.ex-partner{order:2;margin-top:6px}
+  .ecopanel .ecobody[data-area=bag] .ex-grid .ex-item{min-height:34px}
+  .ecopanel .ecobody[data-area=bag] .ex-item .ex-image{width:28px;height:28px}
+}

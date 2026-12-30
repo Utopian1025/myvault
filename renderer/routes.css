@@ -411,3 +411,25 @@ body:is(.isle,.fpon) #ui > .toast[data-notice][data-layer]{
     padding:1px 3px;font-size:12px;line-height:1.18;letter-spacing:-.1px;
   }
 }
+
+@media(max-width:321px){
+  #ui .routebook{--side:8px;--gap:7px;width:calc(100vw - 14px)}
+  #ui .routebook header{padding-inline:7px;gap:2px}
+  #ui .routebook nav button{letter-spacing:0}
+  #ui .routebook footer{padding-inline:7px;gap:2px}
+  #ui .routebook footer [data-cmd=go],#ui .routebook.rt-here footer [data-cmd=home]{padding-inline:8px;font-size:15px}
+  #ui .routebook .rt-from b{font-size:13px}
+  #ui .routebook .rt-list b{font-size:14px}
+}
+@media(max-height:228px){
+  #ui .routebook{min-height:0;height:calc(100dvh - 52px);grid-template-rows:31px minmax(0,1fr) 33px}
+  #ui .routebook header{padding-top:0}
+  #ui .routebook nav button{padding-block:2px;min-height:26px}
+  #ui .routebook .rt-body{margin-block:1px}
+  #ui .routebook .rt-list button[data-dest],#ui .routebook .rt-list .rt-stop{min-height:29px;padding-block:1px}
+  #ui .routebook footer button{min-height:27px;padding-block:1px}
+  #ui .routebook footer [data-cmd=go],#ui .routebook.rt-here footer [data-cmd=home]{padding:3px 8px;font-size:16px;line-height:1.26}
+  #ui .routebook button[data-cmd=close]{display:grid;place-items:center;height:30px;padding:0 2px 5px}
+  #ui .routebook button[data-cmd=close] svg{display:block;width:17px;height:17px;color:var(--tale-thread);stroke-width:2.1}
+  #ui .routebook .rt-hike{padding-block:0}
+}

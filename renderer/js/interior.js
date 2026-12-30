@@ -21,7 +21,15 @@
     carry:'M3 12h17m-7-7 7 7-7 7'
   };
   const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+draw[k]+'"/></svg>';
+  // 矮屏里书册盖在房间上，合上后仍用同一视口。镜头和编辑工具分居两边。
   function geometry(w,h) {
+    if(h<284){
+      const margin=4,bh=38,top=h-margin-bh,hh=Math.max(48,top-margin*2);
+      const bw=Math.min(w-margin*2,620),left=Math.round((w-bw)/2);
+      const x=left+61;
+      return {stacked:true,compact:true,margin,left,top,bw,bh,x,y:margin,ww:bw-122,hh,
+        toolbar:Math.round(margin+hh/2),controls:32};
+    }
     const stacked=w<558||w/h<.91, margin=Math.max(6,Math.min(18,Math.round(w*.014),Math.round(h*.021)));
     const bw=stacked?w-2*margin:Math.min(Math.round(w*.39),Math.round(Math.max(266,Math.min(350,260+.08*(w-700)))));
     const bh=stacked?Math.min(Math.round(h*.49),370):h-2*margin;
@@ -40,7 +48,13 @@
     s.setProperty('--look-x',Math.round(b.x+b.ww/2)+'px');
     s.setProperty('--look-y',b.toolbar+'px');
     s.setProperty('--look-w',b.ww+'px');
+    s.setProperty('--fd-height',(h-b.margin*2)+'px');
+    s.setProperty('--fd-margin',b.margin+'px');
+    s.setProperty('--fd-left',b.left+'px');
+    s.setProperty('--fd-right',(b.left+b.bw)+'px');
     el.classList.toggle('fd-stack',b.stacked);
+    el.classList.toggle('fd-pocket',!!b.compact);
+    if(!b.compact)catalogue(el,false);
     el.classList.toggle('fd-thin',b.bw<262);
     el.classList.toggle('fd-short',b.bh<530);
     el.classList.toggle('fd-low',b.bh<375);
@@ -67,6 +81,7 @@
     const sectionScroll=el.querySelector('.fd-body')?.scrollTop||0;
     const groupScroll=el.querySelector('.fd-groups')?.scrollTop||0;
     const header='<header>'+button('rooms','',name+' · '+here+'，更换房间',icon('room')+'<span><small>城堡布置　'+name+'</small><b>'+here+icon('drop')+'</b></span>','aria-expanded="false"')+
+      button('browse','','家具册',icon('grid')+'<span>家具册</span>','aria-expanded="false"')+
       button('done','','完成布置',icon('check')+'完成')+'</header>';
     const rooms='<section hidden class="fd-rooms">'+[1,2,3].map(l=>'<h3>'+escape(F.NAME[l])+'</h3><div>'+rs.filter(r=>r.lv===l).map(r=>button('room',r.id,rename(r.id),escape(rename(r.id)),pick(r.id===room))).join('')+'</div>').join('')+'</section>';
     const history='<div class="fd-actions">'+button('undo','','撤销',icon('flip')+'撤销',edits.past.length?'':'disabled')+
@@ -109,6 +124,7 @@
       button('larger','','放大房间',icon('plus'))+'<i></i>'+
       button('floor','',level?'回到房间':'查看整层',icon(level?'room':'grid')+'<span>'+(level?'房间':'整层')+'</span>')+'</div>';
     el.innerHTML=header+'<div class="fd-page">'+history+body+footer+'</div>'+rooms+reset+view;
+    catalogue(el,el.classList.contains('fd-browse'));
     el.querySelector('.fd-library').scrollTop=scroll;
     el.querySelector('.fd-body').scrollTop=sectionScroll;
     const rail=el.querySelector('.fd-groups'),active=rail.querySelector('.on');
@@ -125,6 +141,20 @@
       copy.getContext('2d').drawImage(cv,0,0);n.appendChild(copy);
     }
   }
+  function catalogue(el,on){
+    const open=on&&el.classList.contains('fd-pocket');
+    el.classList.toggle('fd-browse',open);
+    const b=el.querySelector('[data-a=browse]');
+    if(!b)return;
+    const label=open?'看房间':'家具册';
+    b.querySelector('span').textContent=label;
+    b.title=label;b.setAttribute('aria-label',label);
+    b.setAttribute('aria-expanded',String(open));
+    if(open){
+      const rail=el.querySelector('.fd-groups'),active=rail?.querySelector('.on');
+      if(active)rail.scrollTop=active.offsetTop-(rail.clientHeight-active.offsetHeight)/2;
+    }
+  }
   function expand(el,selector,show){
     const s=el.querySelector(selector);
     s.hidden=show===undefined?!s.hidden:!show;
@@ -134,7 +164,11 @@
   }
   function close(el){
     const s=el.querySelector('section:not([hidden])');
-    if(s){expand(el,'.'+s.className,false);return true;}return false;
+    if(s){expand(el,'.'+s.className,false);return true;}
+    if(el.classList.contains('fd-browse')){
+      catalogue(el,false);el.querySelector('[data-a=browse]').focus({preventScroll:true});return true;
+    }
+    return false;
   }
   function mount(act){
     const el=document.createElement('aside');el.className='furnbar';el.setAttribute('aria-label','城堡布置');
@@ -145,8 +179,16 @@
       const b=ev.target.closest('button');
       if(!b||b.disabled)return;
       const a=b.dataset.a;
+      // 转向被挡后的短回执只对应前一手操作。翻页前收起，日程和计时提醒独立保留。
+      if(el.classList.contains('fd-pocket'))P.ui?.clearSceneHints?.();
+      if(a==='browse'){
+        const section=el.querySelector('section:not([hidden])');
+        if(section)expand(el,'.'+section.className,false);
+        catalogue(el,!el.classList.contains('fd-browse'));return;
+      }
       if(a==='rooms')return expand(el,'.fd-rooms');
       if(a==='restore'||a==='cancel')return expand(el,'.fd-confirm',a==='restore');
+      if(el.classList.contains('fd-browse')&&['add','choose','locate','finish','room','reset'].includes(a))catalogue(el,false);
       act(a,b.dataset.f);
     });
     return el;

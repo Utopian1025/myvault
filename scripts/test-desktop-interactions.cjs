@@ -1,6 +1,6 @@
 // 使用真实鼠标经过 interact.js，验证桌面风景中的门、垂钓与离场。
 // 仅冻结主循环，测试自行推进 update/render 与等待时钟。模拟档不读玩家数据。
-// node scripts/test-desktop-interactions.cjs ../Desktopia-evidence/B8desk-actions [--homes] [--water] [--stress] [--touch] [--resident] [--edge] [--allParts] [--plant]
+// node scripts/test-desktop-interactions.cjs ../Desktopia-evidence/B8desk-actions [--homes] [--water] [--stress] [--touch] [--resident] [--edge] [--allParts] [--plant] [--edge --notices]
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {runPlaytest}=require('./playtest-browser.cjs');
 const args=process.argv.slice(2),flags=args.filter(v=>v.startsWith('--'));
@@ -425,6 +425,28 @@ async function play(page){
         const a=await status(),pt=await click('water');
         assert((await status()).pick,id+' 找不到选饵框');
         assert(await evaluate(()=>{const p=document.querySelector('.tidepick[data-desk]');return [...document.querySelectorAll('.toast')].every(t=>Number(getComputedStyle(t).zIndex)<Number(getComputedStyle(p).zIndex));}),'小画面选饵框被提示挡住');
+        // 冰缘已有浅水提示，接着点深潭。选饵、鱼签都不应再挡着上一处说明。
+        await draw();
+        const remind=flags.includes('--notices')&&['snow','sea','savanna'].includes(id);
+        const notice=async stage=>evaluate(({stage,remind})=>{
+          const box=document.querySelector(stage==='bait'?'.tidepick[data-desk]':'.fishcard[data-desk]');
+          if(!box)throw Error('缺少'+stage);
+          const area=box.getBoundingClientRect(),results=[];
+          for(const t of document.querySelectorAll('.toast')){
+            if(t.matches('.arrival')||t.textContent.includes('浅水里多是小鱼'))throw Error('旧场景或浅水提示未收起');
+            const r=t.getBoundingClientRect();
+            if(r.right>area.left&&area.right>r.left&&r.bottom>area.top&&area.bottom>r.top)
+              throw Error('消息与'+stage+'重叠 '+JSON.stringify({area,r,text:t.textContent}));
+            if(t.dataset.routine==='qa-water')results.push([r.x,r.y,r.width,r.height]);
+          }
+          if(remind&&results.length!==1)throw Error('桌面垂钓影响喝水提醒');
+          return results;
+        },{stage,remind});
+        if(remind){
+          await evaluate(()=>{qDesk.withNotice=PP.ui.toast('喝口水，休息片刻','remind',true,'qa-water',30000);});
+          await page.waitForTimeout(231);
+        }
+        const messages={before:await notice('bait')};
         await photo('edge-'+id+'-pick',true);
         await choose();
         const walk=await evaluate(()=>qDesk.walk());
@@ -442,7 +464,9 @@ async function play(page){
             throw Error('窄窗鱼签盖住桌面景观按钮 '+JSON.stringify({r,d}));
           return {left:r.left,top:r.top,width:r.width,height:r.height};
         });
-        report.edge.push({id,season,w,h,z,pt,area,walk,stages:bite.stages});
+        messages.after=await notice('receipt');
+        if(remind)await evaluate(()=>{qDesk.withNotice();qDesk.withNotice=null;});
+        report.edge.push({id,season,w,h,z,pt,area,walk,messages,stages:bite.stages});
       }
     }
     if(!ids&&only('water'))assert.equal(report.waters.length,12);

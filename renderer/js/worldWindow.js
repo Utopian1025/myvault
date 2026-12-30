@@ -204,7 +204,7 @@
     return e?e+'-resize':b.type==='planet'?'grab':'crosshair';
   }
   const mark={
-    orbit:'<circle cx="12" cy="12" r="5.1"/><path d="M4 7C-4 14 7 21 18 16l2-1m0-3 .5 3-3 .9M20 7a11 11 0 0 0-15-1L3 7m3 1.3L3 7l.3-3M12 2v2m0 16v2M2 11l1 1m18-2 1 1"/>',
+    orbit:'<path d="M7.5 9.4a4.6 4.6 0 0 1 8.9 1m-.2 3.2a4.6 4.6 0 0 1-8.6.5M6 7.2C2.4 8.8 1.1 11 2.4 13.1c1.5 2.6 6.1 3.8 10.7 3.6C18.5 16.4 22 14.3 22 11.8c0-1.5-1.5-3-3.6-4.1M5.7 10.4l.9-3.6L3 6m15.3 4.8-.6-3.5 3.4-.8M12 2.1v1.2m0 17.2v1.1"/>',
     move:'<path d="M3 12h18M6 9l-3 3 3 3m12-6 3 3-3 3M12 3v18M9 6l3-3 3 3m-6 12 3 3 3-3"/>'
   };
   const glyph=(k)=>mark[k]?'<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+mark[k]+'</svg>':P.JOURNEY.icon(k,20);

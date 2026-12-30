@@ -63,7 +63,13 @@ runPlaytest(async page=>{
         if(j)await key('ArrowDown');
         await record(id);
       }
-      if(g.ids[0]==='metro'){
+      if(g.ids.includes('metro')){
+        // 港口和学院同一分类。切到学院必须收起门牌，切回港口再按街区检查。
+        if(g.ids.at(-1)==='academy'){
+          assert.equal(await book.locator('[data-quarter],[data-stop]').count(),0);
+          await book.locator('.rt-list [data-dest="metro"]').click();
+          assert.equal(await book.locator('[data-quarter="shop"]').getAttribute('aria-pressed'),'true');
+        }
         for(const k of ['work','home']){
           await book.locator('[data-quarter="'+k+'"]').click();
           await record('metro','metro-'+k);
@@ -95,13 +101,17 @@ runPlaytest(async page=>{
       };
       await reopen('sea','farm');await inPlace('sea');
       await key('Enter');assert.deepEqual(await action(),[],'当前地点禁止重复启程');
-      await book.locator('nav [data-dest="metro"]').focus();
+      const port=groups.findIndex(g=>g.ids.includes('metro'));
+      assert(port>=0);
+      await book.locator('nav [data-group="'+port+'"]').focus();
       await key('Enter');
-      assert.deepEqual(await action(),[],'切换单地点分类不可直接启程');
+      assert.deepEqual(await action(),[],'切换分类不可直接启程');
+      assert.equal(await book.getAttribute('data-place'),'metro');
       const west=book.locator('[data-quarter="home"]');
       await west.click();await key('ArrowRight');
       assert.equal(await book.getAttribute('data-place'),'farm');
       await key('ArrowLeft');assert.equal(await west.getAttribute('aria-pressed'),'true','当前页记住最后选过的街区');
+      await west.focus();
       await key('End');
       const last=await book.locator('[data-stop]').last().getAttribute('data-stop');
       assert.equal(await page.evaluate(()=>document.activeElement.dataset.stop),last);

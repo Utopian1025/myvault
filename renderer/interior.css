@@ -170,3 +170,47 @@ body.isle.arranging .furnbar {
   .furnbar.fd-stack .fd-options button { min-height:24px; padding-block:1px; }
   .furnbar.fd-stack .fd-object button { min-height:24px; padding-block:1px; }
 }
+
+/* 矮窗合起样本册后，左手编辑、右手转动，房间本身留给鼠标。 */
+.furnbar:not(.fd-pocket) button[data-a=browse]{display:none}
+body.isle.arranging .furnbar.fd-pocket:is(.fd-browse,:has(section:not([hidden]))){
+  top:var(--fd-margin)!important;height:var(--fd-height)!important;
+}
+.furnbar.fd-pocket header{height:36px;padding:2px 6px;gap:3px}
+.furnbar.fd-pocket header b{font-size:16px;gap:2px}
+.furnbar.fd-pocket header [data-a=rooms]>svg{display:none}
+.furnbar.fd-pocket header [data-a=browse]{color:var(--folio-wax);padding-inline:4px}
+.furnbar.fd-pocket header [data-a=done]{padding:2px 6px}
+.furnbar.fd-pocket header [data-a=browse][aria-expanded=true]{border-bottom:2px solid currentColor}
+.furnbar.fd-pocket .fd-actions [data-a=restore] svg{display:block}
+.furnbar.fd-pocket:not(.fd-browse) .fd-body,
+.furnbar.fd-pocket:not(.fd-browse) footer:not(:has(.fd-object)),
+.furnbar.fd-pocket.fd-browse :is(.fd-actions,footer),
+.furnbar.fd-pocket:is(.fd-browse,:has(section:not([hidden]))) .fd-camera{display:none}
+.furnbar.fd-pocket .fd-camera,.furnbar.fd-pocket.fd-stack .fd-actions,
+.furnbar.fd-pocket.fd-stack footer:has(.fd-object){
+  position:fixed;top:var(--look-y);right:auto;left:var(--fd-left);transform:translateY(-50%);
+  display:grid;grid-template-columns:26px;gap:1px;box-sizing:border-box;
+  margin:0;padding:2px;border:1px solid var(--dl-trim);background:var(--folio-paper);border-radius:4px;
+  box-shadow:0 3px 9px #201e1826;
+}
+.furnbar.fd-pocket.fd-stack .fd-camera{left:var(--fd-right);transform:translate(-100%,-50%);grid-template-columns:26px 26px}
+.furnbar.fd-pocket.fd-stack .fd-camera :is(i,span){display:none}
+.furnbar.fd-pocket.fd-stack .fd-camera button,.furnbar.fd-pocket.fd-stack .fd-actions button,
+.furnbar.fd-pocket.fd-stack footer button{
+  width:26px;height:26px;min-height:26px;justify-content:center;
+  padding:0;line-height:1;font-size:0;gap:0;
+}
+.furnbar.fd-pocket.fd-stack footer :is(.fd-object,.fd-options){display:contents}
+.furnbar.fd-pocket.fd-stack footer.fd-lamp{grid-template-columns:26px 26px}
+.furnbar.fd-pocket.fd-stack footer :is(.fd-mini,.fd-object>div),.furnbar.fd-pocket.fd-stack:has(.fd-object) .fd-actions{display:none}
+.furnbar.fd-pocket.fd-stack footer .fd-options button{padding:0;gap:0;font-size:0}
+.furnbar.fd-pocket.fd-stack:is(.fd-browse,:has(section:not([hidden]))) :is(.fd-camera,.fd-actions,footer){display:none}
+.furnbar.fd-pocket.fd-stack .fd-rooms,.furnbar.fd-pocket.fd-stack .fd-confirm{padding:5px 9px;min-height:0}
+.furnbar.fd-pocket.fd-stack .fd-rooms button{padding:3px 1px;font-size:13px}
+.furnbar.fd-pocket.fd-stack .fd-confirm p{line-height:1.4;margin:3px 0 6px}
+.furnbar.fd-pocket.fd-stack .fd-library{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}
+.furnbar.fd-pocket.fd-stack .fd-library button{padding:1px 0 4px;min-height:32px;white-space:normal}
+.furnbar.fd-pocket.fd-stack .fd-library .fd-mini{max-width:35px}
+.furnbar.fd-pocket.fd-stack .fd-groups{align-items:stretch}
+.furnbar.fd-pocket.fd-stack .fd-groups button{flex:none}

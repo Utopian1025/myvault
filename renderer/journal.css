@@ -539,3 +539,21 @@ body.walk-guided #ui .fpbar>button:is([data-a=coffee],[data-a=gate],[data-a=menu
 #ui .journal-book .jr-walk-finish .jr-nursery {color:#693b26;border-bottom:1px solid #8a5035;
   margin-inline:6px;min-height:34px;padding:5px 4px;font:16px/1.32 var(--folio-hand);background:transparent}
 #ui .journal-book .jr-walk-finish .jr-nursery:is(:hover,:focus-visible){background:#8a503521}
+
+/* 标题、索引和页脚各守一行，始终给可滚动的正文留出余地。 */
+@media(max-height:270px){
+  #ui .journal-book:not(.jr-camera){min-height:0;height:calc(100dvh - 53px);top:calc(50dvh - 22px)}
+  #ui .journal-book:not(.jr-camera,.jr-serving){grid-template-rows:32px minmax(0,1fr) 23px}
+  #ui .journal-book .jr-head{padding:0 8px;gap:3px}
+  #ui .journal-book .jr-head :is(nav button,.jr-close){min-height:26px;padding-block:2px}
+  #ui .journal-book .jr-head .jr-close{width:27px;height:28px}
+  #ui .journal-book .jr-shell:not(.jr-archive){grid-template-rows:28px minmax(0,1fr)}
+  #ui .journal-book .jr-tabs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:0 5px;gap:0;padding:0}
+  #ui .journal-book .jr-tabs button{font-size:13px;min-height:26px;padding:2px 0}
+  #ui .journal-book .jr-tabs button :is(.jr-icon,em){display:none}
+  #ui .journal-book .jr-leaf{padding:3px 8px}
+  #ui .journal-book .jr-foot{padding:0 8px}
+  #ui .journal-book .jr-foot :is(button,small){font-size:13px;line-height:1.3;min-height:21px;padding-block:0}
+  #ui .journal-book .jr-hero{min-height:39px;grid-template-columns:50px minmax(0,1fr);gap:8px;padding:0 0 3px}
+  #ui .journal-book .jr-hero figure{height:38px}
+}

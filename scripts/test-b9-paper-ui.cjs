@@ -73,6 +73,7 @@ runPlaytest(async page=>{
       });
       const overflow=[...root.querySelectorAll('button')].filter(b=>b.clientWidth&&
         (b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+2)).map(b=>b.innerText.slice(0,12));
+      // 单页保留自己的纸边，不应多叠一重书口。
       const motion=[root,...rolls].map(b=>getComputedStyle(b).animationName);
       const rollBounds=[...rolls].map(el=>{const a=el.getBoundingClientRect();return [a.x,a.y,a.width,a.height].map(Math.round);});
       return {drawn,aligned,motion,rolls:rolls.length,rollBounds,overflow,rect:[r.x,r.y,r.width,r.height].map(Math.round),
@@ -99,7 +100,7 @@ runPlaytest(async page=>{
     await inspect('arrival','.fpbar','world');
     await click('.petcard-emblem');
     await click('.petcard-feed');
-    await inspect('bag','.ecopanel');
+    await inspect('bag','.ecopanel','sheet');
     await click('.ecopanel .ex-journal');
     await inspect('journal','.journal-book');
     await esc('.journal-book');
@@ -123,7 +124,10 @@ runPlaytest(async page=>{
     await esc('.actor-book');
     await press('g');await inspect('gate','.routebook');await click('.routebook [data-group="1"]');
     await inspect('routes','.routebook');await esc('.routebook');
-    await press('t');await inspect('relic','.relic-book');await esc('.relic-book');
+    // 城堡水城已退场。以现有的旅行灯手作簿检查从工坊换页再收起。
+    await ev(()=>ink.D.workshop());
+    await click('.craftpick [data-souvenir]');
+    await inspect('lamp','.souvenir-book');await esc('.souvenir-book');
     await ev(()=>ink.D.workshop());
     await inspect('workshop','.craftpick');
     const place=await ev(()=>{const r=document.querySelector('.craftpick .sp-list').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];});
@@ -137,7 +141,7 @@ runPlaytest(async page=>{
     assert.equal(await ev(()=>document.querySelector('.wishin').value),'愿山谷的风铃长鸣');
     await inspect('wish','.shrinepop');await esc('.shrinepop');
     await press('k');await ev(()=>ink.walk());
-    await inspect('coffee','.coffee-book');await esc('.coffee-book');
+    await inspect('coffee','.coffee-book','sheet');await esc('.coffee-book');
     await ev(async()=>{
       const {I,D,walk,aim}=ink;
       if(PP.HORIZON)await PP.HORIZON.prepare('metro').ready;
@@ -146,7 +150,7 @@ runPlaytest(async page=>{
     });
     const at=await inspect('at-counter','.fpbar','world');
     assert(at.drawn.includes('prompt'),'到柜台应看见动作提示');
-    await press('e');await inspect('workbench','.vl-leaf');await esc('.vl-leaf');
+    await press('e');await inspect('workbench','.vl-leaf','sheet');await esc('.vl-leaf');
     await ev(()=>ink.aim());
     const exit=await inspect('return','.fpbar','world');
     assert(exit.drawn.includes('prompt'),'合上卷轴应恢复动作提示');

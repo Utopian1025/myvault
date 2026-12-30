@@ -381,6 +381,9 @@
           if(kind==='remind'&&routine&&t.dataset.routine===routine)discardToast(t);
           continue;
         }
+        // 切换视图或挪动家具时的回执不能提前收走仍有效的系统通知。
+        if(t.classList.contains('system')&&!t.classList.contains('out')&&
+            !(kind==='system'&&t.querySelector('span')?.textContent===line))continue;
         if(G.isle||t.classList.contains('out')||t.dataset.layer==='3d'||
            (kind==='arrival'&&t.classList.contains('arrival'))||t.querySelector('span')?.textContent===line)discardToast(t);
       }
