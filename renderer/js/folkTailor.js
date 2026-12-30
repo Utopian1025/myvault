@@ -1312,7 +1312,7 @@
     }
   }
   // 操作低处的器具时，脚底不动，靴筒自踝上弯向小腿。护腿下端逐渐收进靴口。
-  function flexBoot(f,t,pos,nrm,s,u){
+  function flexBoot(f,t,pos,nrm,s,u,walking=false){
     const B=f.rig.bones;
     const slots=t.bootBlocks||=['L','R'].map(tag=>{
       const foot=t.slots.indexOf('boot'+tag),leg=t.slots.indexOf('leg'+tag);
@@ -1327,10 +1327,10 @@
     for(let i=0;i<2;i++){
       const tag=i?'R':'L',foot=B['boot'+tag],leg=B['leg'+tag],shin=leg[3],heel=f.ankles[i];
       const normal=cross(foot[3],shin),q=sqrt(normal[0]**2+normal[1]**2+normal[2]**2);
-      const bend=smooth((q-.184)/.307)*u;
-      if(bend<.00001)continue;
+      const bend=walking?u:smooth((q-.184)/.307)*u;
+      if(bend<.00001||q<.00001)continue;
       const ax=normal[0]/q,ay=normal[1]/q,az=normal[2]/q;
-      const c=sqrt(max(0,1-q*q)),d=1-c;
+      const c=walking?R.math.dot(foot[3],shin):sqrt(max(0,1-q*q)),d=1-c;
       for(const p of slots[i]){
         const j=abs(p);
         if(p<0){
@@ -1340,14 +1340,18 @@
         }
         const w=bend*smooth((t.P[j+2]-.262)/.515)*smooth((.582-t.P[j])/.237);
         if(!w)continue;
+        // 跑步时以踝点为铰链，脚掌不动，沿着小腿旋转靴口。按照半角正切分配
+        // 每一圈的旋转，避免屈膝时把皮革和法线直接线性压扁。
+        const a0=walking?w*q/max(.0001,2-w*d):0;
+        const sn=walking?2*a0/(1+a0*a0):w*q,cv=walking?sn*a0:w*d;
         const x=pos[j]-heel[0],y=pos[j+1]-heel[1],z=pos[j+2]-heel[2],g=x*ax+y*ay+z*az;
-        pos[j]+=w*(d*(g*ax-x)+q*(ay*z-az*y));
-        pos[j+1]+=w*(d*(g*ay-y)+q*(az*x-ax*z));
-        pos[j+2]+=w*(d*(g*az-z)+q*(ax*y-ay*x));
+        pos[j]+=cv*(g*ax-x)+sn*(ay*z-az*y);
+        pos[j+1]+=cv*(g*ay-y)+sn*(az*x-ax*z);
+        pos[j+2]+=cv*(g*az-z)+sn*(ax*y-ay*x);
         const a=nrm[j],b=nrm[j+1],h=nrm[j+2],m=a*ax+b*ay+h*az;
-        nrm[j]+=w*(d*(m*ax-a)+q*(ay*h-az*b));
-        nrm[j+1]+=w*(d*(m*ay-b)+q*(az*a-ax*h));
-        nrm[j+2]+=w*(d*(m*az-h)+q*(ax*b-ay*a));
+        nrm[j]+=cv*(m*ax-a)+sn*(ay*h-az*b);
+        nrm[j+1]+=cv*(m*ay-b)+sn*(az*a-ax*h);
+        nrm[j+2]+=cv*(m*az-h)+sn*(ax*b-ay*a);
       }
     }
   }
@@ -1925,10 +1929,15 @@
   // 每个伙伴一套静息网格，按帧只解骨骼与少量交界顶点。不进入 2D 或存档。
   const made=new WeakMap();
   function outfit(f){
-    const {style,faceFit}=f.rig;
-    let outfits=made.get(f.p);
-    if(outfits?.style!==style){outfits={style};made.set(f.p,outfits);}
-    const key=f.move.indoorWear||'travel';
+    return suit(f.p,f.rig.style,f.rig.faceFit,f.move.indoorWear||'travel');
+  }
+  function warmOutfit(p){
+    const style=R.measure(p);
+    suit(p,style,P.FOLK_FACES.fit(p,style.width),'travel');
+  }
+  function suit(p,style,faceFit,key){
+    let outfits=made.get(p);
+    if(outfits?.style!==style){outfits={style};made.set(p,outfits);}
     if(!outfits[key])outfits[key]={t:tailoring(style,faceFit,key),posed:[null,null,null],active:0};
     return outfits[key];
   }
@@ -1991,7 +2000,10 @@
     }else if(f.rig.crank){
       gripWheel(f,t,pos,nrm,s);
       flexBoot(f,t,pos,nrm,s,smooth(f.rig.crank.reach/.4));
-    }else if(f.rig.holds)heldFingers(f,t,pos,nrm,s);
+    }else{
+      if(f.rig.holds)heldFingers(f,t,pos,nrm,s);
+      if(f.move.stepPlan&&!f.move.indoorWear)flexBoot(f,t,pos,nrm,s,smooth(f.swing/.37),true);
+    }
     if(f.rig.holds||f.rig.cook||f.rig.crank){
       const marks=handMarks(t),{holds,crank,cook}=f.rig;
       for(let i=0;i<2;i++){
@@ -2063,5 +2075,5 @@
     P.FOLK_FACES.put(m,{tailMesh:mesh},origin,yaw,false);
     return P.FOLK_FACES.put(m,face,origin,yaw,eyes);
   }
-  P.FOLK_BODY={heroPose:R.heroPose,reachHero:R.reachHero,clothPose,putHero,sole};
+  P.FOLK_BODY={heroPose:R.heroPose,reachHero:R.reachHero,clothPose,putHero,sole,warmOutfit};
 })();

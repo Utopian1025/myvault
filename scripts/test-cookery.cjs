@@ -8,7 +8,7 @@ for(const name of ['js/coffee3d','js/atelier','art/meshes/castleThermoscope','js
 party.P.FORT=P.FORT;
 party.load('cookery');party.load('cookery3d');
 const F=P.FORT,B=party.P,C=B.COOKERY,room=F.RM.kitchen,t=room.deg*Math.PI/180;
-const point=(x,y)=>({u:room.c[0]+x*Math.cos(t)-y*Math.sin(t),v:room.c[1]+x*Math.sin(t)+y*Math.cos(t),z:.25,lv:1});
+const point=(x,y)=>({u:room.c[0]+x*Math.cos(t)-y*Math.sin(t),v:room.c[1]+x*Math.sin(t)+y*Math.cos(t),lv:room.lv});
 let stock=true,cooked=0,hints=[];
 B.save={soon(){}};
 B.ui={toast:s=>hints.push(s)};
@@ -23,7 +23,7 @@ const fn=name=>{
 };
 const decl=name=>src.match(new RegExp('  const '+name+' = [^\\n]+'))[0];
 context.model=model;
-const {stand,move,set}=vm.runInContext(`(()=>{
+const {stand,move,set,surf}=vm.runInContext(`(()=>{
   const P=window.PP,F=P.FORT,g3=P.g3;
   ${decl('VX')}
   ${decl('PH')}
@@ -40,7 +40,7 @@ const {stand,move,set}=vm.runInContext(`(()=>{
     const floor=surf(u,v,z+STEP);
     return Math.abs(floor.z-z)<.09&&!blocked(u,v,floor.z);
   }
-  return {stand,move:fpMove,set:v=>fp=v};
+  return {stand,move:fpMove,set:v=>fp=v,surf};
 })()`,context);
 const species=Object.keys(party.P.SPECIES);
 const recipes=Object.keys(B.LIFE.DISH);
@@ -50,6 +50,9 @@ function at(id,x=1.89,y=-1.411){
   const p=party.pet(id);
   p.action='fp';p.d.id='hero-'+id;
   const q=point(x,y);
+  // 厨房换了铺地，从真实可立面起步，不把脚预先悬在旧地面高度。
+  q.z=surf(q.u,q.v,F.Z[q.lv]+.82).z;
+  assert(Number.isFinite(q.z)&&Math.abs(q.z-F.Z[q.lv])<.61,'起点必须在厨房地面');
   const f={p,q,keys:new Set(),pitch:-.22,yaw:t-.714,bob:0};
   assert(stand(q.u,q.v,q.z),'起点受阻 '+JSON.stringify(q));
   set(f);return f;

@@ -3641,7 +3641,8 @@
       c+=cst*vec3(.421,.496,.397)*optical*(.207+.793*uDay)*(1.-.37*uRain);
       emis=max(emis,.044);
     }
-    #if defined(SURFACE_GROUND)
+    // 初到雪地、沙岸时首屏使用合并材质。和后续地面通道共用同一组落脚印。
+    #if defined(SURFACE_GROUND) || defined(FIRST_VIEW)
     ${PP.TRACKS?'if(!mounted && !inWater && !uSchool && (m==14 || m==23 || m==7 || m==18 || m==19))c=tracked(c,vW,n,m==14||m==23);':''}
     #endif
     #endif
@@ -5186,12 +5187,29 @@
       if(cv.height!==bh)cv.height=bh;
     }
     const beyond=o.beyond&&PP.DOORWAY?.render(gl,draw,o,W,H);
+    // 首次确认缓冲是否完整会同步等待前面已提交的绘制。只给本帧要用的目标验一次，
+    // 放在投影和近景之前；球窗、分区渲染及设备无法多采样时沿用原有路径。
+    const wantsAA=o.msaa&&!o.mode&&!o.cutPass&&!o.scissor&&!o.occ&&!o.pickAt;
+    const opening=wantsAA&&!msFb&&o.fp&&!o.cel&&!o.portTarget&&!o.crystal&&!keepSurface;
+    const initial=opening?msaaFb(bw,bh):null;
+    if(initial){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      if(o.contactShadows!==false)PP.ContactShadows?.prepare?.(gl,mk,W,H);
+      if(o.horizon?.info?.loaded&&PP.HORIZON)PP.TIDEWATER?.prepareFrame?.(gl,o,mk);
+    }
     prog=o.pickAt&&!o.mode&&!o.occ&&!o.diorama?coverage(o.vale):o.vale?vale(o.vale):selectProgram(o.diorama);
     const lb = lightBasis(o.sun || [-0.55, 0.42, 0.72]), c = o.center || [30, 30, 10], cm = [c[0] * MU, c[1] * MU, c[2] * MZ], R = o.radius || 150;
     const off = [0, 1, 2].map((i) => lb.m[i] * cm[0] + lb.m[i + 3] * cm[1] + lb.m[i + 6] * cm[2]);
     const stationInk=o.arch?.station?.key==='antarctic'||o.horizon?.id==='antarctic';
     const setL = (p) => { PP.CROWN_INK?.bind(gl,p.u,stationInk,o.diorama&&o.solid);gl.uniformMatrix3fv(p.u.uL, false, lb.m); gl.uniform3f(p.u.uLs, 1 / R, 1 / R, 1 / R); gl.uniform3f(p.u.uLo, off[0], off[1], off[2]); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    let exposure=null;
+    // 只有相机所在一侧负责眼前的雨雪和遮雨图。远端仍用当地湿度和天气计算天空与雾色。
+    const precipitation=!o.portTarget&&o.fp&&!o.mode&&!o.pickAt&&!o.scissor&&!o.occ&&!o.cutPass&&(o.rain||o.flakes);
+    if(precipitation){
+      gl.disable(gl.SCISSOR_TEST);
+      exposure=PP.WEATHER3D?.prepare(gl,scenes,o,mk,drawSpan);
+    }
     // 门外的树影按目的地和太阳方向缓存。动态居民另投脚影，不能每次动一下就重画整座岛。
     const remote=o.portShadow;
     const casters=o.shadow!==false&&!o.cutPass&&!o.pickAt&&!o.mode
@@ -5225,15 +5243,8 @@
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     }
-    let exposure=null;
-    // 只有相机所在一侧负责眼前的雨雪和遮雨图。远端仍用当地湿度和天气计算天空与雾色。
-    const precipitation=!o.portTarget&&o.fp&&!o.mode&&!o.pickAt&&!o.scissor&&!o.occ&&!o.cutPass&&(o.rain||o.flakes);
-    if(precipitation){
-      gl.disable(gl.SCISSOR_TEST);
-      exposure=PP.WEATHER3D?.prepare(gl,scenes,o,mk,drawSpan);
-    }
     if (o.pickAt) { if (!pickFb) { pickFb = gl.createFramebuffer(); const t = pickColor = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1); const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); } gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb); gl.viewport(-Math.round(o.pickAt[0]), -Math.round(H - 1 - o.pickAt[1]), W, H); }
-    else { gl.viewport(0, 0, W, H); var ms = o.msaa && !o.mode && !o.cutPass && !o.scissor && !o.occ && !o.pickAt ? msaaFb(keepSurface?cv.width:bw,keepSurface?cv.height:bh) : null; /* 0.32：浮岛视图精细画质也开 4 倍抗锯齿 */ if(ms||o.portTarget)gl.bindFramebuffer(gl.FRAMEBUFFER,ms||o.portTarget); }
+    else { gl.viewport(0, 0, W, H); var ms = opening ? initial : wantsAA ? msaaFb(keepSurface?cv.width:bw,keepSurface?cv.height:bh) : null; /* 0.32：浮岛视图精细画质也开 4 倍抗锯齿 */ if(ms||o.portTarget)gl.bindFramebuffer(gl.FRAMEBUFFER,ms||o.portTarget); }
     if (o.scissor) { gl.enable(gl.SCISSOR_TEST); const s = o.scissor; gl.scissor(Math.floor(s[0]), Math.floor(H - s[1] - s[3]), Math.ceil(s[2]), Math.ceil(s[3])); } else gl.disable(gl.SCISSOR_TEST);
     if(!o.pickAt&&(o.portTarget||o.vale&&!o.crystal))gl.clearColor(...(o.skyBot||[.67,.81,.92]),1);
     else gl.clearColor(0, 0, 0, 0);

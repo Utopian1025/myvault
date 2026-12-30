@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 function el(){
  const cls=new Set();
  return {style:{setProperty(){},removeProperty(){}},dataset:{},classList:{add:k=>cls.add(k),remove:k=>cls.delete(k),contains:k=>cls.has(k),toggle(k,on){if(on)cls.add(k);else cls.delete(k);}},isConnected:true,
-  setAttribute(){},addEventListener(){},focus(){},remove(){this.isConnected=false;},blur(){},closest(){return null;},
+  before(el){this.prior=el;},setAttribute(){},addEventListener(){},focus(){},remove(){this.isConnected=false;},blur(){},closest(){return null;},
   getBoundingClientRect(){return {left:26,top:165,right:236,bottom:203};},
   appendChild(a){a.isConnected=true;return a;},querySelector(){return el();},querySelectorAll(){return [];}};
 }
@@ -14,7 +14,7 @@ let current,panel,guide,clock=0;
 bar.querySelector=s=>s.includes('=view')?view:s.includes('=map')?map:s.includes('=out')?out:null;
 const document={activeElement:body,body,createElement(name){const n=el();if(name==='aside')guide=n;return n;},getElementById:()=>root,querySelector:s=>s==='#ui'?root:s==='.fpbar'?bar:null,querySelectorAll:()=>[]};
 const S={planetView:true,journeyOpen:true,fpDist:7,fpBox:{size:240,cx:.7,cy:.45},planetBox:{size:156,cx:.3,cy:.55}};
-const P={G:{isle:true,W:835,H:616,save:{settings:S,flags:{journalWelcome:1}}},mainPet:()=>pet,refreshInteractive(){},save:{write(){},soon(){}},PET_FOLIO:{portrait(){}},SETTINGS_FOLIO:{attach:()=>({})},firstWalk:{active:()=>false},onboard:{hide(){}},syncPets(){},setView(v){this.G.isle=v==='isle';},ui:{panel(_,leaf){current=leaf;panel=el();return panel;},modalOpen:()=>!!panel?.isConnected,closePanel(){panel?.remove();},closeAll(){this.closePanel();}}};
+const P={G:{isle:true,W:835,H:616,save:{settings:S,flags:{journalWelcome:1}}},mainPet:()=>pet,littleArt:()=>'<svg></svg>',refreshInteractive(){},save:{write(){},soon(){}},PET_FOLIO:{portrait(){},habitat:()=>({water:false})},SETTINGS_FOLIO:{attach:()=>({})},firstWalk:{active:()=>false},onboard:{hide(){}},syncPets(){},setView(v){this.G.isle=v==='isle';},ui:{panel(_,leaf){current=leaf;panel=el();return panel;},modalOpen:()=>!!panel?.isConnected,closePanel(){panel?.remove();},closeAll(){this.closePanel();}}};
 const window={PP:P,addEventListener(t,fn){(events[t]||=[]).push(fn);},matchMedia:()=>({matches:false})};
 const env={window,document,MutationObserver:class{observe(){} disconnect(){}},performance:{now:()=>clock},setTimeout(){},clearTimeout(){}};
 for(const f of ['worldWindow','journey','guide'])vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../renderer/js',f+'.js'),'utf8'),env,{filename:f});

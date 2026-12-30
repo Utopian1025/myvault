@@ -57,19 +57,37 @@ async function check(pass){
       await page.waitForTimeout(1600);
       assert.equal(await book.count(),0,'普通启动不应再自动出现指南');
     }
-    await page.waitForFunction(()=>PP.G.isle&&!!PP.isle.fpState()&&PP.g3.worldStage()==='full',null,{polling:200,timeout:146000});
+    await page.waitForFunction(()=>{
+      const f=PP.isle.fpState();
+      if(!PP.G.isle||!f||PP.JOURNEY.busy())return false;
+      if(f.depth)return !f.depth.pending&&!f.depth.restore&&
+        (f.depth.index<0||!!PP.isle.fpDebug.vale.land());
+      return PP.g3.worldStage()==='full';
+    },null,{polling:200,timeout:146000});
     const state=await page.evaluate(()=>{
       const f=PP.isle.fpState(),q=f.q,e=PP.econ.E(),D=PP.isle.fpDebug;
-      const valid=Number.isFinite(q.u+q.v+q.z)&&!D.bodyHits(q.u,q.v,q.z,7.8);
-      const floor=D.surf(q.u,q.v,q.z+.15);
-      const grounded=!!(f.swim||f.under||f.rail||f.voyage||Math.abs(floor.z-q.z)<.16);
+      // 纵谷有独立坐标、坡面和实体。主页体素不含负数百格的地面。
+      const d=f.depth,L=d&&D.vale.land(),height=f.crouch?4.27:7.8;
+      const solid=d?PP.DEPTH_WALK.hits(L,q.u,q.v,q.z,height):D.bodyHits(q.u,q.v,q.z,height);
+      const valid=Number.isFinite(q.u+q.v+q.z)&&!solid;
+      const floor=d?PP.DEPTH_WALK.base(L,q.u,q.v):D.surf(q.u,q.v,q.z+.15).z;
+      const grounded=!!(f.swim||f.under||f.rail||f.voyage||Number.isFinite(floor)&&Math.abs(floor-q.z)<.16);
+      const region=d?(d.index<0?'neck':PP.DEPTH_LAND.defs[d.index].id):null;
       PP.save.write();
-      return {valid,grounded,position:[q.u,q.v,q.z],offered:PP.FURN.owned(e),id:PP.isle.dest()||null,
+      return {valid,grounded,region,position:[q.u,q.v,q.z],offered:PP.FURN.owned(e),id:region||PP.isle.dest()||null,
         keys:e.layout.map(v=>v.f),version:e.layoutV,stage:PP.g3.worldStage()};
     });
     const value=read();inspect(value,pass?'world-reopen':'world');
     const row=report.checks.at(-1);
     row.errors=errors;row.clear=state.valid;row.grounded=state.grounded;
+    const src=input.settings.worldPoint;
+    if(src?.depth&&!src.depth.ride&&src.actor===input.settings.mainId){
+      const d=src.depth;
+      row.sameRegion=d.id===state.region;
+      row.distance=Math.hypot(...state.position.map((a,i)=>a-[d.u,d.v,d.z][i]));
+      write();
+      assert(row.sameRegion&&row.distance<.31,'原层级或站位变化');
+    }
     row.stored=(input.econ?.layout||[]).filter(v=>!state.keys.includes(v.f)&&state.offered.includes(v.f)).length;
     row.missing=(input.econ?.layout||[]).filter(v=>!state.keys.includes(v.f)&&!state.offered.includes(v.f)).length;
     write();

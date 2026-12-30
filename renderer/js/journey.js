@@ -36,7 +36,7 @@
     G.all.push(p);
     Object.assign(G.save.flags,{starter:p.d.id,welcomed:1,firstAdopt:p.d.adoptedAt});
     Object.assign(S(),{mainId:p.d.id,miniMain:p.d.id,mode:'mini',isle:false,taskbar:false,lastMini:'top',
-      journeyOpen:false,fpDist:7,fpMouse:false,fpFull:false,fpKeysHide:true});
+      journeyOpen:false,fpDist:7,fpMouse:false,fpFull:false});
     P.save.soon();
   }
   function where(){
@@ -67,7 +67,7 @@
   function cancelPending(arrived=false){
     if(!pending)return false;
     pending.shore?.(arrived);pending.arrival?.stop();pending.remove();pending=null;
-    if(!arrived){P.GUIDE?.stopTrial?.();P.CROWN_INK?.cancel?.();}
+    if(!arrived){P.ROAM_INPUT?.cancelEntry();P.GUIDE?.stopTrial?.();P.CROWN_INK?.cancel?.();}
     P.refreshInteractive();
     return true;
   }
@@ -81,6 +81,7 @@
     P.onboard?.hide?.();P.ui.closeAll();
   }
   function fold(target){
+    P.ROAM_INPUT?.cancelEntry();
     P.GUIDE?.stopTrial?.();
     if(!cancelPending())P.CROWN_INK?.cancel?.();
     clear();
@@ -102,9 +103,10 @@
     return !!(fp?.rail||fp?.voyage);
   };
   function ready(resume){
-    if(inTransit()){P.onboard?.hide?.();P.GUIDE?.stopTrial?.();return;}
+    if(inTransit()){P.ROAM_INPUT?.cancelEntry();P.onboard?.hide?.();P.GUIDE?.stopTrial?.();return;}
     if(P.firstWalk?.active())P.firstWalk.resume();
     else if(!resume||!G.save.flags.journalWelcome)P.onboard?.invite?.();
+    P.ROAM_INPUT?.finishEntry();
   }
   function enter(resume=false,crystal=resume&&!!S().planetView){
     const s=S(),I=P.isle;
@@ -120,7 +122,7 @@
     // 才启动，冷驱动会在画幅缩到一半时同步链接。极简待机不启动这些程序。
     if(!started){P.g3?.primeWorld?.(true);P.g3?.primeCrystal?.();}
     if(s.fpDist==null)s.fpDist=7;
-    if(s.fpKeysHide==null)s.fpKeysHide=true;
+    P.ROAM_SETTINGS?.armHint?.(s,resume,crystal);
     if(!G.isle){
       const from=P.curView();
       if(['top','in'].includes(from))s.lastMini=from;
@@ -171,13 +173,16 @@
       if(pending.crystal===crystal)return;
       cancelPending();
     }
+    if(crystal)P.ROAM_INPUT?.cancelEntry();
     if(G.isle&&P.isle.fpOn()){
       if(!!S().planetView===crystal)return true;
       clear();
+      if(!crystal)P.ROAM_INPUT?.prepareEntry();
       return enter(true,crystal);
     }
     clear();
     if(!who())return family();
+    if(!crystal)P.ROAM_INPUT?.prepareEntry();
     const sign=pending=arrivalTag(crystal);
     // 点开世界时就取主角所在楼层的图，与着色器预热重叠。桌宠常驻时不占用大图内存。
     const dest=P.isle?.dest?.(),position=S().worldPoint;
@@ -185,6 +190,7 @@
     const at=performance.now();
     sign.arrival=P.isle?.arrivalPrep?.(dest);
     if(S().fpMap!==false)P.ATLAS?.warm?.(dest,level);
+    let fitted=false,sewn=false;
     const enterReady=()=>{
       if(pending!==sign)return;
       let entered=true;
@@ -197,6 +203,15 @@
         const compiled=P.g3?.entryReady?.()??true;
         const ready=compiled&&((sign.arrival?.step()??true)||elapsed>=60000);
         if(!ready){
+          // 等待首次并行链接时分两拍复用角色的尺码、毛色和外套模板。
+          // 避开前几秒的地形生成和上传。没有额外等待，退出后不再生成，不演算动作。
+          if(!compiled&&!crystal&&!sewn&&elapsed>5700&&sign.arrival?.landReady!==false){
+            const pet=who();
+            if(pet?.d?.species&&pet.pal)try{
+              if(!fitted){fitted=true;P.FOLK_RIG?.measure?.(pet);}
+              else if(elapsed>6260){sewn=true;P.FOLK_BODY?.warmOutfit?.(pet);}
+            }catch(e){sewn=true;console.warn('进场后再准备外套',e);}
+          }
           if(elapsed>700){
             const phase=sign.arrival?.landReady===false?'land':'sky';
             if(sign.dataset.phase!==phase){

@@ -142,13 +142,22 @@ body.fpon #ui .journey-tools.is-low .fpmenu{
     }
     & .roam-line{padding-block:4px}
     & .roam-actions{padding-top:6px}
-    & .roam-steps{display:flex;flex-wrap:wrap;gap:0 6px}
-    & .roam-steps .roam-line{
-      flex:1 1 120px;flex-direction:column;justify-content:flex-start;gap:1px;
-      & small{display:none}
-      &>div{gap:1px}
-      & strong{min-width:44px}
-      & button{min-width:30px;padding-inline:5px}
+    /* 速度与视野并排，提示占用下方整行，保留继续漫游的完整点击区。 */
+    & .roam-steps{
+      position:relative;display:flex;align-items:stretch;gap:0 5px;padding-bottom:22px;
+      & .roam-line{
+        flex:1 1 0;min-width:0;flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;gap:1px;
+        &>div{gap:1px}
+        & strong{min-width:43px}
+        & button{min-width:30px;padding-inline:4px}
+        & small{display:none}
+        &:has([data-a=slow]){
+          & small{
+            display:block;position:absolute;left:0;bottom:0;line-height:22px;
+            font-size:14px;white-space:nowrap;text-align:center;
+          }
+        }
+      }
     }
   }
 }
@@ -162,16 +171,45 @@ body.fpon #ui .journey-tools.is-narrow .fpmenu{
 }
 body.fpon #ui .journey-tools.is-lowest .fpmenu{
   &.roam-options{
-    & nav{padding-block:2px}
-    & header{top:2px;background:none}
-    & .roam-steps .roam-line{padding-block:2px;font-size:15px}
+    & nav{padding-block:1px}
+    & nav button{min-height:30px}
+    & header{top:0;background:none}
+    & button[data-a=closeMenu]{min-height:31px}
+    & .roam-steps .roam-line{padding-block:2px;font-size:15px;line-height:1.18}
     & .roam-steps .roam-line button{min-height:30px}
     & .roam-companion{padding-block:1px}
+    & .roam-companion canvas{width:34px;height:34px}
     & .roam-line{padding-block:2px}
     & .roam-actions{padding-top:4px}
     & .roam-body{padding-bottom:6px}
   }
   &.jy-index .jy-actions button{min-height:36px}
+}
+/* 三项并列时将可用宽度优先留给 ×0.75 一类带小数的速度。 */
+body.fpon #ui .journey-tools.is-low.is-narrow .fpmenu.roam-options .roam-steps:has([data-a=dn]){
+  display:grid;grid-template-columns:1fr .91fr 1.15fr;gap:0 4px;
+  & .roam-line{
+    &>div{gap:0}
+    & button{padding-inline:1px;min-width:24px}
+    & strong{min-width:0;padding-inline:1px;font-size:14px}
+  }
+}
+body.fpon #ui .journey-tools.is-pocket .fpmenu.roam-options{
+  & .roam-body:has(.roam-actions){
+    display:grid;grid-template-columns:auto 1fr;align-content:start;gap:0 4px;padding:0 6px 3px;
+    &>.roam-line,&>.roam-steps{grid-column:1/-1}
+    & .roam-companion{
+      grid-row:3;padding:0;border:none;
+      & canvas,&>div{display:none}
+    }
+    & .roam-actions{padding-top:0;gap:3px}
+    & button{padding-inline:5px;font-size:15px;min-height:30px}
+    & .roam-steps{padding-bottom:20px}
+    & .roam-steps .roam-line:has([data-a=slow]) small{line-height:20px}
+    & .roam-steps .roam-line button{padding-inline:0}
+    & .roam-line{gap:1px 3px;padding-block:1px}
+    &>.roam-line>div{gap:1px}
+  }
 }
 body.fpon #ui .journey-tools.is-narrow .fpmenu header{background-size:76px 24px}
 /* 目录是单页索引。窄书页按实际行数分配字距。只折目录，保留设置正文的滚动和切页。 */

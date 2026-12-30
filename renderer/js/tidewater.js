@@ -944,7 +944,7 @@
     gl.activeTexture(gl.TEXTURE0);
     return true;
   }
-  function draw(gl,o,make,frame=null,W=o.w,H=o.h,layered=false){
+  function draw(gl,o,make,frame=null,W=o.w,H=o.h,layered=false,preparing=false){
     const prev=states.get(gl);
     if(prev)prev.lastEye=null;
     if(o.mode||o.cutPass||o.occ||o.pickAt||o.cave||o.immersed||!o.fp||!o.horizon?.info?.loaded||
@@ -958,6 +958,13 @@
     if(eye[2]<.058||eye[2]>596||eye[2]-.039>593*sin(min(PI/2,fov*.5-f.pitch)))return;
     const t=o.tide?.time??o.time??0,h=o.horizon,s=h.solar||{};
     const c=states.get(gl)||build(gl,make),train=o.tide?.train,p=c.water,u=p.u;
+    if(preparing){
+      // 沿用实际眼位、可见水面判断和反射分辨率。此时只取资源，不采样远景、航线或记忆上一帧。
+      try{
+        if(!c.frame&&!c.bypass&&!o.portTarget&&!o.scissor&&P.HORIZON&&P.SKYLANDS)target(gl,c,frameShape(ratio,c.shape));
+      }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0);}
+      return;
+    }
     const line=o.tide&&(o.tide.line||P.TIDEWAY.line);
     if(line||!c.map)trace(gl,c,line);
     const mask=visible(gl,c,o,base,eye,fov,ratio,t);
@@ -1036,5 +1043,5 @@
       gl.activeTexture(gl.TEXTURE0);
     }
   }
-  P.TIDEWATER={draw,prelink,depthInk,reflectionInk,reflect};
+  P.TIDEWATER={draw,prelink,depthInk,reflectionInk,reflect,prepareFrame:(gl,o,make)=>draw(gl,o,make,null,0,0,false,true)};
 })();

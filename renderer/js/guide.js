@@ -51,7 +51,7 @@
         (update?'伙伴和住处都还在。':'')+'指向伙伴，点「照料」喂食、给水。双击它看才艺，右键选「伙伴」换主角。',
         p?'点点画里的伙伴，跟它打个招呼。':'看完这几页，就可以选伙伴了。'],
       ['从桌边出发','指向桌宠，点「展开世界」或「水晶球」。水晶球用滚轮缩放，双击展开。按 P 选「水晶球」收回。','拖方窗边缘缩放。用「拖动视角」环看。'],
-      ['沿路去看看','W A S D 走动，按 V 换视角，E 推门。菜单选「旅行」，N 看生活手记。','地图点「潮汐线车站」，再点「上车看海」。'],
+      ['沿路去看看','W A S D 走动，按住 Shift 跑步。V 换视角，E 推门，N 看手记。打开菜单，选「旅行」。','地图点「潮汐线车站」，再点「上车看海」。'],
       ['随时回到桌面','按 Q 回桌面，保留地点。切换水晶球时，按回车可折返。想专心工作，右键选「工作模式」。','在「设置」的「基本」里重读指南。']
     ];
     const count=document.createElement('small');
@@ -65,7 +65,7 @@
       const [title,paragraph,extra]=pages[at],last=at===pages.length-1;
       const image=at||!p?drawing(at):'';
       const caption=(update?'新版指南　':'')+'第 '+(at+1)+' 页 / 共 '+pages.length+' 页';
-      const compose=text=>text.replace(/「[^」]+」|W A S D/g,t=>'<span class="dg-word">'+t+'</span>');
+      const compose=text=>text.replace(/「[^」]+」|W A S D|Shift|N 看手记|打开菜单/g,t=>'<span class="dg-word">'+t+'</span>');
       const next=last?P.JOURNEY?.inTransit?.()?'继续旅程':prior()?'读完了':!p?'选一位伙伴':P.WORLD_WINDOW?.spherical()?'展开试试':G.isle?'在这里试试':'进世界试试':'下一页';
       box.dataset.page=at;
       el.visitor=!at?p:null;

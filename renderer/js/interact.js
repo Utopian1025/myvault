@@ -70,6 +70,7 @@
     // 顺序与 main.render 一致。同排靠后绘制的伙伴在上，不再每次移动都复制排序。
     let top=null, depth=-Infinity;
     for (const p of G.pets) {
+      if(PP.fpOwns?.(p))continue;
       const z=p.held?Infinity:p.airborne?0:p.y;
       if (z>=depth && p.hit(x,y)) { top=p; depth=z; }
     }
@@ -80,7 +81,22 @@
     return null;
   }
 
+  // 2D 拖拽中途若从托盘、快捷键展开世界，鼠标松开不能再把主角扔出去。
+  // 同场其他伙伴仍可保留各自的桌面互动，镜头移动也继续交给世界处理。
+  function releaseAvatar(){
+    const p=dragPet||press?.pet;
+    if(!p||!PP.fpOwns?.(p))return;
+    if(dragPet){
+      p.held=p.struggle=false;
+      p.stretch=p.heldSwing=p.heldSpeed=0;
+      dragPet=null;
+    }
+    press=null;vel.length=0;
+    if(G.hoverPet===p)G.hoverPet=null;
+  }
+
   function onMove(x, y) {
+    releaseAvatar();
     const M = G.mouse, now = performance.now();
     // 快拖、停住、换向。只用最近一次连续移动，不把停留前的速度带到下一次。
     if (press?.pet && vel.length && now - vel[vel.length-1][2] > 100) vel.splice(0, vel.length-1);
@@ -145,7 +161,7 @@
   function detectRub(x, y) {
     const p = G.hoverPet;
     const now = performance.now();
-    if (!p || p.held) { rub.pet = null; rub.flips = []; return; }
+    if (!p || p.held || PP.fpOwns?.(p)) { rub.pet = null; rub.flips = []; return; }
     if (rub.pet !== p) { rub.pet = p; rub.flips = []; rub.dir = 0; rub.lastX = x; return; }
     const dx = x - rub.lastX;
     if (Math.abs(dx) < 2) return;
@@ -200,6 +216,7 @@
     const now = performance.now();
     let near = null, best = 1e9;
     for (const p of G.pets) {
+      if(PP.fpOwns?.(p))continue;
       const [hx, hy] = p.headPos; const d = Math.hypot(x - hx, y - hy);
       if (d > 30 && d < 220 && d < best) { best = d; near = p; }
     }
@@ -225,7 +242,7 @@
     const sp = Math.hypot(G.mouse.vx, G.mouse.vy);
     if (sp < 1300) return;
     for (const p of G.pets) {
-      if (p.held || p.airborne || p.sleeping || p.peek || p.cooldown.hunt > 0 || (PP.F && PP.F.busy(p))) continue;
+      if (PP.fpOwns?.(p) || p.held || p.airborne || p.sleeping || p.peek || p.cooldown.hunt > 0 || (PP.F && PP.F.busy(p))) continue;
       const [hx, hy] = p.headPos;
       if (Math.hypot(x - hx, y - hy) < 320) {
         p.cooldown.hunt = 12;
@@ -260,6 +277,7 @@
   }
 
   function onUp(e) {
+    releaseAvatar();
     const x = e.clientX, y = e.clientY;
     if (G.editing) PP.scene.editUp();
     if (press?.pet && (x !== G.mouse.x || y !== G.mouse.y)) onMove(x,y);
@@ -361,6 +379,7 @@
 
   // ---------- 每帧：摸摸衰减、停在身上不动 ----------
   PP.interactTick = function (dt) {
+    releaseAvatar();
     if (G.bar) PP.refreshInteractive();
     for (const p of G.pets) {
       if (p.petting > 0) p.petting -= dt;
@@ -368,7 +387,7 @@
     }
     // 鼠标静止停在它身上 → 手心里睡着
     const p = G.hoverPet;
-    if (p && !press && Date.now() - G.mouse.lastMove > 15000 && p.affLevel >= 3 && !p.sleeping && !['handNap', 'eat', 'drink', 'toilet'].includes(p.action) && p.n.energy < 85) {
+    if (p && !PP.fpOwns?.(p) && !press && Date.now() - G.mouse.lastMove > 15000 && p.affLevel >= 3 && !p.sleeping && !['handNap', 'eat', 'drink', 'toilet'].includes(p.action) && p.n.energy < 85) {
       p.run('handNap', PP.ACTIONS.handNap);
     }
   };
@@ -390,6 +409,7 @@
     window.addEventListener('wheel', (e) => { markActive(); if (!api && PP.F && !uiPointer(e)) PP.F.onWheel(e.deltaY); }, { passive: true });
     document.addEventListener('mouseleave', () => { G.mouse.onScreen = false; G.hoverPet = null; });
     window.addEventListener('blur', () => {
+      releaseAvatar();
       if (dragPet) {
         dragPet.drop(0,0,true);
         dragPet=null; vel.length=0; G.mouse.vx=G.mouse.vy=0;

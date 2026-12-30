@@ -3206,7 +3206,7 @@
     const arrival=locatePlayer(p);
     if(!arrival){S().journeyOpen=false;cBar();PP.ui.toast('这里暂时没有安全的落脚点，请检查房间里的摆设。',2.4);return false;}
     p.interrupt(true);p.iw=null;p.fishing=null;p.tool=null;p.isleSpot=null;
-    fp={p,...arrival,keys:new Set(),last:performance.now(),t0:performance.now(),vz:0,air:false,
+    fp={p,...arrival,keys:PP.ROAM_INPUT.create(),last:performance.now(),t0:performance.now(),vz:0,air:false,
       bob:0,aim:null,aimT:0,saveT:0,auto:null,camD:fpDist(),fallZ:0};
     const q=fp.q;
     const savedOrbit=S().worldOrbit;
@@ -3625,10 +3625,10 @@
     if (fp) fpBar();
   }
   // ---- 键盘 ----
-  // A 往左、D 往右（横着走）；←→ 转身；W/↑ 往前；S/↓ 往后
-  const fpKeyMap = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', KeyA: 'l', KeyD: 'r', ArrowLeft: 'tl', ArrowRight: 'tr', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch' };
+  // 菜单和输入框可以截住冒泡，但不能截住先前在世界里按下的键的松开。
+  window.addEventListener('keyup',e=>{if(fp)PP.ROAM_INPUT.up(fp.keys,e);},true);
   window.addEventListener('keydown', (e) => {
-    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if(PP.ROAM_INPUT.editing(e))return;
     if(e.target?.closest?.('.routebook,.coffee-book,.actor-book,.metro-book,.vl-leaf,.desk-leaf,.souvenir-book,.journal-book')||document.querySelector('.coffee-book,.actor-book,.metro-book,.vl-leaf,.desk-leaf,.souvenir-book,.journal-book'))return;
     if(e.target?.closest?.('.herb-page'))return;
     if(fp&&(travelling()||sphere()||e.target?.closest?.('[data-pw]')&&/^(Arrow|Space|Enter)/.test(e.code)))return;
@@ -3753,7 +3753,14 @@
       e.preventDefault();e.stopImmediatePropagation();return;
     }
     if (e.key === 'Alt') { lookFree(); e.preventDefault(); return; } // Alt：先把鼠标放出来点按钮
-    { const k = fpKeyMap[e.code]; if (k && !e.altKey && !e.metaKey) { fp.keys.add(k); if (k !== 'run' && k !== 'crouch') fp.auto = null; e.preventDefault(); return; } } // 按住 Ctrl 蹲着也能走
+    {
+      const k=!uiOpen()&&PP.ROAM_INPUT.down(fp.keys,e);
+      if(k){
+        // 等路径计算、穿门教学和已经出发，都在收到手动方向时立即交还。
+        if(k!=='run'&&k!=='crouch')fp.auto=fp.mapGoal=fp.through=null;
+        e.preventDefault();return;
+      }
+    }
     if (e.code === 'Space' && !e.altKey && !e.metaKey) { if (!e.repeat) fpGlideKey(); fp.keys.add('up'); fpJump(); e.preventDefault(); return; }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     /* 按键照成熟游戏来：E / F 互动（GTA / 原神）、M 或 Tab 地图、按住 Alt 放出鼠标（原神）、Ctrl / C 蹲（GTA）、V 视角、滚轮镜头远近（原神）；没有快捷栏，看着东西点一下就做对的事、H 或 F1 按键说明 */
@@ -3773,8 +3780,20 @@
     if (e.code === 'KeyB') { foodPop(fp.p, L.vx0 + L.vw / 2, L.vy0 + L.vh / 2, true); e.preventDefault(); return; } // B：自己吃点东西（像原神的背包里点食物）
     if(e.code==='KeyQ'){e.preventDefault();PP.JOURNEY.fold();}
   });
-  window.addEventListener('keyup', (e) => { flightDeck?.up(e.code);tideTrip?.up(e.code);if (!fp) return; if(fp.hearth?.glass&&PP.HEARTH.aim(fp,e.code,false))return; if(e.code==='KeyI')fp.keys.delete('pilot'); if (e.code === 'Space') fp.keys.delete('up'); if (e.code === 'KeyC' || e.code === 'KeyX') fp.keys.delete('sink'); const k = fpKeyMap[e.code]; if (k) fp.keys.delete(k); if (e.key === 'Alt' && lookPref() && !fp.freeMouse && !fpMenu && !bigMap && !uiOpen()) { e.preventDefault(); lookGrab(); } }); // 松开 Alt：鼠标重新锁回画面（像原神）
-  window.addEventListener('blur', () => { if (fp) {PP.HEARTH?.stop(fp);fp.keys.clear();if(guided())walkControl.stop();} });
+  window.addEventListener('keyup', (e) => { flightDeck?.up(e.code);tideTrip?.up(e.code);if (!fp) return; if(fp.hearth?.glass&&PP.HEARTH.aim(fp,e.code,false))return; if(e.code==='KeyI')fp.keys.delete('pilot'); if (e.code === 'Space') fp.keys.delete('up'); if (e.code === 'KeyC' || e.code === 'KeyX') fp.keys.delete('sink'); if (e.key === 'Alt' && lookPref() && !fp.freeMouse && !fpMenu && !bigMap && !uiOpen()) { e.preventDefault(); lookGrab(); } }); // 松开 Alt：鼠标重新锁回画面（像原神）
+  function releaseMotion(){
+    if(!fp)return;
+    PP.HEARTH?.stop(fp);fp.keys.clear();
+    if(guided())walkControl.stop();
+    if(fp.stride)PP.GROUND_STEP.skip(fp.stride,fp);
+    fp.last=performance.now();
+  }
+  window.addEventListener('blur',releaseMotion);
+  window.addEventListener('pagehide',releaseMotion);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)releaseMotion();
+    else if(fp)fp.last=performance.now();
+  });
   // 滚轮：拉远（第三人称）/ 拉近（第一人称）
   window.addEventListener('wheel', (e) => {
     if(!fp||sphere()||travelling()||!e.deltaY||fpMenu||uiOpen()||PP.uiPointer?.(e))return;
@@ -4132,7 +4151,7 @@
   // 以指数阻力解析积分，同样的按键时长不受帧数影响，深水停划后滑出约半格。
   // 一横格相当于 2.45 个高程单位。正常划水约每秒 0.68 个身长，冲刺和升降沿用同一速度倍率。
   function swimPace(){
-    return 2.16*U.clamp(Math.sqrt(fpSpd()),.8,1.2)*(fp.keys.has('run')?1.56:1);
+    return PP.GROUND_STEP.swimPace(fpSpd(),fp.keys.has('run'));
   }
   function swimDepth(dt,water){
     const q=fp.q,K=fp.keys,C=water.city;
@@ -4218,8 +4237,16 @@
     if(fp.tideButton?.(x,y)&&tideTrip?.facing()){tideTrip.board();return;}
     if (!guided() && lookPref() && !fp.freeMouse && !lookOn() && lastPT !== 'touch') { lookGrab(); return; } // 锁定模式下鼠标被放开了（切窗口回来）：点一下画面重新锁上
     // 拖动 / 触屏滑：默认“转镜头”（往左滑 → 往左看）；菜单里能改成“拽画面”
-    const st = { x, y, yaw: fp.yaw, pitch: fp.pitch, moved: false }; G.uiDrag = true;
-    const mv = (ev) => { const dx = ev.clientX - st.x, dy = ev.clientY - st.y; if (Math.hypot(dx, dy) > 6) st.moved = true; if (!st.moved) return; const g = S().fpDrag === 'grab' ? -1 : 1; fp.yaw = st.yaw; fp.pitch = st.pitch; turnBy(dx * g, dy * g, 0.006 * fpSens()); document.body.style.cursor = 'grabbing'; };
+    const st={x,y,moved:false};G.uiDrag=true;
+    const mv=ev=>{
+      const dx=ev.clientX-st.x,dy=ev.clientY-st.y;
+      if(!st.moved&&Math.hypot(dx,dy)<=6)return;
+      // 方向键、斜坡和跨门也会调整朝向，只叠加上次鼠标采样之后的转角。
+      st.x=ev.clientX;st.y=ev.clientY;st.moved=true;
+      const sign=S().fpDrag==='grab'?-1:1;
+      turnBy(dx*sign,dy*sign,.006*fpSens());
+      document.body.style.cursor='grabbing';
+    };
     const cancel=owner.cancelTurn=()=>{
       window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);
       if(owner.cancelTurn!==cancel)return;
@@ -4334,26 +4361,57 @@
     }
     return null;
   }
-  /* 每一帧：记下水平速度（助跑跳用），蹲着的身高只在这一帧里生效 */
+  // 主角的世界位置归漫游控制器所有。桌面行为结束或被打断后，先恢复接管，
+  // 再测这一帧的步速。只有玩家派去执行的城堡任务可以提供另一个落脚点。
+  function controlActor(blocked){
+    const wanted=S().mode==='mini'&&S().miniMain||S().mainId;
+    if(wanted&&fp.p.d.id!==wanted||!G.pets.includes(fp.p))fpRetarget();
+    const p=fp.p,K=fp.keys;
+    if(!G.pets.includes(p)||p.held){fpStop(true);return false;}
+    const wasFollowing=fp.followTask===p;
+    fp.followTask=null;
+    if(p.action==='fp')return true;
+    const manual=!blocked&&(K.has('f')||K.has('b')||K.has('l')||K.has('r')||fp.auto||fp.mapGoal||fp.depth?.go);
+    const home=!fp.depth&&!destId();
+    const task=home&&(p._byYou||p.iw||wasFollowing);
+    if(p.action&&!manual&&(task||p.action==='fed')){
+      if(task&&p.iw)fp.followTask=p;
+      return true;
+    }
+    // 同一位置对象要供本步的手动行走、地形检测与镜头一起使用。
+    const foot=task&&p.ip?{...p.ip}:null;
+    if(p.action)p.interrupt(true);
+    if(foot&&Number.isFinite(foot.u+foot.v+(foot.z??Z[foot.lv]))){
+      Object.assign(fp.q,{u:foot.u,v:foot.v,z:foot.z??Z[foot.lv],lv:foot.lv});
+      fp.air=false;fp.vz=0;
+    }
+    p.iw=p.isleSpot=null;p._byYou=false;
+    fpSync();p.run('fp',A.fpCtl);
+    return true;
+  }
+  // 按住场景拖动是在转头，仍要接收方向、跑步、游泳。只有拖窗体和界面才暂缓脚步。
+  const draggingUI=()=>G.uiDrag&&!fp.cancelTurn;
   function fpTick(dt,frameTime) {
     if(!fp||flightDeck?.step(dt)||tideTrip?.step(dt))return;
+    const panel=uiOpen(),blocked=fpMenu||bigMap||panel||document.hidden||draggingUI();
+    if(blocked&&fp.keys.size)fp.keys.clear();
+    if(!controlActor(blocked))return;
+    if(lookOn()&&panel)popCheck();
     const {u,v,z}=fp.q,from=destId();
     // 纵谷切镜或同一帧二次绘制只预热下一段。不要把一个零时长的绘制当成松开了前进键。
     if(fp.depth&&dt===0&&fp.stride?.owner===fp.p&&fp.stride.sp===fp.p.d.species&&
-        !fpMenu&&!bigMap&&!G.uiDrag&&!document.hidden&&!uiOpen()){
+        !blocked){
       vale.prepare();return;
     }
     const land=!fp.air&&!fp.swim&&!fp.glide&&!fp.lift;
-    const step=PP.GROUND_STEP.start(fp,from,dt,fpMenu||bigMap||uiOpen()||G.uiDrag||document.hidden,!!S().reduceMotion);
+    // 起身的第一步就要承重。等移动完成后才解坐姿会漏掉这一帧的步态。
+    if(fp.pose&&!blocked&&(fp.auto||fp.air||fp.keys.has('f')!==fp.keys.has('b')||fp.keys.has('l')!==fp.keys.has('r')))fp.pose=null;
+    const step=PP.GROUND_STEP.start(fp,from,dt,blocked,!!S().reduceMotion);
     if(fp.depth){
-      const wanted=S().mode==='mini'&&S().miniMain||S().mainId;
-      if(wanted&&fp.p.d.id!==wanted||!G.pets.includes(fp.p))fpRetarget();
-      if(!G.pets.includes(fp.p)||fp.p.held){fpStop(true);return;}
-      if(lookOn()&&uiOpen())popCheck();
-      vale.step(dt,fpMenu||bigMap||uiOpen()||document.hidden,!!(G.uiDrag||sphere()||travelling()));
+      vale.step(dt,blocked||fp.p.action!=='fp',!!(sphere()||travelling()));
       bodyNow=BODYH;return;
     }
-    try {fpTick0(dt,frameTime);} finally {bodyNow=BODYH;}
+    try {fpTick0(dt,frameTime,blocked);} finally {bodyNow=BODYH;}
     if(fp&&!destId())vale?.consider();
     if(fp?.depth)return;
     if(!fp||dt<=0)return;
@@ -4370,7 +4428,7 @@
     fp.spd=fp.air?fp.spd:(fp.spd||0)+(speed-(fp.spd||0))*Math.min(1,dt*10);
     if(PP.TRACKS&&land&&from===id&&speed>.001){
       const b=id&&PP.DEST.B[id],weather=wfx();
-      PP.TRACKS.walk(fp,id,u,v,z,dt,performance.now(),b?.snowy||snowy(),weather.snow>0||weather.rain>0);
+      PP.TRACKS.walk(fp,id,u,v,z,dt,frameTime??performance.now(),b?.snowy||snowy(),weather.snow>0||weather.rain>0);
     }
   }
   function edgeLook(dt){
@@ -4379,17 +4437,18 @@
       if (mx >= 0 && mx <= L.vw && my >= 0 && my <= L.vh) { const kx = mx < bx ? -(1 - mx / bx) : mx > L.vw - bx ? 1 - (L.vw - mx) / bx : 0, ky = my < by ? 1 - my / by : my > L.vh - by ? -(1 - (L.vh - my) / by) : 0;
         fp.yaw += kx * 2.2 * dt * fpSens(); fp.pitch = U.clamp(fp.pitch + ky * 1.1 * dt * fpSens(), -1.3, 1.3); } }
   }
-  function fpTick0(dt,frameTime) {
-    // 菜单之外的主角变动（出行、回家或收养）也要接管。平时不逐帧筛选所有动物。
-    const wanted=S().mode==='mini' && S().miniMain || S().mainId;
-    if((wanted && fp.p.d.id!==wanted) || !G.pets.includes(fp.p))fpRetarget();
+  function fpTick0(dt,frameTime,paused) {
     if(destId()==='metro')harborTick(dt);
     else if(destId())PP.TOWNLIFE?.update(destId());
     if(destId()==='brook'&&fp.under&&!sphere()&&!travelling()&&!fpMenu&&!bigMap&&!document.hidden&&!uiOpen())PP.ANGLING?.observe?.(fp);
-    const p = fp.p; if (!G.pets.includes(p) || p.held) { fpStop(true); return; }
-    if (lookOn() && uiOpen()) popCheck();
+    const p=fp.p;
     if(fp.wheel)PP.THERMOSCOPE.step(fp,dt,fpMove,fpSpd(),destId()||bigMap||fpMenu||uiOpen());
     if(fp.cookApproach&&PP.COOKERY.stride(fp,dt,fpMove,destId()||bigMap||fpMenu||uiOpen()))return;
+    // 看图或读菜单时保留路线和当前路点。不要一边清空步速一边仍用导航推进位置。
+    // 离地时继续落地，专属互动和电梯各走自己的计时。
+    if(paused&&fp.auto&&!fp.air&&!fp.lift&&!fp.work&&!fp.hearth&&p.action==='fp'){
+      p.anim=fp.pose||'idle';fpSync();return;
+    }
     if(fp.auto?.spring&&fp.auto.i>=fp.auto.pts.length&&descendSpring(fp.auto.spring,dt)){fpSync();return;}
     if(fp.stair&&riseFromPool(dt)){fpSync();return;}
     if(fp.dewApproach&&dewApproach(dt)){fpSync();return;}
@@ -4417,10 +4476,11 @@
       fp.cup=cup&&!cup.stowed&&!fp.swim&&!fp.fish&&!fp.wood&&!fp.glide&&(!fp.work||performance.now()>=fp.work.t0+fp.work.dur)?cup:null;
     }
     // 地图可先选点。导航分帧准备，手动移动立即取消，场景切换不继承旧目标。
-    if(fp.mapGoal && (K.has('f') || K.has('b') || K.has('l') || K.has('r') || fp.swim || fp.mapGoal.id!==destId()))fp.mapGoal=null;
+    if(fp.mapGoal&&(K.has('f')||K.has('b')||K.has('l')||K.has('r')||K.has('tl')||K.has('tr')||
+       fp.swim||fp.mapGoal.id!==destId()))fp.mapGoal=null;
     if((fp.mapGoal || bigMap || S().fpMap!==false) && (!navC || navC.V!==vox || fp.mapGoal)){
       const ready=navReady(fp.mapGoal?6:2);
-      if(ready&&fp.mapGoal&&!voxB){
+      if(!paused&&ready&&fp.mapGoal&&!voxB){
         const goal=fp.mapGoal;fp.mapGoal=null;
         startMapWalk(goal);
       }
@@ -4440,11 +4500,17 @@
         performance.now()-walk.at>(walk.exit?3000:8000)||walk.exit&&portalLocal(q,walk.exit).depth<=-3.08)fp.through=null;
       else mv=1; // 和按 W 相同的移动、碰撞、开门检查。任意方向键均立即接管。
     }
-    // 主角被派去干别的事（你点了床、浴盆……）：镜头跟着它；你一按方向键就收回来
-    if (p.action !== 'fp' && !p.action) { fp.q = Object.assign({}, fp.q, (() => { const q0 = ipOf(p); return { u: q0.u, v: q0.v, lv: q0.lv, z: q0.z != null ? q0.z : Z[q0.lv] }; })()); p.isleSpot = null; p.run('fp', A.fpCtl); }
-    if (p.action !== 'fp') {
-      if (mv || st) { p.interrupt(true); p.iw = null; p.isleSpot = null; const q0 = ipOf(p); fp.q = { u: q0.u, v: q0.v, lv: q0.lv, z: q0.z != null ? q0.z : Z[q0.lv] }; fp.air = false; p.run('fp', A.fpCtl); }
-      else { const q0 = p.isleSpot || ipOf(p); fp.q = { u: q0.u, v: q0.v, lv: p.isleLv != null ? p.isleLv : q.lv, z: q0.z != null ? q0.z : Z[p.isleLv || 1] }; fp.air = false; fp.vz = 0; return; }
+    if(p.action!=='fp'){
+      if(p.action!=='fed'){
+        const at=p.isleSpot||ipOf(p),lv=p.isleLv??at.lv??q.lv;
+        Object.assign(q,{u:at.u,v:at.v,lv,z:at.z??Z[lv]});
+        fp.air=false;fp.vz=0;
+        if(fp.followTask){
+          fp.stride.routed=true;
+          fp.stride.intent=p.iw?.run?PP.GROUND_STEP.walk:0;
+        }
+      }
+      return;
     }
     const atMachine=ungripping||!!fp.wheel||fp.work?.verb==='grind'||!!fp.work?.cafeJob&&!!fp.work.st;
     if(!atMachine)fp.yaw += tn * 2.4 * dt; // → 往右转，← 往左转
@@ -4468,11 +4534,10 @@
         }
       }
     }
-    /* 坐下（C）/ 躺下（Z）：一动就起来；坐着、躺着慢慢回体力 */
-    if (fp.pose && (mv || st || fp.auto || fp.air)) { fp.pose = null; }
+    // Z 坐下或躺下，休息时慢慢恢复体力。
     if (fp.pose) { mv = 0; st = 0; p.n.energy = Math.min(100, p.n.energy + dt * (fp.pose === 'lie' ? 0.6 : 0.25)); }
     // 地图上点了个地方：自己走过去（按方向键就停）
-    if (fp.auto && !mv && !st) {
+    if (fp.auto && !mv && !st && !paused) {
       const au = fp.auto;
       let t=au.pts[au.i];
       // 已经站在检验过的平层角点上，同一帧就迈向下一段。最后一步仍交给到站动作。
@@ -6002,6 +6067,9 @@
     // 先为完整身形预留悬臂，让相机绕过前方的廊柱、矮墙和坡坎。室内另求梁下净空。
     const skyOrbit=free&&high&&canopy&&!indoor&&!fp.air&&D>6.8;
     const frameBack=skyOrbit?Math.min(D,U.clamp(4.543+ht*.298,5.48,6.94)):required;
+    // 能从梁下正常看到肩背时，头顶的屋面和门框不应把跟随视角推成俯视。
+    // 仍按真实的近墙距离渐进抬臂。悬臂改变角度后重新检查，不能直接沿用旧退距。
+    let clearBack=null;
     if((free||trailFollow)&&!fp.swim&&(!indoor||homeOrbit)){
       // 花廊的座背沿檐梁，藤叶之间的小缝不够相机通过。转到背后时提前抬高，再沿侧肩放回。
       const over=garden&&roof<ceil&&Number.isFinite(fp.hearth.face)?
@@ -6010,14 +6078,30 @@
       // 岸边系缆柱贴身时要提前顺着柱面抬起，不能等拦住整条短臂后突然从柱下跳到柱顶。
       // 近景只算贴地的实体，仍允许从棚下看出去。拉远或穿行廊道时才计入悬挑的屋面。
       const cap=skyOrbit?-1.451:walking?-1.508:homeOrbit?-1.17:-1.488;
-      const limit=Math.min(over,orbitTilt(q,aim,yaw,pitch,frameBack,cap,belowBeam,skyOrbit||!!walking));
+      if(walking){
+        clearBack=sweep();
+        // 柱影靠近相机路径时先抬臂，不能等一碰到柱角才跳上去。
+        if(clearBack>frameBack-.24){
+          for(const d of [.12,.56,1.04,1.61,2.15,2.76]){
+            if(d>=clearBack)break;
+            const u=q.u+du*d,v=q.v+dv*d,z=zAt(d);
+            if(bodyHits(u-.5*dv,v+.5*du,z-.23,.46)||bodyHits(u+.5*dv,v-.5*du,z-.23,.46)){
+              clearBack=null;break;
+            }
+          }
+        }
+      }
+      const highRoom=clearBack!=null?liftEase(U.clamp((clearBack-frameBack+.24)/Math.min(1.1,D-frameBack+.24),0,1)):0;
+      const ceilingAngle=highRoom===1?pitch:Math.min(over,orbitTilt(q,aim,yaw,pitch,frameBack,cap,belowBeam,skyOrbit||!!walking));
+      const limit=ceilingAngle+(pitch-ceilingAngle)*highRoom;
       if(limit!==pitch){
+        clearBack=null;
         pitch=trailFollow?pitch+(limit-pitch)*trailWeight:limit;
         const c=Math.cos(pitch);
         du=-Math.cos(yaw)*c;dv=-Math.sin(yaw)*c;dz=-Math.sin(pitch)*ZK3;
       }
     }
-    k=sweep();
+    k=clearBack??sweep();
     // 菜畦通道背后的棚柱可能挡住肩后。跟随已经拉到全身时才借用俯仰避障，
     // 避免伸手和收手的转角让相机在肩后、双眼间反复来回。缩回眼位仍按原过渡。
     if(free||trailFollow||(plotLane>0||fp.swim)&&k<required){
@@ -6063,7 +6147,7 @@
       if(k<required){
         let choice=pitch,best=k;
         const scan=n=>{
-          if(n<-(walking?1.569:1.539)||n>1.539)return false;
+          if(n<-(walking?1.570795:1.539)||n>1.539)return false;
           set(n);
           const room=clear(sweep());
           if(room>best){choice=n;best=room;}
@@ -6079,7 +6163,7 @@
           const h=i*.122;
           if(scan(wanted-h)||(!homeOrbit||!indoor||wanted>0)&&scan(wanted+h))break;
         }
-        if(best<required)scan(walking?-1.569:-1.539);
+        if(best<required)scan(walking?-1.570795:-1.539);
         if(best>=required&&Math.abs(choice-wanted)>.042){
           // 只在可用侧二分，降低窄柱、檐口和台阶带来的阶梯跳动。
           let near=wanted;
@@ -9648,20 +9732,41 @@
     fp.mapGoal=fp.mx=fp.my=fp.pose=fp.sampleFocus=fp.through=null;
     return true;
   }
+  // 走向床、座椅、浴盆或花台，速度按秒计。每个小段仍要落在同一层的可走地面上。
+  // 到折点时本帧剩余的距离可以继续用；禁止用一大步直接跨过家具或盆沿。
+  function approachWalk(route,dt,pace,segment,floorAt,lv){
+    const q=fp.q;
+    let left=Math.max(0,dt)*pace*fpSpd();
+    while(route.i<route.pts.length){
+      const t=route.pts[route.i],du=t.u-q.u,dv=t.v-q.v,d=Math.hypot(du,dv);
+      if(d>.00001){
+        if(left<.000001)return 0;
+        const stride=Math.min(left,d),n=Math.ceil(stride/segment),k=stride/d;
+        const u=q.u,v=q.v;
+        for(let i=1;i<=n;i++){
+          const x=u+du*k*i/n,y=v+dv*k*i/n;
+          if(!floorAt(x,y,lv)||!fpStepTo(x,y))return -1;
+        }
+        fp.p.anim='walk';
+        left-=stride;
+        if(d-stride>.00001)return 0;
+      }
+      if(route.i===route.pts.length-1)return 1;
+      route.i++;
+    }
+    return -1;
+  }
   function restStep(dt){
     const a=fp.auto,{pr,owner,place}=a.rest,q=fp.q,[u,v,lv]=place?.at||pr.at;
     if(fp.p!==owner||fp.p.action!=='fp'||fp.hearth||destId()||fpMenu||bigMap||uiOpen()||
        fp.air||fp.swim||fp.lift||fp.q.lv!==lv||fp.keys.has('jump')||fp.keys.has('crouch')){
       fp.auto=null;return false;
     }
-    const t=a.pts[a.i],du=t.u-q.u,dv=t.v-q.v,d=Math.hypot(du,dv);
-    const step=Math.min(d,.151,Math.max(0,dt)*4.375*fpSpd());
-    if(step>.000001){
-      const x=q.u+du*(step/d),y=q.v+dv*(step/d);
-      if(!restFloor(x,y,lv)||!fpStepTo(x,y)){
-        fp.auto=null;fp.p.anim='idle';PP.ui.toast('前面被挡住了，挪开一点再试吧',1.52);return false;
-      }
-      fp.bob+=dt*8;fp.p.anim='walk';
+    const at=approachWalk(a,dt,4.375,.151,restFloor,lv);
+    if(at<0){
+      fp.auto=null;fp.p.anim='idle';PP.ui.toast('前面被挡住了，挪开一点再试吧',1.52);return false;
+    }
+    if(dt>0){
       const aim=place?.seat||pr.sleeper||pr.basin||pr.spot||
         (pr.do==='drink'&&pr.target&&{u:pr.target[0],v:pr.target[1]});
       if(aim){
@@ -9670,7 +9775,7 @@
       }
       fp._cam=fp._camT=fp._vmPose=null;
     }
-    if(d-step<.001&&++a.i===a.pts.length){
+    if(at===1){
       fp.auto=null;fp.p.anim='idle';
       if(Math.hypot(u-q.u,v-q.v)<.016&&props().some(p=>p.id===pr.id&&p.at[2]===lv))
         startRest({k:'prop',pr});
@@ -10771,6 +10876,7 @@
       });
       if(!actor)throw new Error('主角未能绑定到当前物种 '+fp.p.d.species);
       fp._hero=actor;
+      PP.TRACKS?.settle?.(fp);
       actor.lookInput=fp.pitch;
       // 伸手扶苇、钩漂木时，肩线会随接触点偏转，玩家没有转动视线。
       // 留下这一帧的真实输入，防止相机在提交身体之前又解一次手和眼位。
@@ -11139,7 +11245,8 @@
     ctx.fillStyle=sg;ctx.fillRect(x,y,w,h);
   }
   function fpFrame(ctx) {
-    const now = performance.now(), dt = Math.min(0.05, (now - fp.last) / 1000); fp.last = now;
+    const now=performance.now(),elapsed=Math.max(0,(now-fp.last)/1000),dt=Math.min(.05,elapsed);
+    fp.last=now;
     let flight=travelling();
     if(flight){
       const previous=flight;
@@ -11153,7 +11260,18 @@
       }
     }
     fp.cafePage=PP.COFFEE_UI?.preview?.();
-    fpTick(dt,now); if (!fp) return;
+    // 只给步行物理补小步。窗体、列车、飞行器和处于阻塞状态的世界仍按一次画面更新。
+    if(elapsed<=.05||flight||sphere()||fp.rail||fp.voyage||fpMenu||bigMap||document.hidden||draggingUI()||
+       fp.depth?.pending||fp.p.action!=='fp'||uiOpen())fpTick(dt,now);
+    else{
+      const owner=fp,depth=fp.depth,site=destId();
+      PP.GROUND_STEP.advance(elapsed,now,(h,at)=>{
+        fpTick(h,at);
+        return fp===owner&&fp.depth===depth&&destId()===site&&!fp.depth?.pending&&
+          !fp.rail&&!fp.voyage&&!fpMenu&&!bigMap&&!uiOpen();
+      });
+    }
+    if(!fp)return;
     fp.tideButton=null;
     // 车窗和驾驶舱在地面视口之前返回，也要采集完整一帧的负载。
     // 只在方窗清晰度自适应时启用。票页、球面和转场不作为降档依据。
@@ -11197,7 +11315,7 @@
     const pix=fpQ()==='pixel',adaptive=S().fpAdaptive!==false;
     if(!pix&&adaptive){
       (fp._pace||=PP.PACE.create()).sample(now,[destId(),w,h,DPR()].join('/'),
-        !!bigMap||fpMenu||document.hidden||!!G.uiDrag||!!fp.picnic);
+        !!bigMap||fpMenu||document.hidden||!!draggingUI()||!!fp.picnic);
     }else fp._pace=null;
     // 新远景按相机射线从三维空间中取样。延迟解码或资源不可用时保持已有天空。
     if(fp.depth&&!vale.onHome()){
@@ -11490,7 +11608,7 @@
     // 默认给左爪和地面留空间，H 可以展开，已设置的偏好继续沿用。
     if(!walkVisible&&!showingCatch&&!fpMenu&&!bigMap&&!uiOpen()){
       const expanded=S().fpKeysHide===false;
-      const firstHint=S().fpKeysHide==null&&performance.now()-fpHintT<4250;
+      const firstHint=PP.ROAM_SETTINGS.firstHint?.(fpHintT);
       const free=!fp.work?.site&&!fp._vmPose?.wk&&!fp.glide&&!prompt.aim&&!fp.cup&&!fp.swim;
       // 极小窗优先显示眼前能操作的物件，避免把提示挤到顶栏或覆盖按键。
       if(expanded?(!actionVisible||shareHints):firstHint&&!actionVisible&&free&&w>375)PP.ROAM_SETTINGS.keys(ctx,x0,y0,w,h,{expanded,withAction:!!actionVisible,
@@ -11827,7 +11945,7 @@
       !fp.keys.has('jump')&&!fp.keys.has('crouch')&&!fp.keys.has('f')&&!fp.keys.has('b')&&!fp.keys.has('l')&&!fp.keys.has('r');
   }
   function potStep(dt){
-    const a=fp.auto,w=a.flower,q=fp.q,[u,v,lv]=w.pr.at,t=a.pts[a.i];
+    const a=fp.auto,w=a.flower,q=fp.q,[u,v,lv]=w.pr.at;
     const turn=x=>Math.atan2(Math.sin(x),Math.cos(x));
     const stop=()=>{
       fp.auto=null;fp.p.anim='idle';
@@ -11835,21 +11953,16 @@
     if(!potHeld(w)||q.lv!==lv||Math.abs(turn(a.yaw-fp.yaw))>.08||Math.abs(a.pitch-fp.pitch)>.08){
       stop();return false;
     }
-    const du=t.u-q.u,dv=t.v-q.v,d=Math.hypot(du,dv),walk=Math.min(d,.117,Math.max(0,dt)*3.67*fpSpd());
-    if(walk>.000001){
-      const x=q.u+du*(walk/d),y=q.v+dv*(walk/d);
-      if(!potFloor(x,y,lv)||!fpStepTo(x,y)){
-        stop();PP.ui.toast('前面被挡住了，请从花台内侧靠近。',1.81);return false;
-      }
-      fp.bob+=walk*2.41;fp.p.anim='walk';
+    const at=approachWalk(a,dt,3.67,.117,potFloor,lv);
+    if(at<0){
+      stop();PP.ui.toast('前面被挡住了，请从花台内侧靠近。',1.81);return false;
     }
     const [x,y]=F.GPOTS[w.i],theta=Math.atan2(y-q.v,x-q.u);
     const pitch=Math.atan2(Z[lv]+1.873-q.z-eyeAbove(),Math.max(1,Math.hypot(x-q.u,y-q.v))*ZK3);
     fp.yaw=a.yaw=fp.yaw+U.clamp(turn(theta-fp.yaw),-dt*4.52,dt*4.52);
     fp.pitch=a.pitch=fp.pitch+U.clamp(pitch-fp.pitch,-dt*3.34,dt*3.34);
     fp._cam=fp._camT=fp._vmPose=null;
-    if(d-walk>.0001)return true;
-    if(a.i+1<a.pts.length){a.i++;return true;}
+    if(!at)return true;
     fp.p.anim='idle';
     if(Math.abs(turn(theta-fp.yaw))>.008||Math.abs(pitch-fp.pitch)>.008)return true;
     stop();
@@ -12633,6 +12746,7 @@
   }
   const baseDecide = PP.Pet.prototype.decide;
   PP.Pet.prototype.decide = function () {
+    if(PP.fpOwns(this))return;
     if (G.isle && this.isleSpot && !this.sleeping && !this.fishing) { const s = this.isleSpot, a = area(), q = ipOf(this); this.isleSpot = null; if (Math.hypot(s.u - q.u, s.v - q.v) > 6) { const c = nearFree(a, s.u, s.v, q.lv); setIp(this, c[0], c[1], q.lv); } }
     if (G.isle && this.tool && !this.gen) this.tool = null;
     this._byYou = false;

@@ -31,7 +31,7 @@ function terrain(){
     'for(let i=0;i<GN;i++)for(let j=0;j<GN;j++)navCell(F.AREA,map.g,map.h,1,i,j);',
     'const companions=P.HOME_PETS,CEN=F.CEN,S=()=>({}),bigMap=null,fpMenu=null,uiOpen=()=>false;',
     'const eyeAbove=()=>5.63,fpSpd=()=>1,potBegin=w=>{fp.begun=w;};PP.ui={toast(){}};',
-    fn('restFloor'),fn('potFloor'),fn('potRoute'),fn('potHeld'),fn('potStep'),
+    fn('restFloor'),fn('potFloor'),fn('potRoute'),fn('potHeld'),fn('approachWalk'),fn('potStep'),
     'return {blocked,surf,fpPlan,restFloor,potFloor,potRoute,potStep,set:f=>{fp=f;}};'
   ];
   return Function('P','econ','model',parts.join('\n'))(P,econ,mesh);

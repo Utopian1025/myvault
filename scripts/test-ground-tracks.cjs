@@ -8,9 +8,10 @@ fs.mkdirSync(out,{recursive:true});
 const ids=(process.argv[3]||'snow,desert,beach,antarctic,sea,forest').split(',');
 runPlaytest(async page=>{
   const result=[];
-  const driver=await page.evaluate(async()=>{
+  const driver=await page.evaluate(async full=>{
     const P=window.PP,I=P.isle,D=I.fpDebug,env=P.env.get();
     if(!P.g3.init()||!P.TRACKS)throw Error('未载入足迹或 WebGL2');
+    if(full&&!await P.g3.fullWorld())throw Error('未获得完整地面材质');
     P.env.get=()=>({...env,time:{...env.time,phase:'day'},fx:{}});
     P.season=()=>'summer';
     Object.assign(P.G.save.settings,{fpKeysHide:true,fpFull:true,fpHands:true,fpMouse:false,fpDist:0,fpMap:true,fpQ:'fine',islePix:false});
@@ -28,7 +29,7 @@ runPlaytest(async page=>{
     };
     window.play={P,I,D,f,c,ctx,gl,draw};
     return driver;
-  });
+  },process.argv.includes('--full'));
   for(const id of ids){
     const start=await page.evaluate(async id=>{
       const {P,I,D,f}=play;

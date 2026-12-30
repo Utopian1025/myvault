@@ -117,9 +117,9 @@
     }
     k.slot=b.slot;k.turns++;
   }
-  function describe(k,h){
+  function describe(k){
     if(k.away)return '伊芙沿山路出门了，过午就回。';
-    if(h<5||h>=21)return '灯熄了，伊芙已经睡下。';
+    if(k.asleep)return '灯熄了，伊芙已经睡下。';
     if(k.frozen)return '网眼结了霜，等暖和些再取水。';
     if(k.storm)return '风太急，伊芙把网收进了檐下。';
     if(k.action==='wring')return '伊芙在拧网，水珠顺着竹槽落进缸里。';
@@ -152,7 +152,7 @@
     if(out.pending){
       out.canDraw=out.canWring=out.canWater=false;
       out.line='正在核对离开这段时间收了多少露水，请稍后再来。';
-    }else out.line=describe(out,hour);
+    }else out.line=describe(out);
     return out;
   }
   // 只读。不能因远处看见屋顶、开手记或补动画就结算居民日程。

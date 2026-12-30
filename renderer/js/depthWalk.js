@@ -12,6 +12,12 @@
   const wrap=a=>atan2(sin(a),cos(a));
   const near=(q,p,r)=>abs(p.z-q.z)<8.4&&xy(p,q)<=r;
   const levels=['','一','二','三','四','五','六','七'];
+  const floatDepth=4.298,upSlope=2.864,downSlope=3.132,bankSlope=7;
+  const coldPool=L=>L?.index===2||L?.index===7;
+  function waterDepth(L,u,v,z){
+    const w=L?.water(u,v);
+    return w==null?0:max(0,w-z);
+  }
   const mod=L=>L&&P['DEPTH_'+L.id.toUpperCase()];
   function joint(L,x,y,z){
     const g=D.closest(L.index,x,y,z);
@@ -195,9 +201,19 @@
     }
     return false;
   }
+  // 层内是连续的三角坡面。固定的每帧台阶余量会让小步爬上绝壁，低帧却卡在半坡。
+  // 只有洞口毛石和跨层搭缝沿用实体台阶余量。地图和脚下必须按同一坡度判定。
+  function slopeAllows(L,a,x,y,span,up,down,steps){
+    if(up<=max(steps?.293:1e-7,span*upSlope)&&down<=max(steps?.672:1e-7,span*downSlope))return true;
+    // 冷水槽的床面比陆坡陡，深水一侧实际由浮力承托。只给贴水的坡面留空间，
+    // 不允许从池底翻上井台或借离岸的一步登上干崖。
+    if(steps||!coldPool(L)||max(up,down)>bankSlope*span)return false;
+    if(L.index===2&&min(xy(a,L.end),hypot(x-L.end.u,y-L.end.v))<4.879)return false;
+    return L.onBank(a.u,a.v)||L.onBank(x,y);
+  }
   function canStep(L,a,b){
     const z=base(L,b.u,b.v),from=base(L,a.u,a.v);
-    if(z==null||from==null||abs(z-from)>max(1.16,2.714*xy(a,b)))return false;
+    if(z==null||from==null||!slopeAllows(L,a,b.u,b.v,xy(a,b),z-from,from-z,!L))return false;
     return !hits(L,b.u,b.v,z);
   }
   function canGo(q,b,L){
@@ -666,6 +682,7 @@
             }else Object.assign(q,z!=null&&abs(z-a.z)<4.981&&roomBesideRim(area,a.u,a.v,z)||area?.start||start);
           }
           d.safe=uvt(q);d.checkpoint=uvt(q);
+          f().swim=waterDepth(area,q.u,q.v,q.z)>=floatDepth;
           const w=a.arrival;
           if(w&&Number.isFinite(w.yaw+w.u+w.v+w.z)&&near(q,w,4.2))
             d.arrival={...uvt(w),returning:!!w.returning,yaw:w.yaw};
@@ -701,9 +718,9 @@
         const z=base(next,x,y);
         if(z==null)return false;
         const foot=base(L,q.u,q.v)??q.z,span=hypot(x-q.u,y-q.v);
-        const step=max(.293,span*2.864);
-        if(z>max(foot,q.z)+step)return false;
-        if(foot-z>max(.672,span*3.132))return false;
+        const up=z-max(foot,q.z),down=foot-z;
+        if(up>max(.293,span*upSlope)||down>max(.672,span*downSlope))return false;
+        if(!slopeAllows(L,q,x,y,span,up,down,!L||next!==L))return false;
         const height=p.crouch?4.27:7.8;
         if(hits(next,x,y,max(z,p.air?q.z:z),height))return false;
         // 双脚离地时仍要有能站回去的位置，松开方向不能坠进低岩芯。越过有可落脚地面的台阶不受影响。
@@ -716,7 +733,9 @@
         }
         q.u=x;q.v=y;
         if(!p.air||z>q.z)q.z=z;
-        if(at){L=next;setLevel(at.link,at.side>0);}
+        // 两层共享石门的同一套世界坐标。先把整步走完，再计算步幅。
+        // 在这里重设出发点，最后一个子步恰好过门时会把速度误记为零。
+        if(at){L=next;setLevel(at.link,at.side>0,false,true);}
         return true;
       }
       // 撞到斜着的树根时，剩下的步长沿树根切线走。候选点仍检查屋顶、坡度、其他根及门洞。
@@ -733,6 +752,21 @@
           const dx=vx+nx*d,dy=vy+ny*d,step=vx*vx+vy*vy;
           if(dx*vx+dy*vy>step*.017&&dx*dx+dy*dy<=step*1.027&&go(q.u+dx,q.v+dy))return true;
         }
+        // 旧记录可能停在两条近路之间的峭面。只保留按键沿等高线的分量，
+        // 让人能顺坡横出或回退，不替正撞山壁的玩家选择方向。
+        if(L&&!p.air){
+          const span=hypot(vx,vy);
+          if(span>1e-7&&!slopeAllows(L,q,x,y,span,ground-q.z,q.z-ground,false)){
+            const e=.138*span,u=q.u+vx*.5,v=q.v+vy*.5;
+            const gx=(base(L,u+e,v)??ground)-(base(L,u-e,v)??ground);
+            const gy=(base(L,u,v+e)??ground)-(base(L,u,v-e)??ground);
+            const n=hypot(gx,gy);
+            if(n>2*upSlope*e){
+              const side=(vy*gx-vx*gy)/n;
+              if(abs(side)>span*.168&&go(q.u-gy*side/n,q.v+gx*side/n))return true;
+            }
+          }
+        }
         const post=mast(L,x,y,foot,h,.363);
         const blocks=post?[post]:L?P.DEPTH_MAP.blockers(L,x,y):[];
         for(const a of blocks){
@@ -743,13 +777,21 @@
           if(gap<.001)continue;
           const nx=(q.u-a.u)/gap,ny=(q.v-a.v)/gap;
           const side=vy*nx-vx*ny,into=vx*nx+vy*ny;
-          if(into>=0||abs(side)<.041*hypot(vx,vy))continue;
+          if(into>=0)continue;
+          if(abs(side)<.041*hypot(vx,vy)){
+            // 正对圆柱不要再依次试 X、Y，否则会无故挑一侧把人推走。
+            const t=min(1,max(0,gap-r-.0004)/(-into));
+            if(t>1e-5)go(q.u+vx*t,q.v+vy*t);
+            return true;
+          }
           const nib=max(into,min(0,r+.0004-gap));
           if(go(q.u+nx*nib-ny*side,q.v+ny*nib+nx*side))return true;
         }
         return false;
       }
-      const n=max(1,Math.ceil(hypot(dx,dy)/.107));
+      // 即使贴水行进，单次爬升也不超过原有台阶高度。岸线两侧、直走和引路用同一细分。
+      const byWater=coldPool(L)&&(L.onBank(q.u,q.v)||L.onBank(q.u+dx,q.v+dy));
+      const n=max(1,Math.ceil(hypot(dx,dy)/(byWater?.041:.107)));
       for(let i=0;i<n;i++){
         const x=q.u+dx/n,y=q.v+dy/n;
         if(!go(x,y)&&!deflect(x,y)){
@@ -892,7 +934,8 @@
       const a=points.find(a=>a&&base(L,a.u,a.v)!=null&&!hits(L,a.u,a.v,base(L,a.u,a.v)));
       if(!a)return;
       Object.assign(q,uvt(a));q.z=base(L,a.u,a.v);d.safe=uvt(q);
-      clearMotion(p);p.keys.clear();p.camZ=q.z;
+      clearMotion(p);p.swim=waterDepth(L,q.u,q.v,q.z)>=floatDepth;
+      p.keys.clear();p.camZ=q.z;
       note('已退到最近可站稳的地方');H.sync();persist();
     }
     function launchWork(choice){
@@ -1093,7 +1136,16 @@
       if(p.swim){note('朝看得见的浅岸游，脚下踩到石面就能上岸');return;}
       abandon();p.vz=17.51;p.air=true;
     }
-    function follow(dt,d,q,p){
+    // 鞋底离地前，阻力随水深增长。接近漂浮时按水深接到同一套划水速度。
+    // 地面步态在水里每帧清空，切勿再用 direct / guided 从零起步。
+    function waterStride(v,height,mult,fast){
+      if(height<=.156)return v;
+      const swim=P.GROUND_STEP.swimPace(mult,fast);
+      if(height>=floatDepth)return swim;
+      const drag=1-.527*ease(.156,3.219,height);
+      return mix(v*drag,swim,ease(2.034,floatDepth,height));
+    }
+    function follow(dt,d,q,p,height){
       const a=d.go,pts=a.pts;
       // 从门边的旧落点读档后立刻按 E，也只走到真正能踩的那一面。离开、转向操作照常取消。
       if(a.gate&&!cache.ready(a.gate.link)&&D.away(a.gate,q.u,q.v)<.427){
@@ -1116,10 +1168,18 @@
           }
           p.yaw=a.yaw;
         }
-        d.go=null;P.GROUND_STEP.skip(p.stride,p);a.run?.();return;
+        d.go=null;
+        // 普通引路到站后依旧要把最后半步踩完。只在交给器具、站台或过门动作时换姿。
+        if(a.run){P.GROUND_STEP.skip(p.stride,p);a.run();}
+        else p.stride.vx=p.stride.vy=p.stride.ramp=0;
+        return;
       }
       const next=pts[a.i],angle=dir(q,next),left=xy(q,next),g=p.stride;
-      const v=P.GROUND_STEP.guided(g,dt,left,H.speed(),false,a.i===pts.length-1);
+      const mult=H.speed(),fast=p.keys.has('run');
+      const landSpeed=p.swim?0:P.GROUND_STEP.guided(g,dt,left,mult,false,a.i===pts.length-1);
+      const v=waterStride(landSpeed,height,mult,fast);
+      if(p.swim)g.routed=true;
+      if(height>.078)g.intent=0;
       const settling=a.align&&a.i===pts.length-1&&left<.143;
       const diff=wrap(angle-p.yaw),dist=min((settling?max(.63,v):v)*dt,left);
       if(!settling)p.yaw+=clamp(diff,-dt*5.13,dt*5.13);
@@ -1135,20 +1195,35 @@
       const L=land(),g=p.stride,keys=p.keys;
       const mv=+keys.has('f')-+keys.has('b'),st=+keys.has('r')-+keys.has('l'),turn=+keys.has('tr')-+keys.has('tl');
       if((mv||st||turn)&&p.orbit)H.dropOrbit();
-      if(d.go&&(mv||st||turn&&d.go.closer))abandon();
+      // 转向也明确接管行走。否则引路会在同一帧将玩家扳回路向。
+      if(d.go&&(mv||st||turn))abandon();
       if(turn)p.yaw+=2.4*dt*turn;
       if(!turn&&!d.go)H.edges?.(dt);
+      const height=waterDepth(L,q.u,q.v,q.z);
       const low=!!p.crouchT||keys.has('crouch');
       p.crouch=!p.swim&&(low||p.crouch&&hits(L,q.u,q.v,q.z)&&!hits(L,q.u,q.v,q.z,4.27));
-      if(d.go)follow(dt,d,q,p);
+      if(d.go)follow(dt,d,q,p,height);
       else{
-        const wet=L?.water(q.u,q.v),height=wet==null?0:max(0,wet-q.z);
-        const drag=1-.527*ease(.156,3.219,height);
-        const cruise=P.GROUND_STEP.pace(g,mv,st,keys.has('run'),p.crouch,height>.078,drag,H.speed());
+        const mult=H.speed(),fast=keys.has('run');
+        let landSpeed=0;
+        if(!p.swim){
+          landSpeed=P.GROUND_STEP.pace(g,mv,st,fast,p.crouch,height>.078,1,mult);
+          if(height>.078&&height<1.12){
+            const walk=P.GROUND_STEP.pace(g,mv,st,fast,p.crouch,false,1,mult);
+            landSpeed=mix(walk,landSpeed,ease(.078,1.12,height));
+            if(height>=.368)g.intent=0;
+          }
+        }
+        const cruise=waterStride(landSpeed,height,mult,fast);
         const x=cos(p.yaw),y=sin(p.yaw),n=hypot(mv,st)||1;
+        const du=(x*mv-y*st)/n,dv=(y*mv+x*st)/n;
         g.manual=!!(mv||st);
-        const v=P.GROUND_STEP.direct(g,dt,(x*mv-y*st)/n,(y*mv+x*st)/n,g.manual?cruise:0,p.air,true);
-        if(v)move(v[0],v[1],dt);
+        if(p.swim){
+          if(g.manual)move(du*cruise*dt,dv*cruise*dt,dt);
+        }else{
+          const v=P.GROUND_STEP.direct(g,dt,du,dv,g.manual?cruise:0,p.air,true);
+          if(v)move(v[0],v[1],dt);
+        }
       }
       if(!state()||d.pending||d.work||d.run)return;
       const area=land(),z=base(area,q.u,q.v);
@@ -1169,8 +1244,14 @@
         if(q.z>cap){q.z=cap;p.vz=min(0,p.vz);}
         if(q.z<=z){p.vz=0;p.air=false;g.impact=.576;}
       }
-      const w=area?.water(q.u,q.v),swim=w!=null&&w-z>=4.298;
+      const swim=waterDepth(area,q.u,q.v,z)>=floatDepth;
       if(!p.air){
+        if(p.swim&&!swim&&!g.lock){
+          // 只把碰撞后真正走出的分量交还双脚。遇到浅岸不会突然停下再起步，贴墙也不攒冲量。
+          g.wet=false;g.intent=0;
+          g.vx=g.ax=(q.u-g.x)/dt;g.vy=g.ay=(q.v-g.y)/dt;
+          if(g.routed)g.ramp=hypot(g.vx,g.vy);
+        }
         p.swim=swim;p.under=false;q.z=z;
         if(!p.swim&&!hits(area,q.u,q.v,z)){
           d.safe=uvt(q);
@@ -1220,10 +1301,13 @@
       const d=state();
       return !d||d.index<0&&!d.run&&A.neckPoint(pos().u,pos().v).run<5.478;
     }
+    // 只记上次取景的数字，不拉住卸载的地形或角色。运动时为横穿树干提前收臂，
+    // 放开按键后逐渐缩小预留区，静止环顾时不因远在侧面的树抢走视线。
+    let lateral=null;
     function camera(head,yaw,look,distance,rise,fov){
       const p=f(),q=p.q,d=p.depth;
       const first={eye:head,yaw,pitch:look,fov,third:0};
-      if(distance<.306||d.pending)return first;
+      if(distance<.306||d.pending){lateral=null;return first;}
       const L=land(),ride=d.run&&runs[d.run.k];
       const pitch=mix(clamp(look*.836-.219,-1.35,1.008),-1.046,rise);
       const aim=q.z+clamp((head[2]-q.z)*.814,2.533,5.513);
@@ -1248,10 +1332,40 @@
         const baseZ=base(region,u,v);
         return baseZ==null||baseZ>z-.724||hits(region,u,v,z-.397,1.023,.281);
       }
-      function orbit(alpha,side=0){
+      // 树干和窄立柱从侧面进入跟随臂时，等射线正中才抬头会在一帧跳到树冠。
+      // 以树干在视线前后的实距预留一小段圆弧。视线方向不横摆，退距和仰角一起收放。
+      function post(alpha,side){
+        if(!L||ride||dock||limit<2.307||rise>.75||!L.solids?.length){lateral=null;return;}
+        const a=cos(yaw-side),b=sin(yaw-side);
+        const now=p.last||0,old=lateral,dt=old?(now-old.t)*.001:0;
+        const moved=old&&old.i===d.index&&dt>=0&&dt<.25&&xy(q,old)<3.82;
+        let ahead=moved?old.ahead:0;
+        if(moved&&dt>.0001){
+          const swept=abs(a*(q.v-old.v)-b*(q.u-old.u));
+          ahead=max(min(4.073,swept*.642/dt),ahead*Math.exp(-dt*2.07));
+        }
+        lateral={t:now,u:q.u,v:q.v,i:d.index,ahead};
+        const pad=.759+ahead;
+        let arm=limit,tilt=alpha;
+        for(let ix=-7;ix<=7;ix+=7)for(let iy=-7;iy<=7;iy+=7){
+          for(const stem of P.DEPTH_MAP.blockers(L,q.u+ix,q.v+iy)){
+            if(stem.r>1.628||stem.z>aim+2.19||stem.z+stem.h<aim-.33)continue;
+            const u=q.u-stem.u,v=q.v-stem.v,along=u*a+v*b;
+            const edge=along-stem.r-.361,sideGap=abs(v*a-u*b)-stem.r-.298;
+            if(along<-.281||edge>min(6.346,limit)||sideGap>pad)continue;
+            const near=max(.329,edge),small=min(limit,hypot(near,1.776*ease(4.17,1.316,near)));
+            const fromAbove=-Math.acos(min(1,near/small));
+            const fade=ease(-.269,.412,along)*ease(6.346,4.758,edge)*ease(.75,.217,rise);
+            const k=ease(pad,0,sideGap)*fade;
+            arm=min(arm,limit*Math.pow(small/limit,k));
+            tilt=min(tilt,mix(alpha,max(-1.356,fromAbove),k));
+          }
+        }
+        if(arm<limit)return {arm,tilt};
+      }
+      function orbit(alpha,side=0,arm=limit){
         // 离站后载具仍停在身后。吊钟的穹顶和篾篮上圈高于人物正常碰撞面，
         // 俯瞰时先让镜头从圈下探出，再随井口远去恢复原俯角。
-        let arm=limit;
         if(dock&&alpha<0){
           const u=q.u-dock.u,v=q.v-dock.v,a=cos(yaw-side),b=sin(yaw-side);
           const along=u*a+v*b,across=abs(u*b-v*a);
@@ -1288,7 +1402,8 @@
         const lean=side?.716*atan2(sin(side)*cos(alpha)*dist,focus.gap+cos(side)*cos(alpha)*dist):0;
         return {eye:[q.u+x*dist,q.v+y*dist,aim+h*dist],yaw:yaw-lean,pitch:alpha,fov,third:dist};
       }
-      let shot=orbit(pitch,shoulder||0);
+      const branch=post(pitch,shoulder||0);
+      let shot=orbit(branch?.tilt??pitch,shoulder||0,branch?.arm??limit);
       if(shoulder&&shot.third<min(4.15,limit*.82)){
         // 一侧靠墙先收肩，回到原位。经过拐角不在两侧之间反复跳动。
         const plain=orbit(pitch);
@@ -1299,9 +1414,11 @@
         }
       }
       // 靠墙先把机位向上让，再收跟随臂；过转角不能从墙背偷看到别的石室。
-      if(shot.third<1.892&&distance>=2.307){
-        for(let a=pitch-.191;a>-1.53;a-=.191){
-          const test=orbit(a);
+      // 已为树干转好一段近弧时，不因退距恰好跨过默认探查长度就再弹到远处。
+      // 低于角色最小让距依旧必须逐角实测，不能直接放行。
+      if(shot.third<(branch?1.438:1.892)&&distance>=2.307){
+        for(let a=shot.pitch-.191;a>-1.53;a-=.191){
+          const test=orbit(a,0,branch?.arm??limit);
           if(test.third>shot.third)shot=test;
           if(shot.third>2.134)break;
         }

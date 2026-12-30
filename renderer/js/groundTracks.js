@@ -34,6 +34,25 @@
       state.left=0;return;
     }
     if(d<.002)return;
+    const g=f.stride;
+    if(g&&g.owner===f.p){
+      // 拟人主角穿着靴子。以行走控制器实际交替着地的时刻留印，
+      // 不能跑一次在沙上多印三对爪印，也不能倒退时鞋尖跟着掉头。
+      if(g.lock||!g.visible||!g.contact.length)return;
+      const fade=dry?(wet?6200:18200):(wet?11800:27600);
+      const scale=g.scale*(1.155/2.83),forward=.5*g.length*g.weight*scale;
+      const a=Math.cos(f.yaw),b=Math.sin(f.yaw);
+      for(const {side,t} of g.contact){
+        if(state.marks.length===MAX)state.marks.shift();
+        const reach=side*.473*scale;
+        const mark={x:u0+du*t+du/d*forward-b*reach,y:v0+dv*t+dv/d*forward+a*reach,
+          z:z0+(q.z-z0)*t,a,b,kind:sole[0],r:.249*g.scale,t:now-(1-t)*dt*1000,fade,sign:side};
+        state.marks.push(mark);
+        // 低帧时可能先有几步物理、后有一次关节解。保留段内真实落点作保底。
+        state.contact={mark,stamp:g.stamp};
+      }
+      return;
+    }
     const [kind,r]=f.p?.d?.rainBoots?sole:pattern(sp);
     const speed=d/Math.max(dt,.001),stride=kind===8?.255:Math.max(.58,r*3.06)*(f.crouch?.84:1+.32*Math.min(1,speed/13));
     const a=du/d,b=dv/d;
@@ -51,6 +70,16 @@
       state.side=-sign;state.order++;step+=stride;
     }
     state.left=step-d;
+  }
+  function settle(f){
+    const state=f.tracks,h=state?.contact;
+    if(!h)return;
+    state.contact=null;
+    const g=f.stride,m=h.mark,foot=g?.plant[m.sign>0?1:0];
+    if(!foot?.load||g.stamp!==foot.stamp||g.owner!==f.p||g.stamp<h.stamp||
+        g.stamp-h.stamp>4||Math.hypot(foot.x-m.x,foot.y-m.y)>.48*g.scale)return;
+    m.a=Math.cos(foot.yaw);m.b=Math.sin(foot.yaw);
+    m.x=foot.x;m.y=foot.y;
   }
   function collect(state,now){
     if(!state||!state.marks.length)return null;
@@ -133,7 +162,20 @@
     if(kind==9)return min(abs(length(p)-.37)-.112,abs(length(q-vec2(.524,.531))-.147)-.082);
     if(kind==10)return min(trackLine(q,vec2(.46,-.596),vec2(.67,-.29),.094),
       min(trackLine(q,vec2(.52,-.086),vec2(.74,.174),.093),length(q-vec2(.45,.54))-.133));
-    return min(trackEllipse(p-vec2(.082,.386),vec2(.448,.555)),trackEllipse(q+vec2(0.,.535),vec2(.368,.341)));
+    // 有鞋腰、包边和浅刻纹的皮靴。左右脚共用镜像，前脚掌压实，内侧弓起留白。
+    float x=p.x-.056*p.y+.026;
+    float ball=trackEllipse(vec2(x,p.y-.358),vec2(.414,.601));
+    float waist=trackLine(p,vec2(.063,.159),vec2(.101,-.366),.229);
+    float arch=trackEllipse(p+vec2(.38,.259),vec2(.462,.503));
+    float front=max(min(ball,waist),-arch);
+    vec2 h=abs(vec2(p.x+.009,p.y+.619))-vec2(.205,.156);
+    float heel=length(max(h,0.))+min(0.,max(h.x,h.y))-.129;
+    float shape=min(front,heel);
+    float groove=abs(fract((p.y+.32*abs(x))/.284+.5)-.5)*.284;
+    float tread=min(groove,abs(p.y+.633));
+    // 鞋沿压过纹路，沙粒不会排成整齐的锯齿。
+    float cut=min(-.035-tread,-.112-shape);
+    return max(shape,cut);
   }
   `;
   // 脚印的轮廓与时间无关。让 GPU 画一次十二组有符号距离，共用一张 384 KiB 图。
@@ -248,5 +290,5 @@
     if(owner===gl)owner=texture=null;
     if(context===gl)context=stamp=null;
   }
-  P.TRACKS={make,walk,collect,pattern,bind,prepare,prelink,forget,shader,MAX};
+  P.TRACKS={make,walk,settle,collect,pattern,bind,prepare,prelink,forget,shader,MAX};
 })();

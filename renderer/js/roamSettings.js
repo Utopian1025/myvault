@@ -4,7 +4,7 @@
   const P=window.PP;
   const tabs=['漫游','操作','画面','按键'];
   const shortcutGroups=[
-    ['行走与视角',[['W A S D','前后左右'],['Shift','按住跑步'],['空格','跳跃，空中再按一次滑翔'],['Ctrl / C','按住蹲下或切换蹲姿'],['V','切换跟随、第一人称和俯瞰'],['滚轮','拉远或拉近，最近一档为第一人称'],['Alt','放开鼠标'],['R','回到可站立的位置']]],
+    ['行走与视角',[['W A S D','前后左右'],['Shift','按住左或右 Shift 跑步'],['空格','跳跃，空中再按一次滑翔'],['Ctrl / C','按住蹲下或切换蹲姿'],['V','切换跟随、第一人称和俯瞰'],['滚轮','拉远或拉近，最近一档为第一人称'],['Alt','放开鼠标'],['R','回到可站立的位置']]],
     ['视窗与水晶球',[['拖动视角','按住按钮环看，单击复位'],['方窗边缘','拖动调整窗口大小'],['P','打开世界菜单，选择「水晶球」'],['滚轮','在球面上缩放水晶球'],['双击球面','展开世界，也可以按回车'],['回车 / Esc','切换途中折返']]],
     ['生活与互动',[['E / F','使用准星前的物品或设施'],['Y','更换主角'],['N','生活手记'],['B','进食'],['K','去咖啡角'],['J','品饮手里的咖啡'],['Z','坐下、躺下或起身']]],
     ['探索水陆',[['Tab / M','展开或收起地图'],['G','挑选旅行目的地'],['O','航图 · 自己飞或请人领航'],['L','对准水面选饵或收竿'],['空格','水中上浮'],['Ctrl / C','水中下潜'],['Shift','加速游泳'],['U','水中寻找近岸或泉口，再按取消'],['按住 I','跟游回岸，松开即停']]],
@@ -34,7 +34,8 @@
       line('视角',button('third','跟随',d>=.5&&!s.worldHigh)+button('god','俯瞰',!!s.worldHigh)+button('first','第一人称',d<.5))+
       '<div class="roam-steps">'+step('视野角度',['fovn','fovp'],zoom+'°',zoom<=50,zoom>=110,'视野越广，画面边缘的景物拉伸越明显。')+
       (d>=.5&&!s.worldHigh?step('跟随距离',['dn','dp'],d.toFixed(0),d<=4,d>=14):'')+
-      step('移动速度',['slow','fast'],'×'+sp,si<=0,si>=o.speedMax)+'</div>'+
+      step('移动速度',['slow','fast'],'×'+sp,si<=0,si>=o.speedMax,
+        sp<1?'按 ＋ 调回 ×1。按住 Shift 跑步。':'按住 Shift 跑步，松开走路。')+'</div>'+
       '<div class="roam-actions">'+button('index','返回菜单')+button('leave','继续漫游')+'</div>';
     return '<section class="fpmenu roam-options" role="dialog" aria-label="游戏设置">'+
       '<header>'+P.littleArt('settings',28)+'<h3>游戏设置</h3>'+button('closeMenu','×',null,false,'关闭漫游设置')+'</header>'+
@@ -77,6 +78,26 @@
     ctx.fillStyle='#fbf3e2';ctx.fill();
     ctx.font=capFont(size);ctx.fillStyle='#76372e';ctx.textAlign='center';
     ctx.fillText(key,cx,cy+.2,w-3);
+  }
+  // 每份档只在首次主动展开时提醒一次。用户主动收起、恢复存档或有引导时不补播。
+  let intro=null;
+  function armHint(s,resume,crystal){
+    intro=null;
+    if(s.fpKeysHide!=null)return;
+    s.fpKeysHide=true;
+    if(!resume&&!crystal&&!teaching())intro={s};
+  }
+  function teaching(){
+    return P.GUIDE?.active?.()||P.firstWalk?.active?.()||P.onboard?.waiting?.();
+  }
+  function firstHint(entry){
+    if(!intro)return false;
+    const now=performance.now();
+    if(intro.entry==null){intro.entry=entry;intro.start=now;}
+    if(intro.entry!==entry||intro.s.fpKeysHide!==true||teaching()||now-intro.start>=4250){
+      intro=null;return false;
+    }
+    return true;
   }
   function keyLayout(w,h,withAction=false){
     if(withAction&&h<670)return {rows:1,pitch:24,size:13,height:34};
@@ -149,22 +170,23 @@
     const tiny=w<275||h<185;
     if(tiny&&!expanded)return;
     ctx.save();ctx.textBaseline='middle';
-    if(!expanded||tiny){
-      const size=w<650?13:14,ww=size*4+36,top=y+h-38,left=x+Math.round((w-ww)*.5);
-      band(ctx,left,top,ww,29);
-      cap(ctx,tiny?'P':'H',left+18,top+14.5,19,18,12);
-      ctx.font=font(size);ctx.fillStyle='#fff4de';ctx.textAlign='left';ctx.fillText(tiny?'世界菜单':'按键说明',left+33,top+15);
-    }else if(keyLayout(w,h,withAction).rows===1){
-      // 短窗里看着实物时并排保留三项。离开目标即恢复整页操作，不挤到准星前。
-      const row=[['WASD',swim?'游动':'移动'],['空格',swim?'上浮':'跳跃'],['H','收起按键']];
-      const size=w<325?12:13,gap=w<325?8:14;
+    if(!expanded||tiny||keyLayout(w,h,withAction).rows===1){
+      // 缩成一行时优先保留行走、起跑和 H，不挤占准星处的物件说明。
+      const compact=w<325;
+      const row=[['WASD',swim?'游动':'移动'],['Shift',swim?'加速':compact?'跑步':'按住跑步']];
+      if(w>=430&&expanded)row.push(['空格',swim?'上浮':'跳跃']);
+      row.push(['H',expanded?'收起按键':'按键说明']);
+      const size=compact?12:13,gap=w<255?4:compact?8:14;
       const cells=row.map(([k,t])=>{
         ctx.font=capFont(size-1);
         const kw=Math.max(19,Math.ceil(ctx.measureText(k).width)+8);
         ctx.font=font(size);
         return {k,t,kw,w:kw+5+Math.ceil(ctx.measureText(t).width)};
       });
-      const width=cells.reduce((n,c)=>n+c.w,22+gap*2),left=x+Math.round((w-width)/2),top=y+h-41;
+      const span=()=>cells.reduce((n,c)=>n+c.w,22+gap*(cells.length-1));
+      if(span()>w-8)cells.pop();
+      if(span()>w-8)cells.shift();
+      const width=span(),left=x+Math.round((w-width)/2),top=y+h-41;
       band(ctx,left,top,width,34);
       let at=left+11;
       for(const c of cells){
@@ -175,12 +197,12 @@
     }else{
       // 完整按键表留在 P。这里只列当前水陆状态下的高频操作。
       const {rows,pitch,size,height}=keyLayout(w,h);
-      const first=swim?[['WASD','游动'],['空格','上浮'],['C / Ctrl','下潜'],['Shift','加速'],['Tab','地图']]:
-        [['WASD','移动'],['空格','跳 / 再按滑翔'],['E / F','互动'],['Shift','跑步'],['R','脱困']];
+      const first=swim?[['WASD','游动'],['Shift','按住加速'],['空格','上浮'],['C / Ctrl','下潜'],['Tab','地图']]:
+        [['WASD','移动'],['Shift','按住跑步'],['空格','跳 / 再按滑翔'],['E / F','互动'],['R','脱困']];
       const second=swim?
         [['U',dest?'找岸':'找池口'],['按住 I',dest?'跟游上岸':'游回浅滩'],['Q','收回桌面']]:
         [['G','传送门'],[cup?'J':'K',cup?'喝一口':'咖啡角'],look?look==='lock'?['单击','锁定视角']:['移至边缘','转动视角']:['V','切换视角']];
-      if(rows<4&&!swim)first[1][1]='跳跃';
+      if(rows<4&&!swim)first[2][1]='跳跃';
       second.length=rows-2;
       second.push(['P','世界菜单'],['H','收起按键']);
       const width=Math.min(w-16,size*24+36);
@@ -195,5 +217,5 @@
     }
     ctx.restore();
   }
-  P.ROAM_SETTINGS={markup,mount,font,prompt,keys,band,cap};
+  P.ROAM_SETTINGS={markup,mount,font,prompt,keys,band,cap,armHint,firstHint};
 })();

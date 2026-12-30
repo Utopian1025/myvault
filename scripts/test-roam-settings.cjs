@@ -85,6 +85,16 @@ runPlaytest(async page=>{
       const overlap=[...el.querySelectorAll('button')].some(btn=>{
         const a=btn.getBoundingClientRect();return a.x<r.x-1||a.right>r.right+1;
       });
+      const row=q(' .roam-line:has([data-a="slow"])');
+      const tips=row?.querySelector('small'),note=tips?.getBoundingClientRect();
+      const steps=Array.from(el.querySelectorAll('.roam-steps button'),x=>x.getBoundingClientRect());
+      const readable=!row||[...body.querySelectorAll('button')].every(btn=>{
+        const a=btn.getBoundingClientRect();
+        return a.width>=24&&a.top>=b.top-1&&a.bottom<=b.bottom+1;
+      })&&tips.innerText.includes('Shift')&&note.height>12&&note.bottom<=b.bottom+1&&
+        tips.scrollWidth<=tips.clientWidth+1&&steps.every(a=>a.bottom<=note.top+1)&&
+        !steps.some((a,i)=>steps.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&
+          Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1));
       const maxHeight=Math.max(...Array.from(el.querySelectorAll('button'),x=>x.getBoundingClientRect().height));
       const style=getComputedStyle(q(' nav [aria-pressed=true]'));
       const lum=color=>color.match(/\d+/g).slice(0,3).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*((c/255+.055)/1.055)**2.4,0)+.05;
@@ -93,7 +103,7 @@ runPlaytest(async page=>{
       const clearance=r.top-el.closest('.fpbar').getBoundingClientRect().bottom;
       const end=q(' button[data-a="leave"]')?.getBoundingClientRect();
       const spill=end?Math.ceil(end.bottom-r.bottom):0;
-      return {contrast,clearance,spill,ok:clearance>=0&&spill<=0&&contrast>=4.5&&r.x>=-1&&r.top>=-1&&r.bottom<=innerHeight+1.1&&r.right<=innerWidth+1.1&&body.scrollWidth<=body.clientWidth+1&&b.height>53&&!overlap&&maxHeight>29,
+      return {contrast,clearance,spill,readable,ok:readable&&clearance>=0&&spill<=0&&contrast>=4.5&&r.x>=-1&&r.top>=-1&&r.bottom<=innerHeight+1.1&&r.right<=innerWidth+1.1&&body.scrollWidth<=body.clientWidth+1&&b.height>53&&!overlap&&maxHeight>29,
         box:[r.x,r.y,r.width,r.height].map(n=>Math.round(n)),body:[body.clientWidth,body.clientHeight,body.scrollWidth,body.scrollHeight],overlap};
     });
     checks.push({w,h,tab,...layout});
@@ -122,13 +132,19 @@ runPlaytest(async page=>{
   await press('mini');assert.equal((await state()).mini,true);await press('keys');assert.equal((await state()).keys,false);
   await press('keys');
   await photo('screen');
-  for(const [width,height]of [[315,342],[412,338],[639,428],[925,646],[1440,900]]){
+  for(const [width,height]of [[277,277],[315,342],[412,338],[639,428],[925,646],[1440,900]]){
     await page.setViewportSize({width,height});
     await frames(4);
     for(const tab of [0,1,2,3]){
       await press('roam'+tab);
-      if(width===315||width===412||width===925)await photo(width+'-'+tab);
+      if(width<=412||width===925)await photo(width+'-'+tab);
       await check(tab,width,height);
+      if(tab===0){
+        await press('third');await press('slow');
+        if(width<=412)await photo(width+'-follow');
+        await check('follow',width,height);
+        await press('fast');await press('first');
+      }
     }
   }
   await press('roam0');

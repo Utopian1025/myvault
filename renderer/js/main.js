@@ -125,10 +125,12 @@
     for (const p of G.pets) {
       if (p.held) continue;
       const bad = !Number.isFinite(p.x) || !Number.isFinite(p.y);
+      // 纵谷与远岛的桌面投影应当可以在屏幕外。喂食和执行任务时仍是同一位主角。
+      const inWorld=G.isle&&PP.fpOwns?.(p);
+      if(inWorld&&!bad)continue;
       if (bad || p.x < -60 || p.x > G.W + 60 || p.y < -300 || p.y > G.H + 80) {
         LOG(`${p.name} 位置异常 (${p.x}, ${p.y})，拉回来`);
-        // 缩窗可能让桌面上的投影越界。主角仍在世界里，打断 fp 会让它从旧位置重新出发。
-        if (!(G.isle && p.action === 'fp' && PP.isle?.fpState?.()?.p === p)) {
+        if (!inWorld) {
           p.interrupt(true); p.airborne = false; p.target = null;
         }
         p.x = U.clamp(Number.isFinite(p.x) ? p.x : G.W * 0.7, 40, G.W - 40); p.y = p.floor != null && Number.isFinite(p.floor) ? p.floor : G.ground;

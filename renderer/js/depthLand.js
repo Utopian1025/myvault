@@ -574,18 +574,21 @@
         if(elev[k]<w.z&&relative(w,xmin+col*step,ymin+row*step)<1.003)basin[k]=i+1;
       }
     }
-    const water=(x,y)=>{
+    const sampleBasin=(x,y,lip)=>{
       const a=(x-xmin)/step,b=(y-ymin)/step,i=floor(a),j=floor(b);
       if(i<0||j<0||i>=nx-1||j>=ny-1)return null;
       const k=j*nx+i;
       const id=basin[k]||basin[k+nx+1]||basin[k+(a-i>b-j?1:nx)];
       if(!id)return null;
       const h=ground(x,y),z=sheets[id-1].z;
-      return h!=null&&h<z?z:null;
+      return h!=null&&h<z+lip?z:null;
     };
+    // 只在切过水线的同一片三角面上承认低矮的岸唇。水面、投影、生态仍只查真实水位。
+    // 坐标数组常带 z，不能把传给 water 的第三个实参解释成容差。
+    const water=(x,y)=>sampleBasin(x,y,0),onBank=(x,y)=>sampleBasin(x,y,1.16)!=null;
     const pins=def.pins.map(([kind,name,u,v,at],i)=>({kind,name,u,v,at,z:ground(u,v),i,id:id+'.'+i}));
     const result={...def,index,doors:doors[index],start:point(...start),end:point(...end),nx,ny,xmin,ymin,step,
-      paths,points,seg,pins,sheets,solids:[],total:run,edge,clear,ground,water,roof,
+      paths,points,seg,pins,sheets,solids:[],total:run,edge,clear,ground,water,onBank,roof,
       raw:{rim,track,elev,roofH,sample,basin},walk:seg.reduce((s,b)=>s+(b.row?0:b.d),0)};
     return result;
   }

@@ -169,11 +169,13 @@ const observe=process.argv.includes('--observe');
    const corner=process.argv.includes('--corner'),body=process.argv.includes('--body');
    const realstep=process.argv.includes('--realstep'),solidStep=+opt('solid-step')||0;
    const costs=process.argv.includes('--timing')?[]:null;
-   const issues=[],totals={sampled:0,touching:0,contacts:0,paths:0,frames:0,first:0,step:0,turn:0,clip:0,blocked:0,peak:0,min:1e9,
+   const issues=[],totals={sampled:0,touching:0,contacts:0,paths:0,frames:0,first:0,step:0,turn:0,overhead:0,clip:0,blocked:0,peak:0,min:1e9,
      body:0,eye:0,hit:0,crop:0,peakBody:0,peakEye:0,peakCrop:0};
    const ids=(opt('doors')||'').split(',').filter(Boolean).map(Number);
    // 两段通路由长椅本身的落脚点和朝向决定。每次修改椅位都同时重测靠海及靠墙两侧。
-   const aisle=+opt('aisles'),tracks=[];
+   const aisle=+opt('aisles'),tracks=[],bridge=process.argv.includes('--bridge');
+   // 从木桥沿正门中线进退，视线保持朝厅内。检查出现过的「穿门时只看见头顶」。
+   if(bridge)tracks.push({lv:1,r:[24.23,46.25,24.23,46.25],heading:-Math.PI/2});
    if(aisle){
      const pr=stations.find(s=>s.id===aisle),[u,v]=pr.at,{u:x,v:y}=pr.spot;
      const head=Math.atan2(v-y,u-x),dx=Math.cos(head),dy=Math.sin(head);
@@ -182,13 +184,13 @@ const observe=process.argv.includes('--observe');
        tracks.push({lv:pr.lv,r:[a,b,a,b],heading:head+.5*Math.PI});
      }
    }
-   const paths=aisle?tracks:F.PASS;
+   const paths=aisle||bridge?tracks:F.PASS;
    for(let id=0;id<paths.length;id++){
      if(ids.length&&!ids.includes(id))continue;
      const p=paths[id],[a,b,c,d]=p.r,[x,y]=F.toW(p.F,(a+c)*.5,(b+d)*.5),lv=p.lv;
      const from=key=>Math.atan2(y-F.RM[key].c[1],x-F.RM[key].c[0]);
      const u=F.CEN;
-     const yaw=aisle?p.heading:p.F?p.F.rot+(c-a<d-b?Math.PI/2:0):
+     const yaw=aisle||bridge?p.heading:p.F?p.F.rot+(c-a<d-b?Math.PI/2:0):
       id===16?from('kitchen'):id===17?from('bedroom'):id===18?from('hall'):
       id===19?from('green')+Math.PI:id===20?from('green'):id===22?from('kitchen'):id===23?from('dining'):
       Math.atan2(y-u[1],x-u[0]);
@@ -196,7 +198,7 @@ const observe=process.argv.includes('--observe');
      if(!Number.isFinite(z)||make.blocked(x,y,z)){totals.blocked++;issues.push({id,why:'门中心不能落脚'});continue;}
      for(const sign of [-1,1]){
        let h=z;
-       for(let i=1;i<=47;i++){
+       for(let i=1;i<=(bridge?73:47);i++){
          const s=sign*i*.049,u=x+s*Math.cos(yaw),v=y+s*Math.sin(yaw);
          // 除压力路径外也按 fpTry 的真实顺序测试。肩膀先碰到树壁时，
          // 玩家不可能借一串半格高度沿树干一直上爬。
@@ -208,12 +210,13 @@ const observe=process.argv.includes('--observe');
          if(sign>0)pts.push({u,v,z:h,lv,s});else pts.unshift({u,v,z:h,lv,s});
        }
      }
+     if(bridge&&pts.length!==147){totals.blocked++;issues.push({id,why:'正门进出受阻'});}
      if(aisle&&(pts[0].s> -1.904||pts.at(-1).s<1.904)){
        totals.blocked++;issues.push({id,aisle,why:'椅端被堵',span:[pts[0].s,pts.at(-1).s]});
      }
      const scan=solidStep&&require('./castle-turn-clearance.cjs')(world,castle.P.g3.MAT,x,y,z);
      for(const sp of names)for(const sign of [-1,1]){
-       const toward=probe?probe[3]:yaw+(sign<0?Math.PI:0);
+       const toward=probe?probe[3]:bridge?-1.61:yaw+(sign<0?Math.PI:0);
        const {actor,fp,mesh}=render({at:[x,y,lv],floor:z},sp,{part:'stand',t:1.34,yaw:toward});
        const face=actor.frame.yaw,head0=framing&&mesh.head.p.slice();
        const contact=scan&&scan(mesh,actor,actor.frame.origin.slice()),fold=actor.frame.headMove.roomFold;
@@ -278,6 +281,7 @@ const observe=process.argv.includes('--observe');
          if(!view.third||close<.742)mark('first');
          if(step>.55)mark('step');
          if(turn>.139)mark('turn');
+         if(bridge&&pitch>-.4&&view.pitch< -1.1)mark('overhead');
          if(make.hits(view.eye))mark('clip');
          if(body&&make.hits(sight))mark('hit');
          if(body&&last){

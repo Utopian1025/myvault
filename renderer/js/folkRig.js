@@ -106,25 +106,80 @@
     const q=v*2-1;
     return [-1+2*smooth(q),sin(PI*q)**2];
   }
+  // 相机朝向仍是头部的基准。脚先选最近的前进或倒退方向，髋跟走向，
+  // 肩只跟其中一小部分。横移接倒退时沿旧的支撑脚转身，避免翻转整个身子。
+  function turnLegs(g,swing){
+    const old=g.plant[0]?.plan;
+    if(old?.stamp===g.stamp)return old;
+    let rest;
+    const dt=min(.139,g.dt*max(1,g.stamp-(old?.stamp??g.stamp)));
+    if(old&&swing<old.weight-.00001&&(!g.push||g.rate<.31)&&g.plant[1]){
+      if(old.rest)rest={...old.rest,age:old.rest.age+dt};
+      else{
+        const [l,r]=g.plant;
+        rest={face:old.face,first:l.load!==r.load?+l.load:+(l.fz<r.fz),age:dt,from:[l,r].map(a=>({x:a.x,y:a.y,yaw:a.yaw,z:a.fz,tilt:a.tilt}))};
+      }
+    }
+    const last=old?.face||0,projection=g.dx*cos(last)+g.dy*sin(last);
+    const sign=abs(g.dx)>.209?(g.dx<0?-1:1):projection<-.274?-1:projection>.274?1:old?.sign||1;
+    const target=sat(atan2(sign*g.dy,sign*g.dx),-1.546,1.546);
+    const speed=1-Math.exp(-dt*14.8),face=rest?rest.face*(1-smooth((rest.age-.118)/.158)):
+      last+sat((target-last)*speed,-dt*7.5,dt*7.5)*smooth(swing/.569);
+    // 落靴前看这一小步余下的动量。斜跑松开一边时，正在落下的脚要摆到新方向，
+    // 否则下一个支撑点仍在身侧，惯性会把膝盖拉直，或把脚尖从地上拖过。
+    const dtLead=g.push?min(4,.052/max(dt,.004)):0;
+    const vx=g.vx+(g.vx-g.ax)*dtLead,vy=g.vy+(g.vy-g.ay)*dtLead;
+    const angle=atan2(vy,vx)-g.yaw-atan2(g.dy,g.dx);
+    const anticipate=g.push&&cos(angle)>.65?sat(atan2(sin(angle),cos(angle)),-.36,.36):0;
+    const drive=g.dx*cos(face)+g.dy*sin(face);
+    const start=(old?.drive??drive)*(old&&g.flipAt>old.stamp?-1:1);
+    const push=start+(drive-start)*(1-Math.exp(-dt*14.4));
+    return {face,aim:rest?face:sat(target+anticipate,-1.546,1.546),anticipate,sign,drive:push,weight:swing,rest,stamp:g.stamp,down:(old?.down||0)*Math.exp(-dt*9.64),
+      reserveLimit:old?old.down+dt*(.549+1.088*g.run):Infinity,trend:dt,
+      riseLimit:old?.height==null?Infinity:old.height+dt*(1.359+2.443*g.run)};
+  }
+  // 侧跑反打或松键时，先归位那只脚的直线路径可能被仍在承重的靴跟挡住。
+  // 依据当下膝盖朝向让开靴尖，保留支撑脚在世界中的脚印。低帧可越过摆动中点，
+  // 每次都用两只实际落点解，不能依赖前一帧刚好画到抬脚。
+  function passBoots(plan,targets,move,s,size){
+    const l=targets[0],r=targets[1],a=l.foot,b=r.foot;
+    const x=b[0]-a[0],y=b[1]-a[1],u=cos(plan.face),v=sin(plan.face);
+    const gap=y*u-x*v,along=abs(x*u+y*v);
+    if(gap>1.57||along>1.675&&gap>.14)return;
+    const width=.768*(1+(size-1)*.59);
+    const slant=max(0,sin(l.yaw-plan.face))+max(0,sin(plan.face-r.yaw));
+    const need=.147+(width+.441*slant-.147)*(1-smooth((along-.574)/1.101));
+    if(gap>=need)return;
+    const state=move.travel.plant;
+    if(!state[0]||!state[1])return;
+    const p=state[0].load===state[1].load?(l.lift+.022)/(l.lift+r.lift+.044):+state[1].load;
+    const w=s/K,c=cos(move.yaw)*w,d=sin(move.yaw)*w;
+    for(let i=0;i<2;i++){
+      const h=(need-gap)*(i-p),f=targets[i].foot,shoe=state[i];
+      f[0]-=v*h;f[1]+=u*h;
+      shoe.x=move.origin[0]+c*f[0]-d*f[1];shoe.y=move.origin[1]+d*f[0]+c*f[1];
+    }
+  }
   function feet(f){
     const {rig:g,move,swing}=f;
     const {bones:B,style,theta,dir,seat,lie,air,step,effort}=g;
     const {scale:s,breadth:size}=style;
-    const clock=f.t;
+    const clock=f.t,targets=[],plan=move.stepPlan;
     // 卧床上大体型头角会占去更多空间。屈膝时两膝自然分开，给脚踝留出足长。
     const compact=lie&&move.rest?.quilt==='loom'?smooth((1.678-(1.982+lie*move.rest.slide)/s)/.411):0;
     for(let i=0;i<2;i++){
-      const a=i?1:-1,tag=i?'R':'L',phase=theta/T+i*.5;
+      const a=i?1:-1,phase=theta/T+i*.5;
       const [toe,up]=stride(phase),v=toe*step;
-      const hip=at(B.pelvis,0,a*.36*size,0),z0=bind.boot;
+      const hip=at(B.pelvis,0,a*.36*size,0);
       const pend=sin(clock*2.89+a*.39),pace=f.move.swim?sin(clock*5.33+a*PI/2):0;
       let foot=[.035+v*dir[0],a*(.41*size+.063+(move.crouch?.046:0))+v*dir[1]*.53,
         up*(.386+.161*effort)*swing];
       let yaw=a*.101+swing*dir[1]*.121,angle=-.263*up*swing*toe,roll=0;
       if(move.travel&&!air){
         foot=[.035,a*(.41*size+.063+(move.crouch?.046:0)),0];
+        if(plan?.rest)move.footing?.(foot,0);
         angle=P.GROUND_STEP.plant(move.travel,move,i,phase,s,foot,swing);
-        yaw=a*.101;
+        yaw=move.bootYaw??a*.101;
       }
       if(air){
         foot=mix(foot,[a*.36-.31-.51*(i?1:0),a*.529,.214+.296*i+.108*pend],air);
@@ -168,7 +223,14 @@
       }
       // 船板或山坡。先让脚尖适应当前这一步的坡度，再量实靴最低点，
       // 下坡的一只鞋不能借用另一只鞋或骨盆正下方的高度。
-      move.footing?.(foot,swing);
+      const lift=foot[2];
+      if(!plan?.rest)move.footing?.(foot,swing);
+      targets.push({foot,hip,angle,yaw,roll,lift});
+    }
+    if(plan)passBoots(plan,targets,move,s,size);
+    for(let i=0;i<2;i++){
+      const {foot,hip,yaw,lift}=targets[i],a=i?1:-1,z0=bind.boot;
+      let {angle,roll}=targets[i];
       const tread=move.tread?.(foot[0]*s,foot[1]*s);
       if(tread){
         angle+=Math.atan(tread.dx*cos(yaw)+tread.dy*sin(yaw));
@@ -187,7 +249,40 @@
         if(lie>.001)foot[2]+=lie*(max(0,-under)-foot[2]);
       }
       const ankle=at(axes0,0,0,z0);
-      const bend=pair(hip,ankle,move.swim?[.218,a*.095,-1]:[1,a*(.128+2.776*lie*compact),.012+seat*1.218+lie*1.692],
+      if(plan){
+        // 先比较两只实靴再放低骨盆。坡下那只脚不能因腿长不足被反解拉离地面。
+        const length=bind.thigh+bind.leg-.016;
+        const d2=(hip[0]-ankle[0])**2+(hip[1]-ankle[1])**2;
+        const press=1-smooth(lift/.058);
+        const need=hip[2]-ankle[2]-sqrt(max(.01,length*length-d2));
+        const slope=tread?abs(tread.dx*move.travel.dx+tread.dy*move.travel.dy):0;
+        const reserve=swing*(min(.511,slope)*1.343+.049+.036*move.travel.run)-(move.treadDrop||0);
+        // 蹬离后的靴底可能掠过碎石。坡度只预留缓慢的压膝量，实际承重的腿仍即时够到地面。
+        const falling=max(0,-(move.treadDrop||0));
+        const limit=plan.reserveLimit+plan.trend*min(slope,falling)*29.3;
+        plan.down=max(plan.down,min(.647+falling,max(need*press,min(limit,reserve))));
+      }
+      const target=targets[i];target.ankle=ankle;target.axes0=axes0;target.under=under;
+    }
+    if(plan){
+      // 到站时屈膝量、步幅和坡脚余量会同时收起。以平滑承重面量回弹速度，
+      // 限制向上蹿身，不妨碍真实抬阶，更不额外抬相机或挪动眼睛。
+      const height=B.pelvis[0][2]*s+(move.travel.drop||0);
+      plan.down=max(plan.down,min(.683,(height-plan.riseLimit)/s));
+      plan.height=height-plan.down*s;
+    }
+    const down=plan?.down||0;
+    if(down){
+      // 胸、髋和背带共用一个原点。单独编组的布料也要跟着身体，不补镜头偏移。
+      B.pelvis[0][2]-=down;
+      for(const part of [B.bag,B.scarf,B.streamer])part[0][2]-=down;
+    }
+    const turn=plan?.face||0,ct=cos(turn),st=sin(turn);
+    for(let i=0;i<2;i++){
+      const {hip,ankle,axes0,under}=targets[i],a=i?1:-1,tag=i?'R':'L',z0=bind.boot;
+      hip[2]-=down;
+      const out=a*(.128+2.776*lie*compact);
+      const bend=pair(hip,ankle,move.swim?[.218,a*.095,-1]:[ct-st*out,st+ct*out,.012+seat*1.218+lie*1.692],
         bind.thigh,bind.leg);
       const knee=bend.joint,heel=bend.end;
       B['thigh'+tag]=span(hip,knee,axes0[2]);
@@ -487,8 +582,9 @@
     const tr=move.travel,calm=tr?.calm;
     const side=tr?abs(tr.dy):0,eff=tr?.run||0;
     const rise=tr?.rise||0;
+    const plan=move.stepPlan=tr&&!air?turnLegs(tr,swing):null,turnHips=plan?.face||0;
     // 离地时身体较高，两脚交替承重时髋部落下。膝、肩和眼位都从同一副骨架求解。
-    const sink=tr?gait*(.108+.031*side+.021*eff+(calm?.012:.069+.057*eff)*cos(2*theta-.291)):
+    const sink=tr?gait*(.155+.026*side+.047*eff+(calm?.012:.044+.043*eff)*cos(2*theta-.219-.504*eff)):
       .064*gait*cos(2*theta)+.059*swing;
     const drop=.689*crouch+.089*raise;
     const roll=(calm?.006:.017)*drift+(calm?.01:.037)*gait*sway+(move.cookRoll||0)
@@ -521,11 +617,11 @@
       hip[1]+=move.wheelShift*sin(move.wheelYaw);
     }
     hip[0]+=(-1.681-hip[0])*stroke-.189*brace;
-    const hipTwist=.093*gait*cos(theta)*dir[0]+(tr?.067*tr.side-.042*tr.spin:0);
+    const hipTwist=.093*gait*cos(theta)*(plan?.drive??dir[0])+(tr?.067*tr.side-.042*tr.spin:0);
     const B={};
-    B.pelvis=axes(hip,lean*.673+lie*.311,hipTwist,roll);
-    B.chest=axes(hip,lean,-hipTwist*.812,roll*.734);
-    B.harness=axes(hip,lean*.91,-.037*gait*cos(theta),roll*.717);
+    B.pelvis=axes(hip,lean*.673+lie*.311,hipTwist+.792*turnHips,roll);
+    B.chest=axes(hip,lean,-hipTwist*.812+.227*turnHips,roll*.734);
+    B.harness=axes(hip,lean*.91,-.037*gait*cos(theta)+.219*turnHips,roll*.717);
     B.bag=compose(B.harness,[.272,.775*w,2.855-bind.hip],-.064-.073*gait*sin(theta),.897,
       .032*sin(t*3.251)+.126*gait*cos(theta)+seat*.278);
     // 靠背前，围巾从肩侧落下，翻折的下半段垂在手肘外面。
@@ -540,6 +636,7 @@
     const f={p,rig,move,t,anim,swing,yaw:move.yaw||0,origin:move.origin.slice(),height:style.height,raise,
       shoulders:[],hips:[],elbows:[],wrists:[],fore:[],hind:[],ankles:[],knees:[],
       reach:[reach,reach],minReach:[inner,inner],gripKind:'paw',humanoid:true};
+    if(plan)feet(f);
     const taste=move.taste||0;
     const bench=move.bench||0;
     const reachForward=taste*(style.beaked?.167:.119)+.194*bench;
@@ -565,7 +662,7 @@
       const q=move.rest;
       q.slide+=smooth((lie-.785)/.215)*(q.pillow*K+f.eye[0]-q.slide)-.092*sin(PI*lie);
     }
-    feet(f);
+    if(!plan)feet(f);
     for(let i=0;i<2;i++){
       const a=i?1:-1;
       const roundShoulder=(move.rest?.windowSeat||0)*sat((.418-f.knees[i][2]/s)/.219+(.981-r)*5);
@@ -574,13 +671,13 @@
       // 侧身经过台沿时收袖，步幅仍然跟随双脚的实际里程。
       const tuck=move.tuck||0;
       const stride=a*cos(theta-(tr?.155:0))*gait*(1-.765*raise)*(1-.767*tuck)*
-        (tr?(1+.145*eff)*(.51+.49*abs(tr.dx))*(tr.dx<-.31?-1:1):1);
+        (plan?(1+.211*eff)*plan.drive:1);
       let x=(i?.409:.187)+.656*stride+.036*a*drift+.417*raise-.075*tuck;
       let z=-1.572+.191*stride*stride+.271*raise+.011*a*breath;
       let y=.384+(i?.135:0)+.043*w+.013*drift+.066*gait;
       if(tr&&!raise&&!air){
         x-=.111*tr.surge-.089*rise;
-        z+=.163*eff*gait+.216*rise;
+        z+=(.263+.168*stride)*eff*gait+.216*rise;
         y+=.069*abs(tr.brake)+.12*rise+.117*side*gait;
       }
       if(seat){

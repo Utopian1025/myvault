@@ -62,7 +62,7 @@
     pending.set(gl,()=>collect(job));
     gl.canvas.addEventListener('webglcontextlost',()=>pending.delete(gl),{once:true});
   }
-  function apply(gl,source,sceneP,mk,w,h,fov){
+  function apply(gl,source,sceneP,mk,w,h,fov,preparing=false){
     if(gl!==lastGL){lastGL=gl;tex=null;fb=null;program=null;bypass=false;W=H=0;}
     if(bypass)return;
     const unit=7;
@@ -83,6 +83,7 @@
         if(gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){bypass=true;return;}
         W=w;H=h;
       }
+      if(preparing)return;
       gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,source);
       gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);
@@ -127,5 +128,5 @@
     if(water?.gl===gl)water=null;
     pending.delete(gl);
   }
-  PP.ContactShadows={prelink,apply,waterColor,forget};
+  PP.ContactShadows={prelink,apply,waterColor,forget,prepare:(gl,mk,w,h)=>apply(gl,null,null,mk,w,h,0,true)};
 })();

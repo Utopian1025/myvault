@@ -1025,7 +1025,7 @@
     // 每条通往光井的路只从一侧站一株较高的树。转弯处让树影和下一个明处相叠。
     const positions=[0,3,7,12,15,1,4,9,11,5,8,13,14,10,2,6].map(i=>main[i]);
     for(const s of branches)if(s.j===2||s.j===3)positions.splice(s.row*2+2,0,s);
-    const stages=[];
+    const stages=[],stoneFoot=1.162,pathWidth=1.616;
     const seed=(s,k)=>s.row*304+s.j*34+k;
     const choose=(s,id)=>{
       const n=31;
@@ -1033,20 +1033,39 @@
         const k=seed(s,j+id*119),left=(j+id+s.j+2*s.row)%2;
         const t=.363+.486*rnd(k,14),f=s.a[3]*(1-t)+s.b[3]*t;
         const side=left?1:-1,d=max(4.83,f*(.382+.324*rnd(k,521)));
-        const p=atStart(L,beside(s,t,side*d),-.024);
+        let p=atStart(L,beside(s,t,side*d),-.024);
         if(!p)continue;
         const [x,y,z]=p,a=breeze(x,y),sailstone=id===1;
-        const r=sailstone?1.996+1.346*rnd(430,k):.967+.569*rnd(k,1);
-        const h=sailstone?r*(1.36+2.513*rnd(k,297)):13.653*r;
+        let r=sailstone?1.996+1.346*rnd(430,k):.967+.569*rnd(k,1);
+        let h=sailstone?r*(1.36+2.513*rnd(k,297)):13.653*r;
         if(!plantable(L,p,sailstone?r+.456:1.756)||L.roof(x,y)-z<h+2.41)continue;
         if(stages.some(q=>(q[0]-x)**2+(q[1]-y)**2<(sailstone?6.61:4.91)**2))continue;
         const front=branch(p,a,r*(sailstone?1.071:3.911));
         if(!floorOK(L,...front.slice(0,2),sailstone?.614:1.877))continue;
+        // 松根与风化石之间要留出人的肩宽和侧步的余量。按实际石脚收拢石层和附石，
+        // 重心往背树侧移，但整座石脚仍在原占地内，不能把先前可落脚的位置夹住。
+        if(sailstone){
+          const footprint=r*stoneFoot;
+          let available=footprint,near;
+          for(const q of L.solids){
+            const room=hypot(q.u-x,q.v-y)-q.r-pathWidth;
+            if(room<available){available=room;near=q;}
+          }
+          if(near){
+            const radius=available/stoneFoot;
+            if(radius<1.08)continue;
+            const shift=min(1.178,footprint-available),turn=atan2(y-near.v,x-near.u);
+            const to=atStart(L,branch(p,turn,shift),-.024);
+            if(to&&L.clear(...to)>=L.clear(x,y)-.13&&floorOK(L,to[0],to[1],available)&&
+               openFoot(L,to[0],to[1],available+pathWidth)&&L.water(...to)==null&&abs(z-to[2])<1.324)p=to;
+            h*=Math.sqrt(radius/r);r=radius;
+          }
+        }
         const trunk=m.m.length;
         if(!take(m,L,limit,()=>sailstone?weathered(m,L,p,r,h,a,k):banner(m,L,p,a,r,k)))continue;
         hardLimit(m,L,trunk,sailstone?2.514:1.987,!sailstone);
         if(sailstone){
-          sole(L,p,r*1.162,h*1.14);
+          sole(L,p,r*stoneFoot,h*1.14);
           data.bluffs.push(p);
         }else{
           sole(L,p,.671*r,12.34*r);
